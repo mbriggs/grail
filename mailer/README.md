@@ -12,6 +12,10 @@ msg := mailer.Message{
 return mailer.Capture(ctx, tx, jobID, msg)
 ```
 
+Use a printable subject of up to 980 UTF-8 bytes. The encoder folds
+long encoded subjects between complete words so mail readers can
+recover the original spacing.
+
 For a transport, supply a sender and a stable ASCII ID in `local@domain` form. Keep the same ID when
 retrying the same job. Give the provider the bare envelope addresses and
 the encoded bytes. The provider decides whether to deduplicate.
@@ -135,6 +139,10 @@ func deliver(client *smtp.Client, msg mailer.Message) error {
 
 The sender normally uses `From` for the envelope. It checks the message before
 issuing MAIL and requires SMTPUTF8 for non-ASCII mailbox addresses.
+Go's `Client.Extension` returns false both when the greeting fails and
+when the relay lacks SMTPUTF8. If the distinction matters, check
+`client.Hello(localName)` immediately after connecting, before other
+client methods. Keep raw server replies out of logs.
 One refused recipient stops submission before DATA. Close the client
 on any error. A successful submission also permits reuse of the same
 client for the next message.

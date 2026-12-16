@@ -54,7 +54,9 @@ func (x *exchange) serve(l *net.TCPListener, fault string) error {
 		reply = "250 OK"
 		switch {
 		case strings.HasPrefix(line, "EHLO "), strings.HasPrefix(line, "HELO "):
-			if fault == "utf8" {
+			if fault == "greeting" {
+				reply = "421 temporarily unavailable"
+			} else if fault == "utf8" {
 				reply = "250-localhost\r\n250 SMTPUTF8"
 			}
 		case strings.HasPrefix(line, "MAIL FROM:"), strings.HasPrefix(line, "RCPT TO:"):
@@ -113,7 +115,7 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 		want[0] = "MAIL FROM:<>"
 	case "recipient":
 		want = want[:6]
-	case "noUTF8", "invalid":
+	case "noUTF8", "greeting", "invalid":
 		want = nil
 	case "utf8":
 		want[0] += " SMTPUTF8"
@@ -158,14 +160,14 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 var smtpCases = []string{"accepted", "recipient", "defer", "lost", "quit"}
 
 func TestSMTP(t *testing.T) {
-	for _, fault := range slices.Concat(smtpCases, []string{"automatic", "malformed", "utf8", "noUTF8", "invalid"}) {
+	for _, fault := range slices.Concat(smtpCases, []string{"automatic", "malformed", "utf8", "noUTF8", "greeting", "invalid"}) {
 		t.Run(fault, func(t *testing.T) {
 			observeSMTP(t, fault, func(port int) {
 				m := ticketReply()
 				m.AutoReply = fault == "automatic"
 				m.Body = "Fixed\n.\n.still here"
 				switch fault {
-				case "utf8", "noUTF8":
+				case "utf8", "noUTF8", "greeting":
 					m.Bcc[1].Address = "茶@example.org"
 				case "invalid":
 					m.ID = "bad"
@@ -184,6 +186,10 @@ func TestSMTP(t *testing.T) {
 				}
 				err = m.SendSMTP(client, time.Now())
 				switch fault {
+				case "greeting":
+					if err == nil || !strings.Contains(err.Error(), "greeting") || errors.Is(err, mailer.ErrDeliveryUnknown) {
+						t.Errorf("hidden greeting failure: %v", err)
+					}
 				case "invalid", "noUTF8":
 					if err == nil || errors.Is(err, mailer.ErrDeliveryUnknown) {
 						t.Errorf("expected preflight rejection, got %v", err)

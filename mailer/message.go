@@ -103,9 +103,6 @@ func (l Message) encode(at time.Time, headers string) ([]byte, error) {
 		return nil, errors.New("invalid subject")
 	}
 	subject := encodeSubject(l.Subject)
-	if len(subject) > 980 {
-		return nil, errors.New("invalid subject")
-	}
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "From: %s\r\n%s%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, headers, reply, subject, at.Format(time.RFC1123Z), l.ID)
 	if l.AutoReply {
@@ -158,8 +155,12 @@ func (l Message) writeParts(out io.Writer) error {
 // outer spaces and interpret a literal encoded word as header syntax.
 func encodeSubject(s string) string {
 	encoded := mime.QEncoding.Encode("UTF-8", s)
-	if encoded != s || (!strings.Contains(s, "=?") && strings.Trim(s, " ") == s) {
-		return encoded
+	if encoded != s {
+		// QEncoding escapes spaces inside each word. Fold only at word boundaries.
+		return strings.ReplaceAll(encoded, " ", "\r\n ")
+	}
+	if !strings.Contains(s, "=?") && strings.Trim(s, " ") == s {
+		return s
 	}
 	// Only ASCII reaches here. 45 bytes plus framing fit one 75-byte word.
 	var words []string
@@ -168,7 +169,7 @@ func encodeSubject(s string) string {
 		words = append(words, "=?UTF-8?B?"+base64.StdEncoding.EncodeToString([]byte(s[:n]))+"?=")
 		s = s[n:]
 	}
-	return strings.Join(words, " ")
+	return strings.Join(words, "\r\n ")
 }
 
 func printable(s string) bool {

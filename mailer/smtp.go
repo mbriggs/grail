@@ -34,7 +34,8 @@ func (m Message) SendSMTP(c *smtp.Client, at time.Time) error {
 	}
 	if nonASCII(m.From) || nonASCII(m.ReplyTo) || slices.ContainsFunc(to, nonASCII) {
 		if ok, _ := c.Extension("SMTPUTF8"); !ok {
-			return errors.New("mailer: SMTPUTF8 required")
+			// Extension returns false both for a failed greeting and a missing extension.
+			return errors.New("mailer: SMTP greeting failed or SMTPUTF8 unavailable")
 		}
 	}
 	sender := m.From

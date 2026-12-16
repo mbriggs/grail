@@ -126,8 +126,9 @@ default:
 names or match a pattern, range over the parsed `*mail.Address` values.
 The order is To, Cc, Bcc, X-Original-To, X-Forwarded-To. Duplicates across
 fields are retained. Each forwarding field can repeat and holds one
-address. An empty Bcc is allowed. A repeated To, Cc or Bcc field or a
-parse error returns `ErrBounce` and no addresses.
+address. A single blank To, Cc or Bcc contributes no addresses.
+Encoded display names support UTF-8, ASCII, ISO-8859-1 and Windows-1252.
+A repeated To, Cc or Bcc field or a parse error returns `ErrBounce` and no addresses.
 
 Use these fields only to choose a handler. They can include private
 addresses and sender-supplied forwarding claims. Ordinary formatting

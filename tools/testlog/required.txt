@@ -432,6 +432,7 @@ github.com/mbriggs/grail/mailbox.TestReceiptSource
 github.com/mbriggs/grail/mailbox.TestRecipients
 github.com/mbriggs/grail/mailbox.TestMailboxHandlers
 github.com/mbriggs/grail/mailbox.TestRecipientNames
+github.com/mbriggs/grail/mailbox.TestRecipientCharset
 github.com/mbriggs/grail/mailbox.TestSQLiteRelayRetry
 github.com/mbriggs/grail/mailbox.TestSQLiteReceiptLifecycle
 github.com/mbriggs/grail/mailbox.TestSQLiteReceiptMigration

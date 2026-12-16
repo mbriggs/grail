@@ -60,6 +60,10 @@ type routeCase struct {
 
 var routeCases = []routeCase{
 	{header: "To: help@example.org\r\nCc: TICKETS@example.org", route: "tickets", addresses: []string{"help@example.org", "TICKETS@example.org"}},
+	{header: "To: \r\nCc: help@example.org", route: "help", addresses: []string{"help@example.org"}},
+	{header: "To: tickets@example.org\r\nCc: ", route: "tickets", addresses: []string{"tickets@example.org"}},
+	{header: "To: =?ISO-8859-1?Q?Caf=E9?= <help@example.org>", route: "help", addresses: []string{"help@example.org"}},
+	{header: "To: =?windows-1252?Q?Caf=E9?= <help@example.org>", route: "help", addresses: []string{"help@example.org"}},
 	{header: "To: Help Desk <help@example.org>", route: "help", addresses: []string{"help@example.org"}},
 	{header: "Bcc: tickets@example.org", route: "tickets", addresses: []string{"tickets@example.org"}},
 	{header: "X-Original-To: tickets@example.org", route: "tickets", addresses: []string{"tickets@example.org"}},

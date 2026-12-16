@@ -180,3 +180,22 @@ end)
 		}
 	}
 }
+
+func TestRailsFoldedSubject(t *testing.T) {
+	msg := ticketReply()
+	msg.Subject = strings.Repeat("茶 & café ", 80)
+	wire, err := msg.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", append(railsMailerArgs(t), "-e", `
+require "action_mailer"
+require "mail"
+print Mail.read_from_string(STDIN.read).subject
+`)...)
+	cmd.Stdin = bytes.NewReader(wire)
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != msg.Subject {
+		t.Fatal(err, string(out))
+	}
+}

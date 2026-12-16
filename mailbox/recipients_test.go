@@ -19,6 +19,20 @@ func TestRecipientNames(t *testing.T) {
 	}
 }
 
+func TestRecipientCharset(t *testing.T) {
+	for _, key := range []string{"To", "X-Original-To"} {
+		list, err := Recipients(mail.Header{key: {"=?Windows-1252?Q?Price_=80?= <help@example.org>"}})
+		if err != nil || len(list) != 1 || list[0].Name != "Price €" {
+			t.Fatal(key, err)
+		}
+		for _, field := range []string{"=?windows-1252?Q?a=0Ab?= <help@example.org>", "=?unknown?Q?name?= <help@example.org>"} {
+			if got, err := Recipients(mail.Header{key: {field}, "Cc": {"other@example.org"}}); err != ErrBounce || got != nil {
+				t.Fatal(key, err)
+			}
+		}
+	}
+}
+
 func FuzzRecipients(f *testing.F) {
 	for i, field := range []string{"Desk <help@example.org>", "a@example.org, b@example.org", "undisclosed-recipients:;", "", "=?UTF-8?Q?b=0D=0Ac?= <b@example.org>", "bad <", "\"Name, Jo\" <j@example.org>", "owner@example.org\x00"} {
 		f.Add(field, uint8(i))

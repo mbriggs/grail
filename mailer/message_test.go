@@ -194,7 +194,7 @@ func TestInvalidHeaders(t *testing.T) {
 func FuzzSubject(f *testing.F) {
 	for _, subject := range []string{
 		"Tea", "Café 茶", " =?UTF-8?Q?Tea?= ", "=?UTF-8?B?VGVh?= is back in stock",
-		strings.Repeat("a", 44) + "=?UTF-8?Q?Tea?=", " x ", "a\r\nb",
+		strings.Repeat("a", 44) + "=?UTF-8?Q?Tea?=", " x ", "a\r\nb", strings.Repeat("茶", 326), strings.Repeat("=?", 490),
 	} {
 		f.Add(subject)
 	}
@@ -203,10 +203,16 @@ func FuzzSubject(f *testing.F) {
 		l.Subject = subject
 		wire, err := l.Encode(time.Unix(0, 0))
 		if err != nil {
-			if len(subject) <= 128 && printable(subject) {
-				t.Fatalf("short subject rejected: %v", err)
+			if len(subject) <= 980 && printable(subject) {
+				t.Fatalf("printable subject rejected: %v", err)
 			}
 			return
+		}
+		headers, _, _ := bytes.Cut(wire, []byte("\r\n\r\n"))
+		for line := range bytes.SplitSeq(headers, []byte("\r\n")) {
+			if len(line) > 998 {
+				t.Fatalf("header line of %d bytes", len(line))
+			}
 		}
 		msg, err := mail.ReadMessage(bytes.NewReader(wire))
 		if err != nil {
