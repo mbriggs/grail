@@ -224,6 +224,16 @@ count on retry. Go's JSON encoder will accept an arbitrary request map
 if an application explicitly queues one. Choose a narrow payload type
 and construct it after validation.
 
+### Record references
+
+Active Job [deserializes arguments before perform callbacks](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution.rb#L55-L73).
+Its [GlobalID tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/argument_serialization_test.rb#L271-L320)
+distinguish missing records, unavailable lookups and duplicate keys.
+[Both engines](../COVERAGE.md#job-reference-resolution) reload typed
+keys on each attempt. The application supplies the lookup so it can
+enforce ownership and visibility. Grail stores keys in the queue's
+JSON payload and requires an explicit rule to discard deleted records.
+
 ### Job continuations
 
 Active Job [serializes steps and cursors](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/continuable.rb).

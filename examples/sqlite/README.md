@@ -436,6 +436,23 @@ application transaction. Set a busy timeout appropriate for your other
 writers. A failed write leaves that occurrence due. `Run` reports tick
 errors and continues. Set `OnError` for application-specific handling.
 
+### Print a sheet with current counts
+
+A stock change captures the count at submission. For a sheet that
+should reflect stock when the printer recovers, enqueue product keys.
+Repeat a key to print another copy.
+
+```go
+tea := job.Ref[inventory.Product](int64(1))
+err := Sheets.Enqueue(ctx, db, SheetOrder{tea, tea})
+```
+
+Register `SheetPrinter(db).Poll(db, printSheet)`. The handler receives
+the job ID and an ordered `SheetOrder`. Read each item's `Record` and
+use the job ID to deduplicate deliveries at the printer. The runner
+loads distinct products in one query on each attempt. A missing product
+discards the entire order. A lookup outage leaves it eligible for retry.
+
 ### Reprint the label on screen
 
 Pass the product ID and displayed revision to [PrintRequest](stock.go).

@@ -265,6 +265,15 @@ Register the configured runner with `runner.HandleTx` or call `runner.WorkOneTx`
 
 Use a persisted key. Zero is a valid key. An unset reference or a null key fails encoding. Missing fields fail when loaded. The caller chooses the finder, including any tenant filters and locks. For a composite key, use a struct with exported fields and adapt the generated finder in a closure. `job.LoadMany` calls one lookup with distinct comparable keys in first-seen order. Return a map of keys to row pointers. All keys must resolve. Repeated references share a pointer, and a missing row leaves the entire collection unloaded.
 
+On SQLite, set `sqlitejob.Runner[T].Resolve` and call
+`sqlitejob.Load(ctx, tx, &n.Message, Messages.Find)` in a transactional
+worker. With `Poll`, pass the pool in place of the nil transaction.
+For either engine, `ref.Resolve` accepts a key lookup closure and
+`job.ResolveMany` accepts a batch lookup closure. See the
+[inventory sheet](../examples/sqlite/README.md#print-a-sheet-with-current-counts).
+A missing row joined with another failure retains both causes and
+does not acquire the automatic `job.ErrRecordNotFound` classification.
+
 | Error matched with errors.Is | Meaning and default handling |
 | --- | --- |
 | `job.ErrSerialization` | A payload or cursor couldn't be encoded for storage. COPY errors also retain the PostgreSQL cause when available. |

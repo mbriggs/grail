@@ -75,6 +75,9 @@ type Runner[T any] struct {
 	Queue    Queue[T]
 	Attempts int
 	Wait     time.Duration
+	// Resolve loads current records after decoding on every attempt, before
+	// AroundPerform. Poll supplies nil. PollTx supplies the handler transaction.
+	Resolve func(context.Context, *sqlite.Tx, *T) error
 	// AroundPerform wraps each decoded attempt. Omitting next discards it.
 	AroundPerform Hook[T]
 	// Rules are checked in order. Attempts and Wait apply to unmatched errors.

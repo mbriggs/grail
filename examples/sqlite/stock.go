@@ -182,3 +182,35 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 		return next(ctx)
 	})
 }
+
+// SheetOrder keeps one reference per copy. Unlike a stock change, a sheet
+// should reflect the latest inventory when the printer comes back online.
+type SheetOrder []job.Reference[inventory.Product, int64]
+
+const Sheets sqlitejob.Queue[SheetOrder] = "inventory.sheets"
+
+// SheetPrinter resolves all products in one read before external printing.
+// Discard the whole order if a selected product has been removed.
+func SheetPrinter(shop sqlite.DB) sqlitejob.Runner[SheetOrder] {
+	return sqlitejob.Runner[SheetOrder]{
+		Queue: Sheets,
+		Resolve: func(ctx context.Context, tx *sqlite.Tx, order *SheetOrder) error {
+			db := shop
+			if tx != nil {
+				db = tx
+			}
+			return job.ResolveMany(*order, func(ids []int64) (map[int64]*inventory.Product, error) {
+				products, err := inventory.Products.Where(inventory.Products.ID.In(ids...)).All(ctx, db)
+				if err != nil {
+					return nil, err
+				}
+				found := make(map[int64]*inventory.Product, len(products))
+				for i := range products {
+					found[products[i].ID] = &products[i]
+				}
+				return found, nil
+			})
+		},
+		Rules: []sqlitejob.Rule[SheetOrder]{{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }}},
+	}
+}

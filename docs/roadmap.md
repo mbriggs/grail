@@ -156,9 +156,11 @@ handlers for streaming and other paths where they are simpler.
   cover missing registrations, veto, pair rollback and concurrent recovery.
   [Individual hooks](../COVERAGE.md#individual-sqlite-job-hooks) cover
   rejected reprints, rollback, retries and callback order.
-  Next compare SQLite reference resolution before perform with Active
-  Job and PostgreSQL. Exercise a changed row, a missing record and a
-  retry that must reload current data.
+  [Job reference resolution](../COVERAGE.md#job-reference-resolution)
+  covers changed stock, missing products, duplicate keys and retry.
+  Next compare Active Job's deferred enqueue with managed transaction
+  callbacks on both engines. Check nested rollback, mixed immediate
+  and deferred bulk work, schedule capture and failure after commit.
 
 ## 4. Release readiness
 

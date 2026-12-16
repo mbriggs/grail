@@ -376,3 +376,19 @@ func TestCursorJSONBNUL(t *testing.T) {
 		t.Fatal("expected only the original page, rolled back and scheduled for retry")
 	}
 }
+
+func TestReferenceMixedFailure(t *testing.T) {
+	cleanup := errors.New("cleanup failed")
+	failure := errors.Join(pgx.ErrNoRows, cleanup)
+	r := Ref[person](1)
+	r.Record = &person{"stale"}
+	err := r.Resolve(func(int) (person, error) { return person{}, failure })
+	if r.Record != nil || errors.Is(err, ErrRecordNotFound) || !errors.Is(err, cleanup) {
+		t.Fatalf("single lookup classified a mixed failure as missing: %v", err)
+	}
+	refs := []Reference[person, int]{r}
+	err = ResolveMany(refs, func([]int) (map[int]*person, error) { return nil, failure })
+	if errors.Is(err, ErrRecordNotFound) || !errors.Is(err, cleanup) {
+		t.Fatalf("batch lookup classified a mixed failure as missing: %v", err)
+	}
+}

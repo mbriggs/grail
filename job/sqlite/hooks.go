@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
@@ -74,7 +75,7 @@ func (p Producer[T]) EnqueueWith(ctx context.Context, db sqlite.Execer, value T,
 }
 
 func (r Runner[T]) perform(ctx context.Context, tx *sqlite.Tx, id int64, value *T, fn func(context.Context, *sqlite.Tx, int64, T) error) error {
-	if r.AroundPerform == nil {
+	if r.Resolve == nil && r.AroundPerform == nil {
 		return fn(ctx, tx, id, *value)
 	}
 	// Only the handler owns the continuation. A successful checkpoint
@@ -82,6 +83,11 @@ func (r Runner[T]) perform(ctx context.Context, tx *sqlite.Tx, id int64, value *
 	steps, _ := ctx.Value(jobrun.StepsKey{}).(*jobrun.Steps)
 	if steps != nil {
 		ctx = context.WithValue(ctx, jobrun.StepsKey{}, (*jobrun.Steps)(nil))
+	}
+	if r.Resolve != nil {
+		if err := r.Resolve(ctx, tx, value); err != nil {
+			return fmt.Errorf("%w: %w", job.ErrDeserialization, err)
+		}
 	}
 	return r.AroundPerform.run(ctx, tx, value, func(inner context.Context) error {
 		if steps == nil {

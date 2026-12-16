@@ -592,6 +592,30 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Job reference resolution
+
+[Inventory](examples/sqlite/sheet_job_test.go) compares the external
+printer's callback trace with [Active Job](job/testdata/reference_attempts.rb)
+after JSON serialization. Replay the same three references through an
+outage, a successful lookup, a stock change and a deletion. Count
+SQLite binds to check one lookup for two distinct products. Check
+copy order, shared record identity and an entirely unloaded sheet on
+failure. Rails replays the serialized envelope with an in-memory finder.
+SQLite retries the durable job and discards a separate deleted order.
+The comparison covers argument resolution and callback ordering. It
+does not compare queue retry scheduling.
+
+In a SQLite writer transaction, fail after an audit insert, change
+the product and retry. Check the new count before perform and inside
+the handler. A missing product skips both. Only one audit row survives.
+Compare [PostgreSQL](job/arguments_test.go) and check the generated
+finder preserves the missing-row cause. A lookup that joined a missing
+row with a cleanup error previously gained `job.ErrRecordNotFound`,
+which could discard the job. `TestReferenceMixedFailure` reproduces
+this and checks both individual and grouped lookups. A Go overlay
+that formatted the resolver error as plain text preserved its message
+but lost the cause. Both inventory tests failed on the first poll.
+
 ## Individual SQLite job hooks
 
 [Run Active Job](job/testdata/individual_hooks.rb) through its test

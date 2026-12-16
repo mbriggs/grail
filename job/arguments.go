@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
@@ -109,7 +110,8 @@ func (r *Reference[M, K]) UnmarshalJSON(data []byte) error {
 }
 
 func lookupError(err error) error {
-	if errors.Is(err, sql.ErrNoRows) {
+	// A missing record can be discarded. Never hide a second failure.
+	if errtree.Single(err, nil) && errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("%w: %w", ErrRecordNotFound, err)
 	}
 	return err
@@ -118,11 +120,16 @@ func lookupError(err error) error {
 // Load accepts a generated finder or an application lookup with additional
 // ownership checks. Pass the handler transaction or an explicit external pool.
 func (r *Reference[M, K]) Load(ctx context.Context, db record.DB, find func(context.Context, record.DB, K) (M, error)) error {
+	return r.Resolve(func(key K) (M, error) { return find(ctx, db, key) })
+}
+
+// Resolve loads the current record by key, clearing any previous result first.
+func (r *Reference[M, K]) Resolve(find func(K) (M, error)) error {
 	r.Record = nil
 	if !r.set {
 		return fmt.Errorf("%w: missing reference key", ErrInvalidPayload)
 	}
-	row, err := find(ctx, db, r.key)
+	row, err := find(r.key)
 	if err != nil {
 		return lookupError(err)
 	}
@@ -133,6 +140,12 @@ func (r *Reference[M, K]) Load(ctx context.Context, db record.DB, find func(cont
 // LoadMany resolves distinct keys in first-seen order. Every input must
 // resolve before any records are exposed. Repeated keys share a pointer.
 func LoadMany[M any, K comparable](ctx context.Context, db record.DB, refs []Reference[M, K], find func(context.Context, record.DB, []K) (map[K]*M, error)) error {
+	return ResolveMany(refs, func(keys []K) (map[K]*M, error) { return find(ctx, db, keys) })
+}
+
+// ResolveMany passes distinct keys to a single lookup and attaches records
+// in input order only when every key resolved.
+func ResolveMany[M any, K comparable](refs []Reference[M, K], find func([]K) (map[K]*M, error)) error {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -150,7 +163,7 @@ func LoadMany[M any, K comparable](ctx context.Context, db record.DB, refs []Ref
 			keys = append(keys, r.key)
 		}
 	}
-	rows, err := find(ctx, db, keys)
+	rows, err := find(keys)
 	if err != nil {
 		return lookupError(err)
 	}
