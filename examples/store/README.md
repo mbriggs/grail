@@ -115,6 +115,19 @@ go run . mailbox
 
 4. Open the printed unsubscribe path on the local server and confirm the POST. Try another zero-to-positive stock change. The mailbox keeps previous deliveries.
 
+PostgreSQL assigns a unique token on insert. To revoke a leaked link
+while keeping the subscription, replace the token with its database
+default in an authorized maintenance transaction.
+
+```sql
+UPDATE subscribers SET token = DEFAULT WHERE id = $1 RETURNING token
+```
+
+After commit, the old confirmation form and old reply address no longer
+work. Both paths check the token in the DELETE. A rollback leaves the
+old link usable. Existing mail still contains the old link. A subsequent
+restock loads the current token.
+
 On Unix you can run delivery and maintenance as [separate supervised processes](../../job/README.md#separate-worker-processes). From this directory, with DATABASE_URL set and migrations applied, run the following commands.
 
 ```sh

@@ -34,3 +34,11 @@ func Subscribe(ctx context.Context, db record.DB, productID int64, email string)
 		return err
 	})
 }
+
+// Unsubscribe checks the link at deletion time. A token rotation can
+// commit while the delete waits for the subscription's row lock.
+func Unsubscribe(ctx context.Context, db record.DB, token string) (int64, error) {
+	var productID int64
+	err := db.QueryRow(ctx, "DELETE FROM subscribers WHERE token=$1 RETURNING product_id", token).Scan(&productID)
+	return productID, err
+}

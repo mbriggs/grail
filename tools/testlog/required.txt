@@ -267,6 +267,8 @@ github.com/mbriggs/grail/examples/store/inventory.TestFailureNotice
 github.com/mbriggs/grail/examples/store.TestRestockTrace
 github.com/mbriggs/grail/examples/store.TestProductPatch
 github.com/mbriggs/grail/examples/store.TestUnsubscribeErrorReporting
+github.com/mbriggs/grail/examples/store.TestUnsubscribeRotation
+github.com/mbriggs/grail/examples/store.TestSubscriberToken
 github.com/mbriggs/grail/examples/store/inventory.TestRestockReporting
 github.com/mbriggs/grail/examples/store.TestBulkPartialIndex
 github.com/mbriggs/grail/examples/store.TestSchemaSnapshotRoundTrip

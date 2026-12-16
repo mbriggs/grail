@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"net/mail"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 func (m RestockMailer) ProcessReply(ctx context.Context, db record.DB) (bool, error) {
@@ -29,8 +31,8 @@ func (m RestockMailer) routeStop(ctx context.Context, tx pgx.Tx, msg *mail.Messa
 	if !ok || !strings.EqualFold(domain, m.domain()) || token == "" {
 		return mailbox.ErrBounce
 	}
-	n, err := Subscribers.Where(Subscribers.Token.Eq(token)).DeleteAll(ctx, tx)
-	if err == nil && n != 1 {
+	_, err = Unsubscribe(ctx, tx, token)
+	if report.Single(err) && errors.Is(err, pgx.ErrNoRows) {
 		return mailbox.ErrBounce
 	}
 	return err

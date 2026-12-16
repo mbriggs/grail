@@ -235,9 +235,11 @@ handlers for streaming and other paths where they are simpler.
   exchange scalar and composite IDs with Active Record and check current
   access. [Reset link revisions](../COVERAGE.md#reset-link-revisions)
   compare lifetime, purpose, rollback and changes to the account.
-  Next compare Active Record secure tokens with Stockroom subscription
-  links. Check initialization versus insert defaults, supplied values,
-  regeneration, uniqueness and the effect of rollback on existing links.
+  [Subscription links](../COVERAGE.md#subscription-token-rotation) check
+  token generation and concurrent revocation. Next audit Active Record
+  attribute normalization against email changes and lookups. Compare
+  typed queries, raw SQL and loading older rows. Check that normalization
+  and uniqueness agree when an address changes or two writers race.
 
 ## 4. Release readiness
 

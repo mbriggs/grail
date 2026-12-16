@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -132,11 +133,59 @@ func blockedImport(t *testing.T, hold pgx.Tx, batch []record.Row[inv.Subscriber]
 }
 
 func TestRailsSubscriberImport(t *testing.T) {
+	railsSubscribers(t, storeDB(t), "import.rb")
+}
+
+func TestSubscriberToken(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p, err := inv.Products.Create(ctx, db, inv.Products.Name.Set("Tea"))
+	check(t, err)
+	subs := inv.Products.Subscribers.For(p)
+	s := inv.Subscribers
+	first, err := subs.Create(ctx, db, s.Email.Set("first@example.org"), s.Token.Set("supplied"))
+	check(t, err)
+	if first.Token != "supplied" {
+		t.Fatal("token replaced")
+	}
+	_, err = subs.Create(ctx, db, s.Email.Set("second@example.org"), s.Token.Set(first.Token))
+	if !record.Constraint(err, record.UniqueViolation, "subscribers_token_key") {
+		t.Fatal(err)
+	}
+	got, err := inv.Unsubscribe(ctx, db, first.Token)
+	if err != nil || got != p.ID {
+		t.Fatal(got, err)
+	}
+	if _, err := inv.Unsubscribe(ctx, db, first.Token); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+}
+
+func TestRailsSubscriberToken(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	out := railsSubscribers(t, db, "subscriber_token.rb")
+	var tokens struct {
+		Product           int64
+		Previous, Current string
+	}
+	check(t, json.Unmarshal(out, &tokens))
+	if _, err := inv.Unsubscribe(ctx, db, tokens.Previous); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+	got, err := inv.Unsubscribe(ctx, db, tokens.Current)
+	if err != nil || got != tokens.Product {
+		t.Fatal(got, err)
+	}
+}
+
+func railsSubscribers(t *testing.T, db *pgx.Conn, script string) []byte {
+	t.Helper()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	db := storeDB(t)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/import.rb")
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+	return out
 }

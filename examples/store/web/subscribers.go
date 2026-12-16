@@ -56,15 +56,16 @@ func (c *productsController) Subscribe(ctx context.Context) (web.Response, error
 
 func (c *productsController) Unsubscribe(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	s, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(r.PathValue("token"))).First(ctx, c.DB)
-	if err != nil {
-		return nil, err
-	}
+	token := r.PathValue("token")
 	if r.Method == http.MethodPost {
-		if _, err := inventory.Subscribers.Destroy(ctx, c.DB, s.ID); err != nil {
+		productID, err := inventory.Unsubscribe(ctx, c.DB, token)
+		if err != nil {
 			return nil, err
 		}
-		return c.Redirect(c.Paths.Show(s.ProductID)), nil
+		return c.Redirect(c.Paths.Show(productID)), nil
+	}
+	if _, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(token)).Take(ctx, c.DB); err != nil {
+		return nil, err
 	}
 	c.Title = "Inventory"
 	return page(c, unsubscribe, r.URL.Path, http.StatusOK), nil

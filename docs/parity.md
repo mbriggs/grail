@@ -88,6 +88,13 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Opaque subscription tokens.** Rails [has_secure_token](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/secure_token.rb)
+  can issue a token before SQL. The [upstream tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/secure_token_test.rb)
+  cover supplied values and regeneration. [Stockroom](../COVERAGE.md#subscription-token-rotation)
+  uses PostgreSQL UUIDs at insert and on explicit reset. The unique
+  index covers all writers. Rails initialization, Base58 length and
+  prefix options remain application choices. Both the browser and mail
+  handler use the token as the deletion predicate.
 * **Revision-bound tokens.** Active Record [includes the declared lifetime
   in the purpose](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/token_for.rb#L14-L37)
   and [rechecks embedded data after lookup](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/token_for_test.rb#L64-L116).

@@ -944,3 +944,68 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 		t.Fatal(worked, letters, batches)
 	}
 }
+
+func TestUnsubscribeRotation(t *testing.T) {
+	for _, commit := range []bool{false, true} {
+		t.Run(fmt.Sprintf("commit=%t", commit), func(t *testing.T) {
+			t.Parallel()
+			ctx, db := t.Context(), storeDB(t)
+			p, err := inventory.Products.Create(ctx, db, inventory.Products.Name.Set("Tea"))
+			check(t, err)
+			s := inventory.Subscribers
+			draft := s.New()
+			if draft.Token != "" {
+				t.Fatal("token generated before insert")
+			}
+			draft.Email = "reader@example.org"
+			sub, err := inventory.Products.Subscribers.For(p).Save(ctx, db, draft)
+			check(t, err)
+			path := "/unsubscribe/" + sub.Token
+			b := browser{handler: web.Routes(db)}
+			b.request(t, "GET", path, nil, 200)
+			other, err := pgx.ConnectConfig(ctx, db.Config())
+			check(t, err)
+			defer other.Close(ctx)
+			tx, err := other.Begin(ctx)
+			check(t, err)
+			defer tx.Rollback(ctx)
+			var replacement string
+			check(t, tx.QueryRow(ctx, "UPDATE subscribers SET token=DEFAULT WHERE id=$1 RETURNING token", sub.ID).Scan(&replacement))
+			if replacement == "" || replacement == sub.Token {
+				t.Fatal("token did not change")
+			}
+			form := url.Values{"authenticity_token": {b.token}}
+			req := httptest.NewRequestWithContext(ctx, "POST", path, strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			for _, cookie := range b.cookies {
+				req.AddCookie(cookie)
+			}
+			pid := int32(db.PgConn().PID())
+			done := make(chan int, 1)
+			go func() {
+				w := httptest.NewRecorder()
+				b.handler.ServeHTTP(w, req)
+				done <- w.Code
+			}()
+			testdb.WaitForBlock(t, ctx, tx, pid, done)
+			if commit {
+				check(t, tx.Commit(ctx))
+			} else {
+				check(t, tx.Rollback(ctx))
+			}
+			got := <-done
+			row, err := s.Find(ctx, db, sub.ID)
+			if !commit {
+				if got != 303 || !errors.Is(err, pgx.ErrNoRows) {
+					t.Fatalf("after rollback: status %d, lookup error %v", got, err)
+				}
+				return
+			}
+			if got != 404 || err != nil || row.Token != replacement {
+				t.Fatalf("after rotation: status %d, lookup error %v", got, err)
+			}
+			b.request(t, "GET", path, nil, 404)
+			b.request(t, "GET", "/unsubscribe/"+replacement, nil, 200)
+		})
+	}
+}

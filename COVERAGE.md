@@ -2833,6 +2833,25 @@ and tests owner recreation before the worker starts. It does not cover
 reusing a target key, simultaneous owner recreation or distributed
 transactions across tenant databases.
 
+## Subscription token rotation
+
+[Stockroom](examples/store/store_test.go) opens the confirmation form,
+rotates the token on a second PostgreSQL connection and starts a POST
+before the rotation finishes. Wait for PostgreSQL to identify the blocker.
+Committing the rotation used to return 303 and delete the row by ID.
+[Unsubscribe](examples/store/inventory/subscriber.go) now matches the
+token in DELETE RETURNING. After commit the POST returns 404 and the
+replacement link works. After rollback the POST returns 303 and the
+subscription is gone. The inbound mail handler uses the same statement.
+
+[Active Record](examples/store/testdata/subscriber_token.rb) exercises
+both creation timings, a supplied token, a uniqueness conflict and
+regeneration with rollback and commit on the Stockroom schema.
+[Grail](examples/store/import_test.go) consumes the current Rails token
+and rejects the previous one. Separate local checks cover supplied tokens,
+duplicate rejection and replay. A unique index prevents simultaneous
+duplicates. It cannot prevent deliberate reuse after deletion.
+
 ## Stockroom edits
 
 [Stockroom subscriptions](examples/store/store_test.go) previously
