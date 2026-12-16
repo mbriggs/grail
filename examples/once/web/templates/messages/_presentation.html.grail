@@ -1,1 +1,1 @@
-<div dir="auto" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}</div>
+<div class="lexxy-content" dir="auto" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}</div>

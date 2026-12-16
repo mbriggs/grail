@@ -5591,6 +5591,13 @@ literal names and stop before expiry. Removing membership checks in an
 overlay let a nonmember subscribe and failed TestTypingIdentity.
 The same test revokes a member between publication and delivery.
 
+The table paste and two Trix editing cases passed 32 assertions in
+Once. Grail’s Chromium test reloads the saved table, lists, link,
+heading, quote, code lines and mention. Without the Lexxy content
+class, table borders computed as separate. The stored Trix fixture
+uses a Grail-signed user reference. Importing Rails SGIDs and editing
+Open Graph embeds remain separate work.
+
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
 `WithoutLayout` method adds seven framework lines. Campfire’s

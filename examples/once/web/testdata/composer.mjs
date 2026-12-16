@@ -121,6 +121,23 @@ try {
   await field.press("Backspace")
   await empty()
 
+  // Match Once's clipboard payload. The editor must prefer the HTML
+  // representation and the server must preserve the table after reload.
+  await field.click()
+  await field.evaluate(content => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData("text/plain","Name Points\nJason 10")
+    clipboardData.setData("text/html","<table><tr><th>Name</th><th>Points</th></tr><tr><td>Jason</td><td>10</td></tr></table>")
+    content.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData}))
+  })
+  await field.locator("table").waitFor()
+  await tab.getByRole("button",{name:"Send",exact:true}).click()
+  const table = tab.locator("article table")
+  await table.locator("th").filter({hasText:"Name"}).waitFor()
+  await room(1)
+  assert.deepEqual(await table.locator("th,td").allTextContents(),["Name","Points","Jason","10"])
+  assert.equal(await table.evaluate(node => getComputedStyle(node).borderCollapse),"collapse")
+
   // A server error keeps the draft. A successful response must not
   // erase edits made while the submission was in flight.
   const path = "**/rooms/1/messages"
@@ -262,6 +279,22 @@ try {
   await mobile.locator("article [dir=auto]").getByText("reply",{exact:true}).waitFor()
   assert.equal(await mobile.locator("article").count(),1)
   await touch.close()
+
+  await room(3)
+  await tab.getByRole("link",{name:"Edit message"}).click()
+  await edit.locator("h1").waitFor()
+  assert.equal(await edit.locator(".mention").textContent(),"<em>Kevin</em>")
+  await edit.press("Control+Enter")
+  await edit.waitFor({state:"detached"})
+  await room(3)
+  const archive = tab.locator("article [dir=auto]")
+  for (const [selector,text] of Object.entries({
+    strong:"bold", em:"italic", "s,del":"gone", 'a[href="https://example.com/"]':"link",
+    h1:"Heading", blockquote:"quoted", "ol li":"first", ".mention":"<em>Kevin</em>"
+  })) assert.equal(await archive.locator(selector).textContent({timeout:2000}),text,selector)
+  assert.deepEqual(await archive.locator("ul li").allTextContents(),["one","two"])
+  assert.equal(await archive.locator("pre").innerText(),"line 1\nline 2")
+  assert.match(await archive.innerText(),/Hello bold italic gone link\s*second line/)
 
   // Leave the open tab's cookies intact, including the stale session token.
   const elsewhere = await request.newContext({storageState:await context.storageState()})
