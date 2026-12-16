@@ -736,6 +736,49 @@ Concurrent misses can duplicate decoding. Only a complete PNG wins
 publication. Cleanup takes the SQLite writer lock during local removal,
 so this design would stall writes with a slow remote provider.
 
+### Download a private remote original
+
+Mount [Originals](original.go) for attachments already published to a
+private bucket. Supply a trusted HTTPS bucket URL without a query string
+and a transport that signs HEAD and GET requests. The reader looks up
+`inventory/<blob key>` and never falls back to the local directory.
+Keep this bucket separate from mirror cleanup.
+
+```go
+links, err := signed.New[sqlite.OriginalLink]("catalog.original", secret)
+if err != nil {
+    return err
+}
+mux.Handle("GET /originals/{token}", sqlite.Originals{
+    DB: db, Links: links, Transport: signingTransport, Bucket: bucketURL,
+})
+```
+
+After authorizing the viewer for the original, sign the current
+attachment's access token. Anyone holding the URL can use it until
+expiry or revocation. Thumbnail links have a different purpose and type.
+
+```go
+token, err := links.SignURL(sqlite.OriginalLink{AccessToken: row.AccessToken},
+    time.Now().Add(5*time.Minute))
+if err != nil {
+    return err
+}
+path := "/originals/" + token
+```
+
+The shop requires an immutable object, a known size of 1 byte through
+5 MiB and a strong ETag. It stages the full response or one byte range
+before checking the link and attachment again. A detach or replacement
+before that check withholds the download. A later revocation cannot
+recall bytes already released. Four transfers can stage concurrently
+per process with a 15-second deadline for fetching and checking access.
+Set the HTTP server's write timeout separately.
+
+This reader assumes publication is complete. The local upload and
+attachment helpers still publish to disk. Mirroring can lag or fail,
+so an attachment alone does not establish that a remote copy exists.
+
 ### Mirror originals to a private bucket
 
 Run [Photos.Mirror](mirror.go) periodically and after local cleanup. Give

@@ -1978,6 +1978,15 @@ removal. It preserves local reads through outages and keeps provider
 authentication outside Grail. A remote primary would need its own proof
 of publication before attaching.
 
+For an [already published original](examples/sqlite/README.md#download-a-private-remote-original),
+authorize before sending a bucket request and again before releasing
+the bytes. Use `storage.ServeDownload` with a HEAD request to resolve
+the single range. Pin the GET to the ETag observed on the bucket HEAD.
+The shop trades an extra round trip and bounded staging memory for
+the ability to discard a partial response after revocation or transfer
+failure. The ETag protects the interval between those requests. It
+does not authenticate the original upload. Keep keys immutable.
+
 ### D66. Which SQLite jobs can a batched clear remove?
 
 Keep the original job ID for external deduplication. Limit each clear to

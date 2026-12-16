@@ -122,9 +122,12 @@ handlers for streaming and other paths where they are simpler.
   Campfire membership grants, conflicts and atomic archive moves.
   [Delayed cleanup](../COVERAGE.md#delayed-singular-deletion) covers
   reused target IDs, retries and competing owner recreation.
-  Next compare private remote primary reads with Active Storage using
-  SQLite Inventory. Verify ranges, cancellation, missing objects and
-  revocation during transfer. Keep mirror reconciliation separate.
+  [Private remote reads](../COVERAGE.md#private-remote-originals) cover
+  ranges, cancellation, missing objects and revocation in flight.
+  Next verify publication before attaching an original in a remote
+  primary. Compare Active Storage on checksum mismatch and retry.
+  Exercise a lost PUT reply, a failed database commit and abandoned
+  keys without relying on local mirror reconciliation.
 
 ## 4. Release readiness
 

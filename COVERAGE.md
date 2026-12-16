@@ -1233,6 +1233,22 @@ header checks, removes 13 net production lines from the shop and adds
 93 net test lines. SQL and generated records stay unchanged. Build size,
 compile time and allocations were unmeasured.
 
+## Private remote originals
+
+[SQLite Inventory](examples/sqlite/original_test.go) compares full downloads,
+inclusive and exclusive Ruby ranges (`19..21` and `19...22`), clipping at
+EOF (`2..999`) and a missing object against Rails DiskService. See the
+[shared service tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/test/service/shared_service_tests.rb#L98-L104)
+and [S3 range requests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/lib/active_storage/service/s3_service.rb#L45-L66).
+
+A loopback HTTP origin changes validators, ignores ranges, redirects and
+truncates bodies. A second SQLite connection detaches or replaces a photo
+while the origin pauses mid-body. Removing the final authorization check
+with a Go overlay exposed the staged bytes in both cases. A separate
+Moto 5.1.17 rehearsal used presigned HEAD and GET requests for a full
+download and a three-byte range. These checks assume an already published
+object and leave remote publication and hosted AWS permissions unverified.
+
 ## Remote photo mirrors
 
 [The Ruby comparison](examples/sqlite/testdata/mirror.rb) runs Rails'
