@@ -5,6 +5,7 @@ import (
  <%if .Dates%>"time"<%end%>
 
  <%if .SQLite%>"database/sql"
+ <%if .LockType%>"github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/model"
@@ -21,14 +22,14 @@ func (in <%.Model%>Input) Validate() model.Errors[<%.Model%>] {
  <%end%><%end%>return errs
 }
 
-func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>,id int64)(<%.Model%>,error){
+func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%.Model%>,error){
  <%if .References%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){
- return in.SaveTx(ctx,tx,id)
+ return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
 }
 
 // SaveTx keeps the caller's reference checks and the write in one transaction.
-func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64)(<%.Model%>,error){
+func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%.Model%>,error){
  <%end%>if err:=in.Validate().Err();err!=nil{
  return <%.Model%>{},err}
  if id==0{
@@ -39,7 +40,8 @@ func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>
  <%if not .References%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){<%end%>
  row,err:=<%.Relation%>.Where(<%.Relation%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%.Model%>{},err}
- <%range .Fields%>row.<%.Name%>=in.<%.Name%>
+ <%if .LockType%>if row.LockVersion!=version{return <%.Model%>{},record.ErrStale}
+ <%end%><%range .Fields%>row.<%.Name%>=in.<%.Name%>
  <%end%>if !<%.Relation%>.Changes(row).Any(){return row,nil}
  return <%.Relation%>.Save(ctx,tx,row)
  <%if not .References%>})<%end%>

@@ -53,6 +53,10 @@ func TestRailsResetPolicy(t *testing.T) {
 	}
 }
 
+func TestRailsSubmittedVersion(t *testing.T) {
+	railsShop(t, "locking.rb")
+}
+
 func TestRailsRequiredParent(t *testing.T) {
 	railsShop(t, "review.rb")
 }
@@ -71,6 +75,12 @@ func railsShop(t *testing.T, script string) []byte {
 }
 
 func TestScaffoldReferenceFields(t *testing.T) {
+	for _, args := range [][]string{{"lock_version:integer"}, {"name", "lock_version:string"}, {"name", "lock_version:integer", "lock_version:integer"}} {
+		var r resource
+		if err := r.bindFields(args, packages{}); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
 	cfg := packages{owners: map[string]int{"": 0}, Records: []recordPackage{{Output: "domain/records.gen.go"}}}
 	for _, args := range [][]string{{"save_tx", "product:references"}, {"product:belongs_to", "save_tx"}} {
 		var r resource
@@ -236,7 +246,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	wantMigrations := 2
 	if split {
 		wantMigrations++
-		check(app.run(ctx, []string{"g", "scaffold", "Review", "product:belongs_to", "person:references"}))
+		check(app.run(ctx, []string{"g", "scaffold", "Review", "product:belongs_to", "person:references", "lock_version:integer"}))
 	}
 	paths, err := filepath.Glob(filepath.Join(appDir, "db/migrate/*.sql"))
 	check(err)

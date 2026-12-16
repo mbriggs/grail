@@ -253,6 +253,9 @@ func (d ddl) columnType(field string, required bool) (string, string, string, er
 	}
 	if typ != "" && required && kind != "references" && kind != "belongs_to" {
 		typ += " NOT NULL"
+		if field == "lock_version:integer" {
+			typ += " DEFAULT 0"
+		}
 	}
 	return col, typ, idx, nil
 }

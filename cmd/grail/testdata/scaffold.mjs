@@ -66,6 +66,15 @@ try {
   assert.equal(await bio.inputValue(), text)
   assert.equal(await active.isChecked(), true)
   assert.equal(await day.inputValue(), "2024-02-29")
+  for (const method of ["PATCH", "DELETE"]) {
+    const status = await page.locator('input[name="version"]').evaluate(async (input, method) => {
+      const data = new FormData(input.form)
+      data.set("_method", method)
+      data.append("version", new File(["0"], "version.txt"))
+      return (await fetch(input.form.action, {method:"POST", body:data})).status
+    }, method)
+    assert.equal(status, 400)
+  }
   await active.uncheck()
   // Native controls sanitize impossible dates. Simulate a custom client.
   await day.evaluate(input => { input.type = "text" })
@@ -77,13 +86,44 @@ try {
   await saved.goto(show)
   assert.equal(await saved.getByText("2024-02-29", {exact:true}).count(), 1)
   await saved.close()
+  const other = await browser.newContext()
+  const stale = await other.newPage()
+  stale.setDefaultTimeout(5000)
+  await stale.goto(show)
+  await stale.getByLabel("Email address").fill("customer@example.org")
+  await stale.getByLabel("Password").fill("test password")
+  await stale.getByRole("button", {name:"Sign in"}).click()
+  await stale.waitForURL(show)
+  const deletion = await other.newPage()
+  await deletion.goto(show)
+  await stale.getByRole("link", {name:"Edit Person"}).click()
+  const version = stale.locator('input[name="version"]')
+  assert.equal(await version.inputValue(), "0")
+  async function attempt(tab, button, status) {
+    const [response] = await Promise.all([
+      tab.waitForResponse(r => r.request().isNavigationRequest() && r.request().method() === "POST"),
+      tab.getByRole("button", {name:button}).click()
+    ])
+    assert.equal(response.status(), status)
+  }
   await day.fill("2025-03-01")
   await bio.fill("Updated")
   await submit("Save Person", 303, "PATCH")
   assert.equal(await page.locator("dd").last().textContent(), "Updated")
   assert.equal(await page.locator("dd").first().textContent(), "false")
   assert.equal(await page.getByText("2025-03-01", {exact:true}).count(), 1)
+  await stale.getByLabel("Email").fill("")
+  await attempt(stale, "Save Person", 422)
+  assert.equal(await version.inputValue(), "0")
+  await stale.getByLabel("Email").fill("other@example.org")
+  await attempt(stale, "Save Person", 409)
+  await attempt(deletion, "Delete Person", 409)
+  await stale.goto(show + "/edit")
+  assert.equal(await version.inputValue(), "1")
+  assert.equal(await stale.getByLabel("Bio").inputValue(), "Updated")
   await submit("Delete Person", 303, "DELETE")
+  await attempt(stale, "Save Person", 404)
+  await other.close()
   assert.equal(await page.getByText("No records yet.").count(), 1)
   assert.equal((await page.goto(show)).status(), 404)
 

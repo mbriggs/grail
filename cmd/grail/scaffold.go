@@ -30,6 +30,7 @@ var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseF
 type resourceField struct{ Column, Name, Query, Label, Type, Binder, Example, Parent string }
 type resource struct {
 	SQLite, Dates               bool
+	LockType                    string
 	Module, Package, Domain     string
 	Scope, Table                string
 	Model, Controller, Relation string
@@ -344,6 +345,13 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 	fields := map[string]bool{"Save": true, "Validate": true, "ID": true, "CreatedAt": true, "UpdatedAt": true, "LockVersion": true}
 	queries := map[string]bool{}
 	for _, arg := range args {
+		if arg == "lock_version:integer" && r.LockType == "" {
+			r.LockType = "int32"
+			if r.SQLite {
+				r.LockType = "int64"
+			}
+			continue
+		}
 		col, kind, typed := strings.Cut(arg, ":")
 		if kind == "references" || kind == "belongs_to" {
 			col += "_id"
@@ -385,6 +393,9 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, date, boolean or references", arg)
 		}
 		r.Fields = append(r.Fields, f)
+	}
+	if len(r.Fields) == 0 {
+		return fmt.Errorf("expected an editable field alongside lock_version")
 	}
 	if len(r.References) != 0 && fields["SaveTx"] {
 		return fmt.Errorf("field save_tx conflicts with reference writes")

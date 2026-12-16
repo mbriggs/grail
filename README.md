@@ -104,6 +104,22 @@ The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p
 
 Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers, `:date` for a calendar day, `:boolean` for a checkbox and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
 
+For optimistic locking, include `lock_version:integer` when scaffolding,
+for example `bin/grail generate scaffold Order number:string lock_version:integer`.
+The migration sets a required version with default zero. Edit and delete
+forms submit the version the user saw. Invalid edits retain it. A stale
+submission returns 409 even if the submitted values match the current row.
+Missing, repeated or invalid versions return 400.
+
+To upgrade an edited scaffold, add `lock_version INTEGER NOT NULL DEFAULT 0`
+in a migration and run `bin/grail db:migrate`. This regenerates records and
+leaves your controller, input and templates alone. The new `Destroy`
+signature requires a version. Pass the hidden form value to both destroy
+and update (`int32` on PostgreSQL, `int64` on SQLite). Inside the write
+transaction compare it with the locked row before checking for changes.
+Keep it out of permitted attributes. When redisplaying errors, keep the
+submitted version so a retry cannot overwrite someone else's edit.
+
 To associate reviews with products, run `bin/grail g scaffold Review product:references body:text` and `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id` pointing to `products.id` and an integer input labeled Product ID. `:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The controller checks existence and calls `in.SaveTx(ctx, tx, id)` in one transaction. PostgreSQL holds a key-share lock on the product. SQLite uses the generated app's immediate write transaction. Scope that lookup to the current user's permitted products when adding authorization. The generated request test rejects malformed IDs. To test a successful submission, create a product in the test and submit its returned ID as `review[product_id]`.
 
 Edit `web/templates/products/show.html.grail` to change the product page. Shared helpers live in `web/application_controller.go` and the layout in `web/templates/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. Restart after changing Go code. See [development reloads](web/README.md#development-reloads) for existing applications and deployment.

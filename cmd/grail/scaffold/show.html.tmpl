@@ -2,4 +2,7 @@
 <%range .Fields%>  <dt><%.Label%></dt><dd>{{ data.<%.Name%><%if eq .Binder "Date"%>.Format("2006-01-02")<%end%> }}</dd>
 <%end%></dl>
 <a href="{{ view.Paths.Edit(data.ID) }}">Edit <%.Model%></a>
-{{ view.Forms().ButtonTo("Delete <%.Model%>", view.Paths.Show(data.ID), "DELETE") }}
+<%if .LockType%>{% render "shared/form", view.Forms().Submission(view.Paths.Show(data.ID), "DELETE") do %}
+  <input type="hidden" name="version" value="{{ data.LockVersion }}">
+  <button>Delete <%.Model%></button>
+{% end %}<%else%>{{ view.Forms().ButtonTo("Delete <%.Model%>", view.Paths.Show(data.ID), "DELETE") }}<%end%>

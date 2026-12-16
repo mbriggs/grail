@@ -4,6 +4,9 @@ import (
  "context"
  "net/http"
  "net/url"
+ <%if .LockType%>"errors"
+ "github.com/mbriggs/grail/report"
+ <%if or .SQLite (not .References)%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
@@ -64,14 +67,41 @@ func(c *<%.Controller%>) Show(ctx context.Context)(domain.<%.Model%>,error){
  return domain.<%.Relation%>.Find(ctx,c.DB,id)
 }
 
-func(c *<%.Controller%>) Edit(ctx context.Context)(web.Form[domain.<%.Model%>],error){
+<%if .LockType%>type <%.Model%>Editor struct{
+ Form web.Form[domain.<%.Model%>]
+ Version <%.LockType%>
+}
+
+func(c *<%.Controller%>) version()(<%.LockType%>,bool){
+ r:=c.Request
+ if r.MultipartForm!=nil&&len(r.MultipartForm.File["version"])!=0{return 0,false}
+ v,err:=params.Scalar[<%.LockType%>](r.PostForm["version"])
+ return v,err==nil&&v>=0
+}
+
+func(c *<%.Controller%>) reject(status int)web.Response{
+ return func(w http.ResponseWriter)error{http.Error(w,http.StatusText(status),status);return nil}
+}
+
+func(c *<%.Controller%>) writeFailure(err error)(web.Response,error){
+ if report.Single(err)&&errors.Is(err,record.ErrStale){return c.reject(http.StatusConflict),nil}
+ return nil,err
+}
+
+func(c *<%.Controller%>) Edit(ctx context.Context)(<%.Model%>Editor,error){
+ row,err:=c.Show(ctx)
+ if err!=nil{return <%.Model%>Editor{},err}
+ f,_:=c.form(row,nil)
+ return <%.Model%>Editor{f,row.LockVersion},nil
+}
+<%else%>func(c *<%.Controller%>) Edit(ctx context.Context)(web.Form[domain.<%.Model%>],error){
  row,err:=c.Show(ctx)
  if err!=nil{return web.Form[domain.<%.Model%>]{},err}
  f,_:=c.form(row,nil)
  return f,nil
 }
 
-func(c *<%.Controller%>) Create(ctx context.Context)(web.Response,error){return c.save(ctx,0)}
+<%end%>func(c *<%.Controller%>) Create(ctx context.Context)(web.Response,error){return c.save(ctx,0)}
 func(c *<%.Controller%>) Update(ctx context.Context)(web.Response,error){
  id,err:=web.ID(c.Request)
  if err!=nil{return nil,err}
@@ -79,7 +109,13 @@ func(c *<%.Controller%>) Update(ctx context.Context)(web.Response,error){
 }
 
 func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
- f,in:=c.form(domain.<%.Model%>{ID:id},c.Request.PostForm)
+ <%if .LockType%>var version <%.LockType%>
+ if id!=0{
+ var ok bool
+ version,ok=c.version()
+ if !ok{return c.reject(http.StatusBadRequest),nil}
+ }
+ <%end%>f,in:=c.form(domain.<%.Model%>{ID:id},c.Request.PostForm)
  f.CheckMultipart(c.Request.MultipartForm)
  <%if .References%>errs:=in.Validate()
  if f.Valid(errs){
@@ -90,27 +126,30 @@ func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
    errs.Add(domain.<%$.Relation%>.<%.Query%>,"<%.Label%> does not exist.")
   }
   <%end%>if errs.Len()!=0{return domain.<%.Model%>{},nil}
-  return in.SaveTx(ctx,tx,id)
+  return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
- if err!=nil{return nil,err}
+ if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}
  if f.Valid(errs){return c.Redirect(c.Paths.Show(row.ID)),nil}
  }
  <%else%>if !f.Valid(in.Validate()){<%end%>
  target:="<%.Table%>/new"
  if id!=0{
  if _,err:=domain.<%.Relation%>.Find(ctx,c.DB,id);err!=nil{return nil,err}
- target="<%.Table%>/edit"
+ <%if .LockType%>return web.Render(c,"<%.Table%>/edit",<%.Model%>Editor{f,version},http.StatusUnprocessableEntity),nil<%else%>target="<%.Table%>/edit"<%end%>
  }
  return web.Render(c,target,f,http.StatusUnprocessableEntity),nil
  <%if not .References%>}
- row,err:=in.Save(ctx,c.DB,id)
- if err!=nil{return nil,err}
+ row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}
  return c.Redirect(c.Paths.Show(row.ID)),nil<%end%>
 }
 
 func(c *<%.Controller%>) Destroy(ctx context.Context)(web.Response,error){
  id,err:=web.ID(c.Request)
- if err==nil{_,err=domain.<%.Relation%>.Destroy(ctx,c.DB,id)}
  if err!=nil{return nil,err}
+ <%if .LockType%>version,ok:=c.version()
+ if !ok{return c.reject(http.StatusBadRequest),nil}
+ <%end%>_,err=domain.<%.Relation%>.Destroy(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}
  return c.Redirect(string(c.Paths)),nil
 }

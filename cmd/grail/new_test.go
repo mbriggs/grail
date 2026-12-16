@@ -157,7 +157,7 @@ func TestNewApp(t *testing.T) {
     if len(raw)==2 && !strings.Contains(rejected,"Submit only one value."){t.Fatal("missing duplicate error",rejected)}
  }
  path := post(base, values, 303)`)
-			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "delivery_on:date", "bio:text")
+			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "delivery_on:date", "bio:text", "lock_version:integer")
 			inApp("generate", "scaffold", "Review", "product:references", "body:text")
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
@@ -206,6 +206,15 @@ func TestNewApp(t *testing.T) {
  values.Set("person[bio]",bio)
  path := post(base, values, 303).Header().Get("Location")
  values.Set("_method","PATCH")
+ for _,method:=range []string{"PATCH","DELETE"}{
+ values.Set("_method",method)
+ for _,raw:=range [][]string{nil,{""},{"-1"},{"0","0"},{"oops"},{"9223372036854775808"}}{
+ values["version"]=raw
+ post(path,values,400)
+ }
+ }
+ values.Set("_method","PATCH")
+ values.Set("version","0")
  values.Set(key,"2025-02-29")
  post(path,values,422)
  values.Set(key,"2024-02-29")

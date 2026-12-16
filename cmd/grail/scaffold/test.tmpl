@@ -30,7 +30,7 @@ func Test<%.Controller%>(t *testing.T){
  }
  post(base,url.Values{},422)
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}<%end%>
- post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}},404)
+ post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}<%if .LockType%>,"version":{"0"}<%end%>},404)
  values:=url.Values{
  <%range .Fields%>"<%$.Scope%>[<%.Column%>]":<%if eq .Type "bool"%>{"0","1"}<%else%>{"<%.Example%>"}<%end%>,
  <%end%>}
@@ -42,10 +42,15 @@ func Test<%.Controller%>(t *testing.T){
  client.Get(path,200)
  client.Get(path+"/edit",200)
  values.Set("_method","PATCH")
+ <%if .LockType%>values.Set("version","0")
+ post(path,values,303) // An unchanged edit keeps its version.
+ <%end%>
  <%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%if eq .Type "bool"%>0<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%>")
  post(path,values,303)
  if !strings.Contains(client.Get(path,200).Body.String(),"<dd><%if eq .Type "bool"%>false<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%></dd>"){ t.Fatal("update did not persist") }
- <%end%>post(path,url.Values{"_method":{"DELETE"}},303)
+ <%end%><%if .LockType%>post(path,values,409)
+ post(path,url.Values{"_method":{"DELETE"},"version":{"0"}},409)
+ <%end%>post(path,url.Values{"_method":{"DELETE"}<%if .LockType%>,"version":{"1"}<%end%>},303)
  client.Get(path,404)
  <%end%>
 }
