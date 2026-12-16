@@ -106,6 +106,11 @@ independent of the renderer's measured value.
   writers, including bulk and native statements. Compare aborts, stale
   deletes, inverse changes and after-commit effects before extracting more
   lifecycle machinery.
+  Rails [captures IDs](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/has_many_association.rb)
+  and [checks the owner](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/destroy_association_async_job.rb)
+  before destroying those IDs. The [dual-engine trial](../COVERAGE.md#delayed-dependent-destruction)
+  also checks each child's current owner. Rails' [broader cases](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/activejob/destroy_association_async_test.rb)
+  include composite and through keys. Those asynchronous paths remain open.
 * **Attribution.** Rails' uniqueness validator can race a concurrent write.
   Ecto SQL's PostgreSQL adapter extracts constraint names and Ecto Repo
   matches declared constraints. No tested class passed [D53](../COVERAGE.md#sql-failure-attribution). [PostgreSQL rewrites](../PERSISTENCE.md#constraint-attribution-costs)

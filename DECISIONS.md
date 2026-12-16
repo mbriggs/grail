@@ -2123,6 +2123,34 @@ changes, and one batched query resolves visible references without
 fetching file bytes. [Verification](COVERAGE.md#quoted-files) covers
 replacement, access changes and stale editors.
 
+### D74. What authorizes a delayed dependent deletion?
+
+Keep deletion policy in the application. Enqueue work in the transaction
+that retires the owner. Capture the IDs the operation covers and check
+ownership again at execution. Use the existing typed queues and a short
+transactional handler for each bounded batch.
+
+For example, retiring order 1 captures line IDs 1 and 2. If line 2 moves
+to order 7, the worker's `DELETE FROM lines WHERE id=$1 AND order_id=$2`
+leaves it there. Rails' default job deletes both. If the second deletion
+fails, Grail rolls the batch back with its acknowledgement. Rails may
+already have committed the first deletion. A restored owner cancels
+the trial's pending work. Rails raises an owner error. See the
+[comparison](COVERAGE.md#delayed-dependent-destruction).
+
+This costs an ID scan during retirement, durable IDs in the queue and
+one owner check per batch. Use immutable identities or include generation
+keys if IDs can be reused. Coordinate restores and attachment changes
+with the worker when they can overlap. A hard delete cannot leave rows
+behind an immediate foreign key. Keep database cascades where the
+application needs immediate cleanup.
+
+[Campfire](examples/campfire/chat/administration.go) instead revokes
+memberships immediately and queues the room ID. The worker locks the
+room and checks for new members before deleting it. A generated callback
+could not infer whether to preserve a rejoined room or remove a fixed
+set of lines. Neither case requires a new public association API.
+
 ## Pending
 
 None.

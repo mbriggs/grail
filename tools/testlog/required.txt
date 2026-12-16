@@ -38,6 +38,8 @@ github.com/mbriggs/grail/record/sqlite.TestFailedSavepointCleanup
 github.com/mbriggs/grail/record/sqlite.TestSavepointCallbacks
 github.com/mbriggs/grail/record/sqlite.TestDeferredCommitReply
 github.com/mbriggs/grail/examples/store.TestRestockCommitBoundary
+github.com/mbriggs/grail/record.TestPostgresAsyncDestroy
+github.com/mbriggs/grail/record.TestSQLiteAsyncDestroy
 github.com/mbriggs/grail/record.TestCounterHistories
 github.com/mbriggs/grail/record.TestUpsertTouchHistories
 github.com/mbriggs/grail/record.TestAssociationWrites

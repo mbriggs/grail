@@ -2006,6 +2006,27 @@ delete in each case. The loop controls transaction placement. These
 checks compare effects and callback order, excluding Ruby object state
 and association cache contents.
 
+## Delayed dependent destruction
+
+[The order trial](record/dependent_async_test.go) drives real PostgreSQL
+and SQLite queues. [Active Record and Active Job](record/testdata/destroy_async.rb)
+run against PostgreSQL with the Rails test adapter. Nine histories check
+rollback, empty collections, hard and soft deletion, restoration, owner
+recreation, reassignment, late insertion and a fault on the second line.
+The comparison includes surviving owners, captured ID batches, blocked
+jobs, state at failure and surviving children. The Rails probe replays
+the failed job explicitly. Both Go workers retry the same job ID and
+payload through their persisted retry policies.
+
+A Go overlay removing `AND order_id=$2` from the worker delete made
+both move cases lose line 2, leaving only line 4. [D74](DECISIONS.md#d74-what-authorizes-a-delayed-dependent-deletion)
+explains this difference and the transaction boundary. The trial assumes
+positive, stable line IDs. Ownership changes occur between enqueue and
+execution. It does not cover concurrent owner recreation during a batch,
+composite keys, through associations or generated lifecycle callbacks.
+[Campfire room tests](examples/campfire/rooms_test.go) separately race
+a rejoin against the cleanup lock and inject dependent failure.
+
 ## Stockroom edits
 
 [Stockroom subscriptions](examples/store/store_test.go) previously
