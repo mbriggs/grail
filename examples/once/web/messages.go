@@ -2,57 +2,146 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/web"
 )
 
-type Messages struct{ ApplicationController }
+type Messages struct {
+	ApplicationController
+	ref    domain.MessageRef
+	format string
+	detail domain.MessageDetail
+}
 
 var messageFields = params.Permit(domain.Messages.Body, domain.Messages.ClientMessageID).Must()
 var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
+var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
+var removePost = web.View[ApplicationHelper, domain.Post]("messages/destroy.html.grail")
 
 func (c Messages) actions() web.Actions {
-	c.Paths = "/rooms"
-	c.Views = loadViews(appendPost)
-	return web.BindActions(c, web.Methods[*Messages]{Create: (*Messages).Create})
+	c.Heading, c.Paths = "Message", "/rooms"
+	show := web.Page("messages/show", (*Messages).Show)
+	edit := web.Page("messages/edit", (*Messages).Show)
+	c.Views = loadViews(show, edit, appendPost, replacePost, removePost)
+	return web.BindActions(c, web.Methods[*Messages]{
+		Show: show.Run, Edit: edit.Run, Create: (*Messages).Create, Update: (*Messages).Update, Destroy: (*Messages).Destroy,
+	})
 }
 
-func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+func (*Messages) Filters() web.Filters[*Messages] {
+	return web.Filters[*Messages]{
+		{Before: (*Messages).setRoom},
+		{Before: (*Messages).setMessage, Except: []string{"Create"}},
+		{Before: (*Messages).negotiate},
+		{Before: (*Messages).load, Only: []string{"Show", "Edit"}},
+		{Before: (*Messages).ensureCanAdminister, Only: []string{"Edit"}},
+	}
+}
+
+func (c *Messages) setRoom(context.Context) (web.Response, error) {
+	room, err := c.roomID()
+	c.ref = domain.MessageRef{Viewer: c.UserID, Room: room}
+	return nil, err
+}
+
+func (c *Messages) setMessage(context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	c.ref.ID = id
+	return nil, err
+}
+
+func (c *Messages) negotiate(context.Context) (web.Response, error) {
 	c.Header().Add("Vary", "Accept")
-	format := web.Negotiate(c.Request, web.HTML, web.TurboStream)
-	if format == "" {
+	c.format = web.Negotiate(c.Request, web.HTML, web.TurboStream)
+	if c.format == "" || c.format != web.HTML && (c.Request.Method == "GET" || c.Request.Method == "HEAD") {
 		return status(406), nil
 	}
-	room, err := c.roomID()
-	if err != nil {
-		return nil, err
+	return nil, nil
+}
+
+func (c *Messages) load(ctx context.Context) (web.Response, error) {
+	detail, err := c.ref.Find(ctx, c.DB)
+	c.detail = detail
+	return nil, err
+}
+
+func (c *Messages) ensureCanAdminister(context.Context) (web.Response, error) {
+	if !c.detail.CanAdminister {
+		return status(403), nil
 	}
+	return nil, nil
+}
+
+func (c *Messages) Show(context.Context) (domain.MessageDetail, error) {
+	return c.detail, nil
+}
+
+func (c *Messages) MessagePath() string {
+	return web.Paths(c.Paths.Show(c.ref.Room) + "/messages").Show(c.ref.ID)
+}
+
+func (c *Messages) input() (richtext.Content, string, int) {
 	r := c.Request
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 || !messageFields.Supplied(r.PostForm, domain.Messages.Body) {
-		return status(400), nil
+		return richtext.Content{}, "", 400
 	}
-	input, err := messageFields.Apply(domain.Message{}, r.PostForm)
+	input, err := permitted(r, messageFields)
 	if err != nil || len(input.Body) > 64<<10 || len(input.ClientMessageID) > 128 {
-		return status(400), nil
+		return richtext.Content{}, "", 400
 	}
 	body, err := richtext.Parse(input.Body)
 	if err != nil || strings.TrimSpace(body.Text) == "" {
-		return status(422), nil
+		return richtext.Content{}, "", 422
 	}
-	payload, err := domain.Publish(ctx, c.DB, room, c.UserID, body, input.ClientMessageID, func(post domain.Post) ([]byte, error) {
-		rendered, err := appendPost.Render(c.ViewSnapshot(), c.ApplicationHelper, post)
-		return []byte(rendered), err
-	})
+	return body, input.ClientMessageID, 0
+}
+
+func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+	body, clientID, code := c.input()
+	if code != 0 {
+		return status(code), nil
+	}
+	payload, err := domain.Publish(ctx, c.DB, c.ref.Room, c.UserID, body, clientID, c.render(appendPost))
+	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
+}
+
+func (c *Messages) Update(ctx context.Context) (web.Response, error) {
+	body, _, code := c.input()
+	if code != 0 {
+		return status(code), nil
+	}
+	payload, err := c.ref.Update(ctx, c.DB, body, c.render(replacePost))
+	return c.respond(payload, err, c.found(c.MessagePath()))
+}
+
+func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
+	payload, err := c.ref.Destroy(ctx, c.DB, c.render(removePost))
+	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
+}
+
+func (c *Messages) render(entry web.View[ApplicationHelper, domain.Post]) func(domain.Post) ([]byte, error) {
+	return func(post domain.Post) ([]byte, error) {
+		html, err := entry.Render(c.ViewSnapshot(), c.ApplicationHelper, post)
+		return []byte(html), err
+	}
+}
+
+func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
+	if report.Single(err) && errors.Is(err, domain.ErrForbidden) {
+		return status(403), nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	if format == web.HTML {
-		return c.Redirect(c.Paths.Show(room)), nil
+	if c.format == web.HTML {
+		return html, nil
 	}
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")

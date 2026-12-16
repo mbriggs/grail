@@ -5504,3 +5504,9 @@ connections passed 118 tests (418 assertions). [Profile credentials](examples/on
 checks rollback at session insertion, stale cookies and disconnect after
 commit. Chromium exercised upload and removal with a second signed-in
 user. The preview format and access policy are specific to this port.
+
+The seven Once message cases for show, update and deletion brought the
+same run to 125 tests and 447 assertions. [Message administration](examples/once/web/messages_test.go)
+covers authors, administrators, ordinary readers and revoked membership.
+Aborting the cable insert undoes edits and deletes. A second Chromium
+session sees both changes live and reloads after deletion.

@@ -52,7 +52,7 @@ func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifi
 
 	rooms := Rooms{base, names}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Index)
-	root.Resources("rooms", "room", rooms).Resources("messages", "id", Messages{base}.actions())
+	root.Resources("rooms", "room", rooms).Resources("messages", "id", Messages{ApplicationController: base}.actions())
 	// grail:resources
 }
 

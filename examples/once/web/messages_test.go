@@ -128,3 +128,86 @@ func TestMessageDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMessageAdministration(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := func(token string, err error) *webtest.Session {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := webtest.New(t, app, "http://campfire.example")
+		s.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+		return s
+	}
+	admin := client(domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
+	invite, err := domain.Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var appInvite domain.InvitationsByMail
+	join := func(name string) *webtest.Session {
+		return client(appInvite.Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
+	}
+	author, reader := join("grace"), join("pat")
+	const path = "/rooms/1/messages/1"
+	write := func(s *webtest.Session, method, target, body string, want int) {
+		t.Helper()
+		fields := url.Values{"authenticity_token": {webtest.Token(t, s.Get("/rooms/1", 200))}, "message[body]": {body}}
+		if method != "POST" {
+			fields.Set("_method", method)
+		}
+		s.Post(target, fields, want)
+	}
+	write(author, "POST", "/rooms/1/messages", "original", 303)
+	reader.Get(path, 200)
+	reader.Get(path+"/edit", 403)
+	author.Get(path+"/edit", 200)
+	admin.Get(path+"/edit", 200)
+	admin.Get("/rooms/2/messages/1", 404)
+	for _, method := range []string{"PATCH", "DELETE"} {
+		write(reader, method, path, "denied", 403)
+	}
+	write(author, "PATCH", path, "  ", 422)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'broadcast failure'); END")
+	write(author, "PATCH", path, "lost", 500)
+	write(admin, "DELETE", path, "", 500)
+	exec("DROP TRIGGER fail")
+	check := func(want string) {
+		t.Helper()
+		post, err := domain.Messages.Find(ctx, db, 1)
+		if err != nil || post.Body != want {
+			t.Fatalf("message = %q, %v", post.Body, err)
+		}
+	}
+	check("original")
+	write(author, "PUT", path, "edited<script>bad()</script>", 302)
+	check("edited")
+	write(admin, "PATCH", path, "moderated", 302)
+	check("moderated")
+	exec("DELETE FROM memberships WHERE user_id=2")
+	author.Get(path, 404)
+	write(admin, "DELETE", path, "", 303)
+	reader.Get(path, 404)
+	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 10)
+	if err != nil || len(events) != 4 {
+		t.Fatalf("events=%d, %v", len(events), err)
+	}
+	for i, action := range []string{"append", "replace", "replace", "remove"} {
+		payload := string(events[i].Payload)
+		if !strings.Contains(payload, `action="`+action+`"`) || strings.Contains(payload, "authenticity_token") {
+			t.Fatal(payload)
+		}
+	}
+}

@@ -6,8 +6,20 @@ const parser = new DOMParser()
 let generation = 0
 let pending = []
 
-function append(article) {
-  if (article && !document.getElementById(article.id)) timeline.append(article)
+function apply(stream) {
+  const target = document.getElementById(stream.getAttribute("target"))
+  if (!target || !timeline.contains(target)) return
+  const node = stream.querySelector("template")?.content.firstElementChild
+  switch (stream.getAttribute("action")) {
+    case "append":
+      if (target === timeline && node && !document.getElementById(node.id)) timeline.append(node)
+      break
+    case "replace":
+      if (node?.id === target.id && target !== timeline) target.replaceWith(node)
+      break
+    case "remove":
+      if (target !== timeline) target.remove()
+  }
 }
 
 consumer.subscriptions.create({
@@ -16,7 +28,7 @@ consumer.subscriptions.create({
 }, {
   async connected() {
     // Subscribe first, then close the gap between the initial GET and
-    // confirmation. Buffer concurrent appends until the snapshot arrives.
+    // confirmation. Buffer concurrent changes until the snapshot arrives.
     const current = ++generation
     pending = []
     try {
@@ -25,7 +37,7 @@ consumer.subscriptions.create({
       if (generation !== current) return
       if (!response.ok || !snapshot) return location.reload()
       timeline.replaceChildren(...snapshot.children)
-      pending.forEach(append)
+      pending.forEach(apply)
       pending = null
       timeline.dataset.connected = "true"
     } catch {
@@ -34,10 +46,9 @@ consumer.subscriptions.create({
   },
   received(html) {
     const stream = parser.parseFromString(html, "text/html").querySelector("turbo-stream")
-    if (stream?.getAttribute("target") !== timeline.id) return
-    const article = stream.querySelector("template").content.firstElementChild
-    if (pending) pending.push(article)
-    else append(article)
+    if (!stream) return
+    if (pending) pending.push(stream)
+    else apply(stream)
   },
   disconnected() {
     generation++
