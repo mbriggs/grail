@@ -163,7 +163,11 @@ func runTransaction[T any](ctx context.Context, db any, begin func(context.Conte
 	if err != nil {
 		return zero, err
 	}
-	if root {
+	// A decorator may forward Pool.Begin or Pool.BeginTx unchanged.
+	// pgxpool returns *pgxpool.Tx only for the outer transaction. Its
+	// Begin returns a savepoint, which must never get independent hooks.
+	_, pooled := tx.(*pgxpool.Tx)
+	if root || pooled {
 		tx = &transaction{Tx: tx}
 	}
 	done := false

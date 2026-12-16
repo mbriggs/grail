@@ -496,6 +496,7 @@ github.com/mbriggs/grail/params.TestNullableCheckbox
 github.com/mbriggs/grail/web.TestMultipartEdit
 github.com/mbriggs/grail/params.TestRepeatedAndMalformedScalars
 github.com/mbriggs/grail/record.TestSavepointCleanup
+github.com/mbriggs/grail/record.TestTracedTransaction
 github.com/mbriggs/grail/record.TestTransactionReply
 github.com/mbriggs/grail/record.TestCommitPanic
 github.com/mbriggs/grail/record/sqlite.TestCommitPanic

@@ -609,6 +609,15 @@ reach `Save`, project into a dedicated type as the
 
 A successful savepoint transfers both kinds of callback to its parent in registration order. A rolled-back savepoint runs its rollback callbacks immediately and drops its commit callbacks. The parent can continue. Registration on a finalized handle returns `pgx.ErrTxClosed` or `sql.ErrTxDone`. An unmanaged transaction or opaque wrapper returns `record.ErrUnmanagedTransaction` at registration. Passing a pool registers outside any transaction, so AfterCommit runs immediately and AfterRollback does nothing.
 
+For PostgreSQL tracing, [Stockroom](examples/store/observe.go) uses
+`pgx.QueryTracer`. A pool decorator can also forward `Begin` or `BeginTx`
+and return the original `*pgxpool.Tx`. Register callbacks on the handle
+that `record.Transaction` or `record.TransactionTx` passes to your function.
+A decorator forwarding that handle's `Begin` preserves the managed savepoint.
+Wrapping the returned transaction itself hides its ownership. Registering on
+that opaque result or on a native savepoint returns
+`record.ErrUnmanagedTransaction`.
+
 If PostgreSQL savepoint release or rollback fails, the immediate managed
 parent must roll back. Catching the child error cannot restore permission
 to commit. If the parent is itself a savepoint and its rollback succeeds,

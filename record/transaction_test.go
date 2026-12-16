@@ -220,3 +220,117 @@ func TestCommitPanic(t *testing.T) {
 	})
 	t.Errorf("commit returned %v", err)
 }
+
+// A tracing decorator can forward Begin without exposing the pool itself.
+type tracedDB struct {
+	record.DB
+	begins int
+}
+
+func (db *tracedDB) Begin(ctx context.Context) (pgx.Tx, error) {
+	db.begins++
+	return db.DB.Begin(ctx)
+}
+
+type maskedBeginner struct{ record.Beginner }
+
+func (db maskedBeginner) BeginTx(ctx context.Context, options pgx.TxOptions) (pgx.Tx, error) {
+	tx, err := db.Beginner.BeginTx(ctx, options)
+	if err != nil {
+		return nil, err
+	}
+	return struct{ pgx.Tx }{tx}, nil
+}
+
+func TestTracedTransaction(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.Postgres(t)
+	if _, err := pool.Exec(ctx, "CREATE TABLE traced_writes (id int primary key)"); err != nil {
+		t.Fatal(err)
+	}
+	db := &tracedDB{DB: pool}
+	abort := errors.New("abort")
+	var calls []string
+	add := func(label string) func() { return func() { calls = append(calls, label) } }
+	// No Begin result yet. The same decorator could hide a transaction.
+	if err := record.AfterCommit(db, add("early")); !errors.Is(err, record.ErrUnmanagedTransaction) {
+		t.Fatal(err)
+	}
+	for _, commit := range []bool{true, false} {
+		calls = nil
+		err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+			if err := record.AfterRollback(tx, add("outer rollback")); err != nil {
+				return err
+			}
+			if err := record.AfterCommit(tx, add("outer commit")); err != nil {
+				return err
+			}
+			child := &tracedDB{DB: tx}
+			err := record.TransactionFunc(ctx, child, func(sp pgx.Tx) error {
+				if _, err := sp.Exec(ctx, "INSERT INTO traced_writes VALUES ($1)", db.begins); err != nil {
+					return err
+				}
+				if err := record.AfterRollback(sp, add("inner rollback")); err != nil {
+					return err
+				}
+				return record.AfterCommit(sp, add("inner commit"))
+			})
+			if err != nil {
+				return err
+			}
+			if child.begins != 1 || len(calls) != 0 {
+				t.Fatalf("savepoint release: begins=%d calls=%v", child.begins, calls)
+			}
+			if !commit {
+				return abort
+			}
+			return nil
+		})
+		want := []string{"outer commit", "inner commit"}
+		var cause error
+		if !commit {
+			want = []string{"outer rollback", "inner rollback"}
+			cause = abort
+		}
+		if !errors.Is(err, cause) || !slices.Equal(calls, want) {
+			t.Fatalf("commit=%t: %v, calls=%v", commit, err, calls)
+		}
+	}
+	var ids []int32
+	if err := pool.QueryRow(ctx, "SELECT array_agg(id) FROM traced_writes").Scan(&ids); err != nil || !slices.Equal(ids, []int32{1}) || db.begins != 2 {
+		t.Fatal(ids, db.begins, err)
+	}
+
+	calls = nil
+	readOnly := pgx.TxOptions{AccessMode: pgx.ReadOnly}
+	register := func(tx pgx.Tx) (string, error) {
+		var mode string
+		if err := tx.QueryRow(ctx, "SHOW transaction_read_only").Scan(&mode); err != nil {
+			return "", err
+		}
+		return mode, record.AfterCommit(tx, add("read"))
+	}
+	mode, err := record.TransactionTx(ctx, struct{ record.Beginner }{pool}, readOnly, register)
+	if err != nil || mode != "on" || !slices.Equal(calls, []string{"read"}) {
+		t.Fatal(mode, err, calls)
+	}
+	_, err = record.TransactionTx(ctx, maskedBeginner{pool}, readOnly, register)
+	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 1 {
+		t.Fatal(err, calls)
+	}
+
+	// A wrapper may also return a native savepoint. Its release cannot
+	// establish commit, even if pgx reports a healthy transaction.
+	native, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer native.Rollback(ctx)
+	calls = nil
+	err = record.TransactionFunc(ctx, &tracedDB{DB: native}, func(sp pgx.Tx) error {
+		return record.AfterCommit(sp, add("unmanaged"))
+	})
+	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 0 {
+		t.Fatal(err, calls)
+	}
+}
