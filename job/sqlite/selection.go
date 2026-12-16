@@ -67,13 +67,13 @@ func Select(db *sql.DB, patterns []string, handlers ...Handler) (job.Poll, error
 	}
 	return func(ctx context.Context) (bool, error) {
 		polled := time.Now()
-		c, name, err := selector.Take(ctx, db)
+		c, err := selector.Take(ctx, db)
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}
 		if err != nil {
 			return false, err
 		}
-		return true, byName[name].worker.Run(ctx, db, c, polled)
+		return true, byName[c.Queue].worker.Run(ctx, db, c, polled)
 	}, nil
 }

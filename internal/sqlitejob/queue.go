@@ -64,13 +64,15 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 }
 
 type Claim struct {
-	ID       int64
-	Attempt  int
-	Payload  []byte
-	Progress []byte
-	Priority int32
-	token    string
-	counts   retryCounts
+	Queue                   string
+	EnqueuedAt, ScheduledAt sql.NullInt64
+	ID                      int64
+	Attempt                 int
+	Payload                 []byte
+	Progress                []byte
+	Priority                int32
+	token                   string
+	counts                  retryCounts
 }
 
 func (c Claim) Resumptions() int { return c.counts[""] }
@@ -104,7 +106,12 @@ const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE q
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload,retry_counts,continuation,priority"
+const returning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at"
+const claimSQL = claimUpdate + candidate + returning
+
+func (c *Claim) scan(row *sql.Row) error {
+	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt)
+}
 
 // Take checks eligibility and updates the lease in one writer turn.
 // A due job among the first 128 in priority order beats every later
@@ -114,7 +121,7 @@ func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 		return Claim{}, err
 	}
 	c := Claim{token: rand.Text()}
-	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority)
+	err := c.scan(db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue))
 	if err != nil {
 		return Claim{}, err
 	}
@@ -174,19 +181,18 @@ func NewSelector(names []string, global bool) (Selector, error) {
 	}
 	query := claimUpdate + `(SELECT p.id FROM json_each(?3) AS selected
  CROSS JOIN grail_jobs_pending AS p ON p.id=` + strings.ReplaceAll(candidate, "?3", "selected.value") +
-		" ORDER BY " + order + " LIMIT 1) RETURNING id,attempts,payload,retry_counts,continuation,priority,queue"
+		" ORDER BY " + order + " LIMIT 1)" + returning
 	return Selector{query, string(encoded)}, nil
 }
 
-func (s Selector) Take(ctx context.Context, db *sql.DB) (Claim, string, error) {
+func (s Selector) Take(ctx context.Context, db *sql.DB) (Claim, error) {
 	if err := dispatch(ctx, db); err != nil {
-		return Claim{}, "", err
+		return Claim{}, err
 	}
 	c := Claim{token: rand.Text()}
-	var name string
-	err := db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &name)
+	err := c.scan(db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names))
 	if err != nil {
-		return Claim{}, "", err
+		return Claim{}, err
 	}
-	return c, name, nil
+	return c, nil
 }

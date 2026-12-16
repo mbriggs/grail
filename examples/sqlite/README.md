@@ -117,6 +117,12 @@ before a schema downgrade. Resume all paused queues before
 rolling back the pause table. Dropping the original queue table also
 requires an empty queue, including scheduled and failed jobs.
 
+Apply the [submission migration](db/migrate/20261216021711_stamp_sqlite_jobs.job.sql)
+before starting updated workers. Read `job.Current(ctx)` in a handler
+for the [submission and due times](../../job/README.md#submission-times-and-priority).
+A promoted label keeps its original schedule even if another printer
+held the same concurrency key. Older jobs can have unknown times.
+
 Import `"github.com/mbriggs/grail/job/sqlite"` as its declared package name `sqlitejob`.
 The [shop](stock.go) declares one queue for the producer and consumer.
 

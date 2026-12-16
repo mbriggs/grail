@@ -171,9 +171,14 @@ Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000
 distinguish progress from repeated errors at the same cursor.
 [Both Grail workers](../COVERAGE.md#sqlite-job-continuations) resume
 a stable logical job in place. A [transactional page](../DECISIONS.md#d70-what-does-a-sqlite-checkpoint-commit)
-rolls back on error even after cursor advancement. SQLite exposes
-attempt, priority and resumption counts via `job.Current`. Submission
-and original schedule timestamps remain unavailable on SQLite.
+rolls back on error even after cursor advancement. Both engines expose
+attempt, priority, resumption count and [submission times](../COVERAGE.md#sqlite-submission-times)
+via `job.Current`. Active Job [serializes each enqueue](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/core.rb)
+and [resumes through retry](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/continuable.rb).
+Like [Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job.rb),
+Grail assigns a due time even for immediate work. SQLite uses milliseconds
+and PostgreSQL uses microseconds. SQLite still lacks persisted job locale,
+zone and request ID.
 
 ### Job batches
 

@@ -5,6 +5,9 @@ class Probe < ActiveJob::Base
   include ActiveJob::Continuable
   self.queue_adapter = :test
   def perform
+    if resumptions > 0
+      raise "wrong resume schedule" unless (scheduled_at - enqueued_at - 5).abs < 1
+    end
     puts "attempt #{resumptions}"
     step(:start) { puts "start" }
     step(:scan, start: 0) do |s|

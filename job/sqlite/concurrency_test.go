@@ -33,7 +33,7 @@ func TestConcurrencyAdmission(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "reports"
-	opts := Options{Concurrency: job.Concurrency{Key: "account-1", Limit: 2}}
+	opts := Options{At: time.UnixMilli(0), Concurrency: job.Concurrency{Key: "account-1", Limit: 2}}
 	for _, v := range []int{1, 2, 3, 4, 5, 6, 7} {
 		if v == 5 {
 			opts.Priority = -1
@@ -50,7 +50,14 @@ func TestConcurrencyAdmission(t *testing.T) {
 	mustOK(t, q.EnqueueWith(ctx, db, 8, Options{Concurrency: job.Concurrency{Key: "account-2"}}))
 	checkCounts(t, other, q, job.Stats{Ready: 3, Blocked: 3})
 	var got []int
-	poll := q.Poll(other, func(_ context.Context, _ int64, v int) error { got = append(got, v); return nil })
+	poll := q.Poll(other, func(ctx context.Context, _ int64, v int) error {
+		e, _ := job.Current(ctx)
+		if v != 8 && !e.ScheduledAt.Equal(opts.At) {
+			t.Fatal("promotion changed schedule", e)
+		}
+		got = append(got, v)
+		return nil
+	})
 	for {
 		worked, err := poll(ctx)
 		mustOK(t, err)

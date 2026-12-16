@@ -44,9 +44,11 @@ type BatchOptions struct {
 }
 
 type callback struct {
-	Queue              string
-	Priority           int32
-	Due                int64
+	Queue    string
+	Priority int32
+	Due      int64
+	// Earlier callback specifications used Due=0 for immediate delivery.
+	Epoch              bool `json:",omitempty"`
 	Arguments          json.RawMessage
 	Digest             []byte
 	Capacity, Duration int64
@@ -71,6 +73,7 @@ func (cb BatchCallback) spec() (callback, error) {
 		if cb.At.Nanosecond()%1000000 != 0 {
 			c.Due++
 		}
+		c.Epoch = c.Due == 0
 	}
 	if cb.Concurrency != (job.Concurrency{}) {
 		limit, err := jobrun.Concurrency(cb.Concurrency).Normalize()
@@ -181,8 +184,12 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult)
 	if err != nil {
 		return err
 	}
+	var due any
+	if c.Due != 0 || c.Epoch {
+		due = c.Due
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict)
- VALUES(?,?,coalesce(nullif(?,0),`+engine.NowSQL+`),?,?,?,?,?)`, c.Queue, payload, c.Due, c.Priority, c.Digest, c.Capacity, c.Duration, c.Discard)
+ VALUES(?,?,coalesce(?,`+engine.NowSQL+`),?,?,?,?,?)`, c.Queue, payload, due, c.Priority, c.Digest, c.Capacity, c.Duration, c.Discard)
 	return err
 }
 

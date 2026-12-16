@@ -118,7 +118,14 @@ if attempt, ok := job.Current(ctx); ok && !attempt.ScheduledAt.IsZero() {
 
 `EnqueuedAt` records when PostgreSQL started the submission statement. `ScheduledAt` records the requested due time, including immediate delivery. Both use UTC and PostgreSQL microsecond precision. Grail rounds explicit due times and reservation durations up to the next representable microsecond when needed. Zero still selects immediate delivery or the default reservation duration. A caller's transaction can commit later. A recurring task's calendar occurrence remains available separately in `CurrentOccurrence` during its enqueue hook.
 
-An automatic retry submits a new schedule and may change the queue or priority. The previous attempt's events still describe that attempt. Manual replay of a parked failure resets the attempt counter and preserves the last submission. Blocking, promotion, heartbeat renewal and reclaim can change eligibility without changing either timestamp. A due time can precede submission, for example when importing past-due work.
+SQLite workers expose the same fields in `job.Current` and parked failures
+after the [submission migration](sqlite/migrations/010_stamp_sqlite_jobs.sql).
+SQLite samples its database clock during the write and rounds explicit
+due times up to milliseconds. A row already present at upgrade has zero
+timestamps until a new submission. Its eligibility time may already be
+a lease deadline. Rolling back drops the timestamps.
+
+An automatic retry or cursor resumption submits a new schedule and may change the queue or priority. The previous attempt's events still describe that attempt. Manual replay of a parked failure resets the attempt counter and preserves the last submission. Blocking, promotion, heartbeat renewal and reclaim can change eligibility without changing either timestamp. A due time can precede submission, for example when importing past-due work.
 
 Worker events embed these fields in `Execution`. Code constructing a keyed `job.Event` literal should use `Execution: job.Execution{ScheduledAt: at}`. Readers can continue to use `event.ScheduledAt`. Producer events report requested options before commit. A mixed COPY has no single requested schedule or priority.
 

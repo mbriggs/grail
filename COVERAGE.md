@@ -611,11 +611,35 @@ Integer deadlines compare directly to that clock. Page size bounds
 writes, though grouping expired keys can inspect every expired candidate
 and a queue filter can pass over other queues' due schedules.
 
+## SQLite submission times
+
+The [SQLite trace](job/sqlite/timestamps_test.go) follows the
+[Active Job and PostgreSQL case](job/timestamps_test.go) from a past-due
+submission through a one-hour retry on a different queue at higher
+priority. We advance eligibility directly. The handler must still see
+the requested schedule. A parked failure and its transactional manual
+replay retain the same pair of times. Lease renewal, release, reclaim
+and [promotion](job/sqlite/concurrency_test.go) preserve them too.
+The [migration test](job/sqlite/transaction_test.go) rolls back and
+reapplies the migration around a saved cursor without inventing times.
+
+The first batch callback test read the current time for an explicit
+Unix epoch schedule. Zero milliseconds meant immediate in saved callback
+specifications. A separate flag now distinguishes an explicit epoch while
+preserving old specifications. The [claim benchmark](internal/sqlitejob/backlog_test.go)
+failed before this change because it scanned four fields from six columns.
+Single and selected claims now share their scanner with the benchmark.
+One iteration per workload checks execution only.
+
 ## SQLite job continuations
 
 [SQLite](job/sqlite/continuation_test.go) and [PostgreSQL](job/continuation_test.go)
 each compare the full attempt, cursor and step notification sequence
 with [the same live Active Job probe](job/testdata/continuation.rb).
+Each engine checks the default five-second resumption schedule independently
+of the forced early poll. Rails serializes the enqueue time after computing
+the delay and PostgreSQL computes the delay after statement start. Those
+checks allow one second of skew. SQLite uses one clock sample for both.
 A seven-page SQLite batch joins a pause with a write failure and
 retries exactly that page. One callback follows the last page.
 A trigger rejects the checkpoint after a page insert. The insert

@@ -96,7 +96,10 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 		if ctx.Value(jobrun.StepsKey{}) != nil {
 			ctx = context.WithValue(ctx, jobrun.StepsKey{}, (*jobrun.Steps)(nil))
 		}
-		ctx = context.WithValue(ctx, jobrun.ExecutionKey{}, job.Execution{Queue: worker.Queue, JobID: c.ID, Attempt: c.Attempt, Priority: c.Priority, Resumptions: c.Resumptions()})
+		ctx = context.WithValue(ctx, jobrun.ExecutionKey{}, job.Execution{
+			Queue: c.Queue, JobID: c.ID, Attempt: c.Attempt, Priority: c.Priority, Resumptions: c.Resumptions(),
+			EnqueuedAt: submissionTime(c.EnqueuedAt), ScheduledAt: submissionTime(c.ScheduledAt),
+		})
 		return h.Run(ctx, db, c, polled)
 	}}}
 }

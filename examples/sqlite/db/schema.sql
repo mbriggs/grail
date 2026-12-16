@@ -59,7 +59,7 @@ CREATE TABLE grail_jobs_pending (
  CHECK(priority BETWEEN -2147483648 AND 2147483647), key_digest BLOB, capacity INTEGER, duration_ms INTEGER, discard_conflict INTEGER, reserved_until INTEGER, admission TEXT NOT NULL DEFAULT 'ready'
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
  CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
- CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object')) STRICT
+ CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object'), enqueued_at INTEGER, scheduled_at INTEGER) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -234,6 +234,19 @@ CREATE TRIGGER grail_jobs_fail_member AFTER UPDATE OF failed_at ON grail_jobs_pe
   UPDATE grail_jobs_pending SET batch_id=NULL WHERE id=new.id;
  END
 ;
+CREATE TRIGGER grail_jobs_submit AFTER INSERT ON grail_jobs_pending
+ BEGIN
+  UPDATE grail_jobs_pending SET enqueued_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   scheduled_at=new.available_at WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_resubmit AFTER UPDATE OF retry_counts ON grail_jobs_pending
+ WHEN old.token IS NOT NULL AND new.token IS NULL AND new.failed_at IS NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET enqueued_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   scheduled_at=new.available_at WHERE id=new.id;
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
@@ -249,3 +262,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216000621);
 INSERT INTO schema_migrations(version) VALUES (20261216001752);
 INSERT INTO schema_migrations(version) VALUES (20261216003000);
 INSERT INTO schema_migrations(version) VALUES (20261216004000);
+INSERT INTO schema_migrations(version) VALUES (20261216021711);

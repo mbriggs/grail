@@ -55,11 +55,14 @@ func runContinuationSequence(t *testing.T) (string, []Event) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "probe"
-	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
+	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
 	var out strings.Builder
 	handle := func(ctx context.Context, _ int64, _ int) error {
 		e, _ := Current(ctx)
+		if e.Resumptions > 0 && (e.EnqueuedAt.IsZero() || e.ScheduledAt.Sub(e.EnqueuedAt) < 5*time.Second || e.ScheduledAt.Sub(e.EnqueuedAt) > 6*time.Second) {
+			t.Fatal(e)
+		}
 		fmt.Fprintln(&out, "attempt", e.Resumptions)
 		printStep := func(name string, isolated bool) error {
 			return (Step{Name: name, Isolated: isolated}).Run(ctx, func() error { fmt.Fprintln(&out, name); return nil })
@@ -82,6 +85,8 @@ func runContinuationSequence(t *testing.T) (string, []Event) {
 		return printStep("done", false)
 	}
 	for i := 0; i < 5; i++ {
+		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		check(t, err)
 		worked, err := r.PerformOne(ctx, db, handle)
 		check(t, err)
 		if !worked {

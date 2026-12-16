@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  [Ticket display](../COVERAGE.md#ticket-attachments) now covers reassignment
-  in Chromium. Next compare [job metadata](parity.md#job-continuations)
-  across engines and Active Job. Check which timestamps a handler sees
-  after delayed enqueue, rescheduling, retry and cursor resumption.
-  Distinguish initial submission from the next eligible execution.
+  Both engines now retain [submission times](../COVERAGE.md#sqlite-submission-times).
+  Next verify locale and time zone propagation against Active Job.
+  Carry the request ID through SQLite work as well. Exercise nested
+  enqueue, retries and a worker serving two different locales in sequence.
+  Check for leakage when the next job has no environment.
 
 ## 4. Release readiness
 

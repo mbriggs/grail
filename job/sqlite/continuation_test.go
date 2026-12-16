@@ -38,12 +38,15 @@ func TestRailsContinuationSequence(t *testing.T) {
 			fmt.Fprintln(&trace, "resume", info.Step, info.CompletedSteps)
 		}
 	})
-	r := Runner[int]{Queue: "probe", Attempts: 1, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
+	r := Runner[int]{Queue: "probe", Attempts: 1, Resume: &ResumePolicy[int]{}}
 	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
 	handle := func(ctx context.Context, id int64, _ int) error {
 		e, ok := job.Current(ctx)
 		if !ok || e.JobID != id || e.Attempt != e.Resumptions+1 {
 			return errors.New("lost execution")
+		}
+		if e.Resumptions > 0 && (e.EnqueuedAt.IsZero() || e.ScheduledAt.Sub(e.EnqueuedAt) != 5*time.Second) {
+			t.Fatal(e)
 		}
 		fmt.Fprintln(&output, "attempt", e.Resumptions)
 		step := func(name string, isolated bool) error {
@@ -67,6 +70,7 @@ func TestRailsContinuationSequence(t *testing.T) {
 		return step("done", false)
 	}
 	for i, pool := range []*sql.DB{db, other, db, other, db} {
+		expire(t, db)
 		if worked, err := r.Poll(pool, handle)(ctx); worked != (i < 4) || err != nil {
 			t.Fatal(i, worked, err)
 		}
