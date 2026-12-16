@@ -5416,6 +5416,34 @@ The comparison covers JSON with explicitly shared keys. It excludes
 Rails key derivation, STI, non-JSON serializers and single-use links.
 Build and allocation costs were unmeasured.
 
+## Fresh Campfire
+
+The [SQLite port](examples/once/README.md) started from the generator.
+In an isolated checkout of Once Campfire `8a58768a38d3` with its locked
+Rails and Ruby 4.0.10, the [trace](examples/once/testdata/grail_setup_trace_test.rb)
+followed the guest from `/` through 302 redirects to `/session/new` and
+`/first_run`. The form returned 200. Setup redirected through `/` to the
+room with two 302s. The room and first Turbo Stream post both returned
+200. The [setup check](examples/once/web/first_run_test.go) checks the same
+navigation and persisted Campfire, administrator, All Talk, Rooms::Open
+and mentions defaults. [Delivery](examples/once/web/messages_test.go)
+checks sanitized payloads and rollback. The Rails trace uses a format
+suffix and the Go test sends Accept. The two tests use different bodies.
+
+The upstream first-run, session, password reset, welcome, invitation,
+user and room channel tests and one message create test passed locally.
+The [Chromium flow](examples/once/web/testdata/room.mjs) uses two separate
+browser contexts. At 390 and 1280 pixels wide the Rails setup screenshots
+exposed missing screen-reader labels affecting button geometry. Both
+widths passed after restoring them. Only setup was compared visually.
+
+At `caba907` the new app has 1,498 handwritten or scaffolded Go lines,
+1,537 generated record lines and 181 template lines. The first port has
+6,575, 2,989 and 440 respectively. The Rails app directory has 6,369
+Ruby and 2,793 ERB lines. These counts exclude tests and browser assets.
+The [remaining workflows](docs/roadmap.md#campfire-replacement) preclude
+a like-for-like size comparison or removal of the PostgreSQL example.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

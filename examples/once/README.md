@@ -64,3 +64,18 @@ retained Turbo Stream payloads, rollback on broadcast failure, and loss
 of membership between enqueue and delivery. A final socket write can
 still race revocation. Stream names are scoped to one server process.
 Restarting requires refreshing the page. There is no retention sweep yet.
+
+## Repeat the Rails comparison
+
+Use a disposable checkout of the pinned upstream revision, its locked
+bundle and a separate test database. Copy
+[the trace](testdata/grail_setup_trace_test.rb) to its `test/integration/`
+directory. Run the following from the disposable Rails checkout.
+
+```sh
+RAILS_ENV=test bin/rails db:test:prepare
+PARALLEL_WORKERS=1 bin/rails test test/integration/grail_setup_trace_test.rb
+```
+
+See [the comparison and limits](../../COVERAGE.md#fresh-campfire) for
+the corresponding Go checks.
