@@ -306,6 +306,14 @@ try {
   await ban.waitFor()
   await other.reload()
   await other.waitForURL("**/session/new*")
+  await admin.goto(new URL("/account/edit",page.url()).href)
+  const promote = admin.getByRole("button",{name:"Make Grace an administrator"})
+  await promote.click()
+  await admin.getByRole("button",{name:"Make Grace a member"}).click()
+  await promote.waitFor()
+  admin.once("dialog",d=>d.accept())
+  await admin.getByRole("button",{name:"Remove Grace"}).click()
+  await admin.getByRole("link",{name:"Grace"}).waitFor({state:"detached"})
 } finally {
   await browser.close()
 }

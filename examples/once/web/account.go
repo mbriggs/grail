@@ -18,6 +18,7 @@ func (c Account) actions() web.Actions {
 }
 
 type invitation struct {
+	People                          domain.PeoplePage
 	Path                            string
 	Admin, Verification, Restricted bool
 }
@@ -32,7 +33,11 @@ func (c *Account) Edit(ctx context.Context) (invitation, error) {
 		return invitation{}, err
 	}
 	account, err := domain.Accounts.Find(ctx, c.DB, 1)
-	return invitation{"/join/" + invite.Code, user.Role == "administrator", account.VerifyEmailAddresses, account.RestrictRoomCreation}, err
+	if err != nil {
+		return invitation{}, err
+	}
+	people, err := domain.People(ctx, c.DB, c.UserID, 1)
+	return invitation{People: people, Path: "/join/" + invite.Code, Admin: user.Role == "administrator", Verification: account.VerifyEmailAddresses, Restricted: account.RestrictRoomCreation}, err
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {

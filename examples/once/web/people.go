@@ -11,14 +11,27 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type People struct{ ApplicationController }
+type People struct {
+	ApplicationController
+	target int64
+}
+
+func (*People) Filters() web.Filters[*People] {
+	return web.Filters[*People]{{Before: (*People).setTarget, Except: []string{"Index"}}}
+}
+
+func (c *People) setTarget(context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	c.target = id
+	return nil, err
+}
 
 func (c People) actions() web.Actions {
 	c.Heading, c.Paths = "People", "/"
 	index := web.Page("people/index", (*People).Index)
 	show := web.Page("people/show", (*People).Show)
 	c.Views = loadViews(index, show)
-	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run, Update: (*People).Update, Destroy: (*People).Destroy}, web.HTMLOnly)
 }
 
 func (c *People) Index(ctx context.Context) (domain.PeoplePage, error) {
@@ -34,11 +47,25 @@ func (c *People) Index(ctx context.Context) (domain.PeoplePage, error) {
 }
 
 func (c *People) Show(ctx context.Context) (domain.Person, error) {
-	id, err := web.ID(c.Request)
+	return domain.PersonFor(ctx, c.DB, c.UserID, c.target)
+}
+
+func (ApplicationHelper) AccountUserPath(id int64) string {
+	return web.Paths("/account/users").Show(id)
+}
+
+var roleFields = params.Permit(domain.Users.Role).Must()
+
+func (c *People) Update(ctx context.Context) (web.Response, error) {
+	user, err := permitted(c.Request, roleFields)
 	if err != nil {
-		return domain.Person{}, err
+		return status(400), nil
 	}
-	return domain.PersonFor(ctx, c.DB, c.UserID, id)
+	return c.moderated("/account/edit", domain.ChangeRole(ctx, c.DB, c.UserID, c.target, user.Role))
+}
+
+func (c *People) Destroy(ctx context.Context) (web.Response, error) {
+	return c.moderated("/account/edit", domain.Deactivate(ctx, c.DB, c.UserID, c.target))
 }
 
 func (c *People) BanPath(id int64) string { return web.Paths("/users").Show(id) + "/ban" }
@@ -58,12 +85,15 @@ func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = domain.SetBan(ctx, c.DB, c.UserID, id, ban)
+	return c.moderated(web.Paths("/users").Show(id), domain.SetBan(ctx, c.DB, c.UserID, id, ban))
+}
+
+func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
 	if report.Single(err) && errors.Is(err, domain.ErrForbidden) {
 		return status(403), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return c.found(web.Paths("/users").Show(id)), nil
+	return c.found(path), nil
 }

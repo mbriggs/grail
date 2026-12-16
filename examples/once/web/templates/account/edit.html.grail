@@ -12,3 +12,4 @@
 		<button>Save settings</button>
 	{% end %}
 {% end %}
+{% render "people/directory", data.People %}

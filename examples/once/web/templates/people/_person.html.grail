@@ -1,0 +1,16 @@
+<li>
+	<a href="/users/{{ data.ID }}"><strong>{{ data.Name }}</strong></a>
+	{% if data.Banned %}Banned{% end %}
+	{% if data.Manage %}
+		{% render "shared/form", view.Forms().Submission(view.AccountUserPath(data.ID), "PATCH") do %}
+			{% if data.Admin %}
+				<button name="user[role]" value="member">Make {{ data.Name }} a member</button>
+			{% else %}
+				<button name="user[role]" value="administrator">Make {{ data.Name }} an administrator</button>
+			{% end %}
+		{% end %}
+		{% render "shared/form", view.Forms().Submission(view.AccountUserPath(data.ID), "DELETE") do %}
+			<button data-confirm="Permanently remove this person from the account?">Remove {{ data.Name }}</button>
+		{% end %}
+	{% end %}
+</li>

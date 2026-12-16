@@ -46,8 +46,8 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
 	settings.Resource("join_code", web.Actions{Create: account.Create})
-	people := People{base}.actions()
-	settings.Resources("users", "id", web.Actions{Index: people.Index})
+	people := People{ApplicationController: base}.actions()
+	settings.Resources("users", "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})
 	users := root.Resources("users", "id", web.Actions{Show: people.Show})
 	users.Resource("ban", Bans{base}.actions())
 

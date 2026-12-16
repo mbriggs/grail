@@ -2,8 +2,10 @@ package domain
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"net/netip"
+	"strings"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/job"
@@ -35,12 +37,8 @@ const removals sqlitejob.Queue[bannedContent] = "users.remove_banned_content"
 // SetBan serializes the administrator check, session revocation and cleanup
 // boundary with message writes. A later unban never restores old sessions.
 func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		admin, err := activePeople().Where(Users.ID.Eq(actor), Users.Role.Eq("administrator")).Exists(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if !admin || actor == user {
+	return administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+		if actor == user {
 			return ErrForbidden
 		}
 		target := Users.Where(Users.ID.Eq(user), Users.Status.Ne("deactivated"), Users.Role.Ne("bot"))
@@ -64,10 +62,7 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
  ON CONFLICT DO NOTHING`, user); err != nil {
 			return err
 		}
-		if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
-			return err
-		}
-		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
+		if err := revokeAccess(ctx, tx, user); err != nil {
 			return err
 		}
 		task := bannedContent{User: user}
@@ -112,5 +107,68 @@ func BannedContent(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
 			return removals.Enqueue(ctx, tx, task)
 		}
 		return nil
+	})
+}
+
+// Check privileges inside the same transaction as the change. Concurrent
+// demotions must leave at least one active administrator.
+func administer(ctx context.Context, db *sql.DB, actor int64, change func(*sqlite.Tx) error) error {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		admins := activePeople().Where(Users.Role.Eq("administrator"))
+		authorized, err := admins.Where(Users.ID.Eq(actor)).Exists(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !authorized {
+			return ErrForbidden
+		}
+		if err := change(tx); err != nil {
+			return err
+		}
+		remain, err := admins.Exists(ctx, tx)
+		if err == nil && !remain {
+			return ErrForbidden
+		}
+		return err
+	})
+}
+
+func revokeAccess(ctx context.Context, tx *sqlite.Tx, user int64) error {
+	if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
+		return err
+	}
+	return RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false)
+}
+
+func ChangeRole(ctx context.Context, db *sql.DB, actor, user int64, role string) error {
+	return administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+		if role != "member" && role != "administrator" {
+			return ErrForbidden
+		}
+		n, err := activePeople().Where(Users.ID.Eq(user)).UpdateAll(ctx, tx, Users.Role.Set(role))
+		if err == nil && n == 0 {
+			return sql.ErrNoRows
+		}
+		return err
+	})
+}
+
+func Deactivate(ctx context.Context, db *sql.DB, actor, user int64) error {
+	return administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+		person, err := activePeople().Where(Users.ID.Eq(user)).First(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := revokeAccess(ctx, tx, user); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id=? AND room_id IN
+ (SELECT id FROM rooms WHERE type<>?)`, user, Direct); err != nil {
+			return err
+		}
+		person.Status = "deactivated"
+		person.EmailAddress = strings.Replace(person.EmailAddress, "@", "-deactivated-"+rand.Text()+"@", 1)
+		_, err = Users.Save(ctx, tx, person)
+		return err
 	})
 }

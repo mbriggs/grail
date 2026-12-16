@@ -9,6 +9,7 @@ type Person struct {
 	ID                   int64
 	Name, Bio, Email     string
 	Banned, CanBan, Self bool
+	Admin, Manage        bool
 }
 
 const visiblePeople = `
@@ -16,29 +17,33 @@ const visiblePeople = `
  WHERE u.role<>'bot' AND (u.status='active' OR (u.status='banned' AND viewer.role='administrator'))`
 
 type PeoplePage struct {
-	People []Person
-	Next   int64
+	Admins, Members []Person
+	Next            int64
 }
 
 func People(ctx context.Context, db *sql.DB, viewer, page int64) (PeoplePage, error) {
 	const size = 500
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,u.status='banned'`+visiblePeople+
-		" ORDER BY lower(u.name),u.id LIMIT ? OFFSET ?", viewer, size+1, (page-1)*size)
+	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,u.status='banned',u.role='administrator',viewer.role='administrator' AND viewer.id<>u.id AND u.status='active'`+visiblePeople+
+		" ORDER BY u.role,lower(u.name),u.id LIMIT ? OFFSET ?", viewer, size+1, (page-1)*size)
 	if err != nil {
 		return PeoplePage{}, err
 	}
 	defer rows.Close()
 	var result PeoplePage
 	for rows.Next() {
-		if len(result.People) == size {
+		if len(result.Admins)+len(result.Members) == size {
 			result.Next = page + 1
 			break
 		}
 		var person Person
-		if err := rows.Scan(&person.ID, &person.Name, &person.Banned); err != nil {
+		if err := rows.Scan(&person.ID, &person.Name, &person.Banned, &person.Admin, &person.Manage); err != nil {
 			return PeoplePage{}, err
 		}
-		result.People = append(result.People, person)
+		if person.Admin {
+			result.Admins = append(result.Admins, person)
+		} else {
+			result.Members = append(result.Members, person)
+		}
 	}
 	return result, rows.Err()
 }

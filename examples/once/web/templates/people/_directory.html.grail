@@ -1,0 +1,11 @@
+<h2>Administrators</h2>
+<ul>
+	{% for user in data.Admins %}{% render "people/person", user %}{% end %}
+</ul>
+<hr class="separator full-width">
+<h2>Members</h2>
+<ul>
+	{% for user in data.Members %}{% render "people/person", user %}{% end %}
+</ul>
+{% if data.Next != 0 %}<a href="/account/users?page={{ data.Next }}">Next page</a>{% end %}
+<script type="module" src="/assets/confirm.js"></script>

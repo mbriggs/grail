@@ -167,3 +167,60 @@ func TestPeopleVisibility(t *testing.T) {
 		t.Fatal("missing moderation controls")
 	}
 }
+
+func TestAccountMembers(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const origin = "http://campfire.example"
+	admin := webtest.New(t, app, origin)
+	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	member := webtest.New(t, app, origin)
+	member.SetCookie(signInForTest(t, db))
+	if _, err := db.Exec(`UPDATE users SET name='Bea' WHERE id=2;
+ INSERT INTO rooms(name,type,creator_id) VALUES('Private',?,1);
+ INSERT INTO memberships(room_id,user_id) VALUES (1,2),(2,1),(2,2);
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,2,'Keep me','m',1)`, domain.Direct); err != nil {
+		t.Fatal(err)
+	}
+
+	const self, other = "/account/users/1", "/account/users/2"
+	fields := func(token, method, role string) url.Values {
+		return url.Values{"authenticity_token": {token}, "_method": {method}, "user[role]": {role}}
+	}
+	csrf := webtest.Token(t, member.Get("/rooms/1", 200))
+	member.Post(other, fields(csrf, "PATCH", "administrator"), 403)
+	member.Post(self, fields(csrf, "DELETE", ""), 403)
+	edit := admin.Get("/account/edit", 200)
+	if !strings.Contains(edit.Body.String(), "Make Bea an administrator") || strings.Contains(edit.Body.String(), "Remove Ada") {
+		t.Fatal(edit.Body.String())
+	}
+	csrf = webtest.Token(t, edit)
+	admin.Post(self, fields(csrf, "PATCH", "member"), 403)
+	admin.Post(self, fields(csrf, "DELETE", ""), 403)
+	admin.Get("/rooms/1", 200)
+	admin.Post(other, fields(csrf, "PATCH", "bot"), 403)
+	admin.Post(other, fields(csrf, "PATCH", "administrator"), 302)
+	if !strings.Contains(admin.Get("/account/edit", 200).Body.String(), "Make Bea a member") {
+		t.Fatal("promotion missing")
+	}
+	admin.Post(other, fields(csrf, "PATCH", "member"), 302)
+	admin.Post(other, fields(csrf, "DELETE", ""), 302)
+	member.Get("/rooms/1", 302)
+	admin.Get("/users/2", 404)
+	admin.Post(other, fields(csrf, "PATCH", "administrator"), 404)
+	var rooms, messages, sessions int
+	err = db.QueryRow(`SELECT (SELECT group_concat(room_id) FROM memberships WHERE user_id=2),
+ (SELECT count(*) FROM messages WHERE creator_id=2),(SELECT count(*) FROM sessions WHERE user_id=2)`).Scan(&rooms, &messages, &sessions)
+	if err != nil || rooms != 2 || messages != 1 || sessions != 0 {
+		t.Fatalf("rooms %d messages %d sessions %d: %v", rooms, messages, sessions, err)
+	}
+	signInForTest(t, db) // The original email is available again.
+}

@@ -5604,6 +5604,12 @@ client and advances its clock across the five-second grace period.
 The default retry missed the early recovery check. The message
 subscription now drives the timer, including duplicate disconnects.
 
+[Account membership](examples/once/web/moderation_test.go) checks role
+changes, rollback on losing the last administrator, session revocation,
+direct history and reuse of a removed member’s email. Six Once tests
+passed 37 assertions. Grail also rejects unknown roles and protects the
+last administrator even on direct requests.
+
 [Moderation](examples/once/web/moderation_test.go) covers address scope,
 session revocation, 501 directory entries and rollback on enqueue or
 broadcast failure. The Once models, controllers and disconnected-reader

@@ -114,6 +114,11 @@ invalidates outstanding signup links. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.
 
+Administrators can change roles or remove members from account settings.
+Removal ends sessions, releases the email address for a new signup and
+removes shared room memberships. Direct conversations and past messages
+survive. The account must retain an active administrator.
+
 Open **People** in the room menu to find a member. Administrators can
 ban another member from their profile. A ban ends their sessions and
 blocks writes from public addresses recorded on those sessions. This
