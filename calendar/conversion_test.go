@@ -130,3 +130,22 @@ func TestCompareDurations(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyDurationJSON(t *testing.T) {
+	parsed, err := ParseISO8601("PT0S")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Duration
+	if err := json.Unmarshal([]byte(`[{"unit":"days","amount":0}]`), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	for name, d := range map[string]Duration{"zero": {}, "sub": Days(1).Sub(Days(1)), "add": Months(1).Add(Months(-1)), "iso": parsed, "json": decoded} {
+		wire, err := json.Marshal(struct {
+			Window Duration `json:"window,omitzero"`
+		}{d})
+		if err != nil || string(wire) != "{}" {
+			t.Errorf("%s: %s, %v", name, wire, err)
+		}
+	}
+}

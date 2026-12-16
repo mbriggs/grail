@@ -100,10 +100,7 @@ func (e Errors[T]) HasCode(field Attribute[T], code string) bool {
 }
 
 func (e Errors[T]) has(field Attribute[T], code *string) bool {
-	var name string
-	if field != nil {
-		name = field.FieldName(nil)
-	}
+	name := attributeName(field)
 	for f := e.last; f != nil; f = f.previous {
 		if f.issue.Field == name && (code == nil || f.issue.Code == *code) {
 			return true
@@ -138,7 +135,15 @@ func (e Errors[T]) First(name string) string {
 	return first
 }
 
-func (e Errors[T]) Message(field Attribute[T]) string { return e.First(field.FieldName(nil)) }
+// Message returns the first message for field. Pass nil for a base issue.
+func (e Errors[T]) Message(field Attribute[T]) string { return e.First(attributeName(field)) }
+
+func attributeName[T any](field Attribute[T]) string {
+	if field == nil {
+		return ""
+	}
+	return field.FieldName(nil)
+}
 
 func (e *Errors[T]) Add(field Attribute[T], message string) {
 	e.AddCode(field, "invalid", message)

@@ -220,6 +220,7 @@ github.com/mbriggs/grail/actioncable.TestSubscriptionLifetimes
 github.com/mbriggs/grail/calendar.TestCalendarArithmetic
 github.com/mbriggs/grail/calendar.TestDurationDifferences
 github.com/mbriggs/grail/calendar.TestCompareDurations
+github.com/mbriggs/grail/calendar.TestEmptyDurationJSON
 github.com/mbriggs/grail/calendar.TestStartOfDay
 github.com/mbriggs/grail/calendar.TestWeekBounds
 github.com/mbriggs/grail/calendar.TestWeekdayOccurrences
@@ -483,6 +484,7 @@ github.com/mbriggs/grail/mailer.TestInlineDelivery
 github.com/mbriggs/grail/mailer.TestInvalidInline
 github.com/mbriggs/grail/mailer.TestInlineCapture
 github.com/mbriggs/grail/model.TestValidationResult
+github.com/mbriggs/grail/model.TestBaseMessage
 github.com/mbriggs/grail/model.TestErrorMessages
 github.com/mbriggs/grail/model.TestImportIssues
 github.com/mbriggs/grail/params.TestSelectionBoundary

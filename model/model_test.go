@@ -178,3 +178,16 @@ func TestImportIssues(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestBaseMessage(t *testing.T) {
+	var errs model.Errors[item]
+	errs.Add(model.Field[item, string]("name"), "missing name")
+	if errs.Message(nil) != "" {
+		t.Fatal(errs)
+	}
+	errs.AddBase("invalid", "invalid order")
+	errs.AddBase("closed", "already closed")
+	if got := errs.Message(nil); got != "invalid order" {
+		t.Fatal(got)
+	}
+}

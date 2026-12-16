@@ -155,6 +155,14 @@ func (d Duration) combine(other Duration, subtract bool) Duration {
 			parts[i].amount = amount
 		}
 	}
+	return fromParts(parts)
+}
+
+// Keep an empty duration identical to the Go zero value for JSON omitzero.
+func fromParts(parts []part) Duration {
+	if len(parts) == 0 {
+		return Duration{}
+	}
 	return Duration{parts: parts}
 }
 
@@ -299,7 +307,7 @@ func (d *Duration) appendPart(p part) error {
 }
 
 func (d *Duration) trimZeros() {
-	d.parts = slices.DeleteFunc(d.parts, func(p part) bool { return p.amount == 0 })
+	*d = fromParts(slices.DeleteFunc(d.parts, func(p part) bool { return p.amount == 0 }))
 }
 
 // Since applies each part in order. Calendar steps resolve in the local
