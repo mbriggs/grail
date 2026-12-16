@@ -83,11 +83,10 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite recurring work](../COVERAGE.md#sqlite-recurring-work),
-  compare batches with Solid Queue and PostgreSQL. Exercise transactional
-  fan-out, callback order, retries, discard, concurrent finalizers,
-  callback failure and cleanup. Verify through a generated app before
-  moving on to continuations.
+  After [SQLite job batches](../COVERAGE.md#sqlite-job-batches), compare
+  continuations with Active Job and PostgreSQL. Verify cursor durability
+  across restarts, transactional page effects, interruption, retry budgets,
+  batch membership and final callbacks through a generated app.
 
 ## 4. Release readiness
 

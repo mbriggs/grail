@@ -382,6 +382,9 @@ Recovery covers all queues, including paused queues and groups shared across que
 
 ## Job batches
 
+For SQLite see [batch maintenance and callbacks](../examples/sqlite/README.md#finish-a-batch-of-labels).
+The examples below use PostgreSQL.
+
 The database maintains counts on insert, deletion and terminal failure.
 
 ```go

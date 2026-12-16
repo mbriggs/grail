@@ -233,7 +233,42 @@ Drain old workers before installing the limit migration. Older readers
 cannot distinguish blocked jobs. Run `grail g install --sqlite job` and
 migrate before restarting workers. Rollback refuses outstanding keyed work.
 
-### Schedule recurring work
+### Finish a batch of labels
+
+Install the [batch migration](db/migrate/20261216000621_batch_sqlite_jobs.job.sql)
+and upgrade workers before submitting members. The reverse migration
+requires empty batch history.
+
+```go
+const audit sqlitejob.Queue[job.BatchResult] = "inventory.audit"
+id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{
+    OnFinish: sqlitejob.BatchCallback{Queue: audit},
+}, func(tx *sqlite.Tx, id job.BatchID) error {
+    for _, change := range changes {
+        if err := Labels.EnqueueWith(ctx, tx, change, sqlitejob.Options{Batch: id}); err != nil {
+            return err
+        }
+    }
+    return nil
+})
+```
+
+Use `StartBatchTx` inside a stock transaction. Register
+`sqlitejob.BatchMaintenance(db)` alongside `Labels.Poll(db, printLabel)`
+and `audit.Poll(db, recordAudit)`. A drained batch waits for maintenance
+unless it drained during creation. The worker enqueues `OnSuccess` or
+`OnFailure` first, then `OnFinish`. Delivery order depends on priorities
+and available workers. Use `sqlitejob.Callback` for extra typed arguments.
+
+Check `sqlitejob.BatchStatus(ctx, db, id)` or run `grail jobs:batches`.
+Retries keep one member. Discards count as completed. A terminal failure
+remains in the counts after a manual retry. Failed callback insertion
+rolls back both inserts and sets `CallbackError`. Maintenance or
+`grail jobs:sweep-batches` can retry after three seconds.
+`sqlitejob.ClearBatches(ctx, db, cutoff, 100)` removes up to 100 successful
+batches. Each callback carries its own copy of the final counts.
+
+## Schedule recurring work
 
 Use a separate scheduler to enqueue work. Workers still own delivery,
 pauses and retries. For example, schedule a daily inventory check.

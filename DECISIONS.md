@@ -1989,6 +1989,29 @@ the same writer. Bound reads by page and freeze the highest task ID and
 time at the first read. The [tests](job/sqlite/recurring_test.go)
 cover overlapping selections, rollback and new tasks between pages.
 
+### D69. When does SQLite finish a batch?
+
+Use one counter row per batch. SQLite already serializes writers. Count
+membership before admission so even a conflict discard contributes one
+resolved job. A parked failure detaches once. Retrying that job manually
+cannot change a report that another worker might already have delivered.
+
+A batch of stock checks starts inside the stock transaction. An empty
+batch attempts completion immediately. For later completions, register
+`sqlitejob.BatchMaintenance(db)` with the worker. This adds up to a poll
+interval of latency and requires a running poller. It keeps callback
+serialization and recovery out of every job acknowledgement, administrative
+clear and concurrency trigger. PostgreSQL can do this work inside a
+trigger with exception handling. SQLite triggers cannot establish a
+savepoint around a pair of inserts.
+
+[Finalization](job/sqlite/batch.go) rechecks the pending count in the
+write that claims completion. A late addition either joins before that
+write or receives `job.ErrBatchFinished`. Both callback inserts share a
+savepoint. On insertion failure, keep the member results and delay the
+pair three seconds. A transaction failure leaves the batch eligible
+again. Delivery can retry independently of the batch.
+
 ## Pending
 
 None.

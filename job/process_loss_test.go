@@ -26,7 +26,7 @@ func TestSolidQueueProcessLoss(t *testing.T) {
 	run := func(mode string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(queue, "lib"),
 			"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
-			"-I"+filepath.Join(rails, "activerecord/lib"), "testdata/process_loss.rb", mode)
+			"-I"+filepath.Join(rails, "activerecord/lib"), "-I"+filepath.Join(rails, "activejob/lib"), "testdata/process_loss.rb", mode)
 		cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
 		return cmd.CombinedOutput()
 	}

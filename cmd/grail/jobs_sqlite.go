@@ -13,7 +13,8 @@ import (
 )
 
 const sqliteJobsUsage = `SQLite jobs (GRAIL_SQLITE_PATH)
-grail jobs:queues|jobs:recurring
+grail jobs:queues|jobs:recurring|jobs:sweep-batches
+grail jobs:batches [BEFORE_ID]
 grail jobs:status|jobs:pause|jobs:resume QUEUE
 grail jobs:clear-ready QUEUE [BATCH_SIZE]
 grail jobs:failures QUEUE [failure-JOB-GENERATION]
@@ -28,6 +29,9 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	}
 	op := args[0]
 	enc := json.NewEncoder(out)
+	if op == "jobs:batches" || op == "jobs:sweep-batches" {
+		return sqliteBatchCommand(ctx, path, args, enc)
+	}
 	if (op == "jobs:queues" || op == "jobs:recurring") && len(args) == 1 {
 		return listSQLiteJobs(ctx, path, op, enc)
 	}
@@ -184,4 +188,33 @@ func listSQLiteJobs(ctx context.Context, path, op string, enc *json.Encoder) err
 		return err
 	}
 	return enc.Encode(names)
+}
+
+func sqliteBatchCommand(ctx context.Context, path string, args []string, enc *json.Encoder) error {
+	opts, err := parseJobOptions(args)
+	if err != nil {
+		return err
+	}
+	if args[0] == "jobs:batches" {
+		db, err := sqlitefile.Open(path, true)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		page, err := sqlitejob.Batches(ctx, db, opts.before, 100)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(page)
+	}
+	db, err := sqlitefile.OpenExisting(path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	n, err := sqlitejob.SweepBatches(ctx, db, opts.size)
+	if err != nil {
+		return err
+	}
+	return enc.Encode(n)
 }

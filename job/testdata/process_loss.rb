@@ -24,6 +24,7 @@ ActiveRecord::Base.establish_connection(options.merge(adapter: "postgresql"))
 if ARGV.fetch(0) == "claim"
   ActiveRecord::Migration.verbose = false
   load File.join(root, "lib/generators/solid_queue/install/templates/db/queue_schema.rb")
+  require_relative "batch_lifecycle"
   worker = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "delivery")
   # Two attempts to record one occurrence must leave exactly one job.
   delivery = Struct.new(:provider_job_id) { def successfully_enqueued? = true }

@@ -58,7 +58,7 @@ CREATE TABLE grail_jobs_pending (
 , readmitted INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0
  CHECK(priority BETWEEN -2147483648 AND 2147483647), key_digest BLOB, capacity INTEGER, duration_ms INTEGER, discard_conflict INTEGER, reserved_until INTEGER, admission TEXT NOT NULL DEFAULT 'ready'
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
- CHECK (retry_counts IS NULL OR json_type(retry_counts)='object')) STRICT
+ CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id)) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -97,6 +97,20 @@ CREATE TABLE grail_jobs_recurring_executions (
  PRIMARY KEY(task_key,run_at)
 ) STRICT, WITHOUT ROWID
 ;
+CREATE TABLE grail_jobs_batches (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ description TEXT NOT NULL,
+ metadata BLOB NOT NULL,
+ callbacks BLOB NOT NULL,
+ total INTEGER NOT NULL DEFAULT 0,
+ pending INTEGER NOT NULL DEFAULT 0 CHECK (pending>=0),
+ failed INTEGER NOT NULL DEFAULT 0 CHECK (pending+failed<=total),
+ started_at INTEGER,
+ finished_at INTEGER,
+ retry_at INTEGER NOT NULL DEFAULT 0,
+ callback_error TEXT NOT NULL DEFAULT ''
+) STRICT
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -130,6 +144,13 @@ CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue,available_at,priority,
 CREATE INDEX grail_jobs_recurring_due ON grail_jobs_recurring_tasks(next_at)
 ;
 CREATE INDEX grail_jobs_recurring_age ON grail_jobs_recurring_executions(run_at)
+;
+CREATE INDEX grail_jobs_drained ON grail_jobs_batches(retry_at,id)
+ WHERE started_at IS NOT NULL AND finished_at IS NULL AND pending=0
+;
+CREATE INDEX grail_jobs_finished ON grail_jobs_batches(finished_at) WHERE failed=0 AND finished_at IS NOT NULL
+;
+CREATE INDEX grail_jobs_members ON grail_jobs_pending(batch_id) WHERE batch_id IS NOT NULL
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -191,6 +212,27 @@ CREATE TRIGGER grail_jobs_finish AFTER DELETE ON grail_jobs_pending
     ORDER BY priority,id LIMIT 1);
  END
 ;
+CREATE TRIGGER grail_jobs_join_batch BEFORE INSERT ON grail_jobs_pending
+ WHEN new.batch_id IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_batches SET total=total+1,pending=pending+1
+   WHERE id=new.batch_id AND finished_at IS NULL;
+  SELECT RAISE(ABORT,'batch already finished') WHERE changes()=0;
+ END
+;
+CREATE TRIGGER grail_jobs_complete_member AFTER DELETE ON grail_jobs_pending
+ WHEN old.batch_id IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_batches SET pending=pending-1 WHERE id=old.batch_id;
+ END
+;
+CREATE TRIGGER grail_jobs_fail_member AFTER UPDATE OF failed_at ON grail_jobs_pending
+ WHEN old.batch_id IS NOT NULL AND new.failed_at IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_batches SET pending=pending-1,failed=failed+1 WHERE id=old.batch_id;
+  UPDATE grail_jobs_pending SET batch_id=NULL WHERE id=new.id;
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
@@ -202,3 +244,4 @@ INSERT INTO schema_migrations(version) VALUES (20261215232925);
 INSERT INTO schema_migrations(version) VALUES (20261215234258);
 INSERT INTO schema_migrations(version) VALUES (20261215235231);
 INSERT INTO schema_migrations(version) VALUES (20261215235835);
+INSERT INTO schema_migrations(version) VALUES (20261216000621);

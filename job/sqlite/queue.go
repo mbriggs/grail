@@ -6,7 +6,9 @@ import (
 	"database/sql"
 	"embed"
 	"encoding/json"
+	"errors"
 	"io/fs"
+	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
@@ -44,6 +46,7 @@ func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at t
 // Equal priorities use ascending job ID. Concurrency reserves capacity
 // when work becomes ready. A full key blocks or discards the job.
 type Options struct {
+	Batch       job.BatchID
 	At          time.Time
 	Priority    int32
 	Concurrency job.Concurrency
@@ -58,7 +61,11 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, op
 	if err != nil {
 		return err
 	}
-	return engine.EnqueueWith(ctx, tx, string(q), payload, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency))
+	err = engine.EnqueueWith(ctx, tx, string(q), payload, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
+	if err != nil && opts.Batch != 0 && strings.Contains(err.Error(), "batch already finished") {
+		return errors.Join(job.ErrBatchFinished, err)
+	}
+	return err
 }
 
 // Runner sets the retry policy at the consumer. Zero selects five attempts

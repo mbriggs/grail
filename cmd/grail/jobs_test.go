@@ -232,6 +232,18 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		}
 		return strings.TrimSpace(out.String())
 	}
+	if _, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{Description: "sensitive"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("jobs:batches"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":1`) {
+		t.Fatal(got)
+	}
+	if got := run("jobs:batches 1"); got != "[]" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:sweep-batches"); got != "0" {
+		t.Fatal(got)
+	}
 	if got := run("jobs:recurring --help"); !strings.Contains(got, "jobs:recurring") {
 		t.Fatal(got)
 	}

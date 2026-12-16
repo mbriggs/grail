@@ -54,7 +54,11 @@ func TestUpgrade(t *testing.T) {
 		return
 	}
 	const check sqlitejob.Queue[int] = "shop.check"
-	if err := check.EnqueueWith(ctx, db, 1, sqlitejob.Options{Priority: -10, Concurrency: limit}); err != nil {
+	const audit sqlitejob.Queue[job.BatchResult] = "shop.audit"
+	id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: sqlitejob.BatchCallback{Queue: audit}}, func(tx *sqlite.Tx, id job.BatchID) error {
+		return check.EnqueueWith(ctx, tx, 1, sqlitejob.Options{Priority: -10, Concurrency: limit, Batch: id})
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if stats, err := check.Stats(ctx, db); err != nil || stats.Blocked != 1 {
@@ -84,6 +88,17 @@ func TestUpgrade(t *testing.T) {
 		if worked, err := poll(ctx); err != nil || worked != want {
 			t.Fatal(worked, err)
 		}
+	}
+	if worked, err := sqlitejob.BatchMaintenance(db)(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	if worked, err := audit.Poll(db, func(_ context.Context, _ int64, result job.BatchResult) error {
+		if result.ID != id || result.Completed != 1 || result.Total != 1 || result.Failed != 0 {
+			return errors.New("wrong print audit")
+		}
+		return nil
+	})(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
 	}
 	if !checked {
 		t.Fatal("check did not run")

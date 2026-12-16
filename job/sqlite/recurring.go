@@ -31,7 +31,7 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	valid := func(s string) bool {
 		return strings.TrimSpace(s) != "" && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 	}
-	if !valid(key) || !valid(string(q)) || !opts.At.IsZero() {
+	if !valid(key) || !valid(string(q)) || !opts.At.IsZero() || opts.Batch != 0 {
 		return Task{}, engine.ErrSchedule
 	}
 	schedule, err := job.ParseSchedule(spec, "")

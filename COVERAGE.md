@@ -573,6 +573,25 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite job batches
+
+The [live Solid Queue trace](job/testdata/batch_lifecycle.rb) creates two
+members, discards one, then discards or fails the other. It checks progress,
+the outcome followed by finish, independent callback membership and the
+serialized callback batch ID. Compare [PostgreSQL](job/batch_test.go)
+and [SQLite](job/sqlite/batch_test.go). SQLite tests roll back creation
+at two transaction levels, add a member through another connection,
+count a conflict discard and a retry once each, and deliver snapshots
+after cleanup. A trigger rejects the second insert. Neither callback
+escapes. An addition invalidates an earlier completion attempt and two
+WAL connections then compete to finish the same batch. One wins.
+
+The [external shop](cmd/grail/testdata/release_sqlite.go) consumes a
+typed audit after a blocked check runs. [CLI tests](cmd/grail/jobs_test.go)
+check pagination and redaction. [Downgrade tests](job/sqlite/transaction_test.go)
+protect history. SQLite requires an explicit maintenance poller and has
+no producer hook for batch callbacks. The Ruby probe runs on PostgreSQL.
+
 ## SQLite recurring work
 
 The [Solid Queue probe](job/testdata/process_loss.rb) attempts the same
