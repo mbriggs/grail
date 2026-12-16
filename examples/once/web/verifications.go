@@ -17,7 +17,7 @@ func (c EmailVerifications) actions() web.Actions {
 	c.Heading, c.Paths = "Verify your email", "/"
 	show := web.Page("verifications/show", (*EmailVerifications).alert)
 	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*EmailVerifications]{Show: show.Run, Create: (*EmailVerifications).Create}, htmlOnly)
+	return web.BindActions(c, web.Methods[*EmailVerifications]{Show: show.Run, Create: (*EmailVerifications).Create}, web.HTMLOnly)
 }
 
 func (*EmailVerifications) Filters() web.Filters[*EmailVerifications] {

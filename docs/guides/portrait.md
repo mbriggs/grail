@@ -133,7 +133,7 @@ sign-in filter.
 web.NewRoutes(mux).Resource("portrait", web.BindActions(
     Portrait{ApplicationController{DB: db}},
     web.Methods[*Portrait]{Create: (*Portrait).Create, Show: (*Portrait).Show},
-    htmlOnly,
+    web.HTMLOnly,
 ))
 ```
 

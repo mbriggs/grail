@@ -12,6 +12,19 @@ const (
 	TurboStream = "text/vnd.turbo-stream.html"
 )
 
+// HTMLOnly adds Vary: Accept and returns 406 before dispatch when
+// the client excludes HTML. Pass it to BindActions for HTML controllers.
+func HTMLOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Accept")
+		if Negotiate(r, HTML) == "" {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+		next(w, r)
+	}
+}
+
 // Negotiate selects one of the offered bare media types from Accept.
 // The first offer is the default when Accept is absent. An empty result
 // means no match. The caller owns fallback, status and Vary headers.

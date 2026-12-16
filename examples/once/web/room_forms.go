@@ -28,7 +28,7 @@ func (c RoomForms) actions(path string) web.Actions {
 		methods.Update = (*RoomForms).Update
 	}
 	c.Views = loadViews(form)
-	return web.BindActions(c, methods, htmlOnly)
+	return web.BindActions(c, methods, web.HTMLOnly)
 }
 
 func (*RoomForms) Filters() web.Filters[*RoomForms] {

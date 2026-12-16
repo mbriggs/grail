@@ -628,13 +628,11 @@ uses a version alone for personalized cards.
 
 ## Response formats
 
-The scaffold wraps each resource action with `htmlOnly` from
-`web/application_controller.go`. It adds `Vary: Accept` and returns 406
-before dispatch when the request excludes HTML. For an endpoint that
-also serves JSON, replace that wrapper with a selector for both formats.
-The generator preserves existing application controllers. If yours
-predates this wrapper, copy [htmlOnly](../cmd/grail/scaffold/views.tmpl)
-into it before adding another resource.
+For HTML controllers, use `web.BindActions(c, methods, web.HTMLOnly)`.
+The wrapper adds `Vary: Accept` and returns 406 before dispatch when the
+request excludes HTML. A Turbo form submission can redirect to a GET
+that still prefers streams. If the action renders only HTML, offer only
+HTML so the browser receives its acceptable fallback.
 
 Offer bare media types in default order. The selector reads Accept only.
 A route that fixes a format can skip negotiation and its Vary entry.

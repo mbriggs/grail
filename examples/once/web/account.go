@@ -14,7 +14,7 @@ func (c Account) actions() web.Actions {
 	c.Heading, c.Paths = "Invite people", "/"
 	edit := web.Page("account/edit", (*Account).Edit)
 	c.Views = loadViews(edit)
-	return web.BindActions(c, web.Methods[*Account]{Edit: edit.Run, Create: (*Account).Reset, Update: (*Account).Update}, htmlOnly)
+	return web.BindActions(c, web.Methods[*Account]{Edit: edit.Run, Create: (*Account).Reset, Update: (*Account).Update}, web.HTMLOnly)
 }
 
 type invitation struct {

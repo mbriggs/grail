@@ -24,7 +24,7 @@ func (c Sessions) actions() web.Actions {
 		Create:  (*Sessions).Create,
 		Destroy: (*Sessions).Destroy,
 		Show:    account.Run,
-	}, htmlOnly)
+	}, web.HTMLOnly)
 }
 
 func (*Sessions) Filters() web.Filters[*Sessions] {

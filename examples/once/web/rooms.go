@@ -23,7 +23,7 @@ func (c Rooms) actions() web.Actions {
 	c.Heading, c.Paths = "Campfire", "/rooms"
 	show := web.Page("rooms/show", (*Rooms).Show)
 	c.Views = loadViews(show, emptyRooms)
-	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run, Destroy: (*Rooms).Destroy}, htmlOnly)
+	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run, Destroy: (*Rooms).Destroy}, web.HTMLOnly)
 }
 
 func (c *ApplicationController) roomID() (int64, error) {
@@ -110,7 +110,7 @@ var sidebar = web.View[ApplicationHelper, []domain.Room]("rooms/sidebar.html.gra
 
 func (c Sidebars) actions() web.Actions {
 	c.Views = loadViews(sidebar)
-	return web.BindActions(c, web.Methods[*Sidebars]{Show: (*Sidebars).Show}, htmlOnly)
+	return web.BindActions(c, web.Methods[*Sidebars]{Show: (*Sidebars).Show}, web.HTMLOnly)
 }
 
 func (c *Sidebars) Show(ctx context.Context) (web.Response, error) {

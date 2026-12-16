@@ -30,18 +30,6 @@ type ApplicationController struct {
 	Heading string
 }
 
-// Negotiate before dispatch so a rejected write cannot reach the action.
-func htmlOnly(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Add("Vary", "Accept")
-		if web.Negotiate(r, web.HTML) == "" {
-			w.WriteHeader(http.StatusNotAcceptable)
-			return
-		}
-		next(w, r)
-	}
-}
-
 //go:embed templates/*/*.html.grail
 var files embed.FS
 

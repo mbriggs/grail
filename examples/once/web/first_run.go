@@ -13,7 +13,7 @@ func (c FirstRuns) actions() web.Actions {
 	c.Heading = "Set up Campfire"
 	show := web.Page("registration/show", (*FirstRuns).alert)
 	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*FirstRuns]{Show: show.Run, Create: (*FirstRuns).Create}, htmlOnly)
+	return web.BindActions(c, web.Methods[*FirstRuns]{Show: show.Run, Create: (*FirstRuns).Create}, web.HTMLOnly)
 }
 
 func (*FirstRuns) Filters() web.Filters[*FirstRuns] {

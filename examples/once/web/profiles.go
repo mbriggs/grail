@@ -27,7 +27,7 @@ func (c Profiles) actions() web.Actions {
 	c.Heading, c.Paths = "Profile", "/"
 	show := web.Page("profiles/show", (*Profiles).Show)
 	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*Profiles]{Show: show.Run, Update: (*Profiles).Update}, htmlOnly)
+	return web.BindActions(c, web.Methods[*Profiles]{Show: show.Run, Update: (*Profiles).Update}, web.HTMLOnly)
 }
 
 func (c *Profiles) Show(ctx context.Context) (profilePage, error) {

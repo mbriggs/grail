@@ -48,7 +48,7 @@ func (c PasswordResets) actions() web.Actions {
 		Create: (*PasswordResets).Create,
 		Show:   protected(show.Run),
 		Update: protected((*PasswordResets).Update),
-	}, htmlOnly)
+	}, web.HTMLOnly)
 	actions.Show = noReferrer(actions.Show)
 	actions.Update = noReferrer(actions.Update)
 	return actions

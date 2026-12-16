@@ -5,7 +5,6 @@ import (
  "io/fs"
  "log"
  "os"
- "net/http"
 
  <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/web"
@@ -20,18 +19,6 @@ type ApplicationController struct {
  DB <%template "authDB" .%>
  UserID int64
  Heading string
-}
-
-// Negotiate before dispatch so a rejected write cannot reach the action.
-func htmlOnly(next http.HandlerFunc) http.HandlerFunc {
- return func(w http.ResponseWriter,r *http.Request){
- w.Header().Add("Vary","Accept")
- if web.Negotiate(r,web.HTML)==""{
- w.WriteHeader(http.StatusNotAcceptable)
- return
- }
- next(w,r)
- }
 }
 
 //go:embed templates/*/*.html.grail

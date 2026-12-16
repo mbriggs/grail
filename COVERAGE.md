@@ -3646,7 +3646,7 @@ replacing the connection, then runs CRUD.
 The [measurements](docs/view-study.md#scalar-form-binding) exclude uploads
 and list controls.
 
-The generated `htmlOnly` middleware negotiates once before dispatch on
+The scaffold’s `web.HTMLOnly` middleware negotiates once before dispatch on
 each resource route. [Both shops](cmd/grail/new_test.go) check `Vary:
 Accept`, JSON-only requests, an explicit HTML exclusion alongside a
 wildcard and a permitted text wildcard. A 406 leaves no new product

@@ -43,7 +43,7 @@ func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions,
  Create:(*Sessions).Create,
  Destroy:(*Sessions).Destroy,
  Show:account.Run,
- },htmlOnly),resets,nil
+ },web.HTMLOnly),resets,nil
 }
 
 // All controllers inheriting ApplicationController require sign-in.

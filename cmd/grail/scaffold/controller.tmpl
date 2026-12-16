@@ -37,7 +37,7 @@ func(c <%.Controller%>) actions(collection string) web.Actions {
   Create:(*<%.Controller%>).Create,
   Update:(*<%.Controller%>).Update,
   Destroy:(*<%.Controller%>).Destroy,
- },htmlOnly)
+ },web.HTMLOnly)
 }
 
 func(c *<%.Controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){

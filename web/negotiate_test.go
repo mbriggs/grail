@@ -157,3 +157,28 @@ func BenchmarkNegotiate(b *testing.B) {
 		})
 	}
 }
+
+func TestHTMLOnly(t *testing.T) {
+	for accept, want := range map[string]int{
+		"": 204,
+		TurboStream + ", text/html, application/xhtml+xml": 204,
+		TurboStream:          406,
+		"text/html;q=0, */*": 406,
+	} {
+		called := false
+		r := httptest.NewRequest("POST", "/", nil)
+		r.Header.Set("Accept", accept)
+		if accept == "" {
+			r.Header.Del("Accept")
+		}
+		w := httptest.NewRecorder()
+		w.Header().Set("Vary", "Origin")
+		HTMLOnly(func(w http.ResponseWriter, r *http.Request) {
+			called = true
+			w.WriteHeader(204)
+		})(w, r)
+		if called != (want == 204) || w.Code != want || strings.Join(w.Header().Values("Vary"), ",") != "Origin,Accept" {
+			t.Errorf("Accept %q: called=%v, status=%d, headers=%v", accept, called, w.Code, w.Header())
+		}
+	}
+}
