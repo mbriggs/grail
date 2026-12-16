@@ -14,7 +14,7 @@ try {
   const source = readFileSync(0, "utf8")
   const mode = process.argv[3]
   await page.evaluate(source => document.querySelector("trix-editor").editor.loadHTML(source), source)
-  const count = {edit: 3, remove: 2, revoked: 0}[mode]
+  const count = {edit: 3, remove: 2, revoked: 0, groups: 4, detached: 2}[mode]
   assert.equal(await page.locator("trix-editor figure").count(), count)
   await page.waitForFunction(count => {
     const images = [...document.querySelectorAll("trix-editor img")]
@@ -23,13 +23,15 @@ try {
   const result = await page.evaluate(mode => {
     const editor = document.querySelector("trix-editor").editor
     const doc = editor.getDocument()
-    const [first, second, last] = doc.getAttachments()
+    const [first, second, last, fourth] = doc.getAttachments()
     if (mode === "edit") {
       editor.composition.updateAttributesForAttachment({caption: "Tea <green> & cake"}, last)
       editor.composition.removeAttachment(first)
       const range = editor.getDocument().getRangeOfAttachment(last)
       editor.setSelectedRange(editor.getDocument().getRangeOfAttachment(second)[0])
       editor.composition.moveTextFromRange(range)
+    } else if (mode === "groups") {
+      editor.composition.updateAttributesForAttachment({caption: "changed"}, fourth)
     } else if (mode === "remove") {
       editor.composition.removeAttachment(second)
     }

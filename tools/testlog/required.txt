@@ -117,6 +117,7 @@ github.com/mbriggs/grail/examples/sqlite.TestLabelMaintenance
 github.com/mbriggs/grail/examples/sqlite.TestStockJobEvents
 github.com/mbriggs/grail/examples/sqlite.TestSharedProductPhoto
 github.com/mbriggs/grail/examples/sqlite.TestPhotoCaptions
+github.com/mbriggs/grail/examples/sqlite.TestGalleryProseBoundary
 github.com/mbriggs/grail/examples/sqlite.TestProductGallery
 github.com/mbriggs/grail/examples/sqlite.TestPhotoPurgeDuringDetach
 github.com/mbriggs/grail/examples/sqlite.TestPhotoPurgeDuringAttach

@@ -92,6 +92,14 @@ func TestProductGallery(t *testing.T) {
 	if edit, err := g.Edit(ctx, reordered); err != nil || canonicalGallery(t, edit) != "<div>"+two+"</div>" {
 		t.Fatal(edit, err)
 	}
+	groups := "<blockquote><div>" + one + again + "</div></blockquote>" + reordered
+	if edit, err := g.Edit(ctx, groups); err != nil || canonicalGallery(t, edit) != "<div>"+two+"</div>" {
+		t.Fatal(edit, err)
+	}
+	if view, err := g.Render(ctx, groups); err != nil || view.Text != "[tea.png]" || strings.Contains(string(view.HTML), "blockquote") {
+		t.Fatal(view, err)
+	}
+	save(2, groups, record.ErrStale)
 	save(2, source, record.ErrStale)
 	g.Visible = func(int64) bool { return true }
 	b.attach(t, 1, original)
@@ -129,7 +137,10 @@ func TestRailsProductGallery(t *testing.T) {
 		figures = append(figures, figure)
 	}
 	cmd := exec.CommandContext(ctx, "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "-I"+root+"/activemodel/lib", "testdata/gallery.rb")
-	cmd.Stdin = strings.NewReader("<div>" + strings.Join(figures, "") + "</div>")
+	quoted := "<div>Between</div><blockquote><div>" + figures[1] + figures[2] + "</div></blockquote>"
+	// A nested preview is not an independent reference.
+	withPreview := strings.Replace(figures[2], "</figure>", figures[0]+"</figure>", 1)
+	cmd.Stdin = strings.NewReader("<div>" + figures[0] + figures[1] + withPreview + "</div>" + quoted)
 	out, err := cmd.CombinedOutput()
 	var ruby [2]string
 	if err != nil || json.Unmarshal(out, &ruby) != nil {
@@ -143,11 +154,11 @@ func TestRailsProductGallery(t *testing.T) {
 		t.Fatal(err)
 	}
 	editor, err := g.Edit(ctx, row.Gallery)
-	if err != nil || canonicalGallery(t, editor) != "<div>"+figures[2]+figures[1]+"</div>" {
+	if err != nil || canonicalGallery(t, editor) != "<div>"+figures[2]+figures[1]+"</div>"+quoted {
 		t.Fatal(editor, err)
 	}
 	shown, err := g.Render(ctx, row.Gallery)
-	if err != nil || shown.Text != ruby[1] || shown.Text != "[茶 & <cake>][tea.png]" {
+	if err != nil || shown.Text != ruby[1] || !strings.HasPrefix(shown.Text, "[茶 & <cake>][tea.png]") {
 		t.Fatal(shown, ruby[1], err)
 	}
 }
@@ -226,6 +237,35 @@ func TestBrowserProductGallery(t *testing.T) {
 		t.Fatal(err)
 	}
 	roundTrip("revoked", 3, "Before tea\nAfter")
+
+	row, err := inventory.ProductPhotos.Find(ctx, a.DB, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, err := g.Figure(row, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	two := figures[1]
+	source = "<div>Before <strong>tea</strong></div><div>" + one + two + "</div><div>Between</div><blockquote><div>" + two + one + "</div></blockquote><div>After</div>"
+	if err := g.Save(ctx, 1, 4, source); err != nil {
+		t.Fatal(err)
+	}
+	editor, err := g.Edit(ctx, source)
+	if err != nil || canonicalGallery(t, editor) != source {
+		t.Fatal(editor, err)
+	}
+	old = roundTrip("groups", 5, "Before tea\n[one][middle]\nBetween\n[middle][changed]\nAfter")
+	if strings.Contains(old, "<blockquote>") || strings.Count(old, "attachment-gallery--2") != 2 {
+		t.Fatal(old)
+	}
+	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Save(ctx, 1, 6, old); !errors.Is(err, record.ErrStale) {
+		t.Fatal(err)
+	}
+	roundTrip("detached", 6, "Before tea\n[one]\nBetween\n[changed]\nAfter")
 }
 
 func canonicalGallery(t *testing.T, source string) string {
@@ -247,11 +287,25 @@ func TestGalleryProseBoundary(t *testing.T) {
 	const group = "<div>" + figure + "</div>"
 	const prose = `<div onclick="spoof"><strong>Before</strong><script>spoof</script></div>`
 	const after = `<div><a href="javascript:spoof">After</a></div>`
+	nested := strings.Replace(group, "</figure>", strings.Replace(figure, "Tea", "discarded", 1)+"</figure>", 1)
+	if canonicalGallery(t, nested) != canonicalGallery(t, group) {
+		t.Fatal("preview child became an attachment")
+	}
 	canonical := canonicalGallery(t, prose+group+after)
 	if strings.Contains(canonical, "spoof") || !strings.HasPrefix(canonical, "<div><strong>Before</strong></div>") || !strings.HasSuffix(canonical, "<div><a>After</a></div>") || canonicalGallery(t, canonical) != canonical {
 		t.Fatal(canonical)
 	}
-	for _, source := range []string{group + group, "<blockquote>" + group + "</blockquote>", figure, prose + "<div>" + figure + "<span>text</span></div>"} {
+	for _, source := range []string{group + group, "<blockquote>" + group + "</blockquote>", group + prose + "<blockquote>" + group + after + "</blockquote>"} {
+		got := canonicalGallery(t, source)
+		if strings.Contains(got, "spoof") || canonicalGallery(t, got) != got || strings.Count(got, "<figure") != strings.Count(source, "<figure") {
+			t.Fatal(got)
+		}
+	}
+	// The HTML parser closes svg before div. Only the repaired HTML group survives.
+	if canonicalGallery(t, "<svg>"+group+"</svg>") != canonicalGallery(t, group) {
+		t.Fatal("unexpected foreign markup")
+	}
+	for _, source := range []string{strings.Repeat(group, 33), "<a>" + group + "</a>", "<svg><foreignObject>" + group + "</foreignObject></svg>", figure, prose + "<div>" + figure + "<span>text</span></div>"} {
 		if _, err := parseGallery(source); !errors.Is(err, errGallery) {
 			t.Fatal("unexpected gallery", source, err)
 		}

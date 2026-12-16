@@ -98,9 +98,11 @@ handlers for streaming and other paths where they are simpler.
   preserve ancestry across inbound retry and a change of owner.
   [Bounce notifications](../COVERAGE.md#bounce-notifications) cover
   atomic enqueue, operator recovery and reply suppression.
-  Next compare multiple galleries and nested figures with Action Text.
-  Round-trip edits through Trix in Chromium and verify group boundaries,
-  captions and authorization when a shared attachment is removed.
+  [Product galleries](../COVERAGE.md#product-galleries) cover repeated
+  photos, quoted groups and revocation through Action Text and Trix.
+  Next compare remote storage recovery with Active Storage. Exercise an
+  interrupted upload, a lost acknowledgement and deletion during a retry.
+  Verify which bytes remain accessible and how abandoned objects are reclaimed.
 
 ## 4. Release readiness
 

@@ -3348,8 +3348,10 @@ reader and editor omit revoked figures. Invalid shapes, forged tokens
 and oversized input leave the revision untouched.
 
 [The Rails probe](examples/sqlite/testdata/gallery.rb) converts the Go
-figures with Action Text, finds the gallery, removes one occurrence and
-moves another. Its Trix editor emits the markup saved by Go. The check
+figures with Action Text, finds two groups and edits the first while
+preserving the [quoted second group](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/test/unit/content_test.rb#L227-L243).
+A nested figure in preview markup contributes no extra attachment.
+The Rails Trix editor emits the markup saved by Go. The check
 compares the resulting order, captions, fallback filename and plain text.
 The probe supplies an attachable explicitly and builds the figcaption.
 SQLite handles identity and permissions.
@@ -3362,9 +3364,18 @@ second figure and serializes a single remaining image. Replacing its
 source invalidates the pending edit. Reopening preserves the formatted
 prose and omits the revoked image. The test passes the hidden input
 to Go directly and verifies committed state via another connection.
-It does not exercise drag gestures or HTTP form submission. The shop
-accepts one gallery between prose blocks. Nested and multiple groups
-remain open.
+In a second flow Trix moves a gallery outside its quote but keeps the
+two groups separated by prose. Editing the fourth caption leaves the
+first occurrence of the same photo unchanged. Detaching the other
+product invalidates the stale submission and removes both of its
+occurrences. Both surviving thumbnails still load. The test does not
+exercise drag gestures or HTTP form submission.
+
+The shop accepts single figures in their own blocks after removal.
+[Action Text](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/lib/action_text/attachment_gallery.rb)
+classifies groups of two or more as galleries. The Go parser caps the
+whole document at 32 figures, discards submitted previews and rejects
+mixed groups and foreign containers after HTML parsing.
 
 ## Shared photo captions
 

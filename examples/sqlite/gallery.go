@@ -1,10 +1,13 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"html/template"
+	"iter"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -81,12 +84,19 @@ const (
 )
 
 type galleryDocument struct {
-	before, after string
-	items         []galleryItem
+	blocks []galleryBlock
+	items  []galleryItem
 }
 
-// Trix serializes prose in sibling blocks. Sanitize each side separately
-// so that no input element can span the trusted preview boundary.
+// Keep one flat list for authorization and the original ranges for display.
+// Each block holds sanitized prose, nested blocks or a range of figures.
+type galleryBlock struct {
+	prose      string
+	tag        string
+	children   []galleryBlock
+	first, end int
+}
+
 func parseGallery(source string) (galleryDocument, error) {
 	var doc galleryDocument
 	if len(source) > galleryEditorLimit || !utf8.ValidString(source) || strings.ContainsRune(source, 0) {
@@ -96,31 +106,74 @@ func parseGallery(source string) (galleryDocument, error) {
 	if err != nil {
 		return doc, err
 	}
+	doc.blocks, err = doc.parseBlocks(slices.Values(nodes), 0)
+	return doc, err
+}
+
+// Sanitize runs independently so no prose tag spans a trusted preview.
+func (doc *galleryDocument) parseBlocks(nodes iter.Seq[*html.Node], depth int) ([]galleryBlock, error) {
+	if depth > 100 {
+		return nil, errGallery
+	}
+	var blocks []galleryBlock
 	var prose strings.Builder
-	for _, n := range nodes {
+	flush := func() error {
+		if prose.Len() == 0 {
+			return nil
+		}
+		content, err := richtext.Parse(prose.String())
+		if err != nil {
+			return err
+		}
+		blocks = append(blocks, galleryBlock{prose: string(content.HTML)})
+		prose.Reset()
+		return nil
+	}
+	for n := range nodes {
 		if !hasFigure(n) {
 			if err := html.Render(&prose, n); err != nil {
-				return doc, err
+				return nil, err
 			}
 			continue
 		}
-		if doc.items != nil || n.DataAtom != atom.Div || n.Namespace != "" {
-			return doc, errGallery
+		if err := flush(); err != nil {
+			return nil, err
 		}
-		before, err := richtext.Parse(prose.String())
+		block, err := doc.parseBlock(n, depth)
 		if err != nil {
-			return doc, err
+			return nil, err
 		}
-		doc.before = string(before.HTML)
-		prose.Reset()
-		doc.items, err = galleryItems(n)
-		if err != nil {
-			return doc, err
+		blocks = append(blocks, block)
+	}
+	if err := flush(); err != nil {
+		return nil, err
+	}
+	return blocks, nil
+}
+
+func (doc *galleryDocument) parseBlock(n *html.Node, depth int) (galleryBlock, error) {
+	if n.Namespace != "" || (n.DataAtom != atom.Div && n.DataAtom != atom.Blockquote) {
+		return galleryBlock{}, errGallery
+	}
+	block := galleryBlock{tag: n.Data}
+	if n.DataAtom == atom.Div {
+		for child := range n.ChildNodes() {
+			if child.DataAtom != atom.Figure {
+				continue
+			}
+			items, err := galleryItems(n)
+			if err != nil || len(doc.items)+len(items) > 32 {
+				return galleryBlock{}, errGallery
+			}
+			block.first = len(doc.items)
+			doc.items = append(doc.items, items...)
+			block.end = len(doc.items)
+			return block, nil
 		}
 	}
-	after, err := richtext.Parse(prose.String())
-	doc.after = string(after.HTML)
-	return doc, err
+	children, err := doc.parseBlocks(n.ChildNodes(), depth+1)
+	block.children = children
+	return block, err
 }
 
 func hasFigure(n *html.Node) bool {
@@ -206,49 +259,49 @@ func (g Gallery) resolve(ctx context.Context, db sqlite.DB, items []galleryItem)
 }
 
 func (doc galleryDocument) markup() (string, error) {
-	if len(doc.items) == 0 {
-		return doc.before + doc.after, nil
-	}
-	var body strings.Builder
-	body.WriteString(doc.before)
-	body.WriteString("<div>")
-	for _, item := range doc.items {
-		markup, err := item.markup()
+	figures := make([]string, len(doc.items))
+	for i, item := range doc.items {
+		html, err := item.markup()
 		if err != nil {
 			return "", err
 		}
-		body.WriteString(markup)
+		figures[i] = html
 	}
-	body.WriteString("</div>")
-	body.WriteString(doc.after)
-	return body.String(), nil
+	return doc.compose(figures), nil
+}
+
+func (doc galleryDocument) compose(figures []string) string {
+	var body bytes.Buffer
+	for _, b := range doc.blocks {
+		b.write(&body, figures)
+	}
+	return body.String()
+}
+
+func (b galleryBlock) write(out *bytes.Buffer, figures []string) {
+	if b.tag == "" {
+		out.WriteString(b.prose)
+		return
+	}
+	start := out.Len()
+	out.WriteString("<" + b.tag + ">")
+	content := out.Len()
+	for _, child := range b.children {
+		child.write(out, figures)
+	}
+	for _, figure := range figures[b.first:b.end] {
+		out.WriteString(figure)
+	}
+	if out.Len() == content {
+		out.Truncate(start)
+		return
+	}
+	out.WriteString("</" + b.tag + ">")
 }
 
 // Edit rebuilds the editor value with only currently visible figures.
 func (g Gallery) Edit(ctx context.Context, source string) (string, error) {
-	doc, err := parseGallery(source)
-	if err != nil {
-		return "", err
-	}
-	rows, err := g.resolve(ctx, g.DB, doc.items)
-	if err != nil {
-		return "", err
-	}
-	visible := doc.items[:0]
-	expires := time.Now().Add(5 * time.Minute)
-	for i, row := range rows {
-		if row.AccessToken != "" {
-			link, err := g.Links.SignURL(row.AccessToken, expires)
-			if err != nil {
-				return "", err
-			}
-			item := doc.items[i]
-			item.URL, item.Media, item.Filename = "/photos/"+link, "image/png", row.Filename
-			visible = append(visible, item)
-		}
-	}
-	doc.items = visible
-	return doc.markup()
+	return g.present(ctx, source, true)
 }
 
 // Save rejects a stale source even if the destination revision still matches.
@@ -285,15 +338,28 @@ var galleryFigure = template.Must(template.New("figure").Parse(`<figure><img src
 // Render omits revoked figures and their captions. Never serve stored
 // editor markup directly. Only short-lived thumbnail links reach readers.
 func (g Gallery) Render(ctx context.Context, source string) (richtext.Content, error) {
-	doc, err := parseGallery(source)
+	markup, err := g.present(ctx, source, false)
 	if err != nil {
 		return richtext.Content{}, err
+	}
+	content, err := richtext.Parse(markup)
+	if err != nil {
+		return richtext.Content{}, err
+	}
+	content.HTML = template.HTML(markup)
+	return content, nil
+}
+
+func (g Gallery) present(ctx context.Context, source string, editing bool) (string, error) {
+	doc, err := parseGallery(source)
+	if err != nil {
+		return "", err
 	}
 	rows, err := g.resolve(ctx, g.DB, doc.items)
 	if err != nil {
-		return richtext.Content{}, err
+		return "", err
 	}
-	var body strings.Builder
+	figures := make([]string, len(rows))
 	expires := time.Now().Add(5 * time.Minute)
 	for i, row := range rows {
 		if row.AccessToken == "" {
@@ -301,24 +367,26 @@ func (g Gallery) Render(ctx context.Context, source string) (richtext.Content, e
 		}
 		link, err := g.Links.SignURL(row.AccessToken, expires)
 		if err != nil {
-			return richtext.Content{}, err
+			return "", err
 		}
-		caption := doc.items[i].Caption
+		item := doc.items[i]
+		if editing {
+			item.URL, item.Media, item.Filename = "/photos/"+link, "image/png", row.Filename
+			figures[i], err = item.markup()
+			if err != nil {
+				return "", err
+			}
+			continue
+		}
+		caption := item.Caption
 		if strings.TrimSpace(caption) == "" {
 			caption = row.Filename
 		}
+		var body strings.Builder
 		if err := galleryFigure.Execute(&body, struct{ Link, Filename, Caption string }{link, row.Filename, caption}); err != nil {
-			return richtext.Content{}, err
+			return "", err
 		}
+		figures[i] = body.String()
 	}
-	if body.Len() == 0 {
-		return richtext.Parse(doc.before + doc.after)
-	}
-	markup := doc.before + "<div>" + body.String() + "</div>" + doc.after
-	content, err := richtext.Parse(markup)
-	if err != nil {
-		return richtext.Content{}, err
-	}
-	content.HTML = template.HTML(markup)
-	return content, nil
+	return doc.compose(figures), nil
 }

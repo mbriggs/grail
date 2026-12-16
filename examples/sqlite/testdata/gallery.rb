@@ -12,7 +12,9 @@ def canonicalize(fragment)
   end
 end
 source = canonicalize(ActionText::Fragment.wrap(STDIN.read))
-gallery = ActionText::AttachmentGallery.find_attachment_gallery_nodes(source).fetch(0)
+groups = ActionText::AttachmentGallery.find_attachment_gallery_nodes(source)
+abort "expected two galleries with a quoted second group" unless groups.size == 2 && groups.last.parent.name == "blockquote"
+gallery = groups.first
 # Remove one occurrence and change order in the editor.
 gallery.children.first.remove
 gallery.children.last.add_next_sibling(gallery.children.first)
