@@ -7,6 +7,7 @@ customElements.define("message-boost", class extends HTMLElement {
     const content = this.querySelector(".boost-content")
     const form = this.querySelector(".boost-delete")
     content.disabled = false
+    content.setAttribute("aria-describedby", "boost-delete-help")
     content.setAttribute("aria-expanded", String(!form.hidden))
     content.onclick = () => {
       form.hidden = !form.hidden
@@ -25,11 +26,11 @@ document.addEventListener("toggle", event => {
   menu.append(form)
 }, true)
 
-// New boost forms arrive in Turbo frames. Each input owns its request and
-// selection, so a late response cannot repopulate a closed menu.
-document.addEventListener("turbo:frame-load", event => {
-  const input = event.target.querySelector(".boost-form input[role=combobox]")
-  if (!input || input.dataset.ready) return
+// A frame can accept input before Turbo announces its load. Bind on
+// first focus so each field owns its request and selection immediately.
+document.addEventListener("focusin", event => {
+  const input = event.target
+  if (!input.matches(".boost-form input[role=combobox]") || input.dataset.ready) return
   input.dataset.ready = "true"
   const menu = input.form.querySelector("[role=listbox]")
   let pending, selected, start

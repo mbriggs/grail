@@ -122,17 +122,45 @@ try {
   assert.ok(await height(large) > 2 * await height(post.locator(image)))
   await empty()
 
-  const spectator = await browser.newContext()
+  const spectator = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
   await spectator.addCookies([{url,name:"session_token",value:pat}])
   const reader = await spectator.newPage()
   reader.setDefaultTimeout(5000)
   await reader.goto(url+"/rooms/1")
   await reader.waitForSelector("[data-connected]", {state:"attached"})
   const observed = reader.locator("article").filter({hasText:"Time to"})
+  // Neither the presentation update nor the sibling boosts stream should
+  // replace the reader’s open Turbo frame or reset its selection.
+  await observed.getByRole("link",{name:"New boost"}).tap()
+  const boostDraft = observed.getByRole("combobox",{name:"Add a boost"})
+  await boostDraft.fill("Hey!")
+  await boostDraft.evaluate(input => input.setSelectionRange(1,3))
+  async function checkDraft() {
+    assert.deepEqual(await boostDraft.evaluate(input => [input.value,input.selectionStart,input.selectionEnd]),["Hey!",1,3])
+  }
+  await post.getByRole("link",{name:"Edit message"}).click()
+  await edit.locator(image).waitFor()
+  await edit.press("End")
+  await edit.pressSequentially(" Updated")
+  await edit.press("Control+Enter")
+  await observed.locator(".lexxy-content").filter({hasText:"Updated"}).waitFor()
+  await checkDraft()
   const addBoost = post.getByRole("link", {name:"New boost"})
+  // A Turbo frame is interactive as soon as it enters the DOM. Type in
+  // that first microtask, before the deferred frame-load notification.
+  await tab.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const input = document.querySelector(".boost-form input")
+      if (!input) return
+      observer.disconnect()
+      input.focus()
+      input.setRangeText("Yes :camp",0,0,"end")
+      input.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:"Yes :camp"}))
+    })
+    observer.observe(document.body,{childList:true,subtree:true})
+  })
   await addBoost.click()
   const boost = post.getByRole("combobox", {name:"Add a boost"})
-  await boost.fill("Yes :camp")
   const option = post.locator('[role=option][aria-selected=true]')
   await option.waitFor()
   assert.equal(await option.getAttribute("id"), await boost.getAttribute("aria-activedescendant"))
@@ -152,6 +180,7 @@ try {
   await post.locator(".boost " + image).waitFor()
   await observed.locator(".boost " + image).waitFor()
   assert.equal(await observed.getByRole("button",{name:"Delete this boost"}).count(),0)
+  await checkDraft()
   const portrait = observed.getByRole("link",{name:"Ada boosted :campfire:"})
   await portrait.locator("img").evaluate(img => img.decode())
   assert.equal(await portrait.getAttribute("href"),"/users/1")
@@ -163,6 +192,7 @@ try {
   const content = post.locator(".boost-content")
   const removeBoost = post.getByRole("button",{name:"Delete this boost"})
   assert.equal(await removeBoost.count(),0)
+  assert.equal(await content.getAttribute("aria-describedby"),"boost-delete-help")
   await content.click()
   assert.equal(await content.getAttribute("aria-expanded"),"true")
   await content.click()
@@ -185,6 +215,14 @@ try {
   await detail.locator(".boost").waitFor({state:"detached"})
   await observed.locator(".boost").waitFor({state:"detached"})
   await detail.close()
+  await checkDraft()
+  await observed.getByRole("button",{name:"Submit"}).tap()
+  await post.locator(".boost").getByText("Hey!").waitFor()
+  await observed.locator(".boost-content").tap()
+  const deleteOnPhone = observed.getByRole("button",{name:"Delete this boost"})
+  assert.ok(await deleteOnPhone.evaluate(button => document.activeElement === button))
+  await deleteOnPhone.tap()
+  await post.locator(".boost").waitFor({state:"detached"})
   await spectator.close()
 
   await field.pressSequentially("Hey @Kev")

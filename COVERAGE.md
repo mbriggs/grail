@@ -5644,6 +5644,12 @@ Escape, quick reactions and append and removal in a second session.
 Only the author can reveal deletion. Enter focuses the button, clicking
 again collapses it and deleting from a standalone page updates the room.
 The Once controller and two picker system tests passed 102 assertions.
+All four Once boosting system tests passed 37 assertions. At 390px
+Chromium preserved draft text and selection across remote edits, reactions
+and removals and focused deletion on tap. Resetting the form on replace
+lost both text and selection and failed the browser check. Typing in
+the frame insertion microtask reproduced a lost emoji lookup with
+`turbo:frame-load`. Binding on first focus passed both repeated runs.
 [Portraits](examples/once/web/portraits_test.go) cover signed links,
 initials, bot fallback, PNG replacement and conditional reads. Omitting
 the version change failed the second upload. Chromium decodes the live
