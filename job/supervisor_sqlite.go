@@ -14,7 +14,7 @@ import (
 
 // SQLiteService connects a SQLite scheduler or dispatcher to Supervisor.
 // Applications normally use Process on sqlitejob.Scheduler or sqlitejob.Dispatcher.
-// Sync runs once per group in the registration transaction. Loop runs on
+// Sync runs once before the group launches. Loop runs on
 // every start, including replacements. A nil Dispatcher selects scheduling.
 type SQLiteService struct {
 	Sync       func(context.Context, *sqlite.Tx) error
@@ -55,13 +55,18 @@ func (s SQLiteService) Run(ctx context.Context, db *sql.DB) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	if s.Sync != nil {
-		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, s.Sync(ctx, tx) })
-		if err != nil {
-			return err
-		}
+	if err := s.sync(ctx, db); err != nil {
+		return err
 	}
 	return s.loop(ctx, db)
+}
+
+func (s SQLiteService) sync(ctx context.Context, db *sql.DB) error {
+	if s.Sync == nil {
+		return nil
+	}
+	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, s.Sync(ctx, tx) })
+	return err
 }
 
 func (s SQLiteService) loop(ctx context.Context, db *sql.DB) error {

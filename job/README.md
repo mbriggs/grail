@@ -836,8 +836,9 @@ the worker command passes to `Run`. Return the first error to the caller.
 return supervisor.Check(worker.Process("labels"), scheduler.Process("clock"))
 ```
 
-Use `CheckSQLite` for `RunSQLite` and `ExecSupervisor.Check` for Unix
-children. A standalone worker or scheduler has its own `Check()`.
+Use `CheckSQLite` for `RunSQLite` on either supervisor. For Unix
+children, `ExecSupervisor.Check` and `ExecSupervisor.CheckSQLite`
+also validate boot and shutdown deadlines. A standalone worker or scheduler has its own `Check()`.
 Startup repeats these checks automatically. They run without a database,
 polls or lifecycle hooks. Validate dependencies when constructing each poll.
 Conflicts with dynamic tasks are detected when startup syncs the schedule.
@@ -903,6 +904,18 @@ return supervisor.Run(ctx, pool,
     maintenance.Process("maintenance"),
 )
 ```
+
+For SQLite, use `supervisor.RunSQLite(ctx, db, children...)`. Each
+invocation must open the same file and construct its polls with its
+own pool. In-memory databases cannot share registrations across
+processes and fail at startup. The parent synchronizes static schedules
+before launch. Each child registers separately. A failed launch can
+leave the new schedule in place.
+
+**Upgrade note.** Previously, `ExecSupervisor` inherited `Supervisor.RunSQLite`
+through embedding, so an `ExecSupervisor` ran SQLite services as
+goroutines. Use `job.Supervisor` explicitly to retain that behavior.
+Both `ExecSupervisor` entry points require Unix.
 
 The parent launches the same executable with the same arguments for each named service. Each service starts in a separate Unix process group so the supervisor handles foreground terminal signals, including QUIT during child startup. The supervisor signals or kills only its direct children. Handlers that launch commands own their cancellation and cleanup. Every invocation must construct the same service list, open its own pool, call Run and exit when Run returns. Keep application initialization repeatable. Reserve `GRAIL_JOB_CHILD` and file descriptors 3 and 4 for the startup handshake. Build the executable before running it so the service manager can signal the supervisor directly. Budget database connections for the parent and each child pool.
 

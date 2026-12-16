@@ -494,3 +494,6 @@ github.com/mbriggs/grail/examples/sqlite.TestSheetPrinter
 github.com/mbriggs/grail/job.TestReferenceMixedFailure
 github.com/mbriggs/grail/job/sqlite.TestDeferredEnqueue
 github.com/mbriggs/grail/examples/sqlite.TestDeferredPrinter
+github.com/mbriggs/grail/job/sqlite.TestSQLiteExecCheck
+github.com/mbriggs/grail/job/sqlite.TestSQLiteExecStartup
+github.com/mbriggs/grail/job/sqlite.TestSQLiteExecSupervisor

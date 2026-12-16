@@ -5,6 +5,7 @@ package job
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -26,12 +27,22 @@ const childEnv = "GRAIL_JOB_CHILD"
 // INT and TERM drain the children. QUIT immediately kills them. A child that
 // exits while the supervisor is running is reaped before its replacement starts.
 func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
+	return s.runExec(ctx, processStore{pg: db}, children)
+}
+
+// RunSQLite re-executes one child per service. Each invocation must open
+// the same SQLite file. The parent synchronizes static tasks before launch.
+func (s ExecSupervisor) RunSQLite(ctx context.Context, db *sql.DB, children ...Process) error {
+	return s.runExec(ctx, processStore{lite: db}, children)
+}
+
+func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children []Process) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if db == nil {
+	if db.pg == nil && db.lite == nil {
 		return errors.New("job: missing supervisor database")
 	}
-	scheduler, err := s.settings(children)
+	scheduler, err := s.settings(db.lite != nil, children)
 	if err != nil {
 		return err
 	}
@@ -47,10 +58,7 @@ func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...P
 		return err
 	}
 	startup := operationContext(ctx)
-	if _, err = db.Exec(startup, "SELECT 1 FROM grail_jobs.processes LIMIT 0"); err == nil && scheduler != nil {
-		err = scheduler.Sync(startup, db)
-	}
-	if err != nil {
+	if err = db.prepareChildren(startup, children, scheduler); err != nil {
 		threadError(startup, "startup", Event{Err: err})
 		return err
 	}
@@ -64,13 +72,50 @@ func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...P
 		}
 		wg.Go(func() { s.watch(ctx, quit.Done(), db, path, group, p) })
 	}
-	s.maintain(ctx, processStore{pg: db})
+	s.maintain(ctx, db)
 	life.stop(ctx)
 	wg.Wait()
 	return nil
 }
 
-func (s ExecSupervisor) runChild(ctx context.Context, db *pgxpool.Pool, children []Process, marker string) error {
+func (db processStore) prepareChildren(ctx context.Context, children []Process, scheduler *Scheduler) error {
+	if db.pg != nil {
+		if _, err := db.pg.Exec(ctx, "SELECT 1 FROM grail_jobs.processes LIMIT 0"); err != nil {
+			return err
+		}
+		if scheduler != nil {
+			return scheduler.Sync(ctx, db.pg)
+		}
+		return nil
+	}
+	var path string
+	if err := db.lite.QueryRowContext(ctx, "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
+		return err
+	}
+	if path == "" {
+		return errors.New("job: SQLite child processes require a file-backed database")
+	}
+	if _, err := db.lite.ExecContext(ctx, "SELECT 1 FROM grail_jobs_processes LIMIT 0"); err != nil {
+		return err
+	}
+	for _, p := range children {
+		if p.sqlite != nil && p.sqlite.Sync != nil {
+			return p.sqlite.sync(ctx, db.lite)
+		}
+	}
+	return nil
+}
+
+func (db processStore) reap(ctx context.Context, group, name string, pid int) error {
+	if db.lite != nil {
+		_, err := db.lite.ExecContext(ctx, "DELETE FROM grail_jobs_processes WHERE supervisor=? AND name=? AND pid=?", group, name, pid)
+		return err
+	}
+	_, err := db.pg.Exec(ctx, "DELETE FROM grail_jobs.processes WHERE supervisor=$1 AND name=$2 AND pid=$3", group, name, pid)
+	return err
+}
+
+func (s ExecSupervisor) runChild(ctx context.Context, db processStore, children []Process, marker string) error {
 	parent, rest, _ := strings.Cut(marker, ":")
 	group, name, found := strings.Cut(rest, ":")
 	if !found || group == "" || parent != strconv.Itoa(os.Getppid()) {
@@ -91,7 +136,7 @@ func (s ExecSupervisor) runChild(ctx context.Context, db *pgxpool.Pool, children
 
 // The parent keeps the write end of the control pipe. Even SIGKILL closes
 // that end, initiating a normal drain in the orphaned worker.
-func (s ExecSupervisor) child(ctx context.Context, db *pgxpool.Pool, p Process, group string) error {
+func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, group string) error {
 	// ExtraFiles are numbered from 3. Validate inherited descriptors
 	// before changing their flags or writing readiness.
 	for _, fd := range []int{3, 4} {
@@ -125,7 +170,7 @@ func (s ExecSupervisor) child(ctx context.Context, db *pgxpool.Pool, p Process, 
 	if err != nil {
 		return err
 	}
-	r, err := s.register(ctx, db, p, group, host)
+	r, err := s.registerOne(ctx, db, p, group, host)
 	if err != nil {
 		return err
 	}
@@ -139,10 +184,10 @@ func (s ExecSupervisor) child(ctx context.Context, db *pgxpool.Pool, p Process, 
 		case <-ctx.Done():
 		}
 	})
-	return s.runOnce(ctx, processStore{pg: db}, p, r)
+	return s.runOnce(ctx, db, p, r)
 }
 
-func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db *pgxpool.Pool, path, group string, p Process) {
+func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db processStore, path, group string, p Process) {
 	ctx = processContext(ctx, p, nil)
 	for ctx.Err() == nil {
 		pid, err := s.launch(ctx, quit, path, group, p.name)
@@ -150,7 +195,7 @@ func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db *pgx
 			// A killed child cannot deregister itself. The random group also
 			// protects a different supervisor that happens to reuse the PID.
 			clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			_, removeErr := db.Exec(clean, "DELETE FROM grail_jobs.processes WHERE supervisor=$1 AND name=$2 AND pid=$3", group, p.name, pid)
+			removeErr := db.reap(clean, group, p.name, pid)
 			cancel()
 			err = errors.Join(err, removeErr)
 			observer(ctx).emit(ctx, Event{Kind: ChildExited, ChildPID: pid, ProcessName: p.name, Err: err})
@@ -248,11 +293,17 @@ func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, 
 // Check validates the PostgreSQL group and child deadlines without
 // registering signal handlers or starting any processes.
 func (s ExecSupervisor) Check(children ...Process) error {
-	_, err := s.settings(children)
+	_, err := s.settings(false, children)
 	return err
 }
 
-func (s *ExecSupervisor) settings(children []Process) (*Scheduler, error) {
+// CheckSQLite validates the SQLite group and Unix deadlines without opening the file.
+func (s ExecSupervisor) CheckSQLite(children ...Process) error {
+	_, err := s.settings(true, children)
+	return err
+}
+
+func (s *ExecSupervisor) settings(lite bool, children []Process) (*Scheduler, error) {
 	if s.BootTimeout == 0 {
 		s.BootTimeout = 5 * time.Minute
 	}
@@ -262,5 +313,5 @@ func (s *ExecSupervisor) settings(children []Process) (*Scheduler, error) {
 	if s.BootTimeout < 0 || s.ShutdownTimeout < 0 {
 		return nil, errors.New("job: invalid process deadlines")
 	}
-	return s.configure(false, children)
+	return s.configure(lite, children)
 }

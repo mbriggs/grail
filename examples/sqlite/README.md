@@ -153,6 +153,14 @@ worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, printLabel)}}
 return (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("labels"))
 ```
 
+For a dedicated Unix printer command, use
+`(job.ExecSupervisor{}).RunSQLite(ctx, db, worker.Process("labels"))`.
+Open the same shop file on every invocation and exit when the call
+returns. Each worker gets a distinct PID. A replacement can print a
+label again if the previous process stopped after printing and before
+acknowledgement. Deduplicate by job ID at the printer. See
+[separate worker processes](../../job/README.md#separate-worker-processes).
+
 With the [registration](db/migrate/20261216030000_register_sqlite_jobs.job.sql)
 and [dispatcher](db/migrate/20261216031000_describe_sqlite_jobs.job.sql)
 migrations installed, set `GRAIL_SQLITE_PATH` to the shop file and run

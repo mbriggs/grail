@@ -2324,7 +2324,17 @@ it can reuse the client or quit without changing the submission result.
 
 ### D78. What does a SQLite worker registration own?
 
-Use the same goroutine supervisor on both engines. The application
+Use the same goroutine supervisor on both engines. For a standalone
+Unix command, `(job.ExecSupervisor{}).RunSQLite(ctx, db, printer.Process("labels"))`
+isolates each service in a fresh process. Each child opens the same
+file. This costs a pool per process and adds competing writers. It
+lets a printer crash without taking down the scheduler. Keep the
+scheduler sync in the parent so replacing a service preserves edits.
+In-process registration can share one startup transaction. Each Unix
+child must register itself after launch to record its actual PID.
+See [the process checks](COVERAGE.md#sqlite-unix-child-processes).
+
+The application
 selects the pool explicitly and gives each worker its polls. For example,
 `supervisor.RunSQLite(ctx, db, printer.Process("labels"))` registers the
 printer and runs its start, stop and exit hooks. A plain `printer.Run(ctx)`

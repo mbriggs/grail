@@ -809,6 +809,26 @@ exit and recovery with real transactions. It does not simulate power loss.
 [Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
 comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
 
+## SQLite Unix child processes
+
+[The Unix fixture](job/sqlite/exec_unix_test.go) launches the test
+binary as a supervisor with a worker, scheduler and dispatcher. Each
+opens the same WAL file. A trigger rejects registration before the
+daily schedule exists. Separately, a rejected schedule insert preserves
+the previous list and prevents launch. An in-memory database fails
+startup. The original promoted `CheckSQLite` accepted negative child
+deadlines. The regression now requires rejection before startup.
+
+Check distinct PIDs in one supervisor group. Exit after recording the
+first delivery and verify that only the worker gets a new registration.
+The claim stays leased. Advance its deadline in SQL and observe the
+same job ID printed by a second PID. For TERM and abrupt parent loss,
+wait for the active heartbeat before signaling. The stop hook releases
+the handler. Verify acknowledgement and an empty registry. These checks
+exercise local process loss with a live filesystem. They cannot establish
+power-loss durability or exactly-once printing. The [PostgreSQL fixture](job/exec_unix_test.go)
+also exercises boot deadlines, forced shutdown and startup signals.
+
 ## SQLite scheduler and dispatcher supervision
 
 [Group tests](job/sqlite/supervisor_test.go) deny a dispatcher insert

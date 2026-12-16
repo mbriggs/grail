@@ -259,6 +259,13 @@ func (s Supervisor) maintain(ctx context.Context, db processStore) {
 	}
 }
 
+func (s Supervisor) registerOne(ctx context.Context, db processStore, p Process, group, host string) (*registration, error) {
+	if db.lite != nil {
+		return s.registerSQLite(ctx, db.lite, p, group, host)
+	}
+	return s.register(ctx, db.pg, p, group, host)
+}
+
 func (s Supervisor) supervise(ctx context.Context, db processStore, p Process, group, host string, r *registration) {
 	for {
 		if r != nil {
@@ -276,13 +283,7 @@ func (s Supervisor) supervise(ctx context.Context, db processStore, p Process, g
 			return
 		}
 		register, cancel := context.WithTimeout(ctx, min(s.Timeout, 5*time.Second))
-		var next *registration
-		var err error
-		if db.lite != nil {
-			next, err = s.registerSQLite(register, db.lite, p, group, host)
-		} else {
-			next, err = s.register(register, db.pg, p, group, host)
-		}
+		next, err := s.registerOne(register, db, p, group, host)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			threadError(operationContext(processContext(ctx, p, nil)), "register", Event{ProcessName: p.name, Err: err})

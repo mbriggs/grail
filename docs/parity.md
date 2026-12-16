@@ -397,8 +397,16 @@ checks replacement after failed cleanup and live leases after pruning.
 [SQLite scheduling and dispatch](../COVERAGE.md#sqlite-scheduler-and-dispatcher-supervision)
 share group startup and replacement. Solid Queue’s [scheduler](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/scheduler.rb)
 lists task keys per process. Grail exposes the shared schedule through
-`jobs:recurring`. Both engines expose dispatcher settings. Unix child
-process supervision still requires PostgreSQL.
+`jobs:recurring`. Both engines expose dispatcher settings. The
+[Unix process tests](../COVERAGE.md#sqlite-unix-child-processes)
+exercise file-backed SQLite alongside PostgreSQL. Solid Queue's
+[fork supervisor](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/fork_supervisor.rb)
+and [lifecycle tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/integration/forked_processes_lifecycle_test.rb)
+cover worker replacement and parent loss. Grail re-executes the
+application, registers each service and uses an inherited pipe to
+start draining when the parent disappears. A crashed worker's job
+remains leased until expiry. The live Ruby comparison covers process
+pruning. The Unix signal scenarios use Grail binaries.
 
 ### Worker configuration
 

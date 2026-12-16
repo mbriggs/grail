@@ -160,10 +160,11 @@ handlers for streaming and other paths where they are simpler.
   covers changed stock, missing products, duplicate keys and retry.
   [Deferred enqueue](../COVERAGE.md#deferred-enqueue) covers nested
   rollback, mixed bulk timing, schedule capture and printer failure.
-  Next close the Unix child supervision gap for SQLite workers. Compare
-  startup, registration, replacement, drain and parent loss with the
-  PostgreSQL supervisor and Solid Queue. Exercise a file-backed queue
-  across process boundaries.
+  [SQLite Unix supervision](../COVERAGE.md#sqlite-unix-child-processes)
+  covers startup, replacement, graceful drain and abrupt parent loss.
+  Next exercise a connected schema split across Go packages on both
+  engines. Compare explicit grouped lookups with generated traversal,
+  including cyclic foreign keys, missing targets and query counts.
 
 ## 4. Release readiness
 
