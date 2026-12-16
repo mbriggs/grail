@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  Extend [shared photo captions](../COVERAGE.md#shared-photo-captions)
-  to multiple figures within a rich text document. Compare Trix edits,
-  ordering and gallery plain text with Action Text. Check that removing
-  one occurrence preserves other references and that revoked attachments
-  cannot be restored by replaying an old edit.
+  Exercise [product galleries](../COVERAGE.md#product-galleries) in a
+  browser with prose before and after a group of figures. Verify actual
+  Trix serialization, caption changes, reorder, removal and revocation
+  across save and reload. Keep the existing signed-only policy for
+  Campfire mentions.
 
 ## 4. Release readiness
 

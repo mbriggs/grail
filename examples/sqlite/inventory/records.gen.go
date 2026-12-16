@@ -603,6 +603,7 @@ type Product struct {
 	UpdatedAt                   time.Time     `db:"updated_at"`
 	LockVersion                 int64         `db:"lock_version"`
 	CategoryID                  *int64        `db:"category_id"`
+	Gallery                     string        `db:"gallery"`
 	Placements                  []Placement   `db:"-" json:"-"`
 	ProductPhoto                *ProductPhoto `db:"-" json:"-"`
 	Category                    *Category     `db:"-" json:"-"`
@@ -637,11 +638,12 @@ var batchesProduct = record.BatchSchema[Product]{Keys: []record.BatchKey{
 	"name":            func(row *Product) any { return row.Name },
 	"inventory_count": func(row *Product) any { return row.InventoryCount },
 	"lock_version":    func(row *Product) any { return row.LockVersion },
+	"gallery":         func(row *Product) any { return row.Gallery },
 }}
 
 func relationProduct() sqlite.Relation[Product] {
-	return sqlite.From[Product]("", "products", []string{"id", "name", "inventory_count", "created_at", "updated_at", "lock_version", "category_id"}, func(row *Product) []any {
-		return []any{&row.ID, &row.Name, &row.InventoryCount, &row.CreatedAt, &row.UpdatedAt, &row.LockVersion, &row.CategoryID}
+	return sqlite.From[Product]("", "products", []string{"id", "name", "inventory_count", "created_at", "updated_at", "lock_version", "category_id", "gallery"}, func(row *Product) []any {
+		return []any{&row.ID, &row.Name, &row.InventoryCount, &row.CreatedAt, &row.UpdatedAt, &row.LockVersion, &row.CategoryID, &row.Gallery}
 	}).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct)
 }
 
@@ -655,6 +657,7 @@ type tableProduct struct {
 	UpdatedAt                   arel.Ordered[*Product, time.Time]
 	LockVersion                 arel.Number[*Product, int64, int64, float64]
 	CategoryID                  arel.Number[*Product, int64, int64, float64]
+	Gallery                     arel.SQLiteText[*Product]
 	Placements                  childAssociation[Product, Placement]
 	ProductPhoto                childAssociation[Product, ProductPhoto]
 	Category                    sqlite.Association[Product, Category]
@@ -670,6 +673,7 @@ var Products = tableProduct{
 	UpdatedAt:      arel.Ordered[*Product, time.Time]{Column: "updated_at"},
 	LockVersion:    arel.NumericColumn[*Product, int64, int64, float64]("lock_version"),
 	CategoryID:     arel.NumericColumn[*Product, int64, int64, float64]("category_id"),
+	Gallery:        arel.SQLiteTextColumn[*Product]("gallery"),
 	Placements: childAssociation[Product, Placement]{sqlite.NewAssociation("Product.Placements", relationPlacement(), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Product, items []Placement) {
@@ -718,13 +722,14 @@ func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
 	record.Compare(&d, &Products.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	record.Compare(&d, &Products.LockVersion, before.LockVersion, after.LockVersion)
 	record.CompareNullable(&d, &Products.CategoryID, before.CategoryID, after.CategoryID)
+	record.Compare(&d, &Products.Gallery, before.Gallery, after.Gallery)
 	return d
 }
 func defaultsProduct() Product {
-	return Product{LockVersion: 0}
+	return Product{LockVersion: 0, Gallery: ""}
 }
 
-var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []string{"id", "name", "inventory_count", "created_at", "updated_at", "category_id"}, []string(nil), relationProduct()).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
+var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []string{"id", "name", "inventory_count", "created_at", "updated_at", "category_id", "gallery"}, []string(nil), relationProduct()).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
 	return []any{row.ID}
 }).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -841,6 +846,7 @@ func (opsProduct) writePlan(row Product, collect bool) ([]any, record.Row[Produc
 		record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
 		record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 		record.AppendNullableChange(&fields, &Products.CategoryID, before.CategoryID, row.CategoryID)
+		record.AppendChange(&fields, &Products.Gallery, before.Gallery, row.Gallery, false)
 	}
 	if insert {
 		return nil, fields, nil

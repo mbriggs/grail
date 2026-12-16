@@ -5,7 +5,7 @@ CREATE TABLE products (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     lock_version INTEGER NOT NULL DEFAULT 0 CHECK (lock_version >= 0)
-, category_id INTEGER REFERENCES categories ON DELETE SET NULL)
+, category_id INTEGER REFERENCES categories ON DELETE SET NULL, gallery TEXT NOT NULL DEFAULT '')
 ;
 CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)
 ;
@@ -248,3 +248,4 @@ INSERT INTO schema_migrations(version) VALUES (20261215235835);
 INSERT INTO schema_migrations(version) VALUES (20261216000621);
 INSERT INTO schema_migrations(version) VALUES (20261216001752);
 INSERT INTO schema_migrations(version) VALUES (20261216003000);
+INSERT INTO schema_migrations(version) VALUES (20261216004000);

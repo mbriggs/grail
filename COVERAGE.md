@@ -3074,6 +3074,24 @@ to compare. Building Campfire with `-buildvcs=false` grew the executable
 from 54,198,498 to 54,198,610 bytes. No generated code, schema or new
 public API was needed.
 
+## Product galleries
+
+[SQLite Inventory](examples/sqlite/gallery_test.go) saves three figures
+referencing two attachments to one original. It removes one duplicate,
+reorders the others and checks the committed revision from another
+connection. Replacing a source with the same original rotates its token.
+A replay with a current destination revision then fails. Both the
+reader and editor omit revoked figures. Invalid shapes, forged tokens
+and oversized input leave the revision untouched.
+
+[The Rails probe](examples/sqlite/testdata/gallery.rb) converts the Go
+figures with Action Text, finds the gallery, removes one occurrence and
+moves another. Its Trix editor emits the markup saved by Go. The check
+compares the resulting order, captions, fallback filename and plain text.
+The probe supplies an attachable explicitly and builds the figcaption.
+SQLite handles identity and permissions. This covers one gallery block,
+leaving mixed prose, embedded galleries and browser Trix editing open.
+
 ## Shared photo captions
 
 [SQLite Inventory](examples/sqlite/direct_test.go) attaches one original

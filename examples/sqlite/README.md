@@ -743,6 +743,38 @@ A stale edit returns 409. Reload before editing again. If the browser
 stops after reservation or PUT, the ordinary sweep removes abandoned
 directories. Keep the sweep grace period longer than both grants.
 
+### Quote photos in a product gallery
+
+[Gallery](gallery.go) stores one ordered group of Trix figures in a product.
+Each occurrence has its own caption. A quote follows the specific attachment
+and disappears when that attachment is removed or replaced. The source
+product owns the file. A gallery never extends the file's lifetime.
+
+Authorize the destination product first. Supply a source visibility check
+using the current user's permissions. Keep it local since it also runs
+inside the save transaction.
+
+```go
+refs, err := signed.New[string]("catalog.gallery", secret)
+if err != nil {
+    return err
+}
+gallery := Gallery{Photos: photos, References: refs, Visible: canReadProduct}
+return gallery.Save(ctx, product.ID, product.LockVersion, submittedHTML)
+```
+
+Use `gallery.Figure(photo, caption)` to insert a figure. Pass the saved
+`product.Gallery` to `gallery.Edit(ctx, ...)` for the editor and
+`gallery.Render(ctx, ...)` for readers. Never expose the raw column.
+Both paths exclude hidden attachments. A stale save returns
+`record.ErrStale`. Reload before retrying.
+
+The editor accepts an empty value or one div with up to 32 gallery
+figures, 1,024 bytes per caption and 128 KiB total. It discards the
+submitted preview and rebuilds it from the current filename and a
+five-minute thumbnail link. [The Rails comparison](gallery_test.go)
+exercises the markup conversion without mounting a JavaScript editor.
+
 ## Edit stock and warehouse aisles together
 
 [Stock.Locations](locations.go) serves a small shop's staff editor. Mount

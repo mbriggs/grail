@@ -1,0 +1,27 @@
+require "active_model"
+require "action_text"
+require "action_text/editor/trix_editor"
+require "json"
+
+editor = ActionText::Editor::TrixEditor.new
+# SQLite owns identity resolution. Supply an attachable explicitly to
+# bypass Rails' GlobalID lookup of the opaque Grail tokens.
+def canonicalize(fragment)
+  fragment.replace(ActionText::TrixAttachment::SELECTOR) do |node|
+    ActionText::Attachment.from_attributes(ActionText::TrixAttachment.new(node).attributes, Object.new)
+  end
+end
+source = canonicalize(ActionText::Fragment.wrap(STDIN.read))
+gallery = ActionText::AttachmentGallery.find_attachment_gallery_nodes(source).fetch(0)
+# Remove one occurrence and change order in the editor.
+gallery.children.first.remove
+gallery.children.last.add_next_sibling(gallery.children.first)
+edited = editor.as_editable(source)
+canonical = canonicalize(edited)
+plain = canonical.replace(ActionText::Attachment.tag_name) do |node|
+  attachment = ActionText::Attachment.from_node(node, Object.new)
+  figure = Nokogiri::HTML5.fragment("<figure><figcaption></figcaption></figure>")
+  figure.at_css("figcaption").content = attachment.caption || "tea.png"
+  figure.to_html
+end
+puts JSON.generate([edited.to_html, plain.to_plain_text])
