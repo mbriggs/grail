@@ -8,6 +8,14 @@ import (
 )
 
 type Account struct{ ApplicationController }
+
+func (c Account) actions() web.Actions {
+	c.Heading, c.Paths = "Invite people", "/"
+	edit := web.Page("account/edit", (*Account).Edit)
+	c.Views = loadViews(edit)
+	return web.BindActions(c, web.Methods[*Account]{Edit: edit.Run, Create: (*Account).Reset}, htmlOnly)
+}
+
 type invitation struct {
 	Path  string
 	Admin bool
@@ -30,5 +38,5 @@ func (c *Account) Reset(ctx context.Context) (web.Response, error) {
 	if !ok {
 		return status(403), nil
 	}
-	return found(c.Request, "/account/edit"), nil
+	return c.found("/account/edit"), nil
 }

@@ -17,6 +17,21 @@ type Rooms struct {
 	Streams *signed.Verifier[int64]
 }
 
+func (c Rooms) actions() web.Actions {
+	c.Heading, c.Paths = "Campfire", "/rooms"
+	show := web.Page("rooms/show", (*Rooms).Show)
+	c.Views = loadViews(show)
+	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run}, htmlOnly)
+}
+
+func (c *ApplicationController) roomID() (int64, error) {
+	id, err := strconv.ParseInt(c.Request.PathValue("room"), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, sql.ErrNoRows
+	}
+	return id, nil
+}
+
 func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	var id int64
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
@@ -36,9 +51,9 @@ type timeline struct {
 }
 
 func (c *Rooms) Show(ctx context.Context) (timeline, error) {
-	id, err := strconv.ParseInt(c.Request.PathValue("room"), 10, 64)
-	if err != nil || id <= 0 {
-		return timeline{}, sql.ErrNoRows
+	id, err := c.roomID()
+	if err != nil {
+		return timeline{}, err
 	}
 	name, err := domain.RoomName(ctx, c.DB, c.UserID, id)
 	if err != nil {

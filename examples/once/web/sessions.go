@@ -2,21 +2,17 @@ package web
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
-	"net/url"
 	"os"
 	"time"
 
 	"github.com/mbriggs/grail/cache"
-	domain "github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
-
-const sessionCookie = "session_token"
 
 type Sessions struct {
 	ApplicationController
@@ -24,8 +20,8 @@ type Sessions struct {
 	ResetEnabled bool
 }
 
-func authenticationActions(db *sql.DB, alerts *web.FlashStore[string]) (web.Actions, *web.Actions, error) {
-	c := Sessions{ApplicationController: ApplicationController{DB: db}, Limits: cache.NewMemoryCounters(1 << 20)}
+func authenticationActions(base ApplicationController) (web.Actions, *web.Actions, error) {
+	c := Sessions{ApplicationController: base, Limits: cache.NewMemoryCounters(1 << 20)}
 	c.Heading = "Account"
 	c.Paths = web.Paths("/session")
 	var resets *web.Actions
@@ -35,7 +31,7 @@ func authenticationActions(db *sql.DB, alerts *web.FlashStore[string]) (web.Acti
 			return web.Actions{}, nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
 		}
 		c.ResetEnabled = true
-		resets = PasswordResets{ApplicationController: ApplicationController{DB: db}, Alerts: alerts, Links: passwords, Limits: c.Limits}.actions()
+		resets = PasswordResets{ApplicationController: base, Links: passwords, Limits: c.Limits}.actions()
 	}
 	login := web.Page("session/new", (*Sessions).New)
 	account := web.Page("session/show", (*Sessions).Show)
@@ -48,59 +44,8 @@ func authenticationActions(db *sql.DB, alerts *web.FlashStore[string]) (web.Acti
 	}, htmlOnly), resets, nil
 }
 
-// All controllers inheriting ApplicationController require sign-in.
-// Exempt individual public actions on their controller, as below.
-func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
-	return web.Filters[*ApplicationController]{{Name: "session", Before: (*ApplicationController).requireAuthentication}}
-}
-
-func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.Response, error) {
-	r := c.Request
-	id, err := domain.Resume(ctx, c.DB, sessionToken(r))
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
-		login := "/session/new"
-		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && path != "/session" && web.LocalPath(path) {
-			login += "?return_to=" + url.QueryEscape(path)
-		}
-		return c.Redirect(login), nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	c.UserID = id
-	return nil, nil
-}
-
 func (*Sessions) Filters() web.Filters[*Sessions] {
 	return web.Filters[*Sessions]{{Skip: "session", Only: []string{"New", "Create"}}, {Before: (*Sessions).ensureUser, Only: []string{"New"}}}
-}
-
-func (c *ApplicationController) ensureUser(ctx context.Context) (web.Response, error) {
-	exists, err := domain.Users.Exists(ctx, c.DB)
-	if !exists && err == nil {
-		return c.Redirect("/first_run"), nil
-	}
-	return nil, err
-}
-
-func sessionToken(r *http.Request) string {
-	cookie, err := r.Cookie(web.HostCookieName(r, sessionCookie))
-	if err != nil {
-		return ""
-	}
-	return cookie.Value
-}
-
-func transition(r *http.Request, token, target string) web.Response {
-	return func(w http.ResponseWriter) error {
-		cookie := &http.Cookie{Name: web.HostCookieName(r, sessionCookie), Value: token, Path: "/", HttpOnly: true, Secure: web.IsHTTPS(r), SameSite: http.SameSiteLaxMode}
-		if token == "" {
-			cookie.MaxAge = -1
-		}
-		http.SetCookie(w, cookie)
-		web.ResetCSRF(w, r)
-		return web.Redirect(w, r, target, http.StatusFound)
-	}
 }
 
 type loginForm struct{ ReturnTo, Error string }
@@ -145,12 +90,12 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return transition(c.Request, token, target), nil
+	return c.transition(token, target), nil
 }
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 	if err := domain.SignOut(ctx, c.DB, sessionToken(c.Request)); err != nil {
 		return nil, err
 	}
-	return transition(c.Request, "", "/"), nil
+	return c.transition("", "/"), nil
 }

@@ -42,42 +42,25 @@ func Routes(db *sql.DB) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	root := web.NewRoutes(mux)
-
-	setup := FirstRuns{ApplicationController: ApplicationController{DB: db, Heading: "Set up Campfire", Paths: "/first_run"}, Alerts: alerts}
-	first := web.Page("first_runs/show", (*FirstRuns).Show)
-	setup.Views = loadViews(first)
-	root.Resource("first_run", web.BindActions(setup, web.Methods[*FirstRuns]{Show: first.Run, Create: (*FirstRuns).Create}, htmlOnly))
-
-	join := setup
-	join.Join = true
-	join.Heading = "Sign up"
-	guest := web.BindActions(join, web.Methods[*FirstRuns]{Show: first.Run, Create: (*FirstRuns).Create}, htmlOnly)
-	mux.HandleFunc("GET /join/{code}", guest.Show)
-	mux.HandleFunc("POST /join/{code}", guest.Create)
-
-	account := Account{ApplicationController{DB: db, Heading: "Invite people", Paths: "/"}}
-	invitation := web.Page("account/edit", (*Account).Edit)
-	account.Views = loadViews(invitation)
-	admin := web.BindActions(account, web.Methods[*Account]{Edit: invitation.Run, Create: (*Account).Reset}, htmlOnly)
-	mux.HandleFunc("GET /account/edit", admin.Edit)
-	mux.HandleFunc("POST /account/join_code", admin.Create)
-
-	rooms := Rooms{ApplicationController{DB: db, Heading: "Campfire", Paths: "/rooms"}, names}
-	room := web.Page("rooms/show", (*Rooms).Show)
-	rooms.Views = loadViews(room)
-	actions := web.BindActions(rooms, web.Methods[*Rooms]{Show: room.Run, Index: (*Rooms).Welcome}, htmlOnly)
-	roomRoutes := root.Resources("rooms", "room", actions)
-
-	messages := Messages{ApplicationController{DB: db, Paths: "/rooms"}}
-	messages.Views = loadViews(appendPost)
-	roomRoutes.Resources("messages", "id", web.BindActions(messages, web.Methods[*Messages]{Create: (*Messages).Create}))
-	mux.HandleFunc("GET /{$}", actions.Index)
-
-	sessions, resets, authErr := authenticationActions(db, alerts)
-	if authErr != nil {
-		return nil, authErr
+	base := ApplicationController{DB: db, Alerts: alerts}
+	sessions, resets, err := authenticationActions(base)
+	if err != nil {
+		return nil, err
 	}
+
+	root := web.NewRoutes(mux)
+	registration := Registration{ApplicationController: base}
+	root.Resource("first_run", FirstRuns{registration}.actions())
+	root.Resource("join/{code}", Users{registration}.actions())
+
+	account := Account{base}.actions()
+	mux.HandleFunc("GET /account/edit", account.Edit)
+	mux.HandleFunc("POST /account/join_code", account.Create)
+
+	rooms := Rooms{base, names}.actions()
+	mux.HandleFunc("GET /{$}", rooms.Index)
+	root.Resources("rooms", "room", rooms).Resources("messages", "id", Messages{base}.actions())
+
 	root.Resource("session", sessions)
 	if resets != nil {
 		mux.HandleFunc("GET /session/password_resets/new", resets.New)

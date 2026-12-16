@@ -11,8 +11,10 @@ import (
 )
 
 type Registration struct {
-	Name, Email, Password string
-	Avatar                []byte
+	Name     string `db:"name"`
+	Email    string `db:"email_address"`
+	Password string `db:"password"`
+	Avatar   []byte
 }
 
 var ErrRegistration = errors.New("provide a name, email address and password of at most 72 bytes")

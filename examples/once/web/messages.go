@@ -2,9 +2,7 @@ package web
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -15,10 +13,13 @@ import (
 
 type Messages struct{ ApplicationController }
 
+var messageFields = params.Permit(domain.Messages.Body, domain.Messages.ClientMessageID).Must()
 var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
 
-func status(code int) web.Response {
-	return func(w http.ResponseWriter) error { w.WriteHeader(code); return nil }
+func (c Messages) actions() web.Actions {
+	c.Paths = "/rooms"
+	c.Views = loadViews(appendPost)
+	return web.BindActions(c, web.Methods[*Messages]{Create: (*Messages).Create})
 }
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
@@ -27,27 +28,23 @@ func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 	if format == "" {
 		return status(406), nil
 	}
-	room, err := strconv.ParseInt(c.Request.PathValue("room"), 10, 64)
-	if err != nil || room < 1 {
-		return nil, sql.ErrNoRows
+	room, err := c.roomID()
+	if err != nil {
+		return nil, err
 	}
-	fields := c.Request.PostForm
-	source, err := params.Scalar[string](fields["message[body]"])
-	if err != nil || len(source) > 64<<10 || c.Request.MultipartForm != nil && len(c.Request.MultipartForm.File) > 0 {
+	r := c.Request
+	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 || !messageFields.Supplied(r.PostForm, domain.Messages.Body) {
 		return status(400), nil
 	}
-	var clientID string
-	if v, ok := fields["message[client_message_id]"]; ok {
-		clientID, err = params.Scalar[string](v)
-		if err != nil || len(clientID) > 128 {
-			return status(400), nil
-		}
+	input, err := messageFields.Apply(domain.Message{}, r.PostForm)
+	if err != nil || len(input.Body) > 64<<10 || len(input.ClientMessageID) > 128 {
+		return status(400), nil
 	}
-	body, err := richtext.Parse(source)
+	body, err := richtext.Parse(input.Body)
 	if err != nil || strings.TrimSpace(body.Text) == "" {
 		return status(422), nil
 	}
-	payload, err := domain.Publish(ctx, c.DB, room, c.UserID, body, clientID, func(post domain.Post) ([]byte, error) {
+	payload, err := domain.Publish(ctx, c.DB, room, c.UserID, body, input.ClientMessageID, func(post domain.Post) ([]byte, error) {
 		rendered, err := appendPost.Render(c.ViewSnapshot(), c.ApplicationHelper, post)
 		return []byte(rendered), err
 	})

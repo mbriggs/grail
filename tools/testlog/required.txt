@@ -619,6 +619,7 @@ github.com/mbriggs/grail/job/sqlite.TestSQLiteExecSupervisor
 github.com/mbriggs/grail/examples/once/domain.TestSetupRace
 github.com/mbriggs/grail/examples/once/domain.TestSetupRollback
 github.com/mbriggs/grail/examples/once/web.TestFirstRun
+github.com/mbriggs/grail/examples/once/web.TestRegistrationFields
 github.com/mbriggs/grail/examples/once/web.TestSessions
 github.com/mbriggs/grail/examples/once/web.TestHealth
 github.com/mbriggs/grail/examples/once/web.TestMessageDelivery

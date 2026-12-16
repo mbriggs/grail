@@ -64,6 +64,14 @@ func TestMessageDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.Close()
+	for _, fields := range []url.Values{
+		{"message[client_message_id]": {"1"}},
+		{"message[body]": {"Hi", "again"}},
+		{"message[body]": {"Hi"}, "message[client_message_id]": {"1", "2"}},
+	} {
+		fields.Set("authenticity_token", webtest.Token(t, page))
+		client.Post("/rooms/1/messages", fields, 400)
+	}
 	post := func(status int) *httptest.ResponseRecorder {
 		fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "message[body]": {"<strong>Hi</strong><script>bad()</script>"}, "message[client_message_id]": {"123"}}
 		r := httptest.NewRequest("POST", "/rooms/1/messages", strings.NewReader(fields.Encode()))

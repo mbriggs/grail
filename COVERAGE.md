@@ -5418,6 +5418,27 @@ Build and allocation costs were unmeasured.
 
 ## Fresh Campfire
 
+The [controller check](internal/testcases/controllers.go) scans example
+web packages, direct HTTP handlers and both generated shops for SQL
+statements and driver calls. It caught both queries when replayed against
+the room controller from `01934bd`. It checks syntax and cannot follow
+indirect calls or prove authorization.
+
+Against that revision, separate setup and signup controllers, typed
+forms, channel methods and domain reads took handwritten Go from 1,498
+to 1,609 lines in Once. Routes went from 110 to 93 lines. Tests grew
+from 707 to 775 lines. Generated records stayed at 1,537 lines. No public
+framework API, runtime package or extra query was needed. The locked
+upstream comparison passed 61 tests with 179 assertions.
+
+With Go 1.27.5 on darwin/arm64, in-place overlays and `-buildvcs=false`,
+the binary grew from 43,300,786 to 43,540,114 bytes. Three interleaved
+route edits per version took 3.54–5.62s before and 3.45–9.40s after
+during verification, too noisy to infer a speed change. Two 100-request
+SQLite runs through webtest measured setup GET allocations at 209 before
+and 225–226 after. A room GET took 362–364 before and 363–364 after.
+A missing room took 155 in both.
+
 The [SQLite port](examples/once/README.md) started from the generator.
 In an isolated checkout of Once Campfire `8a58768a38d3` with its locked
 Rails and Ruby 4.0.10, the [trace](examples/once/testdata/grail_setup_trace_test.rb)

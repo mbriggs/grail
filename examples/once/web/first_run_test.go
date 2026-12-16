@@ -55,6 +55,9 @@ func TestFirstRun(t *testing.T) {
 	if !strings.Contains(page.Body.String(), "Avatar is too large") {
 		t.Fatal(page.Body.String())
 	}
+	if strings.Contains(s.Get("/first_run", 200).Body.String(), "Avatar is too large") {
+		t.Fatal("flash persisted after display")
+	}
 	fields.Set("authenticity_token", webtest.Token(t, page))
 	if got := s.Post("/first_run", fields, 302).Header().Get("Location"); got != "/" {
 		t.Fatal(got)
@@ -75,5 +78,40 @@ func TestFirstRun(t *testing.T) {
  AND r.type='Rooms::Open' AND r.name='All Talk' AND m.involvement='mentions'`).Scan(&count)
 	if err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestRegistrationFields(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "https://campfire.example")
+	for _, key := range []string{"user[name]", "user[email_address]", "user[password]"} {
+		fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ada@example.org"}, "user[password]": {"secret123456"}}
+		fields.Set("authenticity_token", webtest.Token(t, client.Get("/first_run", 200)))
+		var body bytes.Buffer
+		m := multipart.NewWriter(&body)
+		for k := range fields {
+			if err := m.WriteField(k, fields.Get(k)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := m.CreateFormFile(key, "extra"); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/first_run", &body)
+		req.Header.Set("Content-Type", m.FormDataContentType())
+		if got := client.Do(req, 302).Header().Get("Location"); got != "/first_run" {
+			t.Fatalf("file under %s accepted: %s", key, got)
+		}
+		fields.Add(key, fields.Get(key))
+		if got := client.Post("/first_run", fields, 302).Header().Get("Location"); got != "/first_run" {
+			t.Fatalf("repeated %s accepted: %s", key, got)
+		}
 	}
 }

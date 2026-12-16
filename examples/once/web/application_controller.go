@@ -1,13 +1,18 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -19,6 +24,7 @@ type ApplicationController struct {
 	web.Paths
 	DB      *sql.DB
 	UserID  int64
+	Alerts  *web.FlashStore[string]
 	Heading string
 }
 
@@ -54,4 +60,76 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 		panic(err)
 	}
 	return views
+}
+
+func status(code int) web.Response {
+	return func(w http.ResponseWriter) error { w.WriteHeader(code); return nil }
+}
+
+const sessionCookie = "session_token"
+
+func (c *ApplicationController) found(target string) web.Response {
+	return func(w http.ResponseWriter) error { return web.Redirect(w, c.Request, target, http.StatusFound) }
+}
+
+func (c *ApplicationController) redirectAlert(target, message string) (web.Response, error) {
+	flash := c.Alerts.Load(c.Request)
+	flash.Set("alert", message)
+	return c.found(target), c.Alerts.Commit(c, c.Request, flash)
+}
+
+func (c *ApplicationController) alert(context.Context) (string, error) {
+	flash := c.Alerts.Load(c.Request)
+	message, _ := flash.Get("alert")
+	return message, c.Alerts.Commit(c, c.Request, flash)
+}
+
+// All controllers inheriting ApplicationController require sign-in.
+// Exempt public actions in their controller filters.
+func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
+	return web.Filters[*ApplicationController]{{Name: "session", Before: (*ApplicationController).requireAuthentication}}
+}
+
+func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	id, err := domain.Resume(ctx, c.DB, sessionToken(r))
+	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+		login := "/session/new"
+		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && path != "/session" && web.LocalPath(path) {
+			login += "?return_to=" + url.QueryEscape(path)
+		}
+		return c.Redirect(login), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.UserID = id
+	return nil, nil
+}
+
+func (c *ApplicationController) ensureUser(ctx context.Context) (web.Response, error) {
+	exists, err := domain.Users.Exists(ctx, c.DB)
+	if !exists && err == nil {
+		return c.Redirect("/first_run"), nil
+	}
+	return nil, err
+}
+
+func sessionToken(r *http.Request) string {
+	cookie, err := r.Cookie(web.HostCookieName(r, sessionCookie))
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func (c *ApplicationController) transition(token, target string) web.Response {
+	r := c.Request
+	cookie := &http.Cookie{Name: web.HostCookieName(r, sessionCookie), Value: token, Path: "/", HttpOnly: true, Secure: web.IsHTTPS(r), SameSite: http.SameSiteLaxMode}
+	if token == "" {
+		cookie.MaxAge = -1
+	}
+	c.Header().Add("Set-Cookie", cookie.String())
+	web.ResetCSRF(c, r)
+	return c.found(target)
 }

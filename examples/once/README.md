@@ -19,6 +19,20 @@ The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.
 
+## Follow a request
+
+Start in [routes.go](web/routes.go). Each controller binds its public
+actions explicitly. [FirstRuns](web/first_run.go) prevents repeat setup.
+[Users](web/users.go) requires a guest and a valid invitation. Both use
+the same [registration form and permitted fields](web/registration.go).
+[ApplicationController](web/application_controller.go) handles sign-in,
+session changes and one-use alerts.
+
+Keep SQL in the domain. [Rooms](web/rooms.go) passes the signed-in user
+to [membership-scoped lookups](domain/rooms.go). The
+[connection](web/channel.go) checks the session and the room channel
+checks access at subscription and before each delivery.
+
 ## Coverage
 
 Compare the upstream first-run controller and model tests with

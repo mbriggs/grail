@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	domain "github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
@@ -18,7 +18,6 @@ type PasswordResets struct {
 	ApplicationController
 	Limits web.Counter
 	Links  domain.Passwords
-	Alerts *web.FlashStore[string]
 }
 
 func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
@@ -31,7 +30,7 @@ func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
 func (c PasswordResets) actions() *web.Actions {
 	c.Heading = "Reset password"
 	c.Paths = web.Paths("/session/new")
-	start := web.Page("passwords/new", (*PasswordResets).New)
+	start := web.Page("passwords/new", (*PasswordResets).alert)
 	edit := web.Page("passwords/edit", (*PasswordResets).Edit)
 	c.Views = loadViews(start, edit)
 	type action = func(*PasswordResets, context.Context) (web.Response, error)
@@ -63,15 +62,7 @@ func noReferrer(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (c *PasswordResets) notice(message string) (web.Response, error) {
-	flash := c.Alerts.Load(c.Request)
-	flash.Set("alert", message)
-	return found(c.Request, "/session/password_resets/new"), c.Alerts.Commit(c, c.Request, flash)
-}
-
-func (c *PasswordResets) New(context.Context) (string, error) {
-	flash := c.Alerts.Load(c.Request)
-	message, _ := flash.Get("alert")
-	return message, c.Alerts.Commit(c, c.Request, flash)
+	return c.redirectAlert("/session/password_resets/new", message)
 }
 
 func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
@@ -129,7 +120,7 @@ func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 	if a == nil && (r.MultipartForm == nil || len(r.MultipartForm.File) == 0) {
 		session, err := c.Links.Reset(ctx, c.DB, r.PathValue("token"), password)
 		if err == nil {
-			return transition(r, session, "/"), nil
+			return c.transition(session, "/"), nil
 		}
 		if !report.Single(err) || !errors.Is(err, domain.ErrPassword) {
 			return nil, err
