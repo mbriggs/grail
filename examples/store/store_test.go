@@ -770,7 +770,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	check(t, err)
 	letters, err = mailer.All(ctx, db)
 	check(t, err)
-	if !worked || len(letters) != 2 || letters[1].Recipient != "inventory@example.invalid" || letters[1].Subject != "Restock delivery failures for Tea" || !strings.Contains(letters[1].Body, "failed to deliver 1 of 1 notifications") {
+	if !worked || len(letters) != 2 || letters[1].Recipient != "inventory@example.invalid" || letters[1].Subject != "Restock delivery failures for Tea" || !strings.Contains(letters[1].Body, "failed to deliver 1 notification out of 1") {
 		t.Fatal(worked, letters)
 	}
 }

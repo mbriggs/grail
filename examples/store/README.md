@@ -49,6 +49,14 @@ delivery fails, the staff report uses the submitting editor's language
 and the store's Toronto time zone. The buyer's email is independent of
 the staff language.
 
+The [application catalog](locale/messages.go) supplies fixed labels to
+the view. For validation, `Form.Localize` first tries the field and code,
+then the product-wide code. An unknown issue keeps its original text.
+The [staff report](inventory/restock.go) resolves the subject from
+French and the pluralized body from Canadian French. It formats counts
+with grouping separators and preserves the digits in product links.
+Unsupported editor locales use English.
+
 ## Reading from a standby
 
 Stockroom uses one writer by default. When routing reads separately,

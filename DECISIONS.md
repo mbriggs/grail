@@ -2070,6 +2070,32 @@ package adds 118,428 bytes. This keeps web and its view compiler out
 of actioncable's import graph. Build time, linked size and handshake
 allocations remain unmeasured. Origin parsing runs once per upgrade.
 
+### D72. Where do translated messages live?
+
+Keep the catalog in the application. A form can pass one function to
+`Form.Localize`. [Stockroom](examples/store/locale/messages.go) looks
+up a field and code, then a product-wide code. An empty translation
+preserves the original issue. The same editor selects the locale for
+staff reports with `job.WithEnvironment`. A buyer receives separate copy
+even when a French editor triggers the delivery.
+
+Use Go fields and maps for fixed labels. Use a private `x/text` catalog
+for interpolated mail with a French subject and Canadian French plural
+forms. For example, the count in “1 avis non livré sur 2” selects the
+singular. The product ID stays ungrouped in the link. This keeps the
+locale explicit across goroutines and avoids a new framework API.
+Revisit shared lookup rules when another app needs the same behavior.
+
+The [editor and mail tests](COVERAGE.md#regional-editor) added 229 net
+test and fixture lines. Application code grew by 60 lines. Framework,
+scaffold output and SQL statement counts were unchanged. A local source
+overlay compared 1,000 rejected edits per language, including form binding
+and rendering. Formatting every label raised French allocations from 256
+to 343. With fixed labels, French took 274 and English 272 (previously
+254). The Stockroom executable built with `-buildvcs=false` grew from
+28,201,010 to 28,252,770 bytes. Compile time and delivery allocations
+remain unmeasured.
+
 ## Pending
 
 None.

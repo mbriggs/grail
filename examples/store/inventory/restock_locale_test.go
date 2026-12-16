@@ -19,7 +19,7 @@ func TestFailureNotice(t *testing.T) {
 	// Both instants have the same wall time. Only counts take grouping separators.
 	for i, zone := range []string{"EDT", "EST"} {
 		b.FinishedAt = time.Date(2025, 11, 2, 5+i, 30, 0, 0, time.UTC)
-		want := "Lot 9876 terminé le 2025-11-02 à 01 h 30 " + zone + ". 1\u00a0234 sur 12\u00a0345 avis non livrés. /products/4567"
+		want := "Lot 9876 terminé le 2025-11-02 à 01 h 30 " + zone + ". 1\u00a0234 avis non livrés sur 12\u00a0345. /products/4567"
 		if got := failureNotice(ctx, b).Body; got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}

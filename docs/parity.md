@@ -259,8 +259,14 @@ Solid Queue allows empty matches.
 [signed](../signed/README.md), [calendar](../calendar/README.md) and
 [report](../report/README.md) cover selected Active Support wire formats,
 time arithmetic and error delivery. [Stockroom](../COVERAGE.md#regional-editor) carries the editor's
-locale through validation, retries and the staff callback. The application
-chooses the translations, number format and reporting zone. [Failure reports](../COVERAGE.md#stockroom-reporting)
+locale through validation, retries and the staff callback. The
+[application catalog](../DECISIONS.md#d72-where-do-translated-messages-live)
+uses a French parent for the subject and Canadian French for the body.
+[Active Job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution_state.rb)
+scopes the locale around execution. Grail passes it in the job context.
+[Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/error.rb#L69-L108)
+can override model-level translations with an explicit message. Stockroom
+keeps the issue text as a final fallback. [Failure reports](../COVERAGE.md#stockroom-reporting)
 exercise route and job metadata and provider errors persisted for retry.
 The [Campfire source map](../examples/campfire/PORT.md#source-map)
 also exposes asset invalidation, browser behavior and JavaScript dependencies.

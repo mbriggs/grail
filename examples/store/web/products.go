@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/locale"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
@@ -23,7 +24,7 @@ type productsController struct {
 	notices *web.FlashStore[notice]
 	web.Paths
 	ID                                 int64
-	French                             bool
+	Copy                               locale.Messages
 	Submit, Cancel, Reload, ReloadPath string
 	Title, Notice, Alert               string
 	Subscription                       web.Form[inventory.Subscriber]
@@ -137,7 +138,7 @@ func (*productsController) Filters() web.Filters[*productsController] {
 	}, {
 		Only: []string{"New", "Create", "Edit", "Update"},
 		Before: func(c *productsController, ctx context.Context) (web.Response, error) {
-			c.French = c.Request.URL.Query().Get("locale") == "fr-CA"
+			c.Copy = locale.For(c.Request.URL.Query().Get("locale"))
 			return nil, nil
 		},
 	}}
@@ -151,6 +152,7 @@ func (c *productsController) identify(context.Context) (web.Response, error) {
 
 func (c productsController) actions() web.Actions {
 	c.Views = productViews
+	c.Copy = locale.For("en")
 	return web.BindActions(c, web.Methods[*productsController]{
 		Index:   (*productsController).Index,
 		New:     (*productsController).New,
@@ -195,10 +197,7 @@ func (c *productsController) Create(ctx context.Context) (web.Response, error) {
 func (c *productsController) Update(ctx context.Context) (web.Response, error) {
 	version, ok := editVersion(c.Request)
 	if !ok {
-		if c.French {
-			return reject(http.StatusBadRequest, "Version invalide."), nil
-		}
-		return reject(http.StatusBadRequest, "Invalid edit version."), nil
+		return reject(http.StatusBadRequest, c.Copy.Text("Invalid edit version.")), nil
 	}
 	return c.save(ctx, version)
 }
@@ -219,27 +218,27 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 		p.Form = form
 		return c.editPage(&p, http.StatusUnprocessableEntity), nil
 	}
-	if c.French {
-		// Staff reports follow the submitting editor. Customer mail has
-		// its own audience and does not inherit the editor's copy.
-		env := job.CurrentEnvironment(ctx)
-		env.Locale, env.TimeZone = "fr-CA", "America/Toronto"
-		scoped, err := job.WithEnvironment(ctx, env)
-		if err != nil {
-			return nil, err
-		}
-		ctx = scoped
+	// Staff reports follow the submitting editor. Customer mail has
+	// its own audience and does not inherit the editor's copy.
+	env := job.CurrentEnvironment(ctx)
+	env.Locale = c.Copy.Language
+	if c.Copy.French() {
+		env.TimeZone = "America/Toronto"
+	}
+	ctx, err := job.WithEnvironment(ctx, env)
+	if err != nil {
+		return nil, err
 	}
 	product, err := input.SaveIfCurrent(ctx, c.DB, c.ID, version)
 	if report.Single(err) && errors.Is(err, inventory.ErrStale) {
 		p.Form = form
-		c.Alert = "This product changed. Reload the latest version before saving."
+		c.Alert = c.Copy.Text("This product changed. Reload the latest version before saving.")
 		return c.editPage(&p, http.StatusConflict), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if c.French {
+	if c.Copy.French() {
 		return c.redirectTo(c.Paths.Show(product.ID), "Produit enregistré.")
 	}
 	verb := "Updated"

@@ -447,7 +447,26 @@ and negative quantities. [Active Model](web/testdata/form_errors.rb) and
 [Grail](web/form_test.go) compare two errors on one field and a base error
 through an English–French–English switch with fixture translations. The locale belongs to this edit. A later
 request without it gets English. This example covers two fields and one
-staff report, without a framework translation catalog.
+staff report using an [application catalog](examples/store/locale/messages.go).
+
+[Six Active Job executions](examples/store/locale/testdata/messages.rb)
+run under a Japanese worker locale. The [comparison](examples/store/locale/messages_test.go)
+checks field and model defaults, a missing label containing a percent sign,
+literal interpolation syntax in the product name and one or two failures.
+Rails restores the worker locale after every job. The fixture checks
+the distinct Rails override for an explicit validation message. The
+Go fallback applies only when both translation keys miss. Thirty-two
+goroutines exercise the shared printers, including unsupported locales.
+
+`TestConcurrentEditors` uses the same HTTP handler and PostgreSQL pool
+for two editing sessions. Both submit invalid stock before restocking.
+Four buyers generate eight unsuccessful provider attempts. The test
+decodes the wire subjects and verifies the two captured staff reports
+on one French worker. [Repeated local hours](examples/store/inventory/restock_locale_test.go)
+check Toronto zone abbreviations, grouped counts and ungrouped IDs.
+This covers positive integer French and English failure counts. Zero
+failures do not enqueue a failure report. Further plural categories and
+translation-file tooling remain open.
 
 [Localized sources](examples/store/web/locale_test.go) compare the public
 view API with Action View using I18n backend fallbacks and English as

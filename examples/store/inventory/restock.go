@@ -3,15 +3,13 @@ package inventory
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/examples/store/locale"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record"
-	"golang.org/x/text/language"
-	"golang.org/x/text/message"
 )
 
 type restock struct {
@@ -82,17 +80,12 @@ func DeliverRestockFailure(ctx context.Context, db record.DB) (bool, error) {
 
 func failureNotice(ctx context.Context, b job.BatchNotification[restockFailure]) mailer.Message {
 	name := subjectName(b.Arguments.ProductID, b.Arguments.Name)
-	msg := mailer.Message{Recipient: "inventory@example.invalid"}
-	if job.CurrentEnvironment(ctx).Locale == "fr-CA" {
-		at := b.FinishedAt.In(job.Location(ctx)).Format("2006-01-02 à 15 h 04 MST")
-		fr := message.NewPrinter(language.CanadianFrench)
-		msg.Subject = "Échec des avis de retour en stock pour " + name
-		msg.Body = fr.Sprintf("Lot %s terminé le %s. %d sur %d avis non livrés. /products/%s", fmt.Sprint(b.ID), at, b.Failed, b.Total, fmt.Sprint(b.Arguments.ProductID))
-	} else {
-		msg.Subject = "Restock delivery failures for " + name
-		msg.Body = fmt.Sprintf("Batch %d failed to deliver %d of %d notifications for /products/%d", b.ID, b.Failed, b.Total, b.Arguments.ProductID)
+	text := locale.For(job.CurrentEnvironment(ctx).Locale)
+	return mailer.Message{
+		Recipient: "inventory@example.invalid",
+		Subject:   text.Subject(name),
+		Body:      text.Delivery(b.Failed, b.Total, int64(b.ID), b.Arguments.ProductID, b.FinishedAt.In(job.Location(ctx))),
 	}
-	return msg
 }
 
 func (p Product) enqueueRestocks(ctx context.Context, tx pgx.Tx) error {

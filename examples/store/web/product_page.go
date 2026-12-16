@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
-	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -70,55 +69,24 @@ func page[D any](c *productsController, entry web.View[*productsController, D], 
 func stylesheet(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") }
 
 func (c *productsController) prepareEditor(p *productEditor) {
-	c.Title, c.Submit = "New product", "Create product"
-	c.Cancel, c.Reload = "Cancel", "Reload latest version"
+	c.Title, c.Submit = c.Copy.Text("New product"), c.Copy.Text("Create product")
+	c.Cancel, c.Reload = c.Copy.Text("Cancel"), c.Copy.Text("Reload latest version")
 	if p.Form.ID != 0 {
-		c.Title, c.Submit = "Edit product", "Save changes"
+		c.Title, c.Submit = c.Copy.Text("Edit product"), c.Copy.Text("Save changes")
 	}
 	if c.Alert != "" {
 		c.ReloadPath = c.Paths.Edit(p.Form.ID)
 	}
-	if !c.French {
+	if !c.Copy.French() {
 		return
-	}
-	c.Submit, c.Cancel = "Enregistrer", "Annuler"
-	c.Reload = "Recharger la dernière version"
-	c.Title = "Nouveau produit"
-	if p.Form.ID != 0 {
-		c.Title = "Modifier le produit"
 	}
 	if c.Alert != "" {
 		c.ReloadPath += "?locale=fr-CA"
-		c.Alert = "Ce produit a changé. Rechargez la dernière version avant de sauvegarder."
 	}
 	p.Form.Action += "?locale=fr-CA"
-	p.Form.Localize(frenchProductError)
+	p.Form.Localize(c.Copy.ProductError)
 	for i := range p.Form.Fields {
 		field := &p.Form.Fields[i]
-		switch field.Name {
-		case "product[inventory_count]":
-			field.Label = "Quantité en stock"
-		case "product[name]":
-			field.Label = "Nom du produit"
-		}
+		field.Label = c.Copy.Text(field.Label)
 	}
-}
-
-func frenchProductError(issue model.Issue) string {
-	switch issue.Code {
-	case "multiple":
-		return "Soumettez une seule valeur."
-	case "unexpected_file":
-		return "Entrez du texte au lieu d’un fichier."
-	case "not_an_integer":
-		return "Entrez un nombre entier."
-	case "blank":
-		return "Entrez un nom de produit."
-	case "invalid":
-		if issue.Field == "inventory_count" {
-			return "La quantité en stock ne peut pas être négative."
-		}
-		return "Entrez un nom de produit valide."
-	}
-	return ""
 }

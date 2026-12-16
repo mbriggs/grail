@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"mime"
 	"net/http"
+	"net/mail"
 	"os"
 	"strings"
 	"testing"
@@ -117,10 +121,88 @@ func TestRegionalEditor(t *testing.T) {
 	check(t, err)
 	zone, err := time.LoadLocation("America/Toronto")
 	check(t, err)
-	if len(letters) != 1 || letters[0].Subject != "Échec des avis de retour en stock pour Thé" || !strings.Contains(letters[0].Body, finished.In(zone).Format("2006-01-02 à 15 h 04 MST")) || !strings.Contains(letters[0].Body, "1 sur 1") {
+	if len(letters) != 1 || letters[0].Subject != "Échec des avis de retour en stock pour Thé" || !strings.Contains(letters[0].Body, finished.In(zone).Format("2006-01-02 à 15 h 04 MST")) || !strings.Contains(letters[0].Body, "1 avis non livré sur 1") {
 		t.Fatal(letters)
 	}
 	if job.CurrentEnvironment(worker).Locale != "ja" || job.Location(worker).String() != "Asia/Tokyo" {
 		t.Fatal("worker environment leaked")
+	}
+}
+
+// Two editors share one handler, queue and callback worker. Each product
+// has two buyers. Staff copy follows the editor, buyer copy stays English.
+func TestConcurrentEditors(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t, os.DirFS("db/migrate"))
+	routes := web.Routes(db)
+	t.Run("editors", func(t *testing.T) {
+		for _, tc := range []struct{ name, query, invalid string }{
+			{"Coffee", "", "Stock cannot be negative."},
+			{"Thé", "?locale=fr-CA", "La quantité en stock ne peut pas être négative."},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				p, err := (inventory.ProductInput{Name: tc.name}).Save(ctx, db, 0)
+				check(t, err)
+				for _, buyer := range []string{"one@example.org", "two@example.org"} {
+					check(t, inventory.Subscribe(ctx, db, p.ID, buyer))
+				}
+				b := browser{handler: routes}
+				path := fmt.Sprintf("/products/%d", p.ID)
+				page := b.request(t, "GET", path+"/edit"+tc.query, nil, 200).Body.String()
+				fields := editFields(t, page, path+tc.query)
+				fields.Set("product[name]", tc.name)
+				fields.Set("product[inventory_count]", "-1")
+				if body := b.request(t, "POST", path+tc.query, fields, 422).Body.String(); !strings.Contains(body, tc.invalid) {
+					t.Fatal(body)
+				}
+				fields.Set("product[inventory_count]", "3")
+				b.request(t, "POST", path+tc.query, fields, 303)
+			})
+		}
+	})
+	worker, err := job.WithEnvironment(ctx, job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto"})
+	check(t, err)
+	provider := inventory.RestockMailer{Origin: "https://shop.test", From: "shop@example.org", Send: func(ctx context.Context, wire []byte) error {
+		msg, err := mail.ReadMessage(bytes.NewReader(wire))
+		check(t, err)
+		subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		check(t, err)
+		want := map[string]string{"en": "Coffee is back in stock", "fr-CA": "Thé is back in stock"}[job.CurrentEnvironment(ctx).Locale]
+		if want == "" || subject != want {
+			t.Fatalf("got %q, want %q", subject, want)
+		}
+		return inventory.ErrMailUnavailable
+	}}
+	for range 8 {
+		if worked, err := provider.DeliverOne(worker, db); !worked || !errors.Is(err, inventory.ErrMailUnavailable) {
+			t.Fatal(worked, err)
+		}
+	}
+	poll := inventory.RestockCallbacks(db)
+	for range 2 {
+		if ok, err := poll(worker); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if ok, err := inventory.DeliverRestockFailure(worker, db); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	letters, err := mailer.All(ctx, db)
+	check(t, err)
+	want := map[string]string{
+		"Restock delivery failures for Coffee":       "2 notifications out of 2",
+		"Échec des avis de retour en stock pour Thé": "2 avis non livrés sur 2",
+	}
+	for _, letter := range letters {
+		phrase, ok := want[letter.Subject]
+		if !ok || !strings.Contains(letter.Body, phrase) {
+			t.Fatal(letter)
+		}
+		delete(want, letter.Subject)
+	}
+	if len(want) != 0 {
+		t.Fatal(want)
 	}
 }

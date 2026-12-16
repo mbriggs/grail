@@ -83,10 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [Action Cable origins and reconnect](../COVERAGE.md#action-cable-origins),
-  follow a localized validation error and a pluralized delivery from
-  Stockroom through a background job. Compare locale fallback, missing
-  translations and interpolation with Rails, including concurrent users.
+  After [localized jobs](../COVERAGE.md#regional-editor), follow an
+  inbound support reply through [ticket attachments](../COVERAGE.md#ticket-attachments).
+  Compare charset conversion and inline references with Action Mailbox
+  and the Mail library. Check decoded size limits, malformed parts,
+  authorization and transaction rollback.
 
 ## 4. Release readiness
 
