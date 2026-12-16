@@ -72,7 +72,7 @@ jobs:
           BUNDLE_FROZEN=true bundle install
       - name: Install Playwright and its matching Chrome for Testing
         run: |
-          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1
+          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps --no-shell chromium
       - name: Locate PostgreSQL server tools
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"

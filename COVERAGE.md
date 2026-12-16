@@ -3089,8 +3089,19 @@ figures with Action Text, finds the gallery, removes one occurrence and
 moves another. Its Trix editor emits the markup saved by Go. The check
 compares the resulting order, captions, fallback filename and plain text.
 The probe supplies an attachable explicitly and builds the figcaption.
-SQLite handles identity and permissions. This covers one gallery block,
-leaving mixed prose, embedded galleries and browser Trix editing open.
+SQLite handles identity and permissions.
+
+[Chromium](examples/sqlite/testdata/gallery.mjs) loads the Trix build
+pinned by Rails, fetches signed PNG previews and uses the editor's
+composition operations to change a caption, remove a duplicate and
+reorder figures. A fresh editor loads the saved document, removes a
+second figure and serializes a single remaining image. Replacing its
+source invalidates the pending edit. Reopening preserves the formatted
+prose and omits the revoked image. The test passes the hidden input
+to Go directly and verifies committed state via another connection.
+It does not exercise drag gestures or HTTP form submission. The shop
+accepts one gallery between prose blocks. Nested and multiple groups
+remain open.
 
 ## Shared photo captions
 

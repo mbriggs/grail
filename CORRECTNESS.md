@@ -253,7 +253,11 @@ these by Go's `[no test files]` diagnostic. The runner requires
 that reported each live dependency. Repeated lookups, nested checks and
 repeat runs cannot inflate a count. A replacement comparison may still
 hide a deleted one. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
-package directory to include Chrome. Without it, the command excludes
+package directory to include Chrome. Install the Trix version pinned in
+Rails' yarn.lock beside it with
+`npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5`.
+The [gallery check](examples/sqlite/testdata/gallery.mjs) loads Trix from
+that directory's sibling package. Without `GRAIL_PLAYWRIGHT`, the command excludes
 `TestBrowser*` and `TestLiveBrowsers`. [TestNewApp](cmd/grail/new_test.go)
 also runs a browser subtest inside each generated shop when Playwright
 is configured, checks its pass line and rejects skips in both the initial

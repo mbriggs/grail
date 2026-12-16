@@ -769,11 +769,13 @@ Use `gallery.Figure(photo, caption)` to insert a figure. Pass the saved
 Both paths exclude hidden attachments. A stale save returns
 `record.ErrStale`. Reload before retrying.
 
-The editor accepts an empty value or one div with up to 32 gallery
-figures, 1,024 bytes per caption and 128 KiB total. It discards the
-submitted preview and rebuilds it from the current filename and a
-five-minute thumbnail link. [The Rails comparison](gallery_test.go)
-exercises the markup conversion without mounting a JavaScript editor.
+The editor accepts prose with one optional gallery block of up to 32
+figures. It sanitizes the prose on both sides and rejects figures nested
+in paragraphs or mixed with text in the same block. Allow 1,024 bytes
+per caption and 128 KiB of saved markup. The 512 KiB input limit leaves
+room for Trix preview markup. Discard submitted previews on save and
+use `Edit` to rebuild them with current filenames and five-minute links.
+[Chromium](testdata/gallery.mjs) runs Trix against real thumbnail URLs.
 
 ## Edit stock and warehouse aisles together
 

@@ -83,11 +83,12 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  Exercise [product galleries](../COVERAGE.md#product-galleries) in a
-  browser with prose before and after a group of figures. Verify actual
-  Trix serialization, caption changes, reorder, removal and revocation
-  across save and reload. Keep the existing signed-only policy for
-  Campfire mentions.
+  Extend [dependent destruction](../record/dependent_test.go) to the
+  Rails asynchronous case. Check owner deletion and rollback, soft
+  deletion, batched child identifiers, retry after partial progress
+  and owner recreation. Verify that a delayed job cannot delete
+  reassigned children. Compare Rails behavior before choosing the
+  application and framework boundaries.
 
 ## 4. Release readiness
 

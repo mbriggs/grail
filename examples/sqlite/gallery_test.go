@@ -1,11 +1,16 @@
 package sqlite
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -64,11 +69,17 @@ func TestProductGallery(t *testing.T) {
 		"<div>" + strings.Replace(one, "data-trix-attributes=", "data-trix-attributes='{}' ignored=", 1) + "</div>",
 		"<div>" + strings.Replace(one, "data-trix-attachment=", "data-trix-attachment='{}' ignored=", 1) + "</div>",
 		"<div>" + strings.Replace(one, "data-trix-attachment=", "data-trix-attachment='{\"sgid\":\"bad\"}' ignored=", 1) + "</div>",
-		strings.Repeat(" ", (128<<10)+1), "<div>\xff</div>", "<div>\x00</div>",
+		strings.Repeat(" ", galleryEditorLimit+1), strings.Repeat("x", galleryStorageLimit+1), "<div>\xff</div>", "<div>\x00</div>",
 	} {
 		save(0, bad, errGallery)
 	}
 	check(0, "")
+	// An editor preview can exceed the persisted size limit.
+	nearLimit := strings.Repeat("a", galleryStorageLimit-len(source)) + source
+	edit, err := g.Edit(ctx, nearLimit)
+	if err != nil || len(edit) <= galleryStorageLimit || canonicalGallery(t, edit) != nearLimit {
+		t.Fatal("expanded editor", len(edit), err)
+	}
 	source = strings.Replace(source, "</figure>", "<figcaption>spoof</figcaption></figure>", 1)
 	save(0, source, nil)
 	check(1, "[<b>one</b>][tea.png][again]")
@@ -78,7 +89,7 @@ func TestProductGallery(t *testing.T) {
 	check(2, "[again][tea.png]")
 	g.Visible = func(id int64) bool { return id == 2 }
 	check(2, "[tea.png]")
-	if edit, err := g.Edit(ctx, reordered); err != nil || edit != "<div>"+two+"</div>" {
+	if edit, err := g.Edit(ctx, reordered); err != nil || canonicalGallery(t, edit) != "<div>"+two+"</div>" {
 		t.Fatal(edit, err)
 	}
 	save(2, source, record.ErrStale)
@@ -132,11 +143,117 @@ func TestRailsProductGallery(t *testing.T) {
 		t.Fatal(err)
 	}
 	editor, err := g.Edit(ctx, row.Gallery)
-	if err != nil || editor != "<div>"+figures[2]+figures[1]+"</div>" {
+	if err != nil || canonicalGallery(t, editor) != "<div>"+figures[2]+figures[1]+"</div>" {
 		t.Fatal(editor, err)
 	}
 	shown, err := g.Render(ctx, row.Gallery)
 	if err != nil || shown.Text != ruby[1] || shown.Text != "[茶 & <cake>][tea.png]" {
 		t.Fatal(shown, ruby[1], err)
+	}
+}
+
+func TestBrowserProductGallery(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	ctx := t.Context()
+	a, b := photoShop(t)
+	refs, err := signed.New[string]("catalog.gallery", make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := Gallery{Photos: a, References: refs, Visible: func(int64) bool { return true }}
+	photo := a.upload(t, 32)
+	photo.Filename = "tea.png"
+	a.attach(t, 1, photo)
+	a.attach(t, 2, photo)
+	mux := http.NewServeMux()
+	mux.Handle("GET /photos/{token}", a)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `<!doctype html><input id="body" type="hidden"><trix-editor input="body"></trix-editor>`)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	var figures []string
+	for i, caption := range []string{"remove", "middle", "last"} {
+		row, err := inventory.ProductPhotos.Find(ctx, a.DB, int64(i%2+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		figure, err := g.Figure(row, caption)
+		if err != nil {
+			t.Fatal(err)
+		}
+		figures = append(figures, figure)
+	}
+	source := "<div>Before <strong>tea</strong></div><div>" + strings.Join(figures, "") + "</div><div>After</div>"
+	if err := g.Save(ctx, 1, 0, source); err != nil {
+		t.Fatal(err)
+	}
+	roundTrip := func(mode string, version int64, want string) string {
+		t.Helper()
+		row, err := inventory.Products.Find(ctx, b.DB, 1)
+		if err != nil || row.LockVersion != version || strings.Contains(row.Gallery, "/photos/") {
+			t.Fatal(row, err)
+		}
+		edit, err := g.Edit(ctx, row.Gallery)
+		if err != nil {
+			t.Fatal(err)
+		}
+		timeout, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(timeout, "node", "testdata/gallery.mjs", server.URL, mode)
+		cmd.Stdin = strings.NewReader(edit)
+		data, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, data)
+		}
+		if err := g.Save(ctx, 1, version, string(data)); err != nil {
+			t.Fatalf("%v: %s", err, data)
+		}
+		saved, err := inventory.Products.Find(ctx, b.DB, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		view, err := g.Render(ctx, saved.Gallery)
+		if err != nil || view.Text != want || !strings.Contains(string(view.HTML), "<strong>tea</strong>") {
+			t.Fatal(view, err)
+		}
+		return string(data)
+	}
+	roundTrip("edit", 1, "Before tea\n[Tea <green> & cake][middle]\nAfter")
+	old := roundTrip("remove", 2, "Before tea\n[Tea <green> & cake]\nAfter")
+	b.attach(t, 1, photo)
+	if err := g.Save(ctx, 1, 3, old); !errors.Is(err, record.ErrStale) {
+		t.Fatal(err)
+	}
+	roundTrip("revoked", 3, "Before tea\nAfter")
+}
+
+func canonicalGallery(t *testing.T, source string) string {
+	t.Helper()
+	doc, err := parseGallery(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	markup, err := doc.markup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return markup
+}
+
+func TestGalleryProseBoundary(t *testing.T) {
+	// Only the composed caption and identity survive the browser round trip.
+	const figure = `<figure data-trix-attachment='{"sgid":"x","url":"spoof","filename":"spoof","content":"spoof"}' data-trix-attributes='{"caption":"Tea","presentation":"gallery","sgid":"spoof"}'><figcaption>spoof</figcaption></figure>`
+	const group = "<div>" + figure + "</div>"
+	const prose = `<div onclick="spoof"><strong>Before</strong><script>spoof</script></div>`
+	const after = `<div><a href="javascript:spoof">After</a></div>`
+	canonical := canonicalGallery(t, prose+group+after)
+	if strings.Contains(canonical, "spoof") || !strings.HasPrefix(canonical, "<div><strong>Before</strong></div>") || !strings.HasSuffix(canonical, "<div><a>After</a></div>") || canonicalGallery(t, canonical) != canonical {
+		t.Fatal(canonical)
+	}
+	for _, source := range []string{group + group, "<blockquote>" + group + "</blockquote>", figure, prose + "<div>" + figure + "<span>text</span></div>"} {
+		if _, err := parseGallery(source); !errors.Is(err, errGallery) {
+			t.Fatal("unexpected gallery", source, err)
+		}
 	}
 }
