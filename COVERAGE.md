@@ -3999,6 +3999,25 @@ frame after shutdown while the second was in flight. The wire comparison
 covers successful commands. [D89](DECISIONS.md#d89-how-can-one-action-cable-command-send-several-messages)
 describes partial delivery and the difference in action error handling.
 
+### Shared Action Cable identifiers
+
+The [Rails JavaScript client](actioncable/testdata/shared.mjs) runs over a
+real socket against [Grail](actioncable/client_test.go). Two listeners
+share confirmation and a reply. One leaves, another joins late, and the
+last removal sends one unsubscribe. Reusing the identifier opens a new
+channel after the previous close. Two rejected listeners each receive
+one rejection callback and the accepted channel can still perform an
+action. Two accepted lifetimes each run cleanup once.
+
+The [Ruby replay](actioncable/testdata/shared.rb) feeds the actual
+outgoing commands to Rails' subscription registry. It requires duplicate
+subscribe commands, compares every channel frame in order and checks
+that the registry ends empty. Rails raises AlreadySubscribedError inside
+the registry. Grail silently ignores the duplicate. Neither sends another
+confirmation. A Go overlay that reconfirmed an existing identifier failed
+the callback sequence. The replay excludes welcome, pings, transport
+reconnection and the duration of retries for a late listener.
+
 ### Switching live sources
 
 [Two subscriptions](actioncable/switch_test.go) share a topic, then one

@@ -1,6 +1,7 @@
 package actioncable_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -64,5 +65,59 @@ func TestRailsClient(t *testing.T) {
 	case <-closed:
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+}
+
+func TestRailsSharedIdentifier(t *testing.T) {
+	bundle := railsBundle(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var started, stopped int
+	subscribe := func(_ context.Context, raw json.RawMessage) (actioncable.Channel, error) {
+		var id struct{ Denied bool }
+		if json.Unmarshal(raw, &id) != nil || id.Denied {
+			return actioncable.Channel{}, actioncable.ErrReject
+		}
+		if started != stopped {
+			t.Error("previous subscription still active")
+		}
+		started++
+		return actioncable.Channel{
+			Actions: map[string]actioncable.Action{"echo": func(_ context.Context, raw json.RawMessage) (any, error) {
+				var data struct{ Value string }
+				err := json.Unmarshal(raw, &data)
+				return data.Value, err
+			}},
+			Close: func() { stopped++ },
+		}, nil
+	}
+	done := make(chan struct{})
+	server := httptest.NewServer(&actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) {
+		return actioncable.Connection{
+			Channels: map[string]actioncable.Subscribe{"SharedChannel": subscribe},
+			Close:    func() { close(done) },
+		}, nil
+	}})
+	defer server.Close()
+	node := exec.CommandContext(ctx, "node", "testdata/shared.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
+	var stderr bytes.Buffer
+	node.Stderr = &stderr
+	trace, err := node.Output()
+	if err != nil {
+		t.Fatalf("%v: %s", err, stderr.String())
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if started != 2 || stopped != 2 {
+		t.Fatalf("opened %d, closed %d", started, stopped)
+	}
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	ruby := exec.CommandContext(ctx, "ruby", "-I"+root+"/actioncable/lib", "-I"+root+"/activesupport/lib", "testdata/shared.rb")
+	ruby.Stdin = bytes.NewReader(trace)
+	if out, err := ruby.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s\n%s", err, out, trace)
 	}
 }

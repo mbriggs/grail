@@ -198,9 +198,12 @@ handlers for streaming and other paths where they are simpler.
   stale delivery and lost denial faults in Go.
   [Pausing a channel](../COVERAGE.md#pausing-a-channel) covers Rails
   `stop_all_streams`, repeated pauses, resumption and cleanup failures.
-  Next exercise multiple Rails JavaScript subscribers sharing a single
-  identifier. Check delivery, removal of one listener, final cleanup,
-  rejection and reuse against the actual client and server behavior.
+  [Shared identifiers](../COVERAGE.md#shared-action-cable-identifiers)
+  cover a late Rails listener, duplicate commands, rejection and reuse.
+  Next compare Active Model field and base errors with a rejected
+  Stockroom JSON patch. Preserve repeated messages and their order,
+  check field and code queries, and verify rollback and response
+  negotiation without changing HTML redisplay.
 
 ## 4. Release readiness
 

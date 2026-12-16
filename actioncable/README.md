@@ -146,6 +146,19 @@ and `null` origins fail before either callback. Both paths require
 
 [Campfire’s RoomChannel](../examples/campfire/web/cable.go) uses a session cookie and checks room membership before confirmation and on every wakeup. The socket carries refresh signals. The HTTP page still authorizes and renders viewer-specific content.
 
+## Sharing a Rails subscription
+
+The Rails JavaScript client groups listeners by the exact identifier
+string. Two components listening before confirmation both get
+`connected` and receive each reply. Removing the first listener leaves
+the other active. The last removal sends the unsubscribe command.
+
+A listener added after confirmation can receive messages without a
+`connected` callback. The Rails client may keep retrying its subscribe
+command. If components mount at different times, keep one subscription
+and share its readiness and messages in the application. Use distinct
+identifiers for independent lifetimes. See the [client trace](testdata/shared.mjs).
+
 ## Switching streams
 
 An action can change one source while the channel keeps receiving alerts
