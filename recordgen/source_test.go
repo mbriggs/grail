@@ -401,6 +401,8 @@ func TestScan(t *testing.T) {
  edit:=list[0]
  if original,ok:=Products.Original(edit);!ok||original.ID!=created.ID||original.State==nil||*original.State!=StateLive{
    t.Fatal("missing function revision",original,ok)
+ }else if _,tracked:=Products.Original(original);tracked{
+   t.Fatal("original retained a revision chain")
  }
  edit.State=nil
  updated,err:=Products.Save(ctx,tx,edit)

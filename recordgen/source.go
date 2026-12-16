@@ -234,6 +234,9 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 		if t.Engine != "" && Target(t.Engine) != target {
 			return nil, fmt.Errorf("recordgen: %s belongs to %s, cannot generate %s records", t.Name, t.Engine, target)
 		}
+		if target == SQLite && len(t.Functions) != 0 {
+			return nil, fmt.Errorf("recordgen: %s.%s: set-returning functions require PostgreSQL", t.Name, t.Functions[0].Name)
+		}
 	}
 	g.associations = associations(tables)
 	extra := map[string]bool{}

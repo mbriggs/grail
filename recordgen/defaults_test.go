@@ -205,7 +205,7 @@ func TestSQLiteTextDefaults(t *testing.T) {
 			t.Errorf("%s got %s, %v, want %q", tc.sql, value, ok, tc.want)
 		}
 	}
-	for _, sql := range []string{`"one" || "two"`, "CURRENT_TIMESTAMP", "TRUE OR FALSE", "abs(7)", "1.25", "9223372036854775808"} {
+	for _, sql := range []string{`"one" || "two"`, "('one') || ('two')", "((1) + (2))", "CURRENT_TIMESTAMP", "TRUE OR FALSE", "abs(7)", "1.25", "9223372036854775808"} {
 		if _, ok := literalDefault(schema.Column{Type: "TEXT", Default: sql}, "string"); ok {
 			t.Errorf("accepted %s", sql)
 		}

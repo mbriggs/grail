@@ -12,6 +12,19 @@ import (
 	"github.com/mbriggs/grail/schema/sqlite"
 )
 
+func TestSQLiteFunctionTarget(t *testing.T) {
+	// Hand-built tables may omit Engine. Their functions still require PostgreSQL.
+	table := schema.Table{
+		Name:      "items",
+		Columns:   []schema.Column{{Name: "id", Type: "INTEGER"}},
+		Functions: []schema.Function{{Name: "find_items"}},
+	}
+	src, err := recordgen.SQLite.Source("models", []schema.Table{table})
+	if len(src) != 0 || err == nil || !strings.Contains(err.Error(), "find_items") {
+		t.Fatalf("expected a diagnostic naming find_items and no source, got %v and %d bytes", err, len(src))
+	}
+}
+
 func TestSQLiteIndexUsesGenerationTarget(t *testing.T) {
 	tables := []schema.Table{{
 		Name:    "items",
