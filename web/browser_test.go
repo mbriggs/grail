@@ -35,7 +35,7 @@ func TestBrowserFormAcrossTabs(t *testing.T) {
 
 func TestBrowserTextArea(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	pages := web.Templates()
+
 	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f, body := noteForm("\noriginal", r.PostForm)
 		status := http.StatusOK
@@ -54,10 +54,10 @@ func TestBrowserTextArea(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 		fmt.Fprintf(w, `<form method="post" action="%s">`, f.Action)
-		if err := pages.ExecuteTemplate(w, "csrf", struct{ Token string }{web.Token(r)}); err != nil {
+		if err := tokenField(w, web.Token(r)); err != nil {
 			t.Error(err)
 		}
-		if err := pages.ExecuteTemplate(w, "fields", f); err != nil {
+		if err := renderFields(w, f, true); err != nil {
 			t.Error(err)
 		}
 		fmt.Fprint(w, "<button>Save</button></form>")

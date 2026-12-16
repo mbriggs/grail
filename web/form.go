@@ -1,7 +1,6 @@
 package web
 
 import (
-	"html/template"
 	"net/url"
 	"strconv"
 	"time"
@@ -229,33 +228,4 @@ func (f *Form[T]) Localize(message func(model.Issue) string) {
 			f.Summary = append(f.Summary, text)
 		}
 	}
-}
-
-// Templates supplies shared escaped field, CSRF and method partials.
-// "fields" includes the edit override for standalone callers. Use "controls"
-// when the surrounding form already supplies its method and token.
-// The HTML parser consumes one newline after a textarea start tag. Emit
-// that newline separately so the first line of the value survives.
-func Templates() *template.Template {
-	// Typed arguments avoid the variadic template eq cost on every control.
-	views := template.New("views").Funcs(template.FuncMap{
-		"fieldIs": func(field *Field, kind string) bool { return field.Kind == kind },
-	})
-	return template.Must(views.Parse(`
-{{define "csrf"}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}
-{{define "csrf_meta"}}{{if .}}<meta name="csrf-param" content="authenticity_token">
-<meta name="csrf-token" content="{{.}}">{{end}}{{end}}
-{{define "csp_meta"}}{{if .}}<meta name="csp-nonce" content="{{.}}">{{end}}{{end}}
-{{define "fields"}}{{if .ID}}<input type="hidden" name="_method" value="PATCH">{{end}}{{template "controls" .}}{{end}}
-{{define "controls"}}
-{{if .Summary}}<ul class="error" role="alert">{{range .Summary}}<li>{{.}}</li>{{end}}</ul>{{end}}
-{{range .Fields}}
-<div class="field">
-<label for="{{.ID}}">{{.Label}}</label>
-{{if fieldIs . "textarea"}}<textarea id="{{.ID}}" name="{{.Name}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
-{{.Value}}</textarea>
-{{else}}{{if fieldIs . "checkbox"}}<input type="hidden" name="{{.Name}}" value="0" autocomplete="off">{{end}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if fieldIs . "checkbox"}}type="checkbox"{{if .Checked}} checked{{end}}{{else if fieldIs . "integer"}}inputmode="numeric"{{else if fieldIs . "date"}}type="date"{{else if fieldIs . "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>{{end}}
-{{if .Error}}<p class="error" id="{{.ID}}-error" role="alert">{{.Error}}</p>{{end}}
-</div>
-{{end}}{{end}}`))
 }

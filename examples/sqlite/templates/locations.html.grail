@@ -1,0 +1,109 @@
+<!doctype html>
+<title>Stock for {{ data.Name }}</title>
+<h1>{{ data.Name }}</h1>
+<form method="post">
+<input type="hidden" name="authenticity_token" value="{{ data.Token }}">
+<input type="hidden" name="product[lock_version]" value="{{ data.Version }}">
+{% render "fields", data.Form %}
+{% for row in data.Rows %}
+{% if !row.Existing %}<button type="button" hidden data-add>Add {{ row.Region }} / {{ row.Code }}</button>{% end %}
+<fieldset{% if row.Added %} data-added{% end %}><legend>{{ row.Region }} / {{ row.Code }}</legend>
+<input type="hidden" name="{{ row.Scope }}[original]" value="{{ row.Original }}">
+{% if row.Existing %}<input type="hidden" name="{{ row.Scope }}[id]" value="{{ row.ID }}">{% end %}
+{% render "fields", row.Form %}
+{% if !row.Existing %}<button type="button" hidden data-cancel>Cancel addition</button>{% end %}
+</fieldset>
+{% end %}
+<section id="packs"><h2>Pack sizes</h2>
+{% for pack in data.Packs %}<fieldset data-scope="{{ pack.Scope }}"><legend>Pack</legend>
+{% if pack.ID != 0 %}<input type="hidden" name="{{ pack.Scope }}[id]" value="{{ pack.ID }}">{% end %}
+{% render "fields", pack.Form %}
+{% for code in pack.Barcodes %}<div data-barcode>
+{% if code.ID != 0 %}<input type="hidden" name="{{ code.Scope }}[id]" value="{{ code.ID }}">{% end %}
+{% render "fields", code.Form %}
+{% if code.ID == 0 %}<button type="button" data-drop-code>Discard barcode</button>{% end %}
+</div>{% end %}
+<button type="button" hidden data-add-code>Add barcode</button>
+{% if pack.ID == 0 %}<button type="button" data-discard>Discard pack</button>{% end %}
+</fieldset>{% end %}
+<template id="new-pack"><fieldset><legend>Pack</legend>
+<label>Pack label <input data-field="label"></label>
+<label>Units per pack <input data-field="units" inputmode="numeric"></label>
+<button type="button" data-add-code>Add barcode</button>
+<button type="button" data-discard>Discard pack</button>
+</fieldset></template>
+<template id="new-code"><div data-barcode>
+<label>Barcode <input inputmode="numeric"></label>
+<button type="button" data-drop-code>Discard barcode</button>
+</div></template>
+<button type="button" hidden id="add-pack" data-limit="{{ data.PackLimit() }}">Add pack</button></section>
+<button>Save</button></form>
+<script>
+const codeLimit = {{ data.BarcodeLimit() }}
+function refreshCodes(row) {
+  const button = row.querySelector("[data-add-code]")
+  button.hidden = false
+  const count = row.querySelectorAll("[data-barcode]").length
+  button.disabled = count >= codeLimit
+  row.dataset.nextCode ??= count
+}
+const packs = document.querySelector("#packs")
+const addPack = document.querySelector("#add-pack")
+let packIndex = packs.querySelectorAll("fieldset").length
+function refreshPackLimit() {
+  addPack.disabled = packs.querySelectorAll("fieldset").length >= Number(addPack.dataset.limit)
+}
+for (const row of packs.querySelectorAll("fieldset")) refreshCodes(row)
+addPack.hidden = false
+refreshPackLimit()
+addPack.onclick = () => {
+  const row = document.querySelector("#new-pack").content.firstElementChild.cloneNode(true)
+  const scope = "product[packs_attributes][" + packIndex++ + "]"
+  for (const input of row.querySelectorAll("input")) input.name = scope + "[" + input.dataset.field + "]"
+  row.dataset.scope = scope
+  refreshCodes(row)
+  addPack.before(row)
+  refreshPackLimit()
+  row.querySelector("input").focus()
+}
+packs.onclick = event => {
+  const row = event.target.closest("fieldset")
+  if (event.target.matches("[data-add-code]")) {
+    const code = document.querySelector("#new-code").content.firstElementChild.cloneNode(true)
+    const input = code.querySelector("input")
+    input.name = row.dataset.scope + "[barcodes_attributes][" + row.dataset.nextCode++ + "][code]"
+    event.target.before(code)
+    refreshCodes(row)
+    input.focus()
+  } else if (event.target.matches("[data-drop-code]")) {
+    event.target.closest("[data-barcode]").remove()
+    refreshCodes(row)
+  } else if (event.target.matches("[data-discard]")) {
+    event.target.closest("fieldset").remove()
+    refreshPackLimit()
+  }
+}
+let next = document.querySelectorAll("fieldset").length
+for (const add of document.querySelectorAll("[data-add]")) {
+  const row = add.nextElementSibling
+  const cancel = row.querySelector("[data-cancel]")
+  cancel.hidden = false
+  function discard() {
+    row.remove()
+    add.hidden = false
+  }
+  cancel.onclick = () => { discard(); add.focus() }
+  add.onclick = () => {
+    const index = "[" + next++ + "]"
+    for (const input of row.querySelectorAll("input")) {
+      input.name = input.name.replace(/\[\d+\]/, index)
+    }
+    const aisle = row.querySelector('input:not([type=hidden])')
+    aisle.value = ""
+    add.hidden = true
+    add.after(row)
+    aisle.focus()
+  }
+  if (!row.hasAttribute("data-added")) discard()
+}
+</script>

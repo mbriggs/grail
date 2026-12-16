@@ -11,7 +11,7 @@ func (a *app) showInvolvement(w http.ResponseWriter, r *http.Request, q roomRequ
 	if err != nil {
 		return err
 	}
-	page{Notifications: settings}.render(w, r, "involvement", http.StatusOK)
+	renderAccount(w, r, http.StatusOK, involvementView, involvementData{settings})
 	return nil
 }
 

@@ -137,7 +137,7 @@ Revalidation cannot upgrade code already running in a tab.
 ## Account settings
 
 Upstream `accounts/_setting.html.erb` submits one inverted hidden value
-when a switch changes. Grail saves [three settings](web/templates/invite.html)
+when a switch changes. Grail saves [three settings](web/templates/invite.html.grail)
 together. Each uses the order from Rails' `Tags::CheckBox` and
 `form_helper_test.rb`. [The controller](web/invitations.go) accepts
 `0` or `0,1` in that order. Omission preserves the setting. A malformed

@@ -23,7 +23,7 @@ func (a *app) newPasswordReset(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/first_run", http.StatusFound)
 		return
 	}
-	page{Alert: resetAlert.take(w, r)}.render(w, r, "requestReset", http.StatusOK)
+	renderAccount(w, r, http.StatusOK, requestResetView, resetAlert.take(w, r))
 }
 
 func resetNotice(w http.ResponseWriter, r *http.Request, code string) {
@@ -75,7 +75,7 @@ func (a *app) showPasswordReset(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		web.Failure(w, r, err)
 	default:
-		page{}.render(w, r, "resetPassword", http.StatusOK)
+		renderAccount(w, r, http.StatusOK, resetPasswordView, struct{}{})
 	}
 }
 

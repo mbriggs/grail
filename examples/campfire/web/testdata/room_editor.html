@@ -1,3 +1,12 @@
+{{define "head"}}<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.}} · Campfire</title>
+{{template "_assets.html.grail"}}</head>{{end}}
+
+{{define "csrf"}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}
+{{define "csrf_meta"}}{{if .}}<meta name="csrf-param" content="authenticity_token">
+<meta name="csrf-token" content="{{.}}">{{end}}{{end}}
 {{define "room"}}{{template "head" "Rooms"}}
 <body class="rooms">
 <header><img class="icon" src="/assets/campfire-icon.png" alt=""><strong>Campfire</strong>

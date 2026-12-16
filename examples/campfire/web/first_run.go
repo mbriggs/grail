@@ -24,7 +24,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method != "POST" {
-		page{Alert: setupAlert.take(w, r)}.render(w, r, "setup", 200)
+		renderAccount(w, r, 200, setupView, signupData{Alert: setupAlert.take(w, r)})
 		return
 	}
 	input, err := registration(r)

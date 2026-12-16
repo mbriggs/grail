@@ -96,5 +96,5 @@ func (a *app) suggestPeople(w http.ResponseWriter, r *http.Request, s chat.Sessi
 		json.NewEncoder(w).Encode(options)
 		return
 	}
-	page{Options: options}.render(w, r, "personOptions", http.StatusOK)
+	renderAccount(w, r, http.StatusOK, personOptionsView, options)
 }

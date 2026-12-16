@@ -20,16 +20,16 @@ func (a *app) suggestEmoji(w http.ResponseWriter, r *http.Request, _ chat.Sessio
 		web.Failure(w, r, err)
 		return
 	}
-	tokens := make(map[int64]string, len(entries))
+	options := make([]emojiOption, 0, len(entries))
 	for _, e := range entries {
 		token, err := a.links.SignURL("gid://campfire/CustomEmoji/"+strconv.FormatInt(e.ID, 10), time.Time{})
 		if err != nil {
 			web.Failure(w, r, err)
 			return
 		}
-		tokens[e.ID] = token
+		options = append(options, emojiOption{e.ID, e.Name, token})
 	}
-	page{Emojis: entries, EmojiTokens: tokens}.render(w, r, "emojiOptions", http.StatusOK)
+	renderAccount(w, r, http.StatusOK, emojiOptionsView, options)
 }
 
 func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session) {
@@ -38,7 +38,7 @@ func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session)
 		web.Failure(w, r, err)
 		return
 	}
-	p := page{conversation: conversation{Viewer: *s.User}, CanCreate: account.CanAddEmoji(*s.User)}
+	p := emojiData{Viewer: *s.User, CanCreate: account.CanAddEmoji(*s.User)}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		if !p.CanCreate {
@@ -71,7 +71,7 @@ func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session)
 		web.Failure(w, r, err)
 		return
 	}
-	p.render(w, r, "emojis", status)
+	renderAccount(w, r, status, emojisView, p)
 }
 
 func (a *app) addEmoji(r *http.Request, u chat.User, name string) error {

@@ -90,7 +90,7 @@ func TestValidationSummary(t *testing.T) {
 		}
 	}
 	var body bytes.Buffer
-	if err := web.Templates().ExecuteTemplate(&body, "fields", f); err != nil {
+	if err := renderFields(&body, f, true); err != nil {
 		t.Fatal(err)
 	}
 	html := body.String()
@@ -120,7 +120,7 @@ func TestValidationSummary(t *testing.T) {
 			t.Fatal(f)
 		}
 		body.Reset()
-		if err := web.Templates().ExecuteTemplate(&body, "controls", f); err != nil {
+		if err := renderFields(&body, f, false); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(body.String(), "&lt;blank&gt; &lt;too_short&gt;") || !strings.Contains(body.String(), "&lt;closed&gt;") {
@@ -285,7 +285,7 @@ func TestCheckbox(t *testing.T) {
 			t.Fatalf("%#v: %+v", test, f)
 		}
 		var out bytes.Buffer
-		if err := web.Templates().ExecuteTemplate(&out, "controls", f); err != nil {
+		if err := renderFields(&out, f, false); err != nil {
 			t.Fatal(err)
 		}
 		html := out.String()
@@ -361,7 +361,7 @@ end`
 		}
 		web.Date(&f, model.Field[struct{}, time.Time]("day"), "Day", time.Date(2024, 2, 29, hour, 30, 0, 0, time.FixedZone("", offset*3600)))
 		var b bytes.Buffer
-		if err := web.Templates().ExecuteTemplate(&b, "controls", f); err != nil {
+		if err := renderFields(&b, f, false); err != nil {
 			t.Fatal(err)
 		}
 		for _, attr := range []string{`type="date"`, `name="delivery[day]"`, `value="2024-02-29"`} {

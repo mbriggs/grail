@@ -1288,7 +1288,7 @@ used 1,063 allocations per [tracked timeline](../examples/campfire/chat/reads_te
 in three 250 ms runs.
 
 The build measurements preceded a runtime failure in
-[room notification settings](../examples/campfire/web/templates/involvement.html).
+[room notification settings](../examples/campfire/web/templates/involvement.html.grail).
 The template still invoked `.Room.Involvements`. The split required a
 helper there and in the legacy editor comparison. Private revision tests
 needed accessors in the generated package for the trial. The adapted

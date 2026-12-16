@@ -2,7 +2,6 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -24,7 +23,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-//go:embed assets/* templates/*.html templates/*.html.grail templates/layouts/*.html.grail
+//go:embed assets/* templates/*.html.grail templates/layouts/*.html.grail
 var files embed.FS
 
 // Sanitized text and viewer-independent articles share one LRU budget.
@@ -47,9 +46,6 @@ func formatted(message chat.Message) template.HTML {
 }
 
 var publicAssets = assets(files)
-
-// The legacy pages and typed layouts share one static set of asset tags.
-var pages = template.Must(web.Templates().Funcs(template.FuncMap{"asset": publicAssets.Path}).ParseFS(files, "templates/*.html", "templates/layouts/_assets.html.grail"))
 
 type app struct {
 	shutdown    <-chan struct{}
@@ -266,34 +262,14 @@ func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
 }
 
 type page struct {
-	Options       []personOption
-	RestrictEmoji bool
-	Emojis        []chat.Emoji
-	EmojiTokens   map[int64]string
-	Notifications chat.RoomNotifications
-
 	Stream     string
 	DraftScope string
 	conversation
-	Token, Alert, Email, Name string
-	Room                      chat.Room
-	Rooms                     []chat.Room
+	Token, Alert, Name string
+	Room               chat.Room
+	Rooms              []chat.Room
 
-	CanCreate, Manage, RestrictRooms       bool
-	JoinPath, VerificationToken, InviteURL string
-	Admin, VerifyEmail, MailDisabled       bool
-}
-
-func (p page) render(w http.ResponseWriter, r *http.Request, name string, status int) {
-	p.Token = web.Token(r)
-	var out bytes.Buffer
-	if err := pages.ExecuteTemplate(&out, name, &p); err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	out.WriteTo(w)
+	CanCreate, Manage bool
 }
 
 func cookie(w web.HeaderWriter, r *http.Request, name, value string, age int) {

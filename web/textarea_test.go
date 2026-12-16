@@ -71,7 +71,7 @@ func TestTextArea(t *testing.T) {
 				t.Fatal(f, body)
 			}
 			var out bytes.Buffer
-			if err := web.Templates().ExecuteTemplate(&out, "fields", f); err != nil {
+			if err := renderFields(&out, f, true); err != nil {
 				t.Fatal(err)
 			}
 			want := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
@@ -107,7 +107,7 @@ puts JSON.generate(JSON.parse(STDIN.read).map { |v| view.text_area(:note, :body,
 	for i, text := range noteCases {
 		f, _ := noteForm(text, nil)
 		var b bytes.Buffer
-		if err := web.Templates().ExecuteTemplate(&b, "fields", f); err != nil {
+		if err := renderFields(&b, f, true); err != nil {
 			t.Fatal(err)
 		}
 		if got, want := textareaValue(t, b.String()), textareaValue(t, controls[i]); got != want {

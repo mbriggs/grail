@@ -8,3 +8,16 @@
 <div class="actions"><button>{{if .Form.ID}}Save changes{{else}}Create product{{end}}</button>
 <a class="button secondary" href="{{if .Form.ID}}{{.Paths.Show .Form.ID}}{{else}}{{.Paths}}{{end}}">Cancel</a></div>
 {{end}}</form>{{end}}
+{{define "csrf"}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}
+{{define "fields"}}{{if .ID}}<input type="hidden" name="_method" value="PATCH">{{end}}{{template "controls" .}}{{end}}
+{{define "controls"}}
+{{if .Summary}}<ul class="error" role="alert">{{range .Summary}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{range .Fields}}
+<div class="field">
+<label for="{{.ID}}">{{.Label}}</label>
+{{if eq .Kind "textarea"}}<textarea id="{{.ID}}" name="{{.Name}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
+{{.Value}}</textarea>
+{{else}}{{if eq .Kind "checkbox"}}<input type="hidden" name="{{.Name}}" value="0" autocomplete="off">{{end}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if eq .Kind "checkbox"}}type="checkbox"{{if .Checked}} checked{{end}}{{else if eq .Kind "integer"}}inputmode="numeric"{{else if eq .Kind "date"}}type="date"{{else if eq .Kind "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>{{end}}
+{{if .Error}}<p class="error" id="{{.ID}}-error" role="alert">{{.Error}}</p>{{end}}
+</div>
+{{end}}{{end}}

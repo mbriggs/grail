@@ -52,7 +52,7 @@ func (a *app) invite(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	page{InviteURL: a.origin + "/join/" + account.JoinCode, Admin: s.User.Administrator(), VerifyEmail: account.VerifyEmailAddresses, RestrictEmoji: account.RestrictCustomEmojiToAdministrators, RestrictRooms: account.RestrictRoomCreationToAdministrators, MailDisabled: a.invitations.MailDisabled, Alert: accountAlert.take(w, r)}.render(w, r, "invite", 200)
+	renderAccount(w, r, 200, inviteView, inviteData{InviteURL: a.origin + "/join/" + account.JoinCode, Admin: s.User.Administrator(), VerifyEmail: account.VerifyEmailAddresses, RestrictEmoji: account.RestrictCustomEmojiToAdministrators, RestrictRooms: account.RestrictRoomCreationToAdministrators, MailDisabled: a.invitations.MailDisabled, Alert: accountAlert.take(w, r)})
 }
 
 func (a *app) resetCode(w http.ResponseWriter, r *http.Request, s chat.Session) {
@@ -123,7 +123,7 @@ func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account)
 		return
 	}
 	if r.Method != "POST" {
-		page{JoinPath: path, Name: account.Name, Email: email, VerificationToken: token, Alert: joinAlert.take(w, r)}.render(w, r, "setup", 200)
+		renderAccount(w, r, 200, setupView, signupData{JoinPath: path, Name: account.Name, Email: email, VerificationToken: token, Alert: joinAlert.take(w, r)})
 		return
 	}
 	d := device(r)
@@ -185,7 +185,7 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Accoun
 		return
 	}
 	if r.Method != "POST" {
-		page{Name: account.Name, JoinPath: path, Alert: verifyAlert.take(w, r)}.render(w, r, "verify", 200)
+		renderAccount(w, r, 200, verifyView, signupData{Name: account.Name, JoinPath: path, Alert: verifyAlert.take(w, r)})
 		return
 	}
 	if invalidScalars(r, "email_address") {

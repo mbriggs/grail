@@ -23,11 +23,11 @@ if err != nil {
     return err
 }
 root.Handle("GET /assets/{name}", assets)
-pages := web.Templates().Funcs(template.FuncMap{"asset": assets.Path})
 ```
 
-Call `Funcs` before parsing the templates. In an HTML template,
-`<img src="{{asset "logo.svg"}}" alt="Shop">` links to
+Expose `assets.Path` through a view method such as
+`func (c *ShopController) Asset(name string) (string, error) { return c.assets.Path(name) }`.
+In a `.html.grail` view, `<img src="{{ view.Asset("logo.svg") }}" alt="Shop">` links to
 `/assets/logo-<sha256>.svg`. A missing logical name returns an error.
 These URLs are public and immutable for a year. Publish new fingerprints
 before serving pages that reference them and retain older files at the
@@ -212,7 +212,7 @@ rooms.Scope("bot").Resources("messages", "message", web.Actions{Create: botPost}
 
 Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("42", "7")` and `messages.EditPath("42", "7")` to build paths from raw segments. Each returns `(string, error)`. Empty values, dot segments and wrong argument counts fail. Helpers build paths independently of which actions are registered. Reserve literal names such as `new` when choosing slugs.
 
-Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree) to migrate a seven-handler controller. For numeric IDs, `web.Paths("/products").Edit(42)` builds `/products/42/edit`.
+Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree) to migrate a seven-handler controller.
 
 ## Controller actions
 
@@ -697,22 +697,19 @@ may log panic details independently.
 
 ## Browser tokens
 
-On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. The shared `csrf` template takes a view with a `Token` field. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
+On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. In a controller view, use `{{ view.Forms().Token }}` for the hidden field value. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
 
-For JavaScript requests, include the following partials from `web.Templates()`
-in the document head. Each takes a string and emits nothing for an empty
-value. Pass the masked request token and, if the application uses a CSP
-nonce, the same nonce the application set in the response policy.
+For same-origin JavaScript requests, pass the masked request token and
+any CSP nonce to the layout. Keep these tags out of shared caches.
 
 ```html
-{{template "csrf_meta" .Token}}
-{{template "csp_meta" .Nonce}}
+{% if data.Token != "" %}<meta name="csrf-param" content="authenticity_token">
+<meta name="csrf-token" content="{{ data.Token }}">{% end %}
+{% if data.Nonce != "" %}<meta name="csp-nonce" content="{{ data.Nonce }}">{% end %}
 ```
 
-`csrf_meta` provides `csrf-param` and `csrf-token` for same-origin
-requests. Native forms still need their hidden inputs. `csp_meta` only
-publishes `csp-nonce`. The application owns nonce generation and the
-Content-Security-Policy header. Keep both partials out of shared caches.
+Native forms still need their hidden inputs. The application generates
+the nonce and includes the same value in its Content-Security-Policy header.
 
 URL-encoded and multipart forms are parsed before dispatch. A POST can override its method with one body field named `_method` containing `PUT`, `PATCH` or `DELETE`. Repeated fields and file parts under that name return 400 after token verification. Query parameters cannot override the method. JSON requests use the header and leave decoding to the handler. Check body read errors, including `*http.MaxBytesError` for streamed bodies. OPTIONS passes through. Independent webhooks can be mounted separately with their own authentication.
 

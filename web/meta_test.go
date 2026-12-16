@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"html/template"
+
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -20,7 +20,8 @@ import (
 
 type documentTokens struct{ Token, Nonce string }
 
-var metaPage = template.Must(web.Templates().Parse(`{{define "page"}}<!doctype html><html><head>{{template "csrf_meta" .Token}}{{template "csp_meta" .Nonce}}</head><body></body></html>{{end}}`))
+var metaPage = testView[documentTokens](`<!doctype html><html><head>{% if data.Token != "" %}<meta name="csrf-param" content="authenticity_token">
+<meta name="csrf-token" content="{{ data.Token }}">{% end %}{% if data.Nonce != "" %}<meta name="csp-nonce" content="{{ data.Nonce }}">{% end %}</head><body></body></html>`)
 
 func metaValues(t *testing.T, markup string) [][2]string {
 	t.Helper()
@@ -61,7 +62,7 @@ func metaValues(t *testing.T, markup string) [][2]string {
 func renderedMeta(t *testing.T, data documentTokens) [][2]string {
 	t.Helper()
 	var out strings.Builder
-	if err := metaPage.ExecuteTemplate(&out, "page", data); err != nil {
+	if err := metaPage(&out, data); err != nil {
 		t.Fatal(err)
 	}
 	return metaValues(t, out.String())
@@ -136,7 +137,7 @@ func TestBrowserDocumentMetadata(t *testing.T) {
 		data := documentTokens{web.Token(r), rand.Text()}
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Content-Security-Policy", "script-src 'nonce-"+data.Nonce+"'")
-		if err := metaPage.ExecuteTemplate(w, "page", data); err != nil {
+		if err := metaPage(w, data); err != nil {
 			t.Error(err)
 		}
 	})))

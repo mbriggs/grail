@@ -1,0 +1,22 @@
+{% if data.JoinPath != "" %}{{ view.Title("Sign up") }}{% render "layouts/head", "" %}{% else %}{{ view.Title("Set up Campfire") }}{% render "layouts/head", "" %}{% end %}
+<body class="signup">
+<main class="nametag">
+<img class="lanyard" src="{{ view.Asset("lanyard.svg") }}" alt="">
+<form class="panel" action="{% if data.JoinPath != "" %}{{ data.JoinPath }}{% else %}/first_run{% end %}" method="post" enctype="multipart/form-data">
+{% render "csrf", view.Forms().Token %}
+{% if data.JoinPath != "" %}<h1>Join {{ data.Name }}</h1>
+{% if data.VerificationToken != "" %}<input type="hidden" name="verification_token" value="{{ data.VerificationToken }}">{% end %}
+{% else %}<h1>Set up Campfire</h1>{% end %}
+{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
+<label class="upload">
+<img src="/assets/default-avatar.svg" id="preview" alt="Add your avatar">
+<img src="{{ view.Asset("camera.svg") }}" alt="" class="camera">
+<input type="file" name="user[avatar]" aria-label="Add your avatar" accept="image/png,image/jpeg,image/gif,image/webp">
+</label>
+<label class="field"><img src="{{ view.Asset("person.svg") }}" alt=""><input name="user[name]" aria-label="Name" placeholder="Name" autocomplete="name" autofocus required></label>
+<label class="field"><img src="{{ view.Asset("email.svg") }}" alt=""><input type="email" name="user[email_address]" {% if data.Email != "" %}value="{{ data.Email }}" readonly{% end %} aria-label="Email address" placeholder="Email address" autocomplete="username" required></label>
+<label class="field"><img src="{{ view.Asset("password.svg") }}" alt=""><input type="password" name="user[password]" aria-label="Password" placeholder="Password" autocomplete="new-password" required maxlength="72"></label>
+<button class="submit" aria-label="Save"><img src="{{ view.Asset("arrow-right.svg") }}" alt=""></button>
+{% if data.JoinPath != "" %}<a href="/session/new">Sign in</a>{% end %}
+</form>
+</main><script src="/assets/avatar.js"></script></body></html>

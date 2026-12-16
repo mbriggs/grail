@@ -19,7 +19,7 @@ const editorBody web.View[*productsController, *productEditor] = "templates/prod
 var editorViews = loadViews(editorBody)
 
 // The pre-migration template remains a test-only differential oracle.
-var original = template.Must(web.Templates().ParseFiles("testdata/form.html"))
+var original = template.Must(template.ParseFiles("testdata/form.html"))
 
 func fragment(t *template.Template, name string, data any) (template.HTML, error) {
 	var b strings.Builder

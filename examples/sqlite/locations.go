@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -49,115 +49,18 @@ type locationRow struct {
 	Added                                bool
 }
 
-var locationsPage = template.Must(web.Templates().Parse(`{{define "locations"}}<!doctype html>
-<title>Stock for {{.Name}}</title>
-<h1>{{.Name}}</h1>
-<form method="post">
-{{template "csrf" .}}
-<input type="hidden" name="product[lock_version]" value="{{.Version}}">
-{{template "controls" .Form}}
-{{range .Rows}}
-{{if not .Existing}}<button type="button" hidden data-add>Add {{.Region}} / {{.Code}}</button>{{end}}
-<fieldset{{if .Added}} data-added{{end}}><legend>{{.Region}} / {{.Code}}</legend>
-<input type="hidden" name="{{.Scope}}[original]" value="{{.Original}}">
-{{if .Existing}}<input type="hidden" name="{{.Scope}}[id]" value="{{.ID}}">{{end}}
-{{template "controls" .Form}}
-{{if not .Existing}}<button type="button" hidden data-cancel>Cancel addition</button>{{end}}
-</fieldset>
-{{end}}
-<section id="packs"><h2>Pack sizes</h2>
-{{range .Packs}}<fieldset data-scope="{{.Scope}}"><legend>Pack</legend>
-{{if .ID}}<input type="hidden" name="{{.Scope}}[id]" value="{{.ID}}">{{end}}
-{{template "controls" .Form}}
-{{range .Barcodes}}<div data-barcode>
-{{if .ID}}<input type="hidden" name="{{.Scope}}[id]" value="{{.ID}}">{{end}}
-{{template "controls" .Form}}
-{{if not .ID}}<button type="button" data-drop-code>Discard barcode</button>{{end}}
-</div>{{end}}
-<button type="button" hidden data-add-code>Add barcode</button>
-{{if not .ID}}<button type="button" data-discard>Discard pack</button>{{end}}
-</fieldset>{{end}}
-<template id="new-pack"><fieldset><legend>Pack</legend>
-<label>Pack label <input data-field="label"></label>
-<label>Units per pack <input data-field="units" inputmode="numeric"></label>
-<button type="button" data-add-code>Add barcode</button>
-<button type="button" data-discard>Discard pack</button>
-</fieldset></template>
-<template id="new-code"><div data-barcode>
-<label>Barcode <input inputmode="numeric"></label>
-<button type="button" data-drop-code>Discard barcode</button>
-</div></template>
-<button type="button" hidden id="add-pack" data-limit="{{.PackLimit}}">Add pack</button></section>
-<button>Save</button></form>
-<script>
-const codeLimit = {{.BarcodeLimit}}
-function refreshCodes(row) {
-  const button = row.querySelector("[data-add-code]")
-  button.hidden = false
-  const count = row.querySelectorAll("[data-barcode]").length
-  button.disabled = count >= codeLimit
-  row.dataset.nextCode ??= count
-}
-const packs = document.querySelector("#packs")
-const addPack = document.querySelector("#add-pack")
-let packIndex = packs.querySelectorAll("fieldset").length
-function refreshPackLimit() {
-  addPack.disabled = packs.querySelectorAll("fieldset").length >= Number(addPack.dataset.limit)
-}
-for (const row of packs.querySelectorAll("fieldset")) refreshCodes(row)
-addPack.hidden = false
-refreshPackLimit()
-addPack.onclick = () => {
-  const row = document.querySelector("#new-pack").content.firstElementChild.cloneNode(true)
-  const scope = "product[packs_attributes][" + packIndex++ + "]"
-  for (const input of row.querySelectorAll("input")) input.name = scope + "[" + input.dataset.field + "]"
-  row.dataset.scope = scope
-  refreshCodes(row)
-  addPack.before(row)
-  refreshPackLimit()
-  row.querySelector("input").focus()
-}
-packs.onclick = event => {
-  const row = event.target.closest("fieldset")
-  if (event.target.matches("[data-add-code]")) {
-    const code = document.querySelector("#new-code").content.firstElementChild.cloneNode(true)
-    const input = code.querySelector("input")
-    input.name = row.dataset.scope + "[barcodes_attributes][" + row.dataset.nextCode++ + "][code]"
-    event.target.before(code)
-    refreshCodes(row)
-    input.focus()
-  } else if (event.target.matches("[data-drop-code]")) {
-    event.target.closest("[data-barcode]").remove()
-    refreshCodes(row)
-  } else if (event.target.matches("[data-discard]")) {
-    event.target.closest("fieldset").remove()
-    refreshPackLimit()
-  }
-}
-let next = document.querySelectorAll("fieldset").length
-for (const add of document.querySelectorAll("[data-add]")) {
-  const row = add.nextElementSibling
-  const cancel = row.querySelector("[data-cancel]")
-  cancel.hidden = false
-  function discard() {
-    row.remove()
-    add.hidden = false
-  }
-  cancel.onclick = () => { discard(); add.focus() }
-  add.onclick = () => {
-    const index = "[" + next++ + "]"
-    for (const input of row.querySelectorAll("input")) {
-      input.name = input.name.replace(/\[\d+\]/, index)
-    }
-    const aisle = row.querySelector('input:not([type=hidden])')
-    aisle.value = ""
-    add.hidden = true
-    add.after(row)
-    aisle.focus()
-  }
-  if (!row.hasAttribute("data-added")) discard()
-}
-</script>{{end}}`))
+//go:embed templates/*.html.grail
+var locationFiles embed.FS
+
+const locationsPage web.View[struct{}, locationPage] = "templates/locations.html.grail"
+
+var locationViews = func() *web.ViewSet {
+	views, err := web.LoadViews(locationFiles, locationsPage)
+	if err != nil {
+		panic(err)
+	}
+	return views
+}()
 
 var stockFields = params.Permit(inventory.Products.InventoryCount)
 
@@ -239,7 +142,7 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 	}
 	page.Token = web.Token(r)
 	var out bytes.Buffer
-	if err := locationsPage.ExecuteTemplate(&out, "locations", page); err != nil {
+	if err := locationsPage.Execute(&out, locationViews.Snapshot(), struct{}{}, page); err != nil {
 		web.Failure(w, r, err)
 		return
 	}

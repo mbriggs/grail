@@ -17,7 +17,7 @@ import (
 
 // The old room and editor share the same timeline and static assets as the new
 // documents. Allow the moved scripts and the leading newline consumed by textarea.
-var oldDocuments = template.Must(template.Must(web.Templates().Funcs(template.FuncMap{
+var oldDocuments = template.Must(template.Must(template.New("reference").Funcs(template.FuncMap{
 	"asset": publicAssets.Path,
 	"file": func(m chat.Message) (template.HTML, error) {
 		var out strings.Builder
@@ -26,7 +26,7 @@ var oldDocuments = template.Must(template.Must(web.Templates().Funcs(template.Fu
 	},
 	"pageSize":  func() int { return chat.PageSize },
 	"formatted": formatted,
-}).ParseFS(files, "templates/session.html", "templates/layouts/_assets.html.grail")).ParseFiles("testdata/room_editor.html", "testdata/messages.html", "testdata/searches.html"))
+}).ParseFS(files, "templates/layouts/_assets.html.grail")).ParseFiles("testdata/room_editor.html", "testdata/messages.html", "testdata/searches.html"))
 
 func priorDocument(t testing.TB, name string, p *page) string {
 	t.Helper()
@@ -82,7 +82,7 @@ func roomFixture(n int) *page {
 }
 
 // The legacy templates and typed layouts read the same static asset tags.
-// A change to the typed set must never pick up a different revision via pages.
+// A change to the typed set must never pick up a different revision from the reference documents.
 func TestDocumentHead(t *testing.T) {
 	const head web.View[*messageDocument, string] = "templates/layouts/_head.html.grail"
 	const assets = "templates/layouts/_assets.html.grail"
@@ -104,7 +104,7 @@ func TestDocumentHead(t *testing.T) {
 	}
 	const title = `</title><script>alert("x")</script>&`
 	var legacy strings.Builder
-	if err := pages.ExecuteTemplate(&legacy, "head", title); err != nil {
+	if err := oldDocuments.ExecuteTemplate(&legacy, "head", title); err != nil {
 		t.Fatal(err)
 	}
 	first := views.Snapshot()
@@ -114,7 +114,7 @@ func TestDocumentHead(t *testing.T) {
 	}
 	for _, token := range []string{"", `"><script>bad()</script>&`} {
 		var meta strings.Builder
-		if err := pages.ExecuteTemplate(&meta, "csrf_meta", token); err != nil {
+		if err := oldDocuments.ExecuteTemplate(&meta, "csrf_meta", token); err != nil {
 			t.Fatal(err)
 		}
 		want := strings.Replace(legacy.String(), "</head>", meta.String()+"</head>", 1)
