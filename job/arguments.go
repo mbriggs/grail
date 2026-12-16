@@ -42,9 +42,9 @@ func marshalCopyPayload(value any) (data []byte, err error) {
 }
 
 func marshalPayload(value any) ([]byte, error) {
-	data, err := json.Marshal(value)
+	data, err := jobrun.Encode(value)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrSerialization, err)
+		return nil, err
 	}
 	if hasJSONNUL(data) {
 		return nil, fmt.Errorf("%w: PostgreSQL JSONB cannot store NUL", ErrSerialization)

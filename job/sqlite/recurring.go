@@ -42,7 +42,7 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	if err != nil {
 		return Task{}, err
 	}
-	payload, err := json.Marshal(value)
+	payload, err := jobrun.Encode(value)
 	if err != nil {
 		return Task{}, err
 	}

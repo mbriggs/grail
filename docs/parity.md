@@ -213,6 +213,17 @@ This preserves the worker's deduplication key without letting a stale
 command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
 exhausts a named printer rule and recovers through the CLI.
 
+### Permitted job arguments
+
+Active Job's [parameter serializer](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/action_controller_parameters_serializer.rb)
+calls `to_h` and serializes a hash with indifferent access. Its
+[argument tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/argument_serialization_test.rb#L118-L128)
+check the envelope. [Inventory](../COVERAGE.md#permitted-label-arguments)
+uses typed fields from the committed edit. Both deliver the original
+count on retry. Go's JSON encoder will accept an arbitrary request map
+if an application explicitly queues one. Choose a narrow payload type
+and construct it after validation.
+
 ### Job continuations
 
 Active Job [serializes steps and cursors](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/continuable.rb).

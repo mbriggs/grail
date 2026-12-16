@@ -104,6 +104,14 @@ The application owns retention. Use [bounded trimming](../../cable/README.md#bat
 
 ## Queue a label after a stock edit
 
+The [staff editor](locations.go) binds the permitted count and checks the
+product version. [Stock.publish](stock.go) constructs a `StockChange` from
+the saved product inside that transaction. A printer retry gets the same
+product ID, count and revision even if stock has changed again. Keep
+request fields such as CSRF tokens and credentials out of job arguments.
+The [retry test](label_parameters_test.go) checks the stored JSON as
+well as both deliveries.
+
 Install the queue in an existing SQLite application with
 `grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
 Repeat both commands for an existing installation to add

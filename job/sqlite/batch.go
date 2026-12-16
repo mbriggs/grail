@@ -29,7 +29,7 @@ func Callback[T any](q Queue[job.BatchNotification[T]], args T, opts Options) (B
 	if q == "" || opts.Batch != 0 {
 		return BatchCallback{}, engine.ErrSchedule
 	}
-	raw, err := json.Marshal(args)
+	raw, err := jobrun.Encode(args)
 	if err != nil {
 		return BatchCallback{}, err
 	}
@@ -105,7 +105,7 @@ func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqli
 	if !utf8.ValidString(opts.Description) || strings.ContainsRune(opts.Description, 0) {
 		return 0, job.ErrSerialization
 	}
-	meta, err := json.Marshal(opts.Metadata)
+	meta, err := jobrun.Encode(opts.Metadata)
 	if err != nil {
 		return 0, err
 	}
@@ -199,7 +199,7 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult,
 	if c.Arguments != nil {
 		value = job.BatchNotification[json.RawMessage]{BatchResult: b, Arguments: c.Arguments}
 	}
-	payload, err := json.Marshal(value)
+	payload, err := jobrun.Encode(value)
 	if err != nil {
 		return err
 	}

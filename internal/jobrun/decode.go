@@ -7,9 +7,20 @@ import (
 )
 
 var (
+	ErrSerialization   = errors.New("job: cannot serialize arguments")
 	ErrDeserialization = errors.New("job: cannot deserialize arguments")
 	ErrInvalidPayload  = errors.New("job: invalid payload")
 )
+
+// Encode preserves the JSON error and any application marshaler cause.
+// The storage adapter checks restrictions beyond JSON, such as JSONB's NUL ban.
+func Encode(value any) ([]byte, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrSerialization, err)
+	}
+	return data, nil
+}
 
 // Decode distinguishes malformed stored arguments from errors that
 // originate in a handler. Never persist a custom decoder's panic value.

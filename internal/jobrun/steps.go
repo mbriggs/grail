@@ -10,10 +10,9 @@ import (
 )
 
 var (
-	ErrInvalidStep   = errors.New("job: invalid continuation step")
-	ErrResumeLimit   = errors.New("job: resumption limit reached")
-	ErrYield         = errors.New("job: resume requested")
-	ErrSerialization = errors.New("job: cannot serialize arguments")
+	ErrInvalidStep = errors.New("job: invalid continuation step")
+	ErrResumeLimit = errors.New("job: resumption limit reached")
+	ErrYield       = errors.New("job: resume requested")
 )
 
 type StepsKey struct{}

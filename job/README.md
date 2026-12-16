@@ -262,9 +262,14 @@ Use a persisted key. Zero is a valid key. An unset reference or a null key fails
 | `job.ErrInvalidPayload` | Malformed payload, missing required key or panicking JSON decoder. Park immediately unless a rule matches. |
 | `job.ErrRecordNotFound` | A finder returned no rows or a batch lookup omitted a record. Retry by default. Add an explicit discard rule when deletion makes delivery unnecessary. |
 
-Active Job can serialize a string containing NUL. PostgreSQL JSONB cannot
-store that character, even in an object key. Grail rejects it during
-serialization. Use `[]byte` for binary data. Literal text such as `\u0000`
+Both adapters wrap JSON encoding failures in `job.ErrSerialization`.
+Use `errors.Is` to match the category or application cause and
+`errors.As` to inspect a `*json.MarshalerError`. This also applies to
+recurring arguments, batch metadata and callback arguments.
+
+Active Job and SQLite can serialize a string containing NUL. PostgreSQL
+JSONB cannot store that character, even in an object key. The PostgreSQL
+adapter rejects it during serialization. Use `[]byte` for binary data. Literal text such as `\u0000`
 round-trips unchanged. Grail checks the payload before sending an INSERT.
 `EnqueueWith` also encodes a single batch member before COPY starts.
 If payload encoding fails, the caller can submit a replacement in the same

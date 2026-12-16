@@ -146,9 +146,11 @@ handlers for streaming and other paths where they are simpler.
   [Nested pack creation](../COVERAGE.md#nested-pack-creation) covers
   client-added rows, rejection, redisplay, omission, deletion, owner
   isolation and rollback across the stock update and its durable effects.
-  Next compare Active Job's permitted parameter serialization with a typed
-  queued application operation. Check that rejected input never enqueues
-  and accepted values survive a retry without carrying request secrets.
+  [Permitted label arguments](../COVERAGE.md#permitted-label-arguments)
+  cover rejected edits, stored fields, retry snapshots and encoding errors.
+  Next compare SQLite bulk submission with Active Job, Solid Queue and
+  PostgreSQL COPY. Exercise a label run with scheduled jobs, priorities,
+  batch membership, admission limits and rollback on a late failure.
 
 ## 4. Release readiness
 

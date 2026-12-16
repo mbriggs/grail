@@ -138,6 +138,7 @@ github.com/mbriggs/grail/cable.TestSharedCancelRetry
 github.com/mbriggs/grail/web.TestShutdownDrainsActiveRequest
 github.com/mbriggs/grail/examples/sqlite.TestLabelMaintenance
 github.com/mbriggs/grail/examples/sqlite.TestStockJobEvents
+github.com/mbriggs/grail/examples/sqlite.TestPermittedLabelRetry
 github.com/mbriggs/grail/examples/sqlite.TestPrivateOriginal
 github.com/mbriggs/grail/examples/sqlite.TestOriginalFailures
 github.com/mbriggs/grail/examples/sqlite.TestOriginalInFlight
@@ -263,6 +264,7 @@ github.com/mbriggs/grail/job.TestNamedRetryBudgets
 github.com/mbriggs/grail/job.TestStopRollbackAndFencing
 github.com/mbriggs/grail/job.TestPolicyDecisions
 github.com/mbriggs/grail/job.TestSupervisorCheck
+github.com/mbriggs/grail/job/sqlite.TestSQLiteSerialization
 github.com/mbriggs/grail/job/sqlite.TestSQLiteSupervisorCheck
 github.com/mbriggs/grail/job/sqlite.TestSQLiteGroupStartup
 github.com/mbriggs/grail/job/sqlite.TestSQLiteScheduledServices

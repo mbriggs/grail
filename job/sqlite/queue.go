@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"strings"
@@ -60,7 +59,7 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, op
 	if q == "" {
 		return engine.ErrSchedule
 	}
-	payload, err := json.Marshal(value)
+	payload, err := jobrun.Encode(value)
 	if err != nil {
 		return err
 	}

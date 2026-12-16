@@ -592,6 +592,33 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Permitted label arguments
+
+[TestPermittedLabelRetry](examples/sqlite/label_parameters_test.go)
+submits missing, malformed, negative, repeated and stale stock edits.
+None enqueue a label. A successful edit carries extra credentials and
+forged job fields. The SQLite check reads the pending JSON and environment
+before each attempt and checks the job ID and attempt counter. Changing
+stock from 29 to 55 after printer failure still prints 29 at revision 1.
+A Go overlay adding a password field to the encoded snapshot failed the
+stored payload assertion even though the typed decoder ignores extra keys.
+
+[TestRailsLabelParameters](examples/sqlite/testdata/label_parameters.rb)
+parses the same successful request with Rack and Action Controller.
+Unfiltered parameters raise before Active Job's test adapter records a
+job. The permitted count survives two JSON deliveries, including
+`retry_on` after an I/O error. Compare the two typed label snapshots.
+The Rails probe uses a fixed product ID and revision. It checks
+serialization and retry, leaving validation and persistence to the shop.
+
+[TestSQLiteSerialization](job/sqlite/arguments_test.go) reproduced missing
+`job.ErrSerialization` classification on enqueue, recurring tasks, batch
+metadata and callback arguments. Both adapters now use the
+[shared JSON encoder](internal/jobrun/decode.go). SQLite preserves the
+custom marshaler error, leaves no job or batch and accepts a NUL in a
+valid string. PostgreSQL [checks JSONB restrictions](job/arguments_test.go)
+separately.
+
 ## Worker configuration checks
 
 [TestSolidQueueCheck](job/process_loss_test.go) runs
