@@ -17,7 +17,6 @@ arel/expression.go:(Column).IsNotDistinctFrom
 arel/expression.go:(Expr).Div
 arel/expression.go:(Expr).DivExpr
 arel/expression.go:(Expr).GteExpr
-arel/expression.go:(Expr).LtExpr
 arel/expression.go:(Expr).LteExpr
 arel/expression.go:(Expr).Matches
 arel/expression.go:(Expr).MatchesFold

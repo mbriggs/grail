@@ -88,6 +88,13 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **CTE materialization.** Rails [CTE nodes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/nodes/cte.rb)
+  distinguish [three SQL forms](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/arel/visitors/to_sql_test.rb#L981-L1003).
+  [Ecto SQL](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/lib/ecto/adapters/postgres/connection.ex#L610-L616)
+  also emits both hints. Grail keeps the choice on the [named query](../AREL.md#cte-materialization).
+  The [stock report](../COVERAGE.md#reusing-filtered-readings) checks
+  both engines against the same rows and allows different default plans.
+
 * **Moving windows.** Rails [builds ROWS and RANGE frames](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/visitors/to_sql.rb#L239-L305)
   from [window nodes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/nodes/window.rb).
   [Ecto SQL](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/test/ecto/adapters/postgres_test.exs#L1658)

@@ -51,6 +51,8 @@ github.com/mbriggs/grail/record.TestAssociationWrites
 github.com/mbriggs/grail/record.TestRevisionWrites
 github.com/mbriggs/grail/record.TestCreationDefaults
 github.com/mbriggs/grail/cable.TestEncryptedLog
+github.com/mbriggs/grail/arel.TestMaterializationSQL
+github.com/mbriggs/grail/record.TestMaterialization
 github.com/mbriggs/grail/arel.TestFrameBounds
 github.com/mbriggs/grail/arel.TestFrameParameters
 github.com/mbriggs/grail/arel.TestOffsetArguments

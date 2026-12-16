@@ -360,6 +360,9 @@ func (m mutationCore) modify(c *compiler) error {
 	if m.source == nil {
 		return nil
 	}
+	if m.source.hint != "" {
+		return errors.New("materialization requires WITH, not a derived FROM source")
+	}
 	if m.source.name == "" {
 		return errors.New("expected a named FROM source")
 	}

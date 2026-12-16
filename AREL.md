@@ -410,6 +410,33 @@ contributors, err := outer.Where(arel.Exists[*Person](posts)).All(ctx, db)
 
 Use Scalar with a single-column projection returning at most one row. Derived gives a query an alias in FROM. With takes Named queries. Use WithRecursive with Recursive for a seed and UNION ALL step. Reference the CTE with `arel.From[*Post]("", "cte_name")`. Union, Intersect, Except and their All variants wrap their operands so subsequent clauses apply to the combined result.
 
+### CTE materialization
+
+Start with the database's default plan. If a report uses a filtered set
+of readings twice, compare the plans for sharing the result and letting
+each reference apply its own filters.
+
+```go
+source := arel.Named("known", observations.Where(day.Expr().Gte(2), units.IsNotNull()))
+known := arel.From[reading]("", "known")
+later := known.As("later")
+pair := arel.On(sku, later, sku).And(
+    day.Expr().LtExpr(arel.Ref[reading]("later", day)),
+    units.Expr().GtExpr(arel.Ref[reading]("later", units)))
+report := known.Join(pair).Project(readingID, arel.Ref[reading]("later", readingID))
+
+automatic := report.With(source)
+shared := report.With(source.Materialized())
+foldable := report.With(source.NotMaterialized())
+```
+
+`Materialized()` asks the engine to evaluate the named query separately.
+`NotMaterialized()` allows folding it into its callers. Neither method
+changes the original source. Check the actual plan for your data before
+choosing a hint. In particular, SQLite can still materialize a query
+marked `NOT MATERIALIZED`. Use hints in `With` or `WithRecursive`.
+`Mutation.From` takes a derived table and rejects either hint.
+
 ## Association behavior
 
 Grail follows the separate-query approach of Active Record's `preload`. A join can multiply parent rows before LIMIT. Preload finishes the parent query first and uses the collected rows for each requested association. Use Join explicitly when matching children should affect which parents qualify.

@@ -2,14 +2,30 @@ package arel
 
 import "slices"
 
+// CTE defines a named query for With or WithRecursive.
 type CTE struct {
+	hint  string
 	name  string
 	write func(*compiler)
 }
 
 func Named[T any](name string, src Source[T]) CTE {
-	return CTE{name, requiredSource(src).core.appendSQL}
+	return CTE{name: name, write: requiredSource(src).core.appendSQL}
 }
+
+// Materialized asks the planner to evaluate the CTE separately.
+func (cte CTE) Materialized() CTE {
+	cte.hint = "MATERIALIZED "
+	return cte
+}
+
+// NotMaterialized allows the planner to fold the CTE into its callers.
+// The database can still choose to materialize it.
+func (cte CTE) NotMaterialized() CTE {
+	cte.hint = "NOT MATERIALIZED "
+	return cte
+}
+
 func (q Select[T]) With(ctes ...CTE) Select[T] {
 	q.core.ctes = append(slices.Clip(q.core.ctes), ctes...)
 	return q
@@ -35,7 +51,9 @@ func (c *compiler) with(items []CTE, recursive bool) {
 			return
 		}
 		c.ident(item.name)
-		c.WriteString(" AS (")
+		c.WriteString(" AS ")
+		c.WriteString(item.hint)
+		c.WriteByte('(')
 		item.write(c)
 		c.WriteByte(')')
 	}
@@ -112,7 +130,7 @@ func (col Column[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return col.In
 
 //go:noinline
 func recursiveCTE(name string, a, b selectCore) CTE {
-	return CTE{name, func(c *compiler) {
+	return CTE{name: name, write: func(c *compiler) {
 		a.operand(c)
 		c.WriteString(" UNION ALL ")
 		if c.dialect == SQLite {

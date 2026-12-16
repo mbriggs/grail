@@ -116,9 +116,12 @@ handlers for streaming and other paths where they are simpler.
   individual readings, elapsed days and observed days on both engines.
   [Neighboring readings](../AREL.md#neighboring-readings) preserve NULL
   values and apply defaults only beyond a partition edge.
-  Next compare CTE materialization hints with Rails Arel on a report
-  that references the same filtered readings twice. Check results on both
-  engines and inspect plans separately from SQL generation.
+  [Reusing filtered readings](../COVERAGE.md#reusing-filtered-readings)
+  compares CTE materialization hints and plans on both engines.
+  Next exercise PostgreSQL data-changing CTEs against Campfire's
+  membership grants. Check a rejected grant, conflicts, shared bind
+  numbering and rollback. Keep SQLite rejection explicit and compare
+  the typed query with the existing SQL for clarity and cost.
 
 ## 4. Release readiness
 

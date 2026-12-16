@@ -2454,6 +2454,25 @@ Campfire rejects these shapes with 400 before selecting a body or format.
 The test compares the saved message and file with their original values
 and checks job and broadcast counts.
 
+## Reusing filtered readings
+
+The [stock report](record/materialization_test.go) joins known changes
+from day 2 onward to smaller changes on later days for the same SKU.
+Active Record and Grail on PostgreSQL and Grail on SQLite return the
+same pairs (4, 5) and (4, 6) with each of the three CTE forms.
+[Compiler tests](arel/materialization_test.go) check quoting, bind
+order, independent hints, reuse and rejection on a derived UPDATE source.
+
+On this fixture PostgreSQL showed two CTE scans by default and with
+MATERIALIZED, and none with NOT MATERIALIZED. SQLite showed MATERIALIZE
+only with the explicit positive hint. The tests allow either default
+plan and leave SQLite free to materialize with the negative hint.
+A Go overlay that dropped the hint preserved the pairs but failed the
+SQL check and both plan checks. PostgreSQL kept two scans with the
+negative hint and SQLite lost the requested materialization step.
+This checks a simple self-join, without assuming a speedup, a particular
+join algorithm or the same behavior for volatile or recursive queries.
+
 ## Inventory window frames
 
 The [inventory report](record/window_test.go) compares sums, non-NULL
