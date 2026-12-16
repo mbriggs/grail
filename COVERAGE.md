@@ -3757,6 +3757,25 @@ on January 31, 2024 and distinguishes March 31 after one two-month step
 from March 29 after two monthly steps. The integer oracle covers
 products outside the shared range, including the minimum int64 times −1.
 
+## Report arguments on retry
+
+The [shared input](job/testdata/report_values.json) supplies decimal text
+and ISO dates independently to [Active Job](job/arguments_rails_test.go),
+[PostgreSQL](job/value_arguments_test.go) and [SQLite](job/sqlite/report_test.go).
+It includes inclusive and exclusive ends, missing lower or upper bounds,
+leap days and positive and negative prices beyond exact float64 precision.
+The SQLite handler selects five labeled sales across the cases. It writes
+the result, changes an in-memory endpoint and fails. A second connection
+checks rollback, retries the parked job by generation and verifies the
+original arguments, job ID, selected labels and price text. Omitting a
+range field parks the job before the handler runs.
+
+A temporary overlay decoding through an untyped JSON value changed
+`12345678901234567890.000000000123456789` to `12345678901234567000`.
+The first SQLite attempt caught it. Only SQLite exercises operator retry
+in this comparison. The fixtures check finite values and preserve digits
+through TEXT storage. They do not exercise SQL decimal arithmetic.
+
 ## Calendar product reports
 
 [Calendar checks](calendar/day_test.go) walk a 400-year Gregorian cycle

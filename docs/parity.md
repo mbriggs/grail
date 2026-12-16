@@ -275,6 +275,17 @@ components to the billionth. It reports overflow on use or serialization.
 Ruby supports larger integers and fractional multipliers. The comparison
 covers the shared range and checks Go overflow separately.
 
+### Date ranges and prices
+
+Active Job serializes [range endpoints](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/range_serializer.rb)
+recursively and carries [BigDecimal as text](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/big_decimal_serializer.rb).
+Its [argument tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/argument_serialization_test.rb)
+include an endless date range. [Queued reports](../COVERAGE.md#report-arguments-on-retry)
+share the range semantics across both adapters. PostgreSQL uses typed
+dates and numerics. SQLite uses validated ISO text and retains the JSON
+number's digits. Each system reads its own envelope. No additional
+serializer or driver dependency was needed.
+
 ### Record references
 
 Active Job [deserializes arguments before perform callbacks](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution.rb#L55-L73).

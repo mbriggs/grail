@@ -177,9 +177,11 @@ handlers for streaming and other paths where they are simpler.
   all seven week starts, year changes and midnight transitions.
   [Calendar product reports](../COVERAGE.md#calendar-product-reports)
   compare month, quarter and year boundaries with Active Support and
-  query adjacent periods on both engines. Next check exact decimal
-  prices and open date ranges through SQLite jobs, including retry,
-  against the PostgreSQL and Active Job argument checks.
+  query adjacent periods on both engines. [Report arguments](../COVERAGE.md#report-arguments-on-retry)
+  cover exact decimal prices, open date ranges and SQLite operator retry.
+  Next check process pruning during live claims on both engines against
+  Solid Queue. Distinguish expired registrations from lost job leases
+  and verify what operators can observe during recovery.
 
 ## 4. Release readiness
 

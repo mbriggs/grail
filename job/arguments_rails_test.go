@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -141,23 +142,27 @@ puts JSON.generate(ActiveJob::Arguments.serialize(expected))
 func TestRailsReportValues(t *testing.T) {
 	t.Parallel()
 
-	input, err := json.Marshal(reportCases())
+	input, err := os.ReadFile("testdata/report_values.json")
 	check(t, err)
 	out := railsArguments(t, input, `
 require "active_support/core_ext/time"
 require "bigdecimal"
 reports = JSON.parse(STDIN.read).map do |row|
-  [(..Date.iso8601(row.fetch("Day"))), BigDecimal(row.fetch("Price"))]
+  bounds = row.fetch("Days")
+  a, b = bounds.values_at("begin", "end").map { |d| Date.iso8601(d) if d }
+  [Range.new(a, b, bounds.fetch("exclude_end")), BigDecimal(row.fetch("Price"))]
 end
 wire = JSON.generate(ActiveJob::Arguments.serialize(reports))
 restored = ActiveJob::Arguments.deserialize(JSON.parse(wire))
 puts JSON.generate(restored.map do |days, price|
-  raise "changed range" unless days.begin.nil? && !days.exclude_end? && days.end.instance_of?(Date)
+  raise "changed range" unless [days.begin, days.end].compact.all? { |d| d.instance_of?(Date) }
   raise "changed decimal" unless price.instance_of?(BigDecimal)
-  {Day: days.end.iso8601, Price: price.to_s("F")}
+  {Days: {begin: days.begin&.iso8601, end: days.end&.iso8601, exclude_end: days.exclude_end?}, Price: price.to_s("F")}
 end)
 `)
-	if !bytes.Equal(bytes.TrimSpace(out), input) {
+	var expected bytes.Buffer
+	check(t, json.Compact(&expected, input))
+	if !bytes.Equal(bytes.TrimSpace(out), expected.Bytes()) {
 		t.Fatalf("Rails %s want %s", out, input)
 	}
 }
