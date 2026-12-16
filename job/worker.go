@@ -138,7 +138,14 @@ func recordedFailure(err error) bool {
 	return attempt != nil && attempt.Recorded
 }
 
-func maintenancePoll(sweep func(context.Context) (count int64, more bool, err error)) Poll {
+// MaintenancePoll runs one page per poll, starting immediately and then at
+// most once a minute. Return the number processed and whether another page
+// is due on the next rotation. An error ends this sweep. Concurrent calls
+// to the same poll skip a busy sweep. Separate processes run independently.
+func MaintenancePoll(sweep func(context.Context) (count int64, more bool, err error)) Poll {
+	if sweep == nil {
+		return nil
+	}
 	var mu sync.Mutex
 	var next time.Time
 	var paging bool

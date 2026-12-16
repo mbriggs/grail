@@ -386,7 +386,7 @@ func Batches(ctx context.Context, db record.DB, before BatchID, size int) ([]Bat
 // thereafter. Each poll attempts one page, even when workers share it.
 func BatchMaintenance(db queryRow) Poll {
 	var before *time.Time
-	return maintenancePoll(func(ctx context.Context) (int64, bool, error) {
+	return MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
 		sweep := batchSweep{before: before}
 		before = nil
 		n, err := sweep.page(ctx, db, DefaultBatchSize)

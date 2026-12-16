@@ -30,7 +30,11 @@ session changes and one-use alerts.
 
 [Invited](web/users.go) shares the guest and invitation checks between
 signup and verification. Run the [worker](cmd/worker/main.go) with
-`go run ./cmd/worker` in a second terminal. Deleting a room revokes
+`go run ./cmd/worker` in a second terminal. The worker checks the cable
+log every minute and removes events older than 24 hours in pages of 500.
+That includes typing events and message broadcasts. Room history lives
+separately. When the worker is stopped, the log keeps growing.
+Deleting a room revokes
 access immediately. The worker resets former members’ connections and
 removes messages one at a time. With mail configured it also delivers
 password resets and invitations.

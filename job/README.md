@@ -460,6 +460,13 @@ worker := job.Worker{Queues: []job.Poll{poll, job.ConcurrencyMaintenance(pool)}}
 return worker.Run(ctx)
 ```
 
+Use `job.MaintenancePoll` for application cleanup that can run once
+a minute. Return the count processed, whether another page is due,
+and any error. The worker rotates through other queues between pages.
+Each process runs its own sweep, so make concurrent sweeps safe at the
+database. [Campfire’s worker](../examples/once/cmd/worker/main.go)
+trims the retained cable log in pages of 500.
+
 If every waiter is locked when a holder finishes, the release trigger skips them. This can leave a free slot with nobody left to release it. Maintenance checks for these gaps and expired reservations on its first poll and at most once per minute thereafter. It runs as the worker rotates through pollers. Busy handlers can delay the next check.
 
 Share one `ConcurrencyMaintenance` or `BatchMaintenance` poller among

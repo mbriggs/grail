@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/mbriggs/grail/cable"
 	domain "github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/internal/boot"
 	"github.com/mbriggs/grail/job"
@@ -35,7 +37,7 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
-	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db)}}
+	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), trimCable(db)}}
 	if os.Getenv("RESET_KEY") != "" {
 		dir := os.Getenv("RESET_OUTBOX")
 		if dir == "" {
@@ -61,6 +63,15 @@ func run(args []string) error {
 	}
 	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "request_id"))
 	return worker.Run(job.WithObserver(ctx, job.LogEvents(nil)))
+}
+
+func trimCable(db *sql.DB) job.Poll {
+	stream := cable.SQLite{DB: db}
+	return job.MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
+		const limit = 500
+		n, err := stream.TrimOlderThan(ctx, 24*time.Hour, limit)
+		return n, n == limit, err
+	})
 }
 
 func mailQueues(db *sql.DB, outbox *os.Root) ([]job.Poll, error) {

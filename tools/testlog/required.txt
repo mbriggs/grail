@@ -629,6 +629,9 @@ github.com/mbriggs/grail/examples/once/web.TestHealth
 github.com/mbriggs/grail/examples/once/web.TestMessageDelivery
 github.com/mbriggs/grail/examples/once/web.TestPasswordRecovery
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerCheck
+github.com/mbriggs/grail/examples/once/cmd/worker.TestCableRetention
+github.com/mbriggs/grail/job.TestSharedMaintenancePoll
+github.com/mbriggs/grail/job.TestMaintenancePageFailure
 github.com/mbriggs/grail/examples/once/web.TestResetAccess
 github.com/mbriggs/grail/examples/once/web.TestInvitation
 github.com/mbriggs/grail/examples/once.TestServerLifecycle

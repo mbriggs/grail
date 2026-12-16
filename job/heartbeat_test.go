@@ -423,12 +423,15 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 // leave the other workers free to rotate, even after the interval expires.
 func TestSharedMaintenancePoll(t *testing.T) {
 	t.Parallel()
+	if (Worker{Queues: []Poll{MaintenancePoll(nil)}}).Check() == nil {
+		t.Fatal("accepted a nil sweep")
+	}
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		release := make(chan struct{})
 		done := make(chan struct{})
 		calls := 0
-		poll := maintenancePoll(func(context.Context) (int64, bool, error) {
+		poll := MaintenancePoll(func(context.Context) (int64, bool, error) {
 			calls++
 			if calls == 1 {
 				<-release
@@ -462,7 +465,7 @@ func TestMaintenancePageFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		calls := 0
-		poll := maintenancePoll(func(context.Context) (int64, bool, error) {
+		poll := MaintenancePoll(func(context.Context) (int64, bool, error) {
 			calls++
 			if calls == 2 {
 				return 0, true, outage

@@ -105,7 +105,7 @@ func SweepBlocked(ctx context.Context, db record.DB, size int) (n int64, err err
 // ConcurrencyMaintenance checks for missed promotions and expired holders
 // on first poll and at most once a minute thereafter.
 func ConcurrencyMaintenance(db record.DB) Poll {
-	return maintenancePoll(func(ctx context.Context) (int64, bool, error) {
+	return MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
 		n, err := SweepBlocked(ctx, db, DefaultBatchSize)
 		return n, false, err
 	})

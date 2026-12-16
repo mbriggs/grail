@@ -7,8 +7,38 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/testdb"
 )
+
+func TestCableRetention(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
+	ctx := t.Context()
+	_, err := db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<501)
+ INSERT INTO grail_cable_messages SELECT 'typing',n,x'01',unixepoch()-90000 FROM seq ORDER BY n`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := cable.SQLite{DB: db}
+	if _, err := stream.Broadcast(ctx, "typing", []byte("fresh")); err != nil {
+		t.Fatal(err)
+	}
+	poll := trimCable(db)
+	for i, want := range []int{2, 1, 1} {
+		worked, err := poll(ctx)
+		if err != nil || worked != (i < 2) {
+			t.Fatal(worked, err)
+		}
+		var count int
+		if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != want {
+			t.Fatalf("remaining %d, want %d: %v", count, want, err)
+		}
+	}
+	if rows, err := stream.Read(ctx, "typing", 501, 1); err != nil || len(rows) != 1 || string(rows[0].Payload) != "fresh" {
+		t.Fatal(rows, err)
+	}
+}
 
 func TestWorkerCheck(t *testing.T) {
 	t.Chdir("../..")
