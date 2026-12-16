@@ -72,9 +72,10 @@ func startSession(ctx context.Context, db *sql.DB, user User, previous string) (
 func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string) (string, error) {
 	token := rand.Text()
 	var id int64
-	err := tx.QueryRowContext(ctx, `INSERT INTO sessions(user_id,token_digest,expires_at)
- SELECT id,$1,$2 FROM users WHERE id=$3 AND email_address=$4 AND password_digest=$5 AND status='active' AND role<>'bot'
- RETURNING user_id`, tokenDigest(token), time.Now().Add(24*time.Hour).Unix(), user.ID, user.EmailAddress, user.PasswordDigest).Scan(&id)
+	address, _ := ctx.Value(clientAddress{}).(string)
+	err := tx.QueryRowContext(ctx, `INSERT INTO sessions(user_id,token_digest,expires_at,ip_address)
+ SELECT id,$1,$2,$6 FROM users WHERE id=$3 AND email_address=$4 AND password_digest=$5 AND status='active' AND role<>'bot'
+ RETURNING user_id`, tokenDigest(token), time.Now().Add(24*time.Hour).Unix(), user.ID, user.EmailAddress, user.PasswordDigest, address).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}

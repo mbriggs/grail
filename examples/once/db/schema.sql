@@ -12,7 +12,7 @@ CREATE TABLE sessions (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token_digest text NOT NULL UNIQUE,
     expires_at INTEGER NOT NULL
-)
+, ip_address TEXT NOT NULL DEFAULT '')
 ;
 CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)
 ;
@@ -174,6 +174,12 @@ CREATE TABLE mention_keys (
     secret BLOB NOT NULL CHECK (length(secret) = 32)
 )
 ;
+CREATE TABLE bans (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ip_address TEXT NOT NULL,
+    PRIMARY KEY (user_id, ip_address)
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -214,6 +220,10 @@ CREATE INDEX memberships_user ON memberships(user_id, room_id)
 CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at)
 ;
 CREATE INDEX messages_room ON messages(room_id, created_at, id)
+;
+CREATE INDEX bans_address ON bans(ip_address)
+;
+CREATE INDEX messages_by_creator ON messages(creator_id, id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -334,3 +344,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173100);
 INSERT INTO schema_migrations(version) VALUES (20261216173200);
 INSERT INTO schema_migrations(version) VALUES (20261216173300);
 INSERT INTO schema_migrations(version) VALUES (20261216173400);
+INSERT INTO schema_migrations(version) VALUES (20261216173500);

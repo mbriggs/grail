@@ -77,7 +77,26 @@ func (c *ApplicationController) alert(context.Context) (string, error) {
 // All controllers inheriting ApplicationController require sign-in.
 // Exempt public actions in their controller filters.
 func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
-	return web.Filters[*ApplicationController]{{Name: "session", Before: (*ApplicationController).requireAuthentication}}
+	return web.Filters[*ApplicationController]{
+		{Before: (*ApplicationController).checkAddress},
+		{Name: "session", Before: (*ApplicationController).requireAuthentication},
+	}
+}
+
+func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return nil, nil
+	}
+	ctx, blocked, err := domain.CheckAddress(ctx, c.DB, web.RemoteIP(r))
+	if err != nil {
+		return nil, err
+	}
+	if blocked {
+		return status(http.StatusTooManyRequests), nil
+	}
+	c.Request = r.WithContext(ctx)
+	return nil, nil
 }
 
 func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.Response, error) {

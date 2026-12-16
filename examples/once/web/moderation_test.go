@@ -1,0 +1,169 @@
+package web_test
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestModeration(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := signInForTest(t, db)
+	exec := func(s string) {
+		t.Helper()
+		if _, err := db.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(table string, want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != want {
+			t.Fatalf("%s got %d want %d: %v", table, n, want, err)
+		}
+	}
+	exec("INSERT INTO memberships(room_id,user_id) VALUES (1,2)")
+	exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) SELECT 1,2,'spam',n,n FROM seq`)
+	const origin = "http://campfire.example"
+	login := func(address string, status int) {
+		t.Helper()
+		guest := webtest.New(t, app, origin)
+		fields := url.Values{"email_address": {"customer@example.org"}, "password": {"test password"}, "authenticity_token": {webtest.Token(t, guest.Get("/session/new", 200))}}
+		req := httptest.NewRequest("POST", "/session", strings.NewReader(fields.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Forwarded-For", "203.0.113.99")
+		req.RemoteAddr = address
+		guest.Do(req, status)
+	}
+	for _, ip := range []string{"203.0.113.1:20", "[::ffff:203.0.113.1]:30", "[2001:db8::1]:30", "127.0.0.1:20", "10.0.0.1:20", "[::1]:20", "[::ffff:192.168.1.1]:20", "169.254.1.1:20", "[fe80::1]:20", "[fd12::1]:20"} {
+		login(ip, 302)
+	}
+	actor := webtest.New(t, app, origin)
+	actor.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	victim := webtest.New(t, app, origin)
+	victim.SetCookie(member)
+	csrf := webtest.Token(t, victim.Get("/rooms/1", 200))
+	victim.Post("/users/1/ban", url.Values{"authenticity_token": {csrf}}, 403)
+	victim.Post("/users/1/ban", url.Values{"_method": {"DELETE"}, "authenticity_token": {csrf}}, 403)
+	if err := domain.SetBan(ctx, db, 1, 1, true); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatal("self-ban", err)
+	}
+	exec("CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'offline'); END")
+	if err := domain.SetBan(ctx, db, 1, 2, true); err == nil {
+		t.Fatal("accepted failed enqueue")
+	}
+	count("bans", 0)
+	count("grail_cable_messages", 0)
+	victim.Get("/rooms/1", 200)
+	exec("DROP TRIGGER offline")
+	moderate := func(method string) {
+		t.Helper()
+		form := actor.Get("/users/2", 200)
+		fields := url.Values{"authenticity_token": {webtest.Token(t, form)}}
+		if method == "DELETE" {
+			fields.Set("_method", method)
+		}
+		if got := actor.Post("/users/2/ban", fields, 302).Header().Get("Location"); got != "/users/2" {
+			t.Fatal(got)
+		}
+	}
+	moderate("POST")
+	count("sessions", 1)
+	count("bans", 2)
+	victim.Get("/rooms/1", 302)
+	login("203.0.113.1:20", 429)
+	login("[2001:db8::1]:30", 429)
+	login("203.0.113.99:20", 401)
+	login("10.0.0.1:20", 401)
+	moderate("DELETE")
+	count("bans", 0)
+	victim.Get("/rooms/1", 302)
+	login("203.0.113.1:20", 302)
+	exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,'after','after',0),(1,1,'keep','keep',1)")
+	poll := domain.BannedContent(db, web.RenderRemoval())
+	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
+	if ok, err := poll(ctx); !ok || err == nil {
+		t.Fatal("missing worker failure", ok, err)
+	}
+	count("messages", 53)
+	exec("DROP TRIGGER fail")
+	exec("UPDATE grail_jobs_pending SET available_at=0")
+	for _, want := range []int{3, 2} {
+		if ok, err := poll(ctx); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		count("messages", want)
+	}
+	count("grail_jobs_pending", 0)
+	count("messages WHERE body IN ('keep','after')", 2)
+	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 100)
+	if err != nil || len(events) != 51 {
+		t.Fatal("removal events", len(events), err)
+	}
+}
+
+func TestPeopleVisibility(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const origin = "http://campfire.example"
+	admin := webtest.New(t, handler, origin)
+	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	member := webtest.New(t, handler, origin)
+	member.SetCookie(signInForTest(t, db))
+	_, err = db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<499)
+ INSERT INTO users(name,email_address,password_digest,status)
+ SELECT 'Zed',n||'@example.org','private',CASE n WHEN 499 THEN 'banned' ELSE 'active' END FROM seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		client *webtest.Session
+		page   string
+		count  int
+		next   bool
+	}{
+		{admin, "", 500, true}, {admin, "?page=2", 1, false}, {member, "", 500, false}, {member, "?page=2", 0, false},
+	} {
+		body := test.client.Get("/account/users"+test.page, 200).Body.String()
+		if strings.Count(body, "<li>") != test.count || strings.Contains(body, "Next page") != test.next || strings.Contains(body, "@example.org") || strings.Contains(body, "private") {
+			t.Fatalf("unexpected directory on %s: %d", test.page, strings.Count(body, "<li>"))
+		}
+	}
+	member.Get("/account/users?page=0", 404)
+	member.Get("/account/users?page=1&page=2", 404)
+	member.Get("/users/501", 404)
+	if html := member.Get("/users/1", 200).Body.String(); strings.Contains(html, "ada@example.org") || strings.Contains(html, "/ban") {
+		t.Fatal("leaked administrator controls or address")
+	}
+	if html := admin.Get("/users/501", 200).Body.String(); !strings.Contains(html, "Remove ban") || !strings.Contains(html, "499@example.org") {
+		t.Fatal("missing moderation controls")
+	}
+}

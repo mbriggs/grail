@@ -1,0 +1,17 @@
+<h2>{{ data.Name }}</h2>
+{% if data.Email != "" %}<p>{{ data.Email }}</p>{% end %}
+<p>{{ data.Bio }}</p>
+{% if data.Self %}<a href="/users/me/profile">Edit my profile</a>{% end %}
+{% if data.CanBan %}
+	{% if data.Banned %}
+		{% render "shared/form", view.Forms().Submission(view.BanPath(data.ID), "DELETE") do %}
+			<button data-confirm="Remove this ban?">Remove ban</button>
+		{% end %}
+	{% else %}
+		{% render "shared/form", view.Forms().Submission(view.BanPath(data.ID), "POST") do %}
+			<button data-confirm="Ban this user? This logs them out, deletes their messages and blocks writes from their public IP addresses.">Ban {{ data.Name }}</button>
+		{% end %}
+	{% end %}
+	<script type="module" src="/assets/confirm.js"></script>
+{% end %}
+<a href="/account/users">All people</a>

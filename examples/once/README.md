@@ -114,6 +114,18 @@ invalidates outstanding signup links. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.
 
+Open **People** in the room menu to find a member. Administrators can
+ban another member from their profile. A ban ends their sessions and
+blocks writes from public addresses recorded on those sessions. This
+also affects other people sharing a public address. Configure trusted
+proxies before deploying behind a reverse proxy. Sessions that predate
+address tracking have no recorded address.
+
+Run the worker to remove messages and broadcast the removals. Until then
+the messages remain visible. **Remove ban** allows a fresh sign-in.
+Cleanup still removes earlier posts and preserves posts made after
+the ban was lifted.
+
 The other browser receives the sanitized article over Action Cable.
 While you type, other members see your name above the composer.
 Sending or clearing the draft removes it. If you close the tab, the

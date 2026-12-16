@@ -1,0 +1,6 @@
+<ul>
+	{% for user in data.People %}
+		<li><a href="/users/{{ user.ID }}">{{ user.Name }}</a> {% if user.Banned %}Banned{% end %}</li>
+	{% end %}
+</ul>
+{% if data.Next != 0 %}<a href="?page={{ data.Next }}">Next page</a>{% end %}

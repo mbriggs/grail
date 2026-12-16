@@ -5604,6 +5604,14 @@ client and advances its clock across the five-second grace period.
 The default retry missed the early recovery check. The message
 subscription now drives the timer, including duplicate disconnects.
 
+[Moderation](examples/once/web/moderation_test.go) covers address scope,
+session revocation, 501 directory entries and rollback on enqueue or
+broadcast failure. The Once models, controllers and disconnected-reader
+cases passed 87 assertions across 18 tests. Chromium checks live and
+reconnected readers. Grail denies self-bans and deletes up to 50 posts
+per transaction through the last message ID at ban time. Removing that
+bound in an overlay deleted a post written after unbanning.
+
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
 `WithoutLayout` method adds seven framework lines. Campfire’s

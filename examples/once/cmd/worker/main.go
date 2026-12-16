@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	domain "github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/internal/boot"
+	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/report"
@@ -37,7 +38,7 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
-	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), trimCable(db)}}
+	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
 	if os.Getenv("RESET_KEY") != "" {
 		dir := os.Getenv("RESET_OUTBOX")
 		if dir == "" {

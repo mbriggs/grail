@@ -361,6 +361,177 @@ func (opsAvatar) writePlan(row Avatar, collect bool) ([]any, record.Row[Avatar],
 	return []any{before.UserID}, fields, nil
 }
 
+type Ban struct {
+	revision  *Ban   `db:"-" json:"-"`
+	UserID    int64  `db:"user_id"`
+	IPAddress string `db:"ip_address"`
+	User      *User  `db:"-" json:"-"`
+}
+
+func snapshotBan(row *Ban) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsBan) Original(row Ban) (Ban, bool) {
+	if row.revision == nil {
+		return Ban{}, false
+	}
+	baseline := *row.revision
+	snapshotBan(&baseline)
+	return *baseline.revision, true
+}
+
+type opsBan struct{}
+
+var batchesBan = record.BatchSchema[Ban]{Keys: []record.BatchKey{
+	{Columns: []string{"user_id", "ip_address"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+}, Columns: map[string]func(*Ban) any{
+	"user_id":    func(row *Ban) any { return row.UserID },
+	"ip_address": func(row *Ban) any { return row.IPAddress },
+}}
+
+func relationBan() sqlite.Relation[Ban] {
+	return sqlite.From[Ban]("", "bans", []string{"user_id", "ip_address"}, func(row *Ban) []any { return []any{&row.UserID, &row.IPAddress} }).WithBatchSchema(&batchesBan).WithSnapshot(snapshotBan)
+}
+
+type tableBan struct {
+	sqlite.Relation[Ban]
+	opsBan
+	UserID    arel.Number[*Ban, int64, int64, float64]
+	IPAddress arel.SQLiteText[*Ban]
+	User      sqlite.Association[Ban, User]
+}
+
+var Bans = tableBan{
+	Relation:  relationBan(),
+	UserID:    arel.NumericColumn[*Ban, int64, int64, float64]("user_id"),
+	IPAddress: arel.SQLiteTextColumn[*Ban]("ip_address"),
+	User: sqlite.NewAssociation("Ban.User", relationUser(), []string{"id"}, func(row *Ban) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Ban, items []User) {
+		row.User = nil
+		if len(items) > 0 {
+			row.User = &items[0]
+		}
+	}).WithForeignKeys([]string{"user_id"}),
+}
+
+func (opsBan) Diff(before, after *Ban) record.Diff[Ban] {
+	var d record.Diff[Ban]
+	record.Compare(&d, &Bans.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Bans.IPAddress, before.IPAddress, after.IPAddress)
+	return d
+}
+func defaultsBan() Ban {
+	return Ban{}
+}
+
+var storeBan = sqlite.NewStore[Ban]("", "bans", []string{"user_id", "ip_address"}, []string{"user_id", "ip_address"}, []string(nil), relationBan()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_bans_1", Columns: []string{"user_id", "ip_address"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"ip_address\" COLLATE \"BINARY\")"},
+)
+
+func (opsBan) BuildInsert(rows []record.Row[Ban], opts record.InsertOptions[Ban]) (arel.Mutation[*Ban], error) {
+	return storeBan.BuildInsert(rows, opts)
+}
+
+func (opsBan) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Ban], opts record.InsertOptions[Ban]) ([]Ban, error) {
+	return storeBan.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsBan) BuildUpsert(rows []record.Row[Ban], opts record.UpsertOptions[Ban]) (arel.Mutation[*Ban], error) {
+	return storeBan.BuildUpsert(rows, opts)
+}
+
+func (opsBan) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Ban], opts record.UpsertOptions[Ban]) ([]Ban, error) {
+	return storeBan.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsBan) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Ban]) (Ban, bool, error) {
+	return storeBan.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsBan) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Ban]) (Ban, bool, error) {
+	return storeBan.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsBan) Key(keyUserID int64, keyIPAddress string) record.Key[Ban] {
+	return record.NewKey[Ban](arel.Arg("", "INTEGER", keyUserID), arel.Arg("", "TEXT", keyIPAddress))
+}
+
+func (opsBan) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Ban]) (Ban, error) {
+	return storeBan.Create(ctx, db, fields...)
+}
+
+func (opsBan) Find(ctx context.Context, db sqlite.DB, keyUserID int64, keyIPAddress string) (Ban, error) {
+	return storeBan.Find(ctx, db, keyUserID, keyIPAddress)
+}
+
+func (opsBan) Update(ctx context.Context, db sqlite.DB, keyUserID int64, keyIPAddress string, fields ...record.Assignment[Ban]) (Ban, error) {
+	return storeBan.Update(ctx, db, []any{keyUserID, keyIPAddress}, fields...)
+}
+
+func (opsBan) Destroy(ctx context.Context, db sqlite.DB, keyUserID int64, keyIPAddress string) (Ban, error) {
+	return storeBan.Destroy(ctx, db, keyUserID, keyIPAddress)
+}
+
+var draftBan = defaultsBan()
+
+func (opsBan) New() Ban {
+	row := defaultsBan()
+	row.revision = &draftBan
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsBan) Changes(row Ban) record.Diff[Ban] {
+	if row.revision == nil {
+		return record.Diff[Ban]{}
+	}
+	before := row.revision
+	if row.revision != &draftBan {
+		row.UserID = before.UserID
+	}
+	if row.revision != &draftBan {
+		row.IPAddress = before.IPAddress
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsBan) Save(ctx context.Context, db sqlite.DB, row Ban) (Ban, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Ban{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeBan.Update(ctx, db, keys, fields...)
+}
+
+func (opsBan) writePlan(row Ban, collect bool) ([]any, record.Row[Ban], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Ban: use New or load a full record")
+	}
+	insert := before == &draftBan
+	var fields record.Row[Ban]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Bans.UserID, before.UserID, row.UserID, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &Bans.IPAddress, before.IPAddress, row.IPAddress, insert)
+		}
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.UserID, before.IPAddress}, fields, nil
+}
+
 type Invitation struct {
 	revision  *Invitation `db:"-" json:"-"`
 	AccountID int64       `db:"account_id"`
@@ -1290,6 +1461,7 @@ type Session struct {
 	UserID      int64    `db:"user_id"`
 	TokenDigest string   `db:"token_digest"`
 	ExpiresAt   int64    `db:"expires_at"`
+	IPAddress   string   `db:"ip_address"`
 	User        *User    `db:"-" json:"-"`
 }
 
@@ -1318,10 +1490,13 @@ var batchesSession = record.BatchSchema[Session]{Keys: []record.BatchKey{
 	"user_id":      func(row *Session) any { return row.UserID },
 	"token_digest": func(row *Session) any { return row.TokenDigest },
 	"expires_at":   func(row *Session) any { return row.ExpiresAt },
+	"ip_address":   func(row *Session) any { return row.IPAddress },
 }}
 
 func relationSession() sqlite.Relation[Session] {
-	return sqlite.From[Session]("", "sessions", []string{"id", "user_id", "token_digest", "expires_at"}, func(row *Session) []any { return []any{&row.ID, &row.UserID, &row.TokenDigest, &row.ExpiresAt} }).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession)
+	return sqlite.From[Session]("", "sessions", []string{"id", "user_id", "token_digest", "expires_at", "ip_address"}, func(row *Session) []any {
+		return []any{&row.ID, &row.UserID, &row.TokenDigest, &row.ExpiresAt, &row.IPAddress}
+	}).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession)
 }
 
 type tableSession struct {
@@ -1331,6 +1506,7 @@ type tableSession struct {
 	UserID      arel.Number[*Session, int64, int64, float64]
 	TokenDigest arel.SQLiteText[*Session]
 	ExpiresAt   arel.Number[*Session, int64, int64, float64]
+	IPAddress   arel.SQLiteText[*Session]
 	User        sqlite.Association[Session, User]
 }
 
@@ -1340,6 +1516,7 @@ var Sessions = tableSession{
 	UserID:      arel.NumericColumn[*Session, int64, int64, float64]("user_id"),
 	TokenDigest: arel.SQLiteTextColumn[*Session]("token_digest"),
 	ExpiresAt:   arel.NumericColumn[*Session, int64, int64, float64]("expires_at"),
+	IPAddress:   arel.SQLiteTextColumn[*Session]("ip_address"),
 	User: sqlite.NewAssociation("Session.User", relationUser(), []string{"id"}, func(row *Session) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
 	}, func(row *Session, items []User) {
@@ -1356,13 +1533,14 @@ func (opsSession) Diff(before, after *Session) record.Diff[Session] {
 	record.Compare(&d, &Sessions.UserID, before.UserID, after.UserID)
 	record.Compare(&d, &Sessions.TokenDigest, before.TokenDigest, after.TokenDigest)
 	record.Compare(&d, &Sessions.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+	record.Compare(&d, &Sessions.IPAddress, before.IPAddress, after.IPAddress)
 	return d
 }
 func defaultsSession() Session {
-	return Session{}
+	return Session{IPAddress: ""}
 }
 
-var storeSession = sqlite.NewStore[Session]("", "sessions", []string{"id"}, []string{"id", "user_id", "token_digest", "expires_at"}, []string(nil), relationSession()).WithUniqueIndexes(
+var storeSession = sqlite.NewStore[Session]("", "sessions", []string{"id"}, []string{"id", "user_id", "token_digest", "expires_at", "ip_address"}, []string(nil), relationSession()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_sessions_1", Columns: []string{"token_digest"}, Dialect: arel.SQLite, TargetSQL: "(\"token_digest\" COLLATE \"BINARY\")"},
 ).WithCounterColumns([]string{"expires_at"}...)
 
@@ -1464,6 +1642,7 @@ func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Sessio
 		record.AppendChange(&fields, &Sessions.UserID, before.UserID, row.UserID, insert)
 		record.AppendChange(&fields, &Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
 		record.AppendChange(&fields, &Sessions.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
+		record.AppendChange(&fields, &Sessions.IPAddress, before.IPAddress, row.IPAddress, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1481,6 +1660,7 @@ type User struct {
 	Status         string       `db:"status"`
 	Bio            string       `db:"bio"`
 	Avatar         *Avatar      `db:"-" json:"-"`
+	Bans           []Ban        `db:"-" json:"-"`
 	Memberships    []Membership `db:"-" json:"-"`
 	Messages       []Message    `db:"-" json:"-"`
 	Rooms          []Room       `db:"-" json:"-"`
@@ -1534,6 +1714,7 @@ type tableUser struct {
 	Status         arel.SQLiteText[*User]
 	Bio            arel.SQLiteText[*User]
 	Avatar         childAssociation[User, Avatar]
+	Bans           childAssociation[User, Ban]
 	Memberships    childAssociation[User, Membership]
 	Messages       childAssociation[User, Message]
 	Rooms          childAssociation[User, Room]
@@ -1557,6 +1738,14 @@ var Users = tableUser{
 			row.Avatar = &items[0]
 		}
 	}).WithParent("users", []string{"id"}).WithInverse("Avatar.User", func(child *Avatar, owner *User) { child.User = owner }), &storeAvatar, childPlanner[Avatar](opsAvatar{}).writePlan},
+	Bans: childAssociation[User, Ban]{sqlite.NewAssociation("User.Bans", relationBan(), []string{"user_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []Ban) {
+		if items == nil {
+			items = []Ban{}
+		}
+		row.Bans = items
+	}).WithParent("users", []string{"id"}).WithInverse("Ban.User", func(child *Ban, owner *User) { child.User = owner }), &storeBan, childPlanner[Ban](opsBan{}).writePlan},
 	Memberships: childAssociation[User, Membership]{sqlite.NewAssociation("User.Memberships", relationMembership(), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Membership) {

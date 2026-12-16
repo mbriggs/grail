@@ -638,6 +638,8 @@ github.com/mbriggs/grail/examples/once.TestServerLifecycle
 github.com/mbriggs/grail/examples/once/web.TestVerifiedSignup
 github.com/mbriggs/grail/examples/once/web.TestProfileCredentials
 github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
+github.com/mbriggs/grail/examples/once/web.TestModeration
+github.com/mbriggs/grail/examples/once/web.TestPeopleVisibility
 github.com/mbriggs/grail/examples/once/web.TestMessageHistory
 github.com/mbriggs/grail/examples/once/web.TestRoomManagement
 github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence

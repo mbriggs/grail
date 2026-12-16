@@ -5,6 +5,7 @@
 	<a href="/rooms/closeds/new">New closed room</a>
 	<a href="/rooms/directs/new">New direct conversation</a>
 	<footer>
+		<a href="/account/users">People</a>
 		<a href="/session">Account</a>
 		<a href="/account/edit">Invite people</a>
 	</footer>

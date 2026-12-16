@@ -269,6 +269,43 @@ try {
   await other.waitForURL("**/rooms/1")
   await sidebar.getByText("All Talk").waitFor()
   assert.equal(await sidebar.getByText("Library").count(),0)
+
+  // One reader sees the removals live. The sleeping tab must recover
+  // from history even though it missed both deletion broadcasts.
+  const sleeping = await context.newPage()
+  await sleeping.goto(page.url())
+  await sleeping.waitForSelector("[data-connected]",{state:"attached"})
+  await post("Still here")
+  await post("Spam one",other)
+  await post("Spam two",other)
+  for (const reader of [page,sleeping]) await reader.getByText("Spam two").waitFor()
+  await disconnect(sleeping)
+  const admin = await context.newPage()
+  await admin.goto(new URL("/account/users",page.url()).href)
+  await admin.getByRole("link",{name:"Grace"}).click()
+  const ban = admin.getByRole("button",{name:"Ban Grace"})
+  admin.once("dialog",d=>d.dismiss())
+  await ban.click()
+  await ban.waitFor()
+  admin.once("dialog",d=>d.accept())
+  await ban.click()
+  const undo = admin.getByRole("button",{name:"Remove ban"})
+  await undo.waitFor()
+  await other.locator("[data-connected]").waitFor({state:"detached"})
+  assert.ok((await context.request.post(process.argv[3]+"/moderation")).ok())
+  await page.getByText("Spam two").waitFor({state:"detached"})
+  assert.ok(await sleeping.getByText("Spam two").isVisible())
+  await sleeping.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
+  await sleeping.waitForSelector("[data-connected]",{state:"attached"})
+  for (const reader of [page,sleeping]) {
+    assert.equal(await reader.getByText(/^Spam (one|two)$/).count(),0)
+    await reader.getByText("Still here").waitFor()
+  }
+  admin.once("dialog",d=>d.accept())
+  await undo.click()
+  await ban.waitFor()
+  await other.reload()
+  await other.waitForURL("**/session/new*")
 } finally {
   await browser.close()
 }

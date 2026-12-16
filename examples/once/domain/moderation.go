@@ -1,0 +1,116 @@
+package domain
+
+import (
+	"context"
+	"database/sql"
+	"net/netip"
+
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+type clientAddress struct{}
+
+// CheckAddress carries only a canonical public address to session creation.
+// A proxy or a household sharing a private address must never be banned.
+func CheckAddress(ctx context.Context, db sqlite.DB, address string) (context.Context, bool, error) {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return ctx, false, nil
+	}
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" {
+		return ctx, false, nil
+	}
+	blocked, err := Bans.Where(Bans.IPAddress.Eq(ip.String())).Exists(ctx, db)
+	return context.WithValue(ctx, clientAddress{}, ip.String()), blocked, err
+}
+
+type bannedContent struct{ User, Through int64 }
+
+const removals sqlitejob.Queue[bannedContent] = "users.remove_banned_content"
+
+// SetBan serializes the administrator check, session revocation and cleanup
+// boundary with message writes. A later unban never restores old sessions.
+func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		admin, err := activePeople().Where(Users.ID.Eq(actor), Users.Role.Eq("administrator")).Exists(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !admin || actor == user {
+			return ErrForbidden
+		}
+		target := Users.Where(Users.ID.Eq(user), Users.Status.Ne("deactivated"), Users.Role.Ne("bot"))
+		status := "active"
+		if ban {
+			status = "banned"
+		}
+		n, err := target.UpdateAll(ctx, tx, Users.Status.Set(status))
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return sql.ErrNoRows
+		}
+		if !ban {
+			_, err := Bans.Where(Bans.UserID.Eq(user)).DeleteAll(ctx, tx)
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO bans(user_id,ip_address)
+ SELECT DISTINCT user_id,ip_address FROM sessions WHERE user_id=? AND ip_address<>''
+ ON CONFLICT DO NOTHING`, user); err != nil {
+			return err
+		}
+		if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
+			return err
+		}
+		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
+			return err
+		}
+		task := bannedContent{User: user}
+		if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(id),0) FROM messages WHERE creator_id=?", user).Scan(&task.Through); err != nil {
+			return err
+		}
+		return removals.Enqueue(ctx, tx, task)
+	})
+}
+
+// BannedContent deletes one page per transaction. A later page, the
+// broadcasts and acknowledgement commit together with the deletions.
+func BannedContent(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
+	return removals.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, task bannedContent) error {
+		const limit = 50
+		rows, err := tx.QueryContext(ctx, `DELETE FROM messages WHERE id IN (
+ SELECT id FROM messages WHERE creator_id=? AND id<=? ORDER BY id LIMIT ?)
+ RETURNING id, room_id`, task.User, task.Through, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var changes []cable.Broadcast
+		for rows.Next() {
+			var post Post
+			if err := rows.Scan(&post.ID, &post.RoomID); err != nil {
+				return err
+			}
+			payload, err := render(post)
+			if err != nil {
+				return err
+			}
+			changes = append(changes, cable.Broadcast{Topic: Topic(post.RoomID), Payload: payload})
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if err := (cable.SQLite{DB: tx}).BroadcastBatch(ctx, changes); err != nil {
+			return err
+		}
+		if len(changes) == limit {
+			return removals.Enqueue(ctx, tx, task)
+		}
+		return nil
+	})
+}

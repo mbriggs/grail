@@ -171,8 +171,12 @@ func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) render(entry web.View[ApplicationHelper, domain.Post]) func(domain.Post) ([]byte, error) {
+	return postRenderer(c.ViewSnapshot(), entry)
+}
+
+func postRenderer(snapshot *web.ViewSnapshot, entry web.View[ApplicationHelper, domain.Post]) func(domain.Post) ([]byte, error) {
 	return func(post domain.Post) ([]byte, error) {
-		html, err := entry.Render(c.ViewSnapshot(), c.ApplicationHelper, post)
+		html, err := entry.Render(snapshot, ApplicationHelper{}, post)
 		return []byte(html), err
 	}
 }
@@ -195,4 +199,9 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 		_, err := w.Write(payload)
 		return err
 	}, nil
+}
+
+// RenderRemoval shares the controller's Turbo Stream template with the worker.
+func RenderRemoval() func(domain.Post) ([]byte, error) {
+	return postRenderer(loadViews(removePost).Snapshot(), removePost)
 }

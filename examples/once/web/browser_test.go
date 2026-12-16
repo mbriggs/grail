@@ -30,8 +30,15 @@ func TestBrowserCampfire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only the test process can poll mail. The app never serves the outbox.
+	// Only the test process can advance worker queues.
+	cleanup := domain.BannedContent(db, web.RenderRemoval())
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/moderation" {
+			if ok, err := cleanup(r.Context()); !ok || err != nil {
+				http.Error(w, "missing cleanup", 500)
+			}
+			return
+		}
 		var link string
 		sender := domain.PasswordMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
 			_, link, _ = strings.Cut(m.Body, "https://campfire.example")
