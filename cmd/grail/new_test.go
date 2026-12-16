@@ -300,6 +300,7 @@ func TestNewApp(t *testing.T) {
 			copySource("input", "../input/input_test.go")
 			installExample(t, "../../storage/README.md", "Local disk", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
+			edit("web/routes.go", "FormProtection{SessionCookie: sessionCookie}", "FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}")
 			edit("web/routes.go", ") (http.Handler, error) {", ", mount ...func(*http.ServeMux)) (http.Handler, error) {")
 			edit("web/routes.go", "// grail:resources", "for _, register := range mount { register(mux) }")
 			command("go", "mod", "tidy")

@@ -31,7 +31,7 @@ type portraits struct {
 }
 
 func (c *portraits) Create(context.Context) (web.Response, error) {
-	const limit = 64 << 10
+	const limit = 1 << 20
 	part, ok := web.SingleFile(c.Request, "portrait", limit)
 	if !ok || part == nil {
 		return nil, errors.New("missing portrait")
@@ -100,7 +100,12 @@ func checkPortrait(t *testing.T, base shop.ApplicationController, email string, 
 			t.Fatal(err)
 		}
 	}
-	check(png.Encode(&raw, image.NewRGBA(image.Rect(0, 0, 480, 240))))
+	// Exercise a real image larger than the default 64 KiB form budget.
+	encoder := png.Encoder{CompressionLevel: png.NoCompression}
+	check(encoder.Encode(&raw, image.NewRGBA(image.Rect(0, 0, 480, 240))))
+	if raw.Len() <= 64<<10 || raw.Len() > 1<<20 {
+		t.Fatal("unexpected portrait size", raw.Len())
+	}
 	form := multipart.NewWriter(&buf)
 	check(form.WriteField("authenticity_token", webtest.Token(t, client.Get("/session", 200))))
 	part, err := form.CreateFormFile("portrait", "portrait.png")

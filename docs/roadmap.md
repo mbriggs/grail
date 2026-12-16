@@ -9,9 +9,8 @@ of permission to publish.
 
 Use the [documentation layout](../DESIGN.md#where-to-record-the-work)
 from the first change. Link evidence once, keep the [audit](parity.md) explicit about who
-owns each behavior and remove completed work from this list. Run the first
-[independent onboarding pass](#first-independent-onboarding-pass) as soon
-as the Section 3 shop works, even if unrelated investigations are open.
+owns each behavior and remove completed work from this list. See the
+[first onboarding run](../COVERAGE.md#independent-shop) for the baseline.
 
 ## 1. Check the review against current code
 
@@ -24,14 +23,6 @@ Recheck [request tracing and shutdown](parity.md#request-tracing-and-shutdown)
 when changing startup or the worker boundary.
 
 ## 3. Deliver reusable workflows
-
-### First independent onboarding pass
-
-- [ ] **Run the shop blind.** Have a fresh developer or agent build CRUD,
-  authentication, file upload, a background job and email outside the repo
-  using only public guides. Compare with the [maintainer run](../COVERAGE.md#product-to-password-reset).
-  Record source lookups, glue code and edit-to-test time. Fix each blocker
-  and repeat the affected steps before stabilizing the APIs.
 
 ### Package ownership before v0.1
 

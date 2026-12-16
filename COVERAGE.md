@@ -1549,7 +1549,8 @@ Rename failed TestDiskPublication by overwriting the winning file.
 attachment and detachment under the writer lock. [Generated shops](cmd/grail/testdata/portrait.go)
 compile the [guide](storage/README.md#local-disk), upload after a password
 reset, reject a guest, serve both files, keep a linked portrait and sweep
-it after removal. Their link map exercises serial requests only. No test
+it after removal. The uncompressed PNG returned 413 with the default
+64 KiB request limit on SQLite. Their link map exercises serial requests only. No test
 simulates power loss.
 
 ## Direct browser uploads
@@ -3452,6 +3453,22 @@ administration URL. This is an executable documentation check. Independent
 developer onboarding and recovery after process death remain separate.
 
 ## Scaffold onboarding
+
+### Independent shop
+
+A fresh agent used public READMEs and its generated files only. No source
+lookups attempted. Both shops exercised CRUD, sessions, a committed reset
+job with local mail, and an authenticated account photo. The first run
+needed `go mod tidy` after importing storage. A stopped script left SQLite
+without `PhotoKey`. Applying the migration and regenerating fixed the
+compile error. The [upload guide](storage/README.md#upload-from-a-generated-shop)
+now covers both steps and the request limit. Both shops accepted a
+262,842-byte PNG and checked the original and preview. Five tests per
+engine passed without skips in 2.63 s on PostgreSQL and 2.25 s on SQLite
+(warm cache, Go 1.27.3, darwin/arm64). The upload took 67 new lines, one
+route edit and 82 test lines beyond copied helpers. This pass opened the
+root per upload and omitted serving, cleanup and live SMTP. The
+[maintainer test](cmd/grail/testdata/portrait.go) covers reads and cleanup.
 
 ### Product to password reset
 

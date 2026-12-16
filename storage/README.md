@@ -40,6 +40,9 @@ Open the directory once with `os.OpenRoot` and close it at shutdown.
 Only trusted code should write there. The application chooses who can
 upload and which record can refer to the returned key.
 
+Save the helper below as `photos/store.go` and run `go mod tidy` from
+the shop root to include the image dependencies. Verify with `go test ./...`.
+
 This helper accepts an image up to 1 MiB. It publishes the original
 only after a successful decode, then stores a PNG preview. Limit concurrent
 decodes separately since a small JPEG can expand to millions of pixels.
@@ -82,8 +85,28 @@ func Store(disk storage.Disk, src io.Reader) (string, error) {
 }
 ```
 
-After both writes succeed, save the key on the authorized record. For
-a read, load the current key through that record, open
+### Upload from a generated shop
+
+In `web/routes.go`, after generating authentication, change the existing
+form protection literal to
+`web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}`.
+Keep its `.Handler(...)` call. This raises the body limit for all routes
+inside that wrapper. The default 64 KiB would reject larger images with
+HTTP 413 before the action runs. Allow room for the token and multipart
+headers in addition to the file.
+
+Use a [multipart form](../web/README.md#files-and-secrets) with the
+session's authenticity token and a file input named `portrait`. In the
+authenticated action, call
+`part, ok := web.SingleFile(c.Request, "portrait", 1 << 20)`.
+Reject `!ok` or `part == nil` for a required file. Check the error from
+`part.Open()`, defer closing the file, then pass it to `photos.Store`.
+
+After both writes succeed, save the key on the authorized record.
+If you add a nullable `photo_key` column, apply the migration and run
+`bin/grail db:generate` in **each** shop before using `domain.Users.PhotoKey`.
+Refresh the PostgreSQL test database as in the [quickstart](../README.md#scaffold-a-web-app).
+For a read, load the current key through that record, open
 `disk.Root.Open(key + "/original")` and defer closing the file. Use the
 download helpers above. Never accept a directory or variant path from
 the request. Give changed transforms new filenames.
