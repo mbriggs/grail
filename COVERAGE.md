@@ -5563,6 +5563,12 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+From Once Campfire at `8a58768a38d3`, run
+`bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
+The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
+tests in 146 files, including 92 system cases. It does not execute them.
+The TSV SHA256 is `7d1addcfd45ac46594daca765c20602e27c9d6d26615906daac8d5f4e7a1f314`.
+
 [Optimistic sends](examples/once/web/testdata/composer.mjs) hold a
 POST before delivery and reuse its client ID from another account.
 Dropping the creator check in a Go overlay lost one of two pending
