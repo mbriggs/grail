@@ -4328,6 +4328,30 @@ figcaption using the filename fallback itself. It covers one figure per
 product, leaving Rails blob rendering and multi-figure galleries outside
 this test.
 
+### Singular photo edits
+
+[The photo editor](examples/sqlite/direct.go) uses the signed editor,
+product revision and attachment token to select one current row.
+[TestRailsPhotoEdits](examples/sqlite/photo_edit_test.go) sends nine
+form submissions through SQLite and [Rack with Active Record on PostgreSQL](examples/sqlite/testdata/photo_edit.rb).
+Compare the HTTP outcome mapped from the Rails save result, product name
+and both products' stored captions after every submission. Rails
+[`update_only`](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/nested_attributes.rb#L473-L501)
+updates the attached row even when the supplied ID names a different
+product's photo. With no attachment that ID raises RecordNotFound.
+The [upstream tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/nested_attributes_test.rb#L412-L456)
+also cover creation, omission and destruction.
+
+An omitted caption survives a rename. An empty value clears it.
+A length violation fails an edit but permits removal. Grail limits stored
+captions by UTF-8 bytes. The length comparison uses ASCII. Rails sees
+only the nested attributes and name. Upload, signed grants and browser
+navigation are separate Grail checks. Chromium removes without an ID
+and observes the old preview return 404. An SQLite trigger aborts after
+deletion and a second connection verifies the parent revision, name and
+caption survived. Replacing the attachment then invalidates the old grant
+even on a rename that sends no caption.
+
 ## Quoted files
 
 [Campfire replies](examples/campfire/media_test.go) originally returned

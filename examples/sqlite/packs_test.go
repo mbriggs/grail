@@ -1,12 +1,9 @@
 package sqlite
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -88,18 +85,7 @@ func TestRailsPacks(t *testing.T) {
 		}
 		results = append(results, []any{status, json.RawMessage(rows)})
 	}
-	input, err := json.Marshal(queries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/packs.rb")
-	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+pg.Config().ConnString())
-	cmd.Stdin = bytes.NewReader(input)
-	out, err := cmd.CombinedOutput()
-	expected, encodeErr := json.Marshal(results)
-	if err != nil || encodeErr != nil || !bytes.Equal(bytes.TrimSpace(out), expected) {
-		t.Fatalf("Rails %v %s, Go %v %s", err, out, encodeErr, expected)
-	}
+	compareNestedEdits(t, root, pg.Config().ConnString(), "packs.rb", queries, results)
 }
 
 func TestPackEdits(t *testing.T) {

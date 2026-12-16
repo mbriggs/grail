@@ -184,10 +184,11 @@ handlers for streaming and other paths where they are simpler.
   acknowledgements after slot transfer. [Barcodes within packs](../COVERAGE.md#barcodes-within-packs)
   cover two editable collection levels, parent-scoped IDs, sparse
   additions, removal, redisplay and rollback. [Indexed field grouping](../COVERAGE.md#indexed-field-grouping)
-  bounds discarded rows and removes repeated scans in the shop. Next
-  compare singular nested edits with Rails `update_only`. Exercise
-  creation, omitted and conflicting IDs, deletion, stale replacement
-  and rollback through an authorized parent.
+  bounds discarded rows and removes repeated scans in the shop. [Singular photo edits](../COVERAGE.md#singular-photo-edits)
+  compare Rails `update_only` across creation, conflicting IDs, edits and
+  removal. Next compare inbound ticket decoding for additional character
+  sets with Action Mailbox and Ruby Mail. Check malformed bytes, decoded
+  size limits and the stored message shown to the recipient.
 
 ## 4. Release readiness
 

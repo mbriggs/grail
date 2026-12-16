@@ -40,6 +40,12 @@ try {
   assert.equal(await caption.innerText(), "New label")
   assert.equal((await page.request.get(preview)).status(), 200)
   assert.deepEqual(events.slice(3).map(([method, status]) => [method, status]), [["POST", 303], ["POST", 303]])
+  await Promise.all([page.waitForNavigation(), page.getByRole("button", {name: "Remove photo"}).click()])
+  assert.equal(await page.locator("figure").count(), 0)
+  assert.equal((await page.request.get(preview)).status(), 404)
+  const removed = new URLSearchParams(events.at(-1)[2])
+  assert.equal(removed.get("product[photo_attributes][_destroy]"), "1")
+  assert.equal(removed.has("product[photo_attributes][id]"), false)
 } finally {
   await browser.close()
 }

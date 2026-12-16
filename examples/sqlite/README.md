@@ -1040,7 +1040,15 @@ returns two different signed values.
   The redirect opens a five-minute thumbnail link.
 
 Return to the editor to change the caption or remove the attachment
-without uploading again. Captions are plain text up to 1,024 bytes. A
+without uploading again. Send `product[photo_attributes][caption]` to
+change the caption. Omit it to keep the current text or send an empty
+string to clear it. Send `product[photo_attributes][_destroy]=1` with
+the signed `current` grant to remove the photo. No child ID is needed.
+The grant identifies the attachment even if a client supplies an ID.
+Old forms using flat `caption` or `remove` fields return 422. Reload
+the editor to get the nested controls.
+
+Captions are plain text up to 1,024 bytes. A
 blank caption displays the filename. Products sharing an original can
 have different captions. Each edit checks the editor, product revision
 and current attachment. Removal revokes that product's thumbnail link.

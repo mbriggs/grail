@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"html/template"
@@ -67,12 +68,12 @@ var photoForm = template.Must(template.New("photo").Parse(`<!doctype html>
 <figure><img src="/photos/{{.Preview}}" alt="{{.Product.ProductPhoto.Filename}}">
 <figcaption>{{.Label}}</figcaption></figure>
 {{end}}
-<label>Caption <input name="caption" value="{{with .Product.ProductPhoto}}{{.Caption}}{{end}}"></label>
+<label>Caption <input name="product[photo_attributes][caption]" value="{{with .Product.ProductPhoto}}{{.Caption}}{{end}}"></label>
 <label>Photo <input type="file" {{if not .Current}}required{{end}} name="photo" accept="image/png,image/jpeg"
  data-direct-upload-url="/products/{{.Product.ID}}/photo/{{.Product.LockVersion}}/uploads"
  data-checksum-algorithm="sha256"></label>
 <button>Save</button>
-{{if .Current}}<button name="remove" value="1">Remove photo</button>{{end}}</form>`))
+{{if .Current}}<button name="product[photo_attributes][_destroy]" value="1">Remove photo</button>{{end}}</form>`))
 
 func (e photoEditor) editor(w http.ResponseWriter, r *http.Request) (int64, string) {
 	id, err := web.ID(r)
@@ -203,6 +204,61 @@ func (e photoEditor) put(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type photoChanges struct {
+	caption          string
+	supplied, remove bool
+}
+
+// The signed grant selects the attachment. As in update_only, a nested
+// ID cannot redirect a write to another product's photo.
+func photoAttributes(r *http.Request, existing bool) (photoChanges, int) {
+	const prefix = "product[photo_attributes]"
+	const caption = prefix + "[caption]"
+	form := r.PostForm
+	var changes photoChanges
+	if form.Has("remove") || form.Has("caption") || r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
+		return changes, 422
+	}
+	id, err := childID(form[prefix+"[id]"])
+	if err != nil {
+		return changes, 422
+	}
+	if id != 0 && !existing {
+		return changes, 409
+	}
+	changes.remove, err = destroyValue(form[prefix+"[_destroy]"])
+	if err != nil || changes.remove && !existing {
+		return changes, 422
+	}
+	changes.supplied = form.Has(caption)
+	if changes.supplied {
+		changes.caption, err = params.Scalar[string](form[caption])
+		if err != nil || !changes.remove && len(changes.caption) > 1024 {
+			return changes, 422
+		}
+	}
+	return changes, 0
+}
+
+func (a photoChanges) apply(ctx context.Context, tx *sqlite.Tx, edit photoEdit) error {
+	f := inventory.ProductPhotos
+	q := f.Where(f.ProductID.Eq(edit.Product), f.AccessToken.Eq(edit.Current))
+	var n int64
+	var err error
+	switch {
+	case a.remove:
+		n, err = q.DeleteAll(ctx, tx)
+	case a.supplied:
+		n, err = q.UpdateAll(ctx, tx, f.Caption.Set(a.caption))
+	default:
+		n, err = q.Count(ctx, tx)
+	}
+	if err == nil && n != 1 {
+		return record.ErrStale
+	}
+	return err
+}
+
 func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 	id, user := e.editor(w, r)
 	if user == "" {
@@ -221,10 +277,9 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	caption, captionErr := params.Scalar[string](form["caption"])
-	remove := form.Has("remove")
-	if form.Has("caption") && captionErr != nil || len(caption) > 1024 || remove && (!existing || len(form["remove"]) != 1 || form.Get("remove") != "1") {
-		w.WriteHeader(422)
+	attrs, status := photoAttributes(r, existing)
+	if status != 0 {
+		w.WriteHeader(status)
 		return
 	}
 	if nameErr != nil || name == "" {
@@ -238,21 +293,9 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 			return "", err
 		}
 		if existing {
-			f := inventory.ProductPhotos
-			q := f.Where(f.ProductID.Eq(id), f.AccessToken.Eq(edit.Current))
-			var n int64
-			var err error
-			if remove {
-				n, err = q.DeleteAll(ctx, tx)
-			} else {
-				n, err = q.UpdateAll(ctx, tx, f.Caption.Set(caption))
-			}
-			if err == nil && n != 1 {
-				err = record.ErrStale
-			}
-			return "", err
+			return "", attrs.apply(ctx, tx, edit)
 		}
-		row, err := e.Attach(ctx, tx, id, Photo{key: edit.Key, Filename: edit.Filename, Caption: caption})
+		row, err := e.Attach(ctx, tx, id, Photo{key: edit.Key, Filename: edit.Filename, Caption: attrs.caption})
 		if err != nil {
 			return "", err
 		}

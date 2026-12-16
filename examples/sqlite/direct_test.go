@@ -47,7 +47,7 @@ func TestBrowserDirectPhoto(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	product, err := inventory.Products.Find(ctx, reader.DB, 1)
-	if err != nil || product.Name != "Green tea" || product.LockVersion != 3 {
+	if err != nil || product.Name != "Green tea" || product.LockVersion != 4 {
 		t.Fatal(product, err)
 	}
 }
@@ -280,12 +280,7 @@ func TestPhotoCaptions(t *testing.T) {
 	c := newPhotoClient(t, a)
 	form := func(id string) url.Values {
 		t.Helper()
-		page := c.request("GET", "/products/"+id+"/photo", "staff", "", nil, 200)
-		match := regexp.MustCompile(`name="current" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
-		if match == nil {
-			t.Fatal("no edit grant for attached photo")
-		}
-		return url.Values{"name": {"Tea " + id}, "current": {match[1]}, "caption": {"caption " + id}}
+		return url.Values{"name": {"Tea " + id}, "current": {c.currentPhoto(id)}, "product[photo_attributes][caption]": {"caption " + id}}
 	}
 	save := func(user, id string, values url.Values, want int) {
 		t.Helper()
@@ -294,13 +289,13 @@ func TestPhotoCaptions(t *testing.T) {
 	one, two := form("1"), form("2")
 	save("other", "1", one, 404)
 	save("staff", "2", one, 404)
-	one["caption"] = []string{"first", "second"}
+	one["product[photo_attributes][caption]"] = []string{"first", "second"}
 	save("staff", "1", one, 422)
 	for _, invalid := range []string{strings.Repeat("x", 1025), "bad\x00", "bad\xff"} {
-		one.Set("caption", invalid)
+		one.Set("product[photo_attributes][caption]", invalid)
 		save("staff", "1", one, 422)
 	}
-	one.Set("caption", "<b>Tea & cake</b>")
+	one.Set("product[photo_attributes][caption]", "<b>Tea & cake</b>")
 	save("staff", "1", one, 303)
 	save("staff", "1", one, 409)
 	save("staff", "2", two, 303)
@@ -325,7 +320,7 @@ func TestPhotoCaptions(t *testing.T) {
 		t.Fatal(page)
 	}
 	remove := form("2")
-	remove.Set("remove", "1")
+	remove.Set("product[photo_attributes][_destroy]", "1")
 	save("staff", "2", remove, 303)
 	c.request("GET", second, "", "", nil, 404)
 	if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {

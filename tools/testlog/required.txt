@@ -158,6 +158,7 @@ github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorLateWrite
 github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorRecovery
 github.com/mbriggs/grail/examples/sqlite.TestSharedProductPhoto
 github.com/mbriggs/grail/examples/sqlite.TestPhotoCaptions
+github.com/mbriggs/grail/examples/sqlite.TestPhotoEditRollback
 github.com/mbriggs/grail/examples/sqlite.TestGalleryForm
 github.com/mbriggs/grail/examples/sqlite.TestGalleryUpload
 github.com/mbriggs/grail/examples/sqlite.TestRemoteGalleryUpload
