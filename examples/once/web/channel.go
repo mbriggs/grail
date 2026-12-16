@@ -28,55 +28,76 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 	if err != nil {
 		return actioncable.Connection{}, err
 	}
-	check := func(ctx context.Context) error {
-		id, err := domain.Resume(ctx, s.db, token)
-		if errors.Is(err, domain.ErrUnauthorized) || err == nil && id != user {
-			return actioncable.ErrUnauthorized
-		}
+	connection := applicationConnection{s, token, user}
+	return actioncable.Connection{Check: connection.check, Channels: map[string]actioncable.Subscribe{
+		"RoomMessagesChannel": connection.subscribeRoom,
+	}}, nil
+}
+
+type applicationConnection struct {
+	roomStreams
+	token string
+	user  int64
+}
+
+func (c applicationConnection) check(ctx context.Context) error {
+	id, err := domain.Resume(ctx, c.db, c.token)
+	if errors.Is(err, domain.ErrUnauthorized) || err == nil && id != c.user {
+		return actioncable.ErrUnauthorized
+	}
+	return err
+}
+
+type roomMessagesChannel struct {
+	applicationConnection
+	room int64
+	sub  *cable.Subscription
+}
+
+func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
+	var params struct {
+		Name string `json:"signed_stream_name"`
+	}
+	if json.Unmarshal(raw, &params) != nil {
+		return actioncable.Channel{}, actioncable.ErrReject
+	}
+	room, err := c.names.Verify(params.Name)
+	if err != nil {
+		return actioncable.Channel{}, actioncable.ErrReject
+	}
+	ch := roomMessagesChannel{applicationConnection: c, room: room}
+	if err := ch.authorize(ctx); err != nil {
+		return actioncable.Channel{}, err
+	}
+	ch.sub, err = c.listener.Subscribe(ctx, domain.Topic(room))
+	if err != nil {
+		return actioncable.Channel{}, err
+	}
+	return actioncable.Channel{Close: ch.sub.Close, Stream: ch.stream}, nil
+}
+
+func (ch roomMessagesChannel) authorize(ctx context.Context) error {
+	if err := ch.check(ctx); err != nil {
 		return err
 	}
-	subscribe := func(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
-		var params struct {
-			Name string `json:"signed_stream_name"`
-		}
-		if json.Unmarshal(raw, &params) != nil {
-			return actioncable.Channel{}, actioncable.ErrReject
-		}
-		room, err := s.names.Verify(params.Name)
+	ok, err := domain.Member(ctx, ch.db, ch.user, ch.room)
+	if err == nil && !ok {
+		return actioncable.ErrReject
+	}
+	return err
+}
+
+func (ch roomMessagesChannel) stream(ctx context.Context, send actioncable.Transmit) error {
+	for {
+		msg, err := ch.sub.Next(ctx)
 		if err != nil {
-			return actioncable.Channel{}, actioncable.ErrReject
-		}
-		authorize := func(ctx context.Context) error {
-			if err := check(ctx); err != nil {
-				return err
-			}
-			ok, err := domain.Memberships.Where(domain.Memberships.RoomID.Eq(room), domain.Memberships.UserID.Eq(user)).Exists(ctx, s.db)
-			if err == nil && !ok {
-				return actioncable.ErrReject
-			}
 			return err
 		}
-		if err := authorize(ctx); err != nil {
-			return actioncable.Channel{}, err
+		if err := ch.authorize(ctx); err != nil {
+			return err
 		}
-		sub, err := s.listener.Subscribe(ctx, domain.Topic(room))
-		if err != nil {
-			return actioncable.Channel{}, err
+		if err := send(ctx, string(msg.Payload)); err != nil {
+			return err
 		}
-		return actioncable.Channel{Close: sub.Close, Stream: func(ctx context.Context, send actioncable.Transmit) error {
-			for {
-				msg, err := sub.Next(ctx)
-				if err != nil {
-					return err
-				}
-				if err := authorize(ctx); err != nil {
-					return err
-				}
-				if err := send(ctx, string(msg.Payload)); err != nil {
-					return err
-				}
-			}
-		}}, nil
 	}
-	return actioncable.Connection{Check: check, Channels: map[string]actioncable.Subscribe{"RoomMessagesChannel": subscribe}}, nil
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -91,9 +92,7 @@ func (e photoEditor) verifyRemote(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var key string
-	err = e.DB.QueryRowContext(ctx, `UPDATE original_uploads SET preview=? WHERE blob_key=?
- AND EXISTS(SELECT 1 FROM products WHERE id=? AND lock_version=?) RETURNING blob_key`, data, edit.Key, id, edit.Version).Scan(&key)
+	err = inventory.SaveUploadPreview(ctx, e.DB, edit.Key, id, edit.Version, data)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return

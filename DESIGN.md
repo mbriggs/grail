@@ -96,6 +96,13 @@ own inherited preparation and action exceptions. Installing
 [authentication](DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
 makes sign-in the controller default. Direct HTTP handlers keep their own
 access rules.
+
+Keep SQL out of controllers, filters, channels and HTTP handlers. Use
+typed model operations or call a domain function. Put SQL text, driver
+calls and membership-scoped queries in the domain. Controllers can pass
+a transaction through several operations. Check access again inside
+the write when it can change concurrently.
+
 A controller can serve several resources. Regenerating a join code needs
 only a create handler for `POST /account/join_code`. In [Campfire](examples/campfire/web/messages.go),
 listing and posting share a signed-in user and room ID. Editing and

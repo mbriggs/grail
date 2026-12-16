@@ -49,11 +49,21 @@ func TestMessageDelivery(t *testing.T) {
 	}
 	subscribe := conn.Channels["RoomMessagesChannel"]
 	ident, _ := json.Marshal(map[string]string{"signed_stream_name": matches[1]})
+	for _, raw := range []string{`{}`, `{"signed_stream_name":1}`, `{"signed_stream_name":"` + matches[1] + `x"}`} {
+		if _, err := subscribe(t.Context(), json.RawMessage(raw)); !errors.Is(err, actioncable.ErrReject) {
+			t.Fatalf("invalid stream: %v", err)
+		}
+	}
 	channel, err := subscribe(t.Context(), ident)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer channel.Close()
+	second, err := subscribe(t.Context(), ident)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
 	post := func(status int) *httptest.ResponseRecorder {
 		fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "message[body]": {"<strong>Hi</strong><script>bad()</script>"}, "message[client_message_id]": {"123"}}
 		r := httptest.NewRequest("POST", "/rooms/1/messages", strings.NewReader(fields.Encode()))
@@ -96,4 +106,16 @@ func TestMessageDelivery(t *testing.T) {
 	}
 	client.Get("/rooms/1", 404)
 	post(404)
+	if _, err := db.Exec("INSERT INTO memberships(user_id,room_id,involvement) VALUES(1,1,'mentions')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := domain.SignOut(ctx, db, token); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Stream(ctx, func(context.Context, any) error { return errors.New("delivered after logout") }); !errors.Is(err, actioncable.ErrUnauthorized) {
+		t.Fatal(err)
+	}
+	if err := conn.Check(ctx); !errors.Is(err, actioncable.ErrUnauthorized) {
+		t.Fatal(err)
+	}
 }

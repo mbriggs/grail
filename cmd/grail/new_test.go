@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -308,6 +309,7 @@ func TestNewApp(t *testing.T) {
 			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ view.Forms().ButtonTo("Sign out", "/session", "DELETE") }}`
 			edit("web/templates/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Register the actions and form", "html"))
+			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
 			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
 				t.Fatal("lost edited session action", err)

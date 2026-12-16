@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
@@ -44,17 +43,11 @@ func imagesFor(ctx context.Context, db record.DB, messages []chat.Message) (emoj
 	if len(names) == 0 {
 		return nil, nil
 	}
-	rows, err := db.Query(ctx, "SELECT name, id FROM custom_emojis WHERE name = ANY($1)", names)
-	if err != nil {
-		return nil, err
-	}
+	ids, err := chat.EmojiIDs(ctx, db, names)
 	images := emojiImages{}
-	var name string
-	var id int64
-	_, err = pgx.ForEachRow(rows, []any{&name, &id}, func() error {
+	for name, id := range ids {
 		images[":"+name+":"] = id
-		return nil
-	})
+	}
 	return images, err
 }
 

@@ -70,8 +70,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			return
 		}
 		if edit.Remote != nil {
-			var data []byte
-			err := e.DB.QueryRowContext(r.Context(), "SELECT preview FROM original_uploads WHERE blob_key=? AND preview IS NOT NULL", edit.Key).Scan(&data)
+			data, err := inventory.UploadPreview(r.Context(), e.DB, edit.Key)
 			if err != nil {
 				web.Failure(w, r, err)
 				return

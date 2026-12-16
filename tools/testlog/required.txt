@@ -554,6 +554,7 @@ github.com/mbriggs/grail/storage.TestImageLimits
 github.com/mbriggs/grail/storage.TestThumbnailFit
 github.com/mbriggs/grail/storage.TestPhoneOrientation
 github.com/mbriggs/grail/tools/crap.TestClosureAttribution
+github.com/mbriggs/grail/tools/testlog.TestControllerSQL
 github.com/mbriggs/grail/tools/testlog.TestFuzzDiscovery
 github.com/mbriggs/grail/tools/testlog.TestIncompleteStreams
 github.com/mbriggs/grail/tools/testlog.TestPackageSkips

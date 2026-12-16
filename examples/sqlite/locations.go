@@ -151,8 +151,6 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 	out.WriteTo(w)
 }
 
-// Warehouse region has SQLite NOCASE collation. Let the parent column
-// match imported placements even when the stored spelling differs.
 func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inventory.Product, error) {
 	p, err := inventory.Products.Find(ctx, db, id)
 	if err != nil {
@@ -164,18 +162,12 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 	if err != nil {
 		return p, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT w.region,w.code,l.id IS NOT NULL,coalesce(l.id,0),coalesce(l.aisle,'')
- FROM warehouses w LEFT JOIN placements l ON w.region=l.region AND w.code=l.warehouse_code AND l.product_id=?
- ORDER BY w.region,w.code`, id)
+	slots, err := inventory.WarehouseSlots(ctx, db, id)
 	if err != nil {
 		return p, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var row locationRow
-		if err := rows.Scan(&row.Region, &row.Code, &row.Existing, &row.ID, &row.Aisle); err != nil {
-			return p, err
-		}
+	for _, slot := range slots {
+		row := locationRow{Region: slot.Region, Code: slot.Code, Aisle: slot.Aisle, Existing: slot.Existing, ID: slot.ID}
 		row.Scope = fmt.Sprintf("product[placements_attributes][%d]", len(page.Rows))
 		// Imports can move a placement without touching Product.LockVersion.
 		// Compare the displayed slot as well as its ID under the writer lock.
@@ -183,7 +175,7 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 		row.Original = fmt.Sprintf("%x", sha256.Sum256(data))
 		page.Rows = append(page.Rows, row)
 	}
-	return p, rows.Err()
+	return p, nil
 }
 
 // HTML follows the loaded rows. A JSON client still has the submitted

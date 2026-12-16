@@ -228,3 +228,13 @@ func (m Message) PlainText() string {
 	}
 	return m.Body
 }
+
+func (u User) FileReference(ctx context.Context, db record.DB, room, message int64) (string, string, time.Time, error) {
+	var file string
+	var name string
+	var updated time.Time
+	err := db.QueryRow(ctx, `SELECT f.file_id::text,m.filename,m.updated_at FROM messages m
+ JOIN message_files f ON f.message_id=m.id JOIN memberships mm ON mm.room_id=m.room_id
+ WHERE m.id=$1 AND m.room_id=$2 AND mm.user_id=$3`, message, room, u.ID).Scan(&file, &name, &updated)
+	return file, name, updated, err
+}

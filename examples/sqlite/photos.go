@@ -155,10 +155,7 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var key string
-	var preview []byte
-	err = p.DB.QueryRowContext(r.Context(), `SELECT blob_key,NULL FROM product_photos WHERE access_token=?1
- UNION ALL SELECT blob_key,preview FROM gallery_photos WHERE access_token=?1`, token).Scan(&key, &preview)
+	key, preview, err := inventory.PhotoPreview(r.Context(), p.DB, token)
 	if err != nil {
 		web.Failure(w, r, err)
 		return

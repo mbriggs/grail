@@ -38,10 +38,7 @@ func (o Originals) attachment(r *http.Request) (inventory.ProductPhoto, error) {
 	if err != nil || link.AccessToken == "" {
 		return inventory.ProductPhoto{}, sql.ErrNoRows
 	}
-	var photo inventory.ProductPhoto
-	err = o.DB.QueryRowContext(r.Context(), `SELECT product_id,blob_key,filename FROM product_photos WHERE access_token=?1
- UNION ALL SELECT product_id,blob_key,filename FROM gallery_photos WHERE access_token=?1 AND preview IS NOT NULL`, link.AccessToken).Scan(&photo.ProductID, &photo.BlobKey, &photo.Filename)
-	return photo, err
+	return inventory.OriginalPhoto(r.Context(), o.DB, link.AccessToken)
 }
 
 func (o Originals) ServeHTTP(w http.ResponseWriter, r *http.Request) {

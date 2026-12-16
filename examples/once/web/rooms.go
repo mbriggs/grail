@@ -22,7 +22,7 @@ func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
-	err := c.DB.QueryRowContext(ctx, `SELECT room_id FROM memberships WHERE user_id=? ORDER BY room_id=? DESC,room_id LIMIT 1`, c.UserID, id).Scan(&id)
+	id, err := domain.LastRoom(ctx, c.DB, c.UserID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +40,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil || id <= 0 {
 		return timeline{}, sql.ErrNoRows
 	}
-	var name string
-	err = c.DB.QueryRowContext(ctx, `SELECT name FROM rooms JOIN memberships ON rooms.id=room_id WHERE user_id=? AND room_id=?`, c.UserID, id).Scan(&name)
+	name, err := domain.RoomName(ctx, c.DB, c.UserID, id)
 	if err != nil {
 		return timeline{}, err
 	}

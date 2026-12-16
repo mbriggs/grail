@@ -140,12 +140,7 @@ func (ApplicationHelper) AudioFile(name string) bool {
 
 // Issue a reference only on demand, outside shared timeline fragments.
 func (a *app) fileReference(w http.ResponseWriter, r *http.Request, q messageRequest) error {
-	var file string
-	var name string
-	var updated time.Time
-	err := a.db.QueryRow(r.Context(), `SELECT f.file_id::text,m.filename,m.updated_at FROM messages m
- JOIN message_files f ON f.message_id=m.id JOIN memberships mm ON mm.room_id=m.room_id
- WHERE m.id=$1 AND m.room_id=$2 AND mm.user_id=$3`, q.messageID, q.roomID, q.user.ID).Scan(&file, &name, &updated)
+	file, name, updated, err := q.user.FileReference(r.Context(), a.db, q.roomID, q.messageID)
 	if err != nil {
 		return err
 	}

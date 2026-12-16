@@ -125,3 +125,18 @@ func (u User) RemoveEmoji(ctx context.Context, db record.DB, id int64) error {
 		return err
 	})
 }
+
+func EmojiIDs(ctx context.Context, db record.DB, names []string) (map[string]int64, error) {
+	rows, err := db.Query(ctx, "SELECT name, id FROM custom_emojis WHERE name = ANY($1)", names)
+	if err != nil {
+		return nil, err
+	}
+	images := map[string]int64{}
+	var name string
+	var id int64
+	_, err = pgx.ForEachRow(rows, []any{&name, &id}, func() error {
+		images[name] = id
+		return nil
+	})
+	return images, err
+}
