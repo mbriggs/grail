@@ -1967,6 +1967,17 @@ An ordered subquery in a bulk update admitted ID 1 before urgent ID 3
 on SQLite. The [same regression](job/sqlite/concurrency_test.go) now
 agrees with [PostgreSQL](job/concurrency_test.go).
 
+The [standalone SQLite dispatcher](job/sqlite/dispatcher.go) uses the same
+admission path as worker polls. An operator can dispatch just the labels
+queue while every worker is offline. A shared printer slot still goes to
+the best waiter across queues. Restricting promotion to labels would let
+an operator bypass a more urgent invoice. SQLite serializes writers, so
+probe candidates before reserving the writer, recheck deadlines and
+eligibility inside the transaction, and interleave batch maintenance
+between pages. Competing dispatchers may duplicate reads and return
+an empty page after losing a race. They cannot double-admit the same
+schedule.
+
 ### D68. What survives a SQLite scheduler restart?
 
 Persist the next UTC instant with the task. A daily check due Monday

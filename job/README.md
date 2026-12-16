@@ -656,6 +656,9 @@ claims.
 
 ### Dedicated dispatcher
 
+For SQLite, see [dispatch scheduled jobs](../examples/sqlite/README.md#dispatch-scheduled-jobs).
+The following supervisor example uses PostgreSQL.
+
 ```go
 dispatcher := job.Dispatcher{BatchSize: 100}
 return (job.Supervisor{}).Run(ctx, pool, dispatcher.Process("admission"))

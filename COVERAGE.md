@@ -573,6 +573,25 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite job dispatch
+
+[Solid Queue](job/testdata/process_loss.rb) drains three due jobs in
+pages of two, one and zero, leaves a future job alone and checks semaphore
+recovery. [SQLite dispatcher tests](job/sqlite/dispatcher_test.go) exercise
+priority within a page, paused queues, shared keys, rollback on the last
+admission, idle reads behind a writer, contention recovery, shutdown and
+a failed batch callback followed by another page. The [upgrade rehearsal](cmd/grail/release_test.go)
+admits a checkpoint through the new CLI before a consumer resumes it.
+
+[Two stale snapshots](internal/sqlitejob/dispatch_test.go) exercise
+competing admissions and a WAL renewal between selection and release.
+The renewal test constructs the stale deadline explicitly. The plan guard
+requires an expiry index search and primary key recheck. Casting the
+fractional clock to an integer turned the search into an index scan.
+Integer deadlines compare directly to that clock. Page size bounds
+writes, though grouping expired keys can inspect every expired candidate
+and a queue filter can pass over other queues' due schedules.
+
 ## SQLite job continuations
 
 [SQLite](job/sqlite/continuation_test.go) and [PostgreSQL](job/continuation_test.go)

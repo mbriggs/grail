@@ -210,6 +210,14 @@ github.com/mbriggs/grail/job/sqlite.TestStopRollbackAndFencing
 github.com/mbriggs/grail/job/sqlite.TestRuleBoundaries
 github.com/mbriggs/grail/job/sqlite.TestConcurrencySchedules
 github.com/mbriggs/grail/job/sqlite.TestConcurrencyWorkers
+github.com/mbriggs/grail/internal/sqlitejob.TestDispatchSnapshots
+github.com/mbriggs/grail/internal/sqlitejob.TestDispatchRenewal
+github.com/mbriggs/grail/internal/sqlitejob.TestDispatchIndexes
+github.com/mbriggs/grail/job/sqlite.TestDispatchPages
+github.com/mbriggs/grail/job/sqlite.TestDispatchRecovery
+github.com/mbriggs/grail/job/sqlite.TestDispatcherRun
+github.com/mbriggs/grail/job/sqlite.TestDispatchConfiguration
+github.com/mbriggs/grail/job/sqlite.TestDispatcherBatches
 github.com/mbriggs/grail/job/sqlite.TestScheduledConflictPage
 github.com/mbriggs/grail/job/sqlite.TestConcurrencyAdmission
 github.com/mbriggs/grail/job/sqlite.TestConcurrencyClear

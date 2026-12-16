@@ -335,4 +335,29 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if got := run("jobs:queues"); got != "[]" {
 		t.Fatal(got)
 	}
+	for _, args := range []string{"jobs:dispatch", "jobs:dispatch labels 0", "jobs:dispatch-all 0", "jobs:release-blocked -1"} {
+		if err := app.run(ctx, strings.Fields(args)); err == nil {
+			t.Fatal(args)
+		}
+	}
+	for range 3 {
+		if err := sqlitejob.Queue[int]("labels").EnqueueWith(ctx, db, 1, sqlitejob.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE grail_jobs_pending SET available_at=1")
+	if got := run("jobs:dispatch labels 2"); got != "2" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:dispatch-all"); got != "1" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:release-blocked"); got != "0" {
+		t.Fatal(got)
+	}
+	exec("UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL")
+	if got := run("jobs:release-blocked 1"); got != "1" {
+		t.Fatal(got)
+	}
+
 }

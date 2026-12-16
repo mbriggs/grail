@@ -16,7 +16,8 @@ const sqliteJobsUsage = `SQLite jobs (GRAIL_SQLITE_PATH)
 grail jobs:queues|jobs:recurring|jobs:sweep-batches
 grail jobs:batches [BEFORE_ID]
 grail jobs:status|jobs:pause|jobs:resume QUEUE
-grail jobs:clear-ready QUEUE [BATCH_SIZE]
+grail jobs:release-blocked|jobs:dispatch-all [BATCH_SIZE]
+grail jobs:dispatch|jobs:clear-ready QUEUE [BATCH_SIZE]
 grail jobs:failures QUEUE [failure-JOB-GENERATION]
 grail jobs:retry|jobs:discard QUEUE failure-JOB-GENERATION [...]`
 
@@ -29,8 +30,9 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	}
 	op := args[0]
 	enc := json.NewEncoder(out)
-	if op == "jobs:batches" || op == "jobs:sweep-batches" {
-		return sqliteBatchCommand(ctx, path, args, enc)
+	switch op {
+	case "jobs:batches", "jobs:sweep-batches", "jobs:dispatch", "jobs:dispatch-all", "jobs:release-blocked":
+		return sqliteMaintenance(ctx, path, args, enc)
 	}
 	if (op == "jobs:queues" || op == "jobs:recurring") && len(args) == 1 {
 		return listSQLiteJobs(ctx, path, op, enc)
@@ -190,7 +192,7 @@ func listSQLiteJobs(ctx context.Context, path, op string, enc *json.Encoder) err
 	return enc.Encode(names)
 }
 
-func sqliteBatchCommand(ctx context.Context, path string, args []string, enc *json.Encoder) error {
+func sqliteMaintenance(ctx context.Context, path string, args []string, enc *json.Encoder) error {
 	opts, err := parseJobOptions(args)
 	if err != nil {
 		return err
@@ -212,7 +214,21 @@ func sqliteBatchCommand(ctx context.Context, path string, args []string, enc *js
 		return err
 	}
 	defer db.Close()
-	n, err := sqlitejob.SweepBatches(ctx, db, opts.size)
+	var n int64
+	switch args[0] {
+	case "jobs:dispatch":
+		var count int
+		count, err = sqlitejob.Queue[any](opts.queue).DispatchNext(ctx, db, opts.size)
+		n = int64(count)
+	case "jobs:dispatch-all":
+		var count int
+		count, err = (sqlitejob.Dispatcher{BatchSize: opts.size}).DispatchNext(ctx, db)
+		n = int64(count)
+	case "jobs:release-blocked":
+		n, err = sqlitejob.SweepBlocked(ctx, db, opts.size)
+	default:
+		n, err = sqlitejob.SweepBatches(ctx, db, opts.size)
+	}
 	if err != nil {
 		return err
 	}

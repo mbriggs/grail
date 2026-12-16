@@ -22,7 +22,6 @@ func TestUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	checkStocktake(t, db)
 	const q sqlitejob.Queue[string] = "shop.print"
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
@@ -52,8 +51,10 @@ func TestUpgrade(t *testing.T) {
 				t.Fatal(worked, err)
 			}
 		}
+		checkStocktake(t, db)
 		return
 	}
+	checkStocktake(t, db)
 	const check sqlitejob.Queue[int] = "shop.check"
 	const audit sqlitejob.Queue[job.BatchResult] = "shop.audit"
 	id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: sqlitejob.BatchCallback{Queue: audit}}, func(tx *sqlite.Tx, id job.BatchID) error {
@@ -120,7 +121,7 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 	const audit sqlitejob.Queue[job.BatchResult] = "shop.stocktake.audit"
 	if first {
 		_, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnSuccess: sqlitejob.BatchCallback{Queue: audit}}, func(tx *sqlite.Tx, id job.BatchID) error {
-			return q.EnqueueWith(ctx, tx, "Coffee", sqlitejob.Options{Batch: id})
+			return q.EnqueueWith(ctx, tx, "Coffee", sqlitejob.Options{Batch: id, Concurrency: job.Concurrency{Key: "warehouse"}})
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -154,12 +155,23 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 	if done, err := sqlitejob.BatchMaintenance(db)(ctx); err != nil || done == first {
 		t.Fatal(done, err)
 	}
+	// Polling even the audit queue dispatches all due schedules. Leave
+	// the checkpoint for the upgraded CLI to admit.
+	if first {
+		if stats, err := audit.Stats(ctx, db); err != nil || stats != (job.Stats{}) {
+			t.Fatal(stats, err)
+		}
+		if stats, err := q.Stats(ctx, db); err != nil || stats.Scheduled != 1 {
+			t.Fatal(stats, err)
+		}
+		return
+	}
 	if worked, err := audit.Poll(db, func(_ context.Context, _ int64, r job.BatchResult) error {
 		if r.Completed != 1 || r.Total != 1 {
 			return errors.New("wrong stocktake counts")
 		}
 		return nil
-	})(ctx); err != nil || worked == first {
+	})(ctx); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
 }

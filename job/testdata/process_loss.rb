@@ -69,6 +69,25 @@ if ARGV.fetch(0) == "claim"
   urgent.destroy!
   raise unless cross.reload.ready?
   cross.destroy!
+  # Page by due time and priority. Solid Queue acquires the shared
+  # semaphore by job ID within the page. Grail admits by priority.
+  scheduled = [0, -1, -2, -3].map do |priority|
+    SolidQueue::Job.create!(queue_name: "print", class_name: "LimitedLabel", priority: priority,
+      concurrency_key: "printer", arguments: {}, scheduled_at: 1.hour.from_now)
+  end
+  due = SolidQueue::ScheduledExecution.where(job_id: scheduled.first(3).map(&:id))
+  due.update_all(scheduled_at: 1.minute.ago)
+  raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 2
+  raise unless scheduled[0].reload.scheduled? && scheduled[1].reload.ready? && scheduled[2].reload.blocked?
+  raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 1
+  raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 0
+  raise unless scheduled[3].reload.scheduled?
+  SolidQueue::BlockedExecution.update_all(expires_at: 1.minute.ago)
+  raise unless SolidQueue::BlockedExecution.unblock(1) == 0
+  SolidQueue::Semaphore.where(key: "printer").delete_all
+  raise unless SolidQueue::BlockedExecution.unblock(1) == 1
+  raise unless scheduled[2].reload.ready? && scheduled[0].reload.blocked?
+  scheduled.each { |row| row.reload.destroy! }
   # The same signed priorities and ties as the SQLite worker trace.
   ordered = [2147483647, -2, 0, -2, -2147483648, 0].map do |priority|
     SolidQueue::Job.create!(queue_name: "labels", class_name: "Label", priority: priority,

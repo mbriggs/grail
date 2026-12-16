@@ -233,6 +233,29 @@ Drain old workers before installing the limit migration. Older readers
 cannot distinguish blocked jobs. Run `grail g install --sqlite job` and
 migrate before restarting workers. Rollback refuses outstanding keyed work.
 
+### Dispatch scheduled jobs
+
+Worker polls already advance due jobs. To keep admitting work and
+recovering expired reservations while consumers are offline, run
+`(sqlitejob.Dispatcher{BatchSize: 100}).Run(ctx, db)`. It also sweeps
+drained batches at startup and every ten minutes. Set
+`DisableBatchMaintenance` if another service owns that work.
+
+For a single page, set `GRAIL_SQLITE_PATH` and run one of these commands.
+
+```sh
+grail jobs:dispatch labels 100
+grail jobs:dispatch-all 100
+grail jobs:release-blocked 100
+```
+
+The first two print how many keyed schedules they processed, including
+jobs that blocked or were discarded. Each can also recover up to 100
+expired reservations on distinct keys. The queue argument limits the
+schedules and selects keys with a waiter in that queue. A higher priority
+waiter from another queue sharing the key can still win. The last command
+only recovers expired reservations and prints the number promoted.
+
 ### Resume a job
 
 Apply the [continuation migration](db/migrate/20261216001752_continue_sqlite_jobs.job.sql)

@@ -189,43 +189,50 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult)
 // SweepBatches attempts a bounded page of drained batches, one transaction
 // per pair. Concurrent workers recheck eligibility under the writer lock.
 func SweepBatches(ctx context.Context, db *sql.DB, size int) (int64, error) {
+	n, _, err := sweepPage(ctx, db, size)
+	return n, err
+}
+
+// A rejected callback pair still occupies a place on this page. Count
+// selections separately so a failure cannot hide later drained batches.
+func sweepPage(ctx context.Context, db *sql.DB, size int) (int64, bool, error) {
 	if size <= 0 {
-		return 0, engine.ErrSchedule
+		return 0, false, engine.ErrSchedule
 	}
 	rows, err := db.QueryContext(ctx, "SELECT id FROM grail_jobs_batches WHERE "+drained+" ORDER BY retry_at,id LIMIT ?", size)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	defer rows.Close()
 	var ids []job.BatchID
 	for rows.Next() {
 		var id job.BatchID
 		if err := rows.Scan(&id); err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	var n int64
 	for _, id := range ids {
 		ok, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (bool, error) { return finish(ctx, tx, id) })
 		if err != nil {
-			return n, err
+			return n, false, err
 		}
 		if ok {
 			n++
 		}
 	}
-	return n, nil
+	return n, len(ids) == size, nil
 }
 
 // BatchMaintenance runs alongside the member queues in job.Worker.
 func BatchMaintenance(db *sql.DB) job.Poll {
 	return func(ctx context.Context) (bool, error) {
-		n, err := SweepBatches(ctx, db, job.DefaultBatchSize)
-		return n > 0, err
+		n, full, err := sweepPage(ctx, db, job.DefaultBatchSize)
+		return n > 0 || full, err
 	}
 }
 

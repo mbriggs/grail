@@ -176,6 +176,12 @@ func releasedShop(t *testing.T, backend string, env []string) {
 		if tasks := run("bin/grail", "jobs:recurring"); !strings.Contains(tasks, `"Key":"print.daily"`) || !strings.Contains(tasks, `"LastRun":"1970-01-01T00:00:00Z"`) || strings.Contains(tasks, "Tea") {
 			t.Fatal(tasks)
 		}
+		if n := run("bin/grail", "jobs:dispatch", "shop.stocktake", "1"); n != "1" {
+			t.Fatal("resume admission", n)
+		}
+		if n := run("bin/grail", "jobs:dispatch-all"); n != "0" {
+			t.Fatal("duplicate admission", n)
+		}
 		run("bin/grail", "jobs:pause", "shop.print")
 		if n := run("bin/grail", "jobs:clear-ready", "shop.print", "1"); n != "0" {
 			t.Fatal(n)

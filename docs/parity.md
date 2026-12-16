@@ -233,8 +233,12 @@ Grail uses per-job reservations. [SQLite](../DECISIONS.md#d67-how-do-sqlite-jobs
 counts indexed holders under its writer lock. Both engines use renewable
 leases to protect running jobs and fence stale completions. Solid Queue
 dispatches a scheduled group by job ID. Grail gives priority precedence
-within each due page. SQLite polls perform global dispatch. Dedicated
-dispatch, manual release and per-promotion events remain PostgreSQL-only.
+within each due page. Both engines support standalone dispatch and manual
+release. SQLite worker polls also dispatch globally. Its [dispatcher](../COVERAGE.md#sqlite-job-dispatch)
+checks expiry on each pass and runs batch maintenance between pages to
+share the writer. Solid Queue runs [maintenance](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/dispatcher/maintenance.rb)
+separately. Process registration, lifecycle hooks and per-promotion events
+remain PostgreSQL-only in Grail.
 
 ### Job priority
 

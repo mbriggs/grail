@@ -83,11 +83,10 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite continuations](../COVERAGE.md#sqlite-job-continuations),
-  compare [dispatch and concurrency maintenance](parity.md#shared-concurrency-keys)
-  with Solid Queue. Exercise bounded scheduled dispatch and expired
-  reservations without polling a consumer, including operator recovery,
-  concurrent renewals and contention with a live application writer.
+  After [SQLite dispatch](../COVERAGE.md#sqlite-job-dispatch), compare
+  cache expiry with Solid Cache. Exercise sparse expired entries, mixed
+  TTLs and active refresh leases on both engines. Check deletion order
+  and measure query plans before changing the FIFO policy.
 
 ## 4. Release readiness
 

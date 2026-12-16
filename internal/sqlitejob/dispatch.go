@@ -3,53 +3,90 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 )
 
 const dueSchedules = " FROM grail_jobs_pending WHERE admission='scheduled' AND available_at<=" + now
-const expiredHolders = ` FROM grail_jobs_pending AS h WHERE reserved_until IS NOT NULL
- AND CASE WHEN token IS NULL THEN reserved_until ELSE available_at END<=` + now + `
- AND EXISTS(SELECT 1 FROM grail_jobs_pending WHERE key_digest=h.key_digest AND admission='blocked')`
 
-// Probe without taking the writer. Recheck eligibility in the UPDATE so a
-// concurrent renewal or dispatch between statements cannot lose a live slot.
+// Deadlines are integer milliseconds. Comparing to the fractional clock
+// has the same boundary as truncating it. CAST on the right makes SQLite
+// scan the whole expression index instead of seeking to the deadline.
+const expired = `h.reserved_until IS NOT NULL
+ AND CASE WHEN h.token IS NULL THEN h.reserved_until ELSE h.available_at END<=unixepoch('subsec')*1000
+ AND EXISTS(SELECT 1 FROM grail_jobs_pending w WHERE w.key_digest=h.key_digest
+ AND w.admission='blocked' AND (?1='' OR w.queue=?1))`
+
+// Probe the deadline index even when most reservations are live. Grouping
+// via the key index would scan every live holder on idle worker polls.
+const expiredPage = `SELECT min(h.id) FROM grail_jobs_pending h INDEXED BY grail_jobs_expiry WHERE ` + expired + `
+ GROUP BY h.key_digest ORDER BY h.key_digest LIMIT ?2`
+
+const releasePage = `UPDATE grail_jobs_pending AS h SET admission='blocked',token=NULL,reserved_until=NULL
+ WHERE h.id IN (SELECT value FROM json_each(?2)) AND ` + expired
+
+type page struct {
+	queue              string
+	cutoff             int64
+	scheduled, holders []int64
+}
+
+// Workers drain the schedules due at the initial probe, in bounded writer
+// turns. A standalone dispatcher takes just one page per call.
 func dispatch(ctx context.Context, db *sql.DB) error {
-	var cutoff int64
-	var expired bool
-	if err := db.QueryRowContext(ctx, "SELECT CASE WHEN EXISTS(SELECT 1"+dueSchedules+") THEN "+now+" ELSE 0 END,"+
-		"EXISTS(SELECT 1 FROM grail_jobs_pending WHERE admission='blocked') AND EXISTS(SELECT 1"+expiredHolders+")").Scan(&cutoff, &expired); err != nil {
-		return err
-	}
-	if expired {
-		// Move one holder per key. The release trigger promotes the best waiter.
-		if _, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET admission='blocked',token=NULL,reserved_until=NULL
-   WHERE id IN (SELECT min(id)`+expiredHolders+` GROUP BY key_digest LIMIT 500)`); err != nil {
+	const size = 500
+	p, err := plan(ctx, db, "", size, false)
+	for err == nil {
+		if _, _, err = p.apply(ctx, db); err != nil || len(p.scheduled) < size {
 			return err
 		}
+		p.holders = nil
+		p.scheduled, err = schedulePage(ctx, db, "", p.cutoff, size)
 	}
-	for cutoff != 0 {
-		ids, err := schedulePage(ctx, db, cutoff)
+	return err
+}
+
+// Dispatch returns schedules processed and reservations released separately.
+func Dispatch(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool) (int, int64, error) {
+	p, err := plan(ctx, db, queue, size, onlyBlocked)
+	if err != nil {
+		return 0, 0, err
+	}
+	return p.apply(ctx, db)
+}
+
+// The idle path uses one read and never reserves the writer. The release
+// trigger picks the best waiter across all queues sharing a selected key.
+func plan(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool) (page, error) {
+	p := page{queue: queue}
+	var blocked bool
+	err := db.QueryRowContext(ctx, "SELECT CASE WHEN NOT ?2 AND EXISTS(SELECT 1"+dueSchedules+" AND (?1='' OR queue=?1)) THEN "+now+" ELSE 0 END,"+
+		"EXISTS(SELECT 1 FROM grail_jobs_pending WHERE admission='blocked' AND (?1='' OR queue=?1))", queue, onlyBlocked).Scan(&p.cutoff, &blocked)
+	if err != nil {
+		return p, err
+	}
+	if p.cutoff != 0 {
+		p.scheduled, err = schedulePage(ctx, db, queue, p.cutoff, size)
 		if err != nil {
-			return err
-		}
-		if len(ids) > 0 {
-			if err := admit(ctx, db, ids, cutoff); err != nil {
-				return err
-			}
-		}
-		if len(ids) < 500 {
-			break
+			return p, err
 		}
 	}
-	return nil
+	if blocked {
+		p.holders, err = selectIDs(ctx, db, expiredPage, queue, size)
+	}
+	return p, err
 }
 
 // An UPDATE with an ordered IN subquery still fires SQLite triggers in
 // row ID order. Select the due page by time and admit it in priority order.
-func schedulePage(ctx context.Context, db *sql.DB, cutoff int64) ([]int64, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id FROM (
- SELECT id,priority FROM grail_jobs_pending WHERE admission='scheduled' AND available_at<=?
- ORDER BY available_at,priority,id LIMIT 500
- ) ORDER BY priority,id`, cutoff)
+func schedulePage(ctx context.Context, db *sql.DB, queue string, cutoff int64, size int) ([]int64, error) {
+	return selectIDs(ctx, db, `SELECT id FROM (
+ SELECT id,priority FROM grail_jobs_pending WHERE admission='scheduled' AND available_at<=?1 AND (?2='' OR queue=?2)
+ ORDER BY available_at,priority,id LIMIT ?3
+ ) ORDER BY priority,id`, cutoff, queue, size)
+}
+
+func selectIDs(ctx context.Context, db *sql.DB, query string, args ...any) ([]int64, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -65,22 +102,67 @@ func schedulePage(ctx context.Context, db *sql.DB, cutoff int64) ([]int64, error
 	return ids, rows.Err()
 }
 
-func admit(ctx context.Context, db *sql.DB, ids []int64, cutoff int64) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+// Recheck both sides of the handoff under the writer. A renewal, a
+// cleared waiter or another dispatcher can invalidate the entire page.
+func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
+	if len(p.holders)+len(p.scheduled) == 0 {
+		return 0, 0, nil
 	}
-	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, `UPDATE grail_jobs_pending SET admission='admit'
- WHERE id=? AND admission='scheduled' AND available_at<=? AND failed_at IS NULL`)
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-	for _, id := range ids {
-		if _, err := stmt.ExecContext(ctx, id, cutoff); err != nil {
-			return err
+	var ids []byte
+	if len(p.holders) > 0 {
+		var err error
+		ids, err = json.Marshal(p.holders)
+		if err != nil {
+			return 0, 0, err
 		}
 	}
-	return tx.Commit()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	var released int64
+	if len(p.holders) > 0 {
+		result, err := tx.ExecContext(ctx, releasePage, p.queue, string(ids))
+		if err != nil {
+			return 0, 0, err
+		}
+		released, err = result.RowsAffected()
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	n, err := p.admit(ctx, tx)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	return n, released, nil
+}
+
+func (p page) admit(ctx context.Context, tx *sql.Tx) (int, error) {
+	if len(p.scheduled) == 0 {
+		return 0, nil
+	}
+	stmt, err := tx.PrepareContext(ctx, `UPDATE grail_jobs_pending SET admission='admit'
+ WHERE id=?1 AND admission='scheduled' AND available_at<=?2 AND failed_at IS NULL AND (?3='' OR queue=?3)`)
+	if err != nil {
+		return 0, err
+	}
+	defer stmt.Close()
+	var n int
+	for _, id := range p.scheduled {
+		result, err := stmt.ExecContext(ctx, id, p.cutoff, p.queue)
+		if err != nil {
+			return 0, err
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		n += int(changed)
+	}
+	return n, nil
 }
