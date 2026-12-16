@@ -2,11 +2,29 @@ package sqlite_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record/sqlite"
 )
+
+func TestViewWrites(t *testing.T) {
+	type item struct{ ID int64 }
+	id := arel.Column[*item, int64]("id")
+	view := sqlite.FromView("", "visible", []string{"id"}, func(i *item) []any { return []any{&i.ID} })
+	target := view.Where(id.Eq(1))
+	if _, _, err := target.SQL(); err != nil {
+		t.Fatal(err)
+	}
+	// No database handle is needed to reject even a fully scoped write.
+	if _, err := target.UpdateAll(t.Context(), nil, id.Set(2)); err == nil || !strings.Contains(err.Error(), "read-only view") {
+		t.Fatal(err)
+	}
+	if _, err := target.DeleteAll(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "read-only view") {
+		t.Fatal(err)
+	}
+}
 
 func TestRelationSQL(t *testing.T) {
 	type item struct{ ID int64 }
