@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -55,71 +56,93 @@ func inputMessage(err error, allowed ...error) string {
 }
 
 func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
+	response, err := roomProblem(err)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	if err := response(w); err != nil {
+		web.Failure(w, r, err)
+	}
+}
+
+func roomProblem(err error) (web.Response, error) {
 	message := inputMessage(err, chat.ErrBoost, chat.ErrBody, chat.ErrFile, chat.ErrInvolvement, chat.ErrSearch)
 	switch {
 	case report.Single(err) && errors.Is(err, errMessageFields):
-		http.Error(w, errMessageFields.Error(), http.StatusBadRequest)
+		return badRequest(errMessageFields.Error()), nil
 	case report.Single(err) && errors.Is(err, chat.ErrForbidden):
-		http.Error(w, "Forbidden", 403)
+		return errorResponse(403, "Forbidden"), nil
 	case message != "":
-		http.Error(w, message, 422)
+		return errorResponse(422, message), nil
 	default:
-		web.Failure(w, r, err)
+		return nil, err
 	}
 }
 
-func (a *app) home(w http.ResponseWriter, r *http.Request, s chat.Session) {
+type roomsController struct{ ApplicationController }
+
+func (c *roomsController) Home(ctx context.Context) (web.Response, error) {
+	r := c.Request
 	var last int64
-	if c, err := r.Cookie(web.HostCookieName(r, "last_room")); err == nil {
-		last, _ = strconv.ParseInt(c.Value, 10, 64)
+	if saved, err := r.Cookie(web.HostCookieName(r, "last_room")); err == nil {
+		last, _ = strconv.ParseInt(saved.Value, 10, 64)
 	}
-	room, err := s.User.LandingRoom(r.Context(), a.db, last)
-	if errors.Is(err, pgx.ErrNoRows) {
-		a.showRooms(w, r, s, 0)
-		return
+	room, err := c.session.User.LandingRoom(ctx, c.app.db, last)
+	if report.Single(err) && errors.Is(err, pgx.ErrNoRows) {
+		return c.showRooms(ctx, 0)
 	}
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	http.Redirect(w, r, web.Paths("/rooms").Show(room.ID), http.StatusFound)
+	return c.found(web.Paths("/rooms").Show(room.ID)), nil
 }
 
-func (a *app) atMessage(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	raw, ok := strings.CutPrefix(r.PathValue("anchor"), "@")
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if !ok || err != nil || id < 1 {
-		http.NotFound(w, r)
-		return
-	}
-	r.SetPathValue("anchor", raw)
-	a.room(w, r, s)
+func (c *roomsController) Index(ctx context.Context) (web.Response, error) {
+	room, err := c.session.User.AccessibleRooms().Last(ctx, c.app.db)
+	return roomResponse(c.Request, room.ID, err)
 }
 
-func (a *app) room(w http.ResponseWriter, r *http.Request, s chat.Session) {
+func removeRoom(direct bool) func(*roomsController, context.Context) (web.Response, error) {
+	return func(c *roomsController, ctx context.Context) (web.Response, error) {
+		id, err := web.ID(c.Request)
+		if err == nil {
+			err = chat.RemoveRoom(ctx, c.app.db, *c.session.User, id, direct)
+		}
+		return roomResponse(c.Request, 0, err)
+	}
+}
+
+func (c *roomsController) Show(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	if anchor := r.PathValue("anchor"); anchor != "" {
+		raw, ok := strings.CutPrefix(anchor, "@")
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if !ok || err != nil || n < 1 {
+			return nil, pgx.ErrNoRows
+		}
+		r.SetPathValue("anchor", raw)
+	}
 	id, err := web.ID(r)
 	if err != nil {
-		http.Redirect(w, r, "/", 302)
-		return
+		return c.found("/"), nil
 	}
-	a.showRooms(w, r, s, id)
+	return c.showRooms(ctx, id)
 }
 
-func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, id int64) {
-	rooms, err := s.User.RoomList(r.Context(), a.db)
+func (c *roomsController) showRooms(ctx context.Context, id int64) (web.Response, error) {
+	a, r, s := c.app, c.Request, c.session
+	rooms, err := s.User.RoomList(ctx, a.db)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	account, err := chat.Accounts.Find(r.Context(), a.db, 1)
+	account, err := chat.Accounts.Find(ctx, a.db, 1)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
 	p := page{Rooms: rooms, Name: s.User.Name, CanCreate: account.CanCreateRooms(*s.User)}
 	if id == 0 {
-		p.writeRoom(w, r)
-		return
+		return c.document(&p), nil
 	}
 	for _, room := range rooms {
 		if room.ID == id {
@@ -128,24 +151,21 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 		}
 	}
 	if p.Room.ID == 0 {
-		http.Redirect(w, r, "/", 302)
-		return
+		return c.found("/"), nil
 	}
 	p.Live = a.cable != nil
 	if p.Live && a.streams != nil {
 		p.Stream, err = a.streams.Sign(streamName("Room", id, "messages"), time.Time{})
 		if err != nil {
-			web.Failure(w, r, err)
-			return
+			return nil, err
 		}
 	}
 	p.DraftScope = fmt.Sprintf("%x", sha256.Sum256([]byte("campfire/drafts/"+s.TokenDigest)))
 	p.Viewer = *s.User
 	flags, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(s.UserID),
-		chat.Memberships.UnreadAt.IsNotNull().Or(chat.Memberships.Involvement.Eq("invisible"))).All(r.Context(), a.db)
+		chat.Memberships.UnreadAt.IsNotNull().Or(chat.Memberships.Involvement.Eq("invisible"))).All(ctx, a.db)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
 	p.Unread = make(map[int64]bool)
 	hidden := make(map[int64]bool)
@@ -158,17 +178,15 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 	// Hidden rooms are still accessible through a permalink or search.
 	p.Rooms = slices.DeleteFunc(p.Rooms, func(room chat.Room) bool { return hidden[room.ID] })
 	if err := p.loadMessages(r, a.db); err != nil {
-		roomActionFailure(w, r, err)
-		return
+		return roomProblem(err)
 	}
 	p.Manage = p.Room.ManagedBy(*s.User)
-	cookie(w, r, "last_room", strconv.FormatInt(id, 10), 20*365*24*3600)
-	err = p.prepareBodies(r.Context(), a.db, a.links)
+	cookie(c, r, "last_room", strconv.FormatInt(id, 10), 20*365*24*3600)
+	err = p.prepareBodies(ctx, a.db, a.links)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	p.writeRoom(w, r)
+	return c.document(&p), nil
 }
 
 func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {

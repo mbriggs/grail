@@ -135,7 +135,6 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 			Show: a.showPasswordReset, Update: a.resetPassword,
 		})
 	}
-	mux.HandleFunc("GET /{$}", a.authenticated(a.home))
 	searches := routes.Resources("searches", "id", web.Actions{
 		Index: a.authenticated(a.searches), Create: a.authenticated(a.saveSearch),
 	})
@@ -160,10 +159,17 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 
 func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	routes := web.NewRoutes(mux)
-	rooms := routes.Resources("rooms", "id", web.Actions{
-		Index: a.authenticated(a.roomIndex), Show: a.authenticated(a.room),
-		Destroy: a.authenticated(a.removeRoom(false)),
+	c := roomsController{ApplicationController{app: a}}
+	c.Views = messageViews
+	actions := web.BindActions(c, web.Methods[*roomsController]{
+		Index: (*roomsController).Index, Show: (*roomsController).Show, Destroy: removeRoom(false),
+		Custom: map[string]func(*roomsController, context.Context) (web.Response, error){
+			"Home": (*roomsController).Home, "DestroyDirect": removeRoom(true),
+		},
 	})
+	mux.HandleFunc("GET /{$}", actions.Custom("Home"))
+	destroyDirect := actions.Custom("DestroyDirect")
+	rooms := routes.Resources("rooms", "id", actions)
 	messages := rooms.Resources("messages", "message", web.Actions{
 		Index: a.inRoom(a.timeline), Create: a.inRoom(a.createMessage),
 		Show: a.onMessage(a.showMessage), Edit: a.onMessage(a.editMessage),
@@ -176,7 +182,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
 	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
 	rooms.Member("POST", "read", a.inRoom(a.read))
-	rooms.Member("GET", "{anchor}", a.authenticated(a.atMessage))
+	rooms.Member("GET", "{anchor}", actions.Show)
 	rooms.Resource("involvement", web.Actions{
 		Show: a.inRoom(a.showInvolvement), Update: a.inRoom(a.updateInvolvement),
 	})
@@ -191,7 +197,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 		form := a.authenticated(a.roomForm(kind))
 		actions := web.Actions{New: form, Create: form, Edit: form}
 		if kind == "direct" {
-			actions.Destroy = a.authenticated(a.removeRoom(true))
+			actions.Destroy = destroyDirect
 		} else {
 			actions.Show = a.authenticated(a.sharedRoom)
 			actions.Update = form

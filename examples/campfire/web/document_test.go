@@ -319,3 +319,9 @@ func BenchmarkListPages(b *testing.B) {
 		})
 	}
 }
+
+func (p *page) roomHTML(token string) (template.HTML, error) {
+	var out strings.Builder
+	err := p.renderRoom(&out, messageViews.Snapshot(), token)
+	return template.HTML(out.String()), err
+}

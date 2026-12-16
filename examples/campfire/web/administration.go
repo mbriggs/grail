@@ -16,11 +16,6 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (a *app) roomIndex(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	room, err := s.User.AccessibleRooms().Last(r.Context(), a.db)
-	roomResult(w, r, room.ID, err)
-}
-
 func (a *app) sharedRoom(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	id, err := web.ID(r)
 	if err == nil {
@@ -30,30 +25,31 @@ func (a *app) sharedRoom(w http.ResponseWriter, r *http.Request, s chat.Session)
 }
 
 func roomResult(w http.ResponseWriter, r *http.Request, id int64, err error) {
-	switch {
-	case err != nil && !report.Single(err):
+	response, err := roomResponse(r, id, err)
+	if err == nil {
+		err = response(w)
+	}
+	if err != nil {
 		web.Failure(w, r, err)
-	case errors.Is(err, chat.ErrForbidden):
-		http.Error(w, "Forbidden", 403)
-	case errors.Is(err, chat.ErrRoom):
-		http.Error(w, chat.ErrRoom.Error(), 422)
-	case errors.Is(err, pgx.ErrNoRows), err == nil && id == 0:
-		http.Redirect(w, r, "/", 302)
-	case err != nil:
-		web.Failure(w, r, err)
-	default:
-		http.Redirect(w, r, web.Paths("/rooms").Show(id), 302)
 	}
 }
 
-func (a *app) removeRoom(direct bool) func(http.ResponseWriter, *http.Request, chat.Session) {
-	return func(w http.ResponseWriter, r *http.Request, s chat.Session) {
-		id, err := web.ID(r)
-		if err == nil {
-			err = chat.RemoveRoom(r.Context(), a.db, *s.User, id, direct)
-		}
-		roomResult(w, r, 0, err)
+func roomResponse(r *http.Request, id int64, err error) (web.Response, error) {
+	target := "/"
+	switch {
+	case err != nil && !report.Single(err):
+		return nil, err
+	case errors.Is(err, chat.ErrForbidden):
+		return errorResponse(403, "Forbidden"), nil
+	case errors.Is(err, chat.ErrRoom):
+		return errorResponse(422, chat.ErrRoom.Error()), nil
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, err
+	case id != 0:
+		target = web.Paths("/rooms").Show(id)
 	}
+	return func(w http.ResponseWriter) error { return web.Redirect(w, r, target, http.StatusFound) }, nil
 }
 
 func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, chat.Session) {

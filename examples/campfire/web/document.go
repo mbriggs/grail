@@ -88,8 +88,14 @@ func (p *page) search(w io.Writer, token string, recent []chat.Search) error {
 	return searchView.Execute(w, s, d, searchScreen{list, recent})
 }
 
-func (p *page) roomHTML(token string) (template.HTML, error) {
-	s := messageViews.Snapshot()
+func (c *roomsController) document(p *page) web.Response {
+	return func(w http.ResponseWriter) error {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		return p.renderRoom(w, c.ViewSnapshot(), web.Token(c.Request))
+	}
+}
+
+func (p *page) renderRoom(w io.Writer, s *web.ViewSnapshot, token string) error {
 	data := roomScreen{
 		roomList: groupRooms(p.Rooms, p.Room.ID, p.Unread), Room: p.Room, Direct: p.Room.Kind == "direct",
 		Name: p.Name, Stream: p.Stream, DraftScope: p.DraftScope,
@@ -99,11 +105,11 @@ func (p *page) roomHTML(token string) (template.HTML, error) {
 		data.Editor.RoomID = p.Room.ID
 		list, err := p.messageList(s)
 		if err != nil {
-			return "", err
+			return err
 		}
 		data.Timeline = list
 	}
-	return roomView.Render(s, &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "rooms"}, &data)
+	return roomView.Execute(w, s, &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "rooms"}, &data)
 }
 
 func editHTML(snapshot *web.ViewSnapshot, m chat.Message, rich template.HTML, token, alert string, frame bool) (template.HTML, error) {
@@ -113,15 +119,6 @@ func editHTML(snapshot *web.ViewSnapshot, m chat.Message, rich template.HTML, to
 	}
 	d := &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "settings", Frame: frame}
 	return entry.Render(snapshot, d, editorData{messageFile(m), alert, m.Body, rich})
-}
-
-func (p *page) writeRoom(w http.ResponseWriter, r *http.Request) {
-	body, err := p.roomHTML(web.Token(r))
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	writeDocument(w, http.StatusOK, body)
 }
 
 func writeDocument(w http.ResponseWriter, status int, body template.HTML) {

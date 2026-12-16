@@ -721,8 +721,18 @@ route-level authentication for these actions. On an M5 Pro, three 300 ms
 runs of a rejected form with escaped email used 159 allocations and 15,957
 bytes per response, up from 114 and 13,284. Reloading the typed login
 set took 61–66 µs. The old 199–207 µs parse covered all legacy pages, so
-these timings cannot establish a reload speedup. Measure again as rooms
-and messages adopt the shared controller.
+these timings cannot establish a reload speedup.
+
+[Room navigation](../examples/campfire/web/rooms.go) pins the shared message
+views before authentication. The same Show action serves a room and its
+permalinks. Like Campfire’s `RoomsController`, it remembers the last room.
+[Renaming the emoji table](../examples/campfire/messages_test.go) exposed
+a cookie on a failed 500 response. Staging now discards both cookie and page.
+One message with a shortcode took eight queries before and after. A local
+30-run sample including the test client went from 1,058 to 1,066 allocations.
+The controller change added 19 production lines across five files. The
+unchanged set of room and message views took 0.82–0.85 ms to load on the
+same machine in three 300 ms runs of `BenchmarkMessageViewLoad`.
 
 ## Review of dc6d5c1
 

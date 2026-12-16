@@ -43,9 +43,11 @@ func viewTemplates() fs.FS {
 	return root
 }
 
-func badRequest(message string) web.Response {
+func errorResponse(status int, message string) web.Response {
 	return func(w http.ResponseWriter) error {
-		http.Error(w, message, http.StatusBadRequest)
+		http.Error(w, message, status)
 		return nil
 	}
 }
+
+func badRequest(message string) web.Response { return errorResponse(http.StatusBadRequest, message) }

@@ -258,6 +258,7 @@ github.com/mbriggs/grail/examples/campfire.TestRoomFormSubmissions
 github.com/mbriggs/grail/examples/campfire.TestRoomGrantRollback
 github.com/mbriggs/grail/examples/campfire.TestLargeRoomMembership
 github.com/mbriggs/grail/examples/campfire.TestRoomInvolvement
+github.com/mbriggs/grail/examples/campfire.TestRoomPublication
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageRevision
 github.com/mbriggs/grail/examples/campfire/web.TestAssetDeployment
 github.com/mbriggs/grail/examples/campfire/web.TestInlineReferences

@@ -633,3 +633,26 @@ func (b *browser) timeline(t *testing.T, path, etag string, status int) *httptes
 	expect(t, w, status, "")
 	return w
 }
+
+func TestRoomPublication(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	expect(t, b.request("/rooms/1/messages", url.Values{"message[body]": {"hello :wave:"}}, nil), 302, "/rooms/1")
+	q := traceRequest(t, db, b, 0, nil)
+	w := b.request("/rooms/1", nil, nil)
+	expect(t, w, 200, "")
+	if q.count != 8 || !strings.Contains(w.Body.String(), "hello") || b.cookies["last_room"] == nil || b.cookies["last_room"].Value != "1" {
+		t.Fatalf("expected room, cookie and eight queries, got %d queries", q.count)
+	}
+	// Fail the last query, after the controller has staged last_room.
+	delete(b.cookies, "last_room")
+	_, err := db.Exec(t.Context(), "ALTER TABLE custom_emojis RENAME TO offline_emojis")
+	check(t, err)
+	q.count = 0
+	w = b.request("/rooms/1", nil, nil)
+	expect(t, w, 500, "")
+	if q.count != 8 || b.cookies["last_room"] != nil || strings.Contains(w.Body.String(), "hello") {
+		t.Fatalf("failed room should discard navigation and content after eight queries, got %d queries", q.count)
+	}
+}
