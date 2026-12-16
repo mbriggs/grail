@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
@@ -322,9 +323,9 @@ func TestRecurringRetryZones(t *testing.T) {
 	toronto, err := time.LoadLocation("America/Toronto")
 	check(t, err)
 	start := time.Date(2025, 11, 2, 5, 30, 0, 123456789, time.UTC)
-	a := ZonedTime{start.In(toronto)}
-	b := ZonedTime{a.Add(time.Hour)}
-	type window = Range[ZonedTime]
+	a := calendar.ZonedTime{Time: start.In(toronto)}
+	b := calendar.ZonedTime{Time: a.Add(time.Hour)}
+	type window = Range[calendar.ZonedTime]
 	const q Queue[window] = "reports"
 	task, err := Recurring("hour", "@daily", q, window{Begin: &a, End: &b, ExcludeEnd: true}, Options{})
 	check(t, err)

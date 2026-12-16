@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mbriggs/grail/calendar"
 )
 
 // Environment carries application settings and an optional request identifier across enqueue.
@@ -38,7 +40,7 @@ func WithEnvironment(ctx context.Context, env Environment) (context.Context, err
 	if !utf8.ValidString(env.Locale) || strings.IndexFunc(env.Locale, unicode.IsControl) >= 0 {
 		return ctx, errors.New("job: invalid locale")
 	}
-	location, err := namedLocation(env.TimeZone)
+	location, err := calendar.LoadLocation(env.TimeZone)
 	if err != nil {
 		return ctx, fmt.Errorf("job: invalid time zone: %w", err)
 	}
@@ -57,20 +59,6 @@ func Location(ctx context.Context) *time.Location {
 		return state.location
 	}
 	return time.UTC
-}
-
-func namedLocation(zone string) (*time.Location, error) {
-	// Rails maps UTC to Etc/UTC. Go's built-in location needs no zone files.
-	if zone == "UTC" {
-		return time.UTC, nil
-	}
-	if mapped, ok := railsZones[zone]; ok {
-		zone = mapped
-	}
-	if zone == "Local" {
-		return nil, errors.New("use a named time zone instead of Local")
-	}
-	return time.LoadLocation(zone)
 }
 
 func restoreEnvironment(ctx context.Context, data []byte) (context.Context, error) {

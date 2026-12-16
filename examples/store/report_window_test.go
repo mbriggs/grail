@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -22,11 +23,11 @@ func TestReportWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	type report struct {
-		Start  job.ZonedTime
+		Start  calendar.ZonedTime
 		Period calendar.Duration `json:",omitzero"`
 	}
-	start := func(y int, m time.Month, d, h, min, ns int) job.ZonedTime {
-		return job.ZonedTime{Time: time.Date(y, m, d, h, min, 0, ns, zone)}
+	start := func(y int, m time.Month, d, h, min, ns int) calendar.ZonedTime {
+		return calendar.ZonedTime{Time: time.Date(y, m, d, h, min, 0, ns, zone)}
 	}
 	spring := start(2025, 3, 8, 1, 30, 0)
 	beforeGap := start(2025, 3, 8, 3, 30, 0)
@@ -38,7 +39,7 @@ func TestReportWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []struct {
-		start  job.ZonedTime
+		start  calendar.ZonedTime
 		period calendar.Duration
 		want   string
 	}{
@@ -64,9 +65,10 @@ func TestReportWindows(t *testing.T) {
 		t.Run(engine, func(t *testing.T) {
 			ctx := t.Context()
 			var got []string
+			var wantPeriod calendar.Duration
 			handle := func(_ context.Context, _ int64, r report) error {
 				// Two windows can have the same nominal size but different end times.
-				order, err := r.Period.Compare(cases[len(got)].period)
+				order, err := r.Period.Compare(wantPeriod)
 				if err != nil || order != 0 {
 					t.Fatalf("window %d changed size: %v, %v", len(got), order, err)
 				}
@@ -80,6 +82,8 @@ func TestReportWindows(t *testing.T) {
 				got = append(got, end.Format(time.RFC3339Nano))
 				return nil
 			}
+			// A queued report serialized before calendar owned ZonedTime.
+			stored := json.RawMessage(`{"Start":{"value":"2025-11-02T06:30:00.123456789Z","time_zone":"America/Toronto"}}`)
 			var enqueue func(report) error
 			var poll func(context.Context) (bool, error)
 			if engine == "SQLite" {
@@ -91,11 +95,15 @@ func TestReportWindows(t *testing.T) {
 				check(t, err)
 				defer reader.Close()
 				const q sqlitejob.Queue[report] = "stockroom.daily_products"
+				check(t, sqlitejob.Queue[json.RawMessage](q).Enqueue(ctx, writer, stored))
 				enqueue = func(r report) error { return q.Enqueue(ctx, writer, r) }
 				poll = q.Poll(reader, handle)
 			} else {
 				db := storeDB(t)
 				const q job.Queue[report] = "stockroom.daily_products"
+				check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+					return job.Queue[json.RawMessage](q).Enqueue(ctx, tx, stored)
+				}))
 				enqueue = func(r report) error {
 					return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, r) })
 				}
@@ -105,7 +113,12 @@ func TestReportWindows(t *testing.T) {
 					})
 				}
 			}
+			if worked, err := poll(ctx); err != nil || !worked || len(got) != 1 || got[0] != "2025-11-02T01:30:00.123456789-05:00" {
+				t.Fatalf("stored report: worked=%t results=%v err=%v", worked, got, err)
+			}
+			got = nil
 			for i, c := range cases {
+				wantPeriod = c.period
 				if err := enqueue(report{c.start, c.period}); err != nil {
 					t.Fatal(err)
 				}

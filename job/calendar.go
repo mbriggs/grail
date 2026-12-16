@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/calendar"
 	"github.com/robfig/cron/v3"
 )
 
@@ -167,7 +168,7 @@ func (s Scheduler) defaultZone() (string, error) {
 	if fixedZone.MatchString(zone) {
 		return zone, nil
 	}
-	loc, err := namedLocation(zone)
+	loc, err := calendar.LoadLocation(zone)
 	if err != nil {
 		return "", fmt.Errorf("job: invalid scheduler time zone: %w", err)
 	}

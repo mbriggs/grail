@@ -182,8 +182,26 @@ Fractional years convert to months. The resulting month displacement rounds down
 
 Use `period.ISO8601()` to format a duration or `period.ISO8601Precision(3)` for three digits after the decimal point on a seconds component. Both return a string and an error. Precision ranges from zero to nine and ties round to even. A negative seconds component that rounds to zero keeps its sign, as in Rails (`PT-0.000S`). Formatting omits zero parts, writes `PT0S` for zero, combines weeks with other date units as days and uses standard unit order. A fraction before another nonzero part in that order returns an error. Use the JSON representation to preserve the original operation order.
 
+## Named time zones
+
+Use `calendar.LoadLocation` for Rails display names or IANA identifiers.
+The empty string and `UTC` resolve to UTC. The host-specific name `Local`
+is rejected. Install time zone data wherever the application runs.
+
+```go
+loc, err := calendar.LoadLocation("Eastern Time (US & Canada)")
+if err != nil {
+    return err
+}
+opening := calendar.ZonedTime{Time: instant.In(loc)}
+```
+
+For an input `instant` of `2025-11-02T06:30:00Z`, this selects the second
+01:30 in New York. JSON preserves the UTC instant and `America/New_York`.
+Use `time.Time` alone if the receiving process only needs the instant.
+
 ## Job arguments
 
 A duration marshals as an ordered JSON array. PostgreSQL JSONB preserves array order. Each element has a unit and a signed numeric amount. The decoder accepts exponent notation when the value is exact in billionths of a unit. `Elapsed` requires whole nanoseconds. For example, `1e-5` hours is 36 milliseconds, while `1e-5` nanoseconds is rejected. Whole-unit jobs retain their existing encoding. Upgrade workers before submitting fractional amounts to queues with older consumers. The decoder rejects duplicate or unknown units, absent amounts and out-of-range components. Arithmetic and encoding report overflow. Date arithmetic targets years 0000 through 9999. Each clock component must fit in a Go duration.
 
-Pair a duration with [job.ZonedTime](../job/README.md#dates-named-zones-and-ranges) to preserve the named location. [Stockroom](../examples/store/report_test.go) sends six windows through PostgreSQL COPY and counts the products created inside each window. [PostgreSQL and SQLite workers](../examples/store/report_window_test.go) check the closing timestamp including its offset and reporting zone. For example, from January 30, 2024, a month then a day ends on March 1. A day then a month ends on February 29. The [live comparison](rails_test.go) sends the named start and ordered duration together through Active Job and checks the resulting arithmetic against Grail. Set `GRAIL_RAILS_ROOT` to a Rails checkout with Ruby and the globalid gem available to run it.
+Pair a duration with [calendar.ZonedTime](../job/README.md#dates-named-zones-and-ranges) to preserve the named location. [Stockroom](../examples/store/report_test.go) sends six windows through PostgreSQL COPY and counts the products created inside each window. [PostgreSQL and SQLite workers](../examples/store/report_window_test.go) check the closing timestamp including its offset and reporting zone. For example, from January 30, 2024, a month then a day ends on March 1. A day then a month ends on February 29. The [live comparison](rails_test.go) sends the named start and ordered duration together through Active Job and checks the resulting arithmetic against Grail. Set `GRAIL_RAILS_ROOT` to a Rails checkout with Ruby and the globalid gem available to run it.

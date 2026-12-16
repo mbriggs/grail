@@ -309,3 +309,23 @@ end)
 		}
 	}
 }
+
+func TestRailsZoneNames(t *testing.T) {
+	var zones map[string]string
+	data := railsResults(t, nil, `puts JSON.generate(ActiveSupport::TimeZone::MAPPING.keys.to_h { |name| [name, ActiveSupport::TimeZone[name].tzinfo.identifier] })`)
+	if err := json.Unmarshal(data, &zones); err != nil {
+		t.Fatal(err)
+	}
+	if len(zones) != len(railsZones) || len(zones) == 0 {
+		t.Fatalf("Rails has %d names, Grail has %d", len(zones), len(railsZones))
+	}
+	for name, want := range zones {
+		loc, err := LoadLocation(name)
+		if name == "UTC" {
+			want = "UTC"
+		}
+		if err != nil || loc.String() != want {
+			t.Errorf("%q: got %v, %v, want %s", name, loc, err, want)
+		}
+	}
+}

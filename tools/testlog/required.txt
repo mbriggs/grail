@@ -113,6 +113,8 @@ github.com/mbriggs/grail/migrate.TestRestoreLocation
 github.com/mbriggs/grail/migrate.TestToolDiagnostics
 github.com/mbriggs/grail/job.TestNestedRequestIDs
 github.com/mbriggs/grail/job.TestStoredValueArguments
+github.com/mbriggs/grail/job.TestZonedTime
+github.com/mbriggs/grail/job.TestZonedTimeUTCOverflow
 github.com/mbriggs/grail/job.TestInvalidStoredRangeParks
 github.com/mbriggs/grail/job.TestClaimHistories
 github.com/mbriggs/grail/job.TestExternalClaimReadFailure

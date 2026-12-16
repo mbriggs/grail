@@ -2842,3 +2842,24 @@ for release readiness.
 ## Pending
 
 None.
+
+### D102. Where do named times belong?
+
+Use [calendar.ZonedTime](calendar/README.md#named-time-zones) in a report
+and `calendar.LoadLocation` for Rails display names. Jobs keep execution
+locale, request IDs and scheduler offsets. Keeping the time type in job
+made even a standalone JSON report depend on both record adapters.
+The move adds five production lines and one public lookup function. Generated files
+change only in package name for the Rails mapping. No application glue,
+database statements or generated record changes are required.
+
+On Go 1.27.3 darwin/arm64, a standalone caller marshaling the second
+Toronto 01:30 on 2025-11-02 dropped from 240 to 81 dependencies and
+6,120,786 to 4,161,474 executable bytes. A duration-only binary stayed
+at 3,073,634 bytes. Three sequential forced builds per layout with
+`go build -a -p 4` took 3.24–3.29 s before and 1.67–1.83 s after.
+UTC encoding stayed at seven allocations and 248 bytes. Named instant
+JSON matched byte for byte. [Both workers](examples/store/report_window_test.go)
+read the prior wire value including nanoseconds. A [live Rails check](calendar/rails_test.go)
+compares all 156 zone names. Historical and future offsets still depend
+on installed time zone data.

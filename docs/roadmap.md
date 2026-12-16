@@ -26,8 +26,7 @@ when changing startup or the worker boundary.
 
 ### Package ownership before v0.1
 
-- [ ] **Settle time and worker boundaries.** Evaluate moving `ZonedTime`
-  and Rails zone names to `calendar`, placing SQLite supervision with its
+- [ ] **Settle worker boundaries.** Evaluate placing SQLite supervision with its
   adapter and aligning `job/sqlite` naming with `record/sqlite` and
   `schema/sqlite`. Compile external callers, replay stored job payloads
   and test supervisor recovery. Resolve ownership by API clarity, dependency

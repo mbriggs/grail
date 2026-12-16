@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
@@ -25,9 +26,9 @@ func TestZonedTime(t *testing.T) {
 			time.Date(2025, 11, 2, 6, 30, 0, 123456789, time.UTC),
 		} {
 			want := instant.In(loc)
-			data, err := marshalPayload(ZonedTime{want})
+			data, err := marshalPayload(calendar.ZonedTime{Time: want})
 			check(t, err)
-			var got ZonedTime
+			var got calendar.ZonedTime
 			check(t, unmarshalPayload(data, &got))
 			if !got.Equal(want) || got.Location().String() != zone || !got.AddDate(0, 0, 1).Equal(want.AddDate(0, 0, 1)) {
 				t.Fatal(zone, want, got, string(data))
@@ -35,12 +36,12 @@ func TestZonedTime(t *testing.T) {
 		}
 	}
 	for _, loc := range []*time.Location{time.FixedZone("", 1234), time.FixedZone("Local", 0), time.FixedZone("America/Toronto", 0), time.FixedZone("unknown/time", 0)} {
-		if _, err := marshalPayload(ZonedTime{time.Unix(0, 0).In(loc)}); !errors.Is(err, ErrSerialization) {
+		if _, err := marshalPayload(calendar.ZonedTime{Time: time.Unix(0, 0).In(loc)}); !errors.Is(err, ErrSerialization) {
 			t.Fatal(loc, err)
 		}
 	}
 	for _, raw := range []string{`null`, `{"time_zone":"UTC"}`, `{"value":null,"time_zone":"UTC"}`, `{"value":"2026-01-01T00:00:00Z"}`, `{"value":"2026-01-01T00:00:00Z","time_zone":"Local"}`, `{"value":"2026-01-01T00:00:00Z","time_zone":"unknown/time"}`} {
-		var value ZonedTime
+		var value calendar.ZonedTime
 		if err := unmarshalPayload([]byte(raw), &value); !errors.Is(err, ErrInvalidPayload) {
 			t.Fatal(raw, err)
 		}
@@ -127,13 +128,13 @@ func TestInvalidStoredRangeParks(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	const q Queue[Range[ZonedTime]] = "reports"
+	const q Queue[Range[calendar.ZonedTime]] = "reports"
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload) VALUES
  ('reports','{"end":null,"exclude_end":false}'),
  ('reports','{"begin":{"value":"2025-01-01T00:00:00Z","time_zone":"Local"},"end":null,"exclude_end":true}')`)
 	check(t, err)
 	for range 2 {
-		worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, Range[ZonedTime]) error {
+		worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, Range[calendar.ZonedTime]) error {
 			t.Error("invalid bounds reached the handler")
 			return nil
 		})

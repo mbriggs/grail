@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record"
 )
@@ -108,9 +109,9 @@ func TestRailsZonedRange(t *testing.T) {
 
 	loc, err := time.LoadLocation("America/Toronto")
 	check(t, err)
-	a := ZonedTime{time.Date(2025, 11, 2, 5, 30, 0, 123456789, time.UTC).In(loc)}
-	b := ZonedTime{a.Add(time.Hour)}
-	ranges := []Range[ZonedTime]{{Begin: &a, End: &b, ExcludeEnd: true}, {Begin: &b}, {End: &a}}
+	a := calendar.ZonedTime{Time: time.Date(2025, 11, 2, 5, 30, 0, 123456789, time.UTC).In(loc)}
+	b := calendar.ZonedTime{Time: a.Add(time.Hour)}
+	ranges := []Range[calendar.ZonedTime]{{Begin: &a, End: &b, ExcludeEnd: true}, {Begin: &b}, {End: &a}}
 	data, err := marshalPayload(ranges)
 	check(t, err)
 	out := railsArguments(t, data, `
@@ -130,7 +131,7 @@ raise "wrong instants or bounds" unless restored == expected
 raise "lost zone" unless restored.first.begin.time_zone.tzinfo.name == "America/Toronto"
 puts JSON.generate(ActiveJob::Arguments.serialize(expected))
 `)
-	var restored []Range[ZonedTime]
+	var restored []Range[calendar.ZonedTime]
 	check(t, unmarshalPayload(out, &restored))
 	got, err := marshalPayload(restored)
 	check(t, err)

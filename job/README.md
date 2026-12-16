@@ -333,18 +333,18 @@ A transient lookup failure retains its cause and follows normal retries. Keep er
 
 ### Dates, named zones and ranges
 
-Use `time.Time` for an instant and `job.ZonedTime` for calendar calculations in a specific location. A numeric UTC offset alone cannot tell a worker when daylight saving time changes. The [Stockroom report test](../examples/store/report_test.go) counts products created on a 25-hour Sunday in Toronto.
+Use `time.Time` for an instant and `calendar.ZonedTime` for calendar calculations in a specific location. A numeric UTC offset alone cannot tell a worker when daylight saving time changes. The [Stockroom report test](../examples/store/report_test.go) counts products created on a 25-hour Sunday in Toronto.
 
 ```go
-opening := job.ZonedTime{Time: day.In(storeLocation)}
-closing := job.ZonedTime{Time: opening.AddDate(0, 0, 1)}
-window := job.Range[job.ZonedTime]{Begin: &opening, End: &closing, ExcludeEnd: true}
+opening := calendar.ZonedTime{Time: day.In(storeLocation)}
+closing := calendar.ZonedTime{Time: opening.AddDate(0, 0, 1)}
+window := job.Range[calendar.ZonedTime]{Begin: &opening, End: &closing, ExcludeEnd: true}
 return reports.Enqueue(ctx, tx, window)
 ```
 
 The producer supplies the start of the reporting day. Each endpoint stores a UTC instant with nanosecond precision and a location name independent of the worker environment. Use UTC or a location from `time.LoadLocation` available on both hosts. An unnamed offset, `Local`, an unknown zone or an offset that disagrees with the named location fails encoding. Workers apply their installed time zone rules to the stored instant.
 
-When the worker computes the end of a window, send the start as `job.ZonedTime` and the period as a [calendar.Duration](../calendar/README.md). A calendar day and 24 elapsed hours can end at different times. The unit order survives [PostgreSQL JSONB and SQLite queue storage](../examples/store/report_window_test.go).
+When the worker computes the end of a window, send the start as `calendar.ZonedTime` and the period as a [calendar.Duration](../calendar/README.md). A calendar day and 24 elapsed hours can end at different times. The unit order survives [PostgreSQL JSONB and SQLite queue storage](../examples/store/report_window_test.go).
 
 A nil endpoint means unbounded. The encoded object must include both bounds and the end exclusion flag. An endpoint that encodes as JSON null fails serialization. Validate application rules such as ordering and required bounds before querying. For PostgreSQL calendar dates and precise finite decimals, `pgtype.Date` and `pgtype.Numeric` already [round-trip through the queue](value_arguments_test.go). Keep the payload typed to avoid decoding numbers through float64.
 
@@ -693,7 +693,7 @@ Grail accepts English minute names from `zero` through `fifty-nine` after a name
 
 Each task must fit one cron expression. Use separate tasks for 00:40 and 15:20 so the scheduler never adds 00:20 or 15:40. Calendar steps reset at field boundaries. Use `@every 7m` for elapsed intervals across hours. The phrase parser covers a subset of Fugit. Unsupported phrases return errors. Grail snapshots typed JSON arguments at construction. Use stable application IDs to read fresh data at execution.
 
-**Time zones.** The default is UTC. `Scheduler.TimeZone` accepts an IANA name, a [Rails time zone name](zones.gen.go) or a fixed UTC offset. Give an individual task an explicit zone with `CRON_TZ=Europe/Madrid 0 9 * * *` or `every day at 9am Europe/Madrid`. The explicit zone wins. Use a named zone in place of machine-local time so replicas agree. Keep time zone data consistent across hosts. Clock changes skip nonexistent local times and schedule both instants of a repeated time.
+**Time zones.** The default is UTC. `Scheduler.TimeZone` accepts an IANA name, a [Rails time zone name](../calendar/zones.gen.go) or a fixed UTC offset. Give an individual task an explicit zone with `CRON_TZ=Europe/Madrid 0 9 * * *` or `every day at 9am Europe/Madrid`. The explicit zone wins. Use a named zone in place of machine-local time so replicas agree. Keep time zone data consistent across hosts. Clock changes skip nonexistent local times and schedule both instants of a repeated time.
 
 In a phrase, put the zone after either clause. `every day in Europe/Madrid at 9am`, `every day at 9am in Europe/Madrid` and `at 9am in Europe/Madrid every day` store the same expression as `0 9 * * * Europe/Madrid`. A phrase also accepts `on` before the zone. Cron takes the zone directly. Single-component IANA names such as `Japan` and `NZ` require matching zone files on every scheduler. Prefer regional names like `Asia/Tokyo` and `Pacific/Auckland` for portability.
 

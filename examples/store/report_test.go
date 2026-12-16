@@ -27,7 +27,7 @@ func TestDailyProductReport(t *testing.T) {
 		check(t, err)
 	}
 	type report struct {
-		Start  job.ZonedTime
+		Start  calendar.ZonedTime
 		Period calendar.Duration
 	}
 	// An imported reporting window uses JSON exponents. Preserve the
@@ -35,7 +35,7 @@ func TestDailyProductReport(t *testing.T) {
 	var imported report
 	check(t, json.Unmarshal([]byte(`{"Start":{"value":"2025-11-02T04:00:00Z","time_zone":"America/Toronto"},"Period":[{"unit":"hours","amount":2e0},{"unit":"days","amount":10e-1}]}`), &imported))
 	const reports job.Queue[report] = "stockroom.daily_products"
-	day := job.ZonedTime{Time: start}
+	day := calendar.ZonedTime{Time: start}
 	period, err := calendar.ParseISO8601("P1.0625D")
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
@@ -147,7 +147,7 @@ func TestRetrospectiveReport(t *testing.T) {
 	zone, err := time.LoadLocation("America/Toronto")
 	check(t, err)
 	type window struct {
-		End      job.ZonedTime
+		End      calendar.ZonedTime
 		Lookback calendar.Duration
 	}
 	const reports job.Queue[window] = "stockroom.retrospective"
@@ -160,7 +160,7 @@ func TestRetrospectiveReport(t *testing.T) {
 				return err
 			}
 		}
-		return reports.Enqueue(ctx, tx, window{job.ZonedTime{Time: end}, calendar.Months(2)})
+		return reports.Enqueue(ctx, tx, window{calendar.ZonedTime{Time: end}, calendar.Months(2)})
 	}))
 	var count int64
 	worked, err := reports.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, w window) error {

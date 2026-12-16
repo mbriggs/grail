@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -305,10 +306,10 @@ func FuzzArguments(f *testing.F) {
 				t.Fatalf("range round trip: %s, %v", wire, err)
 			}
 		}
-		var at ZonedTime
+		var at calendar.ZonedTime
 		if json.Unmarshal([]byte(raw), &at) == nil {
 			wire, err := json.Marshal(at)
-			var again ZonedTime
+			var again calendar.ZonedTime
 			if err != nil || json.Unmarshal(wire, &again) != nil || !again.Equal(at.Time) || again.Location().String() != at.Location().String() {
 				t.Fatalf("zoned time round trip: %s, %v", wire, err)
 			}
@@ -318,7 +319,7 @@ func FuzzArguments(f *testing.F) {
 
 func TestZonedTimeUTCOverflow(t *testing.T) {
 	for _, stamp := range []string{"0000-01-01T00:00:00+00:01", "9999-12-31T23:59:59-00:01"} {
-		at := ZonedTime{time.Unix(123, 0).UTC()}
+		at := calendar.ZonedTime{Time: time.Unix(123, 0).UTC()}
 		before := at
 		err := unmarshalPayload([]byte(`{"value":"`+stamp+`","time_zone":"UTC"}`), &at)
 		if !errors.Is(err, ErrInvalidPayload) || at != before {
