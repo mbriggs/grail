@@ -136,7 +136,11 @@ independent of the renderer's measured value.
   [inverse identity and query counts](../ACTIVE_RECORD.md#behavior-and-evidence)
   and [filtered pages](../record/association_join_rails_test.go). Mixed
   targets and [three-hop reads](../record/through_test.go) have explicit
-  solutions. Neither proves generated cross-package traversal. [Session lookup](../COVERAGE.md#sessions-across-tabs)
+  solutions. Rails [assembles through records](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/preloader/through_association.rb)
+  from the loaded links and [tests composite constraints](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/eager_test.rb#L2054-L2069).
+  [Roster deletion](../COVERAGE.md#rosters-during-deletion) matches the
+  three reads and missing-user behavior on both engines. Traversal is
+  generated within a package and explicit across packages. [Session lookup](../COVERAGE.md#sessions-across-tabs)
   joins one owner without a second snapshot. [Room preferences](../COVERAGE.md#room-selections)
   use an existing typed projection because the form needs three fields.
   Neither workflow requires a new API for tracked joins. A filtered

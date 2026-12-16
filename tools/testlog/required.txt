@@ -187,6 +187,7 @@ github.com/mbriggs/grail/calendar.TestStartOfDay
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationWebAlias
 github.com/mbriggs/grail/cmd/grail.TestSQLiteJobRecovery
 github.com/mbriggs/grail/cmd/grail.TestSQLiteAddReference
+github.com/mbriggs/grail/cmd/grail.TestConnectedPackages
 github.com/mbriggs/grail/cmd/grail.TestSQLitePackageBoundary
 github.com/mbriggs/grail/cmd/grail.TestDropRetry
 github.com/mbriggs/grail/cmd/grail.TestSeed

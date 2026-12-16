@@ -1379,15 +1379,31 @@ Within one package the extra traversal is one preload.
 q = q.Preload(r.UsersThroughMemberships.Order(rooms.Users.ID.Asc()))
 ```
 
-Across packages the application collects five composite keys from the
-ordered memberships. One `people.Users.FindMany(ctx, db, keys...)` returns
-three distinct users. Indexing by tenant and local ID reconstructs the
-lists in membership order. This costs a dozen lines of application code
-and one import. It adds no framework code, generated API or SQL round
-trip. The integer key comparison here would need reconsideration for
-a database collation. The test holds the fixture fixed. A missing target
-can fail FindMany, so these strategies need separate review under
-concurrent deletion.
+Across packages the right lookup depends on what a missing target means.
+The original scale trial used `people.Users.FindMany` for five composite
+keys. It returns three distinct users or fails the whole page if any key
+is missing. Use this when the operation requires every user.
+
+For a display list, group membership IDs by tenant and fetch the users
+still visible to the query. Start with an empty set so zero memberships
+cannot turn into an unrestricted lookup.
+
+```go
+match := u.ID.In()
+for tenant, ids := range byTenant {
+    match = match.Or(u.TenantID.Eq(tenant).And(u.ID.In(ids...)))
+}
+found, err := u.Where(match).All(ctx, db)
+```
+
+Two independent IN lists would also read Dan, who shares Ada's local ID
+but has no memberships. Index the results by both integer components,
+walk memberships in order and skip missing entries. The
+[deletion test](../COVERAGE.md#rosters-during-deletion) compares this
+with a generated through preload and live Rails. Both read paths can
+retain older membership rows. Use a consistent snapshot if the page
+must describe one point in time. This small integer example assumes
+Go equality matches database equality and fits one statement.
 
 ### Connected roster at scale
 

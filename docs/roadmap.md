@@ -162,9 +162,11 @@ handlers for streaming and other paths where they are simpler.
   rollback, mixed bulk timing, schedule capture and printer failure.
   [SQLite Unix supervision](../COVERAGE.md#sqlite-unix-child-processes)
   covers startup, replacement, graceful drain and abrupt parent loss.
-  Next exercise a connected schema split across Go packages on both
-  engines. Compare explicit grouped lookups with generated traversal,
-  including cyclic foreign keys, missing targets and query counts.
+  [Rosters during deletion](../COVERAGE.md#rosters-during-deletion)
+  compare generated traversal and grouped lookups across a cyclic schema
+  on both engines. Next exercise cross-package lookups where database
+  collation makes different Go strings equal. Check duplicate requests,
+  missing targets, stored spelling and query counts.
 
 ## 4. Release readiness
 

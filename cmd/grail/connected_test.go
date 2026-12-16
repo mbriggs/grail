@@ -11,8 +11,37 @@ import (
 	"text/template"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
+
+const rosterSchema = `CREATE TABLE users(tenant_id bigint NOT NULL, id bigint NOT NULL, name text NOT NULL, home_id bigint,
+ PRIMARY KEY(tenant_id,id) /*home*/);
+ CREATE TABLE rooms(tenant_id bigint NOT NULL, id bigint NOT NULL, host_id bigint NOT NULL,
+ PRIMARY KEY(tenant_id,id), FOREIGN KEY(tenant_id,host_id) REFERENCES users(tenant_id,id));
+ CREATE TABLE memberships(tenant_id bigint NOT NULL, room_id bigint NOT NULL, user_id bigint NOT NULL,
+ PRIMARY KEY(tenant_id,room_id,user_id),
+ FOREIGN KEY(tenant_id,room_id) REFERENCES rooms(tenant_id,id),
+ FOREIGN KEY(tenant_id,user_id) REFERENCES users(tenant_id,id) ON DELETE CASCADE);`
+const rosterHome = "FOREIGN KEY(tenant_id,home_id) REFERENCES rooms(tenant_id,id)"
+const rosterPostgres = rosterSchema + "ALTER TABLE users ADD " + rosterHome + ";"
+const rosterSeed = `INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(1,2,'Cam',NULL),(2,2,'Bea',NULL);
+ INSERT INTO rooms VALUES(1,1,2),(2,1,2),(1,2,2),(2,2,2),(2,3,2);
+ UPDATE users SET home_id=1;
+ INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2),(1,2,1),(2,2,2);`
+
+func TestRailsConnectedRoster(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	db := testdb.Postgres(t)
+	if _, err := db.Exec(t.Context(), rosterPostgres+rosterSeed); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/connected/roster.rb")
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
 
 // Both engines see the same cycle and two tenants sharing room and user
 // numbers. Splitting the cycle must retain every scalar FK and local inverse.
@@ -37,15 +66,6 @@ func connectedPackages(t *testing.T, sqlite bool) {
 	must(err)
 	env := map[string]string{"DATABASE_URL": "", "GRAIL_SQLITE_PATH": "", "GOWORK": "off"}
 	var execute func(string)
-	const schema = `CREATE TABLE users(tenant_id bigint NOT NULL, id bigint NOT NULL, name text NOT NULL, home_id bigint,
- PRIMARY KEY(tenant_id,id) /*home*/);
- CREATE TABLE rooms(tenant_id bigint NOT NULL, id bigint NOT NULL, host_id bigint NOT NULL,
- PRIMARY KEY(tenant_id,id), FOREIGN KEY(tenant_id,host_id) REFERENCES users(tenant_id,id));
- CREATE TABLE memberships(tenant_id bigint NOT NULL, room_id bigint NOT NULL, user_id bigint NOT NULL,
- PRIMARY KEY(tenant_id,room_id,user_id),
- FOREIGN KEY(tenant_id,room_id) REFERENCES rooms(tenant_id,id),
- FOREIGN KEY(tenant_id,user_id) REFERENCES users(tenant_id,id));`
-	const home = "FOREIGN KEY(tenant_id,home_id) REFERENCES rooms(tenant_id,id)"
 	if sqlite {
 		path := filepath.Join(t.TempDir(), "roster.db")
 		env["GRAIL_SQLITE_PATH"] = path
@@ -53,17 +73,14 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		must(err)
 		defer db.Close()
 		execute = func(sql string) { _, err := db.ExecContext(ctx, sql); must(err) }
-		execute(strings.ReplaceAll(strings.Replace(schema, "/*home*/", ", "+home, 1), "bigint", "integer"))
+		execute(strings.ReplaceAll(strings.Replace(rosterSchema, "/*home*/", ", "+rosterHome, 1), "bigint", "integer"))
 	} else {
 		db := testdb.Postgres(t)
 		env["DATABASE_URL"] = db.Config().ConnString()
 		execute = func(sql string) { _, err := db.Exec(ctx, sql); must(err) }
-		execute(schema + "ALTER TABLE users ADD " + home)
+		execute(rosterPostgres)
 	}
-	execute(`INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(1,2,'Cam',NULL),(2,2,'Bea',NULL);
- INSERT INTO rooms VALUES(1,1,2),(2,1,2),(1,2,2),(2,2,2),(2,3,2);
- UPDATE users SET home_id=1;
- INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2),(1,2,1),(2,2,2);`)
+	execute(rosterSeed)
 	fixture, err := template.ParseFiles("testdata/connected/roster.tmpl")
 	must(err)
 	var layouts []cli
@@ -87,7 +104,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		must(err)
 		write("roster_test.go", src)
 		run := func() ([]byte, error) {
-			args := []string{"test", "-trimpath", "-count=1"}
+			args := []string{"test", "-v", "-trimpath", "-count=1"}
 			if raceEnabled {
 				args = append(args, "-race")
 			}
@@ -95,7 +112,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 			cmd.Dir, cmd.Env = app.dir, app.environ()
 			return cmd.CombinedOutput()
 		}
-		if out, err := run(); err != nil {
+		if out, err := run(); err != nil || !bytes.Contains(out, []byte("--- PASS: TestRoster ")) || bytes.Contains(out, []byte("--- SKIP:")) {
 			t.Fatalf("split=%t: %v\n%s", split, err, out)
 		}
 		write("roster_test.go", append(src, []byte("\nvar _ = rooms.Rooms.Memberships.For("+owner+".User{})\n")...))
@@ -104,6 +121,10 @@ func connectedPackages(t *testing.T, sqlite bool) {
 			t.Fatalf("wrong owner: %v\n%s", err, out)
 		}
 		write("roster_test.go", src)
+		if !split {
+			execute(`INSERT INTO users VALUES (1,1,'Ada',1);
+  INSERT INTO memberships VALUES (1,1,1),(1,2,1);`)
+		}
 	}
 
 	// Changing a remote table should only invalidate its owning package.

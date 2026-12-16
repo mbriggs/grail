@@ -8,6 +8,7 @@ import (
 
 	"example.com/roster/rooms"
 	{{if .Split}}
+	"errors"
 	"example.com/roster/people"
 	"github.com/mbriggs/grail/record"
 	{{end}}
@@ -20,26 +21,28 @@ import (
 )
 
 {{if .SQLite}}
-type counter struct {
-	*sql.DB
-	calls int
-}
-
-func (db *counter) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	db.calls++
-	return db.DB.QueryContext(ctx, query, args...)
-}
+type connection = sql.DB
 {{else}}
+type connection = pgx.Conn
+{{end}}
+
 type counter struct {
-	*pgx.Conn
-	calls int
+	*connection
+	calls       int
+	beforeUsers func()
 }
 
+{{if .SQLite}}
+func (db *counter) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+{{else}}
 func (db *counter) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {
-	db.calls++
-	return db.Conn.Query(ctx, query, args...)
-}
 {{end}}
+	db.calls++
+	if db.calls == 3 && db.beforeUsers != nil {
+		db.beforeUsers()
+	}
+	return db.connection.{{if .SQLite}}QueryContext{{else}}Query{{end}}(ctx, query, args...)
+}
 
 func TestRoster(t *testing.T) {
 	ctx := t.Context()
@@ -49,15 +52,14 @@ func TestRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	db := &counter{DB: conn}
 	{{else}}
 	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	db := &counter{Conn: conn}
 	{{end}}
+	db := &counter{connection: conn}
 	r, m := rooms.Rooms, rooms.Memberships
 	owners, err := r.Where(r.ID.Eq(1)).Order(r.TenantID.Asc()).Preload(r.Memberships.Preload(m.Room)).All(ctx, db)
 	if err != nil || len(owners) != 2 || db.calls != 2 {
@@ -86,53 +88,118 @@ func TestRoster(t *testing.T) {
 	}
 
 	// Batch all rooms, including an empty roster and a user shared by two rooms.
-	db.calls = 0
-	q := r.Order(r.TenantID.Asc(), r.ID.Asc()).Preload(r.Memberships.Order(m.UserID.Asc()).Preload(m.Room))
-	{{if not .Split}}
-	q = q.Preload(r.UsersThroughMemberships.Order(rooms.Users.ID.Asc()))
-	{{end}}
-	all, err := q.All(ctx, db)
-	if err != nil || len(all) != 5 {
-		t.Fatal("batch", len(all), err)
-	}
-	{{if .Split}}
-	u := people.Users
-	var keys []record.Key[people.User]
-	for _, room := range all {
-		for _, link := range room.Memberships {
-			keys = append(keys, u.Key(link.TenantID, link.UserID))
-		}
-	}
-	found, err := u.FindMany(ctx, db, keys...)
-	if err != nil || len(found) != 3 {
-		t.Fatal("distinct members", len(found), err)
-	}
-	names := map[[2]int64]string{}
-	for _, user := range found {
-		names[[2]int64{user.TenantID, user.ID}] = user.Name
-	}
-	{{end}}
-	want := [][]string{ {"Ada"}, {"Ada", "Cam"}, {"Bea"}, {"Bea"}, {} }
-	for i := range all {
-		var got []string
-		for _, link := range all[i].Memberships {
-			if link.Room != &all[i] || link.TenantID != all[i].TenantID || link.RoomID != all[i].ID {
-				t.Fatal("batched inverse", i)
+	for _, remove := range []bool{false, true} {
+		db.calls = 0
+		if remove {
+			db.beforeUsers = func() {
+				const deleteUser = "DELETE FROM users WHERE tenant_id=1 AND id=1"
+				{{if .SQLite}}
+				writer, err := sql.Open("sqlite", os.Getenv("GRAIL_SQLITE_PATH")+"?_pragma=foreign_keys(1)")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer writer.Close()
+				result, err := writer.ExecContext(ctx, deleteUser)
+				if err != nil {
+					t.Fatal(err)
+				}
+				n, err := result.RowsAffected()
+				if err != nil || n != 1 {
+					t.Fatal("delete", n, err)
+				}
+				{{else}}
+				writer, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer writer.Close(ctx)
+				result, err := writer.Exec(ctx, deleteUser)
+				if err != nil || result.RowsAffected() != 1 {
+					t.Fatal("delete", result, err)
+				}
+				{{end}}
 			}
-			{{if .Split}}
-			got = append(got, names[[2]int64{link.TenantID, link.UserID}])
-			{{end}}
 		}
+		q := r.Order(r.TenantID.Asc(), r.ID.Asc()).Preload(r.Memberships.Order(m.UserID.Asc()).Preload(m.Room))
 		{{if not .Split}}
-		for _, user := range all[i].UsersThroughMemberships {
-			got = append(got, user.Name)
+		q = q.Preload(r.UsersThroughMemberships.Order(rooms.Users.ID.Asc()))
+		{{end}}
+		all, err := q.All(ctx, db)
+		if err != nil || len(all) != 5 {
+			t.Fatal("batch", len(all), err)
+		}
+		{{if .Split}}
+		u := people.Users
+		// Match complete keys. Asking for the two ID lists separately would
+		// also fetch Dan, who shares Ada's local ID but has no memberships.
+		byTenant := map[int64][]int64{}
+		var keys []record.Key[people.User]
+		for _, room := range all {
+			for _, link := range room.Memberships {
+				byTenant[link.TenantID] = append(byTenant[link.TenantID], link.UserID)
+				keys = append(keys, u.Key(link.TenantID, link.UserID))
+			}
+		}
+		match := u.ID.In()
+		for tenant, ids := range byTenant {
+			match = match.Or(u.TenantID.Eq(tenant).And(u.ID.In(ids...)))
+		}
+		found, err := u.Where(match).All(ctx, db)
+		expected := 3
+		if remove {
+			expected = 2
+		}
+		if err != nil || len(found) != expected {
+			t.Fatal("distinct members", len(found), err)
+		}
+		names := map[[2]int64]string{}
+		for _, user := range found {
+			names[[2]int64{user.TenantID, user.ID}] = user.Name
 		}
 		{{end}}
-		if len(all[i].Memberships) != len(want[i]) || !slices.Equal(got, want[i]) {
-			t.Fatal("batched roster", i, got)
+		want := [][]string{ {"Ada"}, {"Ada", "Cam"}, {"Bea"}, {"Bea"}, {}}
+		if remove {
+			want[0] = nil
+			want[1] = []string{"Cam"}
 		}
-	}
-	if db.calls != 3 {
-		t.Fatal("batched statements", db.calls)
+		for i := range all {
+			var got []string
+			for _, link := range all[i].Memberships {
+				if link.Room != &all[i] || link.TenantID != all[i].TenantID || link.RoomID != all[i].ID {
+					t.Fatal("batched inverse", i)
+				}
+				{{if .Split}}
+				if name, ok := names[[2]int64{link.TenantID, link.UserID}]; ok {
+					got = append(got, name)
+				}
+				{{end}}
+			}
+			{{if not .Split}}
+			for _, user := range all[i].UsersThroughMemberships {
+				got = append(got, user.Name)
+			}
+			{{end}}
+			if len(all[i].Memberships) != []int{1, 2, 1, 1, 0}[i] || !slices.Equal(got, want[i]) {
+				t.Fatal("batched roster", i, got)
+			}
+		}
+		if db.calls != 3 {
+			t.Fatal("batched statements", db.calls)
+		}
+
+		{{if .Split}}
+		// FindMany is a different contract. A missing key rejects the entire page.
+		strict, err := u.FindMany(ctx, db, keys...)
+		if remove {
+			if !errors.Is(err, {{if .SQLite}}sql{{else}}pgx{{end}}.ErrNoRows) || len(strict) != 0 {
+				t.Fatal("missing key", strict, err)
+			}
+		} else if err != nil || len(strict) != 3 {
+			t.Fatal("complete keys", strict, err)
+		}
+		if db.calls != 4 {
+			t.Fatal("strict lookup", db.calls)
+		}
+		{{end}}
 	}
 }

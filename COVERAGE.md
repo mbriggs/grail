@@ -809,6 +809,26 @@ exit and recovery with real transactions. It does not simulate power loss.
 [Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
 comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
 
+## Rosters during deletion
+
+[Generated applications](cmd/grail/connected_test.go) run the same
+[roster](cmd/grail/testdata/connected/roster.tmpl) in one package and
+across two packages on PostgreSQL and SQLite. A separate connection
+deletes Ada and cascades both memberships between the second and third
+reads. The five rooms still have 1, 2, 1, 1 and 0 loaded memberships.
+The first two user lists become empty and Cam-only. Both lists containing
+Bea stay unchanged. The tests check inverse addresses, tenant isolation,
+the number of distinct users fetched across packages and three reads
+with and without deletion. A separate strict FindMany query returns
+the engine's no-rows error without a partial result after deletion.
+
+[Active Record on PostgreSQL](cmd/grail/testdata/connected/roster.rb)
+uses the same schema and rows. Its SQL notification after the membership
+read triggers the competing delete. It checks the same lists and counts
+one read each of rooms, memberships and users. This exercises one
+committed interleaving with integer keys. It does not cover a concurrent
+insert, a transaction-wide snapshot or collated text keys.
+
 ## SQLite Unix child processes
 
 [The Unix fixture](job/sqlite/exec_unix_test.go) launches the test
