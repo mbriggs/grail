@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -56,12 +57,7 @@ func (c *ApplicationController) avatar(dst *[]byte, target string) (web.Response
 	if file == nil {
 		return nil, nil
 	}
-	f, err := file.Open()
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(f)
+	data, err := readUpload(file)
 	if err != nil {
 		return nil, err
 	}
@@ -83,4 +79,13 @@ func (c *Registration) registered(token string, err error) (web.Response, error)
 		return c.found("/"), nil
 	}
 	return c.transition(token, "/"), nil
+}
+
+func readUpload(file *multipart.FileHeader) ([]byte, error) {
+	f, err := file.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
 }

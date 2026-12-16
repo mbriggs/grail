@@ -114,6 +114,15 @@ invalidates outstanding signup links. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.
 
+Administrators can rename the account and change its public logo on
+`/account/edit`. Save each form separately. Names appear in email subjects
+and must fit on one line within 200 UTF-8 bytes. Upload one image up to
+1 MiB. SQLite stores only the two PNG previews, fitted within 512 and 192
+pixels. An invalid replacement preserves the old logo. Deleting a logo
+restores the stock icons from Once ([license](MIT-LICENSE)). The public
+`/account/logo` and `/account/logo?size=small` URLs can remain cached.
+The settings screen changes the image URL after a replacement.
+
 Administrators can change roles or remove members from account settings.
 Removal ends sessions, releases the email address for a new signup and
 removes shared room memberships. Direct conversations and past messages

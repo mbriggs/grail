@@ -43,3 +43,21 @@ func accountChange(result sql.Result, err error) error {
 	}
 	return err
 }
+
+// AccountDetails reads the settings header without fetching the logo blobs,
+// password digest or user profile.
+type AccountDetails struct {
+	Name, JoinCode, LogoVersion                       string
+	Admin, VerifyEmailAddresses, RestrictRoomCreation bool
+}
+
+func SettingsFor(ctx context.Context, db *sql.DB, viewer int64) (AccountDetails, error) {
+	var a AccountDetails
+	err := db.QueryRowContext(ctx, `SELECT a.name,i.code,coalesce(l.version,''),u.role='administrator',
+ a.verify_email_addresses,a.restrict_room_creation
+ FROM accounts a JOIN invitations i ON i.account_id=a.id
+ JOIN users u ON u.id=? AND u.status='active'
+ LEFT JOIN logos l ON l.account_id=a.id WHERE a.id=1`, viewer).
+		Scan(&a.Name, &a.JoinCode, &a.LogoVersion, &a.Admin, &a.VerifyEmailAddresses, &a.RestrictRoomCreation)
+	return a, err
+}

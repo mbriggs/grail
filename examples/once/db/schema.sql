@@ -180,6 +180,13 @@ CREATE TABLE bans (
     PRIMARY KEY (user_id, ip_address)
 )
 ;
+CREATE TABLE logos (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    version TEXT NOT NULL,
+    large BLOB NOT NULL,
+    small BLOB NOT NULL
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -345,3 +352,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173200);
 INSERT INTO schema_migrations(version) VALUES (20261216173300);
 INSERT INTO schema_migrations(version) VALUES (20261216173400);
 INSERT INTO schema_migrations(version) VALUES (20261216173500);
+INSERT INTO schema_migrations(version) VALUES (20261216173600);

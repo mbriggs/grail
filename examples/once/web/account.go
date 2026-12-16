@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/model"
@@ -19,22 +20,13 @@ func (c Account) actions() web.Actions {
 }
 
 type accountPage struct {
-	People      domain.PeoplePage
-	Path, Alert string
-	Admin       bool
-	Account     domain.Account
+	domain.AccountDetails
+	People domain.PeoplePage
+	Alert  string
 }
 
 func (c *Account) Edit(ctx context.Context) (accountPage, error) {
-	invite, err := domain.Invitations.Find(ctx, c.DB, 1)
-	if err != nil {
-		return accountPage{}, err
-	}
-	user, err := domain.Users.Find(ctx, c.DB, c.UserID)
-	if err != nil {
-		return accountPage{}, err
-	}
-	account, err := domain.Accounts.Find(ctx, c.DB, 1)
+	details, err := domain.SettingsFor(ctx, c.DB, c.UserID)
 	if err != nil {
 		return accountPage{}, err
 	}
@@ -43,7 +35,7 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 		return accountPage{}, err
 	}
 	people, err := domain.People(ctx, c.DB, c.UserID, 1)
-	return accountPage{Alert: alert, People: people, Path: "/join/" + invite.Code, Admin: user.Role == "administrator", Account: account}, err
+	return accountPage{AccountDetails: details, Alert: alert, People: people}, err
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {
@@ -57,8 +49,21 @@ var accountFields = params.Permit(
 ).WithRoot("account").Must()
 
 func (c *Account) Update(ctx context.Context) (web.Response, error) {
-	if form := c.Request.MultipartForm; form != nil && len(form.File) > 0 {
-		return status(400), nil
+	r := c.Request
+	if form := r.MultipartForm; form != nil && len(form.File) > 0 {
+		if len(form.File) != 1 || len(form.File["account[logo]"]) == 0 {
+			return status(400), nil
+		}
+		for key := range r.PostForm {
+			if strings.HasPrefix(key, "account[") {
+				return status(400), nil
+			}
+		}
+		file, ok := web.SingleFile(r, "account[logo]", 1<<20)
+		if !ok {
+			return c.redirectAlert("/account/edit", domain.ErrLogo.Error())
+		}
+		return c.upload(ctx, file)
 	}
 	edit, err := web.Permitted(c.Request, accountFields)
 	if err != nil {

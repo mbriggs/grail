@@ -24,7 +24,7 @@ type Application struct {
 	Sockets *actioncable.Server
 }
 
-func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords) http.Handler {
+func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords, public *http.ServeMux) http.Handler {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	registration := Registration{ApplicationController: base}
@@ -46,6 +46,10 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
 	settings.Resource("join_code", web.Actions{Create: account.Create})
+	logos := Logos{base}.actions()
+	settings.Resource("logo", web.Actions{Destroy: logos.Destroy})
+	// Cacheable public reads must not issue a CSRF cookie.
+	public.HandleFunc("GET /account/logo", logos.Show)
 	people := People{ApplicationController: base}.actions()
 	settings.Resources("users", "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})
 	users := root.Resources("users", "id", web.Actions{Show: people.Show})
@@ -101,8 +105,8 @@ func Routes(db *sql.DB) (*Application, error) {
 			return nil, err
 		}
 	}
-	handler := routes(base, names, passwords)
 	public := http.NewServeMux()
+	handler := routes(base, names, passwords, public)
 	public.Handle("GET /assets/{name}", static)
 	public.Handle("GET /cable", sockets)
 	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(handler))))

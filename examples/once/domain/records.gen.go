@@ -17,6 +17,7 @@ type Account struct {
 	VerifyEmailAddresses bool        `db:"verify_email_addresses"`
 	RestrictRoomCreation bool        `db:"restrict_room_creation"`
 	Invitation           *Invitation `db:"-" json:"-"`
+	Logo                 *Logo       `db:"-" json:"-"`
 	MentionKey           *MentionKey `db:"-" json:"-"`
 }
 
@@ -58,6 +59,7 @@ type tableAccount struct {
 	VerifyEmailAddresses arel.Column[*Account, bool]
 	RestrictRoomCreation arel.Column[*Account, bool]
 	Invitation           childAssociation[Account, Invitation]
+	Logo                 childAssociation[Account, Logo]
 	MentionKey           childAssociation[Account, MentionKey]
 }
 
@@ -75,6 +77,14 @@ var Accounts = tableAccount{
 			row.Invitation = &items[0]
 		}
 	}).WithParent("accounts", []string{"id"}).WithInverse("Invitation.Account", func(child *Invitation, owner *Account) { child.Account = owner }), &storeInvitation, childPlanner[Invitation](opsInvitation{}).writePlan},
+	Logo: childAssociation[Account, Logo]{sqlite.NewAssociation("Account.Logo", relationLogo(), []string{"account_id"}, func(row *Account) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Account, items []Logo) {
+		row.Logo = nil
+		if len(items) > 0 {
+			row.Logo = &items[0]
+		}
+	}).WithParent("accounts", []string{"id"}).WithInverse("Logo.Account", func(child *Logo, owner *Account) { child.Account = owner }), &storeLogo, childPlanner[Logo](opsLogo{}).writePlan},
 	MentionKey: childAssociation[Account, MentionKey]{sqlite.NewAssociation("Account.MentionKey", relationMentionKey(), []string{"account_id"}, func(row *Account) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Account, items []MentionKey) {
@@ -692,6 +702,184 @@ func (opsInvitation) writePlan(row Invitation, collect bool) ([]any, record.Row[
 			record.AppendChange(&fields, &Invitations.AccountID, before.AccountID, row.AccountID, false)
 		}
 		record.AppendChange(&fields, &Invitations.Code, before.Code, row.Code, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.AccountID}, fields, nil
+}
+
+type Logo struct {
+	revision  *Logo    `db:"-" json:"-"`
+	AccountID int64    `db:"account_id"`
+	Version   string   `db:"version"`
+	Large     []byte   `db:"large"`
+	Small     []byte   `db:"small"`
+	Account   *Account `db:"-" json:"-"`
+}
+
+func snapshotLogo(row *Logo) {
+	original := *row
+	original.Large = slices.Clone(original.Large)
+	original.Small = slices.Clone(original.Small)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsLogo) Original(row Logo) (Logo, bool) {
+	if row.revision == nil {
+		return Logo{}, false
+	}
+	baseline := *row.revision
+	snapshotLogo(&baseline)
+	return *baseline.revision, true
+}
+
+type opsLogo struct{}
+
+var batchesLogo = record.BatchSchema[Logo]{Keys: []record.BatchKey{
+	{Columns: []string{"account_id"}, Primary: true},
+}, Columns: map[string]func(*Logo) any{
+	"account_id": func(row *Logo) any { return row.AccountID },
+	"version":    func(row *Logo) any { return row.Version },
+	"large":      func(row *Logo) any { return row.Large },
+	"small":      func(row *Logo) any { return row.Small },
+}}
+
+func relationLogo() sqlite.Relation[Logo] {
+	return sqlite.From[Logo]("", "logos", []string{"account_id", "version", "large", "small"}, func(row *Logo) []any { return []any{&row.AccountID, &row.Version, &row.Large, &row.Small} }).WithBatchSchema(&batchesLogo).WithSnapshot(snapshotLogo)
+}
+
+type tableLogo struct {
+	sqlite.Relation[Logo]
+	opsLogo
+	AccountID arel.Number[*Logo, int64, int64, float64]
+	Version   arel.SQLiteText[*Logo]
+	Large     arel.Column[*Logo, []byte]
+	Small     arel.Column[*Logo, []byte]
+	Account   sqlite.Association[Logo, Account]
+}
+
+var Logos = tableLogo{
+	Relation:  relationLogo(),
+	AccountID: arel.NumericColumn[*Logo, int64, int64, float64]("account_id"),
+	Version:   arel.SQLiteTextColumn[*Logo]("version"),
+	Large:     "large",
+	Small:     "small",
+	Account: sqlite.NewAssociation("Logo.Account", relationAccount(), []string{"id"}, func(row *Logo) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.AccountID)}
+	}, func(row *Logo, items []Account) {
+		row.Account = nil
+		if len(items) > 0 {
+			row.Account = &items[0]
+		}
+	}).WithForeignKeys([]string{"account_id"}).WithInverse("Account.Logo", func(child *Account, owner *Logo) { child.Logo = owner }),
+}
+
+func (opsLogo) Diff(before, after *Logo) record.Diff[Logo] {
+	var d record.Diff[Logo]
+	record.Compare(&d, &Logos.AccountID, before.AccountID, after.AccountID)
+	record.Compare(&d, &Logos.Version, before.Version, after.Version)
+	record.Compare(&d, &Logos.Large, before.Large, after.Large)
+	record.Compare(&d, &Logos.Small, before.Small, after.Small)
+	return d
+}
+func defaultsLogo() Logo {
+	return Logo{}
+}
+
+var storeLogo = sqlite.NewStore[Logo]("", "logos", []string{"account_id"}, []string{"account_id", "version", "large", "small"}, []string(nil), relationLogo())
+
+func (opsLogo) BuildInsert(rows []record.Row[Logo], opts record.InsertOptions[Logo]) (arel.Mutation[*Logo], error) {
+	return storeLogo.BuildInsert(rows, opts)
+}
+
+func (opsLogo) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Logo], opts record.InsertOptions[Logo]) ([]Logo, error) {
+	return storeLogo.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsLogo) BuildUpsert(rows []record.Row[Logo], opts record.UpsertOptions[Logo]) (arel.Mutation[*Logo], error) {
+	return storeLogo.BuildUpsert(rows, opts)
+}
+
+func (opsLogo) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Logo], opts record.UpsertOptions[Logo]) ([]Logo, error) {
+	return storeLogo.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsLogo) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Logo]) (Logo, bool, error) {
+	return storeLogo.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsLogo) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Logo]) (Logo, bool, error) {
+	return storeLogo.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsLogo) Key(keyAccountID int64) record.Key[Logo] {
+	return record.NewKey[Logo](arel.Arg("", "INTEGER", keyAccountID))
+}
+
+func (opsLogo) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Logo]) (Logo, error) {
+	return storeLogo.Create(ctx, db, fields...)
+}
+
+func (opsLogo) Find(ctx context.Context, db sqlite.DB, keyAccountID int64) (Logo, error) {
+	return storeLogo.Find(ctx, db, keyAccountID)
+}
+
+func (opsLogo) Update(ctx context.Context, db sqlite.DB, keyAccountID int64, fields ...record.Assignment[Logo]) (Logo, error) {
+	return storeLogo.Update(ctx, db, []any{keyAccountID}, fields...)
+}
+
+func (opsLogo) Destroy(ctx context.Context, db sqlite.DB, keyAccountID int64) (Logo, error) {
+	return storeLogo.Destroy(ctx, db, keyAccountID)
+}
+
+var draftLogo = defaultsLogo()
+
+func (opsLogo) New() Logo {
+	row := defaultsLogo()
+	row.revision = &draftLogo
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsLogo) Changes(row Logo) record.Diff[Logo] {
+	if row.revision == nil {
+		return record.Diff[Logo]{}
+	}
+	before := row.revision
+	if row.revision != &draftLogo {
+		row.AccountID = before.AccountID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsLogo) Save(ctx context.Context, db sqlite.DB, row Logo) (Logo, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Logo{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeLogo.Update(ctx, db, keys, fields...)
+}
+
+func (opsLogo) writePlan(row Logo, collect bool) ([]any, record.Row[Logo], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Logo: use New or load a full record")
+	}
+	insert := before == &draftLogo
+	var fields record.Row[Logo]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Logos.AccountID, before.AccountID, row.AccountID, false)
+		}
+		record.AppendChange(&fields, &Logos.Version, before.Version, row.Version, insert)
+		record.AppendChange(&fields, &Logos.Large, before.Large, row.Large, insert)
+		record.AppendChange(&fields, &Logos.Small, before.Small, row.Small, insert)
 	}
 	if insert {
 		return nil, fields, nil

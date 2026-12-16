@@ -239,6 +239,18 @@ try {
     canvas.width = canvas.height = 8
     return canvas.toDataURL().split(",")[1]
   })
+  const icon = invite.getByAltText("Account logo")
+  const stock = await icon.getAttribute("src")
+  await invite.getByLabel("Account logo").setInputFiles({name:"logo.png",mimeType:"image/png",buffer:Buffer.from(avatar,"base64")})
+  await invite.getByRole("button",{name:"Upload logo"}).click()
+  const removeLogo = invite.getByRole("button",{name:"Delete logo"})
+  await removeLogo.waitFor()
+  assert.notEqual(await icon.getAttribute("src"),stock)
+  assert.equal(await icon.evaluate(async img => { await img.decode(); return img.naturalWidth }),8)
+  await removeLogo.click()
+  await removeLogo.waitFor({state:"detached"})
+  assert.equal(await icon.getAttribute("src"),stock)
+  assert.equal(await icon.evaluate(async img => { await img.decode(); return img.naturalWidth }),192)
   await other.getByLabel("Avatar").setInputFiles({name:"portrait.png", mimeType:"image/png", buffer:Buffer.from(avatar,"base64")})
   await other.getByRole("button",{name:"Save profile"}).click()
   await other.getByAltText("Your avatar").evaluate(image => image.decode())

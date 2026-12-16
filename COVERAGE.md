@@ -5604,6 +5604,19 @@ client and advances its clock across the five-second grace period.
 The default retry missed the early recovery check. The message
 subscription now drives the timer, including duplicate disconnects.
 
+[Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
+without cookies, administrator writes and preservation on bad uploads,
+including Once’s 16,000-pixel-square fixture. Seven Once tests passed 27
+assertions. Chromium checks upload and deletion against the browser cache.
+Forcing the large variant on small requests failed the size assertion.
+Once falls back to stock for an untransformable attachment. Grail rejects
+unsupported images before storing either preview.
+
+[Multipart requests](web/webtest/README.md) replace three handwritten
+request builders in Campfire and SQLite Inventory. The same tests still
+send files under scalar names. Session tests preserve repeated values
+and file order.
+
 [Account settings](examples/once/web/verification_test.go) checks rename
 validation and the resulting verification subject. Chromium saves a name
 from a stale tab after enabling verification in another. Stockroom’s

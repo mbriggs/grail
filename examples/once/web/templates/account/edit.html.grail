@@ -1,25 +1,32 @@
 {% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
+<img src="/account/logo?size=small&amp;v={{ data.LogoVersion }}" alt="Account logo" width="96">
 <p>Share to invite more people</p>
-<a id="invite_url" href="{{ data.Path }}">{{ data.Path }}</a>
+<a id="invite_url" href="/join/{{ data.JoinCode }}">/join/{{ data.JoinCode }}</a>
 {% if data.Admin %}
+	<form action="/account" method="post" enctype="multipart/form-data">
+		{{ view.Forms().Submission("/account", "PATCH").Hidden }}
+		<label>Account logo<input name="account[logo]" type="file" accept="image/*" required></label>
+		<button>Upload logo</button>
+	</form>
+	{% if data.LogoVersion != "" %}{{ view.Forms().ButtonTo("Delete logo", "/account/logo", "DELETE") }}{% end %}
 	{{ view.Forms().ButtonTo("Regenerate join link", "/account/join_code", "POST") }}
 	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
-		<label>Account name<input name="account[name]" required value="{{ data.Account.Name }}"></label>
+		<label>Account name<input name="account[name]" required value="{{ data.Name }}"></label>
 		<button>Save name</button>
 	{% end %}
 	{% if view.Invites.Enabled() %}
 		{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
 			<input type="hidden" name="account[verify_email_addresses]" value="0">
-			<label><input type="checkbox" name="account[verify_email_addresses]" value="1" {% if data.Account.VerifyEmailAddresses %}checked{% end %}>Verify email addresses on signup</label>
+			<label><input type="checkbox" name="account[verify_email_addresses]" value="1" {% if data.VerifyEmailAddresses %}checked{% end %}>Verify email addresses on signup</label>
 			<button>Save settings</button>
 		{% end %}
 	{% end %}
 	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
 		<input type="hidden" name="account[restrict_room_creation]" value="0">
-		<label><input type="checkbox" name="account[restrict_room_creation]" value="1" {% if data.Account.RestrictRoomCreation %}checked{% end %}>Only administrators can create shared rooms</label>
+		<label><input type="checkbox" name="account[restrict_room_creation]" value="1" {% if data.RestrictRoomCreation %}checked{% end %}>Only administrators can create shared rooms</label>
 		<button>Save room permissions</button>
 	{% end %}
 {% else %}
-	<h2>{{ data.Account.Name }}</h2>
+	<h2>{{ data.Name }}</h2>
 {% end %}
 {% render "people/directory", data.People %}
