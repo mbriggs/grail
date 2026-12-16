@@ -5597,7 +5597,9 @@ transitions across room types, notification modes, senders, prior state
 and the microseconds around expiry. Expiring at equality broke the
 boundary cases. [Chromium](examples/once/web/testdata/presence.mjs)
 checks reconnects, overlapping tabs and sidebar updates. Once passed
-33 model/channel cases and four presence system tests.
+33 model/channel cases and four presence system tests. Its six sidebar
+cases also passed. TestSidebarOrder checks direct recency through repeat
+posts, edits and deletes. Chromium checks the live order and reload.
 
 [Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
 change event, one-second throttle and five-second expiry. The upstream

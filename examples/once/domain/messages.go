@@ -62,8 +62,7 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, cl
 		if err != nil {
 			return nil, err
 		}
-		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(room), payload)
-		return payload, err
+		return payload, broadcastChange(ctx, tx, room, payload)
 	})
 }
 
@@ -254,7 +253,15 @@ func (ref MessageRef) change(ctx context.Context, db *sql.DB, write func(*sqlite
 		if err != nil {
 			return nil, err
 		}
-		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(ref.Room), payload)
-		return payload, err
+		return payload, broadcastChange(ctx, tx, ref.Room, payload)
 	})
+}
+
+// Only direct conversations are sorted by recent activity.
+func broadcastChange(ctx context.Context, tx *sqlite.Tx, room int64, payload []byte) error {
+	if _, err := Rooms.Where(Rooms.ID.Eq(room), Rooms.Type.Eq(Direct)).UpdateAll(ctx, tx, Rooms.UpdatedAt.Set(time.Now().UnixMicro())); err != nil {
+		return err
+	}
+	_, err := (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(room), payload)
+	return err
 }

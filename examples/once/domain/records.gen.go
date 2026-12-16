@@ -1905,6 +1905,7 @@ type Room struct {
 	Name        string       `db:"name"`
 	Type        string       `db:"type"`
 	CreatorID   int64        `db:"creator_id"`
+	UpdatedAt   int64        `db:"updated_at"`
 	Memberships []Membership `db:"-" json:"-"`
 	Messages    []Message    `db:"-" json:"-"`
 	Creator     *User        `db:"-" json:"-"`
@@ -1934,10 +1935,11 @@ var batchesRoom = record.BatchSchema[Room]{Keys: []record.BatchKey{
 	"name":       func(row *Room) any { return row.Name },
 	"type":       func(row *Room) any { return row.Type },
 	"creator_id": func(row *Room) any { return row.CreatorID },
+	"updated_at": func(row *Room) any { return row.UpdatedAt },
 }}
 
 func relationRoom() sqlite.Relation[Room] {
-	return sqlite.From[Room]("", "rooms", []string{"id", "name", "type", "creator_id"}, func(row *Room) []any { return []any{&row.ID, &row.Name, &row.Type, &row.CreatorID} }).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom)
+	return sqlite.From[Room]("", "rooms", []string{"id", "name", "type", "creator_id", "updated_at"}, func(row *Room) []any { return []any{&row.ID, &row.Name, &row.Type, &row.CreatorID, &row.UpdatedAt} }).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom)
 }
 
 type tableRoom struct {
@@ -1947,6 +1949,7 @@ type tableRoom struct {
 	Name        arel.SQLiteText[*Room]
 	Type        arel.SQLiteText[*Room]
 	CreatorID   arel.Number[*Room, int64, int64, float64]
+	UpdatedAt   arel.Number[*Room, int64, int64, float64]
 	Memberships childAssociation[Room, Membership]
 	Messages    childAssociation[Room, Message]
 	Creator     sqlite.Association[Room, User]
@@ -1958,6 +1961,7 @@ var Rooms = tableRoom{
 	Name:      arel.SQLiteTextColumn[*Room]("name"),
 	Type:      arel.SQLiteTextColumn[*Room]("type"),
 	CreatorID: arel.NumericColumn[*Room, int64, int64, float64]("creator_id"),
+	UpdatedAt: arel.NumericColumn[*Room, int64, int64, float64]("updated_at"),
 	Memberships: childAssociation[Room, Membership]{sqlite.NewAssociation("Room.Memberships", relationMembership(), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Room, items []Membership) {
@@ -1990,13 +1994,14 @@ func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
 	record.Compare(&d, &Rooms.Name, before.Name, after.Name)
 	record.Compare(&d, &Rooms.Type, before.Type, after.Type)
 	record.Compare(&d, &Rooms.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &Rooms.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
 func defaultsRoom() Room {
-	return Room{}
+	return Room{UpdatedAt: 0}
 }
 
-var storeRoom = sqlite.NewStore[Room]("", "rooms", []string{"id"}, []string{"id", "name", "type", "creator_id"}, []string(nil), relationRoom())
+var storeRoom = sqlite.NewStore[Room]("", "rooms", []string{"id"}, []string{"id", "name", "type", "creator_id", "updated_at"}, []string(nil), relationRoom()).WithCounterColumns([]string{"updated_at"}...)
 
 func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[*Room], error) {
 	return storeRoom.BuildInsert(rows, opts)
@@ -2024,6 +2029,14 @@ func (opsRoom) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Loo
 
 func (opsRoom) Key(keyID int64) record.Key[Room] {
 	return record.NewKey[Room](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsRoom) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Room]) (Room, error) {
+	return storeRoom.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsRoom) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
+	return storeRoom.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsRoom) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Room]) (Room, error) {
@@ -2088,6 +2101,7 @@ func (opsRoom) writePlan(row Room, collect bool) ([]any, record.Row[Room], error
 		record.AppendChange(&fields, &Rooms.Name, before.Name, row.Name, insert)
 		record.AppendChange(&fields, &Rooms.Type, before.Type, row.Type, insert)
 		record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, &Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	}
 	if insert {
 		return nil, fields, nil

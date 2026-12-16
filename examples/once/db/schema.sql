@@ -128,7 +128,7 @@ CREATE TABLE rooms (
     name TEXT NOT NULL,
     type TEXT NOT NULL,
     creator_id INTEGER NOT NULL REFERENCES users(id)
-)
+, updated_at INTEGER NOT NULL DEFAULT 0)
 ;
 CREATE TABLE memberships (
     room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
@@ -390,3 +390,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173700);
 INSERT INTO schema_migrations(version) VALUES (20261216173800);
 INSERT INTO schema_migrations(version) VALUES (20261216180000);
 INSERT INTO schema_migrations(version) VALUES (20261216184100);
+INSERT INTO schema_migrations(version) VALUES (20261216185100);

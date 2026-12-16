@@ -98,7 +98,8 @@ still open the room by URL and use the bell to restore the link. Direct
 conversations switch between all messages and off. The preference is
 saved. Browser push delivery is pending.
 
-A dot marks rooms with unread messages. Open a room to clear its dot
+The sidebar lists direct conversations by recent activity, followed by
+shared rooms in alphabetical order. A dot marks rooms with unread messages. Open a room to clear its dot
 on your other devices. After five seconds in the background a tab stops
 marking that room as read. A second visible tab keeps the room active.
 

@@ -133,6 +133,11 @@ func TestBrowserComposer(t *testing.T) {
 func TestBrowserPresence(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
+	for _, users := range [][]int64{{2}, {1}} {
+		if _, err := (domain.RoomChange{Type: domain.Direct, Users: users}).Save(t.Context(), db, 1, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
 	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var n int
 		if err := db.QueryRowContext(r.Context(), "SELECT count(*) FROM visits WHERE user_id=1 AND room_id=1 AND present_until>=?", time.Now().UnixMicro()).Scan(&n); err != nil {

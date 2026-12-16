@@ -167,3 +167,62 @@ func TestPresence(t *testing.T) {
 		t.Fatal("visit survived logout", ok, err)
 	}
 }
+
+func TestSidebarOrder(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	create := func(change RoomChange) int64 {
+		t.Helper()
+		room, err := change.Save(ctx, db, 1, 0)
+		if err != nil || room.UpdatedAt == 0 {
+			t.Fatalf("create room %q: timestamp %d, %v", change.Name, room.UpdatedAt, err)
+		}
+		return room.ID
+	}
+	shared := create(RoomChange{Type: Open, Name: "aardvark"})
+	pair := create(RoomChange{Type: Direct, Users: []int64{2}})
+	self := create(RoomChange{Type: Direct})
+	check := func(first, second int64, unread bool) {
+		t.Helper()
+		rows, err := Directory(ctx, db, 1)
+		if err != nil || len(rows) != 4 || rows[0].ID != first || rows[1].ID != second || rows[2].ID != shared || rows[3].ID != 1 {
+			t.Fatalf("want %d %d %d 1, got %v (%v)", first, second, shared, rows, err)
+		}
+		for _, r := range rows {
+			if r.Unread != (unread && r.ID == pair) {
+				t.Fatalf("unexpected unread state %+v", r)
+			}
+		}
+	}
+	// Set exact prior times so the test never depends on clock resolution.
+	backdate := func() {
+		t.Helper()
+		if _, err := db.Exec("UPDATE rooms SET updated_at=id"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backdate()
+	check(self, pair, false)
+	var ref MessageRef
+	render := func(p Post) ([]byte, error) {
+		ref = MessageRef{Room: pair, Viewer: 2, ID: p.ID}
+		return []byte("post"), nil
+	}
+	for range 2 {
+		backdate()
+		if _, err := Publish(ctx, db, pair, 2, "Hello", "", render); err != nil {
+			t.Fatal(err)
+		}
+		check(pair, self, true)
+	}
+	backdate()
+	if _, err := ref.Update(ctx, db, "Edited", render); err != nil {
+		t.Fatal(err)
+	}
+	check(pair, self, true)
+	backdate()
+	if _, err := ref.Destroy(ctx, db, render); err != nil {
+		t.Fatal(err)
+	}
+	check(pair, self, true)
+}

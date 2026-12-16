@@ -70,6 +70,17 @@ try {
   await visibility("visible")
   await tab.clock.fastForward(5100)
   await count(1)
+
+  // Ada's self conversation is newer until Pat posts in their direct.
+  await sidebar.locator('#rooms > [data-room="4"]:first-child').waitFor()
+  await sender.goto(url + "/rooms/3")
+  await sender.locator("[data-connected]").waitFor({state:"attached"})
+  await field.pressSequentially("Direct")
+  await field.press("Enter")
+  const newest = sidebar.locator('#rooms > [data-room="3"]:first-child .unread')
+  await newest.waitFor()
+  await sidebar.reload()
+  await newest.waitFor()
 } finally {
   await browser.close()
 }

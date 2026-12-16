@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -42,7 +43,10 @@ const roomAccess = `
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 
 func Directory(ctx context.Context, db *sql.DB, user int64) ([]DirectoryEntry, error) {
-	rows, err := db.QueryContext(ctx, directorySQL+` ORDER BY lower(r.name),r.id`, user)
+	rows, err := db.QueryContext(ctx, directorySQL+` ORDER BY
+ r.type='Rooms::Direct' DESC,
+ CASE WHEN r.type='Rooms::Direct' THEN r.updated_at END DESC,
+ lower(r.name),r.id`, user)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +138,7 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 				return Room{}, ErrForbidden
 			}
 		}
-		return Rooms.Create(ctx, tx, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name), Rooms.CreatorID.Set(user))
+		return Rooms.Create(ctx, tx, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name), Rooms.CreatorID.Set(user), Rooms.UpdatedAt.Set(time.Now().UnixMicro()))
 	}
 	room, allowed, err := RoomForEdit(ctx, tx, user, id, change.Type)
 	if err != nil {

@@ -72,7 +72,7 @@ func (v Visit) Leave(ctx context.Context, db *sql.DB) error {
 }
 
 // Shared rooms preserve the first unread timestamp. Direct conversations
-// use the latest one to order the sidebar. Notify only changed memberships.
+// refresh the sidebar on every unread post. Notify only changed memberships.
 func (m Message) markUnread(ctx context.Context, tx *sqlite.Tx) error {
 	rows, err := tx.QueryContext(ctx, `UPDATE memberships SET unread_at=?1
  WHERE room_id=?2 AND user_id<>?3 AND involvement<>'invisible'
