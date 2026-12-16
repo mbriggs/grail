@@ -2190,6 +2190,21 @@ capacity scan or recurring lock failure from starting a tight loop.
 One scheduler replaces the PostgreSQL, SQLite and sharded Maintain
 methods. Call Prune directly for an application-owned write trigger.
 
+### D76. When can a stream authorize the next message?
+
+Wait for the socket write result before returning from Transmit unless
+canceled. A slow reader can otherwise hold up message one while the
+producer approves message two with stale permissions. The
+[regression](actioncable/pressure_test.go) revokes access during the first
+write. That frame can still arrive. The next check rejects the reader.
+
+This costs a buffered result channel per frame and gives up read-ahead
+within a sequential producer. The writer can finish after cancellation
+without waiting for the caller. Concurrent producers still check access
+independently. A successful write cannot establish what a client applied.
+Use replay positions and deduplicate on reconnect. The change requires
+no new public types, generated code or database state.
+
 ## Pending
 
 None.

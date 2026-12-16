@@ -81,7 +81,7 @@ install Java in CI or require models for ordinary handlers.
 
 [Socket.tla](../actioncable/testdata/formal/Socket.tla) describes the
 [session loop](../actioncable/server.go) and [subscriptions](../actioncable/channel.go)
-at 559efec, starting after welcome. Lifetimes 1 and 3 reuse identifier A.
+starting after welcome. Lifetimes 1 and 3 reuse identifier A.
 Lifetime 2 uses B. Each accepted handler starts one producer after a
 successful confirmation. Each can send at most one payload and optionally
 reject. Duplicate subscribes and absent unsubscribes have no effect.
@@ -89,7 +89,7 @@ reject. Duplicate subscribes and absent unsubscribes have no effect.
 | Action | Go boundary |
 | --- | --- |
 | Subscribe, Accept | execute installs a subscription and calls its handler. The writer stays occupied until the handler returns and confirmation succeeds or fails. |
-| Receive, Producer | run offers a payload or an error on the unbuffered events channel. A payload handoff releases the producer before the socket write finishes. A waiting error can rendezvous via Remove or exit on cancellation. |
+| Receive, Producer | run offers a payload or an error on the unbuffered events channel. The producer waits for the socket write result unless canceled. A waiting error can rendezvous via Remove or exit on cancellation. |
 | Remove, Close | Unsubscribe, rejection and deferred teardown delete the entry and cancel it. The serial writer waits for done before calling Close and can then send a rejection. |
 | Write, Shutdown | Cancellation can interrupt a handler or overlap a write. A write already started may succeed. Failure stops command processing and initiates teardown. |
 
@@ -114,7 +114,7 @@ cp actioncable/testdata/formal/* "$results/"
   for name in NoReuse NoRejection NoWriteFailure NoOverlap NoDrainAfterFailure; do
     sed "s/^INVARIANTS.*/INVARIANT $name/; /^PROPERTY/d" Socket.cfg > "$name.cfg"
   done
-  for name in Socket EarlyClose NoReuse NoRejection NoWriteFailure NoOverlap NoDrainAfterFailure; do
+  for name in Socket EarlyReturn EarlyClose NoReuse NoRejection NoWriteFailure NoOverlap NoDrainAfterFailure; do
     code=0
     java -XX:+UseParallelGC -Xmx1g -cp "$jar" tlc2.TLC -workers 1 -seed 1 \
       -config "$name.cfg" Socket.tla > "$name.log" 2>&1 || code=$?
@@ -124,7 +124,7 @@ cp actioncable/testdata/formal/* "$results/"
 )
 ```
 
-The normal run exited 0 at depth 27 with 13,565 generated and 4,871
+The normal run exited 0 at depth 27 with 11,404 generated and 4,320
 distinct states. Each run took under one second by TLC's timer.
 ConfirmedOnce counts successful confirmations per lifetime. Ordered
 requires confirmation by delivery and remembers a write after removal.
@@ -143,7 +143,14 @@ termination, disconnect reasons, transport deadlines and callback panics.
 
 ### Comparing the fault with Go
 
-EarlyClose relaxes the producer wait. TLC exited 12 after 60 distinct
+EarlyReturn releases a producer on handoff. TLC exited 12 after 27
+distinct states. The five-state trace reaches Subscribe, Accept, Write
+confirmation and Receive from the initial state. Backpressure requires
+the producer to stay in writing while the socket writes its message,
+unless shutdown has begun. The [slow reader test](../actioncable/pressure_test.go)
+checks the resulting authorization order with three real messages.
+
+EarlyClose relaxes the producer wait. TLC exited 12 after 58 distinct
 states. The six states were initial, subscribe A, accept, write the
 confirmation, remove A and close A while its producer was ready.
 [The WebSocket regression](../actioncable/lifetime_test.go) holds A's
@@ -175,7 +182,7 @@ allowed ordering deterministically. A Go scheduler could instead let the
 producer finish first. The [interruption tests](../actioncable/interruption_test.go)
 also exercise real callback and transport barriers. The [revocation
 tests](../actioncable/disconnect_test.go) cover blocked sibling producers
-outside this bound. Maintaining the 108-line model and two five-line
+outside this bound. Maintaining the model and its
 configurations requires revisiting the mapping whenever those ordering
 assumptions change.
 

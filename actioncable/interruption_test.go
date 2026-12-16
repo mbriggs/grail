@@ -49,17 +49,17 @@ func (c *heldWelcome) Close() error {
 	return err
 }
 
-type heldUpgrade struct {
+type wrappedUpgrade struct {
 	http.ResponseWriter
-	held chan struct{}
+	wrap func(net.Conn) net.Conn
 }
 
-func (w heldUpgrade) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+func (w wrappedUpgrade) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	conn, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
 	if err != nil {
 		return nil, nil, err
 	}
-	c := &heldWelcome{Conn: conn, held: w.held, release: make(chan struct{})}
+	c := w.wrap(conn)
 	rw.Writer.Reset(c)
 	return c, rw, nil
 }
@@ -70,7 +70,9 @@ func TestDisconnectDuringWrite(t *testing.T) {
 		return actioncable.Connection{}, nil
 	}}
 	c := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.ServeHTTP(heldUpgrade{w, held}, r)
+		s.ServeHTTP(wrappedUpgrade{w, func(conn net.Conn) net.Conn {
+			return &heldWelcome{Conn: conn, held: held, release: make(chan struct{})}
+		}}, r)
 	}))
 	c.expect("welcome", "")
 	select {

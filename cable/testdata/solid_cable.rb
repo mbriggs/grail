@@ -5,6 +5,7 @@ require "pg"
 require "solid_cable/trimming"
 require "solid_cable/batched_broadcaster"
 require "action_cable/subscription_adapter/solid_cable"
+require "action_cable/server/socket/stream"
 
 module Rails
   def self.application = self
@@ -61,6 +62,27 @@ class Reader < ActionCable::SubscriptionAdapter::SolidCable::Listener
   end
 end
 
+# A second subscriber on the fast listener has a stalled Rack socket.
+# Exercise the Rails stream's actual nonblocking queue and flush path.
+class StalledPeer
+  attr_reader :values
+  attr_accessor :ready
+
+  def initialize
+    @values = []
+  end
+
+  def env = { "rack.hijack" => -> { self } }
+  def attach(*) = nil
+  def writes_pending(*) = nil
+
+  def write_nonblock(data, exception:)
+    return :wait_writable unless ready
+    values << data
+    data.bytesize
+  end
+end
+
 sizes, entered, release = [], Queue.new, Queue.new
 probe = Module.new do
   define_method(:broadcast_batch) do |batch|
@@ -78,6 +100,10 @@ fast, slow = Reader.new, Reader.new
 SolidCable::Message.broadcast("room", "old")
 SolidCable::Message.broadcast("other", "old")
 a, b = fast.watch("room"), slow.watch("room")
+peer = StalledPeer.new
+stream = ActionCable::Server::Socket::Stream.new(peer, peer)
+stream.hijack_rack_socket
+fast.add_subscriber("room", ->(payload) { stream.write(payload) }, nil)
 writer = SolidCable::BatchedBroadcaster.new(batch_size: 2, batch_delay: 3600)
 writer.broadcast("room", "A")
 writer.broadcast("room", "B")
@@ -97,6 +123,9 @@ rescue SolidCable::BatchedBroadcaster::Stopped
 end
 writer.shutdown
 2.times { fast.poll; slow.poll }
+raise "unexpected progress" unless peer.values.empty? && !stream.flush_write_buffer
+peer.ready = true
+raise "out of order" unless stream.flush_write_buffer && peer.values == a
 fast.shutdown
 slow.shutdown
 puts JSON.generate([sizes, first, a, b, late])

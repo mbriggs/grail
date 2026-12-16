@@ -19,7 +19,8 @@ type Subscribe func(context.Context, json.RawMessage) (Channel, error)
 // A non-nil result is sent to this subscription only.
 type Action func(context.Context, json.RawMessage) (any, error)
 
-// Transmit submits one JSON value to the connection's serial writer.
+// Transmit waits for the serial writer to write one JSON value.
+// Success does not confirm receipt by the client.
 // Pass the producer context so revocation interrupts a waiting send.
 type Transmit func(context.Context, any) error
 
@@ -82,9 +83,10 @@ type subscription struct {
 }
 
 type event struct {
-	sub  *subscription
-	data json.RawMessage
-	err  error
+	sub     *subscription
+	data    json.RawMessage
+	written chan error
+	err     error
 }
 
 func (c *session) execute(conn Connection, cmd command) error {
@@ -197,7 +199,9 @@ func (c *session) deliver(e event) error {
 	if e.err != nil {
 		return c.failed(e.sub, e.err)
 	}
-	return c.message(e.sub, e.data)
+	err := c.message(e.sub, e.data)
+	e.written <- err
+	return err
 }
 
 func (s *subscription) run(out chan<- event) {
@@ -216,9 +220,20 @@ func (s *subscription) run(out chan<- event) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		// A producer may authorize its next message as soon as send
+		// returns. Wait for this write, even on an unbuffered handoff.
+		// The producer can be canceled while the writer is still busy.
+		written := make(chan error, 1)
 		select {
-		case out <- event{sub: s, data: data}:
-			return nil
+		case out <- event{sub: s, data: data, written: written}:
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.ctx.Done():
+			return s.ctx.Err()
+		}
+		select {
+		case err := <-written:
+			return err
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-s.ctx.Done():

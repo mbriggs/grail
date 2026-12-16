@@ -1,7 +1,7 @@
 ------------------------------ MODULE Socket ------------------------------
 EXTENDS Naturals
 
-CONSTANT EarlyClose
+CONSTANTS EarlyClose, EarlyReturn
 VARIABLES writer, phase, stream, stopping, confirmations, delivered, stale, failed
 vars == <<writer, phase, stream, stopping, confirmations, delivered, stale, failed>>
 
@@ -33,17 +33,17 @@ Accept(i) ==
     /\ UNCHANGED <<phase, stream, stopping, confirmations, delivered, stale, failed>>
 
 \* An unbuffered handoff requires both parties. No event queue survives
-\* removal. The producer can return before the socket write completes.
+\* removal. The producer waits for the result or cancellation.
 Receive(i) ==
     /\ writer = Idle /\ ~stopping /\ stream[i] = "ready"
     /\ writer' = IF phase[i] = "installed" THEN <<"message", i>> ELSE Idle
-    /\ stream' = [stream EXCEPT ![i] = "sent"]
+    /\ stream' = [stream EXCEPT ![i] = IF EarlyReturn THEN "sent" ELSE "writing"]
     /\ UNCHANGED <<phase, stopping, confirmations, delivered, stale, failed>>
 
 \* One payload at most. A producer can also return ErrReject before or
 \* after the payload. Its deferred error send waits for the same writer.
 Producer(i) ==
-    /\ stream[i] \in {"ready", "sent", "reject"}
+    /\ stream[i] \in {"ready", "sent", "reject"} \/ (stopping /\ stream[i] = "writing")
     /\ \/ /\ stream[i] # "reject" \/ stopping \/ phase[i] # "installed"
           /\ stream' = [stream EXCEPT ![i] = "done"]
        \/ /\ stream[i] # "reject" /\ ~stopping /\ phase[i] = "installed"
@@ -80,7 +80,10 @@ Write(i) ==
         IN /\ stopping' = (stopping \/ ~ok)
            /\ failed' = ~ok
            /\ confirmations' = IF confirm THEN [confirmations EXCEPT ![i] = @ + 1] ELSE confirmations
-           /\ stream' = IF confirm THEN [stream EXCEPT ![i] = "ready"] ELSE stream
+           /\ stream' = IF confirm THEN [stream EXCEPT ![i] = "ready"]
+                        ELSE IF stream[i] = "writing" THEN
+                            [stream EXCEPT ![i] = IF ok THEN "sent" ELSE "done"]
+                        ELSE stream
            /\ delivered' = IF send THEN delivered \cup {i} ELSE delivered
            /\ stale' = (stale \/ (send /\ phase[i] # "installed"))
     /\ UNCHANGED phase
@@ -95,6 +98,7 @@ Next == Shutdown \/ \E i \in Life :
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 ConfirmedOnce == \A i \in Life : confirmations[i] <= 1
 Ordered == ~stale /\ \A i \in delivered : confirmations[i] = 1
+Backpressure == writer[1] = "message" /\ ~stopping => stream[writer[2]] = "writing"
 Joined == \A i \in Life : phase[i] = "closed" => stream[i] \in {"none", "done"}
 Drained == writer = Idle /\ \A i \in Life : phase[i] \in {"new", "closed"}
 ShutdownCompletes == stopping ~> Drained

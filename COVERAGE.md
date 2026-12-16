@@ -3143,6 +3143,27 @@ checks revocation while a producer waits for a writer. The
 [upstream comparison](#solid-cable-drain) also delays a listener through
 a partial flush. These are separate schedules.
 
+### Slow socket delivery
+
+[TestSlowSubscriber](actioncable/pressure_test.go) connects two WebSocket
+readers to one SQLite retained stream over separate pipes. While one
+write stalls, the other reader receives all three messages without
+advancing virtual time. Releasing the reader preserves order. Revoking
+access allows the first frame through and rejects the next delivery and
+resubscription. A blocked pipe stays open until the five-second deadline.
+An authorized reconnect can replay all three. Returning on handoff
+failed all three cases and violates [Backpressure](docs/formal.md#comparing-the-fault-with-go).
+
+[TestRailsWriteRecovery](actioncable/pressure_test.go) fails the second
+write before it reaches the network. The [Rails client](actioncable/testdata/recovery.mjs)
+runs its stale check with adjusted timestamps and observes positions
+1, 1, 2, 3 across two connections. The consumer applies each once.
+This exercises resubscription without measuring real reconnect jitter.
+[Solid Cable](cable/testdata/solid_cable.rb) also lets the fast reader
+progress. Rails buffers the blocked reader's frames and later flushes
+A, B, C and E. Grail waits per producer. Neither test establishes what
+a peer received after a partial network write.
+
 ## Verified slices
 
 | Area | Reference | Evidence |
