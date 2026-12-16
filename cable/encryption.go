@@ -174,6 +174,9 @@ func (l EncryptedLog) validateSize(n int) error {
 }
 
 func (l EncryptedLog) Head(ctx context.Context, topic string) (int64, error) {
+	if err := l.validateSize(0); err != nil {
+		return 0, err
+	}
 	return l.store.Head(ctx, topic)
 }
 
@@ -194,6 +197,9 @@ func (l EncryptedLog) Broadcast(ctx context.Context, topic string, payload []byt
 }
 
 func (l EncryptedLog) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
+	if err := l.validateSize(0); err != nil {
+		return err
+	}
 	sealed := make([]Broadcast, len(batch))
 	for i, b := range batch {
 		if err := ctx.Err(); err != nil {
@@ -220,6 +226,9 @@ func (l EncryptedLog) decrypt(topic string, messages []Message) ([]Message, erro
 }
 
 func (l EncryptedLog) Read(ctx context.Context, topic string, after int64, limit int) ([]Message, error) {
+	if err := l.validateSize(0); err != nil {
+		return nil, err
+	}
 	messages, err := l.store.Read(ctx, topic, after, limit)
 	if err != nil {
 		return nil, err
@@ -228,6 +237,9 @@ func (l EncryptedLog) Read(ctx context.Context, topic string, after int64, limit
 }
 
 func (l EncryptedLog) readMany(ctx context.Context, cursors []cursor, limit int) ([]readResult, error) {
+	if err := l.validateSize(0); err != nil {
+		return nil, err
+	}
 	results, err := l.store.readMany(ctx, cursors, limit)
 	if err != nil {
 		return nil, err

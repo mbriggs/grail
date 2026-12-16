@@ -55,6 +55,25 @@ func exerciseEncryption[S interface {
 	defer cancel()
 	old, next := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
 	original := encryption(t, old)
+	t.Run("idle", func(t *testing.T) {
+		disabled := original
+		disabled.MaxBytes = 0
+		for _, config := range []Encryption{{}, disabled} {
+			log := db.Encrypted(config)
+			if _, err := log.Head(ctx, "idle"); !errors.Is(err, ErrEncryption) {
+				t.Errorf("head: %v", err)
+			}
+			if _, err := log.Read(ctx, "idle", 0, 1); !errors.Is(err, ErrEncryption) {
+				t.Errorf("read: %v", err)
+			}
+			if _, err := log.readMany(ctx, []cursor{{topic: "idle"}}, 1); !errors.Is(err, ErrEncryption) {
+				t.Errorf("poll: %v", err)
+			}
+			if err := log.BroadcastBatch(ctx, nil); !errors.Is(err, ErrEncryption) {
+				t.Errorf("batch: %v", err)
+			}
+		}
+	})
 	t.Run("writer", func(t *testing.T) {
 		config := original
 		config.MaxBytes = 2

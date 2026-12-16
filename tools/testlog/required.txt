@@ -24,6 +24,7 @@ github.com/mbriggs/grail/web.TestResourcePaths
 github.com/mbriggs/grail/web.TestResourceHelpers
 github.com/mbriggs/grail/web.TestResourceDeclarations
 github.com/mbriggs/grail/actioncable.TestOriginAndProtocol
+github.com/mbriggs/grail/actioncable.TestRemoteRetention
 github.com/mbriggs/grail/actioncable.TestProxyHandshake
 github.com/mbriggs/grail/actioncable.TestClientCredentials
 github.com/mbriggs/grail/actioncable.TestOriginPredicateBoundary

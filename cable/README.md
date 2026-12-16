@@ -86,7 +86,7 @@ The wrapper also supports BroadcastBatch, NewWriter, Trim and cursor replay. A b
 
 Grail uses its own binary envelope with AES-256-GCM, a random nonce and a key identifier. Authentication binds the header and topic to the payload. The database assigns positions after encryption. A valid ciphertext can be replayed within its original topic. The envelope does not authenticate positions, timestamps or the presence of every message. Topic names, ciphertext lengths, compression flags and key identifiers remain visible. Applications still own authorization, transport security and replay handling.
 
-The default uncompressed limit is 16 MiB per message. Configure `MaxBytes` on a copy before sharing it. Account for concurrent batches and database buffers separately. For messages over 140 bytes Grail tries zlib before encryption and keeps the smaller representation. Set `Compress = false` for writes where length could reveal sensitive content. Readers can still open previously compressed messages. Missing keys, failed authentication or unexpected plaintext return `cable.ErrDecryption`. An invalid configuration returns `cable.ErrEncryption` on encoding or decoding. Oversized payloads return `cable.ErrTooLarge`.
+The default uncompressed limit is 16 MiB per message. Configure `MaxBytes` on a copy before sharing it. Account for concurrent batches and database buffers separately. For messages over 140 bytes Grail tries zlib before encryption and keeps the smaller representation. Set `Compress = false` for writes where length could reveal sensitive content. Readers can still open previously compressed messages. Missing keys, failed authentication or unexpected plaintext return `cable.ErrDecryption`. An invalid configuration returns `cable.ErrEncryption` even on idle reads, head lookups and empty broadcast batches. Oversized payloads return `cable.ErrTooLarge`.
 
 ### Migration and rotation
 
@@ -150,6 +150,13 @@ Use `log.Trim(ctx, before, limit)` for an exclusive cutoff, including times betw
 `WriterOptions.Retention` enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. From the first Close, remaining trims share one final database timeout. The writer skips any remaining maintenance backlog after that deadline. Each accepted broadcast batch still gets its own timeout. Stores must honor context cancellation. The writer uses `TrimOlderThan` when available. A custom store implementing only `BatchStore` receives a cutoff based on the writer's clock. For low-volume topics or strict retention schedules, call the trim method periodically as well.
 
 Topic heads remain after the payloads are gone. Direct and shared reads return ErrGap with no messages if the cursor is ahead of the head or any position in the requested page through the committed head is missing. A gap beyond the page leaves that page readable. The [retention tests](retention_test.go) exercise every subset of four messages on both engines. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
+
+Budget one head row per distinct topic ever published. Deleting a head
+resets its position. A returning reader can then silently miss a broadcast
+and a legacy plaintext cutoff can apply to new messages. Keep the head
+for as long as the topic could be used again. For [remote disconnects](../actioncable/README.md),
+choose a stable user identity when all their sessions should close together.
+Session-specific disconnects cost one head per targeted session.
 
 ## Reference coverage
 
