@@ -26,16 +26,8 @@ func (c Rooms) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run, Destroy: (*Rooms).Destroy}, web.HTMLOnly)
 }
 
-func (c *ApplicationController) roomID() (int64, error) {
-	id, err := strconv.ParseInt(c.Request.PathValue("room"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, sql.ErrNoRows
-	}
-	return id, nil
-}
-
 func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
-	id, err := c.roomID()
+	id, err := web.PathID(c.Request, "room")
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +75,7 @@ type timeline struct {
 }
 
 func (c *Rooms) Show(ctx context.Context) (timeline, error) {
-	id, err := c.roomID()
+	id, err := web.PathID(c.Request, "room")
 	if err != nil {
 		return timeline{}, err
 	}
@@ -97,10 +89,8 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	anchor, err := strconv.ParseInt(c.Request.PathValue("message"), 10, 64)
-	if err != nil || anchor < 1 {
-		anchor = 0
-	}
+	// Missing or malformed anchors open the newest page.
+	anchor, _ := web.PathID(c.Request, "message")
 	posts, err := (domain.History{Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
 	return timeline{Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }

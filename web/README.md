@@ -715,9 +715,10 @@ Choose fields that are safe for your subscribers to receive.
 Direct `report.Send` calls inside the mux also reach that logger. Use a fixed
 source name. The logger omits application fields, error messages and stacks.
 `web.Failure` returns a generic 500 and reports the error. Missing rows from
-pgx and database/sql return 404 without reporting. `web.ID` accepts
-positive int64 IDs. For missing or invalid IDs, callers should now
-check `errors.Is(err, sql.ErrNoRows)` instead of matching pgx.ErrNoRows. Body limit errors return
+pgx and database/sql return 404 without reporting. For `/rooms/{room}/messages/{id}`,
+use `web.PathID(r, "room")` and `web.ID(r)`. Both require positive
+int64 values and return `sql.ErrNoRows` for missing or invalid IDs.
+Body limit errors return
 413 without reporting. When both the request and the failed operation are
 canceled, the handler skips the response and report. Cancellation of a
 sub-operation on a live request still reports a failure. After committing a

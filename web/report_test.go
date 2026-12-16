@@ -113,7 +113,11 @@ func TestFailureBoundaries(t *testing.T) {
 }
 
 func TestRouteID(t *testing.T) {
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest("GET", "/?room=77", nil)
+	r.SetPathValue("room", "42")
+	if room, err := PathID(r, "room"); room != 42 || err != nil {
+		t.Fatal(room, err)
+	}
 	for _, raw := range []string{"", "0", "-1", "1.2", "9223372036854775808"} {
 		r.SetPathValue("id", raw)
 		id, err := ID(r)
@@ -124,6 +128,12 @@ func TestRouteID(t *testing.T) {
 	r.SetPathValue("id", "9223372036854775807")
 	if id, err := ID(r); id != 9223372036854775807 || err != nil {
 		t.Fatal(id, err)
+	}
+	for _, raw := range []string{"", "0", "-1", "1.2", "9223372036854775808"} {
+		r.SetPathValue("room", raw)
+		if id, err := PathID(r, "room"); id != 0 || !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal(raw, id, err)
+		}
 	}
 	for _, cause := range []error{sql.ErrNoRows, pgx.ErrNoRows} {
 		err := fmt.Errorf("lookup: %w", cause)

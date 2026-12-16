@@ -16,7 +16,14 @@ import (
 // ID reads a positive int64 from the id route parameter. Missing or invalid
 // IDs return sql.ErrNoRows so Failure can respond with 404.
 func ID(r *http.Request) (int64, error) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return PathID(r, "id")
+}
+
+// PathID reads a positive int64 from a named route parameter, such as
+// "room" in /rooms/{room}/messages/{id}. It never reads form or query
+// values. Missing and invalid parameters return sql.ErrNoRows.
+func PathID(r *http.Request, name string) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	if err != nil || id < 1 {
 		return 0, sql.ErrNoRows
 	}

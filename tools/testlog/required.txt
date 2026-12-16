@@ -646,3 +646,4 @@ github.com/mbriggs/grail/richtext.TestEditorAttachment
 github.com/mbriggs/grail/examples/sqlite.TestGalleryEditorAttachment
 github.com/mbriggs/grail/examples/once/domain.TestRoomMentions
 github.com/mbriggs/grail/examples/once/web.TestMentionPicker
+github.com/mbriggs/grail/web.TestRouteID

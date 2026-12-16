@@ -60,24 +60,16 @@ func (*messagesController) Filters() web.Filters[*messagesController] {
 			return nil, err
 		}},
 		{Except: []string{"Index", "Create"}, Before: func(c *messagesController, _ context.Context) (web.Response, error) {
-			id, err := messageID(c.Request)
+			id, err := web.PathID(c.Request, "message")
 			c.messageID = id
 			return nil, err
 		}},
 	}
 }
 
-func messageID(r *http.Request) (int64, error) {
-	id, err := strconv.ParseInt(r.PathValue("message"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, pgx.ErrNoRows
-	}
-	return id, nil
-}
-
 func (a *app) onMessage(next func(http.ResponseWriter, *http.Request, messageRequest) error) http.HandlerFunc {
 	return a.inRoom(func(w http.ResponseWriter, r *http.Request, room roomRequest) error {
-		id, err := messageID(r)
+		id, err := web.PathID(r, "message")
 		if err != nil {
 			return err
 		}
@@ -342,9 +334,9 @@ func (a *app) createBoost(w http.ResponseWriter, r *http.Request, q messageReque
 }
 
 func (a *app) destroyBoost(w http.ResponseWriter, r *http.Request, q messageRequest) error {
-	id, err := strconv.ParseInt(r.PathValue("boost"), 10, 64)
+	id, err := web.PathID(r, "boost")
 	if err != nil {
-		return pgx.ErrNoRows
+		return err
 	}
 	if err := q.user.DeleteBoost(r.Context(), a.db, q.roomID, q.messageID, id); err != nil {
 		return err

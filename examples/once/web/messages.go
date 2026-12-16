@@ -50,7 +50,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 }
 
 func (c *Messages) setRoom(context.Context) (web.Response, error) {
-	room, err := c.roomID()
+	room, err := web.PathID(c.Request, "room")
 	c.ref = domain.MessageRef{Viewer: c.UserID, Room: room}
 	return nil, err
 }

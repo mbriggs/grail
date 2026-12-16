@@ -16,7 +16,7 @@ func (c Mentions) actions() web.Actions {
 }
 
 func (c *Mentions) Index(ctx context.Context) ([]domain.Suggestion, error) {
-	room, err := c.roomID()
+	room, err := web.PathID(c.Request, "room")
 	if err != nil {
 		return nil, err
 	}
