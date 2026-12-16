@@ -96,10 +96,15 @@ func (o Originals) download(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-func (o Originals) metadata(ctx context.Context, url string, checksum bool) (*http.Response, error) {
+type objectMetadata struct {
+	Header        http.Header
+	ContentLength int64
+}
+
+func (o Originals) metadata(ctx context.Context, url string, checksum bool) (objectMetadata, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
 	if err != nil {
-		return nil, err
+		return objectMetadata{}, err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	if checksum {
@@ -107,18 +112,18 @@ func (o Originals) metadata(ctx context.Context, url string, checksum bool) (*ht
 	}
 	head, err := o.Transport.RoundTrip(req)
 	if err != nil {
-		return nil, err
+		return objectMetadata{}, err
 	}
 	head.Body.Close()
 	if head.StatusCode == 404 {
-		return nil, sql.ErrNoRows
+		return objectMetadata{}, sql.ErrNoRows
 	}
 	tag := head.Header.Get("ETag")
 	if head.StatusCode != 200 || head.ContentLength < 1 || head.ContentLength > photoLimit ||
 		len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' || strings.ContainsAny(tag[1:len(tag)-1], "\"\r\n") {
-		return nil, errInvalidPhoto
+		return objectMetadata{}, errInvalidPhoto
 	}
-	return head, nil
+	return objectMetadata{Header: head.Header, ContentLength: head.ContentLength}, nil
 }
 
 type downloadPlan struct {

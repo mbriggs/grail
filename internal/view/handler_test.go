@@ -96,7 +96,8 @@ func TestHandlerReload(t *testing.T) {
 		t.Fatal(err, calls)
 	}
 	files[path].Data = []byte("new\n{{ data.Missing }}")
-	if set.Snapshot() != old || set.Snapshot() != old || len(reports) != 1 || !strings.Contains(reports[0].Error(), path+":2") {
+	first, second := set.Snapshot(), set.Snapshot()
+	if first != old || second != old || len(reports) != 1 || !strings.Contains(reports[0].Error(), path+":2") {
 		t.Fatal(reports)
 	}
 	files[path].Data = []byte("fixed [[label]]")

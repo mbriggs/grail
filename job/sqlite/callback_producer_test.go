@@ -157,7 +157,8 @@ func TestCallbackProducerRecovery(t *testing.T) {
 			results <- worked
 		}()
 	}
-	if <-results == <-results || calls.Load() != 2 {
+	first, second := <-results, <-results
+	if first == second || calls.Load() != 2 {
 		t.Fatal(calls.Load())
 	}
 	b, err := BatchStatus(ctx, other, id)
