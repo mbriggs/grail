@@ -1,14 +1,19 @@
 package web_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"io/fs"
+	"mime"
+	"mime/multipart"
+	"net/mail"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"example.com/shop/domain"
 	"example.com/shop/web"
@@ -37,32 +42,30 @@ func TestPasswordReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var messages []mailer.Message
-	delivery := domain.PasswordMailer{Passwords: links, From: "support@example.org", Origin: "https://shop.example", Deliver: func(_ context.Context, m mailer.Message) error {
-		if _, err := m.Encode(time.Now()); err != nil {
-			return err
-		}
-		messages = append(messages, m)
-		return nil
-	}}
+	outbox, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer outbox.Close()
+	delivery := domain.PasswordMailer{Passwords: links, From: "support@example.org", Origin: "https://shop.example", Deliver: mailer.FileDelivery(outbox)}
 	poll, err := delivery.Poll(db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	worker := job.Worker{Queues: []job.Poll{poll}}
-	drain := func() string {
-		messages = nil
+	receive := func(ctx context.Context) (string, error) {
 		if err := worker.Drain(ctx); err != nil {
+			return "", err
+		}
+		return resetLink(outbox, email)
+	}
+	drain := func() string {
+		t.Helper()
+		path, err := receive(ctx)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if len(messages) != 1 || messages[0].Recipient != email {
-			t.Fatalf("unexpected deliveries: %d", len(messages))
-		}
-		link := regexp.MustCompile("https://shop[.]example/passwords/[A-Za-z0-9_-]+/edit").FindString(messages[0].Body)
-		if link == "" || !strings.Contains(string(messages[0].HTML), link) {
-			t.Fatal("inconsistent reset URLs")
-		}
-		return strings.TrimPrefix(link, "https://shop.example")
+		return path
 	}
 	client := webtest.New(t, web.Routes(db), "https://other.example")
 	csrf := webtest.Token(t, client.Get("/passwords/new", 200))
@@ -78,8 +81,11 @@ func TestPasswordReset(t *testing.T) {
 		}
 	}
 	change("changed@example.org")
-	if err := worker.Drain(ctx); err != nil || len(messages) != 0 {
+	if err := worker.Drain(ctx); err != nil {
 		t.Fatal("stale delivery", err)
+	}
+	if files, err := fs.ReadDir(outbox.FS(), "."); err != nil || len(files) != 0 {
+		t.Fatal("unexpected delivery", err)
 	}
 	change(email)
 	var sessions []string
@@ -129,4 +135,49 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	// browser reset
+}
+
+// Use the link from the complete local message, just as a developer would.
+func resetLink(outbox *os.Root, email string) (string, error) {
+	files, err := fs.ReadDir(outbox.FS(), ".")
+	if err != nil {
+		return "", err
+	}
+	if len(files) != 1 || !strings.HasSuffix(files[0].Name(), ".eml") {
+		return "", errors.New("expected one reset email")
+	}
+	name := files[0].Name()
+	data, err := outbox.ReadFile(name)
+	if err != nil {
+		return "", err
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(data))
+	if err != nil || msg.Header.Get("To") != email {
+		return "", errors.New("unexpected reset recipient")
+	}
+	media, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || media != "multipart/alternative" {
+		return "", errors.New("expected reset alternatives")
+	}
+	reader := multipart.NewReader(msg.Body, params["boundary"])
+	var link string
+	for _, kind := range []string{"text/plain", "text/html"} {
+		part, err := reader.NextPart()
+		if err != nil || !strings.HasPrefix(part.Header.Get("Content-Type"), kind) {
+			return "", errors.New("unexpected reset part")
+		}
+		body, err := io.ReadAll(part)
+		if err != nil {
+			return "", err
+		}
+		url := regexp.MustCompile("https://shop[.]example/passwords/[A-Za-z0-9_-]+/edit").FindString(string(body))
+		if url == "" || link != "" && url != link {
+			return "", errors.New("inconsistent reset URLs")
+		}
+		link = url
+	}
+	if _, err := reader.NextPart(); err != io.EOF {
+		return "", errors.New("unexpected reset trailer")
+	}
+	return strings.TrimPrefix(link, "https://shop.example"), outbox.Remove(name)
 }

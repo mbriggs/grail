@@ -256,11 +256,10 @@ func TestNewApp(t *testing.T) {
  mux:=http.NewServeMux()
  mux.Handle("/",web.Routes(db))
  mux.HandleFunc("GET /test-inbox",func(w http.ResponseWriter,r *http.Request){
- if err:=worker.Drain(r.Context());err!=nil||len(messages)!=1{t.Error("missing mail",err);w.WriteHeader(500);return}
- link:=regexp.MustCompile("https://shop[.]example/passwords/[A-Za-z0-9_-]+/edit").FindString(messages[0].Body)
- w.Write([]byte(strings.TrimPrefix(link,"https://shop.example")))
+ path,err:=receive(r.Context())
+ if err!=nil{t.Error("missing mail",err);w.WriteHeader(500);return}
+ w.Write([]byte(path))
  })
- messages=nil
  checkBrowser(t,mux,"passwords.mjs")
  })`)
 				edit("web/sessions_test.go", "handler := web.Routes(db)", `handler := web.Routes(db)

@@ -214,11 +214,12 @@ handlers for streaming and other paths where they are simpler.
   previous and next occurrence of a named weekday across clock changes.
   [Weekend arrivals](../COVERAGE.md#weekend-arrivals) check adjacent
   weekdays, a skipped date and both occurrences of a repeated hour.
-  Next compare Action Mailer's file delivery with the generated password
-  worker. Share local delivery across both engines, keep reset links
-  private, and verify complete files, stable retry identity, concurrent
-  publication and failure cleanup. Distinguish local MIME files from
-  transactional capture and a transport envelope.
+  [Local file delivery](../COVERAGE.md#local-file-delivery) exercises
+  password reset links from complete MIME files on both engines.
+  Next bring transactional mail capture to SQLite. Compare committed
+  worker deliveries with PostgreSQL and Action Mailer test deliveries.
+  Check rollback, retries, private recipients, attachments, operator
+  inspection and migration ownership before adding a second schema.
 
 ## 4. Release readiness
 

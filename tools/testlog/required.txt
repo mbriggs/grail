@@ -417,6 +417,8 @@ github.com/mbriggs/grail/mailer.TestThread
 github.com/mbriggs/grail/mailer.TestInvalidThread
 github.com/mbriggs/grail/mailer.TestThreadMigration
 github.com/mbriggs/grail/mailer.TestSMTP
+github.com/mbriggs/grail/mailer.TestFileDelivery
+github.com/mbriggs/grail/mailer.TestConcurrentFileDelivery
 github.com/mbriggs/grail/mailer.TestTicketReply
 github.com/mbriggs/grail/mailer.TestRecipientMigration
 github.com/mbriggs/grail/mailer.TestMailViews

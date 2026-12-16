@@ -2633,6 +2633,24 @@ as expired, preserving the explicit stale-read policy. Bind encryption
 to the published revision. A late writer can return its own result but
 cannot change the winner's metadata. See [the engine comparisons](COVERAGE.md#loader-selected-expiry).
 
+### D94. How should a worker deliver mail to local files?
+
+Pass `mailer.FileDelivery(outbox)` to the generated password mailer
+on either database. Keep the directory in application ownership.
+Action Mailer's file adapter appends a copy for each distinct envelope
+recipient. A reset retry should replace the old link, and a blind
+recipient should never appear in a pathname. Preserve one complete
+MIME file per message ID. Hash the ID so valid mail syntax such as a
+slash or a long local part cannot determine a filesystem path.
+
+Publication costs one encoded buffer and a same-directory rename.
+Concurrent attempts with the same ID leave the last successful rename.
+This assumes local filesystem replacement semantics and makes no crash
+durability promise. File delivery runs outside a database transaction.
+[Local file checks](COVERAGE.md#local-file-delivery) cover application
+retries and the [D50](#d50-what-should-an-outbound-message-own) separation
+between the MIME message, private recipients and committed capture.
+
 ## Pending
 
 None.

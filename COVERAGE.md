@@ -5019,6 +5019,25 @@ closing time and both occurrences of 01:30 on Sunday. The PostgreSQL and
 SQLite queries exclude arrivals immediately before Friday's close and
 exactly at Monday's close. Neither case assumes a fixed weekend length.
 
+## Local file delivery
+
+[Fresh shops](cmd/grail/testdata/passwords.go) read a completed file
+from the password worker callback on both engines. The test parses
+the recipient and both MIME alternatives, follows the same reset link
+in each and checks that a changed account emits no file. Chromium reads
+the reset path through the same test inbox.
+
+[Mailer tests](mailer/file_test.go) compare the visible headers and body
+with live Action Mailer and Ruby Mail. Ruby writes two copies for a
+visible and a blind recipient. Grail writes one. Tests race eight
+publishers with a reader, check Unix file permissions and long IDs with
+slashes, reject invalid and canceled deliveries, and force a rename
+failure after the file has been written. Go overlays that randomized
+the retry filename or disabled cleanup each failed the corresponding
+file count assertion. This samples concurrent reads
+on a local filesystem. It does not establish crash durability or
+replacement semantics on network filesystems.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

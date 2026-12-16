@@ -246,6 +246,35 @@ delivery can call the same action without an HTTP request. `views.Reload(files)`
 publishes all selected formats together after validation. In-flight messages
 finish on their original templates.
 
+## Local file delivery
+
+Use a private directory outside the web root. The generated password
+worker opens it once, keeps it open through shutdown and passes the
+callback to the application mailer.
+
+```go
+outbox, err := os.OpenRoot(dir)
+if err != nil {
+    return err
+}
+defer outbox.Close()
+send := mailer.FileDelivery(outbox)
+return send(ctx, msg)
+```
+
+Each file contains the MIME message you can open in a mail reader.
+The filename is the lowercase SHA-256 hex digest of the exact message
+ID plus `.eml`. Reusing the ID replaces the previous file. Use distinct
+IDs for distinct deliveries. Only read completed `.eml` files. The worker
+writes a private temporary file alongside the destination and renames it
+after closing. Use a local filesystem that supports atomic replacement.
+A crash can leave a hidden temporary file. Protect the directory and
+remove messages and old temporary files when finished.
+
+The file has no blind recipient list. For tests that need it, inspect
+`Message.Destinations` or use transactional capture. Do not use the
+outbox to relay mail or as proof of delivery to a recipient.
+
 ## Local PostgreSQL capture
 
 Run `grail generate install job` and `grail db:migrate` before deploying

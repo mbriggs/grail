@@ -208,7 +208,7 @@ a different Host. Visit `/passwords/new` and enter the first account's
 email. Read the resulting multipart `.eml` in the private outbox. Keep
 that directory outside the web root and remove test messages after use.
 
-For production replace the local file callback in `cmd/passwords/main.go`
+For production replace the [local file callback](mailer/README.md#local-file-delivery) in `cmd/passwords/main.go`
 with your mail provider. Use `message.ID` for retry deduplication. Keep
 reset URLs out of access logs. Edit the two templates in
 `domain/password_mailer/` for the default domain package. Links expire
