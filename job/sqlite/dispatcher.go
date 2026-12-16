@@ -16,6 +16,7 @@ import (
 // Dispatcher advances due schedules and expired reservations without
 // consuming jobs. SQLite has one writer, so maintenance runs between pages.
 type Dispatcher struct {
+	Lifecycle               job.Lifecycle
 	BatchSize               int
 	Interval                time.Duration
 	MaintenanceInterval     time.Duration
@@ -23,8 +24,8 @@ type Dispatcher struct {
 	OnError                 func(error)
 }
 
-func (d Dispatcher) settings(db *sql.DB) (Dispatcher, error) {
-	if db == nil || d.BatchSize < 0 || d.BatchSize > math.MaxInt32 || d.Interval < 0 || d.MaintenanceInterval < 0 {
+func (d Dispatcher) settings() (Dispatcher, error) {
+	if d.BatchSize < 0 || d.BatchSize > math.MaxInt32 || d.Interval < 0 || d.MaintenanceInterval < 0 {
 		return d, errors.New("sqlitejob: invalid dispatcher configuration")
 	}
 	if d.BatchSize == 0 {
@@ -43,7 +44,10 @@ func (d Dispatcher) settings(db *sql.DB) (Dispatcher, error) {
 // that were blocked or discarded. Expired reservations are counted separately
 // by SweepBlocked when run on its own.
 func (d Dispatcher) DispatchNext(ctx context.Context, db *sql.DB) (int, error) {
-	settings, err := d.settings(db)
+	if db == nil {
+		return 0, errors.New("sqlitejob: missing database")
+	}
+	settings, err := d.settings()
 	if err != nil {
 		return 0, err
 	}
@@ -71,14 +75,23 @@ func SweepBlocked(ctx context.Context, db *sql.DB, size int) (int64, error) {
 	return n, err
 }
 
+func (d Dispatcher) service() job.SQLiteService {
+	d, err := d.settings()
+	status := job.DispatcherStatus{BatchSize: d.BatchSize, Interval: d.Interval, MaintenanceInterval: d.MaintenanceInterval, ConcurrencyMaintenance: true, BatchMaintenance: !d.DisableBatchMaintenance}
+	return job.SQLiteService{Dispatcher: &status, Validate: func() error { return err }, Loop: d.loop, Lifecycle: d.Lifecycle, OnError: d.OnError}
+}
+
+// Process runs dispatch and maintenance under a SQLite supervisor.
+func (d Dispatcher) Process(name string) job.Process { return d.service().Process(name) }
+
 // Run drains successful pages immediately. Idle polls and failed writer
 // attempts wait Interval (one second by default). Batch recovery runs at
 // startup and every MaintenanceInterval (ten minutes by default).
 func (d Dispatcher) Run(ctx context.Context, db *sql.DB) error {
-	d, err := d.settings(db)
-	if err != nil {
-		return err
-	}
+	return d.service().Run(ctx, db)
+}
+
+func (d Dispatcher) loop(ctx context.Context, db *sql.DB) error {
 	notify := jobrun.ErrorHandler("dispatcher", d.OnError)
 	failure := func(operation string, err error) {
 		if err != nil && ctx.Err() == nil {

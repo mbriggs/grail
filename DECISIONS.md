@@ -2294,6 +2294,17 @@ who may finish the attempt. An operator pruning a stale printer cannot
 release its live label to a second printer. This delays redelivery after
 a crash until the job lease expires. See the [worker checks](COVERAGE.md#sqlite-worker-registration).
 
+A group can also own a scheduler and dispatchers. For example,
+`supervisor.RunSQLite(ctx, db, clock.Process("daily"), dispatch.Process("admit"))`
+updates static tasks and registers both services in one transaction.
+A rejected registration restores the previous schedule. Replacement
+starts a new loop against the committed rows. Reapplying the original
+list on each restart would silently undo another replica’s edits.
+Keep the dispatcher settings on its registration and inspect recurring
+tasks in the shared table. This avoids duplicating mutable task lists
+at heartbeat time. It cannot tell an operator which keys an individual
+scheduler last observed. See the [restart checks](COVERAGE.md#sqlite-scheduler-and-dispatcher-supervision).
+
 ## Pending
 
 None.

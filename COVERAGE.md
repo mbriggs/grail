@@ -617,6 +617,28 @@ exit and recovery with real transactions. It does not simulate power loss.
 [Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
 comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
 
+## SQLite scheduler and dispatcher supervision
+
+[Group tests](job/sqlite/supervisor_test.go) deny a dispatcher insert
+after replacing a static list. The prior task remains and no service
+starts. Two supervisors on separate WAL connections wait in scheduler
+start hooks until both registrations and the shared list are visible.
+Releasing both on one due task leaves one occurrence and one ready job.
+The barrier controls startup, not which scheduler reads the task first.
+
+An initial empty sweep precedes a drained batch. Expiring both services
+forces replacement before the next hourly poll. The new dispatcher
+sweeps the callback, the scheduler preserves an intervening edit and
+the dispatcher hooks repeat in order. A separate writer holds the lock
+through a failed dispatch and shutdown. After rollback, pruning removes
+the expired registration and dispatch admits the waiting label. A plain
+delayed label bypasses admission, so the test uses a shared printer key
+and checks the scheduled count before taking the lock.
+
+These are Go tests on real SQLite. The [upstream lifecycle tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/integration/async_processes_lifecycle_test.rb)
+provide the hook order. The live Ruby comparison below covers dispatch
+and recurrence separately.
+
 ## SQLite job dispatch
 
 [Solid Queue](job/testdata/process_loss.rb) drains three due jobs in
@@ -722,7 +744,8 @@ and final success by attempt number. It omits the nested Rails enqueue
 on retry and the perform wrapper around the handled failure.
 [Solid Queue](job/testdata/process_loss.rb) checks the claim notification
 against the actual worker and selected ID. These comparisons cover typed
-queue attempts. They leave batch progress and maintenance events open.
+queue attempts. [Batch progress and sweeps](#sqlite-batch-notifications)
+have a separate comparison.
 
 ## SQLite job environment
 

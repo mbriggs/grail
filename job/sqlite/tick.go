@@ -173,13 +173,25 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 	})
 }
 
+func (s Scheduler) service() job.SQLiteService {
+	service := job.SQLiteService{Validate: s.validate, Loop: s.loop, Lifecycle: s.Lifecycle, OnError: s.OnError}
+	if s.Static != nil {
+		service.Sync = s.sync
+	}
+	return service
+}
+
+// Process synchronizes static tasks once at group startup.
+func (s Scheduler) Process(name string) job.Process { return s.service().Process(name) }
+
 // Run syncs once and ticks immediately, then every Interval (default
 // 250 ms). Tick errors go to the reporter and OnError. A nil
 // OnError logs the error type and continues.
 func (s Scheduler) Run(ctx context.Context, db *sql.DB) error {
-	if err := s.Sync(ctx, db); err != nil {
-		return err
-	}
+	return s.service().Run(ctx, db)
+}
+
+func (s Scheduler) loop(ctx context.Context, db *sql.DB) error {
 	if s.Interval == 0 {
 		s.Interval = 250 * time.Millisecond
 	}

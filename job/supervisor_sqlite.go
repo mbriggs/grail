@@ -3,24 +3,88 @@ package job
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
-// RunSQLite registers a group of Worker.Process values in a SQLite job
-// database. It uses the same drain and restart policy as Run. Worker polls
-// capture their own database handles.
-func (s Supervisor) RunSQLite(ctx context.Context, db *sql.DB, workers ...Process) error {
-	return s.run(ctx, processStore{lite: db}, workers)
+// SQLiteService connects a SQLite scheduler or dispatcher to Supervisor.
+// Applications normally use Process on sqlitejob.Scheduler or sqlitejob.Dispatcher.
+// Sync runs once per group in the registration transaction. Loop runs on
+// every start, including replacements. A nil Dispatcher selects scheduling.
+type SQLiteService struct {
+	Sync       func(context.Context, *sqlite.Tx) error
+	Dispatcher *DispatcherStatus
+	Loop       func(context.Context, *sql.DB) error
+	Validate   func() error
+	Lifecycle  Lifecycle
+	OnError    func(error)
+}
+
+func (s SQLiteService) kind() string {
+	if s.Dispatcher != nil {
+		return "dispatcher"
+	}
+	return "scheduler"
+}
+
+func (s SQLiteService) validate() error {
+	if s.Sync != nil && s.Dispatcher != nil || s.Loop == nil {
+		return errors.New("job: invalid SQLite service")
+	}
+	if s.Validate != nil {
+		return s.Validate()
+	}
+	return nil
+}
+
+// Process names the service for RunSQLite.
+func (s SQLiteService) Process(name string) Process {
+	return Process{name: name, kind: s.kind(), concurrency: 1, validate: s.validate, sqlite: &s, dispatcher: s.Dispatcher}
+}
+
+// Run starts a standalone service with the same hooks as a supervised child.
+func (s SQLiteService) Run(ctx context.Context, db *sql.DB) error {
+	if db == nil {
+		return errors.New("job: missing SQLite database")
+	}
+	if err := s.validate(); err != nil {
+		return err
+	}
+	if s.Sync != nil {
+		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, s.Sync(ctx, tx) })
+		if err != nil {
+			return err
+		}
+	}
+	return s.loop(ctx, db)
+}
+
+func (s SQLiteService) loop(ctx context.Context, db *sql.DB) error {
+	info := ProcessInfo{Kind: s.kind()}
+	if s.Dispatcher != nil {
+		info.BatchSize = s.Dispatcher.BatchSize
+	}
+	life := s.Lifecycle.start(ctx, info, errorHandler(info.Kind, s.OnError))
+	defer life.exit(ctx)
+	defer life.stop(ctx)
+	return s.Loop(ctx, db)
+}
+
+// RunSQLite registers workers, dispatchers and at most one scheduler.
+// Worker polls capture their own database handles.
+func (s Supervisor) RunSQLite(ctx context.Context, db *sql.DB, children ...Process) error {
+	return s.run(ctx, processStore{lite: db}, children)
 }
 
 // SQLiteProcesses lists active and expired registrations at database time.
 func SQLiteProcesses(ctx context.Context, db *sql.DB) ([]ProcessStatus, error) {
 	rows, err := db.QueryContext(ctx, `SELECT id,supervisor,name,kind,hostname,pid,concurrency,active,
- started_at,heartbeat_at,expires_at,expires_at<=`+jobrun.SQLiteNow+` FROM grail_jobs_processes ORDER BY id`)
+ started_at,heartbeat_at,expires_at,dispatcher,expires_at<=`+jobrun.SQLiteNow+` FROM grail_jobs_processes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -28,9 +92,15 @@ func SQLiteProcesses(ctx context.Context, db *sql.DB) ([]ProcessStatus, error) {
 	out := []ProcessStatus{}
 	for rows.Next() {
 		var p ProcessStatus
+		var settings sql.NullString
 		var started, beat, expires int64
-		if err := rows.Scan(&p.ID, &p.Supervisor, &p.Name, &p.Kind, &p.Hostname, &p.PID, &p.Concurrency, &p.Active, &started, &beat, &expires, &p.Expired); err != nil {
+		if err := rows.Scan(&p.ID, &p.Supervisor, &p.Name, &p.Kind, &p.Hostname, &p.PID, &p.Concurrency, &p.Active, &started, &beat, &expires, &settings, &p.Expired); err != nil {
 			return nil, err
+		}
+		if settings.Valid {
+			if err := json.Unmarshal([]byte(settings.String), &p.Dispatcher); err != nil {
+				return nil, err
+			}
 		}
 		p.StartedAt = time.UnixMilli(started).UTC()
 		p.HeartbeatAt = time.UnixMilli(beat).UTC()
@@ -56,30 +126,38 @@ func PruneSQLiteProcesses(ctx context.Context, db *sql.DB, size int) (int64, err
 	return n, err
 }
 
-func (s Supervisor) registerSQLiteGroup(ctx context.Context, db *sql.DB, workers []Process, group, host string, registrations []*registration) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for i, p := range workers {
-		registrations[i], err = s.registerSQLite(ctx, tx, p, group, host)
-		if err != nil {
-			return err
+func (s Supervisor) registerSQLiteGroup(ctx context.Context, db *sql.DB, children []Process, group, host string, registrations []*registration) error {
+	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+		for i, p := range children {
+			if p.sqlite != nil && p.sqlite.Sync != nil {
+				if err := p.sqlite.Sync(ctx, tx); err != nil {
+					return struct{}{}, err
+				}
+			}
+			r, err := s.registerSQLite(ctx, tx, p, group, host)
+			if err != nil {
+				return struct{}{}, err
+			}
+			registrations[i] = r
 		}
-	}
-	return tx.Commit()
+		return struct{}{}, nil
+	})
+	return err
 }
 
-type processWriter interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
-
-func (s Supervisor) registerSQLite(ctx context.Context, db processWriter, p Process, group, host string) (*registration, error) {
+func (s Supervisor) registerSQLite(ctx context.Context, db sqlite.Execer, p Process, group, host string) (*registration, error) {
 	r := &registration{name: p.name, group: group, last: time.Now()}
+	var settings any
+	if p.dispatcher != nil {
+		data, err := json.Marshal(p.dispatcher)
+		if err != nil {
+			return nil, err
+		}
+		settings = string(data)
+	}
 	result, err := db.ExecContext(ctx, `INSERT INTO grail_jobs_processes
- (supervisor,name,kind,hostname,pid,concurrency,started_at,heartbeat_at,expires_at)
- SELECT ?,?,?,?,?,?,stamp,stamp,stamp+? FROM (SELECT `+jobrun.SQLiteNow+` AS stamp)`, group, p.name, p.kind, host, os.Getpid(), p.concurrency, s.Timeout.Milliseconds())
+ (supervisor,name,kind,hostname,pid,concurrency,dispatcher,started_at,heartbeat_at,expires_at)
+ SELECT ?,?,?,?,?,?,?,stamp,stamp,stamp+? FROM (SELECT `+jobrun.SQLiteNow+` AS stamp)`, group, p.name, p.kind, host, os.Getpid(), p.concurrency, settings, s.Timeout.Milliseconds())
 	if err != nil {
 		return nil, err
 	}

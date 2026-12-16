@@ -58,6 +58,7 @@ func (t Task) Expression() string { return t.schedule.Expression() }
 // Scheduler owns the static schedule for one SQLite database. Enable
 // Dynamic to also enqueue tasks registered in application transactions.
 type Scheduler struct {
+	Lifecycle job.Lifecycle
 	Static    []Task
 	TimeZone  string
 	Dynamic   bool
@@ -147,6 +148,11 @@ func (s Scheduler) Sync(ctx context.Context, db *sql.DB) error {
 	if s.Static == nil {
 		return nil
 	}
+	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, s.sync(ctx, tx) })
+	return err
+}
+
+func (s Scheduler) sync(ctx context.Context, tx *sqlite.Tx) error {
 	tasks := make([]Task, len(s.Static))
 	keys := make(map[string]bool, len(tasks))
 	for i, t := range s.Static {
@@ -164,22 +170,19 @@ func (s Scheduler) Sync(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM grail_jobs_recurring_tasks WHERE NOT dynamic AND task_key NOT IN (SELECT key FROM json_each(?))", string(names)); err != nil {
-			return struct{}{}, err
+	if _, err := tx.ExecContext(ctx, "DELETE FROM grail_jobs_recurring_tasks WHERE NOT dynamic AND task_key NOT IN (SELECT key FROM json_each(?))", string(names)); err != nil {
+		return err
+	}
+	now, err := clock(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		if err := t.save(ctx, tx, false, now); err != nil {
+			return err
 		}
-		now, err := clock(ctx, tx)
-		if err != nil {
-			return struct{}{}, err
-		}
-		for _, t := range tasks {
-			if err := t.save(ctx, tx, false, now); err != nil {
-				return struct{}{}, err
-			}
-		}
-		return struct{}{}, nil
-	})
-	return err
+	}
+	return nil
 }
 
 // RecurringTasks lists task metadata without arguments or concurrency keys.

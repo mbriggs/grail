@@ -298,7 +298,11 @@ expect claimed jobs to fail when a process expires. Grail keeps process
 and job deadlines independent. Both engines share worker hooks, drain,
 restart and CLI inspection. [SQLite](../COVERAGE.md#sqlite-worker-registration)
 checks replacement after failed cleanup and live leases after pruning.
-Supervised dispatchers, schedulers and Unix child processes still require PostgreSQL.
+[SQLite scheduling and dispatch](../COVERAGE.md#sqlite-scheduler-and-dispatcher-supervision)
+share group startup and replacement. Solid Queue’s [scheduler](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/scheduler.rb)
+lists task keys per process. Grail exposes the shared schedule through
+`jobs:recurring`. Both engines expose dispatcher settings. Unix child
+process supervision still requires PostgreSQL.
 
 ### Job priority
 
@@ -350,8 +354,10 @@ serializes job identity and emits enqueue and perform notifications.
 Solid Queue records provider IDs for bulk enqueues. [Stockroom](../COVERAGE.md#request-correlation)
 groups the batch by request, then distinguishes deliveries by job ID
 and attempt. Bulk COPY reports a count without returning each inserted
-ID. Both engines carry request IDs into attempt reports. SQLite still
-lacks the full enqueue and perform event sequence.
+ID. Both engines carry request IDs into attempt reports. [SQLite
+job events](../COVERAGE.md#sqlite-job-events) trace a rolled-back label
+and a committed edit through retry and completion. A retry updates
+the same job in place, so it emits no second enqueue.
 
 Rails' `ActionDispatch::Integration::Session` and the independent users
 in `actionpack/test/controller/integration_test.rb` guide

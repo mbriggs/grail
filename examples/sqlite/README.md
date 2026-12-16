@@ -145,8 +145,9 @@ worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, printLabel)}}
 return (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("labels"))
 ```
 
-With the [registration migration](db/migrate/20261216030000_register_sqlite_jobs.job.sql)
-installed, set `GRAIL_SQLITE_PATH` to the shop file and run
+With the [registration](db/migrate/20261216030000_register_sqlite_jobs.job.sql)
+and [dispatcher](db/migrate/20261216031000_describe_sqlite_jobs.job.sql)
+migrations installed, set `GRAIL_SQLITE_PATH` to the shop file and run
 `grail jobs:processes` during printing. Heartbeats continue while a
 stopping printer finishes its current job. After a crash,
 `grail jobs:prune-processes` removes expired registrations. The job
@@ -370,7 +371,9 @@ scheduler := sqlitejob.Scheduler{
     Static: []sqlitejob.Task{daily},
     TimeZone: "America/Toronto",
 }
-return scheduler.Run(ctx, db)
+dispatch := sqlitejob.Dispatcher{BatchSize: 100}
+return (job.Supervisor{}).RunSQLite(ctx, db,
+    scheduler.Process("reports"), dispatch.Process("dispatch"))
 ```
 
 Run `grail jobs:recurring` to inspect the schedule, next occurrence and

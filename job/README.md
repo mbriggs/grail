@@ -762,20 +762,26 @@ return (job.Supervisor{}).Run(ctx, pool,
 )
 ```
 
-For SQLite, install the [registration migration](sqlite/migrations/012_register_sqlite_jobs.sql)
-and pass worker processes to `RunSQLite`. Use the same SQLite file for
+For SQLite, install the [registration](sqlite/migrations/012_register_sqlite_jobs.sql)
+and [dispatcher metadata](sqlite/migrations/013_describe_sqlite_jobs.sql)
+migrations. Use the same SQLite file for
 the supervisor and the queues. Keep transactions short so heartbeats
 can acquire the writer. A busy timeout shorter than the heartbeat
 interval leaves time to report contention and retry.
 
 ```go
-return (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("delivery"))
+clock := sqlitejob.Scheduler{Static: []sqlitejob.Task{daily}}
+dispatch := sqlitejob.Dispatcher{BatchSize: 100}
+return (job.Supervisor{}).RunSQLite(ctx, db,
+    worker.Process("delivery"), clock.Process("clock"), dispatch.Process("dispatch"))
 ```
 
 Inspect registrations with `job.SQLiteProcesses(ctx, db)` or point the
-CLI at the file with `GRAIL_SQLITE_PATH`. Run SQLite scheduling and
-dispatch separately. The PostgreSQL supervisor also accepts scheduler
-and dispatcher processes.
+CLI at the file with `GRAIL_SQLITE_PATH`. Use `grail jobs:recurring` to
+inspect the shared schedule. Static tasks synchronize once when the group
+starts. A replacement scheduler reads the current rows, preserving edits.
+A replacement dispatcher runs batch recovery on its first pass. Omit
+either service if it runs elsewhere.
 
 A supervisor runs one or more named services in goroutines. Names must be unique within a group. At most one scheduler owns the group's static list. The supervisor validates configuration, synchronizes that list and registers the group in one startup transaction. Startup errors return to the caller. Each replacement gets a fresh process ID and retains the group identifier. Multiple replicas can use the same service names.
 

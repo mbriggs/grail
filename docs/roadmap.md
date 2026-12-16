@@ -106,9 +106,12 @@ handlers for streaming and other paths where they are simpler.
   compares owner replacement, reassignment and retry on both engines.
   [SQLite worker supervision](../COVERAGE.md#sqlite-worker-registration)
   covers registration, drain, replacement and pruning after a crash.
-  Next compare SQLite dispatch and scheduling under supervision with
-  Solid Queue. Verify startup ordering, concurrent schedulers, maintenance
-  after a restart and graceful shutdown during writer contention.
+  [Supervised SQLite scheduling and dispatch](../COVERAGE.md#sqlite-scheduler-and-dispatcher-supervision)
+  cover replica startup, maintenance after replacement and shutdown behind a writer.
+  Next compare targeted PostgreSQL locks with Active Record’s custom
+  lock clauses. Use [Campfire direct rooms](../examples/campfire/chat/direct.go)
+  to verify that locking a room leaves joined memberships writable.
+  Check alias handling, wait policies and rejection on SQLite.
 
 ## 4. Release readiness
 

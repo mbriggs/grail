@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func waitWorkers(t *testing.T, ctx context.Context, db *sql.DB, match func([]job.ProcessStatus) bool) []job.ProcessStatus {
@@ -192,4 +193,237 @@ func TestSQLiteWorkerRegistration(t *testing.T) {
 	}
 	mustOK(t, m.To(ctx, 11))
 	mustOK(t, m.Migrate(ctx))
+}
+
+func TestSQLiteGroupStartup(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, other := openQueue(t)
+	old := Scheduler{Static: []Task{scheduleTask(t, "old", "@daily", 1, Options{})}}
+	mustOK(t, old.Sync(ctx, db))
+	next := Scheduler{Static: []Task{scheduleTask(t, "new", "@daily", 2, Options{})}}
+	var starts atomic.Int32
+	s := job.Supervisor{Lifecycle: job.Lifecycle{Start: []job.ProcessHook{func(context.Context, job.ProcessInfo) error { starts.Add(1); cancel(); return nil }}}}
+	_, err := db.ExecContext(ctx, "CREATE TRIGGER refuse_service BEFORE INSERT ON grail_jobs_processes WHEN new.kind='dispatcher' BEGIN SELECT RAISE(ABORT,'refused'); END")
+	mustOK(t, err)
+	for _, group := range [][]job.Process{
+		{next.Process("clock"), Dispatcher{}.Process("dispatch")},
+		{next.Process("clock"), old.Process("other")},
+		{Dispatcher{Interval: -1}.Process("bad")},
+		{Scheduler{Interval: -1}.Process("bad")},
+		{Scheduler{Static: []Task{{}}}.Process("bad")},
+	} {
+		if err := s.RunSQLite(ctx, db, group...); err == nil || starts.Load() != 0 {
+			t.Fatal("started invalid group", err)
+		}
+		tasks, err := RecurringTasks(ctx, other)
+		if err != nil || len(tasks) != 1 || tasks[0].Key != "old" {
+			t.Fatal(tasks, err)
+		}
+		rows, err := job.SQLiteProcesses(ctx, other)
+		if err != nil || len(rows) != 0 {
+			t.Fatal(rows, err)
+		}
+	}
+}
+
+func TestSQLiteScheduledServices(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	db, other := openQueue(t)
+	mustOK(t, other.PingContext(ctx))
+	parent, stop := context.WithCancel(ctx)
+	defer stop()
+	d := Dispatcher{BatchSize: 3, Interval: time.Hour, MaintenanceInterval: 2 * time.Hour}
+	clock := Scheduler{Interval: time.Hour, Static: []Task{scheduleTask(t, "daily", "@daily", 1, Options{})}}
+	var phases []string
+	hook := func(phase string) []job.ProcessHook {
+		return []job.ProcessHook{func(ctx context.Context, info job.ProcessInfo) error {
+			if info.Kind != "dispatcher" || info.Name != "dispatch" || info.ID == 0 || info.BatchSize != 3 || ctx.Err() != nil {
+				t.Errorf("%s: %+v %v", phase, info, ctx.Err())
+			}
+			phases = append(phases, phase)
+			return nil
+		}}
+	}
+	d.Lifecycle = job.Lifecycle{Start: hook("start"), Stop: hook("stop"), Exit: hook("exit")}
+	swept := make(chan int64, 3)
+	parent = job.WithObserver(parent, func(_ context.Context, e job.Event) {
+		if e.Kind == job.SweepStalledBatches {
+			swept <- e.Affected
+		}
+	})
+	s := job.Supervisor{Heartbeat: 30 * time.Millisecond, Timeout: 5 * time.Second, RestartDelay: time.Millisecond}
+	done := make(chan error, 1)
+	go func() { done <- s.RunSQLite(parent, db, clock.Process("clock"), d.Process("dispatch")) }()
+	await := func(want int64) {
+		t.Helper()
+		select {
+		case got := <-swept:
+			if got != want {
+				t.Fatal("swept", got, want)
+			}
+		case err := <-done:
+			t.Fatal("early exit", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	await(0)
+	rows, err := job.SQLiteProcesses(ctx, other)
+	if err != nil || len(rows) != 2 || rows[0].Kind != "scheduler" || rows[0].Dispatcher != nil || rows[1].Dispatcher == nil {
+		t.Fatal(rows, err)
+	}
+	if got := *rows[1].Dispatcher; got != (job.DispatcherStatus{BatchSize: 3, Interval: time.Hour, MaintenanceInterval: 2 * time.Hour, ConcurrencyMaintenance: true, BatchMaintenance: true}) {
+		t.Fatal(got)
+	}
+	const q Queue[int] = "reports"
+	_, err = StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "audit"}}, func(tx *sqlite.Tx, id job.BatchID) error { return q.EnqueueWith(ctx, tx, 1, Options{Batch: id}) })
+	mustOK(t, err)
+	if n, err := q.ClearReady(ctx, db); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET task_key='edited'; UPDATE grail_jobs_processes SET expires_at=0")
+	mustOK(t, err)
+	await(1)
+	fresh := waitWorkers(t, ctx, other, func(p []job.ProcessStatus) bool { return len(p) == 2 && p[0].ID > rows[1].ID })
+	if fresh[0].Supervisor != rows[0].Supervisor || fresh[1].Supervisor != rows[0].Supervisor {
+		t.Fatal(fresh)
+	}
+	stop()
+	mustOK(t, <-done)
+	if strings.Join(phases, ",") != "start,stop,exit,start,stop,exit" {
+		t.Fatal(phases)
+	}
+	checkCounts(t, other, Queue[int]("audit"), job.Stats{Ready: 1})
+	tasks, err := RecurringTasks(ctx, other)
+	if err != nil || len(tasks) != 1 || tasks[0].Key != "edited" {
+		t.Fatal(tasks, err)
+	}
+}
+
+func TestSQLiteSchedulerReplicas(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, other := openQueue(t)
+	parent, stop := context.WithCancel(ctx)
+	defer stop()
+	started := make(chan job.ProcessInfo, 2)
+	release := make(chan struct{})
+	clock := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 5, Options{})}, Interval: time.Hour}
+	clock.Lifecycle.Start = []job.ProcessHook{func(ctx context.Context, p job.ProcessInfo) error {
+		started <- p
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil
+	}}
+	done := make(chan error, 2)
+	groups := map[string]bool{}
+	for _, pool := range []*sql.DB{db, other} {
+		_, err := pool.ExecContext(ctx, "PRAGMA busy_timeout=2000")
+		mustOK(t, err)
+		go func() { done <- (job.Supervisor{}).RunSQLite(parent, pool, clock.Process("clock")) }()
+		select {
+		case p := <-started:
+			tasks, err := RecurringTasks(ctx, pool)
+			if err != nil || len(tasks) != 1 || tasks[0].Key != "daily" || p.Kind != "scheduler" {
+				t.Fatal(tasks, p, err)
+			}
+			rows, err := job.SQLiteProcesses(ctx, pool)
+			if err != nil || len(rows) != len(groups)+1 || rows[len(rows)-1].ID != p.ID {
+				t.Fatal(rows, p, err)
+			}
+			groups[rows[len(rows)-1].Supervisor] = true
+		case err := <-done:
+			t.Fatal("early exit", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	if len(groups) != 2 {
+		t.Fatal(groups)
+	}
+	setDue(t, db, time.Now().Add(-time.Second))
+	close(release)
+	for {
+		var n int
+		mustOK(t, db.QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_recurring_executions").Scan(&n))
+		if n > 0 {
+			break
+		}
+	}
+	stop()
+	for range 2 {
+		mustOK(t, <-done)
+	}
+	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
+}
+
+func TestSQLiteServiceContention(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, other := openQueue(t)
+	mustOK(t, other.PingContext(ctx))
+	parent, stop := context.WithCancel(ctx)
+	defer stop()
+	start := make(chan struct{})
+	release := make(chan struct{})
+	busy := make(chan error, 1)
+	d := Dispatcher{Interval: time.Hour, DisableBatchMaintenance: true, OnError: func(err error) { busy <- err }}
+	d.Lifecycle.Start = []job.ProcessHook{func(ctx context.Context, _ job.ProcessInfo) error {
+		close(start)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil
+	}}
+	const q Queue[int] = "labels"
+	mustOK(t, q.EnqueueWith(ctx, db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}))
+	checkCounts(t, db, q, job.Stats{Scheduled: 1})
+	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1")
+	mustOK(t, err)
+	done := make(chan error, 1)
+	go func() { done <- (job.Supervisor{}).RunSQLite(parent, db, d.Process("dispatch")) }()
+	select {
+	case <-start:
+	case err := <-done:
+		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	tx, err := other.BeginTx(ctx, nil)
+	mustOK(t, err)
+	defer tx.Rollback()
+	close(release)
+	select {
+	case err := <-busy:
+		if !strings.Contains(err.Error(), "SQLITE_BUSY") {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	stop()
+	select {
+	case err := <-done:
+		mustOK(t, err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	mustOK(t, tx.Rollback())
+	rows, err := job.SQLiteProcesses(ctx, db)
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0")
+	mustOK(t, err)
+	if n, err := job.PruneSQLiteProcesses(ctx, db, 1); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := d.DispatchNext(ctx, db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
 }

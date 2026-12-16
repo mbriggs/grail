@@ -30,6 +30,7 @@ type Process struct {
 	serve       func(context.Context, *pgxpool.Pool) error
 	scheduler   *Scheduler // Static tasks are synchronized with group registration.
 	dispatcher  *DispatcherStatus
+	sqlite      *SQLiteService
 }
 
 func (w Worker) Process(name string) Process {
@@ -134,21 +135,23 @@ func (s *Supervisor) configure(db processStore, children []Process) (*Scheduler,
 	s.OnError = errorHandler("supervisor", s.OnError)
 	names := map[string]bool{}
 	var scheduler *Scheduler
+	var scheduled bool
 	for _, p := range children {
 		if strings.TrimSpace(p.name) == "" || strings.ContainsRune(p.name, 0) || names[p.name] {
 			return nil, fmt.Errorf("job: missing or duplicate process name %q", p.name)
 		}
-		if db.lite != nil && p.kind != "worker" {
-			return nil, errors.New("job: SQLite supervision requires worker processes")
+		if p.kind != "worker" && (db.lite != nil) != (p.sqlite != nil) {
+			return nil, errors.New("job: process and supervisor use different databases")
 		}
 		names[p.name] = true
 		if err := p.validate(); err != nil {
 			return nil, err
 		}
-		if p.scheduler != nil {
-			if scheduler != nil {
+		if p.kind == "scheduler" {
+			if scheduled {
 				return nil, errors.New("job: expected at most one scheduler")
 			}
+			scheduled = true
 			scheduler = p.scheduler
 		}
 	}
@@ -287,7 +290,7 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 		stopped <- err
 	}()
 	observer(ctx).emit(ctx, Event{Kind: ProcessRegistered, ProcessID: r.id, ProcessName: p.name})
-	err := p.run(child, db.pg)
+	err := p.run(child, db)
 	done()
 	heartbeatErr := <-stopped
 	if child.Err() != nil && wrappedOnly(err, child.Err()) {
@@ -313,7 +316,7 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 	return err
 }
 
-func (p Process) run(ctx context.Context, db *pgxpool.Pool) (err error) {
+func (p Process) run(ctx context.Context, db processStore) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			err = fmt.Errorf("job process panic: %v\n%s", v, debug.Stack())
@@ -323,7 +326,10 @@ func (p Process) run(ctx context.Context, db *pgxpool.Pool) (err error) {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return p.serve(ctx, db)
+	if p.sqlite != nil {
+		return p.sqlite.loop(ctx, db.lite)
+	}
+	return p.serve(ctx, db.pg)
 }
 
 func (s Supervisor) monitor(ctx context.Context, db processStore, r *registration) error {

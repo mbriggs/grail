@@ -58,7 +58,7 @@ func TestStoreInstall(t *testing.T) {
 	}{
 		{[]string{"install", "mailbox"}, []string{"CREATE TABLE grail_mailbox.inbound_emails"}},
 		{[]string{"install", "cable"}, []string{"CREATE SCHEMA grail_cable", "CREATE FUNCTION grail_cable.broadcast"}},
-		{[]string{"install", "--sqlite", "job"}, []string{"CREATE TABLE grail_jobs_pending", "CREATE TABLE grail_jobs_pauses", "CREATE TABLE grail_jobs_clears", "CREATE INDEX grail_jobs_priority", "CREATE TRIGGER grail_jobs_admit", "ADD COLUMN retry_counts", "CREATE TABLE grail_jobs_recurring_tasks", "CREATE TABLE grail_jobs_batches", "ADD COLUMN continuation", "ADD COLUMN enqueued_at", "ADD COLUMN environment", "CREATE TABLE grail_jobs_processes"}},
+		{[]string{"install", "--sqlite", "job"}, []string{"CREATE TABLE grail_jobs_pending", "CREATE TABLE grail_jobs_pauses", "CREATE TABLE grail_jobs_clears", "CREATE INDEX grail_jobs_priority", "CREATE TRIGGER grail_jobs_admit", "ADD COLUMN retry_counts", "CREATE TABLE grail_jobs_recurring_tasks", "CREATE TABLE grail_jobs_batches", "ADD COLUMN continuation", "ADD COLUMN enqueued_at", "ADD COLUMN environment", "CREATE TABLE grail_jobs_processes", "ADD COLUMN dispatcher"}},
 		{[]string{"install", "--sqlite", "cable"}, []string{"CREATE TRIGGER grail_cable_advance"}},
 		{[]string{"install", "cache"}, []string{"CREATE SCHEMA grail_cache", "CREATE TABLE grail_cache.entries", "ADD COLUMN version", "CREATE INDEX entries_age"}},
 		{[]string{"install", "--sqlite", "cache"}, []string{"CREATE TABLE grail_cache_entries", "CREATE INDEX grail_cache_age"}},
