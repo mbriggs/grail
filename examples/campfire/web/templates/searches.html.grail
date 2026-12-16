@@ -1,23 +1,23 @@
 {{ view.Title("Search") }}<main>
-<a href="/">← Back to Campfire</a>
-<form class="panel" method="post" action="/searches" role="search">
-{% render "csrf", view.Token %}
-<h1>Search all rooms</h1>
-<label class="field"><input type="search" name="q" value="{{ data.List.Search }}" required maxlength="1024" placeholder="Search messages" aria-label="Search messages"></label>
-<button>Search</button>
-</form>
-{% if len(data.Recent) > 0 %}
-<section class="panel">
-<h2>Recent searches</h2>
-{% for term in data.Recent %}<a href="/searches?q={{ term.Query }}">{{ term.Query }}</a>{% end %}
-<form method="post" action="/searches/clear">{% render "csrf", view.Token %}<input type="hidden" name="_method" value="DELETE"><button>Clear recent searches</button></form>
-</section>
-{% end %}
-{% if data.List.Search != "" %}
-<section class="panel" aria-label="Search results">
-<h2>{{ len(data.List.Articles) }} results for “{{ data.List.Search }}”</h2>
-{% for message in data.List.Articles %}{{ message }}
-{% else %}<p>No matching messages.</p>{% end %}
-</section>
-{% end %}
+  <a href="/">← Back to Campfire</a>
+  <form class="panel" method="post" action="/searches" role="search">
+    {% render "csrf", view.Token %}
+    <h1>Search all rooms</h1>
+    <label class="field"><input type="search" name="q" value="{{ data.List.Search }}" required maxlength="1024" placeholder="Search messages" aria-label="Search messages"></label>
+    <button>Search</button>
+  </form>
+  {% if len(data.Recent) > 0 %}
+    <section class="panel">
+      <h2>Recent searches</h2>
+      {% for term in data.Recent %}<a href="/searches?q={{ term.Query }}">{{ term.Query }}</a>{% end %}
+      <form method="post" action="/searches/clear">{% render "csrf", view.Token %}<input type="hidden" name="_method" value="DELETE"><button>Clear recent searches</button></form>
+    </section>
+  {% end %}
+  {% if data.List.Search != "" %}
+    <section class="panel" aria-label="Search results">
+      <h2>{{ len(data.List.Articles) }} results for “{{ data.List.Search }}”</h2>
+      {% for message in data.List.Articles %}{{ message }}
+      {% else %}<p>No matching messages.</p>{% end %}
+    </section>
+  {% end %}
 </main>

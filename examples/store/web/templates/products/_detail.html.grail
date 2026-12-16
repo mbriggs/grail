@@ -1,4 +1,4 @@
 {% render "page", data do %}<div class="detail">
-<a class="back" href="{{view.Paths}}">← {{ view.Copy.AllProducts }}</a>
-{% if view.Alert != "" %}<p class="notice" role="alert">{{view.Alert}}</p>{% end %}
-{% yield %}</div>{% end %}
+    <a class="back" href="{{ view.Paths }}">← {{ view.Copy.AllProducts }}</a>
+    {% if view.Alert != "" %}<p class="notice" role="alert">{{ view.Alert }}</p>{% end %}
+    {% yield %}</div>{% end %}

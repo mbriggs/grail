@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ view.PageTitle() }} · Campfire</title>
-{% render "assets", "" %}{% if data != "" %}<meta name="csrf-param" content="authenticity_token">
-<meta name="csrf-token" content="{{ data }}">{% end %}</head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ view.PageTitle() }} · Campfire</title>
+    {% render "assets", "" %}{% if data != "" %}<meta name="csrf-param" content="authenticity_token">
+      <meta name="csrf-token" content="{{ data }}">{% end %}</head>

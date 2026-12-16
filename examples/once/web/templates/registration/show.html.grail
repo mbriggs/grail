@@ -24,14 +24,14 @@
         <details class="position-relative">
           <summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
           <div class="language-list-menu shadow"><dl class="language-list">
-            <dt>🇺🇸</dt><dd class="margin-none">Enter your name</dd>
-            <dt>🇪🇸</dt><dd class="margin-none">Introduce tu nombre</dd>
-            <dt>🇫🇷</dt><dd class="margin-none">Entrez votre nom</dd>
-            <dt>🇮🇳</dt><dd class="margin-none">अपना नाम दर्ज करें</dd>
-            <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihren Namen ein</dd>
-            <dt>🇧🇷</dt><dd class="margin-none">Insira seu nome</dd>
-            <dt>🇯🇵</dt><dd class="margin-none">お名前を入力してください</dd>
-          </dl></div>
+              <dt>🇺🇸</dt><dd class="margin-none">Enter your name</dd>
+              <dt>🇪🇸</dt><dd class="margin-none">Introduce tu nombre</dd>
+              <dt>🇫🇷</dt><dd class="margin-none">Entrez votre nom</dd>
+              <dt>🇮🇳</dt><dd class="margin-none">अपना नाम दर्ज करें</dd>
+              <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihren Namen ein</dd>
+              <dt>🇧🇷</dt><dd class="margin-none">Insira seu nome</dd>
+              <dt>🇯🇵</dt><dd class="margin-none">お名前を入力してください</dd>
+            </dl></div>
         </details>
         <label class="flex align-center gap flex-item-grow txt-large input input--actor">
           <input class="input" name="user[name]" type="text" autocomplete="name" placeholder="Name" aria-label="Name" required autofocus>
@@ -42,20 +42,20 @@
         <details class="position-relative">
           <summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
           <div class="language-list-menu shadow"><dl class="language-list">
-            <dt>🇺🇸</dt><dd class="margin-none">Enter your email address</dd>
-            <dt>🇪🇸</dt><dd class="margin-none">Introduce tu correo electrónico</dd>
-            <dt>🇫🇷</dt><dd class="margin-none">Entrez votre adresse courriel</dd>
-            <dt>🇮🇳</dt><dd class="margin-none">अपना ईमेल पता दर्ज करें</dd>
-            <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihre E-Mail-Adresse ein</dd>
-            <dt>🇧🇷</dt><dd class="margin-none">Insira seu endereço de email</dd>
-            <dt>🇯🇵</dt><dd class="margin-none">メールアドレスを入力してください</dd>
-          </dl></div>
+              <dt>🇺🇸</dt><dd class="margin-none">Enter your email address</dd>
+              <dt>🇪🇸</dt><dd class="margin-none">Introduce tu correo electrónico</dd>
+              <dt>🇫🇷</dt><dd class="margin-none">Entrez votre adresse courriel</dd>
+              <dt>🇮🇳</dt><dd class="margin-none">अपना ईमेल पता दर्ज करें</dd>
+              <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihre E-Mail-Adresse ein</dd>
+              <dt>🇧🇷</dt><dd class="margin-none">Insira seu endereço de email</dd>
+              <dt>🇯🇵</dt><dd class="margin-none">メールアドレスを入力してください</dd>
+            </dl></div>
         </details>
         <label class="flex align-center gap flex-item-grow txt-large input input--actor">
           {% if view.VerifiedEmail != "" %}
-          <span aria-label="Verified email">{{ view.VerifiedEmail }}</span>
+            <span aria-label="Verified email">{{ view.VerifiedEmail }}</span>
           {% else %}
-          <input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required>
+            <input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required>
           {% end %}
           <img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
         </label>
@@ -64,14 +64,14 @@
         <details class="position-relative">
           <summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
           <div class="language-list-menu shadow"><dl class="language-list">
-            <dt>🇺🇸</dt><dd class="margin-none">Enter your password</dd>
-            <dt>🇪🇸</dt><dd class="margin-none">Introduce tu contraseña</dd>
-            <dt>🇫🇷</dt><dd class="margin-none">Saisissez votre mot de passe</dd>
-            <dt>🇮🇳</dt><dd class="margin-none">अपना पासवर्ड दर्ज करें</dd>
-            <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihr Passwort ein</dd>
-            <dt>🇧🇷</dt><dd class="margin-none">Insira sua senha</dd>
-            <dt>🇯🇵</dt><dd class="margin-none">パスワードを入力してください</dd>
-          </dl></div>
+              <dt>🇺🇸</dt><dd class="margin-none">Enter your password</dd>
+              <dt>🇪🇸</dt><dd class="margin-none">Introduce tu contraseña</dd>
+              <dt>🇫🇷</dt><dd class="margin-none">Saisissez votre mot de passe</dd>
+              <dt>🇮🇳</dt><dd class="margin-none">अपना पासवर्ड दर्ज करें</dd>
+              <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihr Passwort ein</dd>
+              <dt>🇧🇷</dt><dd class="margin-none">Insira sua senha</dd>
+              <dt>🇯🇵</dt><dd class="margin-none">パスワードを入力してください</dd>
+            </dl></div>
         </details>
         <label class="flex align-center gap flex-item-grow txt-large input input--actor">
           <input class="input" name="user[password]" type="password" autocomplete="new-password" placeholder="Password" aria-label="Password" required maxlength="72">

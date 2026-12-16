@@ -2,42 +2,42 @@
 <title>Stock for {{ data.Name }}</title>
 <h1>{{ data.Name }}</h1>
 <form method="post">
-<input type="hidden" name="authenticity_token" value="{{ data.Token }}">
-<input type="hidden" name="product[lock_version]" value="{{ data.Version }}">
-{% render "fields", data.Form %}
-{% for row in data.Rows %}
-{% if !row.Existing %}<button type="button" hidden data-add>Add {{ row.Region }} / {{ row.Code }}</button>{% end %}
-<fieldset{% if row.Added %} data-added{% end %}><legend>{{ row.Region }} / {{ row.Code }}</legend>
-<input type="hidden" name="{{ row.Scope }}[original]" value="{{ row.Original }}">
-{% if row.Existing %}<input type="hidden" name="{{ row.Scope }}[id]" value="{{ row.ID }}">{% end %}
-{% render "fields", row.Form %}
-{% if !row.Existing %}<button type="button" hidden data-cancel>Cancel addition</button>{% end %}
-</fieldset>
-{% end %}
-<section id="packs"><h2>Pack sizes</h2>
-{% for pack in data.Packs %}<fieldset data-scope="{{ pack.Scope }}"><legend>Pack</legend>
-{% if pack.ID != 0 %}<input type="hidden" name="{{ pack.Scope }}[id]" value="{{ pack.ID }}">{% end %}
-{% render "fields", pack.Form %}
-{% for code in pack.Barcodes %}<div data-barcode>
-{% if code.ID != 0 %}<input type="hidden" name="{{ code.Scope }}[id]" value="{{ code.ID }}">{% end %}
-{% render "fields", code.Form %}
-{% if code.ID == 0 %}<button type="button" data-drop-code>Discard barcode</button>{% end %}
-</div>{% end %}
-<button type="button" hidden data-add-code>Add barcode</button>
-{% if pack.ID == 0 %}<button type="button" data-discard>Discard pack</button>{% end %}
-</fieldset>{% end %}
-<template id="new-pack"><fieldset><legend>Pack</legend>
-<label>Pack label <input data-field="label"></label>
-<label>Units per pack <input data-field="units" inputmode="numeric"></label>
-<button type="button" data-add-code>Add barcode</button>
-<button type="button" data-discard>Discard pack</button>
-</fieldset></template>
-<template id="new-code"><div data-barcode>
-<label>Barcode <input inputmode="numeric"></label>
-<button type="button" data-drop-code>Discard barcode</button>
-</div></template>
-<button type="button" hidden id="add-pack" data-limit="{{ data.PackLimit() }}">Add pack</button></section>
-<button>Save</button></form>
+  <input type="hidden" name="authenticity_token" value="{{ data.Token }}">
+  <input type="hidden" name="product[lock_version]" value="{{ data.Version }}">
+  {% render "fields", data.Form %}
+  {% for row in data.Rows %}
+    {% if !row.Existing %}<button type="button" hidden data-add>Add {{ row.Region }} / {{ row.Code }}</button>{% end %}
+    <fieldset{% if row.Added %} data-added{% end %}><legend>{{ row.Region }} / {{ row.Code }}</legend>
+      <input type="hidden" name="{{ row.Scope }}[original]" value="{{ row.Original }}">
+      {% if row.Existing %}<input type="hidden" name="{{ row.Scope }}[id]" value="{{ row.ID }}">{% end %}
+      {% render "fields", row.Form %}
+      {% if !row.Existing %}<button type="button" hidden data-cancel>Cancel addition</button>{% end %}
+    </fieldset>
+  {% end %}
+  <section id="packs"><h2>Pack sizes</h2>
+    {% for pack in data.Packs %}<fieldset data-scope="{{ pack.Scope }}"><legend>Pack</legend>
+        {% if pack.ID != 0 %}<input type="hidden" name="{{ pack.Scope }}[id]" value="{{ pack.ID }}">{% end %}
+        {% render "fields", pack.Form %}
+        {% for code in pack.Barcodes %}<div data-barcode>
+            {% if code.ID != 0 %}<input type="hidden" name="{{ code.Scope }}[id]" value="{{ code.ID }}">{% end %}
+            {% render "fields", code.Form %}
+            {% if code.ID == 0 %}<button type="button" data-drop-code>Discard barcode</button>{% end %}
+          </div>{% end %}
+        <button type="button" hidden data-add-code>Add barcode</button>
+        {% if pack.ID == 0 %}<button type="button" data-discard>Discard pack</button>{% end %}
+      </fieldset>{% end %}
+    <template id="new-pack"><fieldset><legend>Pack</legend>
+        <label>Pack label <input data-field="label"></label>
+        <label>Units per pack <input data-field="units" inputmode="numeric"></label>
+        <button type="button" data-add-code>Add barcode</button>
+        <button type="button" data-discard>Discard pack</button>
+      </fieldset></template>
+    <template id="new-code"><div data-barcode>
+        <label>Barcode <input inputmode="numeric"></label>
+        <button type="button" data-drop-code>Discard barcode</button>
+      </div></template>
+    <button type="button" hidden id="add-pack" data-limit="{{ data.PackLimit() }}">Add pack</button></section>
+  <button>Save</button></form>
 <script>
 const codeLimit = {{ data.BarcodeLimit() }}
 function refreshCodes(row) {

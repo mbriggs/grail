@@ -1,16 +1,16 @@
 <turbo-frame id="edit_message_{{ data.ID }}" target="_top">
-<a id="cancel-edit" href="/rooms/{{ data.RoomID }}">← Back to room</a>
-<form class="panel" enctype="multipart/form-data" method="post" action="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">
-{% render "csrf", view.Token %}<input type="hidden" name="_method" value="PATCH">
-<h1>Edit message</h1>
-{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
-{% render "file", data %}
-{% if data.Filename != "" %}<label><input type="checkbox" name="message[remove_attachment]" value="1"> Remove attachment</label>{% end %}
-{% render "editor", data %}
-<button>Save changes</button>
-</form>
-<details class="panel"><summary>Delete message</summary>
-<form method="post" action="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">
-{% render "csrf", view.Token %}<input type="hidden" name="_method" value="DELETE"><button>Delete for everyone</button>
-</form></details>
+  <a id="cancel-edit" href="/rooms/{{ data.RoomID }}">← Back to room</a>
+  <form class="panel" enctype="multipart/form-data" method="post" action="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">
+    {% render "csrf", view.Token %}<input type="hidden" name="_method" value="PATCH">
+    <h1>Edit message</h1>
+    {% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
+    {% render "file", data %}
+    {% if data.Filename != "" %}<label><input type="checkbox" name="message[remove_attachment]" value="1"> Remove attachment</label>{% end %}
+    {% render "editor", data %}
+    <button>Save changes</button>
+  </form>
+  <details class="panel"><summary>Delete message</summary>
+    <form method="post" action="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">
+      {% render "csrf", view.Token %}<input type="hidden" name="_method" value="DELETE"><button>Delete for everyone</button>
+    </form></details>
 </turbo-frame>

@@ -1,10 +1,10 @@
 {{ view.Title("Reset your password") }}{% render "layouts/head", "" %}
 <body class="settings"><main>
-<form class="panel" method="post" action="/session/password_resets">
-{% render "csrf", view.Forms().Token %}
-<h1>Reset your password</h1>
-<p role="status">{% if data != "" %}{{ data }}{% else %}We'll email you a link to choose a new password.{% end %}</p>
-<label class="field"><input type="email" name="email_address" aria-label="Email address" placeholder="Email address" autocomplete="username" required autofocus></label>
-<button class="submit">Send reset link</button>
-<a href="/session/new">Back to sign in</a>
-</form></main></body></html>
+    <form class="panel" method="post" action="/session/password_resets">
+      {% render "csrf", view.Forms().Token %}
+      <h1>Reset your password</h1>
+      <p role="status">{% if data != "" %}{{ data }}{% else %}We'll email you a link to choose a new password.{% end %}</p>
+      <label class="field"><input type="email" name="email_address" aria-label="Email address" placeholder="Email address" autocomplete="username" required autofocus></label>
+      <button class="submit">Send reset link</button>
+      <a href="/session/new">Back to sign in</a>
+    </form></main></body></html>
