@@ -19,7 +19,7 @@
 <a href="/rooms/{{.RoomID}}/messages/{{.ID}}/preview?revision={{.UpdatedAt.UnixMicro}}"><img loading="lazy" alt="{{.Filename}}" src="/rooms/{{.RoomID}}/messages/{{.ID}}/preview?revision={{.UpdatedAt.UnixMicro}}"></a>
 </campfire-picture>
 {{end}}
-<a class="attachment" href="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment" download aria-label="Download {{.Filename}}">
+<a class="attachment" data-reference="/rooms/{{.RoomID}}/messages/{{.ID}}/reference?revision={{.UpdatedAt.UnixMicro}}" href="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment" download aria-label="Download {{.Filename}}">
 <span>↓ {{.Filename}} · {{.ByteSize}} bytes</span></a>
 {{end}}{{end}}
 

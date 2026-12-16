@@ -304,17 +304,7 @@ func TestTimelineRevalidation(t *testing.T) {
 	const path = "/rooms/1/messages"
 	expect(t, admin.request(path, url.Values{"message[body]": {"<b>Hello</b><script>alert(1)</script>"}, "message[format]": {"html"}}, nil), 302, "/rooms/1")
 	get := func(b *browser, etag string, status int) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", path, nil)
-		for _, cookie := range b.cookies {
-			r.AddCookie(cookie)
-		}
-		if etag != "" {
-			r.Header.Set("If-None-Match", etag)
-		}
-		w := httptest.NewRecorder()
-		b.handler.ServeHTTP(w, r)
-		expect(t, w, status, "")
-		return w
+		return b.timeline(t, path, etag, status)
 	}
 	first := get(admin, "", 200)
 	tag := first.Header().Get("ETag")
@@ -627,4 +617,19 @@ func TestInlineWriteLocks(t *testing.T) {
 			})
 		}
 	}
+}
+
+func (b *browser) timeline(t *testing.T, path, etag string, status int) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest("GET", path, nil)
+	for _, cookie := range b.cookies {
+		r.AddCookie(cookie)
+	}
+	if etag != "" {
+		r.Header.Set("If-None-Match", etag)
+	}
+	w := httptest.NewRecorder()
+	b.handler.ServeHTTP(w, r)
+	expect(t, w, status, "")
+	return w
 }

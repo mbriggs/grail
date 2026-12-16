@@ -159,7 +159,7 @@ func TestFileAccess(t *testing.T) {
 	}
 	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Secret"}, "user_ids[]": {"1"}}
 	expect(t, admin.request("/rooms/closeds/1", edit, nil), 302, "/rooms/1")
-	for _, endpoint := range []string{file, thumb} {
+	for _, endpoint := range []string{file, thumb, path + "/1/reference", thumb + "?file=1"} {
 		expect(t, b.request(endpoint, nil, nil), 404, "")
 	}
 	change := url.Values{"_method": {"PATCH"}, "message[format]": {"html"}, "message[body]": {`<a href="javascript:bad()">safe</a><script>bad()</script>`}}
@@ -471,5 +471,89 @@ func TestMessageScalarFields(t *testing.T) {
 	}
 	if after := snapshot(); after != before {
 		t.Fatalf("ambiguous messages changed state from %v to %v", before, after)
+	}
+}
+
+func TestFileQuote(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	const source = path + "/1"
+	var pic bytes.Buffer
+	check(t, png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 20, 20))))
+	expect(t, b.requestFile(path, url.Values{}, attachmentField, "tea & cake.png", pic.Bytes()), 302, "/rooms/1")
+	expect(t, b.request(source+"/reference?revision=1", nil, nil), 404, "")
+	reference := b.request(source+"/reference", nil, nil)
+	expect(t, reference, 200, "")
+	var ref struct{ SGID, Label string }
+	check(t, json.Unmarshal(reference.Body.Bytes(), &ref))
+	if ref.SGID == "" || ref.Label != "[tea & cake.png]" {
+		t.Fatal(ref)
+	}
+	figure := `<figure data-trix-attachment='{"sgid":"` + ref.SGID + `","caption":"spoof","url":"spoof"}'>fake</figure>`
+	form := url.Values{"message[body]": {figure}, "message[format]": {"html"}}
+	expect(t, b.request(path, form, nil), 302, "/rooms/1")
+	row, err := chat.Messages.Find(ctx, db, 2)
+	check(t, err)
+	if row.Body != "#" || row.BodyHtml != `<action-text-attachment sgid="`+ref.SGID+`"></action-text-attachment>` {
+		t.Fatal(row)
+	}
+	// A member of both rooms cannot carry an upload across them.
+	_, err = db.Exec(ctx, `INSERT INTO rooms(creator_id,name,kind) VALUES(1,'Other','closed');
+ INSERT INTO memberships(room_id,user_id) VALUES(2,1)`)
+	check(t, err)
+	expect(t, b.request("/rooms/2/messages", form, nil), 302, "/rooms/2")
+	other, err := chat.Messages.Find(ctx, db, 3)
+	check(t, err)
+	if other.BodyHtml != chat.Unavailable || other.Body != chat.Unavailable {
+		t.Fatal(other)
+	}
+	var fileID string
+	check(t, db.QueryRow(ctx, "SELECT file_id::text FROM message_files WHERE message_id=1").Scan(&fileID))
+	preview := source + "/preview?file=" + fileID
+	checkQuote := func(visible bool) {
+		t.Helper()
+		for _, suffix := range []string{"", "/edit"} {
+			res := b.request(path+"/2"+suffix, nil, nil)
+			expect(t, res, 200, "")
+			body := res.Body.String()
+			if strings.Contains(body, "spoof") || strings.Contains(body, "tea &amp; cake.png") != visible || strings.Contains(body, ref.SGID) != (visible && suffix != "") || strings.Contains(body, preview) != (visible && suffix == "") || strings.Contains(body, "[unavailable]") == visible {
+				t.Fatalf("incorrect quote at %s visible=%t: %s", suffix, visible, body)
+			}
+		}
+	}
+	checkQuote(true)
+	expect(t, b.request(preview, nil, nil), 200, "")
+	expect(t, b.request(preview+"&file=1", nil, nil), 404, "")
+	change := url.Values{"_method": {"PATCH"}}
+	expect(t, b.requestFile(source, change, attachmentField, "tea & cake.png", pic.Bytes()), 302, source)
+	checkQuote(true)
+	// Only the reply appears on this page. Its own row never changes.
+	const replies = path + "?after=1"
+	page := b.timeline(t, replies, "", 200)
+	tag := page.Header().Get("ETag")
+	if tag == "" || !strings.Contains(page.Body.String(), preview) || strings.Contains(page.Body.String(), `id="message-1"`) {
+		t.Fatal("expected the isolated quote")
+	}
+	b.timeline(t, replies, tag, 304)
+	pic.Reset()
+	check(t, png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 21, 20))))
+	expect(t, b.requestFile(source, change, attachmentField, "new.png", pic.Bytes()), 302, source)
+	expect(t, b.request(preview, nil, nil), 404, "")
+	checkQuote(false)
+	if page := b.timeline(t, replies, tag, 200); !strings.Contains(page.Body.String(), chat.Unavailable) || strings.Contains(page.Body.String(), preview) {
+		t.Fatal("reused a stale file preview")
+	}
+	// Deleting the source must not strand a live reference in a stale form.
+	expect(t, b.request(source, url.Values{"_method": {"DELETE"}}, nil), 302, "/rooms/1")
+	expect(t, b.request(source+"/reference", nil, nil), 404, "")
+	checkQuote(false)
+	form.Set("_method", "PATCH")
+	expect(t, b.request(path+"/2", form, nil), 302, path+"/2")
+	row, err = chat.Messages.Find(ctx, db, 2)
+	check(t, err)
+	if row.BodyHtml != chat.Unavailable || row.Body != chat.Unavailable {
+		t.Fatal(row)
 	}
 }

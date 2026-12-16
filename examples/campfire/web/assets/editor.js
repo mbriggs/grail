@@ -32,16 +32,39 @@ for (const editor of document.querySelectorAll(".editor")) {
     // Delegate to the stable conversation because streams replace cards.
     const room = document.querySelector("#conversation")
     room.classList.add("can-reply")
-    room.addEventListener("click", event => {
+    room.addEventListener("click", async event => {
       const reply = event.target.closest("button.reply")
       if (!reply || form.inert) return
-      if (field.innerText.trim() && !window.confirm("Replace your draft with this quote?")) return
-      reply.closest("details").open = false
       const card = reply.closest("article")
       const quote = document.createElement("blockquote")
-      const body = card.querySelector(":scope > .prose").cloneNode(true)
-      for (const img of body.querySelectorAll("img.custom-emoji")) img.replaceWith(img.alt)
-      quote.append(...body.childNodes)
+      const body = card.querySelector(":scope > .prose")?.cloneNode(true)
+      if (body) {
+        for (const img of body.querySelectorAll("img.custom-emoji")) img.replaceWith(img.alt)
+        // Never turn another quote's resolved file into permanent text.
+        for (const item of body.querySelectorAll("img, .quoted-file")) item.remove()
+        quote.append(...body.childNodes)
+      }
+      const file = card.querySelector("a.attachment")
+      if (file) {
+        try {
+          const response = await fetch(file.dataset.reference, {redirect: "error"})
+          if (!response.ok) throw new Error()
+          const {sgid, label} = await response.json()
+          if (form.inert || !card.isConnected) return
+          const slot = document.createElement("action-text-attachment")
+          slot.setAttribute("sgid", sgid)
+          slot.contentEditable = "false"
+          slot.textContent = label
+          if (quote.hasChildNodes()) quote.append(" ")
+          quote.append(slot)
+        } catch {
+          alert.textContent = "This file is unavailable. Reload the conversation and try again."
+          alert.hidden = false
+          return
+        }
+      }
+      if (field.innerText.trim() && !window.confirm("Replace your draft with this quote?")) return
+      reply.closest("details").open = false
       const cite = document.createElement("cite")
       const link = document.createElement("a")
       link.href = card.querySelector(".permalink").href

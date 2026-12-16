@@ -1184,6 +1184,7 @@ type MessageFile struct {
 	MessageID int64        `db:"message_id"`
 	Original  []byte       `db:"original"`
 	Preview   *[]byte      `db:"preview"`
+	FileID    pgtype.UUID  `db:"file_id"`
 	Message   *Message     `db:"-" json:"-"`
 }
 
@@ -1211,12 +1212,14 @@ func (opsMessageFile) Original(row MessageFile) (MessageFile, bool) {
 type opsMessageFile struct{}
 
 var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey{
+	{Columns: []string{"file_id"}},
 	{Columns: []string{"message_id"}, Primary: true},
 }, Columns: map[string]func(*MessageFile) any{
 	"message_id": func(row *MessageFile) any { return row.MessageID },
 	"original":   func(row *MessageFile) any { return row.Original },
+	"file_id":    func(row *MessageFile) any { return row.FileID },
 }}
-var columnsMessageFile = record.Columns[MessageFile]("message_id", "original", "preview")
+var columnsMessageFile = record.Columns[MessageFile]("message_id", "original", "preview", "file_id")
 
 type tableMessageFile struct {
 	record.Relation[MessageFile]
@@ -1224,6 +1227,7 @@ type tableMessageFile struct {
 	MessageID      arel.Number[*MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
 	OriginalColumn arel.Column[*MessageFile, []byte]
 	Preview        arel.Column[*MessageFile, []byte]
+	FileID         arel.Ordered[*MessageFile, pgtype.UUID]
 	Message        record.Association[MessageFile, Message]
 }
 
@@ -1232,6 +1236,7 @@ var MessageFiles = tableMessageFile{
 	MessageID:      arel.NumericColumn[*MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
 	OriginalColumn: "original",
 	Preview:        "preview",
+	FileID:         arel.Ordered[*MessageFile, pgtype.UUID]{Column: "file_id"},
 	Message: record.NewAssociation("MessageFile.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"id"}, func(row *MessageFile) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MessageID)}
 	}, func(row *MessageFile, items []Message) {
@@ -1247,13 +1252,15 @@ func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] 
 	record.Compare(&d, &MessageFiles.MessageID, before.MessageID, after.MessageID)
 	record.Compare(&d, &MessageFiles.OriginalColumn, before.Original, after.Original)
 	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
+	record.Compare(&d, &MessageFiles.FileID, before.FileID, after.FileID)
 	return d
 }
 func defaultsMessageFile() MessageFile {
 	return MessageFile{}
 }
 
-var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview"}, []string(nil), columnsMessageFile...).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile).WithUniqueIndexes(
+var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview", "file_id"}, []string(nil), columnsMessageFile...).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile).WithUniqueIndexes(
+	record.UniqueIndex{Name: "message_files_file_id_key", Columns: []string{"file_id"}, Constraint: "message_files_file_id_key"},
 	record.UniqueIndex{Name: "message_files_pkey", Columns: []string{"message_id"}, Constraint: "message_files_pkey"},
 )
 
@@ -1346,6 +1353,7 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 		}
 		record.AppendChange(&fields, &MessageFiles.OriginalColumn, before.Original, row.Original, insert)
 		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
+		record.AppendChange(&fields, &MessageFiles.FileID, before.FileID, row.FileID, false)
 	}
 	if insert {
 		return nil, fields, nil

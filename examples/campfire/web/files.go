@@ -1,12 +1,14 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -94,6 +96,9 @@ func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messag
 		if err != nil {
 			return err
 		}
+		if values, ok := r.URL.Query()["file"]; ok && (len(values) != 1 || values[0] != f.FileID.String()) {
+			return pgx.ErrNoRows
+		}
 		// Message URLs survive edits. Never send a replacement under the
 		// filename of a picture still open in another viewer's room.
 		if rev := r.URL.Query().Get("revision"); rev != "" && rev != strconv.FormatInt(f.UpdatedAt.UnixMicro(), 10) {
@@ -131,4 +136,27 @@ func (ApplicationHelper) AudioFile(name string) bool {
 		return true
 	}
 	return false
+}
+
+// Issue a reference only on demand, outside shared timeline fragments.
+func (a *app) fileReference(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	var file string
+	var name string
+	var updated time.Time
+	err := a.db.QueryRow(r.Context(), `SELECT f.file_id::text,m.filename,m.updated_at FROM messages m
+ JOIN message_files f ON f.message_id=m.id JOIN memberships mm ON mm.room_id=m.room_id
+ WHERE m.id=$1 AND m.room_id=$2 AND mm.user_id=$3`, q.messageID, q.roomID, q.user.ID).Scan(&file, &name, &updated)
+	if err != nil {
+		return err
+	}
+	if rev := r.URL.Query().Get("revision"); rev != "" && rev != strconv.FormatInt(updated.UnixMicro(), 10) {
+		return pgx.ErrNoRows
+	}
+	token, err := a.links.SignURL("gid://campfire/MessageFile/"+file, time.Time{})
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(map[string]string{"sgid": token, "label": "[" + name + "]"})
 }

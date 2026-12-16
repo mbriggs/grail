@@ -74,7 +74,7 @@ try {
   await ada.locator("#message-3 summary").click()
   const file = ada.locator("#message-3 .message-actions")
   await file.waitFor()
-  assert.equal(await file.locator(".reply").count(), 0)
+  await file.locator(".reply").waitFor()
   assert.equal(await file.getByText("Download").evaluate(a => a.href), base + "/rooms/1/messages/3/attachment")
   assert.equal(await file.getByText("Edit").evaluate(a => a.href), base + "/rooms/1/messages/3/edit")
 
@@ -90,6 +90,17 @@ try {
   await options.click()
   await reply.waitFor()
   assert.equal(await file.isVisible(), false)
+
+  await ada.locator("#message-3 summary").click()
+  await file.locator(".reply").click()
+  const slot = editor.locator("blockquote action-text-attachment")
+  assert.equal(await slot.innerText(), "[note.txt]")
+  assert.equal(await slot.evaluate(node => node.isContentEditable), false)
+  await ada.keyboard.type("Received")
+  await editor.press("Enter")
+  const quote = bea.locator("#message-4 blockquote")
+  assert.equal(await quote.innerText(), "With a file [note.txt]")
+  assert.equal(await quote.locator("[sgid]").count(), 0)
 
   for (const path of ["/searches?q=Kevin", "/rooms/1/messages/1"]) {
     await ada.goto(base + path)

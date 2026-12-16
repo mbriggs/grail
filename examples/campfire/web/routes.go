@@ -175,6 +175,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	messages.Resources("boosts", "boost", web.Actions{
 		Create: a.onMessage(a.createBoost), Destroy: a.onMessage(a.destroyBoost),
 	})
+	messages.Resource("reference", web.Actions{Show: a.onMessage(a.fileReference)})
 	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
 	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
 	rooms.Member("POST", "read", a.inRoom(a.read))

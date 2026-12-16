@@ -99,6 +99,20 @@ try {
   await open("moon.png")
   assert.equal(await share.count(), 0)
   await viewer.getByRole("link", {name: "Download"}).waitFor()
+  await close()
+  await bea.locator("#message-2 summary").click()
+  await bea.locator("#message-2 .reply").click()
+  const editor = bea.locator(".compose .editable")
+  assert.equal(await editor.locator("action-text-attachment").innerText(), "[stars.png]")
+  await editor.press("Enter")
+  for (const reload of [false, true]) {
+    if (reload) await ada.reload()
+    const preview = ada.locator('#message-5 blockquote img[alt="[stars.png]"]')
+    await preview.scrollIntoViewIfNeeded()
+    await preview.evaluate(img => img.decode())
+    assert.equal(await preview.evaluate(img => img.naturalWidth), 64)
+    assert.match(await preview.getAttribute("src"), /^\/rooms\/1\/messages\/2\/preview\?file=[0-9a-f-]{36}$/)
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

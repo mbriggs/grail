@@ -9,6 +9,6 @@
 <a href="/rooms/{{data.RoomID}}/messages/{{data.ID}}/preview?revision={{data.UpdatedAt.UnixMicro()}}"><img loading="lazy" alt="{{data.Filename}}" src="/rooms/{{data.RoomID}}/messages/{{data.ID}}/preview?revision={{data.UpdatedAt.UnixMicro()}}"></a>
 </campfire-picture>
 {% end %}
-<a class="attachment" href="/rooms/{{data.RoomID}}/messages/{{data.ID}}/attachment" download aria-label="Download {{data.Filename}}">
+<a class="attachment" data-reference="/rooms/{{data.RoomID}}/messages/{{data.ID}}/reference?revision={{data.UpdatedAt.UnixMicro()}}" href="/rooms/{{data.RoomID}}/messages/{{data.ID}}/attachment" download aria-label="Download {{data.Filename}}">
 <span>↓ {{data.Filename}} · {{data.ByteSize}} bytes</span></a>
 {% end %}

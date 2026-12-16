@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"html/template"
 	"strconv"
 	"strings"
@@ -15,8 +16,14 @@ import (
 // Saved attachments use canonical lower-case tags.
 func hasSlots(m chat.Message) bool { return strings.Contains(m.BodyHtml, "<action-text-attachment") }
 
-func (images *emojiImages) inlineDisplay(doc richtext.Document, labels map[string]string) (richtext.Content, error) {
-	return doc.DisplayWith(labels, chat.Unavailable, func(gid, label string) (template.HTML, error) {
+func (images *emojiImages) inlineDisplay(doc richtext.Document, room int64, visible chat.Inline) (richtext.Content, error) {
+	return doc.DisplayWith(visible.Labels, chat.Unavailable, func(gid, label string) (template.HTML, error) {
+		if file, ok := strings.CutPrefix(gid, "gid://campfire/MessageFile/"); ok {
+			if message, ok := visible.Previews[gid]; ok {
+				return template.HTML(fmt.Sprintf(`<img loading="lazy" alt="%s" src="/rooms/%d/messages/%d/preview?file=%s">`, template.HTMLEscapeString(label), room, message, template.HTMLEscapeString(file))), nil
+			}
+			return template.HTML(`<span class="quoted-file">` + template.HTMLEscapeString(label) + `</span>`), nil
+		}
 		if raw, ok := strings.CutPrefix(gid, "gid://campfire/CustomEmoji/"); ok {
 			id, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil {
@@ -64,11 +71,10 @@ func inlineBodies(ctx context.Context, db record.DB, links *signed.Verifier[stri
 	out := make(map[int64]richtext.Content, len(docs))
 	for i, doc := range docs {
 		m := messages[indexes[i]]
-		labels := visible[m.RoomID].Labels
 		if images == nil {
-			out[m.ID], err = doc.Editor(labels, chat.Unavailable)
+			out[m.ID], err = doc.Editor(visible[m.RoomID].Labels, chat.Unavailable)
 		} else {
-			out[m.ID], err = images.inlineDisplay(doc, labels)
+			out[m.ID], err = images.inlineDisplay(doc, m.RoomID, visible[m.RoomID])
 		}
 		if err != nil {
 			return nil, err

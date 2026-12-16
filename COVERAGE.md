@@ -3074,6 +3074,42 @@ to compare. Building Campfire with `-buildvcs=false` grew the executable
 from 54,198,498 to 54,198,610 bytes. No generated code, schema or new
 public API was needed.
 
+## Quoted files
+
+[Campfire replies](examples/campfire/media_test.go) originally returned
+404 for a file reference request. The [editor](examples/campfire/web/assets/editor.js)
+now requests a signed identity for the displayed revision on demand.
+A Trix figure with forged URL, children and caption saves just a signed
+tag and a search placeholder. A member of two rooms cannot reuse the
+reference in the other room. A removed member loses the reference
+endpoint and file access. [Chromium](examples/campfire/testdata/reply.mjs)
+quotes a text file across two sessions and checks that the reader gets
+no signature. [Image replies](examples/campfire/testdata/sharing.mjs)
+decode the 64-pixel preview both live and after reload.
+
+An identical reupload preserves the preview. On a timeline containing
+only the reply, the same validator gives 304 before replacement and 200
+with an unavailable label afterwards. The old preview URL gives 404.
+The test also deletes the source, reopens the editor and resubmits stale
+markup. An already open page needs a new render to notice the change.
+
+A local Ruby probe ran the `action_text.attachable` initializer from
+`actiontext/lib/action_text/engine.rb` on a record with a filename, then
+called `Attachment#to_plain_text` with and without a caption. It returned
+`[spoof]` and `[tea & cake.png]` respectively, matching the cases in
+`actiontext/test/unit/attachment_test.rb`. Campfire only accepts the
+authorized filename. Editable captions, galleries and independent blob
+retention remain open. The initializer probe was manual.
+
+[The migration](examples/campfire/db/migrate/20261215160000_file_references.sql)
+assigned separate UUIDs to two existing files and a third new upload.
+A local rollback preserved all three byte strings. Reapplying and
+checking generated records succeeded. Reapplying assigns fresh identities
+and invalidates old quotes. The generated record diff added eight net
+lines. The darwin/arm64 Campfire build with `-buildvcs=false` grew from
+54,198,610 to 54,479,730 bytes. Upload latency, migration time at scale
+and compiler memory remain unmeasured.
+
 ## Mail boundaries
 
 [Stockroom delivery](examples/store/README.md#preview-and-delivery)

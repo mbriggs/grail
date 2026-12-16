@@ -24,8 +24,9 @@ conversation.addEventListener("toggle", ({target}) => {
     download.href = file.href
     download.download = ""
     download.textContent = "Download"
-    reply.replaceWith(download)
-  } else if (!conversation.classList.contains("can-reply")) {
+    reply.after(download)
+  }
+  if (!conversation.classList.contains("can-reply")) {
     reply.remove()
   }
   const edit = target.parentElement.querySelector("a[href$='/edit']")

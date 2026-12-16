@@ -113,6 +113,11 @@ func (p preparedPost) saveFile(ctx context.Context, tx pgx.Tx, id int64) error {
 		f.Preview.Expr().IsDistinctFromExpr(f.Preview.Excluded()))
 	rows := []record.Row[MessageFile]{{f.MessageID.Set(id), f.OriginalColumn.Set(p.original), f.Preview.Set(p.preview)}}
 	stmt, err := MessageFiles.BuildUpsert(rows, record.UpsertOptions[MessageFile]{
+		// Copy the UUID allocated for the replacement. An
+		// unchanged file keeps its identity even when the caption changes.
+		UpdateSet: record.Row[MessageFile]{
+			f.OriginalColumn.SetExpr(f.OriginalColumn.Excluded()), f.Preview.SetExpr(f.Preview.Excluded()), f.FileID.SetExpr(f.FileID.Excluded()),
+		},
 		UpdateWhere: []record.Predicate[MessageFile]{changed},
 	})
 	if err != nil {
@@ -136,6 +141,7 @@ const downloadChunk = 1 << 20
 // Download is a request-scoped reader. ServeContent can seek without fetching
 // the intervening bytes. A slow reader holds no connection between chunks.
 type Download struct {
+	FileID     pgtype.UUID
 	Filename   string
 	UpdatedAt  time.Time
 	Size       int64
@@ -202,9 +208,9 @@ func (u User) Attachment(ctx context.Context, db record.DB, roomID, id int64, pr
 	var d Download
 	var member int64
 	var version, tuple string
-	err := db.QueryRow(ctx, `SELECT m.filename,m.updated_at,mm.id,f.xmin::text,f.ctid::text,octet_length(`+column+`),
+	err := db.QueryRow(ctx, `SELECT f.file_id,m.filename,m.updated_at,mm.id,f.xmin::text,f.ctid::text,octet_length(`+column+`),
  substring(`+column+` from 1 for CASE WHEN octet_length(`+column+`)>$4 THEN 512 ELSE $4 END)`+source,
-		u.ID, roomID, id, downloadChunk).Scan(&d.Filename, &d.UpdatedAt, &member, &version, &tuple, &d.Size, &d.data)
+		u.ID, roomID, id, downloadChunk).Scan(&d.FileID, &d.Filename, &d.UpdatedAt, &member, &version, &tuple, &d.Size, &d.data)
 	if err != nil {
 		return nil, err
 	}

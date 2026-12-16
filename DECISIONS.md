@@ -2096,6 +2096,33 @@ to 343. With fixed labels, French took 274 and English 272 (previously
 28,201,010 to 28,252,770 bytes. Compile time and delivery allocations
 remain unmeasured.
 
+### D73. Which upload does an inline quote name?
+
+Sign a file identity. Resolve it within the destination room on every
+write and read. For example, replying to an image in message 3 stores
+an attachment tag whose signed value identifies
+`gid://campfire/MessageFile/<uuid>`. The displayed image points to
+`/rooms/1/messages/3/preview?file=<uuid>`. Both endpoints check membership.
+The UUID selects the file and grants no permission.
+
+Campfire keeps one file per message. Its ordinary download URL follows
+edits, so storing that URL could show replacement bytes. A message
+timestamp changes on unrelated edits. A sequence can reuse identifiers
+after a migration rollback. The [upsert](examples/campfire/chat/attachment.go)
+takes the database's fresh UUID only when the original or preview changes.
+A rename keeps the reference and updates its label. This costs one UUID
+and unique index per file and an extra request when quoting a file.
+Direct SQL replacements must also rotate the UUID.
+
+Keep this lifecycle in the application. Rails can retain a blob through
+a second attachment. Campfire intentionally stops showing a quote when
+the original is removed. Keeping a second copy would change who controls
+retention. Use the [existing document API](richtext/document.go) for
+signature checks, ordering and presentation. The room lock serializes
+changes, and one batched query resolves visible references without
+fetching file bytes. [Verification](COVERAGE.md#quoted-files) covers
+replacement, access changes and stale editors.
+
 ## Pending
 
 None.

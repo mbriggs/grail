@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  Extend [signed figure import](../COVERAGE.md#trix-figure-import)
-  from custom emoji to uploaded files. Compare Action Text's blob
-  filename and caption behavior with an authorized preview. Check
-  replacement, deletion, stale editor submission and revocation with
-  a warm cache. Keep file access independent of the submitted markup.
+  Follow [quoted files](../COVERAGE.md#quoted-files) with an
+  independently attached blob shared between two documents. Compare
+  Action Text caption editing and plain text with Rails. Exercise
+  authorization, concurrent detach and last-reference purge against
+  [shared product photos](../examples/sqlite/README.md#shared-product-photos).
 
 ## 4. Release readiness
 
