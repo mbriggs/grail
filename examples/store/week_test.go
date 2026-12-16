@@ -180,3 +180,30 @@ func TestFridayHandoff(t *testing.T) {
 		}
 	})
 }
+
+// A Monday close includes weekend arrivals since the previous weekday's
+// handoff. The repeated hour in Toronto belongs to the same report twice
+// at two distinct instants.
+func TestWeekendArrivals(t *testing.T) {
+	t.Parallel()
+	zone, err := time.LoadLocation("America/Toronto")
+	check(t, err)
+	closeAt := time.Date(2025, 11, 3, 17, 0, 0, 0, zone)
+	start, err := calendar.PreviousWeekday(closeAt)
+	check(t, err)
+	end, err := calendar.NextWeekday(start)
+	check(t, err)
+	if !end.Equal(closeAt) {
+		t.Fatalf("unexpected handoff %v", end)
+	}
+	productReports(t, func(t *testing.T, insert func(time.Time) int64, query func(time.Time, time.Time) []int64) {
+		friday := time.Date(2025, 10, 31, 21, 0, 0, 0, time.UTC)
+		first := time.Date(2025, 11, 2, 5, 30, 0, 0, time.UTC)
+		insert(friday.Add(-time.Microsecond))
+		want := []int64{insert(friday), insert(first), insert(first.Add(time.Hour)), insert(closeAt.Add(-time.Microsecond))}
+		insert(closeAt)
+		if got := query(start, end); !slices.Equal(got, want) {
+			t.Fatalf("[%v,%v): got %v want %v", start, end, got, want)
+		}
+	})
+}

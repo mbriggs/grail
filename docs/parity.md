@@ -284,6 +284,12 @@ exclude today for [all seven targets](https://github.com/rails/rails/blob/72fd52
 `PreviousOccurrence` and `NextOccurrence` for local close times.
 A skipped date can move the result to another weekday, as in Rails.
 
+Active Support [skips weekends](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/core_ext/date_and_time/calculations.rb#L251-L283)
+in [both directions](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/core_ext/date_and_time_behavior.rb#L144-L205).
+[NextWeekday and PreviousWeekday](../calendar/README.md#weekday-handoffs)
+cover [Monday closing reports](../COVERAGE.md#weekend-arrivals), including
+a repeated Sunday hour. Holiday policy belongs to the application.
+
 Active Support multiplies each part by a numeric factor. Grail's
 `Scale` accepts signed integers, including zero, and retains fractional
 components to the billionth. It reports overflow on use or serialization.

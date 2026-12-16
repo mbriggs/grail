@@ -274,3 +274,73 @@ puts JSON.generate(results)
 		}
 	}
 }
+
+func TestAdjacentWeekdays(t *testing.T) {
+	t.Parallel()
+	for i := range 400 {
+		start := time.Date(2023, 12, 20+i, 15, 15, 10, 123456789, time.UTC)
+		for _, step := range []int{-1, 1} {
+			fn := NextWeekday
+			if step < 0 {
+				fn = PreviousWeekday
+			}
+			want := start.AddDate(0, 0, step)
+			for want.Weekday() == time.Saturday || want.Weekday() == time.Sunday {
+				want = want.AddDate(0, 0, step)
+			}
+			if got, err := fn(start); err != nil || got != want {
+				t.Fatalf("%v step %d got %v, %v want %v", start, step, got, err, want)
+			}
+		}
+	}
+	// Friday never occurred here. Resolving it before skipping weekends
+	// would incorrectly advance the Thursday handoff to Monday.
+	at := instant(t, "Pacific/Apia", "2011-12-29T12:00:00-10:00")
+	saturday := instant(t, "Pacific/Apia", "2011-12-31T12:00:00+14:00")
+	if got, err := NextWeekday(at); err != nil || !got.Equal(saturday) {
+		t.Fatal(got, err)
+	}
+	if got, err := PreviousWeekday(saturday); err != nil || !got.Equal(saturday) {
+		t.Fatal(got, err)
+	}
+}
+
+func TestRailsAdjacentWeekdays(t *testing.T) {
+	t.Parallel()
+	var inputs [][2]string
+	for _, window := range [][2]string{
+		{"UTC", "2015-01-01T15:15:10.123456789Z"},
+		{"America/Toronto", "2025-03-06T02:30:00-05:00"},
+		{"America/Toronto", "2025-10-30T01:30:00-04:00"},
+		{"Pacific/Apia", "2011-12-27T12:00:00-10:00"},
+		{"Asia/Kathmandu", "1985-12-29T00:05:00+05:30"},
+	} {
+		start := instant(t, window[0], window[1])
+		for i := range 8 {
+			inputs = append(inputs, [2]string{window[0], start.Add(time.Duration(i) * 24 * time.Hour).Format(time.RFC3339Nano)})
+		}
+	}
+	data, err := json.Marshal(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := railsResults(t, data, `
+puts JSON.generate(JSON.parse(STDIN.read).map do |zone,stamp|
+  at = Time.find_zone!(zone).iso8601(stamp)
+  [at.prev_weekday.iso8601(9), at.next_weekday.iso8601(9)]
+end)
+`)
+	var want [][2]string
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != len(inputs) {
+		t.Fatal(err, string(out))
+	}
+	for i, in := range inputs {
+		start := instant(t, in[0], in[1])
+		for j, fn := range []func(time.Time) (time.Time, error){PreviousWeekday, NextWeekday} {
+			got, err := fn(start)
+			if err != nil || got.Format("2006-01-02T15:04:05.000000000Z07:00") != want[i][j] {
+				t.Errorf("%v %d got %v, %v want %v", start, j, got, err, want[i][j])
+			}
+		}
+	}
+}

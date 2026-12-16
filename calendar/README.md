@@ -95,6 +95,12 @@ the same gap and overlap rules as `Days`. Apia skipped December 30, 2011,
 so the previous Friday from noon on Saturday December 31 resolves back
 to that Saturday at noon. Check for progress when iterating backwards.
 
+For a Monday close, `calendar.PreviousWeekday(closeAt)` selects the
+preceding Friday. Use `calendar.NextWeekday(start)` to find the next
+Monday through Friday. These helpers exclude the starting date and
+ignore holidays. They select a civil date before resolving the local
+time, so Apia's missing Friday above still resolves to Saturday.
+
 ## Combining units
 
 `Add`, `Sub` and `Neg` return new durations. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.

@@ -212,9 +212,13 @@ handlers for streaming and other paths where they are simpler.
   across units, long intervals and queued windows over clock changes.
   [Weekday handoffs](../COVERAGE.md#weekday-handoffs) compare the
   previous and next occurrence of a named weekday across clock changes.
-  Next check Active Support's next and previous working day across
-  weekends and date changes. Distinguish Monday through Friday from
-  business calendars with holidays and avoid a second scheduling API.
+  [Weekend arrivals](../COVERAGE.md#weekend-arrivals) check adjacent
+  weekdays, a skipped date and both occurrences of a repeated hour.
+  Next compare Action Mailer's file delivery with the generated password
+  worker. Share local delivery across both engines, keep reset links
+  private, and verify complete files, stable retry identity, concurrent
+  publication and failure cleanup. Distinguish local MIME files from
+  transactional capture and a transport envelope.
 
 ## 4. Release readiness
 

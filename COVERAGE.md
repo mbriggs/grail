@@ -5005,6 +5005,20 @@ handoffs at 17:00. Fixed UTC rows one microsecond either side of the
 inclusion boundaries check the 167-hour week on both engines. The helper
 selects a weekday without consulting holidays or opening hours.
 
+## Weekend arrivals
+
+[Calendar tests](calendar/day_test.go) compare adjacent weekdays with
+an independent date walk and with Active Support across New Year,
+Toronto's clock changes, Apia's missing Friday and Kathmandu's midnight
+gap. Rails TimeWithZone delegates the operation to the local clock
+before resolving the result. An overlay that checked the resolved
+weekday instead moved Apia's Saturday result to Monday.
+
+[Stockroom's Monday report](examples/store/week_test.go) includes Friday
+closing time and both occurrences of 01:30 on Sunday. The PostgreSQL and
+SQLite queries exclude arrivals immediately before Friday's close and
+exactly at Monday's close. Neither case assumes a fixed weekend length.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,
