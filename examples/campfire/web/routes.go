@@ -8,9 +8,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -191,7 +189,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
 	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
 	rooms.Member("POST", "read", a.inRoom(a.read))
-	rooms.Member("GET", "{anchor}", actions.Show)
+	anchor := rooms.PrefixedMember("GET", "@{anchor}", actions.Show)
 	rooms.Resource("involvement", web.Actions{
 		Show: a.inRoom(a.showInvolvement), Update: a.inRoom(a.updateInvolvement),
 	})
@@ -200,8 +198,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	}
 	// Journey gives nested messages precedence over room namespaces at
 	// /rooms/opens/messages. Go rejects the two patterns on one mux.
-	fallback := http.NewServeMux()
-	admin := web.NewRoutes(fallback).Scope("rooms")
+	admin := web.NewRoutes(http.NewServeMux()).Scope("rooms")
 	for _, kind := range []string{"open", "closed", "direct"} {
 		actions := a.roomSettings(kind)
 		if kind == "direct" {
@@ -210,55 +207,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 		admin.Resources(kind+"s", "id", actions)
 	}
 
-	return withRoomRoutes(mux, fallback)
-}
-
-// ServeMux splits the path before unescaping each wildcard. Use the
-// same segment boundary here so an encoded slash cannot start an anchor.
-func messageAnchor(u *url.URL) bool {
-	path := u.EscapedPath()
-	last, err := url.PathUnescape(path[strings.LastIndexByte(path, '/')+1:])
-	return err == nil && len(last) > 1 && last[0] == '@'
-}
-
-// A methodless /rooms/ catch-all masks ServeMux's method checks. Match
-// both sets of patterns before deciding whether a path exists.
-func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
-	match := func(r *http.Request) *http.ServeMux {
-		if _, pattern := primary.Handler(r); pattern != "" {
-			if !strings.HasSuffix(pattern, "/{anchor}") || messageAnchor(r.URL) {
-				return primary
-			}
-		}
-		if _, pattern := admin.Handler(r); pattern == "" {
-			return nil
-		}
-		return admin
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/rooms/") {
-			primary.ServeHTTP(w, r)
-			return
-		}
-		if mux := match(r); mux != nil {
-			mux.ServeHTTP(w, r)
-			return
-		}
-		var allow []string
-		probe := *r
-		for _, method := range []string{"DELETE", "GET", "HEAD", "PATCH", "POST", "PUT"} {
-			probe.Method = method
-			if match(&probe) != nil {
-				allow = append(allow, method)
-			}
-		}
-		if len(allow) == 0 {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Allow", strings.Join(allow, ", "))
-		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
-	})
+	return web.OrderedRoutes(routes, anchor, admin)
 }
 
 type page struct {

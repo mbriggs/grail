@@ -293,7 +293,7 @@ func TestOrderedRoutes(t *testing.T) {
 	second.HandleFunc("GET /drafts/{id}", handle)
 	second.HandleFunc("PROPFIND /drafts/{id}", handle)
 	third.HandleFunc("DELETE /drafts/edit", handle)
-	app := web.OrderedRoutes(first, second, third)
+	app := web.OrderedRoutes(web.NewRoutes(first), web.NewRoutes(second), web.NewRoutes(third))
 	for _, tc := range []struct {
 		method, path           string
 		status                 int
@@ -316,6 +316,41 @@ func TestOrderedRoutes(t *testing.T) {
 		}
 		if calls != wantCalls || w.Code != tc.status || w.Header().Get("Match") != tc.match || w.Header().Get("Allow") != tc.allow || w.Header().Get("Location") != tc.location {
 			t.Errorf("%s %s: %d calls, status %d, headers %v", tc.method, tc.path, calls, w.Code, w.Header())
+		}
+	}
+}
+
+func TestPrefixedMember(t *testing.T) {
+	rooms := web.NewRoutes(http.NewServeMux()).Scope("rooms/{room}")
+	show := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Message", r.PathValue("message"))
+	}
+	for _, bad := range []string{"{message}", "@{}", "@{room}", "@{id}/more", "@{id", "@{id}{more}"} {
+		t.Run(bad, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("accepted %q", bad)
+				}
+			}()
+			rooms.PrefixedMember("GET", bad, show)
+		})
+	}
+	app := web.OrderedRoutes(rooms.PrefixedMember("GET", "@{message}", show), rooms.PrefixedMember("PATCH", "@{message}", show))
+	for _, tc := range []struct {
+		method, suffix string
+		status         int
+		message, allow string
+	}{
+		{"GET", "@", 404, "", ""},
+		{"GET", "%4043", 200, "43", ""},
+		{"PATCH", "@a%2Fb", 200, "a/b", ""},
+		{"POST", "@43", 405, "", "GET, HEAD, PATCH"},
+		{"POST", "43", 404, "", ""},
+	} {
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, httptest.NewRequest(tc.method, "/rooms/1/"+tc.suffix, nil))
+		if w.Code != tc.status || w.Header().Get("Message") != tc.message || w.Header().Get("Allow") != tc.allow {
+			t.Errorf("%s %s: %d %v", tc.method, tc.suffix, w.Code, w.Header())
 		}
 	}
 }

@@ -154,18 +154,65 @@ func expandPath(pattern string, values []string) (string, error) {
 	return strings.Join(parts, "/"), nil
 }
 
-// OrderedRoutes tries ServeMux groups in order for crossing patterns that
+// RouteGroup participates in OrderedRoutes. Use Routes directly or
+// create a constrained group with Routes.PrefixedMember.
+type RouteGroup interface {
+	muxFor(*http.Request) *http.ServeMux
+}
+
+func (r Routes) muxFor(*http.Request) *http.ServeMux { return r.mux }
+
+type prefixedMember struct {
+	mux    *http.ServeMux
+	prefix string
+}
+
+// PrefixedMember returns a separate group for a member action whose
+// final segment has a literal prefix, such as "@{message}". Include
+// the group in OrderedRoutes. PathValue contains only the suffix.
+func (r Routes) PrefixedMember(method, segment string, h http.HandlerFunc) RouteGroup {
+	prefix, tail, ok := strings.Cut(segment, "{")
+	if !ok || prefix == "" || strings.Contains(prefix, "/") || h == nil {
+		panic("web: expected a prefix, wildcard and handler")
+	}
+	checkSegment("", prefix)
+	checkSegment(r.member, "{"+tail)
+	name := strings.TrimSuffix(tail, "}")
+	group := prefixedMember{mux: http.NewServeMux(), prefix: prefix}
+	group.mux.HandleFunc(method+" "+r.member+"/{"+tail, func(w http.ResponseWriter, req *http.Request) {
+		req.SetPathValue(name, strings.TrimPrefix(req.PathValue(name), prefix))
+		h(w, req)
+	})
+	return group
+}
+
+// Split before unescaping, just like ServeMux. An encoded slash within
+// a wildcard cannot introduce another segment.
+func (r prefixedMember) muxFor(req *http.Request) *http.ServeMux {
+	path := req.URL.EscapedPath()
+	last, err := url.PathUnescape(path[strings.LastIndexByte(path, '/')+1:])
+	if err != nil || len(last) <= len(r.prefix) || !strings.HasPrefix(last, r.prefix) {
+		return nil
+	}
+	return r.mux
+}
+
+// OrderedRoutes tries groups in order for crossing patterns that
 // cannot share a mux. The first matching group owns the response, even if
 // its handler returns 404. Within a group normal ServeMux precedence applies.
-func OrderedRoutes(first, second *http.ServeMux, rest ...*http.ServeMux) http.Handler {
-	groups := append([]*http.ServeMux{first, second}, rest...)
+func OrderedRoutes(first, second RouteGroup, rest ...RouteGroup) http.Handler {
+	groups := append([]RouteGroup{first, second}, rest...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		misses := make([]http.Handler, 0, 2)
+		misses := make([]http.Handler, 0, 3)
 		for _, group := range groups {
-			h, pattern := group.Handler(r)
+			mux := group.muxFor(r)
+			if mux == nil {
+				continue
+			}
+			h, pattern := mux.Handler(r)
 			if pattern != "" {
 				// Only ServeHTTP installs Pattern and wildcard captures.
-				group.ServeHTTP(w, r)
+				mux.ServeHTTP(w, r)
 				return
 			}
 			misses = append(misses, h)
@@ -184,6 +231,10 @@ func routeMiss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
 		if methods := out.header.Get("Allow"); methods != "" {
 			allow = append(allow, strings.Split(methods, ", ")...)
 		}
+	}
+	if len(misses) == 0 {
+		http.NotFound(w, r)
+		return
 	}
 	if len(allow) == 0 {
 		// Includes canonical redirects for otherwise unmatched paths.

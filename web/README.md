@@ -214,8 +214,22 @@ rooms.Scope("bot").Resources("messages", "message", web.Actions{Create: botPost}
 Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("42", "7")` and `messages.EditPath("42", "7")` to build paths from raw segments. Each returns `(string, error)`. Empty values, dot segments and wrong argument counts fail. Helpers build paths independently of which actions are registered. Reserve literal names such as `new` when choosing slugs.
 
 Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns like `GET /rooms/{room}/messages` and
-`GET /rooms/opens/{id}`, register each group on its own mux and serve
-`web.OrderedRoutes(messages, rooms)`. The first matching group wins.
+`GET /rooms/opens/{id}`, give each group its own mux. A prefixed member
+can sit between groups when declaration order matters.
+
+```go
+root := web.NewRoutes(http.NewServeMux())
+rooms := root.Resources("rooms", "room", roomActions)
+rooms.Resources("messages", "id", messageActions)
+anchor := rooms.PrefixedMember("GET", "@{message}", roomActions.Show)
+settings := web.NewRoutes(http.NewServeMux())
+settings.Resources("rooms/opens", "id", openRoomActions)
+handler := web.OrderedRoutes(root, anchor, settings)
+```
+
+The first matching group wins. For `/rooms/1/@43`, the room action
+reads `"43"` from `r.PathValue("message")`. The suffix must be nonempty.
+Each segment is decoded separately, as in ServeMux.
 A handler returning 404 ends the request. If only the method misses,
 the 405 response lists allowed methods across all groups. Put any
 catch-all last. See [Campfire’s route declarations](../examples/once/web/routes.go).

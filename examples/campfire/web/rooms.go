@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -112,12 +111,10 @@ func removeRoom(direct bool) func(*roomsController, context.Context) (web.Respon
 func (c *roomsController) Show(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	if anchor := r.PathValue("anchor"); anchor != "" {
-		raw, ok := strings.CutPrefix(anchor, "@")
-		n, err := strconv.ParseInt(raw, 10, 64)
-		if !ok || err != nil || n < 1 {
+		n, err := strconv.ParseInt(anchor, 10, 64)
+		if err != nil || n < 1 {
 			return nil, pgx.ErrNoRows
 		}
-		r.SetPathValue("anchor", raw)
 	}
 	id, err := web.ID(r)
 	if err != nil {
