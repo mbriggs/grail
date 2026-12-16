@@ -160,6 +160,6 @@ func (b *ticketBody) children(reader *multipart.Reader, related bool, save func(
 func ticketImage(ctx context.Context, db record.DB, agent, ticket int64, ref string) ([]byte, error) {
 	var data []byte
 	err := db.QueryRow(ctx, `SELECT data FROM ticket_parts JOIN tickets ON tickets.id=ticket
- WHERE agent=$1 AND ticket=$2 AND cid<>'' AND 'cid:'||cid=$3`, agent, ticket, ref).Scan(&data)
+ WHERE agent=$1 AND ticket=$2 AND kind='image/png' AND cid<>'' AND 'cid:'||cid=$3`, agent, ticket, ref).Scan(&data)
 	return data, err
 }

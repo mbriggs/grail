@@ -370,9 +370,9 @@ func TestRailsTicketParts(t *testing.T) {
 	// Ruby Mail recovers both bodies even from the original.
 	sources = append(sources, complete, fixture)
 	want = append(want, bodies, bodies)
-	inline := relatedMessage(t, "one")
+	inline := deskMessage(t, 1)
 	parts, err := readTicket(inline)
-	if err != nil || len(parts) != 3 || parts[2].CID != "photo@shop.test" {
+	if err != nil || len(parts) != 5 || parts[2].CID != "photo@shop.test" {
 		t.Fatal(parts, err)
 	}
 	sources = append(sources, inline)
@@ -426,28 +426,26 @@ func relatedMessage(t *testing.T, label string, extra ...mailer.Attachment) []by
 
 func TestTicketImages(t *testing.T) {
 	t.Parallel()
-	ctx, db := t.Context(), database(t)
-	if _, err := db.Exec(ctx, ticketSchema); err != nil {
-		t.Fatal(err)
-	}
-	for i, label := range []string{"first", "second"} {
-		raw := relatedMessage(t, label)
-		if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
-			t.Fatal(fresh, err)
+	db, ids := assignedTickets(t)
+	for i, ticket := range ids {
+		parts, err := readTicket(deskMessage(t, i+1))
+		if err != nil || len(parts) != 5 {
+			t.Fatal(len(parts), err)
 		}
-		if worked, err := (Router{}).ProcessOne(ctx, db, routeMessage); err != nil || !worked {
-			t.Fatal(worked, err)
+		req := httptest.NewRequest("GET", "/", nil)
+		req.SetPathValue("ticket", fmt.Sprint(ticket))
+		w := httptest.NewRecorder()
+		ticketDesk(db, int64(i+1))(w, req)
+		want := fmt.Sprintf(`<!doctype html><meta charset=utf-8><main>Tea &amp; 茶 &lt;img src=/track&gt;<br><img src="/tickets/%d/images/photo@shop.test" alt=""></main>`, ticket)
+		if w.Code != 200 || w.Body.String() != want {
+			t.Fatalf("ticket page %d: %s", w.Code, w.Body.String())
 		}
-		var ticket int64
-		if err := db.QueryRow(ctx, "UPDATE tickets SET agent=$1 WHERE agent IS NULL RETURNING id", i+1).Scan(&ticket); err != nil {
-			t.Fatal(err)
-		}
-		for _, ref := range []string{"cid:photo@shop.test", "cid:", "cid:missing@shop.test", "https://shop.test/photo"} {
+		for _, ref := range []string{"cid:photo@shop.test", "cid:", "cid:download@shop.test", "cid:missing@shop.test", "https://shop.test/photo"} {
 			for agent := range int64(4) {
-				got, err := ticketImage(ctx, db, agent, ticket, ref)
+				got, err := ticketImage(t.Context(), db, agent, ticket, ref)
 				if agent == int64(i+1) && ref == "cid:photo@shop.test" {
-					if err != nil || string(got) != label {
-						t.Fatal(string(got), err)
+					if err != nil || !bytes.Equal(got, parts[2].Data) {
+						t.Fatal("wrong image", err)
 					}
 				} else if !errors.Is(err, pgx.ErrNoRows) {
 					t.Fatal(agent, ticket, ref, err)

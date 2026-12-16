@@ -3419,8 +3419,21 @@ outside a related envelope or two files sharing one ID leave no ticket
 or parts after a real routing job. Two separately assigned tickets reuse
 the same ID. The lookup checks agent, ticket and reference together.
 A wrong agent, empty or missing ID or remote URL yields no bytes.
-The test exercises lookup only. It does not sanitize HTML, render the
-message or inspect image data.
+The [support desk](mailbox/display_test.go) parses HTML and rebuilds
+a page from escaped prose, line breaks and local references to inline
+PNG parts. It checks assignment again on each image request and serves
+only a decoded, re-encoded preview. The ordinary suite checks the exact
+markup. [Chromium](mailbox/testdata/tickets.mjs) sees just the page
+and one image request despite a remote base, tracker, source set,
+style, script and same-origin URL. A fake PNG and a binary attachment
+containing valid PNG bytes both return 404. The same browser loads a
+different width for the same content ID after reassignment and gets
+404 fetching the old image again as a subresource. Request interception
+stays off to preserve normal HTTP caching. Both responses use private,
+no-store. This checks subsequent requests, excluding pixels already
+displayed and browser history restoration. The agent identity is fixed
+by the test server. The Ruby comparison covers decoding the same mail,
+while the display policy belongs to this application.
 
 This remains an application example in tests. Stockroom routes by
 recipient alone. No generated or framework code changed. Three 250 ms

@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  Extend [ticket attachments](../COVERAGE.md#ticket-attachments) from
-  lookup to safe display. Verify in a browser that only authorized inline
-  images load, no remote assets are requested and opening another agent's
-  ticket or losing access cannot expose a cached image. Compare the
-  decoded HTML and content IDs against Action Mailbox.
+  [Ticket display](../COVERAGE.md#ticket-attachments) now covers reassignment
+  in Chromium. Next compare [job metadata](parity.md#job-continuations)
+  across engines and Active Job. Check which timestamps a handler sees
+  after delayed enqueue, rescheduling, retry and cursor resumption.
+  Distinguish initial submission from the next eligible execution.
 
 ## 4. Release readiness
 
