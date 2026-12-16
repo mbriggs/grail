@@ -97,7 +97,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 
 type Sidebars struct{ ApplicationController }
 
-var sidebar = web.View[ApplicationHelper, []domain.Room]("rooms/sidebar.html.grail")
+var sidebar = web.View[ApplicationHelper, []domain.DirectoryEntry]("rooms/sidebar.html.grail")
 
 func (c Sidebars) actions() web.Actions {
 	c.Views = loadViews(sidebar)

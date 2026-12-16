@@ -132,7 +132,10 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Compare mention notifications, quoted previews, attachments,
+- [ ] Connect the room bell to browser permission, subscription and
+  delivery. Compare offline mentions, bans, unread badges and notification
+  dismissal against Once. Check shared and direct rooms across tabs.
+- [ ] Compare quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions
   when those features land.

@@ -1,0 +1,159 @@
+package web_test
+
+import (
+	"database/sql"
+	"errors"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestInvolvement(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := webtest.New(t, app, "http://campfire.example")
+	s.SetCookie(signInForTest(t, db))
+	const path = "/rooms/1/involvement"
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head := func(id int64) int64 {
+		t.Helper()
+		n, err := (cable.SQLite{DB: db}).Head(ctx, domain.DirectoryTopic(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	exec("INSERT INTO memberships(room_id,user_id) VALUES(1,2)")
+	token := webtest.Token(t, s.Get(path, 200))
+	post := func(want int, values ...string) {
+		t.Helper()
+		w := s.Post(path, url.Values{"_method": {"PUT"}, "authenticity_token": {token}, "involvement": values}, want)
+		if want == 303 && w.Header().Get("Location") != path {
+			t.Fatal(w.Header())
+		}
+	}
+	for _, values := range [][]string{nil, {"nothing", "everything"}, {"nothing", "nothing"}, {"bad\x00"}, {"bad\xff"}} {
+		post(400, values...)
+	}
+	s.Do(webtest.Multipart(t, path, url.Values{"_method": {"PUT"}, "authenticity_token": {token}, "involvement": {"nothing"}}, webtest.File{Field: "other", Name: "a", Data: []byte("x")}), 400)
+	post(422, "all")
+	admin, member := head(1), head(2)
+	exec("CREATE TRIGGER fail_refresh BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
+	post(500, "invisible")
+	row, err := domain.Memberships.Find(ctx, db, 1, 2)
+	if err != nil || row.Involvement != "mentions" || head(2) != member {
+		t.Fatal("visibility escaped rollback", row, err)
+	}
+	exec("DROP TRIGGER fail_refresh")
+	run := testcases.Expect(t, 4*4+2*2)
+	for _, group := range []struct {
+		kind  string
+		modes []string
+	}{
+		{domain.Open, []string{"mentions", "everything", "nothing", "invisible"}},
+		{domain.Direct, []string{"everything", "nothing"}},
+	} {
+		if _, err := db.ExecContext(ctx, "UPDATE rooms SET type=?", group.kind); err != nil {
+			t.Fatal(err)
+		}
+		for _, from := range group.modes {
+			for n, to := range group.modes {
+				run(group.kind+"/"+from+"/"+to, func(t *testing.T) {
+					if _, err := db.ExecContext(ctx, "UPDATE memberships SET involvement=? WHERE user_id=2", from); err != nil {
+						t.Fatal(err)
+					}
+					post(303, to)
+					post(303, to)
+					if (from == "invisible") != (to == "invisible") {
+						member++
+					}
+					row, err := domain.Memberships.Find(ctx, db, 1, 2)
+					if err != nil || row.Involvement != to || head(2) != member || head(1) != admin {
+						t.Fatal(to, err, row, head(2), member)
+					}
+					page := s.Get(path, 200).Body.String()
+					next := group.modes[(n+1)%len(group.modes)]
+					if !strings.Contains(page, `name="involvement" value="`+next+`"`) {
+						t.Fatal(page)
+					}
+					sidebar := s.Get("/users/me/sidebar", 200).Body.String()
+					if strings.Contains(sidebar, `href="/rooms/1"`) == (to == "invisible") {
+						t.Fatal(sidebar)
+					}
+					s.Get("/rooms/1", 200)
+				})
+			}
+		}
+	}
+	post(422, "invisible")
+	post(422, "mentions")
+	exec("DELETE FROM memberships WHERE user_id=2")
+	s.Get(path, 404)
+	post(404, "everything")
+}
+
+func TestInvolvementRace(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db.SetMaxOpenConns(2)
+	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+		t.Fatal(err)
+	}
+	log := cable.SQLite{DB: db}
+	topic := domain.DirectoryTopic(1)
+	before, err := log.Head(ctx, topic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { <-start; results <- domain.ChangeInvolvement(ctx, db, 1, 1, "invisible") }()
+	}
+	close(start)
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	if after, err := log.Head(ctx, topic); err != nil || after != before+1 {
+		t.Fatal(before, after, err)
+	}
+	// A settings page may still be open after access was revoked.
+	settings, err := domain.RoomInvolvement(ctx, db, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM memberships; UPDATE rooms SET type='Rooms::Direct'"); err != nil {
+		t.Fatal(err)
+	}
+	if settings.Next() != "mentions" {
+		t.Fatal("mixed room and membership snapshots")
+	}
+	if err := domain.ChangeInvolvement(ctx, db, 1, 1, settings.Next()); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	if after, err := log.Head(ctx, topic); err != nil || after != before+1 {
+		t.Fatal(before, after, err)
+	}
+}

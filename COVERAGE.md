@@ -5584,6 +5584,14 @@ the POST reaches the server. Removing the navigation guard lost the
 failed message. Grail gives deletion and revoked membership the same
 notice because the membership check cannot distinguish them.
 
+[Room preferences](examples/once/web/involvements_test.go) cover the
+20 shared and direct transitions, repeated writes, competing tabs,
+revocation and rollback on a failed broadcast. Broadcasting every shared
+change failed mentions → everything. Chromium hid and restored the
+sidebar link without replacing the timeline. Once’s involvement, mention
+and push suites passed 111 assertions in 19 cases. Grail saves the
+preference. Browser push delivery remains open.
+
 [Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
 change event, one-second throttle and five-second expiry. The upstream
 send-to-stop case passed eight assertions. Two Chromium contexts check

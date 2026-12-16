@@ -92,7 +92,11 @@ to delete it for everyone. Any participant can do this. Only the creator
 or an administrator who belongs to a shared room can delete it from its
 edit page. [Deletion](domain/destroy_room.go) closes an open room before
 removing memberships so new signups cannot join while cleanup is pending.
-Unread indicators are still pending.
+Use the bell to cycle between mentions, all messages, off and hidden.
+Hiding a room removes the sidebar link on your other devices. You can
+still open the room by URL and use the bell to restore the link. Direct
+conversations switch between all messages and off. The preference is
+saved. Push delivery and unread indicators are still pending.
 
 [Room forms](web/room_forms.go) take their room type from the route.
 [The domain](domain/shared_rooms.go) checks access, changes membership

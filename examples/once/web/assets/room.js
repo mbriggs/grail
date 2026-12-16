@@ -314,7 +314,8 @@ async function refreshRooms() {
   if (current !== revision) return
   rooms.replaceChildren(...list.children)
   if (!timeline) return
-  const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"] a`)
+  // Invisible memberships keep room access without a sidebar link.
+  const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"]`)
   if (!active) {
     timeline.replaceChildren()
     // A sidebar update can beat the response to a send. Keep the author's copy.
@@ -322,7 +323,7 @@ async function refreshRooms() {
     location.replace("/")
     return
   }
-  document.querySelector("h2").textContent = active.textContent
+  document.querySelector("h2").textContent = active.dataset.name ?? active.querySelector("a").textContent
 }
 consumer.subscriptions.create("SidebarChannel", {
   connected: refreshRooms,

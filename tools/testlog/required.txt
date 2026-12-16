@@ -650,6 +650,8 @@ github.com/mbriggs/grail/examples/once/web.TestModeration
 github.com/mbriggs/grail/examples/once/web.TestPeopleVisibility
 github.com/mbriggs/grail/examples/once/web.TestMessageHistory
 github.com/mbriggs/grail/examples/once/web.TestRoomManagement
+github.com/mbriggs/grail/examples/once/web.TestInvolvement
+github.com/mbriggs/grail/examples/once/web.TestInvolvementRace
 github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
 github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
 github.com/mbriggs/grail/examples/once/web.TestSidebarIdentity

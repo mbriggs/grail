@@ -208,3 +208,17 @@ main > form[inert] { opacity: .6 }
   background: transparent;
   border-radius: 0;
 }
+
+.involvement {
+  position: fixed;
+  top: 1rem;
+  right: calc(var(--sidebar) + var(--edge));
+  z-index: 2;
+}
+.involvement form, .involvement button { margin: 0 }
+.involvement button { background: white; padding: .5rem; border-radius: .5rem }
+.involvement img { display: block }
+@media (max-width: 48rem) {
+  .involvement { right: calc(var(--edge) + 3rem) }
+  main > h2 { max-width: calc(100% - 11rem) }
+}

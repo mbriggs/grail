@@ -30,21 +30,27 @@ const roomTitle = `
     FROM memberships other JOIN users u ON other.user_id=u.id
     WHERE other.room_id=r.id AND other.user_id<>viewer.id), viewer.name)
  ELSE r.name END`
-const directorySQL = `SELECT r.id,` + roomTitle + `, r.type` + roomAccess
+
+type DirectoryEntry struct {
+	Room
+	Hidden bool
+}
+
+const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement='invisible'` + roomAccess
 const roomAccess = `
  FROM rooms r JOIN memberships m ON m.room_id=r.id
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 
-func Directory(ctx context.Context, db *sql.DB, user int64) ([]Room, error) {
+func Directory(ctx context.Context, db *sql.DB, user int64) ([]DirectoryEntry, error) {
 	rows, err := db.QueryContext(ctx, directorySQL+` ORDER BY lower(r.name),r.id`, user)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var rooms []Room
+	var rooms []DirectoryEntry
 	for rows.Next() {
-		var r Room
-		if err := rows.Scan(&r.ID, &r.Name, &r.Type); err != nil {
+		var r DirectoryEntry
+		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Hidden); err != nil {
 			return nil, err
 		}
 		rooms = append(rooms, r)
