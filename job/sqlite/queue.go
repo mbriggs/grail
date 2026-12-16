@@ -61,7 +61,11 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, op
 	if err != nil {
 		return err
 	}
-	err = engine.EnqueueWith(ctx, tx, string(q), payload, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
+	env, err := environment(ctx)
+	if err != nil {
+		return err
+	}
+	err = engine.EnqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
 	if err != nil && opts.Batch != 0 && strings.Contains(err.Error(), "batch already finished") {
 		return errors.Join(job.ErrBatchFinished, err)
 	}

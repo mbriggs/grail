@@ -23,6 +23,7 @@ func TestUpgrade(t *testing.T) {
 	}
 	defer db.Close()
 	const q sqlitejob.Queue[string] = "shop.print"
+	env := job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto", RequestID: "shop-print"}
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
 		task, err := sqlitejob.Recurring("print.daily", "every day at 9am", q, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit})
@@ -37,7 +38,11 @@ func TestUpgrade(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET next_at=0"); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := scheduler.Tick(ctx, db); err != nil || n != 1 {
+		submit, err := job.WithEnvironment(ctx, env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := scheduler.Tick(submit, db); err != nil || n != 1 {
 			t.Fatal(n, err)
 		}
 		offline := errors.New("printer offline")
@@ -69,6 +74,9 @@ func TestUpgrade(t *testing.T) {
 	checked := false
 	poll, err := sqlitejob.Select(db, nil,
 		sqlitejob.Runner[int]{Queue: check}.Handle(func(ctx context.Context, _ int64, want int) error {
+			if job.CurrentEnvironment(ctx) != (job.Environment{}) {
+				return errors.New("printer environment leaked into stock check")
+			}
 			var n int
 			if err := db.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name='Tea'").Scan(&n); err != nil {
 				return err
@@ -80,6 +88,9 @@ func TestUpgrade(t *testing.T) {
 			return nil
 		}),
 		sqlitejob.Runner[string]{Queue: q}.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, name string) error {
+			if job.CurrentEnvironment(ctx) != env {
+				return errors.New("lost printer environment on replay")
+			}
 			_, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
 			return err
 		}))

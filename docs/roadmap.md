@@ -83,11 +83,12 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  Both engines now retain [submission times](../COVERAGE.md#sqlite-submission-times).
-  Next verify locale and time zone propagation against Active Job.
-  Carry the request ID through SQLite work as well. Exercise nested
-  enqueue, retries and a worker serving two different locales in sequence.
-  Check for leakage when the next job has no environment.
+  [SQLite job settings](../COVERAGE.md#sqlite-job-environment) now survive
+  retry and replay. Next trace a SQLite stock edit through enqueue,
+  claim, start, retry and completion using the same observer as PostgreSQL.
+  Compare Active Job and Solid Queue notifications. Distinguish provisional
+  enqueues and failed acknowledgements from durable success. Check that
+  arguments, claim tokens and private error text stay out of logs.
 
 ## 4. Release readiness
 

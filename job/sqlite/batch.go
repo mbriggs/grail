@@ -120,8 +120,12 @@ func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqli
 	if err != nil {
 		return 0, err
 	}
+	env, err := environment(ctx)
+	if err != nil {
+		return 0, err
+	}
 	var id job.BatchID
-	if err := tx.QueryRowContext(ctx, "INSERT INTO grail_jobs_batches(description,metadata,callbacks) VALUES(?,?,?) RETURNING id", opts.Description, meta, data).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, "INSERT INTO grail_jobs_batches(description,metadata,callbacks,environment) VALUES(?,?,?,?) RETURNING id", opts.Description, meta, data, env).Scan(&id); err != nil {
 		return 0, err
 	}
 	if add != nil {
@@ -140,9 +144,9 @@ const drained = "started_at IS NOT NULL AND finished_at IS NULL AND pending=0 AN
 
 func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
 	var b job.BatchResult
-	var data []byte
+	var data, env []byte
 	var stamp int64
-	err := tx.QueryRowContext(ctx, "UPDATE grail_jobs_batches SET finished_at="+engine.NowSQL+",callback_error='' WHERE id=? AND "+drained+" RETURNING id,description,metadata,total,total-failed,failed,finished_at,callbacks", id).Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Completed, &b.Failed, &stamp, &data)
+	err := tx.QueryRowContext(ctx, "UPDATE grail_jobs_batches SET finished_at="+engine.NowSQL+",callback_error='' WHERE id=? AND "+drained+" RETURNING id,description,metadata,total,total-failed,failed,finished_at,callbacks,environment", id).Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Completed, &b.Failed, &stamp, &data, &env)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -159,10 +163,10 @@ func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
 		outcome = specs[1]
 	}
 	_, err = sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (bool, error) {
-		if err := outcome.enqueue(ctx, child, b); err != nil {
+		if err := outcome.enqueue(ctx, child, b, env); err != nil {
 			return false, err
 		}
-		return true, specs[2].enqueue(ctx, child, b)
+		return true, specs[2].enqueue(ctx, child, b, env)
 	})
 	if err == nil {
 		return true, nil
@@ -172,7 +176,7 @@ func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
 	return false, err
 }
 
-func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult) error {
+func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, env []byte) error {
 	if c.Queue == "" {
 		return nil
 	}
@@ -188,8 +192,8 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult)
 	if c.Due != 0 || c.Epoch {
 		due = c.Due
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict)
- VALUES(?,?,coalesce(?,`+engine.NowSQL+`),?,?,?,?,?)`, c.Queue, payload, due, c.Priority, c.Digest, c.Capacity, c.Duration, c.Discard)
+	_, err = tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,environment)
+ VALUES(?,?,coalesce(?,`+engine.NowSQL+`),?,?,?,?,?,?)`, c.Queue, payload, due, c.Priority, c.Digest, c.Capacity, c.Duration, c.Discard, env)
 	return err
 }
 

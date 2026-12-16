@@ -14,8 +14,7 @@ func (r Runner) HandleTx(handle func(context.Context, *sqlite.Tx, int64, []byte)
 		return Handler{}
 	}
 	return r.bind(func(ctx context.Context, db *sql.DB, r Runner, c Claim, _ time.Time) error {
-		work := jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt, "")
-		return r.transaction(work, db, c, func(inner context.Context, tx *sqlite.Tx) error { return handle(inner, tx, c.ID, c.Payload) })
+		return r.transaction(ctx, db, c, func(inner context.Context, tx *sqlite.Tx) error { return handle(inner, tx, c.ID, c.Payload) })
 	})
 }
 

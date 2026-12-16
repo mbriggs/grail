@@ -117,6 +117,10 @@ func (o occurrence) enqueue(ctx context.Context, commit transaction) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	env, err := environment(ctx)
+	if err != nil {
+		return false, err
+	}
 	return commit(func(tx *sqlite.Tx) (bool, error) {
 		// Recheck the observed schedule under the writer lock. Read payload
 		// and limits from the current row so a same-time edit takes effect.
@@ -129,10 +133,10 @@ func (o occurrence) enqueue(ctx context.Context, commit transaction) (bool, erro
 			return false, err
 		}
 		inserted, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending
- (queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at)
- SELECT queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+engine.NowSQL+`
+ (queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,environment)
+ SELECT queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+engine.NowSQL+`,?
  FROM grail_jobs_recurring_tasks WHERE id=? AND NOT EXISTS
- (SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, o.id, o.key, o.at)
+ (SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, env, o.id, o.key, o.at)
 		if err != nil {
 			return false, err
 		}

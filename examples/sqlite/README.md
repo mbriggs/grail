@@ -123,6 +123,12 @@ for the [submission and due times](../../job/README.md#submission-times-and-prio
 A promoted label keeps its original schedule even if another printer
 held the same concurrency key. Older jobs can have unknown times.
 
+The [environment migration](db/migrate/20261216022434_scope_sqlite_jobs.job.sql)
+lets a label carry the editor’s [locale and time zone](../../job/README.md#locale-and-time-zone)
+and [request ID](../../job/README.md#request-correlation). Pass the scoped
+context to `Labels.Enqueue` and read `job.CurrentEnvironment(ctx)` in
+the printer. Pass that context to a child job to keep those settings.
+
 Import `"github.com/mbriggs/grail/job/sqlite"` as its declared package name `sqlitejob`.
 The [shop](stock.go) declares one queue for the producer and consumer.
 

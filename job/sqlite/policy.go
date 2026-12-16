@@ -96,6 +96,8 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 		if ctx.Value(jobrun.StepsKey{}) != nil {
 			ctx = context.WithValue(ctx, jobrun.StepsKey{}, (*jobrun.Steps)(nil))
 		}
+		ctx, c.EnvironmentErr = restoreEnvironment(ctx, c.Environment)
+		ctx = jobrun.AttemptContext(ctx, c.Queue, c.ID, c.Attempt, job.CurrentEnvironment(ctx).RequestID)
 		ctx = context.WithValue(ctx, jobrun.ExecutionKey{}, job.Execution{
 			Queue: c.Queue, JobID: c.ID, Attempt: c.Attempt, Priority: c.Priority, Resumptions: c.Resumptions(),
 			EnqueuedAt: submissionTime(c.EnqueuedAt), ScheduledAt: submissionTime(c.ScheduledAt),

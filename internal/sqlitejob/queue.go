@@ -18,10 +18,10 @@ type writer interface {
 }
 
 func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error {
-	return EnqueueWith(ctx, tx, queue, payload, time.Time{}, 0, jobrun.Concurrency{}, 0)
+	return EnqueueWith(ctx, tx, queue, payload, nil, time.Time{}, 0, jobrun.Concurrency{}, 0)
 }
 
-func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, at time.Time, priority int32, limit jobrun.Concurrency, batch int64) error {
+func EnqueueWith(ctx context.Context, tx writer, queue string, payload, environment []byte, at time.Time, priority int32, limit jobrun.Concurrency, batch int64) error {
 	// Round up so millisecond storage cannot make a future job eligible early.
 	var due any
 	if !at.IsZero() {
@@ -35,7 +35,7 @@ func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, a
 		due = ms
 	}
 	if batch == 0 && limit == (jobrun.Concurrency{}) {
-		_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority) VALUES(?,?,coalesce(?,"+now+"),?)", queue, payload, due, priority)
+		_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,environment,available_at,priority) VALUES(?,?,?,coalesce(?,"+now+"),?)", queue, payload, environment, due, priority)
 		return err
 	}
 	var cols [4]any
@@ -46,7 +46,7 @@ func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, a
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,batch_id) VALUES(?,?,coalesce(?,"+now+"),?,?,?,?,?,nullif(?,0))", queue, payload, due, priority, cols[0], cols[1], cols[2], cols[3], batch)
+	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,environment,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,batch_id) VALUES(?,?,?,coalesce(?,"+now+"),?,?,?,?,?,nullif(?,0))", queue, payload, environment, due, priority, cols[0], cols[1], cols[2], cols[3], batch)
 	return err
 }
 
@@ -64,6 +64,8 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 }
 
 type Claim struct {
+	Environment             []byte
+	EnvironmentErr          error
 	Queue                   string
 	EnqueuedAt, ScheduledAt sql.NullInt64
 	ID                      int64
@@ -106,11 +108,11 @@ const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE q
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const returning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at"
+const returning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment"
 const claimSQL = claimUpdate + candidate + returning
 
 func (c *Claim) scan(row *sql.Row) error {
-	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt)
+	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment)
 }
 
 // Take checks eligibility and updates the lease in one writer turn.

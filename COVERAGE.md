@@ -380,7 +380,7 @@ Stockroom adds 59 net production lines, the framework 63. Tests add 208
 net lines. The public additions are optional middleware, a context
 accessor, removal of an inherited report field and an environment field. Generated code and statement counts
 are unchanged by construction. Build time, binary size and allocation
-costs were unmeasured. SQLite jobs lack this metadata.
+costs were unmeasured. [SQLite attempts](#sqlite-job-environment) now carry the same fields.
 
 ## Development reloads
 
@@ -610,6 +610,32 @@ fractional clock to an integer turned the search into an index scan.
 Integer deadlines compare directly to that clock. Page size bounds
 writes, though grouping expired keys can inspect every expired candidate
 and a queue filter can pass over other queues' due schedules.
+
+## SQLite job environment
+
+Before the fix, the [SQLite worker](job/sqlite/environment_test.go)
+ran a French job with the worker's Italian locale, Rome time zone and
+request ID. A live Active Job comparison now checks the ordered locale
+and zone trace for two parents, their children and the exception handlers.
+A separate three-job sequence exercises transactional enqueue, a named
+worker context, retry, terminal callbacks and correlated error reports.
+The third job has no settings and must see UTC and no request ID.
+A missing zone parks the job without running the application handler.
+
+A batch sweeper in Tokyo delivers an Eastern callback. The recurring
+task uses the tick context even though the task was registered with
+different settings. The [upgrade rehearsal](cmd/grail/testdata/release_sqlite.go)
+parks a recurring print job and verifies the originating settings on
+manual replay in another process. The next stock check sees defaults.
+The [migration](job/sqlite/migrations/011_scope_sqlite_jobs.sql) leaves
+older work unscoped and refuses rollback before callback enqueue or
+while the resulting job still needs its settings.
+
+No new public API or extra queue statement. Empty settings use SQL NULL.
+Nonempty settings add JSON storage and decoding per attempt. The claim
+benchmark smoke run verifies scanning, without measuring the cost of
+localized jobs. SQLite attempt reports and continuation events do not
+cover all PostgreSQL lifecycle notifications.
 
 ## SQLite submission times
 

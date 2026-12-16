@@ -201,38 +201,39 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	})(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	mustOK(t, migrations.Rollback(ctx, 1))
+	mustOK(t, migrations.To(ctx, 9))
 	mustOK(t, migrations.Migrate(ctx))
 	var unknown bool
 	mustOK(t, db.QueryRowContext(ctx, "SELECT enqueued_at IS NULL AND scheduled_at IS NULL FROM grail_jobs_pending").Scan(&unknown))
 	if !unknown {
 		t.Fatal("upgrade invented submission times")
 	}
-	if err := migrations.Rollback(ctx, 2); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 8); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped cursor", err)
 	}
 	if n, err := queue.ClearReady(ctx, db); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	mustOK(t, migrations.Rollback(ctx, 1))
+	mustOK(t, migrations.Migrate(ctx))
 	_, err = StartBatch(ctx, db, BatchOptions{}, nil)
 	mustOK(t, err)
-	if err := migrations.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 7); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped batch", err)
 	}
 	if n, err := ClearBatches(ctx, db, time.Now().Add(time.Hour), 1); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	mustOK(t, migrations.Rollback(ctx, 1))
+	mustOK(t, migrations.Migrate(ctx))
 	daily := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 9, Options{})}}
 	mustOK(t, daily.Sync(ctx, db))
-	if err := migrations.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 6); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped task", err)
 	}
+	mustOK(t, migrations.Migrate(ctx))
 	setDue(t, db, time.Unix(0, 0))
 	tick(t, daily, db, 1)
 	mustOK(t, (Scheduler{Static: []Task{}}).Sync(ctx, db))
-	if err := migrations.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 6); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped marker", err)
 	}
 	if n, err := Queue[int]("reports").ClearReady(ctx, db); err != nil || n != 1 {
@@ -266,7 +267,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if worked, err := named.PollTx(db, handle)(ctx); !worked || !errors.Is(err, failure) {
 		t.Fatal(worked, err)
 	}
-	if err := migrations.Rollback(ctx, 5); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 5); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped retry counters", err)
 	}
 	mustOK(t, migrations.Migrate(ctx))
@@ -276,7 +277,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err := queue.EnqueueWith(ctx, db, 19, Options{Concurrency: job.Concurrency{Key: "sku"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrations.Rollback(ctx, 6); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 4); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped concurrency", err)
 	}
 	if err := migrations.Migrate(ctx); err != nil {
@@ -288,7 +289,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err := queue.EnqueueWith(ctx, db, 20, Options{Priority: -1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrations.Rollback(ctx, 7); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 3); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped priority", err)
 	}
 	var priority int
@@ -304,13 +305,13 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err := queue.Pause(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrations.Rollback(ctx, 9); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback resumed queue", err)
 	}
 	if err := queue.Resume(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrations.Rollback(ctx, 2); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.To(ctx, 0); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback must protect the parked job", err)
 	}
 	if err := migrations.Migrate(ctx); err != nil {
@@ -326,7 +327,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if worked, err := queue.Poll(db, func(context.Context, int64, int) error { return nil })(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	if err := migrations.Rollback(ctx, 10); err != nil {
+	if err := migrations.To(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrations.Migrate(ctx); err != nil {

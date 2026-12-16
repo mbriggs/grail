@@ -15,7 +15,7 @@ func TestDispatchSnapshots(t *testing.T) {
 	db, other := openQueue(t)
 	limit := jobrun.Concurrency{Key: "shared", DiscardOnConflict: true}
 	for i := range 3 {
-		if err := EnqueueWith(ctx, db, "print", []byte{byte(i)}, time.Now().Add(time.Hour), int32(-i), limit, 0); err != nil {
+		if err := EnqueueWith(ctx, db, "print", []byte{byte(i)}, nil, time.Now().Add(time.Hour), int32(-i), limit, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -48,7 +48,7 @@ func TestDispatchRenewal(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	for range 2 {
-		if err := EnqueueWith(ctx, db, "print", []byte("1"), time.Time{}, 0, jobrun.Concurrency{Key: "printer"}, 0); err != nil {
+		if err := EnqueueWith(ctx, db, "print", []byte("1"), nil, time.Time{}, 0, jobrun.Concurrency{Key: "printer"}, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

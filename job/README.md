@@ -143,7 +143,7 @@ return reports.Enqueue(ctx, tx, reportID)
 
 In the handler, pass `job.CurrentEnvironment(ctx).Locale` to your translator and use `instant.In(job.Location(ctx))` for local time. IANA names and Rails display names resolve using the worker's time-zone database. Leave the locale empty for application-defined defaults. Both an empty zone and `"UTC"` use Go’s built-in `time.UTC` without requiring installed zone data. The worker never changes process-wide settings.
 
-Grail captures both values on submission. A COPY shares one environment across the submitted rows. Retries, argument resolution, perform hooks, handlers and terminal callbacks see the saved values. Pass the handler context to enqueue a child with the same settings. A plain job starts with empty settings even if its worker has a scoped context. An unreadable environment follows invalid-payload policy.
+PostgreSQL and SQLite capture locale and time zone on submission. A PostgreSQL COPY shares one environment across the submitted rows. Retries, argument resolution, perform hooks, handlers and terminal callbacks see the saved values. Pass the handler context to enqueue a child with the same settings. A plain job starts with empty settings even if its worker has a scoped context. An unreadable environment follows invalid-payload policy.
 
 Batch callbacks capture settings at `StartBatch`. Recurring jobs capture them when the scheduler enqueues each occurrence. [Retries](environment_test.go) keep that environment and decode the original arguments again. Scheduler calendar zones control when a task runs independently of the job's display zone. An enqueue hook can override the settings by passing a derived context to `next`.
 
@@ -162,17 +162,22 @@ return reports.Enqueue(ctx, tx, reportID)
 ```
 
 Use a server-generated identifier. The optional field accepts up to
-128 ASCII letters, digits, underscores or hyphens. It is stored with
-the locale and time zone in PostgreSQL and appears in `job.LogEvents`
-and attempt error reports. Copy the current environment when changing
+128 ASCII letters, digits, underscores or hyphens. Both engines store the ID
+with the locale and time zone and include it in attempt error reports.
+PostgreSQL also includes it in `job.LogEvents`. Copy the current environment when changing
 one field. Replacing it with a literal drops omitted fields.
 
-An enqueue inside a transaction is provisional. A worker claim precedes
+An enqueue inside a transaction is provisional. A PostgreSQL worker claim precedes
 environment decoding and logs the job ID alone for correlation. From
 `Started` onward use `request_id`, `job_id` and `attempt` together.
 [Stockroom](../examples/store/README.md#follow-a-request) shows a
-single edit fanning out to several deliveries. SQLite jobs do not yet
-persist an execution environment.
+single edit fanning out to several deliveries.
+
+For SQLite, install the [environment migration](sqlite/migrations/011_scope_sqlite_jobs.sql)
+and update all workers and batch sweepers before relying on propagation.
+Older workers ignore saved settings. Older jobs and batches start with
+application defaults. A downgrade refuses to drop settings still needed
+by pending or parked jobs or unfinished batches.
 
 ## Choose the execution boundary
 

@@ -177,8 +177,14 @@ via `job.Current`. Active Job [serializes each enqueue](https://github.com/rails
 and [resumes through retry](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/continuable.rb).
 Like [Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job.rb),
 Grail assigns a due time even for immediate work. SQLite uses milliseconds
-and PostgreSQL uses microseconds. SQLite still lacks persisted job locale,
-zone and request ID.
+and PostgreSQL uses microseconds. Both engines persist [job settings](../COVERAGE.md#sqlite-job-environment).
+Rails [captures the zone when constructing a job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/core.rb)
+and [scopes execution](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution_state.rb)
+through exception handling. See the [time zone](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/timezones_test.rb)
+and [locale tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/translation_test.rb).
+Grail captures both at enqueue because a typed queue can serve several
+callers concurrently. Missing settings select application defaults and
+UTC independently of the polling context.
 
 ### Job batches
 
@@ -296,7 +302,8 @@ serializes job identity and emits enqueue and perform notifications.
 Solid Queue records provider IDs for bulk enqueues. [Stockroom](../COVERAGE.md#request-correlation)
 groups the batch by request, then distinguishes deliveries by job ID
 and attempt. Bulk COPY reports a count without returning each inserted
-ID. PostgreSQL carries the correlation field, SQLite jobs do not yet.
+ID. Both engines carry request IDs into attempt reports. SQLite still
+lacks the full enqueue and perform event sequence.
 
 Rails' `ActionDispatch::Integration::Session` and the independent users
 in `actionpack/test/controller/integration_test.rb` guide

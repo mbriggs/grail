@@ -75,7 +75,6 @@ func (h Handler) PerformOne(ctx context.Context, db *sql.DB) (bool, error) {
 }
 
 func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Time, handle func(context.Context, int64, []byte) error) error {
-	ctx = jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt, "")
 	var failure error
 	var resume jobrun.Decision
 	err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.Renew(tick, db) }, func(work context.Context) {
@@ -104,6 +103,9 @@ func (r Runner) invoke(ctx context.Context, c Claim, tx bool, handle func(contex
 			failure = fmt.Errorf("sqlitejob: handler panic: %v", v)
 		}
 	}()
+	if c.EnvironmentErr != nil {
+		return resume, c.EnvironmentErr
+	}
 	if r.Resume == nil {
 		if len(c.Progress) > 0 {
 			return resume, fmt.Errorf("%w: saved progress requires a resume policy", jobrun.ErrInvalidStep)

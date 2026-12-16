@@ -1,0 +1,281 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
+)
+
+var eastern = job.Environment{Locale: "fr", TimeZone: "Eastern Time (US & Canada)", RequestID: "desk-7"}
+var tokyo = job.Environment{Locale: "ja", TimeZone: "Asia/Tokyo", RequestID: "desk-8"}
+
+func scoped(t *testing.T, env job.Environment) context.Context {
+	t.Helper()
+	ctx, err := job.WithEnvironment(t.Context(), env)
+	mustOK(t, err)
+	return ctx
+}
+
+func checkEnvironment(t *testing.T, ctx context.Context, want job.Environment) {
+	t.Helper()
+	if got := job.CurrentEnvironment(ctx); got != want {
+		t.Fatalf("environment %+v, want %+v", got, want)
+	}
+	zone := job.Location(ctx)
+	switch want.TimeZone {
+	case "Eastern Time (US & Canada)":
+		if time.Date(2018, 1, 1, 0, 0, 0, 0, time.UTC).In(zone).Hour() != 19 {
+			t.Fatal(zone)
+		}
+	case "":
+		if zone != time.UTC {
+			t.Fatal(zone)
+		}
+	default:
+		if zone.String() != want.TimeZone {
+			t.Fatal(zone)
+		}
+	}
+}
+
+func TestEnvironmentAttempts(t *testing.T) {
+	db, other := openQueue(t)
+	const q Queue[int] = "reports"
+	const child Queue[int] = "children"
+	mustOK(t, q.Enqueue(scoped(t, eastern), db, 1))
+	mustOK(t, q.Enqueue(scoped(t, tokyo), db, 2))
+	mustOK(t, q.Enqueue(t.Context(), db, 3))
+	parent := job.Environment{Locale: "it", TimeZone: "Europe/Rome", RequestID: "worker"}
+	worker := report.WithFields(scoped(t, parent), report.Fields{"request_id": "worker"})
+	var ids []string
+	worker = report.WithSubscriber(worker, "log", func(ctx context.Context, e report.Event) { ids = append(ids, e.Fields["request_id"]) })
+	want := []job.Environment{eastern, tokyo, {}}
+	handle := func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
+		checkEnvironment(t, ctx, want[v-1])
+		return child.Enqueue(ctx, tx, v)
+	}
+	cause := errors.New("retry")
+	stops := 0
+	r := Runner[int]{Queue: child, Attempts: 2, Wait: time.Hour, OnStop: func(ctx context.Context, _ *sqlite.Tx, _ job.Stop) error {
+		stops++
+		checkEnvironment(t, ctx, want[stops-1])
+		return nil
+	}}
+	fail := func(ctx context.Context, _ int64, v int) error {
+		checkEnvironment(t, ctx, want[v-1])
+		return cause
+	}
+	poll, err := Select(other, nil, Runner[int]{Queue: q}.HandleTx(handle), r.Handle(fail))
+	mustOK(t, err)
+	for range want {
+		if ok, err := poll(worker); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	for range 2 {
+		for range want {
+			if ok, err := poll(worker); !ok || !errors.Is(err, cause) {
+				t.Fatal(ok, err)
+			}
+		}
+		expire(t, db)
+	}
+	checkEnvironment(t, worker, parent)
+	if stops != 3 || len(ids) != 3 || ids[0] != eastern.RequestID || ids[1] != tokyo.RequestID || ids[2] != "" {
+		t.Fatal(stops, ids)
+	}
+}
+
+func TestEnvironmentBatchAndSchedule(t *testing.T) {
+	db, other := openQueue(t)
+	const q Queue[int] = "reports"
+	const done Queue[job.BatchResult] = "done"
+	batch := BatchOptions{OnFinish: BatchCallback{Queue: done}}
+	_, err := StartBatch(scoped(t, eastern), db, batch, func(tx *sqlite.Tx, id job.BatchID) error {
+		return q.EnqueueWith(t.Context(), tx, 1, Options{Batch: id})
+	})
+	mustOK(t, err)
+	s := Scheduler{TimeZone: "Europe/Rome", Static: []Task{scheduleTask(t, "daily", "@daily", 2, Options{})}}
+	mustOK(t, s.Sync(scoped(t, eastern), db))
+	setDue(t, db, time.UnixMilli(0))
+	if n, err := s.Tick(scoped(t, tokyo), db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	worker := scoped(t, tokyo)
+	for i, want := range []job.Environment{{}, tokyo} {
+		worked, err := q.Poll(other, func(ctx context.Context, _ int64, v int) error {
+			if v != i+1 {
+				t.Fatal(v)
+			}
+			checkEnvironment(t, ctx, want)
+			return nil
+		})(worker)
+		if !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+	}
+	if n, err := SweepBatches(worker, other, 1); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	worked, err := done.Poll(other, func(ctx context.Context, _ int64, _ job.BatchResult) error {
+		checkEnvironment(t, ctx, eastern)
+		return nil
+	})(worker)
+	if !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+}
+
+func TestInvalidEnvironment(t *testing.T) {
+	db, _ := openQueue(t)
+	const q Queue[int] = "reports"
+	ctx := scoped(t, eastern)
+	mustOK(t, q.Enqueue(ctx, db, 1))
+	_, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET environment=CAST('{"timezone":"missing/zone","request_id":"wrong"}' AS BLOB)`)
+	mustOK(t, err)
+	stopped := false
+	r := Runner[int]{Queue: q, OnStop: func(ctx context.Context, _ *sqlite.Tx, s job.Stop) error {
+		checkEnvironment(t, ctx, job.Environment{})
+		stopped = true
+		return nil
+	}}
+	worked, err := r.PollTx(db, func(context.Context, *sqlite.Tx, int64, int) error {
+		t.Fatal("ran with invalid settings")
+		return nil
+	})(ctx)
+	if !worked || !stopped || !errors.Is(err, job.ErrInvalidPayload) || !errors.Is(err, job.ErrDeserialization) {
+		t.Fatal(worked, stopped, err)
+	}
+	failures, err := q.Failures(ctx, db, 0, 1)
+	if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
+		t.Fatal(failures, err)
+	}
+}
+
+func TestEnvironmentUpgrade(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "jobs.db")
+	m := migrate.Runner{SQLitePath: path, Sources: []fs.FS{Migrations()}}
+	mustOK(t, m.To(ctx, 10))
+	db, err := sql.Open("sqlite", path+"?_txlock=immediate")
+	mustOK(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES('reports',CAST('1' AS BLOB))")
+	mustOK(t, err)
+	mustOK(t, m.Migrate(ctx))
+	const q Queue[int] = "reports"
+	const done Queue[job.BatchResult] = "done"
+	drain := func() {
+		t.Helper()
+		ok, err := q.Poll(db, func(ctx context.Context, _ int64, _ int) error {
+			checkEnvironment(t, ctx, job.Environment{})
+			return nil
+		})(scoped(t, tokyo))
+		if !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	drain()
+	_, err = StartBatch(scoped(t, eastern), db, BatchOptions{OnFinish: BatchCallback{Queue: done}}, func(tx *sqlite.Tx, id job.BatchID) error {
+		return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
+	})
+	mustOK(t, err)
+	drain()
+	protected := func() {
+		t.Helper()
+		if err := m.To(ctx, 10); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+			t.Fatal("downgrade lost environment", err)
+		}
+	}
+	protected()
+	if n, err := SweepBatches(ctx, db, 1); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	protected()
+	if ok, err := done.Poll(db, func(ctx context.Context, _ int64, _ job.BatchResult) error {
+		checkEnvironment(t, ctx, eastern)
+		return nil
+	})(ctx); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	mustOK(t, m.To(ctx, 10))
+	mustOK(t, m.Migrate(ctx))
+}
+
+func TestRailsEnvironment(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+require "active_job"
+require "globalid"
+ActiveJob::Base.logger = nil
+I18n.available_locales = [:en, :fr, :ja]
+class Probe < ActiveJob::Base
+  self.queue_adapter = :test
+  def record(stage)
+    puts [stage, I18n.locale, Time.zone.name].join("|")
+  end
+  rescue_from(RuntimeError) { record("stop") }
+  def perform(stage)
+    record(stage)
+    raise "offline" if stage == "child"
+    Probe.perform_later("child")
+  end
+end
+[[:fr,"Eastern Time (US & Canada)"],[:ja,"Asia/Tokyo"]].each do |locale, zone|
+  Time.use_zone(zone) { I18n.with_locale(locale) { Probe.perform_later("parent") } }
+end
+Time.use_zone("UTC") do
+  while row = Probe.queue_adapter.enqueued_jobs.shift
+    ActiveJob::Base.execute(row)
+    raise "leaked" unless Time.zone.name == "UTC" && I18n.locale == :en
+  end
+end`)
+	data, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(data))
+	}
+	db, _ := openQueue(t)
+	const q Queue[string] = "probe"
+	for _, env := range []job.Environment{eastern, tokyo} {
+		mustOK(t, q.Enqueue(scoped(t, env), db, "parent"))
+	}
+	var trace strings.Builder
+	record := func(ctx context.Context, stage string) {
+		env := job.CurrentEnvironment(ctx)
+		fmt.Fprintln(&trace, stage+"|"+env.Locale+"|"+env.TimeZone)
+	}
+	r := Runner[string]{Queue: q, Attempts: 1, OnStop: func(ctx context.Context, _ *sqlite.Tx, _ job.Stop) error {
+		record(ctx, "stop")
+		return nil
+	}}
+	offline := errors.New("offline")
+	poll := r.Poll(db, func(ctx context.Context, _ int64, stage string) error {
+		record(ctx, stage)
+		if stage == "child" {
+			return offline
+		}
+		return q.Enqueue(ctx, db, "child")
+	})
+	for i := range 4 {
+		ok, err := poll(t.Context())
+		if !ok || i < 2 && err != nil || i >= 2 && !errors.Is(err, offline) {
+			t.Fatal(i, ok, err)
+		}
+	}
+	if trace.String() != string(data) {
+		t.Fatalf("Rails %s\nSQLite %s", data, trace.String())
+	}
+}

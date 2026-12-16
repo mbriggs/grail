@@ -215,6 +215,11 @@ github.com/mbriggs/grail/job/sqlite.TestCheckpointFencing
 github.com/mbriggs/grail/job/sqlite.TestCheckpointGraceExpiry
 github.com/mbriggs/grail/job.TestSubmissionTimes
 github.com/mbriggs/grail/job.TestContinuationSequence
+github.com/mbriggs/grail/job.TestEnvironmentAttempts
+github.com/mbriggs/grail/job/sqlite.TestEnvironmentAttempts
+github.com/mbriggs/grail/job/sqlite.TestEnvironmentBatchAndSchedule
+github.com/mbriggs/grail/job/sqlite.TestEnvironmentUpgrade
+github.com/mbriggs/grail/job/sqlite.TestInvalidEnvironment
 github.com/mbriggs/grail/job/sqlite.TestSubmissionTimes
 github.com/mbriggs/grail/job/sqlite.TestLeaseSubmissionTimes
 github.com/mbriggs/grail/job/sqlite.TestCallbackSubmissionTimes
