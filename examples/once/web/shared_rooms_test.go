@@ -1,0 +1,106 @@
+package web_test
+
+import (
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestRoomManagement(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := func(token string, err error) *webtest.Session {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := webtest.New(t, app, "http://campfire.example")
+		s.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+		return s
+	}
+	admin := session(domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
+	invite, err := domain.Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var links domain.InvitationsByMail
+	join := func(name string) *webtest.Session {
+		return session(links.Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
+	}
+	creator, guest := join("grace"), join("pat")
+	const open = "/rooms/opens"
+	const closed = "/rooms/closeds"
+	const direct = "/rooms/directs"
+	post := func(s *webtest.Session, method, path string, want int, ids ...string) string {
+		t.Helper()
+		values := url.Values{"room[name]": {"Private"}, "user_ids[]": ids, "authenticity_token": {webtest.Token(t, s.Get("/rooms/1", 200))}}
+		if method != "POST" {
+			values.Set("_method", method)
+		}
+		return s.Post(path, values, want).Header().Get("Location")
+	}
+	creator.Get(closed+"/new", 200)
+	if got := post(creator, "POST", closed, 302, "1", "2"); got != "/rooms/2" {
+		t.Fatal(got)
+	}
+	guest.Get("/rooms/2", 404)
+	guest.Get(open+"/2/edit", 404)
+	if strings.Contains(guest.Get("/users/me/sidebar", 200).Body.String(), "Private") {
+		t.Fatal("private room leaked")
+	}
+	creator.Get(closed+"/2/edit", 200)
+	post(creator, "PATCH", open+"/2", 302)
+	guest.Get("/rooms/2", 200)
+	post(guest, "PUT", closed+"/2", 403, "3")
+	post(admin, "PUT", closed+"/2", 302, "1", "2")
+	guest.Get("/rooms/2", 404)
+	if got := post(creator, "POST", direct, 302, "1", "1"); got != "/rooms/3" {
+		t.Fatal(got)
+	}
+	if got := post(admin, "POST", direct, 302, "2"); got != "/rooms/3" {
+		t.Fatal(got)
+	}
+	for client, other := range map[*webtest.Session]string{admin: "grace", creator: "Ada"} {
+		if !strings.Contains(client.Get("/rooms/3", 200).Body.String(), "<h2>"+other+"</h2>") {
+			t.Fatal("wrong direct participant")
+		}
+	}
+	if got := admin.Get(open+"/2", 302).Header().Get("Location"); got != "/rooms/2" {
+		t.Fatal(got)
+	}
+	post(creator, "POST", direct, 422, "999")
+	post(creator, "POST", closed, 400, "bad")
+	post(creator, "POST", closed, 422)
+	for _, actor := range []*webtest.Session{admin, creator} {
+		for _, path := range []string{open + "/3", closed + "/3"} {
+			actor.Get(path+"/edit", 404)
+			post(actor, "PATCH", path, 404, "1", "2", "3")
+		}
+	}
+	guest.Get("/rooms/3", 404)
+	room, err := domain.Rooms.Find(ctx, db, 3)
+	if err != nil || room.Type != domain.Direct {
+		t.Fatal(room, err)
+	}
+	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[restrict_room_creation]": {"0", "1"}}, 302)
+	creator.Get(open+"/new", 403)
+	post(creator, "POST", closed, 403, "2")
+	post(creator, "POST", direct, 302, "3")
+	admin.Get(open+"/new", 200)
+	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
+		t.Fatal(err)
+	}
+	post(admin, "PATCH", open+"/2", 500)
+	guest.Get("/rooms/2", 404)
+}

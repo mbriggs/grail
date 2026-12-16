@@ -39,6 +39,7 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 	}
 	return actioncable.Connection{Remote: remote, Check: connection.check, Channels: map[string]actioncable.Subscribe{
 		"RoomMessagesChannel": connection.subscribeRoom,
+		"SidebarChannel":      connection.subscribeSidebar,
 	}}, nil
 }
 
@@ -83,7 +84,10 @@ func (c applicationConnection) streamFrom(ctx context.Context, topic string, all
 		if err := c.check(ctx); err != nil {
 			return err
 		}
-		return allowed(ctx)
+		if allowed != nil {
+			return allowed(ctx)
+		}
+		return nil
 	}
 	if err := authorize(ctx); err != nil {
 		return actioncable.Channel{}, err
@@ -107,4 +111,9 @@ func (c applicationConnection) streamFrom(ctx context.Context, topic string, all
 		}
 	}
 	return actioncable.Channel{Close: sub.Close, Stream: stream}, nil
+}
+
+// The client never selects the user whose room list it observes.
+func (c applicationConnection) subscribeSidebar(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
+	return c.streamFrom(ctx, domain.DirectoryTopic(c.user), nil)
 }

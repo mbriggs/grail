@@ -68,3 +68,27 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	posts, err := (domain.History{Room: id, Viewer: c.UserID}).Page(ctx, c.DB)
 	return timeline{Stream: stream, ID: id, Name: name, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }
+
+type Sidebars struct{ ApplicationController }
+
+var sidebar = web.View[ApplicationHelper, []domain.Room]("rooms/sidebar.html.grail")
+
+func (c Sidebars) actions() web.Actions {
+	c.Views = loadViews(sidebar)
+	return web.BindActions(c, web.Methods[*Sidebars]{Show: (*Sidebars).Show}, htmlOnly)
+}
+
+func (c *Sidebars) Show(ctx context.Context) (web.Response, error) {
+	rooms, err := domain.Directory(ctx, c.DB, c.UserID)
+	if err != nil {
+		return nil, err
+	}
+	html, err := sidebar.Render(c.ViewSnapshot(), c.ApplicationHelper, rooms)
+	if err != nil {
+		return nil, err
+	}
+	return func(w http.ResponseWriter) error {
+		web.ServePrivate(w, c.Request, "text/html; charset=utf-8", []byte(html))
+		return nil
+	}, nil
+}

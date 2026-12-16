@@ -50,9 +50,9 @@ func (m InvitationsByMail) Address(code, token string) string {
 	return v.Address
 }
 
-func RequireVerification(ctx context.Context, db *sql.DB, user int64, enabled bool) (bool, error) {
-	result, err := db.ExecContext(ctx, `UPDATE accounts SET verify_email_addresses=? WHERE id=1
- AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='administrator' AND status='active')`, enabled, user)
+func UpdateSettings(ctx context.Context, db *sql.DB, user int64, verification, restricted *bool) (bool, error) {
+	result, err := db.ExecContext(ctx, `UPDATE accounts SET verify_email_addresses=coalesce(?,verify_email_addresses), restrict_room_creation=coalesce(?,restrict_room_creation) WHERE id=1
+ AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='administrator' AND status='active')`, verification, restricted, user)
 	if err != nil {
 		return false, err
 	}

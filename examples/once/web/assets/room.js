@@ -83,3 +83,35 @@ consumer.subscriptions.create({
 })
 addEventListener("pagehide", () => consumer.disconnect())
 addEventListener("pageshow", event => { if (event.persisted) location.reload() })
+
+// Notifications contain no room data. Fetch the current user's authorized
+// list after subscribing and after each change, ignoring superseded reads.
+const rooms = document.getElementById("rooms")
+let revision = 0
+async function refreshRooms() {
+  const current = ++revision
+  let list
+  try {
+    const response = await fetch("/users/me/sidebar", {cache: "no-cache"})
+    if (response.redirected) return location.reload()
+    if (!response.ok) throw new Error("Sidebar unavailable")
+    list = parser.parseFromString(await response.text(), "text/html").body
+  } catch {
+    if (current === revision) consumer.connection.reopen()
+    return
+  }
+  if (current !== revision) return
+  rooms.replaceChildren(...list.children)
+  const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"] a`)
+  if (!active) {
+    timeline.replaceChildren()
+    location.replace("/")
+    return
+  }
+  document.querySelector("h2").textContent = active.textContent
+}
+consumer.subscriptions.create("SidebarChannel", {
+  connected: refreshRooms,
+  received: refreshRooms,
+  disconnected() { revision++ }
+})

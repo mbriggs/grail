@@ -14,10 +14,9 @@ func LastRoom(ctx context.Context, db *sql.DB, user, preferred int64) (int64, er
 }
 
 func RoomName(ctx context.Context, db *sql.DB, user, room int64) (string, error) {
-	var name string
-	err := db.QueryRowContext(ctx, `SELECT name FROM rooms JOIN memberships ON rooms.id=room_id
- WHERE user_id=? AND room_id=?`, user, room).Scan(&name)
-	return name, err
+	var r Room
+	err := db.QueryRowContext(ctx, directorySQL+" AND r.id=?", user, room).Scan(&r.ID, &r.Name, &r.Type)
+	return r.Name, err
 }
 
 func Member(ctx context.Context, db *sql.DB, user, room int64) (bool, error) {

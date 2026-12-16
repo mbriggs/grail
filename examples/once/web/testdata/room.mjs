@@ -116,6 +116,21 @@ try {
   assert.equal(await other.getByLabel("Bio").inputValue(),"Hello <friends>")
   await other.getByRole("button",{name:"Remove avatar"}).click()
   await other.getByAltText("Your avatar").waitFor({state:"detached"})
+
+  await other.goto(new URL("/rooms/1", page.url()).href)
+  const sidebar = other.getByRole("navigation",{name:"Rooms"})
+  await sidebar.getByText("All Talk").waitFor()
+  await page.getByRole("link",{name:"New open room"}).click()
+  await page.getByLabel("Room name").fill("Library")
+  await page.getByRole("button",{name:"Save room"}).click()
+  await sidebar.getByText("Library").click()
+  await other.getByRole("heading",{name:"Library"}).waitFor()
+  await page.locator('[data-room="2"]').filter({hasText:"Library"}).getByText("Edit as closed").click()
+  await page.getByLabel("Grace").uncheck()
+  await page.getByRole("button",{name:"Save room"}).click()
+  await other.waitForURL("**/rooms/1")
+  await sidebar.getByText("All Talk").waitFor()
+  assert.equal(await sidebar.getByText("Library").count(),0)
 } finally {
   await browser.close()
 }

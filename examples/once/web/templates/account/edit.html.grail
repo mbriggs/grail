@@ -2,11 +2,13 @@
 <a id="invite_url" href="{{ data.Path }}">{{ data.Path }}</a>
 {% if data.Admin %}{{ view.Forms().ButtonTo("Regenerate join link", "/account/join_code", "POST") }}{% end %}
 {% if data.Admin %}
-  {% if view.Invites.Enabled() %}
-    {% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+  {% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+    {% if view.Invites.Enabled() %}
       <input type="hidden" name="account[verify_email_addresses]" value="0">
       <label><input type="checkbox" name="account[verify_email_addresses]" value="1" {% if data.Verification %}checked{% end %}>Verify email addresses on signup</label>
-      <button>Save settings</button>
     {% end %}
+    <input type="hidden" name="account[restrict_room_creation]" value="0">
+    <label><input type="checkbox" name="account[restrict_room_creation]" value="1" {% if data.Restricted %}checked{% end %}>Only administrators can create shared rooms</label>
+    <button>Save settings</button>
   {% end %}
 {% end %}

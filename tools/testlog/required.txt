@@ -632,3 +632,7 @@ github.com/mbriggs/grail/examples/once/web.TestVerifiedSignup
 github.com/mbriggs/grail/examples/once/web.TestProfileCredentials
 github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
 github.com/mbriggs/grail/examples/once/web.TestMessageHistory
+github.com/mbriggs/grail/examples/once/web.TestRoomManagement
+github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
+github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
+github.com/mbriggs/grail/examples/once/web.TestSidebarIdentity

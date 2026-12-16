@@ -214,3 +214,54 @@ func TestMessageAdministration(t *testing.T) {
 		}
 	}
 }
+
+func TestSidebarIdentity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
+	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+	conn, err := app.Sockets.Connect(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Remote.Close()
+	subscribe := conn.Channels["SidebarChannel"]
+	ident := json.RawMessage(`{"channel":"SidebarChannel","user_id":2,"topic":"user:2:rooms"}`)
+	sub, err := subscribe(ctx, ident)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	log := cable.SQLite{DB: db}
+	if err := log.BroadcastBatch(ctx, []cable.Broadcast{
+		{Topic: domain.DirectoryTopic(2), Payload: []byte("another user")},
+		{Topic: domain.DirectoryTopic(1), Payload: []byte("own")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stop := errors.New("first delivery")
+	err = sub.Stream(ctx, func(_ context.Context, data any) error {
+		if data != "own" {
+			t.Fatalf("cross-user delivery: %v", data)
+		}
+		return stop
+	})
+	if !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	if err := domain.SignOut(ctx, db, token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrUnauthorized) {
+		t.Fatal("accepted stale session", err)
+	}
+}

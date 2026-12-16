@@ -5528,3 +5528,31 @@ before confirmation. Once disconnects an established socket. Go 1.27.5
 rejects overlapping GET patterns `/rooms/opens/{id}` and
 `/rooms/{room}/messages` at registration. Journey chooses the message
 index for `/rooms/opens/messages`. Matching that precedence remains open.
+
+[Room precedence](examples/once/web/precedence_test.go) matches the four
+Journey cases, HEAD and the 405 Allow union. Campfire uses a second
+ServeMux as a fallback in the same route file. In a two-tree handler
+trial the first match took 3 allocations, the fallback 12 and looking
+up both patterns before dispatch 27 for the fallback path. The miss
+handler knows the application's six resource verbs. This is local to
+Campfire. The framework and public API are unchanged.
+
+[Room management](examples/once/web/shared_rooms_test.go) rejected
+direct-to-shared edits for the creator and an administrator. Widening
+the lookup to direct rooms made GET return 200 instead of 404. Six
+SQLite requests converged on one conversation. Chromium followed a
+revoked reader back to All Talk. Once's reference run including room
+model tests passed 176 tests and 681 assertions. Grail refreshes a
+user-specific list after a signal. Once broadcasts rendered entries.
+
+Against `70513ce`, room management added 454 handwritten Go lines
+and 7 generated lines (508 bytes). Go 1.27.5 darwin/arm64 in-place
+overlays with `-buildvcs=false` took the binary from 44,042,418 to
+44,222,834 bytes. Three interleaved route edits took 2.46–3.26s before
+and 2.88–3.50s after. Two 100-request webtest runs measured allocations
+for setup at 235–236 then 237–238, room at 413–417 then 420–421 and
+missing room at 154–155 then 158. The room name remains one query.
+The sidebar adds a request on subscription and refresh, with one list
+query after authentication. The write reads memberships before and
+after and broadcasts in one statement. End-to-end SQL counts and
+large-room fanout costs remain unmeasured.

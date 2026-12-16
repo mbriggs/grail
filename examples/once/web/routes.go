@@ -6,6 +6,7 @@ import (
 	"embed"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
@@ -38,6 +39,7 @@ func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifi
 	}
 
 	me := root.Scope("users/me")
+	me.Resource("sidebar", Sidebars{base}.actions())
 	me.Resource("profile", Profiles{base}.actions())
 	me.Resource("avatar", Avatars{base}.actions())
 
@@ -48,6 +50,17 @@ func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifi
 	rooms := Rooms{base, names}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Index)
 	root.Resources("rooms", "room", rooms).Resources("messages", "id", Messages{ApplicationController: base}.actions())
+	// Journey checks nested messages before the overlapping room namespaces.
+	fallback := http.NewServeMux()
+	shared := web.NewRoutes(fallback).Scope("rooms")
+	register := func(path, kind string) {
+		shared.Resources(path, "id", RoomForms{base, kind}.actions("/rooms/"+path))
+	}
+	register("opens", domain.Open)
+	register("closeds", domain.Closed)
+	register("directs", domain.Direct)
+	mux.Handle("/", fallback)
+	fallback.HandleFunc("/", miss(mux, fallback))
 	// grail:resources
 }
 
@@ -106,4 +119,28 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	root.HandleFunc("GET /up.json", web.Health)
 	root.Handle("/", handler)
 	return &Application{root, routes.Sockets}, nil
+}
+
+// The catch-all hides ServeMux's implicit 405. Check this application's
+// resource verbs only on a miss, preserving HEAD and both sets of routes.
+func miss(trees ...*http.ServeMux) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var allow []string
+		probe := *r
+		for _, method := range []string{"DELETE", "GET", "HEAD", "PATCH", "POST", "PUT"} {
+			probe.Method = method
+			for _, tree := range trees {
+				if _, pattern := tree.Handler(&probe); pattern != "" && pattern != "/" {
+					allow = append(allow, method)
+					break
+				}
+			}
+		}
+		if len(allow) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Allow", strings.Join(allow, ", "))
+		http.Error(w, http.StatusText(405), 405)
+	}
 }

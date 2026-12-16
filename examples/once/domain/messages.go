@@ -154,7 +154,7 @@ func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	return MessageDetail{p, allowed}, err
 }
 
-var ErrForbidden = errors.New("not allowed to administer this message")
+var ErrForbidden = errors.New("operation forbidden")
 
 func (ref MessageRef) Update(ctx context.Context, db *sql.DB, body richtext.Content, render func(Post) ([]byte, error)) ([]byte, error) {
 	return ref.change(ctx, db, func(tx *sqlite.Tx, p Post) ([]byte, error) {

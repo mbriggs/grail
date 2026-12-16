@@ -69,6 +69,26 @@ replacement, revocation of prior sessions and immediate sign-in. The
 through the worker boot path. Rate limits and flash keys are local to
 one server process.
 
+## Manage rooms
+
+Start in All Talk. Choose **New open room** to invite every active user,
+including future signups. **New closed room** limits membership to the
+checked people. The creator and administrators who belong to a shared
+room can change its name or switch its type. Opening a closed room makes
+its history available to everyone. The administrator can restrict shared
+room creation under **Invite people**.
+
+Choose **New direct conversation** to talk to a fixed set of people.
+Selecting the same people again opens the same conversation. A direct
+conversation cannot become an open or closed room. Room deletion and
+the full Once sidebar, including unread indicators, are still pending.
+
+[Room forms](web/room_forms.go) take their room type from the route.
+[The domain](domain/shared_rooms.go) checks access, changes membership
+and signals affected users in one SQLite write transaction. The browser
+fetches its own authorized room list on subscription and on each signal.
+Room data stays out of notifications.
+
 ## Try live chat
 
 From All Talk, choose **Invite people** and copy the link into a private
@@ -113,7 +133,8 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
-  test/models/first_run_test.rb test/channels/{room_messages_channel,application_cable/connection}_test.rb \
+  test/models/first_run_test.rb test/models/rooms/{direct,direct_concurrency,open}_test.rb \
+  test/channels/{room_messages_channel,application_cable/connection}_test.rb \
   test/controllers/{first_runs,welcome,sessions,sessions/password_resets,users,accounts/join_codes}_controller_test.rb \
   test/controllers/{users/email_verifications,accounts,users/profiles,users/avatars}_controller_test.rb \
   test/controllers/messages_controller_test.rb:12:19:27:35:43:72:224:234:244:254:265:276 \
@@ -122,6 +143,6 @@ bin/rails test test/system/catching_up_test.rb:8
 ```
 
 The last command needs Chrome and a matching ChromeDriver. These runs
-establish upstream behavior, including rooms still awaiting a port.
+establish upstream behavior, including workflows still awaiting a port.
 See [the comparison and limits](../../COVERAGE.md#fresh-campfire) for
 the corresponding Go checks.
