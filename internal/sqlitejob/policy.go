@@ -50,6 +50,7 @@ func (r Runner) decision(c Claim, failure error) jobrun.Decision {
 
 // Outcome crosses the acknowledgement boundary only for observed attempts.
 type Outcome struct {
+	Batch              *BatchProgress
 	Decision           jobrun.Decision
 	Storage            error
 	Released, Finished bool
@@ -57,7 +58,8 @@ type Outcome struct {
 
 func (c Claim) finish(ctx context.Context, d jobrun.Decision, storage error, released bool) error {
 	if c.Outcome != nil {
-		*c.Outcome = Outcome{Decision: d, Storage: storage, Released: released, Finished: true}
+		c.Outcome.Decision, c.Outcome.Storage = d, storage
+		c.Outcome.Released, c.Outcome.Finished = released, true
 	}
 	if d.Discard && storage == nil {
 		return nil
@@ -108,7 +110,7 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 	}
 	const update = "UPDATE grail_jobs_pending SET token=NULL,reserved_until=NULL,retry_counts=?,last_error=?"
 	if !d.Retry && d.Progress == nil {
-		return c.apply(ctx, db, update+",failures=failures+1,failed_at="+now, counts, diagnostic(d.Cause))
+		return c.resolveMember(ctx, db, update+",failures=failures+1,failed_at="+now, counts, diagnostic(d.Cause))
 	}
 	delay := d.Wait.Milliseconds()
 	if d.Wait%time.Millisecond != 0 {

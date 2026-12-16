@@ -64,6 +64,7 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 }
 
 type Claim struct {
+	BatchID                 int64
 	Outcome                 *Outcome
 	Environment             []byte
 	EnvironmentErr          error
@@ -109,11 +110,11 @@ const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE q
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const returning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment"
+const returning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment,coalesce(batch_id,0)"
 const claimSQL = claimUpdate + candidate + returning
 
 func (c *Claim) scan(row *sql.Row) error {
-	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment)
+	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment, &c.BatchID)
 }
 
 // Take checks eligibility and updates the lease in one writer turn.
@@ -151,7 +152,7 @@ func (c Claim) release(ctx context.Context, db writer, progress []byte) error {
 // Finish can share a transaction with the handler's database effects.
 // Roll that transaction back on failure, including ErrLost.
 func (c Claim) Finish(ctx context.Context, tx writer) error {
-	return c.apply(ctx, tx, "DELETE FROM grail_jobs_pending")
+	return c.resolveMember(ctx, tx, "DELETE FROM grail_jobs_pending")
 }
 
 func (c Claim) apply(ctx context.Context, tx writer, statement string, args ...any) error {

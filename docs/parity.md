@@ -196,7 +196,7 @@ single claimed ID per poll and one outcome per attempt. This lets a
 [SQLite observer](../COVERAGE.md#sqlite-job-events) distinguish a stored
 retry from a failed acknowledgement. SQLite commits the claim separately
 even for transactional work. PostgreSQL can claim and execute together.
-SQLite batch and maintenance notifications remain open.
+SQLite scheduler and per-promotion notifications remain open.
 
 ### Job batches
 
@@ -208,6 +208,12 @@ race additions and completion. Grail uses explicit membership and
 [SQLite](../COVERAGE.md#sqlite-job-batches) defers completion after a
 member finishes to a [maintenance poller](../DECISIONS.md#d69-when-does-sqlite-finish-a-batch).
 The generated shop checks a printed product before issuing its audit.
+[Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/batch/sweepable.rb)
+also repairs missing completion callbacks after bulk deletion. Its sweep
+tracks stale executions and abandoned starts separately. SQLite starts
+batches atomically and counts members with triggers. Its [sweep events](../COVERAGE.md#sqlite-batch-notifications)
+report attempts and committed finishes. A failed callback pair retains
+a fixed diagnostic to keep arguments and SQL errors out of logs.
 
 ### Retry and discard rules
 

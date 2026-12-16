@@ -169,11 +169,26 @@ func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
 		return true, specs[2].enqueue(ctx, child, b, env)
 	})
 	if err == nil {
-		return true, nil
+		return true, observeBatchFinish(ctx, tx, b, "")
 	}
 	// Do not retain potentially sensitive SQL diagnostics or serialized arguments.
 	_, err = tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET finished_at=NULL,callback_error='enqueue failed',retry_at="+engine.NowSQL+"+3000 WHERE id=?", id)
-	return false, err
+	if err != nil {
+		return false, err
+	}
+	return false, observeBatchFinish(ctx, tx, b, "enqueue failed")
+}
+
+func observeBatchFinish(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, failure string) error {
+	o := observer(ctx)
+	if o == nil {
+		return nil
+	}
+	e := job.Event{Kind: job.FinishBatch, BatchID: b.ID, TotalJobs: b.Total, CompletedJobs: b.Completed, FailedJobs: b.Failed}
+	if failure != "" {
+		e.Kind, e.CallbackError = job.BatchProgressError, failure
+	}
+	return sqlite.AfterCommit(tx, func() { o(context.WithoutCancel(ctx), e) })
 }
 
 func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, env []byte) error {
@@ -206,7 +221,14 @@ func SweepBatches(ctx context.Context, db *sql.DB, size int) (int64, error) {
 
 // A rejected callback pair still occupies a place on this page. Count
 // selections separately so a failure cannot hide later drained batches.
-func sweepPage(ctx context.Context, db *sql.DB, size int) (int64, bool, error) {
+func sweepPage(ctx context.Context, db *sql.DB, size int) (n int64, full bool, err error) {
+	attempted := 0
+	if o := observer(ctx); o != nil {
+		start := time.Now()
+		defer func() {
+			o(context.WithoutCancel(ctx), job.Event{Kind: job.SweepStalledBatches, Count: attempted, Affected: n, Duration: time.Since(start), Err: err})
+		}()
+	}
 	if size <= 0 {
 		return 0, false, engine.ErrSchedule
 	}
@@ -226,8 +248,8 @@ func sweepPage(ctx context.Context, db *sql.DB, size int) (int64, bool, error) {
 	if err := rows.Err(); err != nil {
 		return 0, false, err
 	}
-	var n int64
 	for _, id := range ids {
+		attempted++
 		ok, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (bool, error) { return finish(ctx, tx, id) })
 		if err != nil {
 			return n, false, err

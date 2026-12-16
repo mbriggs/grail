@@ -880,7 +880,7 @@ For metrics or traces, supply a `func(context.Context, job.Event)` instead. The 
 | `ThreadError` | Infrastructure failure. Operation identifies the failed step, Err carries the error, and ProcessID identifies the registration when available. The observer runs before report subscribers. |
 | `ProcessRegistered`, `ProcessStopped`, `ProcessesPruned` | Supervised service lifetime and stale registration cleanup. Worker events carry the current logical ProcessID. |
 | `DispatchScheduled` | Admin.DispatchNext or Dispatcher.DispatchNext processed scheduled jobs or returned a database error. Count is the requested limit. Affected includes schedules that were blocked or discarded. A failed statement or commit reports zero affected jobs. A canceled poll that read no jobs returns the cancellation to its caller and emits no dispatch event. |
-| `BatchProgress` | A member resolved with work still pending, or the batch is waiting for a callback producer. TotalJobs, PendingJobs, CompletedJobs and FailedJobs reflect the acknowledgement transaction’s snapshot. |
+| `BatchProgress` | A member resolved with work still pending, or the batch is waiting for a callback producer or SQLite maintenance. TotalJobs, PendingJobs, CompletedJobs and FailedJobs reflect the acknowledgement transaction’s snapshot. |
 | `FinishBatch` | The batch finished, including batches with failed members. Empty batches and successful sweep recoveries have no JobID. |
 | `BatchProgressError` | CallbackError carries the SQLSTATE or application code when callback enqueue stalled. Err reports a failed status read. The member’s own outcome is reported separately. |
 | `SweepStalledBatches` | Count is the number of stalled batches retried. Affected is the number finalized. LogEvents warns when any remain stalled and logs idle sweeps at debug level. |
@@ -934,7 +934,21 @@ back. SQLite commits the claim before both `Poll` and `PollTx` invoke the
 handler. The terminal event follows acknowledgement. A failed commit
 produces `Interrupted` even if the handler succeeded. A panic in an
 after-commit callback propagates with the committed outcome intact.
-SQLite maintenance and batch progress have separate reporting gaps.
+
+An observed SQLite batch member reports its outcome with the batch ID,
+then `BatchProgress`. An external handler uses a short transaction for
+acknowledgement and counts. `PollTx` reads the counts in its existing
+transaction. Each snapshot belongs to that member even when notifications
+arrive out of order. Retry and rollback produce no member progress.
+
+A SQLite sweep reports `FinishBatch` after the callback pair commits or
+`BatchProgressError` with the fixed label `enqueue failed` after recording
+a rejected pair. The final `SweepStalledBatches` event counts attempted
+batches and committed finishes separately. A competing worker can finish
+a selected batch first. Empty batches can finish during creation and
+report only after outer commit. Administrative deletes and admission
+discards contribute to the counts without individual SQLite progress
+events.
 
 Observers run synchronously and may run concurrently across workers. Keep them fast. A claim, start or enqueue observer can run with a connection checked out, so waiting on the worker's pool can deadlock. Grail recovers observer panics. The built-in logger omits arguments, lease tokens, exception text and stacks. Queue names, rule names and task keys appear in logs. Custom observers receive errors that may contain private data. Worker and scheduler default error handlers log error types. Use a trusted [report subscriber](#error-reporting) for structured failures. An `OnError` panic is logged without its value and the service continues.
 

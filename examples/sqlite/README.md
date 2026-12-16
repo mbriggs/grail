@@ -334,6 +334,12 @@ rolls back both inserts and sets `CallbackError`. Maintenance or
 `sqlitejob.ClearBatches(ctx, db, cutoff, 100)` removes up to 100 successful
 batches. Each callback carries its own copy of the final counts.
 
+Pass `job.WithObserver(ctx, job.LogEvents(nil))` to the worker to follow
+label progress. A `batch_progress` event with zero pending labels means
+maintenance can try the callbacks. Wait for `finish_batch` to confirm
+that enqueue committed. A `batch_progress_error` with `enqueue failed`
+means both callback inserts rolled back. Delivery has its own job events.
+
 ## Schedule recurring work
 
 Use a separate scheduler to enqueue work. Workers still own delivery,

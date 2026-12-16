@@ -83,11 +83,12 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  [SQLite attempt events](../COVERAGE.md#sqlite-job-events) now cover the
-  stock edit through retry and acknowledgement. Next follow a batch of
-  labels through maintenance and callback enqueue. Compare Solid Queue
-  instrumentation, verify progress counts across rollback and concurrent
-  completion, and distinguish callback failure from an idle poll.
+  [SQLite attempts](../COVERAGE.md#sqlite-job-events) and
+  [batch notifications](../COVERAGE.md#sqlite-batch-notifications)
+  reach the shop audit. Next trace the scheduler and dispatcher through
+  a competing occurrence, blocked label, promotion and rollback. Compare
+  Solid Queue instrumentation and distinguish attempted work from
+  committed changes without logging task arguments or concurrency keys.
 
 ## 4. Release readiness
 

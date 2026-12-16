@@ -69,5 +69,35 @@ func (c Claim) watchCommit(tx *sqlite.Tx, decision *jobrun.Decision) error {
 	if c.Outcome == nil {
 		return nil
 	}
-	return sqlite.AfterCommit(tx, func() { *c.Outcome = Outcome{Decision: *decision, Finished: true} })
+	return sqlite.AfterCommit(tx, func() { c.Outcome.Decision, c.Outcome.Finished = *decision, true })
+}
+
+type BatchProgress struct {
+	Total, Pending, Failed int64
+	Err                    error
+}
+
+// Read counts after the member trigger fires, before another writer can
+// advance the batch. Only observed external members need a new transaction.
+func (c Claim) resolveMember(ctx context.Context, db writer, statement string, args ...any) error {
+	if c.Outcome == nil || c.BatchID == 0 {
+		return c.apply(ctx, db, statement, args...)
+	}
+	if pool, ok := db.(*sql.DB); ok {
+		_, err := sqlite.Transaction(ctx, pool, func(tx *sqlite.Tx) (struct{}, error) {
+			return struct{}{}, c.resolveMember(ctx, tx, statement, args...)
+		})
+		return err
+	}
+	tx, ok := db.(*sqlite.Tx)
+	if !ok {
+		return c.apply(ctx, db, statement, args...)
+	}
+	if err := c.apply(ctx, tx, statement, args...); err != nil {
+		return err
+	}
+	b := &BatchProgress{}
+	b.Err = tx.QueryRowContext(ctx, "SELECT total,pending,failed FROM grail_jobs_batches WHERE id=?", c.BatchID).Scan(&b.Total, &b.Pending, &b.Failed)
+	c.Outcome.Batch = b
+	return nil
 }

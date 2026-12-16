@@ -83,7 +83,7 @@ type Event struct {
 	PendingJobs   int64
 	CompletedJobs int64
 	FailedJobs    int64
-	CallbackError string // SQLSTATE only.
+	CallbackError string // SQLSTATE or a fixed callback failure label.
 	ChildPID      int    // OS process ID for ExecSupervisor events.
 	ProcessID     int64
 	ProcessName   string

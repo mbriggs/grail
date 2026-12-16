@@ -71,6 +71,12 @@ func TestUpgrade(t *testing.T) {
 	if stats, err := check.Stats(ctx, db); err != nil || stats.Blocked != 1 {
 		t.Fatal(stats, err)
 	}
+	var trace []job.Event
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) {
+		if e.BatchID == id || e.Kind == job.SweepStalledBatches {
+			trace = append(trace, e)
+		}
+	})
 	checked := false
 	poll, err := sqlitejob.Select(db, nil,
 		sqlitejob.Runner[int]{Queue: check}.Handle(func(ctx context.Context, _ int64, want int) error {
@@ -104,6 +110,9 @@ func TestUpgrade(t *testing.T) {
 	}
 	if worked, err := sqlitejob.BatchMaintenance(db)(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
+	}
+	if len(trace) != 4 || trace[0].Kind != job.Completed || trace[1].Kind != job.BatchProgress || trace[1].CompletedJobs != 1 || trace[2].Kind != job.FinishBatch || trace[2].CompletedJobs != 1 || trace[3].Affected != 1 {
+		t.Fatal(trace)
 	}
 	if worked, err := audit.Poll(db, func(_ context.Context, _ int64, result job.BatchResult) error {
 		if result.ID != id || result.Completed != 1 || result.Total != 1 || result.Failed != 0 {

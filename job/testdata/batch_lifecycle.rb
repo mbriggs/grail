@@ -21,13 +21,38 @@ end
   first, last = batch.jobs.order(:id)
   first.destroy!
   raise unless batch.reload.pending_jobs == 1 && batch.completed_jobs == 1
-  failed ? last.failed_with(RuntimeError.new("offline")) : last.destroy!
+  finishes = []
+  capture = ->(event) { finishes << event.payload }
+  ActiveSupport::Notifications.subscribed(capture, "finish_batch.solid_queue") do
+    failed ? last.failed_with(RuntimeError.new("offline")) : last.destroy!
+  end
   batch.reload
   raise unless batch.finished? && batch.failed? == failed && batch.total_jobs == 2
   raise unless batch.failed_jobs == (failed ? 1 : 0) && batch.completed_jobs == (failed ? 1 : 2)
+  payload = finishes.sole
+  raise unless payload[:batch_id] == batch.id && payload[:total_jobs] == 2
+  raise unless payload[:failed_jobs] == batch.failed_jobs && payload[:completed_jobs] == batch.completed_jobs
   callbacks = SolidQueue::Job.where(class_name: "ReportCallback").order(:id)
   raise unless callbacks.map { |j| j.arguments.fetch("arguments").sole } == [failed ? "failure" : "success", "finish"]
   raise unless callbacks.all? { |j| j.batch_id.nil? && j.arguments.fetch("callback_batch_id") == batch.id }
   SolidQueue::Job.delete_all
   batch.destroy!
 end
+
+# Bulk deletion bypasses after_commit. Compare recovery and the next idle pass.
+batch = SolidQueue::Batch.enqueue do |b|
+  3.times do
+    SolidQueue::Job.create!(batch_id: b.id, active_job_id: SecureRandom.uuid,
+      queue_name: "reports", class_name: "Label", arguments: {}, scheduled_at: Time.current)
+  end
+end
+SolidQueue::ReadyExecution.discard_all_in_batches
+raise if batch.reload.finished?
+batch.update_columns(enqueued_at: 5.seconds.ago)
+sweeps = []
+capture = ->(event) { sweeps << event.payload.fetch(:finished_batches) }
+ActiveSupport::Notifications.subscribed(capture, "sweep_stalled_batches.solid_queue") do
+  2.times { SolidQueue::Batch.sweep_stalled }
+end
+raise unless sweeps == [1, 0] && batch.reload.finished? && batch.completed_jobs == 3
+batch.destroy!

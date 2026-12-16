@@ -110,7 +110,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 		if o != nil {
 			c.Outcome = &engine.Outcome{}
 			o(ctx, job.Event{Kind: job.Started, Execution: execution})
-			defer observeResult(ctx, o, execution, c.Outcome, time.Now())
+			defer observeResult(ctx, o, execution, job.BatchID(c.BatchID), c.Outcome, time.Now())
 		}
 		return h.Run(ctx, db, c, polled)
 	}}}

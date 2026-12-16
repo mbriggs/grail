@@ -40,7 +40,7 @@ func claimError(ctx context.Context, queue string, start time.Time, err error) {
 	}
 }
 
-func observeResult(ctx context.Context, o job.Observer, execution job.Execution, result *engine.Outcome, start time.Time) {
+func observeResult(ctx context.Context, o job.Observer, execution job.Execution, batch job.BatchID, result *engine.Outcome, start time.Time) {
 	d := result.Decision
 	e := job.Event{Execution: execution, Rule: d.Name, Cause: d.Cause, Err: result.Storage, Duration: time.Since(start)}
 	if !result.Finished {
@@ -65,5 +65,17 @@ func observeResult(ctx context.Context, o job.Observer, execution job.Execution,
 	default:
 		e.Kind = job.Completed
 	}
-	o(context.WithoutCancel(ctx), e)
+	ctx = context.WithoutCancel(ctx)
+	b := result.Batch
+	if b == nil || e.Kind == job.Interrupted {
+		o(ctx, e)
+		return
+	}
+	e.BatchID = batch
+	o(ctx, e)
+	progress := job.Event{Kind: job.BatchProgress, Execution: execution, BatchID: batch, TotalJobs: b.Total, PendingJobs: b.Pending, CompletedJobs: b.Total - b.Pending - b.Failed, FailedJobs: b.Failed}
+	if b.Err != nil {
+		progress.Kind, progress.Err = job.BatchProgressError, b.Err
+	}
+	o(ctx, progress)
 }

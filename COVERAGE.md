@@ -611,6 +611,25 @@ Integer deadlines compare directly to that clock. Page size bounds
 writes, though grouping expired keys can inspect every expired candidate
 and a queue filter can pass over other queues' due schedules.
 
+## SQLite batch notifications
+
+[Two SQLite connections](job/sqlite/batch_test.go) hold back the first
+completion observer while a second member and the sweep finish. The
+delayed snapshot still shows one pending label. A deferred constraint
+rejects commit after the progress read. Neither that attempt nor a retry
+advances reported progress. Parking counts one failure and manual replay
+leaves it in the original batch. A rejected second callback rolls back
+the pair. The sweep distinguishes rejection, idle and successful retry.
+An outer rollback suppresses an empty batch's finish.
+
+[Solid Queue](job/testdata/batch_lifecycle.rb) checks finish notification
+counts against stored status on success and failure, then bulk discards
+three members and compares recovery with an idle sweep. The [external
+shop](cmd/grail/testdata/release_sqlite.go) verifies the member, progress,
+finish and sweep sequence before audit delivery. Administrative removals
+and admission discards contribute to later snapshots. Per-removal
+notifications remain outside these tests.
+
 ## SQLite job events
 
 [Inventory](examples/sqlite/queue_test.go) rolls back a label enqueue,
