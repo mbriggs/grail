@@ -91,10 +91,12 @@ handlers for streaming and other paths where they are simpler.
   while preserving FIFO eviction. [Campfire delivery](../COVERAGE.md#revocation-during-a-broadcast)
   now covers fan-out and revocation during a shared render. [Slow readers](../COVERAGE.md#slow-socket-delivery)
   cover write deadlines, revocation and replay. [Queued business days](../COVERAGE.md#adjacent-business-days)
-  cover missing and repeated midnights. Next exercise a shared ticket
-  reply with visible and blind recipients against Action Mailer. Verify
-  the delivery envelope, MIME headers, capture and retry separately.
-  Keep Stockroom's individually authorized notifications independent.
+  cover missing and repeated midnights. [Shared ticket replies](../COVERAGE.md#shared-ticket-replies)
+  cover visible and blind recipients through local capture and retry.
+  Next exercise a local SMTP peer with Action Mailer and Grail. Inspect
+  envelope commands and message bytes independently. Cover refusal of one
+  recipient and a lost final acknowledgement. Keep Stockroom's individually
+  authorized notifications independent.
 
 ## 4. Release readiness
 

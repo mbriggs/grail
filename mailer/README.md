@@ -25,10 +25,14 @@ wire, err := msg.Encode(time.Now())
 if err != nil {
     return err
 }
-return send(ctx, wire)
+recipients, err := msg.Destinations()
+if err != nil {
+    return err
+}
+return send(ctx, msg.From, recipients, wire)
 ```
 
-Use one job per recipient. Resolve the current subscription or permission
+For personalized mail use one job per recipient. Resolve the current subscription or permission
 each time the worker runs. Call the transport outside the transaction.
 See [Stockroom](../examples/store/inventory/mailer.go) for provider retries.
 
@@ -82,6 +86,36 @@ Encode and Capture reject duplicate or malformed IDs and inline parts
 without HTML. The caller must include the referenced parts. Files can
 share names. The wire groups inline files with the body before downloads,
 preserving order within each group. Capture keeps the original order.
+
+## Shared messages
+
+For one ticket reply, use Go's `net/mail.Address` with bare addresses
+and optional display names. Everyone receives the same public message.
+
+```go
+msg := mailer.Message{
+    From:    "desk@example.org",
+    ID:      "ticket-74@example.org",
+    Subject: "Re: ticket 74",
+    Body:    "Fixed",
+    To:      []mail.Address{{Name: "Renée", Address: "owner@example.org"}},
+    Cc:      []mail.Address{{Address: "team@example.org"}},
+    Bcc:     []mail.Address{{Address: "archive@example.org"}},
+}
+```
+
+Use either `To` or the single-address `Recipient` shorthand. You can
+also send only to Cc or Bcc. Supply at least one address. All entries
+must validate before you get any destinations. The transport receives
+bare addresses in To, Cc, Bcc order, including duplicates. Check your
+lists for overlap. A person listed in To or Cc is visible even if you
+also include them in Bcc.
+
+`Encode` omits the Bcc field. A provider that infers recipients solely
+from the MIME headers cannot deliver blind copies. Pass the envelope
+separately and keep it private. Avoid logging the message struct.
+Only send shared content to people allowed to see one another's public
+addresses. On retry, check current permissions again.
 
 ## Paired templates
 
@@ -137,11 +171,12 @@ finish on their original templates.
 Run `grail generate install job` and `grail db:migrate` before deploying
 the new reader or writer. See the [job upgrade notes](../job/README.md).
 Capture stores the supplied parts in the job transaction. The first
-committed capture wins. Empty attachment lists read back as nil. Old text-only rows remain readable. Use
+committed capture wins. Empty attachment and address lists read back as nil. Old text-only rows remain readable. Use
 `mailer.All(ctx, db)` to inspect complete messages in job order or
 `mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives. HTML-only messages show `[HTML only]`.
 
-Beyond the inline ID checks, capture leaves transport validation to Encode. Call `Encode` in delivery
+`All` returns the private Bcc list. The terminal preview omits it.
+Capture checks recipients and inline IDs. Encode checks transport fields. Call `Encode` in delivery
 tests to check headers, attachment metadata and MIME structure. Re-encoding
 can choose new boundaries and dates. Intercept the wire at the transport
 to compare exact bytes. Treat captured reset links and attachments as

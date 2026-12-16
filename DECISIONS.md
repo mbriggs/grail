@@ -1229,6 +1229,15 @@ same message for capture and MIME. Adding ordered attachments breaks
 struct equality. Keep recipient selection, provider credentials and
 attachment size policy in the application.
 
+Use [To, Cc and Bcc](mailer/README.md#shared-messages) for one shared
+message. A ticket reply can copy a team and privately include an archive.
+Keep Recipient for the simple case and reject ambiguous combinations
+with To. Use standard Go address values so a caller never needs to quote
+display names or split a header. Destinations preserves the order and
+duplicates used by Ruby Mail. The application owns list membership.
+Separating the envelope from encoded bytes means a MIME-only sender
+cannot deliver blind copies. Never make Bcc visible as a workaround.
+
 Capture explicit parts for local tests. This lets an assertion read
 `messages[0].Attachments[0].Data` directly. Exact delivery bytes belong at
 the transport boundary, where tests can already intercept them. Revisit

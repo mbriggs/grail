@@ -2,6 +2,8 @@ package mailer_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io/fs"
 	"mime"
 	"net/mail"
@@ -77,14 +79,16 @@ func TestCaptureUpgrade(t *testing.T) {
 	check(capture(3, empty))
 	check(r.Rollback(ctx, 1))
 	check(r.Migrate(ctx))
-	if err := capture(1, mailer.Message{Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); err == nil {
+	if err := capture(1, mailer.Message{Recipient: plain.Recipient, Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); err == nil {
 		t.Fatal("lossy attachment name")
 	}
 	check(capture(1, rich))
 	check(capture(1, plain))
+	check(r.Rollback(ctx, 1))
 	if err := r.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "rich deliveries") {
 		t.Fatal(err)
 	}
+	check(r.Migrate(ctx))
 	got, err := mailer.All(ctx, db)
 	check(err)
 	if !reflect.DeepEqual(got, []mailer.Message{rich, plain, plain}) {
@@ -106,6 +110,7 @@ func TestInlineCapture(t *testing.T) {
 		{HTML: m.HTML, Attachments: []mailer.Attachment{image, image}},
 		{HTML: m.HTML, Attachments: []mailer.Attachment{{ContentID: "bad"}}},
 	} {
+		bad.Recipient = m.Recipient
 		if err := capture(bad); err == nil {
 			t.Fatal("accepted invalid inline message")
 		}
@@ -166,5 +171,97 @@ func TestSingleFormatCapture(t *testing.T) {
 		if err != nil || media != []string{"text/plain", "text/html"}[i] {
 			t.Fatal(media, err)
 		}
+	}
+}
+
+// The worker resolves watchers on each attempt. The first attempt rolls
+// back, one watcher loses access, then a duplicate acknowledgement arrives.
+func TestTicketReply(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.Postgres(t, job.Migrations())
+	const q job.Queue[int64] = "tickets.reply"
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 74) }))
+	var jobID int64
+	fail := errors.New("interrupt after capture")
+	reply := ticketReply()
+	send := func(ctx context.Context, tx pgx.Tx, id, ticket int64) error {
+		if ticket != 74 || (jobID != 0 && jobID != id) {
+			t.Errorf("job %d ticket %d", id, ticket)
+		}
+		jobID = id
+		if err := mailer.Capture(ctx, tx, id, reply); err != nil {
+			return err
+		}
+		return fail
+	}
+	if _, err := q.WorkOneTx(ctx, db, send); !errors.Is(err, fail) {
+		t.Fatal(err)
+	}
+	got, err := mailer.All(ctx, db)
+	check(err)
+	if len(got) != 0 {
+		t.Fatal("rolled back capture survived")
+	}
+	reply.Bcc = reply.Bcc[:1]
+	fail = nil
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", jobID)
+	check(err)
+	worked, err := q.WorkOneTx(ctx, db, send)
+	check(err)
+	if !worked {
+		t.Fatal("missing retry")
+	}
+	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, jobID, ticketReply()) }))
+	got, err = mailer.All(ctx, db)
+	check(err)
+	if !reflect.DeepEqual(got, []mailer.Message{reply}) {
+		t.Fatal("committed recipient lists changed")
+	}
+	checkRecipients(t, got[0], []string{"owner@example.org", "jo@example.org", "team@example.org", "help@example.org", "archive@example.org"})
+	var out bytes.Buffer
+	check(mailer.WriteMailbox(ctx, db, &out))
+	if out.String() != "To: owner@example.org, jo@example.org\nCc: team@example.org, help@example.org\nSubject: Re: ticket 74\nFixed\n\n" {
+		t.Fatal(out.String())
+	}
+}
+
+func TestRecipientMigration(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.Postgres(t, job.Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
+	store := func(id int64, m mailer.Message) error {
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, m) })
+	}
+	if err := store(1, mailer.Message{Recipient: "reader@example.org", Bcc: []mail.Address{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Rollback(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bad := ticketReply()
+	bad.Bcc[0].Name = "\xff"
+	if err := store(2, bad); err == nil {
+		t.Fatal("accepted invalid blind display name")
+	}
+	blind := ticketReply()
+	blind.To, blind.Cc = nil, nil
+	if err := store(2, blind); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "recipient lists") {
+		t.Fatal(err)
+	}
+	got, err := mailer.All(ctx, db)
+	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[1], blind) {
+		t.Fatal("lost private envelope", err)
 	}
 }

@@ -3531,6 +3531,25 @@ CRLF bytes from Grail. [PostgreSQL capture](mailer/capture_test.go)
 previously stored an empty attachment slice as a non-null array, blocking
 rollback. Plain captures now allow rollback while a real file still blocks it.
 
+### Shared ticket replies
+
+[Recipient tests](mailer/recipients_test.go) compare Action Mailer's
+SMTP envelope and decoded MIME recipients for a shared reply and a
+blind-only reply. The Go matrix checks all seven nonempty To, Cc and
+Bcc combinations, display names, invalid addresses and the single
+recipient shorthand. It looks for blind names and addresses in the
+encoded bytes as well as checking decoded public headers.
+
+[The PostgreSQL trial](mailer/capture_test.go) interrupts a ticket job
+after capture, removes one watcher before retry and replays the original
+capture after commit. Only the retry's list survives. The terminal preview
+shows public recipients. A downgrade with only Bcc data fails while an
+empty optional list permits rollback. This adds three nullable JSONB
+columns and keeps one INSERT per capture. No generated code changes.
+The trial supplies the watcher list directly. It exercises local capture
+and MIME encoding without an SMTP exchange or a live permissions query.
+Build time and allocation costs were unmeasured.
+
 ### Single-format mail
 
 [Campfire invitations](examples/campfire/invitation_test.go) now render

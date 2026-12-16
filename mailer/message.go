@@ -19,12 +19,15 @@ import (
 	"unicode/utf8"
 )
 
-// Message carries one recipient, text or HTML or both, and ordered attachments.
+// Message carries text or HTML or both, and ordered attachments.
+// Use Recipient and RecipientName for one To address or supply To.
+// Cc and Bcc work with either form. Only Destinations includes Bcc on delivery.
 // An empty Body with nonempty HTML sends only HTML. Addresses are bare.
 // Encode also requires From and a stable ID in local@domain form.
 type Message struct {
 	Recipient, Subject, Body string
 	RecipientName, FromName  string
+	To, Cc, Bcc              []mail.Address
 	ReplyTo, ReplyToName     string
 	From, ID                 string
 	HTML                     template.HTML
@@ -74,7 +77,7 @@ func (l Message) Encode(at time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	to, err := address(l.Recipient, l.RecipientName)
+	headers, _, err := l.recipients()
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +97,7 @@ func (l Message) Encode(at time.Time) ([]byte, error) {
 		return nil, errors.New("invalid subject")
 	}
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "From: %s\r\nTo: %s\r\n%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, to, reply, subject, at.Format(time.RFC1123Z), l.ID)
+	fmt.Fprintf(&out, "From: %s\r\n%s%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, headers, reply, subject, at.Format(time.RFC1123Z), l.ID)
 	if err := l.writeParts(&out); err != nil {
 		return nil, err
 	}
