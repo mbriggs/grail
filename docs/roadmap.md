@@ -34,22 +34,8 @@ when measuring driver boundaries.
 Use the [connected shop](../COVERAGE.md#order-views-across-domains) and
 [D100](../DECISIONS.md#d100-where-do-generated-associations-stop) as the baseline.
 
-- [ ] **Measure the full build.** Compare Campfire chat, a cohesive 40-table
-  domain and the [connected 100-table trial](record.md#connected-roster-at-scale)
-  in single and split layouts. Include batch and view reads. Measure cold
-  builds, warm edits, peak RSS per compiler and across parallel processes,
-  archives, linked bytes and query costs. Separate CLI tools from app
-  binaries. Use measured costs to decide broader driver adapter splits.
-- [ ] **Decide on method sets.** Keep [D23](../DECISIONS.md#d23-use-build-costs-to-guide-review)
-  as the investigation rule. Compare a smaller `recordgen` or `arel` method
-  set with unchanged package boundaries. Warm up, then interleave at least
-  five paired runs per layout on the same host, toolchain and flags.
-  Propose adoption only if median warm edit time or whole-build peak RSS
-  improves by at least 10% on the cohesive 40-table case, the gain exceeds
-  run variation and neither metric regresses by more than 5% on any
-  measured layout. Require the same typed operations, negative compile tests
-  and query plans. Otherwise retain the API and record the limiting cost.
-  Apply these criteria to this trial only. Keep build costs out of CI gates.
+Keep the [measured API boundaries](../DECISIONS.md#d103-should-build-costs-change-the-query-or-driver-apis)
+and account for parallel memory on a cold build.
 
 ## 5. v0.1 release checklist
 

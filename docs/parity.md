@@ -67,7 +67,8 @@ The [shop walkthrough](../README.md#scaffold-a-web-app) and
 [release rehearsal](../cmd/grail/release_test.go) compiles the guide
 in upgraded PostgreSQL and SQLite apps. The [checkout run](../COVERAGE.md#product-to-password-reset)
 also exercises a locally installed CLI with trimmed source paths.
-An independent developer walkthrough remains open.
+The [first independent walkthrough](../COVERAGE.md#independent-shop)
+covered both engines. Repeat it before sign-off.
 
 Rails loads the application environment for both the server and Solid
 Queue's generated `bin/jobs`. Compare railties' `commands/server/server_command.rb`
@@ -293,6 +294,8 @@ independent of the renderer's measured value.
   a users-only edit reused nine packages and cut edit-to-test time
   about sixfold on both engines. The batched roster kept three queries
   at the cost of an explicit composite-key lookup in application code.
+  [Full application builds](record.md#parallel-application-builds)
+  separate compiler peaks from the memory of all concurrent processes.
 
 ## Work outside the request
 

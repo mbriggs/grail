@@ -2852,8 +2852,6 @@ choice of consistency boundary for multi-query reads.
 The [connected build](docs/record.md#connected-roster-at-scale),
 [roster deletion](COVERAGE.md#rosters-during-deletion) and
 [collated joins](COVERAGE.md#collated-channel-keys) support this choice.
-The [view acceptance work](docs/roadmap.md#4-scale-across-domain-packages)
-remains open.
 
 ### D101. Is Windows a supported platform?
 
@@ -2863,10 +2861,6 @@ relies on Unix facilities. Keep the platform scope explicit in the
 [setup guide](README.md#scaffold-a-web-app). Windows portability checks
 are informational for release planning. A Windows result is not required
 for release readiness.
-
-## Pending
-
-None.
 
 ### D102. Where do named times belong?
 
@@ -2888,3 +2882,25 @@ JSON matched byte for byte. [Both workers](examples/store/report_window_test.go)
 read the prior wire value including nanoseconds. A [live Rails check](calendar/rails_test.go)
 compares all 156 zone names. Historical and future offsets still depend
 on installed time zone data.
+
+### D103. Should build costs change the query or driver APIs?
+
+Keep the current column methods and native transaction types. The
+[paired builds](docs/record.md#parallel-application-builds) failed the
+40-table adoption test. Making callers write `arel.Add(score, 1)` saved
+about 1% of archive bytes. The 100-table edit still compiled over a GB.
+Organize around D100 and budget for concurrent compilers on a cold build.
+
+A PostgreSQL shop compiles the SQLite driver for the CLI alone. SQLite
+applications do compile pgx. The [startup experiment](docs/record.md#application-and-tool-dependencies)
+isolated most linked pgx code to migration checking. Moving record, job
+and cache adapters would change imports and generated signatures while
+leaving that path live. Keep one Runner.Check for either engine in v0.1.
+Investigate a narrower startup boundary first if distribution size matters.
+Require identical pending, missing-file and error handling before changing
+it. No production, generated or application code changes follow from this
+trial. The existing database and allocation costs stand.
+
+## Pending
+
+None.
