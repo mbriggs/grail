@@ -660,6 +660,8 @@ resolves local files through `Assets.Path` and serves stable URLs directly.
 It limits lookup to one public directory. Nested trees, host selection,
 dependency rewriting and old revision retention remain application work.
 
+### Request tracing and shutdown
+
 Action Dispatch's `middleware/request_id.rb` echoes sanitized incoming
 IDs. [Grail generates its own](../web/README.md#request-ids). Active Job
 serializes job identity and emits enqueue and perform notifications.
@@ -677,6 +679,18 @@ reset data and verifies the next request gets a fresh ID. [SQLite
 job events](../COVERAGE.md#sqlite-job-events) trace a rolled-back label
 and a committed edit through retry and completion. A retry updates
 the same job in place, so it emits no second enqueue.
+
+[Campfire room deletion](../examples/campfire/rooms_test.go) lost the
+request ID on both cleanup attempts until the application copied it into
+the job environment. A restricted boost forces rollback before a successful
+retry. [Campfire](../examples/campfire/invitation_test.go) and the
+[generated worker](../cmd/grail/boot_test.go) log the ID on the failure
+report without the invalid payload. Both generated shops start separate
+web and worker processes and exit cleanly on interrupt. [Campfire drains
+event streams](../examples/campfire/events_test.go). [SQLite inventory](../examples/sqlite/queue_test.go)
+tests completion, cancellation and a concurrent printer failure during shutdown.
+
+### Application request tests
 
 Rails' `ActionDispatch::Integration::Session` and the independent users
 in `actionpack/test/controller/integration_test.rb` guide

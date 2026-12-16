@@ -80,8 +80,14 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	if strings.Contains(out, "private-job-secret") {
 		t.Fatal("logged job contents")
 	}
-	for _, field := range []string{"queue=passwords.reset", "attempt=1", "job_id="} {
-		if !strings.Contains(out, field) {
+	var failure string
+	for line := range strings.Lines(out) {
+		if strings.Contains(line, "source=application.active_job") {
+			failure = line
+		}
+	}
+	for _, field := range []string{"queue=passwords.reset", "attempt=1", "job_id=", "request_id=boot-42"} {
+		if !strings.Contains(failure, field) {
 			t.Errorf("missing %s in worker report", field)
 		}
 	}

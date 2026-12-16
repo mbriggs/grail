@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -360,7 +361,7 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
-	installed(t, db)
+	admin, _ := installed(t, db)
 	// Restrict one grandchild so the failure occurs inside the cascade.
 	_, err := db.Exec(ctx, `
 		INSERT INTO messages(room_id,creator_id,body) VALUES (1,1,'first'), (1,1,'second');
@@ -368,8 +369,15 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 		CREATE TABLE retained_boosts(boost_id bigint CONSTRAINT keep_boost REFERENCES boosts);
 		INSERT INTO retained_boosts SELECT max(id) FROM boosts`)
 	check(t, err)
-	check(t, chat.RemoveRoom(ctx, db, chat.User{ID: 1}, 1, false))
-
+	response := admin.request("/rooms/1", url.Values{"_method": {"DELETE"}}, nil)
+	expect(t, response, 302, "/")
+	id := response.Header().Get("X-Request-ID")
+	var attempts []string
+	ctx = job.WithObserver(ctx, func(worker context.Context, event job.Event) {
+		if event.Kind == job.Started {
+			attempts = append(attempts, job.CurrentEnvironment(worker).RequestID)
+		}
+	})
 	worked, err := chat.DestroyOneRoom(ctx, db)
 	if !worked || !record.Constraint(err, record.ForeignKeyViolation, "keep_boost") {
 		t.Fatalf("cleanup worked=%v error=%v, want restricted boost", worked, err)
@@ -408,6 +416,9 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 		t.Fatal("cleanup retry not claimed")
 	}
 	assertState(0, 0, 0, 0)
+	if id == "" || len(attempts) != 2 || attempts[0] != id || attempts[1] != id {
+		t.Fatalf("cleanup request %q reached attempts %q", id, attempts)
+	}
 }
 
 func TestSidebarOrdering(t *testing.T) {

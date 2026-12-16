@@ -19,6 +19,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -153,8 +154,24 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
 	mux.HandleFunc("DELETE /users/me/avatar", profile.Custom("RemoveAvatar"))
 	forms := web.FormProtection{MaxBytes: maxFormBytes, SessionCookie: "session_token"}
-	root.Handle("/", forms.Handler(limitUploads(web.ReportErrors(a.withRooms(mux)))))
+	actions := web.ReportErrors(a.withRooms(mux))
+	root.Handle("/", forms.Handler(limitUploads(web.RequestIDs(traceJobs(actions)))))
 	return handler
+}
+
+// Carry the server-issued ID into jobs without retaining request headers or cancellation.
+func traceJobs(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		env := job.CurrentEnvironment(ctx)
+		env.RequestID = web.RequestID(ctx)
+		ctx, err := job.WithEnvironment(ctx, env)
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 func (a *app) withRooms(mux *http.ServeMux) http.Handler {

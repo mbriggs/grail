@@ -171,6 +171,7 @@ github.com/mbriggs/grail/web.TestShutdownDrainsActiveRequest
 github.com/mbriggs/grail/examples/sqlite.TestLabelMaintenance
 github.com/mbriggs/grail/examples/sqlite.TestStockJobEvents
 github.com/mbriggs/grail/examples/sqlite.TestLabelReport
+github.com/mbriggs/grail/examples/sqlite.TestLabelWorkerShutdown
 github.com/mbriggs/grail/examples/sqlite.TestRecurringShelfLabels
 github.com/mbriggs/grail/examples/sqlite.TestBulkLabelRun
 github.com/mbriggs/grail/examples/sqlite.TestPermittedLabelRetry
@@ -253,10 +254,12 @@ github.com/mbriggs/grail/examples/campfire.TestTimelineAccess
 github.com/mbriggs/grail/examples/campfire.TestTimelineRevalidation
 github.com/mbriggs/grail/examples/campfire.TestMessageEditFrame
 github.com/mbriggs/grail/examples/campfire.TestRequestReport
+github.com/mbriggs/grail/examples/campfire.TestShutdownEndsEvents
 github.com/mbriggs/grail/examples/campfire.TestInvolvementCommit
 github.com/mbriggs/grail/examples/campfire.TestRichMessageText
 github.com/mbriggs/grail/examples/campfire.TestRoomFormSubmissions
 github.com/mbriggs/grail/examples/campfire.TestRoomAdministration
+github.com/mbriggs/grail/examples/campfire.TestRoomCleanupDependentFailure
 github.com/mbriggs/grail/examples/campfire.TestRoomIndex
 github.com/mbriggs/grail/examples/campfire.TestRoomGrantRollback
 github.com/mbriggs/grail/examples/campfire.TestLargeRoomMembership

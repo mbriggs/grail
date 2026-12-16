@@ -680,7 +680,8 @@ func TestSettingPairs(t *testing.T) {
 
 func TestWorkerReport(t *testing.T) {
 	db := database(t)
-	_, err := db.Exec(t.Context(), `INSERT INTO grail_jobs.pending(queue,payload) VALUES('campfire.destroy_room','"private-job-secret"')`)
+	_, err := db.Exec(t.Context(), `INSERT INTO grail_jobs.pending(queue,payload,environment)
+ VALUES('campfire.destroy_room','"private-job-secret"','{"request_id":"cleanup-42"}')`)
 	check(t, err)
 	env := map[string]string{"DATABASE_URL": db.Config().ConnString(), "CAMPFIRE_MAIL": "off"}
 	var logs bytes.Buffer
@@ -694,8 +695,14 @@ func TestWorkerReport(t *testing.T) {
 	if strings.Contains(logs.String(), "private-job-secret") {
 		t.Fatal("logged job contents")
 	}
-	for _, field := range []string{"source=application.active_job", "queue=campfire.destroy_room", "attempt=1", "job_id="} {
-		if !strings.Contains(logs.String(), field) {
+	var failure string
+	for line := range strings.Lines(logs.String()) {
+		if strings.Contains(line, "source=application.active_job") {
+			failure = line
+		}
+	}
+	for _, field := range []string{"source=application.active_job", "queue=campfire.destroy_room", "attempt=1", "job_id=", "request_id=cleanup-42"} {
+		if !strings.Contains(failure, field) {
 			t.Fatalf("missing %s in %q", field, logs.String())
 		}
 	}
@@ -710,7 +717,8 @@ func TestRequestReport(t *testing.T) {
 	defer slog.SetDefault(previous)
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	w := admin.request("/account/edit?token=private-request-secret", nil, nil)
-	if w.Code != 500 || !strings.Contains(logs.String(), "source=application.action_dispatch") || strings.Contains(logs.String(), "private-request-secret") {
+	id := w.Header().Get("X-Request-ID")
+	if w.Code != 500 || id == "" || !strings.Contains(logs.String(), "request_id="+id) || !strings.Contains(logs.String(), "source=application.action_dispatch") || strings.Contains(logs.String(), "private-request-secret") {
 		t.Fatalf("unexpected HTTP report for status %d: %q", w.Code, logs.String())
 	}
 }

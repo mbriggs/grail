@@ -24,9 +24,8 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 2. Make the application paths agree
 
-- [ ] **Trace requests and transactions.** Compare generated startup with
-  Stockroom, Campfire and SQLite. Check worker retry, delivery and shutdown.
-  Verify request correlation and redaction across the worker boundary.
+Recheck [request tracing and shutdown](parity.md#request-tracing-and-shutdown)
+when changing startup or the worker boundary.
 
 ## 3. Deliver reusable workflows
 

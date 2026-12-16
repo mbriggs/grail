@@ -79,6 +79,11 @@ go run . mailbox
 
 Run `go run . work` to drain ready jobs or `go run . worker` to keep polling until SIGTERM or interrupt. Use `grail jobs:processes` to inspect [supervised services](../../job/README.md#supervising-workers-and-schedulers). The one-shot drain runs without registration. By default, both commands use global job priority across enabled queues. Run `go run . worker campfire.verification campfire.destroy_room` to prefer verification mail, or `go run . work 'campfire.destroy_*'` to drain only room cleanup. `CAMPFIRE_MAIL=off` leaves queued mail untouched. See [queue selection](../../job/README.md#selecting-queues). Mail stays in PostgreSQL in plain text, including the links. Use test addresses only. Verification links expire after 24 hours and can be used once. Replacing a join link invalidates pending requests and previously delivered links. An existing active member receives a sign-in link instead.
 
+To trace a queued room deletion, match the response's `X-Request-ID`
+to `request_id` on worker attempts and error reports. Campfire assigns
+the ID on the server. Cleanup retries keep it even after the browser
+disconnects.
+
 Run `go run . scheduler` alongside `go run . worker` for ongoing cleanup. The [scheduler](maintenance.go) uses [Solid Queue schedule phrases](../../job/README.md#recurring-tasks) for both cleanup tasks. They compile to the same cron expressions as before, preserving the next scheduled times. The scheduler can enqueue both tasks concurrently when they are overdue. Every five minutes a [recurring enqueue hook](../../job/README.md#recurring-enqueue-hooks) checks the cable and connection expiry indexes. When both are clear it advances the schedule without inserting a job. Otherwise it queues `campfire.trim_cable` to remove up to 500 cable messages older than a day and 500 expired presence or typing records. A full batch queues another cleanup transaction. Topic positions are retained.
 
 At minute 12 of each hour the scheduler queues `campfire.cleanup_verifications`.

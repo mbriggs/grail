@@ -319,9 +319,9 @@ func TestNewApp(t *testing.T) {
 				t.Fatal("missing or unredacted request failure report")
 			}
 			// Use the application database after all concurrent reset tests exit.
-			seed := `INSERT INTO grail_jobs.pending(queue,payload) VALUES('passwords.reset','"private-job-secret"')`
+			seed := `INSERT INTO grail_jobs.pending(queue,payload,environment) VALUES('passwords.reset','"private-job-secret"','{"request_id":"boot-42"}')`
 			if backend == "sqlite" {
-				seed = `INSERT INTO grail_jobs_pending(queue,payload) VALUES('passwords.reset',CAST('"private-job-secret"' AS BLOB))`
+				seed = `INSERT INTO grail_jobs_pending(queue,payload,environment) VALUES('passwords.reset',CAST('"private-job-secret"' AS BLOB),CAST('{"request_id":"boot-42"}' AS BLOB))`
 			}
 			if err := os.WriteFile(filepath.Join(app, "db/seeds.sql"), []byte(seed+";"), 0600); err != nil {
 				t.Fatal(err)

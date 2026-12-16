@@ -74,7 +74,7 @@ func runEnv(args []string, getenv func(string) string, out io.Writer) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(args) > 0 {
-		ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation"))
+		ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "request_id"))
 		return command(job.WithObserver(ctx, job.LogEvents(nil)), db, config, args, out)
 	}
 	config.Streams, err = streamVerifier(getenv("CAMPFIRE_STREAM_KEY"), getenv("CAMPFIRE_FALLBACK_STREAM_KEY"))
