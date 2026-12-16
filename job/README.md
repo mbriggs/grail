@@ -71,6 +71,9 @@ usual lease recovery rules apply.
 
 ## Resumable jobs
 
+For SQLite use [sqlitejob.Runner and sqlitejob.ResumePolicy](../examples/sqlite/README.md#resume-a-job).
+Both engines share the step and cursor API.
+
 Upgrade every worker on a queue before allowing jobs to pause. A consumer that ignores a saved cursor can repeat work.
 
 Use a stable name for each step. Return a pause directly or wrap it with a single `%w` at each layer. Joining a pause with a write error fails a transactional attempt and rolls back the page. In this example, each invocation copies a page and records the next ID in the same database transaction.

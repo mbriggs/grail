@@ -189,6 +189,11 @@ github.com/mbriggs/grail/job.TestConcurrencyScheduledPriority
 github.com/mbriggs/grail/job.TestNamedRetryBudgets
 github.com/mbriggs/grail/job.TestStopRollbackAndFencing
 github.com/mbriggs/grail/job.TestPolicyDecisions
+github.com/mbriggs/grail/job/sqlite.TestCheckpointFencing
+github.com/mbriggs/grail/job/sqlite.TestCheckpointGraceExpiry
+github.com/mbriggs/grail/job/sqlite.TestContinuationAtomicity
+github.com/mbriggs/grail/job/sqlite.TestContinuationShutdown
+github.com/mbriggs/grail/job/sqlite.TestContinuationLimits
 github.com/mbriggs/grail/job/sqlite.TestBatchLifecycle
 github.com/mbriggs/grail/job/sqlite.TestBatchRecovery
 github.com/mbriggs/grail/job/sqlite.TestBatchRetry

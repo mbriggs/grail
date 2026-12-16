@@ -22,6 +22,7 @@ func TestUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	checkStocktake(t, db)
 	const q sqlitejob.Queue[string] = "shop.print"
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
@@ -106,5 +107,59 @@ func TestUpgrade(t *testing.T) {
 	var n int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name='Tea'").Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
+	}
+}
+
+// The first module version checkpoints one product. The next version must
+// resume from the same job and only then enqueue the audit.
+func checkStocktake(t *testing.T, db *sql.DB) {
+	t.Helper()
+	ctx := t.Context()
+	first := os.Getenv("SHOP_STAGE") == "enqueue"
+	const q sqlitejob.Queue[string] = "shop.stocktake"
+	const audit sqlitejob.Queue[job.BatchResult] = "shop.stocktake.audit"
+	if first {
+		_, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnSuccess: sqlitejob.BatchCallback{Queue: audit}}, func(tx *sqlite.Tx, id job.BatchID) error {
+			return q.EnqueueWith(ctx, tx, "Coffee", sqlitejob.Options{Batch: id})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := sqlitejob.Runner[string]{Queue: q, Attempts: 1, Resume: &sqlitejob.ResumePolicy[string]{Wait: job.Fixed(0, 0)}}
+	ok, err := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
+		return job.RunCursor(ctx, job.Step{Name: "stocktake"}, int64(0), func(c *job.Cursor[int64]) error {
+			if first {
+				if _, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1)); err != nil {
+					return err
+				}
+				return c.Pause(id)
+			}
+			if !c.Resumed() || c.Value() != id {
+				return errors.New("missing stocktake checkpoint")
+			}
+			var n int
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name=?", name).Scan(&n); err != nil {
+				return err
+			}
+			if n != 1 {
+				return errors.New("first stocktake page missing or duplicated")
+			}
+			return nil
+		})
+	})(ctx)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if done, err := sqlitejob.BatchMaintenance(db)(ctx); err != nil || done == first {
+		t.Fatal(done, err)
+	}
+	if worked, err := audit.Poll(db, func(_ context.Context, _ int64, r job.BatchResult) error {
+		if r.Completed != 1 || r.Total != 1 {
+			return errors.New("wrong stocktake counts")
+		}
+		return nil
+	})(ctx); err != nil || worked == first {
+		t.Fatal(worked, err)
 	}
 }

@@ -2012,6 +2012,26 @@ savepoint. On insertion failure, keep the member results and delay the
 pair three seconds. A transaction failure leaves the batch eligible
 again. Delivery can retry independently of the batch.
 
+### D70. What does a SQLite checkpoint commit?
+
+Keep the same job ID and batch membership until the last page. For
+example, the [shop stocktake](cmd/grail/testdata/release_sqlite.go)
+creates a product before pausing. Its new worker must resume after
+that product and enqueue one audit for the entire stocktake.
+
+Share the [continuation rules](internal/jobrun/steps.go) with PostgreSQL.
+Charge each successful pause to the resumption counter under the reserved
+empty retry key. This keeps the crash budget available even for thousands
+of pages. A manual retry resets the budgets and keeps the last cursor.
+
+Use the [same fenced update](internal/sqlitejob/policy.go) as retry
+routing. In a transactional handler, a pause commits page effects and
+progress together. A failed checkpoint rolls them both back. This
+holds the SQLite writer for one page, so bound the amount of work.
+An external handler may advance after an error. External effects can
+repeat if the worker loses its lease before saving progress. Use the
+job ID and page position together as an idempotency key.
+
 ## Pending
 
 None.

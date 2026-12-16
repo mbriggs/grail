@@ -573,6 +573,26 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite job continuations
+
+[SQLite](job/sqlite/continuation_test.go) and [PostgreSQL](job/continuation_test.go)
+each compare the full attempt, cursor and step notification sequence
+with [the same live Active Job probe](job/testdata/continuation.rb).
+A seven-page SQLite batch joins a pause with a write failure and
+retries exactly that page. One callback follows the last page.
+A trigger rejects the checkpoint after a page insert. The insert
+rolls back. A second WAL connection takes an expired claim and advances
+the cursor before the stale owner returns. Only the replacement wins.
+
+Shutdown preserves a cursor above 2⁵³. Grace expiry after external
+progress returns the attempt budget. A routed resume checks priority,
+limit exhaustion, manual retry and refusal by an incompatible handler.
+[Migration rollback](job/sqlite/transaction_test.go) refuses to drop
+saved state. The [shop](cmd/grail/testdata/release_sqlite.go) resumes a
+stocktake across separate processes and local module versions. These
+checks cover durable SQLite writes. A remote effect still needs its own
+deduplication.
+
 ## SQLite job batches
 
 The [live Solid Queue trace](job/testdata/batch_lifecycle.rb) creates two

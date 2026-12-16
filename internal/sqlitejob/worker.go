@@ -3,6 +3,7 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -24,6 +25,7 @@ type Runner struct {
 	Queue    string
 	Attempts int
 	Wait     time.Duration
+	Resume   *jobrun.Resume
 	Decide   func(map[string]int, error) (jobrun.Decision, bool)
 	Stop     func(context.Context, *sqlite.Tx, Claim, jobrun.Decision) error
 }
@@ -75,25 +77,64 @@ func (h Handler) PerformOne(ctx context.Context, db *sql.DB) (bool, error) {
 func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Time, handle func(context.Context, int64, []byte) error) error {
 	ctx = jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt, "")
 	var failure error
+	var resume jobrun.Decision
 	err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.Renew(tick, db) }, func(work context.Context) {
-		failure = r.invoke(c, func() error { return handle(work, c.ID, c.Payload) })
+		resume, failure = r.invoke(work, c, false, func(inner context.Context) error { return handle(inner, c.ID, c.Payload) })
 	})
 	if err != nil {
 		return jobrun.Finish(context.WithoutCancel(ctx), failure, err, false)
 	}
+	if resume.Progress != nil {
+		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if jobrun.Interrupted(ctx, failure) {
+			return jobrun.Finish(finish, nil, c.release(finish, db, resume.Progress), false)
+		}
+		return jobrun.Finish(finish, resume.Cause, c.applyDecision(finish, db, resume), false)
+	}
 	return r.resolve(ctx, db, c, failure)
 }
 
-func (r Runner) invoke(c Claim, handle func() error) (failure error) {
+func (r Runner) invoke(ctx context.Context, c Claim, tx bool, handle func(context.Context) error) (resume jobrun.Decision, failure error) {
 	if jobrun.DefaultAttempt(c.Attempt, c.counts) > r.Attempts {
-		return errExpired
+		return resume, errExpired
 	}
 	defer func() {
 		if v := recover(); v != nil {
 			failure = fmt.Errorf("sqlitejob: handler panic: %v", v)
 		}
 	}()
-	return handle()
+	if r.Resume == nil {
+		if len(c.Progress) > 0 {
+			return resume, fmt.Errorf("%w: saved progress requires a resume policy", jobrun.ErrInvalidStep)
+		}
+		return resume, handle(ctx)
+	}
+	data := c.Progress
+	if len(data) == 0 {
+		data = []byte("{}")
+	}
+	steps, err := jobrun.LoadSteps(data)
+	if err != nil {
+		return resume, err
+	}
+	steps.Transactional = tx
+	steps.ResumePending = steps.Current != "" || len(steps.Completed) > 0
+	err = func() error {
+		defer func() { steps.Closed = true }()
+		return handle(context.WithValue(ctx, jobrun.StepsKey{}, steps))
+	}()
+	if jobrun.Interrupted(ctx, err) {
+		if !tx && steps.Advanced {
+			raw, encodeErr := json.Marshal(steps.Progress)
+			if encodeErr != nil {
+				return resume, encodeErr
+			}
+			resume.Progress = raw
+		}
+		return resume, err
+	}
+	return r.Resume.Resolve(steps, c.Resumptions(), err)
 }
 
 // Match the PostgreSQL character budget without binding unbounded strings

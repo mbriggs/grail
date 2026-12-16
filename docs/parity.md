@@ -154,8 +154,18 @@ PostgreSQL names a failed execution. SQLite keeps one row per job, so
 [the operator selects a job and generation](../examples/sqlite/README.md#recover-failed-labels).
 This preserves the worker's deduplication key without letting a stale
 command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
-exhausts a named printer rule and recovers through the CLI. SQLite still
-lacks continuations.
+exhausts a named printer rule and recovers through the CLI.
+
+### Job continuations
+
+Active Job [serializes steps and cursors](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/continuable.rb).
+Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/continuation_test.rb)
+distinguish progress from repeated errors at the same cursor.
+[Both Grail workers](../COVERAGE.md#sqlite-job-continuations) resume
+a stable logical job in place. A [transactional page](../DECISIONS.md#d70-what-does-a-sqlite-checkpoint-commit)
+rolls back on error even after cursor advancement. SQLite exposes
+attempt, priority and resumption counts via `job.Current`. Submission
+and original schedule timestamps remain unavailable on SQLite.
 
 ### Job batches
 

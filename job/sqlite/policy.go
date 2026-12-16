@@ -4,13 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
+
+// ResumePolicy schedules a new attempt after a checkpoint. Zero allows
+// unlimited resumptions. A nil Wait uses five seconds.
+type ResumePolicy[T any] struct {
+	MaxResumptions       int
+	Wait                 job.Delay
+	Queue                Queue[T]
+	Priority             *int32
+	DisableResumeOnError bool
+}
 
 // Rule matches one class of errors. A retry rule needs a stable Name.
 // Causes matching the same rule share a budget. A discard rule needs
@@ -39,6 +51,13 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 		return Handler{}
 	}
 	worker := engine.Runner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
+	if p := r.Resume; p != nil {
+		queue := string(p.Queue)
+		if p.MaxResumptions < 0 || !utf8.ValidString(queue) || strings.ContainsRune(queue, 0) {
+			return Handler{}
+		}
+		worker.Resume = &jobrun.Resume{MaxResumptions: p.MaxResumptions, Wait: p.Wait, Queue: queue, Priority: p.Priority, DisableResumeOnError: p.DisableResumeOnError}
+	}
 	if len(r.Rules) > 0 {
 		worker.Decide = func(counts map[string]int, cause error) (jobrun.Decision, bool) {
 			return jobrun.Decide(r.Rules, Rule[T].policy, counts, cause)
@@ -67,13 +86,18 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 		}
 		return attempt.Handle(func(work context.Context, id int64, payload []byte) error { return run(work, nil, id, payload) })
 	}
-	if r.OnStop == nil && !slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil }) {
-		return Handler{build(false)}
-	}
-	// Each invocation owns the decoded value. Keep it through a handler
-	// panic or rollback without decoding the payload a second time.
+	callbacks := r.OnStop != nil || slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil })
+	shared := build(false)
 	return Handler{engine.Handler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c engine.Claim, polled time.Time) error {
-		return build(true).Run(ctx, db, c, polled)
+		h := shared
+		if callbacks {
+			h = build(true)
+		}
+		if ctx.Value(jobrun.StepsKey{}) != nil {
+			ctx = context.WithValue(ctx, jobrun.StepsKey{}, (*jobrun.Steps)(nil))
+		}
+		ctx = context.WithValue(ctx, jobrun.ExecutionKey{}, job.Execution{Queue: worker.Queue, JobID: c.ID, Attempt: c.Attempt, Priority: c.Priority, Resumptions: c.Resumptions()})
+		return h.Run(ctx, db, c, polled)
 	}}}
 }
 

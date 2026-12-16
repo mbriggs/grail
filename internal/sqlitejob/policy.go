@@ -38,6 +38,9 @@ func (r Runner) decision(c Claim, failure error) jobrun.Decision {
 			return result
 		}
 	}
+	if errors.Is(failure, jobrun.ErrInvalidStep) || errors.Is(failure, jobrun.ErrResumeLimit) {
+		return d
+	}
 	if jobrun.DefaultAttempt(c.Attempt, c.counts) < r.Attempts && !errors.Is(failure, jobrun.ErrInvalidPayload) {
 		d.Retry = true
 		d.Wait = r.Wait
@@ -74,7 +77,7 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 	if d.Discard {
 		return c.Finish(ctx, db)
 	}
-	if d.Name != "" {
+	if d.Name != "" || d.Progress != nil {
 		if c.counts == nil {
 			c.counts = retryCounts{}
 		}
@@ -89,16 +92,20 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 		counts = string(data)
 	}
 	const update = "UPDATE grail_jobs_pending SET token=NULL,reserved_until=NULL,retry_counts=?,last_error=?"
-	if !d.Retry {
+	if !d.Retry && d.Progress == nil {
 		return c.apply(ctx, db, update+",failures=failures+1,failed_at="+now, counts, diagnostic(d.Cause))
 	}
 	delay := d.Wait.Milliseconds()
 	if d.Wait%time.Millisecond != 0 {
 		delay++
 	}
-	return c.apply(ctx, db, update+`,queue=coalesce(nullif(?,''),queue),priority=coalesce(?,priority),
+	var last any
+	if d.Progress == nil {
+		last = diagnostic(d.Cause)
+	}
+	return c.apply(ctx, db, update+`,continuation=coalesce(?,continuation),queue=coalesce(nullif(?,''),queue),priority=coalesce(?,priority),
  admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'scheduled' END,
- available_at=`+now+"+?", counts, diagnostic(d.Cause), d.Queue, d.Priority, delay)
+ available_at=`+now+"+?", counts, last, d.Progress, d.Queue, d.Priority, delay)
 }
 
 // Take the writer and verify ownership before calling application code.

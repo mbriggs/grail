@@ -233,7 +233,38 @@ Drain old workers before installing the limit migration. Older readers
 cannot distinguish blocked jobs. Run `grail g install --sqlite job` and
 migrate before restarting workers. Rollback refuses outstanding keyed work.
 
-### Finish a batch of labels
+### Resume a job
+
+Apply the [continuation migration](db/migrate/20261216001752_continue_sqlite_jobs.job.sql)
+before starting the new workers. Upgrade every consumer of the queue
+before saving a cursor. Downgrading the schema requires finishing or
+discarding all jobs with saved progress, including parked jobs.
+
+```go
+runner := sqlitejob.Runner[int64]{
+    Queue: "inventory.stocktake",
+    Resume: &sqlitejob.ResumePolicy[int64]{Wait: job.Fixed(0, 0)},
+}
+poll := runner.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id, warehouse int64) error {
+    return job.RunCursor(ctx, job.Step{Name: "count"}, int64(0), func(c *job.Cursor[int64]) error {
+        next, more, err := countPage(ctx, tx, warehouse, c.Value())
+        if err != nil || !more {
+            return err
+        }
+        return c.Pause(next)
+    })
+})
+```
+
+Each page commits its writes and cursor together. The final page returns
+nil. An error rolls the page back even when joined with a pause.
+External handlers using `Poll` may resume after an error if they advanced
+the cursor. Set `DisableResumeOnError` to use the usual error rules instead.
+Pauses have their own `MaxResumptions` budget. A manual retry resets the
+budgets and retains the cursor. Keep names and types stable across
+deployments. See [steps, isolation and shutdown](../../job/README.md#resumable-jobs).
+
+## Finish a batch of labels
 
 Install the [batch migration](db/migrate/20261216000621_batch_sqlite_jobs.job.sql)
 and upgrade workers before submitting members. The reverse migration

@@ -64,12 +64,16 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 }
 
 type Claim struct {
-	ID      int64
-	Attempt int
-	Payload []byte
-	token   string
-	counts  retryCounts
+	ID       int64
+	Attempt  int
+	Payload  []byte
+	Progress []byte
+	Priority int32
+	token    string
+	counts   retryCounts
 }
+
+func (c Claim) Resumptions() int { return c.counts[""] }
 
 const (
 	NowSQL   = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
@@ -100,7 +104,7 @@ const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE q
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload,retry_counts"
+const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload,retry_counts,continuation,priority"
 
 // Take checks eligibility and updates the lease in one writer turn.
 // A due job among the first 128 in priority order beats every later
@@ -110,7 +114,7 @@ func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 		return Claim{}, err
 	}
 	c := Claim{token: rand.Text()}
-	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts)
+	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority)
 	if err != nil {
 		return Claim{}, err
 	}
@@ -127,7 +131,11 @@ func (c Claim) Renew(ctx context.Context, db writer) error {
 // Release returns interrupted work after the handler has stopped. Reuse
 // the attempt budget, never the claim token.
 func (c Claim) Release(ctx context.Context, db writer) error {
-	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+now+", token=NULL, attempts=attempts-1, reserved_until="+now+"+duration_ms")
+	return c.release(ctx, db, nil)
+}
+
+func (c Claim) release(ctx context.Context, db writer, progress []byte) error {
+	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET continuation=coalesce(?,continuation), available_at="+now+", token=NULL, attempts=attempts-1, reserved_until="+now+"+duration_ms", progress)
 }
 
 // Finish can share a transaction with the handler's database effects.
@@ -166,7 +174,7 @@ func NewSelector(names []string, global bool) (Selector, error) {
 	}
 	query := claimUpdate + `(SELECT p.id FROM json_each(?3) AS selected
  CROSS JOIN grail_jobs_pending AS p ON p.id=` + strings.ReplaceAll(candidate, "?3", "selected.value") +
-		" ORDER BY " + order + " LIMIT 1) RETURNING id,attempts,payload,retry_counts,queue"
+		" ORDER BY " + order + " LIMIT 1) RETURNING id,attempts,payload,retry_counts,continuation,priority,queue"
 	return Selector{query, string(encoded)}, nil
 }
 
@@ -176,7 +184,7 @@ func (s Selector) Take(ctx context.Context, db *sql.DB) (Claim, string, error) {
 	}
 	c := Claim{token: rand.Text()}
 	var name string
-	err := db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &name)
+	err := db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &name)
 	if err != nil {
 		return Claim{}, "", err
 	}

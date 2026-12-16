@@ -1,0 +1,302 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+func TestRailsContinuationSequence(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	db, other := openQueue(t)
+	var output, trace strings.Builder
+	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) {
+		info := e.Continuation
+		if info == nil {
+			return
+		}
+		switch e.Kind {
+		case job.StepStarted:
+			fmt.Fprintln(&trace, "start", info.Step, info.Resumed)
+		case job.StepFinished:
+			fmt.Fprintln(&trace, "end", info.Step, info.Reason != "")
+		case job.StepSkipped:
+			fmt.Fprintln(&trace, "skip", info.Step)
+		case job.ContinuationInterrupted:
+			fmt.Fprintln(&trace, "interrupt", info.Reason, info.Step, info.CompletedSteps)
+		case job.ContinuationResumed:
+			fmt.Fprintln(&trace, "resume", info.Step, info.CompletedSteps)
+		}
+	})
+	r := Runner[int]{Queue: "probe", Attempts: 1, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
+	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
+	handle := func(ctx context.Context, id int64, _ int) error {
+		e, ok := job.Current(ctx)
+		if !ok || e.JobID != id || e.Attempt != e.Resumptions+1 {
+			return errors.New("lost execution")
+		}
+		fmt.Fprintln(&output, "attempt", e.Resumptions)
+		step := func(name string, isolated bool) error {
+			return (job.Step{Name: name, Isolated: isolated}).Run(ctx, func() error { fmt.Fprintln(&output, name); return nil })
+		}
+		if err := step("start", false); err != nil {
+			return err
+		}
+		if err := job.RunCursor(ctx, job.Step{Name: "scan"}, 0, func(c *job.Cursor[int]) error {
+			fmt.Fprintln(&output, "scan", c.Value(), c.Resumed())
+			if c.Value() == 0 {
+				return c.Pause(1)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := step("publish", true); err != nil {
+			return err
+		}
+		return step("done", false)
+	}
+	for i, pool := range []*sql.DB{db, other, db, other, db} {
+		if worked, err := r.Poll(pool, handle)(ctx); worked != (i < 4) || err != nil {
+			t.Fatal(i, worked, err)
+		}
+	}
+	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/continuation.rb")
+	data, err := cmd.CombinedOutput()
+	if err != nil || string(data) != output.String()+trace.String() {
+		t.Fatalf("Rails %s\nSQLite %s%s\n%v", data, output.String(), trace.String(), err)
+	}
+}
+
+func TestContinuationAtomicity(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	_, err := db.ExecContext(ctx, "CREATE TABLE printed(page INTEGER PRIMARY KEY)")
+	mustOK(t, err)
+	const q Queue[int] = "print"
+	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "audit"}}, func(tx *sqlite.Tx, id job.BatchID) error {
+		return q.EnqueueWith(ctx, tx, 7, Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}})
+	})
+	mustOK(t, err)
+	r := Runner[int]{Queue: q, Attempts: 2, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
+	broken := errors.New("paper jam")
+	calls := 0
+	printPage := func(ctx context.Context, tx *sqlite.Tx, _ int64, total int) error {
+		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
+			calls++
+			page := c.Value()
+			if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", page); err != nil {
+				return err
+			}
+			if calls == 2 {
+				return errors.Join(c.Pause(page+1), broken)
+			}
+			if page+1 < total {
+				return fmt.Errorf("next: %w", c.Pause(page+1))
+			}
+			return nil
+		})
+	}
+	for attempt := 1; attempt <= 8; attempt++ {
+		worked, err := r.PollTx(db, printPage)(ctx)
+		if !worked || ((attempt == 2) != errors.Is(err, broken)) || (attempt != 2 && err != nil) {
+			t.Fatal(attempt, worked, err)
+		}
+		if attempt == 2 {
+			expire(t, db)
+		}
+		var n int
+		mustOK(t, other.QueryRowContext(ctx, "SELECT count(*) FROM printed").Scan(&n))
+		if n != max(1, attempt-1) {
+			t.Fatal(attempt, n)
+		}
+		if done, err := BatchMaintenance(other)(ctx); done != (attempt == 8) || err != nil {
+			t.Fatal(attempt, done, err)
+		}
+		db, other = other, db
+	}
+	b, err := BatchStatus(ctx, db, id)
+	if err != nil || b.Total != 1 || b.Completed != 1 || b.State() != job.BatchCompleted {
+		t.Fatal(b, err)
+	}
+	if n, err := Queue[int]("audit").ClearReady(ctx, db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestContinuationShutdown(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	const q Queue[int] = "print"
+	mustOK(t, q.Enqueue(ctx, db, 7))
+	parent, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
+	calls := 0
+	handle := func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+		return job.RunCursor(ctx, job.Step{Name: "page"}, int64(0), func(c *job.Cursor[int64]) error {
+			calls++
+			if !c.Resumed() {
+				stop()
+				return c.Set(9007199254740993)
+			}
+			if c.Value() != 9007199254740993 {
+				return errors.New("cursor mismatch")
+			}
+			return nil
+		})
+	}
+	w := job.Worker{Queues: []job.Poll{r.PollTx(db, handle)}, OnError: func(err error) { t.Error(err); stop() }}
+	mustOK(t, w.Run(parent))
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+	if ok, err := r.PollTx(other, handle)(ctx); err != nil || !ok || calls != 2 {
+		t.Fatal(ok, err, calls)
+	}
+}
+
+func TestContinuationLimits(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	const q Queue[int] = "print"
+	mustOK(t, q.Enqueue(ctx, db, 7))
+	priority := int32(-99)
+	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{MaxResumptions: 1, Queue: "resume", Priority: &priority, Wait: job.Fixed(0, 0)}}
+	broken := errors.New("lost connection")
+	handle := func(ctx context.Context, _ int64, _ int) error {
+		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
+			if c.Resumed() {
+				e, _ := job.Current(ctx)
+				if c.Value() != 1 || e.Priority != priority || e.Queue != "resume" {
+					t.Fatal(e, c.Value())
+				}
+				return c.Pause(2)
+			}
+			if err := c.Set(1); err != nil {
+				return err
+			}
+			return broken
+		})
+	}
+	if ok, err := r.Poll(db, handle)(ctx); !ok || !errors.Is(err, broken) {
+		t.Fatal(ok, err)
+	}
+	r.Queue = "resume"
+	if ok, err := r.Poll(other, handle)(ctx); !ok || !errors.Is(err, job.ErrResumeLimit) {
+		t.Fatal(ok, err)
+	}
+	fs, err := r.Queue.Failures(ctx, db, 0, 1)
+	if err != nil || len(fs) != 1 || fs[0].Attempts != 2 {
+		t.Fatal(fs, err)
+	}
+	if ok, err := r.Queue.Retry(ctx, db, fs[0].FailureID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := r.Queue.Poll(db, func(context.Context, int64, int) error { t.Fatal("lost checkpoint"); return nil })(ctx); !ok || !errors.Is(err, job.ErrInvalidStep) {
+		t.Fatal(ok, err)
+	}
+}
+
+func TestCheckpointFencing(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	r := Runner[int]{Queue: "scan", Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
+	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
+	_, err := db.ExecContext(ctx, `CREATE TABLE copied(page INTEGER PRIMARY KEY);
+ CREATE TRIGGER reject_checkpoint BEFORE UPDATE OF continuation ON grail_jobs_pending
+ BEGIN SELECT RAISE(ABORT,'checkpoint refused'); END`)
+	mustOK(t, err)
+	ok, err := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO copied VALUES(0)"); err != nil {
+				return err
+			}
+			return c.Pause(1)
+		})
+	})(ctx)
+	if !ok || err == nil || !strings.Contains(err.Error(), "checkpoint refused") {
+		t.Fatal(ok, err)
+	}
+	var copied, leased, advanced int
+	mustOK(t, other.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM copied),count(token),count(continuation) FROM grail_jobs_pending").Scan(&copied, &leased, &advanced))
+	if copied != 0 || leased != 1 || advanced != 0 {
+		t.Fatal(copied, leased, advanced)
+	}
+	_, err = other.ExecContext(ctx, "DROP TRIGGER reject_checkpoint")
+	mustOK(t, err)
+	expire(t, other)
+	// Another owner saves page 2 before the expired owner tries to save page 1.
+	page := func(next int) func(context.Context, int64, int) error {
+		return func(ctx context.Context, _ int64, _ int) error {
+			return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
+				if next == 0 {
+					if !c.Resumed() || c.Value() != 2 {
+						return errors.New("stale cursor won")
+					}
+					return nil
+				}
+				if c.Resumed() {
+					return errors.New("unexpected cursor")
+				}
+				return c.Pause(next)
+			})
+		}
+	}
+	ok, err = r.Poll(db, func(ctx context.Context, id int64, v int) error {
+		expire(t, other)
+		if ok, err := r.Poll(other, page(2))(ctx); !ok || err != nil {
+			return fmt.Errorf("replacement claim: %v %v", ok, err)
+		}
+		return page(1)(ctx, id, v)
+	})(ctx)
+	if !ok || !errors.Is(err, job.ErrClaimLost) {
+		t.Fatal(ok, err)
+	}
+	if ok, err := r.Poll(other, page(0))(ctx); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+}
+
+func TestCheckpointGraceExpiry(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	r := Runner[int]{Queue: "scan", Attempts: 1, Resume: &ResumePolicy[int]{}}
+	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
+	parent, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	handler := func(ctx context.Context, _ int64, _ int) error {
+		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
+			if err := c.Set(7); err != nil {
+				return err
+			}
+			stop()
+			<-ctx.Done()
+			return ctx.Err()
+		})
+	}
+	w := job.Worker{Queues: []job.Poll{r.Poll(db, handler)}, Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }}
+	mustOK(t, w.Run(parent))
+	ok, err := r.Poll(other, func(ctx context.Context, _ int64, _ int) error {
+		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
+			e, _ := job.Current(ctx)
+			if e.Attempt != 1 || e.Resumptions != 0 || !c.Resumed() || c.Value() != 7 {
+				return errors.New("grace expiry lost progress or charged an attempt")
+			}
+			return nil
+		})
+	})(ctx)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+}

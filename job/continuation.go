@@ -67,6 +67,10 @@ func (s Step) run(ctx context.Context, fn func(*continuation, bool) error) (err 
 		return fmt.Errorf("%w: empty, duplicate, nested or invalid name %q", ErrInvalidStep, name)
 	}
 	i := len(c.Seen)
+	if c.ResumePending {
+		c.ResumePending = false
+		emitStep(c, ctx, ContinuationResumed, ContinuationEvent{Step: c.Current}, 0, nil)
+	}
 	c.Seen[name] = true
 	if i < len(c.Completed) {
 		if c.Completed[i] != name {

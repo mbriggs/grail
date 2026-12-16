@@ -202,7 +202,7 @@ func TestTransactionRechecksClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Runner{Queue: "labels", Attempts: 5}
-	err = r.transaction(ctx, db, old, func(*sqlite.Tx) error { t.Error("stale handler ran"); return nil })
+	err = r.transaction(ctx, db, old, func(context.Context, *sqlite.Tx) error { t.Error("stale handler ran"); return nil })
 	if !errors.Is(err, ErrLost) {
 		t.Fatal(err)
 	}

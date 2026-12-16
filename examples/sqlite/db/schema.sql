@@ -58,7 +58,8 @@ CREATE TABLE grail_jobs_pending (
 , readmitted INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0
  CHECK(priority BETWEEN -2147483648 AND 2147483647), key_digest BLOB, capacity INTEGER, duration_ms INTEGER, discard_conflict INTEGER, reserved_until INTEGER, admission TEXT NOT NULL DEFAULT 'ready'
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
- CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id)) STRICT
+ CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
+ CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object')) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -245,3 +246,4 @@ INSERT INTO schema_migrations(version) VALUES (20261215234258);
 INSERT INTO schema_migrations(version) VALUES (20261215235231);
 INSERT INTO schema_migrations(version) VALUES (20261215235835);
 INSERT INTO schema_migrations(version) VALUES (20261216000621);
+INSERT INTO schema_migrations(version) VALUES (20261216001752);

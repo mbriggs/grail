@@ -28,7 +28,7 @@ type Progress struct {
 // Steps lives for one handler invocation. Only Progress survives a pause.
 type Steps struct {
 	Progress
-	Transactional                        bool
+	Transactional, ResumePending         bool
 	Reason                               string
 	Seen                                 map[string]bool
 	Running, Advanced, Isolating, Closed bool

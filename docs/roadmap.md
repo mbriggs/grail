@@ -83,10 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite job batches](../COVERAGE.md#sqlite-job-batches), compare
-  continuations with Active Job and PostgreSQL. Verify cursor durability
-  across restarts, transactional page effects, interruption, retry budgets,
-  batch membership and final callbacks through a generated app.
+  After [SQLite continuations](../COVERAGE.md#sqlite-job-continuations),
+  compare [dispatch and concurrency maintenance](parity.md#shared-concurrency-keys)
+  with Solid Queue. Exercise bounded scheduled dispatch and expired
+  reservations without polling a consumer, including operator recovery,
+  concurrent renewals and contention with a live application writer.
 
 ## 4. Release readiness
 

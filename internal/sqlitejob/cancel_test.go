@@ -84,7 +84,7 @@ func TestCanceledWriter(t *testing.T) {
 			}})
 			defer waiting.Close()
 			r := Runner{Queue: "q", Attempts: 1}
-			err = r.transaction(work, waiting, first, func(*sqlite.Tx) error { t.Error("ran canceled handler"); return nil })
+			err = r.transaction(work, waiting, first, func(context.Context, *sqlite.Tx) error { t.Error("ran canceled handler"); return nil })
 			if work.Err() == nil || (grace && err != nil) || (!grace && !errors.Is(err, context.Canceled)) {
 				t.Fatalf("context %v, transaction %v", work.Err(), err)
 			}

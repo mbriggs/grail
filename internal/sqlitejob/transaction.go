@@ -15,7 +15,7 @@ func (r Runner) HandleTx(handle func(context.Context, *sqlite.Tx, int64, []byte)
 	}
 	return r.bind(func(ctx context.Context, db *sql.DB, r Runner, c Claim, _ time.Time) error {
 		work := jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt, "")
-		return r.transaction(work, db, c, func(tx *sqlite.Tx) error { return handle(work, tx, c.ID, c.Payload) })
+		return r.transaction(work, db, c, func(inner context.Context, tx *sqlite.Tx) error { return handle(inner, tx, c.ID, c.Payload) })
 	})
 }
 
@@ -23,7 +23,7 @@ type workFailure struct{ error }
 
 func (e *workFailure) Unwrap() error { return e.error }
 
-func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle func(*sqlite.Tx) error) error {
+func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle func(context.Context, *sqlite.Tx) error) error {
 	started := false
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
 		// Recheck ownership after acquiring the writer. No other connection
@@ -32,8 +32,12 @@ func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle fun
 			return struct{}{}, err
 		}
 		started = true
-		if failure := r.invoke(c, func() error { return handle(tx) }); failure != nil {
+		resume, failure := r.invoke(ctx, c, true, func(inner context.Context) error { return handle(inner, tx) })
+		if failure != nil {
 			return struct{}{}, &workFailure{failure}
+		}
+		if resume.Progress != nil {
+			return struct{}{}, c.applyDecision(ctx, tx, resume)
 		}
 		return struct{}{}, c.Finish(ctx, tx)
 	})

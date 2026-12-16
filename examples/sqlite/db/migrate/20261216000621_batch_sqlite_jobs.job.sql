@@ -1,3 +1,4 @@
+-- From job (8)
 CREATE TABLE grail_jobs_batches (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  description TEXT NOT NULL,

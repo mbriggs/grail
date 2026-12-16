@@ -80,6 +80,9 @@ type Runner[T any] struct {
 	Wait     time.Duration
 	// Rules are checked in order. Attempts and Wait apply to unmatched errors.
 	Rules []Rule[T]
+	// Resume enables job.Step and job.RunCursor. Keep a compatible handler
+	// registered until every saved job has finished, including parked jobs.
+	Resume *ResumePolicy[T]
 	// OnStop runs after any rule handler, on discard or terminal failure.
 	OnStop func(context.Context, *sqlite.Tx, job.Stop) error
 }
