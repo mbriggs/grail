@@ -592,6 +592,28 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Deferred enqueue
+
+[The live adapter probe](job/testdata/deferred.rb) runs Active Job
+with Active Record savepoints and Solid Queue on PostgreSQL. Compare
+[the same trace on both Grail engines](job/sqlite/deferred_test.go).
+Roll back an outer transaction after releasing a savepoint, then roll
+back one savepoint and commit its parent. Neither cancelled hook runs.
+Read the queue inside the transaction and after commit. Immediate bulk
+rows precede deferred rows, and only the individual job runs the hook.
+Check the queue, priority and scheduled instant after the caller resets
+the options. Fail the final hook and verify the earlier insert survives.
+The local test also pins the expected trace independently of Ruby.
+A Go overlay dropping child commit callbacks on savepoint release
+left both engines without the scheduled row. Both tests failed there.
+
+[Inventory](examples/sqlite/stock_test.go) sends committed changes to a
+separate SQLite printer file. Roll back an edit, accept another, then
+make the printer read-only. Verify the shop committed before retrying
+only the failed handoff. This proves recovery after a definite rejection.
+A crash between commits can lose the handoff and an unknown outcome
+can duplicate it. Use same-transaction enqueue for durable delivery.
+
 ## Job reference resolution
 
 [Inventory](examples/sqlite/sheet_job_test.go) compares the external

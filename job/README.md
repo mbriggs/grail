@@ -232,6 +232,45 @@ An `Interrupted` event can also mean the worker lost the final COMMIT reply. Let
 
 Both execution modes reject a nil handler before polling, even on an empty queue. No attempt is charged. A panic inside a configured handler still follows the job's failure policy.
 
+## Enqueue after commit
+
+For work in the same database, enqueue on the active transaction.
+A rollback removes the job and a commit makes it visible atomically.
+
+When another database owns the queue, register a callback on the
+source transaction. Capture the destination and schedule by value.
+For example, a stock edit in PostgreSQL can submit to a separate
+printer pool after commit.
+
+```go
+func printAfterCommit(ctx context.Context, tx pgx.Tx, printer *pgxpool.Pool,
+    producer job.Producer[Label], entry job.Entry[Label], failed func(error)) error {
+    return record.AfterCommit(tx, func() {
+        send, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+        defer cancel()
+        if err := producer.EnqueueWith(send, printer, entry.Value, entry.Options); err != nil {
+            failed(err)
+        }
+    })
+}
+```
+
+Use `sqlite.AfterCommit` for a SQLite source. For several managed
+transactions use `record.AfterAllTransactionsCommit` with their callback
+scopes. A released savepoint passes the callback to its parent. Rolling
+back either scope cancels it. A pool scope runs immediately.
+
+Group immediate and deferred bulk entries separately. Submit the latter
+in a new destination transaction inside the callback. Copy any mutable
+payload data before registering. Enqueue hooks run at publication time
+for individual producer calls. Bulk methods skip them.
+
+Registration success says nothing about the later insert. The callback
+runs synchronously after commit, so a failed insert cannot undo the
+source edit. A crash can prevent the callback entirely. For guaranteed
+handoff, persist an outbox entry with the edit and deduplicate at the
+destination. See the [two-file example](../examples/sqlite/README.md#separate-printer-database).
+
 ## Job arguments and record references
 
 A queue name identifies one Go payload type. Grail stores JSON in PostgreSQL and uses Go's `encoding/json` conventions, including `MarshalJSON` and `UnmarshalJSON` for custom values. A normal field captures a snapshot. Use `job.Reference[Model, Key]` when the worker needs the current record. It serializes just the key, even after the record has been loaded. Choose a stable JSON field name for queued jobs that must survive deployments.

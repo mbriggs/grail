@@ -158,9 +158,12 @@ handlers for streaming and other paths where they are simpler.
   rejected reprints, rollback, retries and callback order.
   [Job reference resolution](../COVERAGE.md#job-reference-resolution)
   covers changed stock, missing products, duplicate keys and retry.
-  Next compare Active Job's deferred enqueue with managed transaction
-  callbacks on both engines. Check nested rollback, mixed immediate
-  and deferred bulk work, schedule capture and failure after commit.
+  [Deferred enqueue](../COVERAGE.md#deferred-enqueue) covers nested
+  rollback, mixed bulk timing, schedule capture and printer failure.
+  Next close the Unix child supervision gap for SQLite workers. Compare
+  startup, registration, replacement, drain and parent loss with the
+  PostgreSQL supervisor and Solid Queue. Exercise a file-backed queue
+  across process boundaries.
 
 ## 4. Release readiness
 

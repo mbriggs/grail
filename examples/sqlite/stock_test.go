@@ -355,3 +355,66 @@ func TestEncryptedStockBatch(t *testing.T) {
 		}
 	}
 }
+
+// A separate printer cannot participate in the stock transaction.
+// The caller must distinguish a failed handoff from a failed edit.
+func TestDeferredPrinter(t *testing.T) {
+	ctx, shop := catalog(t)
+	printer, err := Open(ctx, filepath.Join(t.TempDir(), "printer.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer printer.Close()
+	old, err := inventory.Products.Find(ctx, shop, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var handoff error
+	var sent []StockChange
+	stock := Stock{DB: shop.DB, OnChange: func(change StockChange) {
+		sent = append(sent, change)
+		handoff = Labels.Enqueue(ctx, printer, change)
+	}}
+	abort := errors.New("cancel stock edit")
+	_, err = sqlite.Transaction(ctx, shop.DB, func(tx *sqlite.Tx) (int, error) {
+		if _, err := stock.UpdateIn(ctx, tx, old, 10); err != nil {
+			return 0, err
+		}
+		return 0, abort
+	})
+	if err != abort || len(sent) != 0 {
+		t.Fatal(err, sent)
+	}
+	saved, err := stock.Update(ctx, old, 11)
+	if err != nil || handoff != nil || len(sent) != 1 {
+		t.Fatal(err, handoff, sent)
+	}
+	if _, err := printer.ExecContext(ctx, "PRAGMA query_only=ON"); err != nil {
+		t.Fatal(err)
+	}
+	current, err := stock.Update(ctx, saved, 12)
+	if err != nil || handoff == nil || len(sent) != 2 {
+		t.Fatal(err, handoff, sent)
+	}
+	got, err := inventory.Products.Find(ctx, shop, 1)
+	if err != nil || got.InventoryCount != 12 || got.LockVersion != current.LockVersion {
+		t.Fatal(got, err)
+	}
+	if _, err := printer.ExecContext(ctx, "PRAGMA query_only=OFF"); err != nil {
+		t.Fatal(err)
+	}
+	// Retry just the handoff. Repeating the inventory change would be wrong.
+	if err := Labels.Enqueue(ctx, printer, sent[1]); err != nil {
+		t.Fatal(err)
+	}
+	var printed []StockChange
+	poll := Labels.Poll(printer, func(_ context.Context, _ int64, v StockChange) error { printed = append(printed, v); return nil })
+	for _, want := range []bool{true, true, false} {
+		if ok, err := poll(ctx); ok != want || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	if printed[0] != (StockChange{1, 11, saved.LockVersion}) || printed[1] != (StockChange{1, 12, current.LockVersion}) {
+		t.Fatal(printed)
+	}
+}

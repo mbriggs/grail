@@ -224,6 +224,18 @@ count on retry. Go's JSON encoder will accept an arbitrary request map
 if an application explicitly queues one. Choose a narrow payload type
 and construct it after validation.
 
+### Deferred enqueue
+
+[Active Job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/enqueue_after_transaction_commit.rb)
+partitions bulk submissions by job class. Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/enqueue_after_transaction_commit_test.rb)
+check hook timing and temporary retry options.
+[Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job.rb)
+stores each bulk group in a transaction. [Both Grail adapters](../COVERAGE.md#deferred-enqueue)
+use explicit groups and managed commit callbacks. The application
+selects transaction scopes, captures scheduling options by value and
+handles publication errors separately. An enqueue in the original
+transaction remains the default for work that must survive a crash.
+
 ### Record references
 
 Active Job [deserializes arguments before perform callbacks](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution.rb#L55-L73).

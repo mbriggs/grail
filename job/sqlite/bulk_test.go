@@ -132,17 +132,26 @@ func TestBulkAdmission(t *testing.T) {
 	}
 }
 
-func TestSolidQueueBulk(t *testing.T) {
+func solidQueueAdapter(t *testing.T, script string) string {
+	t.Helper()
 	queue := testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT")
 	rails := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	ctx := t.Context()
 	ref := testdb.Postgres(t)
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+queue+"/lib", "-I"+rails+"/activesupport/lib", "-I"+rails+"/activemodel/lib", "-I"+rails+"/activerecord/lib", "-I"+rails+"/activejob/lib", "-I"+rails+"/railties/lib", "../testdata/bulk.rb")
+	cmd := exec.CommandContext(ctx, "ruby", "-I"+queue+"/lib", "-I"+rails+"/activesupport/lib", "-I"+rails+"/activemodel/lib", "-I"+rails+"/activerecord/lib", "-I"+rails+"/activejob/lib", "-I"+rails+"/railties/lib", "../testdata/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+ref.Config().ConnString())
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "3 1 1 0,1,2,3,4" {
+	if err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestSolidQueueBulk(t *testing.T) {
+	if got := solidQueueAdapter(t, "bulk.rb"); got != "3 1 1 0,1,2,3,4" {
+		t.Fatal(got)
+	}
+	ctx := t.Context()
 	db := testdb.Postgres(t, job.Migrations())
 	id, err := job.StartBatch(ctx, db, job.BatchOptions{}, func(tx pgx.Tx, id job.BatchID) error {
 		return job.Queue[int]("labels").EnqueueBatch(ctx, tx, bulkLabels(id))

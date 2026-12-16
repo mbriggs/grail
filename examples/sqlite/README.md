@@ -436,6 +436,15 @@ application transaction. Set a busy timeout appropriate for your other
 writers. A failed write leaves that occurrence due. `Run` reports tick
 errors and continues. Set `OnError` for application-specific handling.
 
+### Separate printer database
+
+Use `Stock.LabelAt` to store labels atomically with edits. For a printer
+with its own file, `Stock.OnChange` can call `Labels.Enqueue` on the
+printer pool after the shop commits. The [printer test](stock_test.go)
+handles a read-only destination by retrying the saved change without
+repeating the stock edit. This in-memory handoff can be lost on process
+exit. See [enqueue after commit](../../job/README.md#enqueue-after-commit).
+
 ### Print a sheet with current counts
 
 A stock change captures the count at submission. For a sheet that
