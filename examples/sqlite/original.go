@@ -38,8 +38,10 @@ func (o Originals) attachment(r *http.Request) (inventory.ProductPhoto, error) {
 	if err != nil || link.AccessToken == "" {
 		return inventory.ProductPhoto{}, sql.ErrNoRows
 	}
-	f := inventory.ProductPhotos
-	return f.Where(f.AccessToken.Eq(link.AccessToken)).First(r.Context(), o.DB)
+	var photo inventory.ProductPhoto
+	err = o.DB.QueryRowContext(r.Context(), `SELECT product_id,blob_key,filename FROM product_photos WHERE access_token=?1
+ UNION ALL SELECT product_id,blob_key,filename FROM gallery_photos WHERE access_token=?1 AND preview IS NOT NULL`, link.AccessToken).Scan(&photo.ProductID, &photo.BlobKey, &photo.Filename)
+	return photo, err
 }
 
 func (o Originals) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +66,7 @@ func (o Originals) download(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer downloads.Release(1)
-	url := strings.TrimRight(o.Bucket, "/") + "/" + mirrorPrefix + photo.BlobKey
+	url := o.objectURL(photo.BlobKey)
 	head, err := o.metadata(ctx, url, false)
 	if err != nil {
 		return err
@@ -78,7 +80,7 @@ func (o Originals) download(w http.ResponseWriter, r *http.Request) error {
 		probe.Method = http.MethodHead
 		storage.ServeDownload(plan, probe, photo.Filename, io.NewSectionReader(bytes.NewReader(nil), 0, head.ContentLength))
 		if r.Method == http.MethodGet && (plan.status == 200 || plan.status == 206) {
-			if err := o.fetch(ctx, plan, url, head.Header.Get("ETag")); err != nil {
+			if err := o.fetch(ctx, plan, plan.Header(), plan.status, url, head.Header.Get("ETag")); err != nil {
 				return err
 			}
 		}
@@ -129,19 +131,19 @@ func (w *downloadPlan) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
-func (o Originals) fetch(ctx context.Context, plan *downloadPlan, url, tag string) error {
+func (o Originals) fetch(ctx context.Context, dst io.Writer, header http.Header, status int, url, tag string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("If-Match", tag)
-	span := plan.Header().Get("Content-Range")
-	if plan.status == 206 {
+	span := header.Get("Content-Range")
+	if status == 206 {
 		bounds, _, _ := strings.Cut(strings.TrimPrefix(span, "bytes "), "/")
 		req.Header.Set("Range", "bytes="+bounds)
 	}
-	size, err := strconv.ParseInt(plan.Header().Get("Content-Length"), 10, 64)
+	size, err := strconv.ParseInt(header.Get("Content-Length"), 10, 64)
 	if err != nil || size <= 0 || size > photoLimit {
 		return errInvalidPhoto
 	}
@@ -153,11 +155,11 @@ func (o Originals) fetch(ctx context.Context, plan *downloadPlan, url, tag strin
 	if res.StatusCode == 404 || res.StatusCode == 412 {
 		return sql.ErrNoRows
 	}
-	if res.StatusCode != plan.status || res.Header.Get("ETag") != tag ||
+	if res.StatusCode != status || res.Header.Get("ETag") != tag ||
 		res.Header.Get("Content-Range") != span || res.ContentLength != size ||
 		res.Header.Get("Content-Encoding") != "" {
 		return errInvalidPhoto
 	}
-	_, err = io.CopyN(plan, res.Body, size)
+	_, err = io.CopyN(dst, res.Body, size)
 	return err
 }

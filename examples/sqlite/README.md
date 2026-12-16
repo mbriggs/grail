@@ -1036,6 +1036,37 @@ owning gallery or deleting the product revokes that attachment. Run
 reclaim unreferenced files. The migration refuses rollback with attached
 gallery photos. Move or remove those attachments before downgrading.
 
+### Send gallery originals to a private bucket
+
+Apply the [preview migration](db/migrate/20261216070000_gallery_previews.sql).
+Use the same database handle as the gallery and the [private bucket
+settings](#publish-an-original-to-a-private-bucket). Configure a provider
+signer for browser uploads alongside the transport for server reads.
+
+```go
+gallery.Bucket = &sqlite.GalleryBucket{
+    Originals: originals,
+    Presign:   signPut,
+}
+editor, err := gallery.UploadForm(secret, authorize)
+```
+
+Supply `signPut(req *http.Request, lifetime time.Duration) (string, error)`.
+Return an HTTPS URL signed for the exact PUT path, content length, media
+type, SHA-256 checksum and `If-None-Match: *`. Use the five-minute lifetime
+passed in. Allow PUT from the editor origin with `Content-Type`,
+`x-amz-checksum-sha256` and `If-None-Match` in the bucket's CORS policy.
+Keep the bucket private. Redact signed URLs from logs.
+
+The shop reads the uploaded image back once to check the bytes and
+build a 256-pixel preview. The preview moves from the reservation to
+the gallery attachment on save. The original stays in the bucket.
+Keep the local photo directory for existing disk photos. Run
+`originals.Sweep` periodically with a cutoff older than the 30-minute
+attachment grants. Repeat after interrupted uploads. Use a dedicated
+prefix isolated from mirror cleanup. A failed upload in the editor
+requires choosing the file again.
+
 ## Edit stock and warehouse aisles together
 
 [Stock.Locations](locations.go) serves a small shop's staff editor. Mount

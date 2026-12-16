@@ -132,14 +132,14 @@ CREATE TABLE grail_jobs_processes (
 CREATE TABLE original_uploads (
     blob_key TEXT PRIMARY KEY,
     reserved_at INTEGER NOT NULL DEFAULT (unixepoch())
-) STRICT, WITHOUT ROWID
+, preview BLOB) STRICT, WITHOUT ROWID
 ;
 CREATE TABLE gallery_photos (
     access_token TEXT PRIMARY KEY,
     product_id INTEGER NOT NULL REFERENCES products ON DELETE CASCADE,
     blob_key TEXT NOT NULL UNIQUE,
     filename TEXT NOT NULL
-) STRICT, WITHOUT ROWID
+, preview BLOB) STRICT, WITHOUT ROWID
 ;
 CREATE INDEX products_by_category ON products(category_id)
 ;
@@ -301,3 +301,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216030000);
 INSERT INTO schema_migrations(version) VALUES (20261216031000);
 INSERT INTO schema_migrations(version) VALUES (20261216053000);
 INSERT INTO schema_migrations(version) VALUES (20261216060000);
+INSERT INTO schema_migrations(version) VALUES (20261216070000);

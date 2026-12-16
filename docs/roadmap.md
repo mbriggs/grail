@@ -140,9 +140,12 @@ handlers for streaming and other paths where they are simpler.
   [Worker configuration checks](../COVERAGE.md#worker-configuration-checks)
   cover Solid Queue verdicts, startup before database access and generated
   password workers on both engines.
-  Next exercise private remote originals for Trix gallery uploads. Compare
-  Rails Active Storage's upload handoff. Verify interrupted uploads, stale
-  saves, authorization changes and last-reference cleanup.
+  [Private gallery uploads](../COVERAGE.md#remote-gallery-uploads)
+  cover signed cross-origin PUTs, lost replies, verified previews,
+  concurrent edits and last-reference cleanup.
+  Next compare Rails nested collection creation and rejection with the
+  shop's indexed forms. Exercise client-added rows without preallocated
+  slots, validation redisplay, omission, deletion and owner isolation.
 
 ## 4. Release readiness
 

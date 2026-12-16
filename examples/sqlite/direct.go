@@ -25,6 +25,7 @@ type photoEdit struct {
 	Key, Filename, Current string
 	Editor                 [32]byte
 	Product, Version       int64
+	Remote                 *storage.DirectUpload `json:",omitempty"`
 }
 
 type photoEditor struct {
@@ -32,6 +33,7 @@ type photoEditor struct {
 	uploads   *signed.Verifier[photoUpload]
 	edits     *signed.Verifier[photoEdit]
 	authorize func(*http.Request, int64) string
+	bucket    *GalleryBucket
 }
 
 // Editor serves the photo form, Active Storage direct uploads and thumbnail
@@ -150,6 +152,11 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
+	edit := photoEdit{Filename: upload.Filename, Editor: sha256.Sum256([]byte(user)), Product: id, Version: version}
+	if e.bucket != nil {
+		e.reserveRemote(w, r, edit, upload)
+		return
+	}
 	photo, err := e.reserve()
 	if err != nil {
 		web.Failure(w, r, err)
@@ -161,7 +168,8 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 		return
 	}
-	link, err := e.edits.SignURL(photoEdit{Key: photo.key, Filename: upload.Filename, Editor: sha256.Sum256([]byte(user)), Product: id, Version: version}, now.Add(30*time.Minute))
+	edit.Key = photo.key
+	link, err := e.edits.SignURL(edit, now.Add(30*time.Minute))
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -270,5 +278,5 @@ func (p Photos) newEditor(secret []byte, authorize func(*http.Request, int64) st
 		return photoEditor{}, err
 	}
 	edits, err := signed.New[photoEdit](purpose, secret)
-	return photoEditor{p, uploads, edits, authorize}, err
+	return photoEditor{Photos: p, uploads: uploads, edits: edits, authorize: authorize}, err
 }

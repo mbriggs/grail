@@ -22,9 +22,17 @@ import (
 )
 
 func TestBrowserGalleryUpload(t *testing.T) {
+	t.Run("disk", func(t *testing.T) { browserGalleryUpload(t, false) })
+	t.Run("bucket", func(t *testing.T) { browserGalleryUpload(t, true) })
+}
+
+func browserGalleryUpload(t *testing.T, remote bool) {
 	pw := testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	rails := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	g, b := galleryShop(t)
+	if remote {
+		galleryStorage(t, &g)
+	}
 	editor, err := g.UploadForm(make([]byte, 32), func(r *http.Request, id int64) string {
 		if r.Header.Get("X-Revoked") != "" {
 			return ""
@@ -68,10 +76,16 @@ func TestBrowserGalleryUpload(t *testing.T) {
 	}
 }
 
-func TestGalleryUpload(t *testing.T) {
+func TestGalleryUpload(t *testing.T)       { galleryUpload(t, false) }
+func TestRemoteGalleryUpload(t *testing.T) { galleryUpload(t, true) }
+func galleryUpload(t *testing.T, remote bool) {
 	t.Parallel()
 	ctx := t.Context()
 	g, b := galleryShop(t)
+	var store *bucket
+	if remote {
+		store = galleryStorage(t, &g)
+	}
 	visible := true
 	g.Visible = func(int64) bool { return visible }
 	handler, err := g.UploadForm(make([]byte, 32), func(r *http.Request, _ int64) string { return r.Header.Get("Editor") })
@@ -116,7 +130,11 @@ func TestGalleryUpload(t *testing.T) {
 		return list
 	}
 	save("staff", "1", body, 422)
-	c.request("PUT", grant.Direct.URL, "", "image/png", photo, 204)
+	if remote {
+		verifyGalleryUpload(t, c, store, grant, photo, func() { save("staff", "1", body, 422) })
+	} else {
+		c.request("PUT", grant.Direct.URL, "", "image/png", photo, 204)
+	}
 	c.request("GET", preview, "staff", "", nil, 200)
 	c.request("GET", preview, "other", "", nil, 404)
 	save("other", "1", body, 422)
@@ -142,6 +160,15 @@ func TestGalleryUpload(t *testing.T) {
 	visible = true
 	save("staff", "1", body, 303)
 	row := rows(1)[0]
+	if remote {
+		if row.Preview == nil {
+			t.Fatal("no remote thumbnail")
+		}
+		if _, err := b.Files.Stat(row.BlobKey); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal("local file", err)
+		}
+		checkRemotePhoto(t, g, store, row, photo, 200)
+	}
 	save("staff", "2", body, 422)
 	save("staff", "1", body, 409)
 	c.request("GET", preview, "staff", "", nil, 404)
@@ -165,6 +192,9 @@ func TestGalleryUpload(t *testing.T) {
 	rows(1)
 	save("staff", "2", "", 303)
 	rows(0)
+	if remote {
+		checkRemotePhoto(t, g, store, row, photo, 404)
+	}
 	c.request("GET", "/photos/"+link, "", "", nil, 404)
 	if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -192,10 +222,23 @@ func TestGalleryMigration(t *testing.T) {
  INSERT INTO gallery_photos(access_token,product_id,blob_key,filename) VALUES('token',1,'key','tea.png')`); err != nil {
 		t.Fatal(err)
 	}
+	const previews = 20261216070000
+	if _, err := db.ExecContext(ctx, "UPDATE gallery_photos SET preview=x'01'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Down(ctx, previews); err == nil || !strings.Contains(err.Error(), "remote_photos_must_be_empty") {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE gallery_photos SET preview=NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Down(ctx, previews); err != nil {
+		t.Fatal(err)
+	}
 	if err := m.Down(ctx, version); err == nil || !strings.Contains(err.Error(), "gallery_must_be_empty") {
 		t.Fatal(err)
 	}
-	if _, err := inventory.GalleryPhotos.Find(ctx, db, "token"); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT 1 FROM gallery_photos WHERE access_token='token'").Scan(new(int)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, "DELETE FROM products WHERE id=1"); err != nil {

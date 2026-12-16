@@ -119,7 +119,8 @@ func (o Originals) Sweep(ctx context.Context, before time.Time) error {
 		// Once both are gone, the random key can never be attached again.
 		var keep bool
 		if err := o.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM original_uploads WHERE blob_key=?1)
- OR EXISTS(SELECT 1 FROM product_photos WHERE blob_key=?1)`, key).Scan(&keep); err != nil {
+ OR EXISTS(SELECT 1 FROM product_photos WHERE blob_key=?1)
+ OR EXISTS(SELECT 1 FROM gallery_photos WHERE blob_key=?1)`, key).Scan(&keep); err != nil {
 			return err
 		}
 		if !keep {

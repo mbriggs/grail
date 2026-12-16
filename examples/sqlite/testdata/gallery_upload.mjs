@@ -22,7 +22,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("trix-editor figure").length === 2)
   let release
   const hold = new Promise(resolve => {release=resolve})
-  await page.route("**/uploads/*",async route => {
+  await page.route(/\/(uploads|inventory)\//,async route => {
     await hold
     await route.continue()
   })

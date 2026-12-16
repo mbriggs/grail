@@ -27,6 +27,7 @@ import (
 type Gallery struct {
 	Photos
 	References *signed.Verifier[string]
+	Bucket     *GalleryBucket
 	Visible    func(productID int64) bool
 	pending    *signed.Verifier[photoEdit]
 	editor     string

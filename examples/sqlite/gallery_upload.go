@@ -1,9 +1,11 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	_ "embed"
 	"errors"
 	"io/fs"
@@ -14,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -28,7 +31,16 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 	if err != nil {
 		return nil, err
 	}
+	if g.Bucket != nil {
+		if g.Bucket.DB != g.DB || g.Bucket.Transport == nil || g.Bucket.Presign == nil {
+			return nil, errInvalidPhoto
+		}
+		e.bucket = g.Bucket
+	}
 	browser := http.NewServeMux()
+	if e.bucket != nil {
+		browser.HandleFunc("POST /products/{id}/gallery/verify", e.verifyRemote)
+	}
 	browser.HandleFunc("/products/{id}/gallery", func(w http.ResponseWriter, r *http.Request) {
 		_, user := e.editor(w, r)
 		if user == "" {
@@ -45,7 +57,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			return
 		}
 		edit, err := e.edits.Verify(r.PathValue("token"))
-		if err != nil || edit.Product != id || edit.Editor != sha256.Sum256([]byte(user)) || g.Visible == nil || !g.Visible(id) {
+		if err != nil || (edit.Remote != nil) != (g.Bucket != nil) || edit.Product != id || edit.Editor != sha256.Sum256([]byte(user)) || g.Visible == nil || !g.Visible(id) {
 			http.NotFound(w, r)
 			return
 		}
@@ -57,11 +69,23 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			}
 			return
 		}
+		if edit.Remote != nil {
+			var data []byte
+			err := e.DB.QueryRowContext(r.Context(), "SELECT preview FROM original_uploads WHERE blob_key=? AND preview IS NOT NULL", edit.Key).Scan(&data)
+			if err != nil {
+				web.Failure(w, r, err)
+				return
+			}
+			storage.ServePNG(w, r, bytes.NewReader(data))
+			return
+		}
 		e.servePreview(w, r, edit.Key)
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/products/", web.FormsWithLimit(browser, GalleryFormLimit))
-	mux.HandleFunc("PUT /uploads/{token}", e.put)
+	if e.bucket == nil {
+		mux.HandleFunc("PUT /uploads/{token}", e.put)
+	}
 	mux.Handle("GET /photos/{token}", g.Photos)
 	mux.HandleFunc("GET /assets/gallery.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
@@ -106,14 +130,27 @@ func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version in
 	if err != nil || edit.Product != id || edit.Version != version || edit.Editor != sha256.Sum256([]byte(g.editor)) || !photoDir.MatchString(edit.Key) {
 		return "", errGallery
 	}
-	if _, err := g.Files.Stat(edit.Key + "/original"); errors.Is(err, fs.ErrNotExist) {
+	if (edit.Remote != nil) != (g.Bucket != nil) {
+		return "", errGallery
+	}
+	f := inventory.GalleryPhotos
+	preview := f.Preview.Null()
+	if edit.Remote != nil {
+		upload, err := inventory.OriginalUploads.Destroy(ctx, tx, edit.Key)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && upload.Preview == nil {
+			return "", errGallery
+		}
+		if err != nil {
+			return "", err
+		}
+		preview = f.Preview.Set(*upload.Preview)
+	} else if _, err := g.Files.Stat(edit.Key + "/original"); errors.Is(err, fs.ErrNotExist) {
 		return "", errGallery
 	} else if err != nil {
 		return "", err
 	}
-	f := inventory.GalleryPhotos
 	key := "gallery-" + rand.Text()
-	_, err = f.Create(ctx, tx, f.AccessToken.Set(key), f.ProductID.Set(id), f.BlobKey.Set(edit.Key), f.Filename.Set(edit.Filename))
+	_, err = f.Create(ctx, tx, f.AccessToken.Set(key), f.ProductID.Set(id), f.BlobKey.Set(edit.Key), f.Filename.Set(edit.Filename), preview)
 	if err != nil {
 		return "", err
 	}

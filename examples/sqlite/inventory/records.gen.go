@@ -7,6 +7,7 @@ import (
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
+	"slices"
 	"time"
 )
 
@@ -215,11 +216,17 @@ type GalleryPhoto struct {
 	ProductID   int64         `db:"product_id"`
 	BlobKey     string        `db:"blob_key"`
 	Filename    string        `db:"filename"`
+	Preview     *[]byte       `db:"preview"`
 	Product     *Product      `db:"-" json:"-"`
 }
 
 func snapshotGalleryPhoto(row *GalleryPhoto) {
 	original := *row
+	if original.Preview != nil {
+		v := *original.Preview
+		original.Preview = &v
+		v = slices.Clone(v)
+	}
 	row.revision = &original
 }
 
@@ -246,8 +253,8 @@ var batchesGalleryPhoto = record.BatchSchema[GalleryPhoto]{Keys: []record.BatchK
 }}
 
 func relationGalleryPhoto() sqlite.Relation[GalleryPhoto] {
-	return sqlite.From[GalleryPhoto]("", "gallery_photos", []string{"access_token", "product_id", "blob_key", "filename"}, func(row *GalleryPhoto) []any {
-		return []any{&row.AccessToken, &row.ProductID, &row.BlobKey, &row.Filename}
+	return sqlite.From[GalleryPhoto]("", "gallery_photos", []string{"access_token", "product_id", "blob_key", "filename", "preview"}, func(row *GalleryPhoto) []any {
+		return []any{&row.AccessToken, &row.ProductID, &row.BlobKey, &row.Filename, &row.Preview}
 	}).WithBatchSchema(&batchesGalleryPhoto).WithSnapshot(snapshotGalleryPhoto)
 }
 
@@ -258,6 +265,7 @@ type tableGalleryPhoto struct {
 	ProductID   arel.Number[*GalleryPhoto, int64, int64, float64]
 	BlobKey     arel.SQLiteText[*GalleryPhoto]
 	Filename    arel.SQLiteText[*GalleryPhoto]
+	Preview     arel.Column[*GalleryPhoto, []byte]
 	Product     sqlite.Association[GalleryPhoto, Product]
 }
 
@@ -267,6 +275,7 @@ var GalleryPhotos = tableGalleryPhoto{
 	ProductID:   arel.NumericColumn[*GalleryPhoto, int64, int64, float64]("product_id"),
 	BlobKey:     arel.SQLiteTextColumn[*GalleryPhoto]("blob_key"),
 	Filename:    arel.SQLiteTextColumn[*GalleryPhoto]("filename"),
+	Preview:     "preview",
 	Product: sqlite.NewAssociation("GalleryPhoto.Product", relationProduct(), []string{"id"}, func(row *GalleryPhoto) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
 	}, func(row *GalleryPhoto, items []Product) {
@@ -283,13 +292,14 @@ func (opsGalleryPhoto) Diff(before, after *GalleryPhoto) record.Diff[GalleryPhot
 	record.Compare(&d, &GalleryPhotos.ProductID, before.ProductID, after.ProductID)
 	record.Compare(&d, &GalleryPhotos.BlobKey, before.BlobKey, after.BlobKey)
 	record.Compare(&d, &GalleryPhotos.Filename, before.Filename, after.Filename)
+	record.CompareNullable(&d, &GalleryPhotos.Preview, before.Preview, after.Preview)
 	return d
 }
 func defaultsGalleryPhoto() GalleryPhoto {
 	return GalleryPhoto{}
 }
 
-var storeGalleryPhoto = sqlite.NewStore[GalleryPhoto]("", "gallery_photos", []string{"access_token"}, []string{"access_token", "product_id", "blob_key", "filename"}, []string(nil), relationGalleryPhoto()).WithUniqueIndexes(
+var storeGalleryPhoto = sqlite.NewStore[GalleryPhoto]("", "gallery_photos", []string{"access_token"}, []string{"access_token", "product_id", "blob_key", "filename", "preview"}, []string(nil), relationGalleryPhoto()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_gallery_photos_1", Columns: []string{"access_token"}, Dialect: arel.SQLite, TargetSQL: "(\"access_token\" COLLATE \"BINARY\")"},
 	record.UniqueIndex{Name: "sqlite_autoindex_gallery_photos_2", Columns: []string{"blob_key"}, Dialect: arel.SQLite, TargetSQL: "(\"blob_key\" COLLATE \"BINARY\")"},
 )
@@ -384,6 +394,7 @@ func (opsGalleryPhoto) writePlan(row GalleryPhoto, collect bool) ([]any, record.
 		record.AppendChange(&fields, &GalleryPhotos.ProductID, before.ProductID, row.ProductID, insert)
 		record.AppendChange(&fields, &GalleryPhotos.BlobKey, before.BlobKey, row.BlobKey, insert)
 		record.AppendChange(&fields, &GalleryPhotos.Filename, before.Filename, row.Filename, insert)
+		record.AppendNullableChange(&fields, &GalleryPhotos.Preview, before.Preview, row.Preview)
 	}
 	if insert {
 		return nil, fields, nil
@@ -395,10 +406,16 @@ type OriginalUpload struct {
 	revision   *OriginalUpload `db:"-" json:"-"`
 	BlobKey    string          `db:"blob_key"`
 	ReservedAt int64           `db:"reserved_at"`
+	Preview    *[]byte         `db:"preview"`
 }
 
 func snapshotOriginalUpload(row *OriginalUpload) {
 	original := *row
+	if original.Preview != nil {
+		v := *original.Preview
+		original.Preview = &v
+		v = slices.Clone(v)
+	}
 	row.revision = &original
 }
 
@@ -422,7 +439,7 @@ var batchesOriginalUpload = record.BatchSchema[OriginalUpload]{Keys: []record.Ba
 }}
 
 func relationOriginalUpload() sqlite.Relation[OriginalUpload] {
-	return sqlite.From[OriginalUpload]("", "original_uploads", []string{"blob_key", "reserved_at"}, func(row *OriginalUpload) []any { return []any{&row.BlobKey, &row.ReservedAt} }).WithBatchSchema(&batchesOriginalUpload).WithSnapshot(snapshotOriginalUpload)
+	return sqlite.From[OriginalUpload]("", "original_uploads", []string{"blob_key", "reserved_at", "preview"}, func(row *OriginalUpload) []any { return []any{&row.BlobKey, &row.ReservedAt, &row.Preview} }).WithBatchSchema(&batchesOriginalUpload).WithSnapshot(snapshotOriginalUpload)
 }
 
 type tableOriginalUpload struct {
@@ -430,25 +447,28 @@ type tableOriginalUpload struct {
 	opsOriginalUpload
 	BlobKey    arel.SQLiteText[*OriginalUpload]
 	ReservedAt arel.Number[*OriginalUpload, int64, int64, float64]
+	Preview    arel.Column[*OriginalUpload, []byte]
 }
 
 var OriginalUploads = tableOriginalUpload{
 	Relation:   relationOriginalUpload(),
 	BlobKey:    arel.SQLiteTextColumn[*OriginalUpload]("blob_key"),
 	ReservedAt: arel.NumericColumn[*OriginalUpload, int64, int64, float64]("reserved_at"),
+	Preview:    "preview",
 }
 
 func (opsOriginalUpload) Diff(before, after *OriginalUpload) record.Diff[OriginalUpload] {
 	var d record.Diff[OriginalUpload]
 	record.Compare(&d, &OriginalUploads.BlobKey, before.BlobKey, after.BlobKey)
 	record.Compare(&d, &OriginalUploads.ReservedAt, before.ReservedAt, after.ReservedAt)
+	record.CompareNullable(&d, &OriginalUploads.Preview, before.Preview, after.Preview)
 	return d
 }
 func defaultsOriginalUpload() OriginalUpload {
 	return OriginalUpload{}
 }
 
-var storeOriginalUpload = sqlite.NewStore[OriginalUpload]("", "original_uploads", []string{"blob_key"}, []string{"blob_key", "reserved_at"}, []string(nil), relationOriginalUpload()).WithUniqueIndexes(
+var storeOriginalUpload = sqlite.NewStore[OriginalUpload]("", "original_uploads", []string{"blob_key"}, []string{"blob_key", "reserved_at", "preview"}, []string(nil), relationOriginalUpload()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_original_uploads_1", Columns: []string{"blob_key"}, Dialect: arel.SQLite, TargetSQL: "(\"blob_key\" COLLATE \"BINARY\")"},
 ).WithCounterColumns([]string{"reserved_at"}...)
 
@@ -548,6 +568,7 @@ func (opsOriginalUpload) writePlan(row OriginalUpload, collect bool) ([]any, rec
 			record.AppendChange(&fields, &OriginalUploads.BlobKey, before.BlobKey, row.BlobKey, insert)
 		}
 		record.AppendChange(&fields, &OriginalUploads.ReservedAt, before.ReservedAt, row.ReservedAt, false)
+		record.AppendNullableChange(&fields, &OriginalUploads.Preview, before.Preview, row.Preview)
 	}
 	if insert {
 		return nil, fields, nil

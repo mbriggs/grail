@@ -13,7 +13,18 @@ gallery.addEventListener("trix-attachment-add", event => {
   const status = form.querySelector("output")
   status.textContent = ""
   const upload = new ActiveStorage.DirectUpload(attachment.file, gallery.dataset.directUploadUrl, null, {}, "sha256")
-  upload.create((error, blob) => {
+  upload.create(async (error, blob) => {
+    if (!error && blob.verify) {
+      try {
+        const response = await fetch(location.pathname + "/verify", {
+          method: "POST", redirect: "error", body: new URLSearchParams({token: blob.signed_id}),
+          headers: {"X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content}
+        })
+        error = response.status !== 204
+      } catch {
+        error = true
+      }
+    }
     if (error) {
       attachment.remove()
       status.textContent = "Photo upload failed."

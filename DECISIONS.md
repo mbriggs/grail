@@ -2448,6 +2448,22 @@ migrations without running a poll that could consume a queued reset.
 Pool sizing stays with the application because a poll can use several
 connections, a separate pool or no database at all.
 
+### D85. When can a direct bucket upload enter a gallery?
+
+SQLite Inventory hands the browser a short-lived create-only URL and
+signed headers. The application supplies the [provider signer](examples/sqlite/README.md#send-gallery-originals-to-a-private-bucket).
+The shop independently reads the immutable object, checks its size,
+digest and image type, and builds a thumbnail before entering a writer
+transaction. Only a verified reservation can become an attachment.
+The save transfers its thumbnail and consumes its key atomically.
+
+This costs a bounded read per verification and stores a PNG in SQLite.
+It avoids granting permanent access to unchecked uploads, keeps bucket
+latency outside the writer lock and lets other shop processes serve
+previews without shared disk. A lost PUT response can leave an object
+until cleanup. Keep a single private primary per prefix and use the
+reservation-aware sweeper.
+
 ## Pending
 
 None.

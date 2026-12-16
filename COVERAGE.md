@@ -3789,7 +3789,7 @@ language. It establishes no compatibility with third-party engines.
 [Chromium](examples/sqlite/testdata/gallery_upload.mjs) follows the Rails
 [Trix system test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/test/system/trix_editor_test.rb)
 through the attachment picker, upload, caption, save and reopened editor.
-An invalid PNG fails the PUT. A paused valid PUT keeps save disabled.
+An invalid PNG fails local publication or remote verification. A paused valid PUT keeps save disabled.
 A denied submission leaves the revision available for a permitted save.
 The [browser harness](examples/sqlite/gallery_upload_test.go) loads the
 Rails Active Storage client and compares Action Text's canonical figures
@@ -3806,7 +3806,31 @@ the local regression. A separate migration check
 refuses downgrade while photos exist and reopens the schema after a
 cascading delete and downgrade. These checks cover the local file store.
 The browser comparison supplies attachables to Rails directly and does
-not exercise GlobalID lookup or a remote object service.
+not exercise GlobalID lookup.
+
+## Remote gallery uploads
+
+Rails [reserves the blob](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/app/controllers/active_storage/direct_uploads_controller.rb)
+and [checks the S3 upload headers](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/test/controllers/direct_uploads_controller_test.rb#L60-L72).
+The same Chromium gallery scenario runs against disk and a second HTTP
+origin using Rails' Active Storage JS. The [test bucket](examples/sqlite/gallery_bucket_test.go)
+checks the signed method, key, length, type, create-only condition and
+digest. It rejects shop cookies and CSRF headers on PUT. The shop's
+[verification step](DECISIONS.md#d85-when-can-a-direct-bucket-upload-enter-a-gallery)
+keeps unverified objects out of the catalog.
+
+[TestRemoteGalleryUpload](examples/sqlite/gallery_upload_test.go) loses
+a successful PUT reply, sees 412 on replay, rejects a false checksum and
+accepts repeated verification. It downloads the original after a sweep
+and checks deletion after the last reference disappears.
+TestRemoteGalleryChangeDuringVerification commits a competing edit
+between HEAD and GET. The verifier returns 409 and leaves no preview.
+Removing the revision predicate in a Go overlay returned 204 instead.
+Omitting gallery references from the remote sweep deleted a live object.
+Both mutations failed their respective regressions. The migration
+refuses to drop a live remote preview. These checks use
+a local HTTP service and test signer. They do not exercise a cloud
+provider's signature implementation, expiration or bucket policy.
 
 ## Gallery form submissions
 
