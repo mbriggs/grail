@@ -155,6 +155,9 @@ func (out *buffer) send(ctx context.Context, w http.ResponseWriter, response Res
 	if out.status == 0 {
 		out.frozen = out.header.Clone()
 	}
+	if out.public && setsCookie(out.frozen) {
+		return errPublicCookie
+	}
 	headers := w.Header()
 	clear(headers)
 	maps.Copy(headers, out.frozen)
@@ -194,6 +197,7 @@ func stage(ctx context.Context, w http.ResponseWriter, response Response) error 
 }
 
 type buffer struct {
+	public bool
 	header http.Header
 	frozen http.Header
 	err    error

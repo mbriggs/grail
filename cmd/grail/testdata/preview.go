@@ -2,8 +2,12 @@ package web_test
 
 import (
 	"html/template"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"example.com/shop/domain"
 	shop "example.com/shop/web"
@@ -38,4 +42,49 @@ func TestPreview(t *testing.T) {
 			t.Fatal(html, err)
 		}
 	}
+
+	digest, err := card.Digest(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published := time.Date(2026, 4, 12, 9, 0, 0, 0, time.UTC)
+	run := func(method, tag, since, viewer string, status, calls int, want string) http.Header {
+		t.Helper()
+		r := httptest.NewRequest(method, "/products/1/card", nil)
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		if since != "" {
+			r.Header.Set("If-Modified-Since", since)
+		}
+		w := httptest.NewRecorder()
+		rendered := 0
+		policy := web.Conditional{Version: []byte(digest + "/product/1/v1/" + viewer)}
+		cacheControl := "private, no-cache"
+		if viewer == "" {
+			policy.Public = true
+			policy.LastModified = published
+			cacheControl = "public, no-cache"
+		}
+		err := web.Send(r.Context(), w, policy.Render(r, web.HTML, func(out io.Writer) error {
+			rendered++
+			return card.Execute(out, s, shop.ApplicationHelper{}, domain.Product{Name: "A & B" + viewer})
+		}))
+		h := w.Result().Header
+		if err != nil || w.Code != status || rendered != calls || w.Body.String() != want || h.Get("Cache-Control") != cacheControl || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" {
+			t.Fatal(w, err, rendered)
+		}
+		return h
+	}
+	first := run("GET", "", "", "", 200, 1, "<b>A &amp; B</b>")
+	date, tag := first.Get("Last-Modified"), first.Get("ETag")
+	if date != published.Format(http.TimeFormat) {
+		t.Fatal(first)
+	}
+	run("GET", "", date, "", 304, 0, "")
+	run("HEAD", tag, "", "", 304, 0, "")
+	run("GET", `"stale"`, date, "", 200, 1, "<b>A &amp; B</b>")
+	alice := run("GET", tag, date, " (Alice)", 200, 1, "<b>A &amp; B (Alice)</b>")
+	run("GET", alice.Get("ETag"), "", " (Alice)", 304, 0, "")
+	run("GET", alice.Get("ETag"), "", " (Bob)", 200, 1, "<b>A &amp; B (Bob)</b>")
 }

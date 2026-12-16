@@ -7,6 +7,10 @@ github.com/mbriggs/grail/web.TestRenderContract
 github.com/mbriggs/grail/web.TestRequestIDs
 github.com/mbriggs/grail/web.TestDirectReport
 github.com/mbriggs/grail/web.TestDeliveryFailure
+github.com/mbriggs/grail/web.TestPublicCookies
+github.com/mbriggs/grail/web.TestConditionalDate
+github.com/mbriggs/grail/web.TestConditionalScope
+github.com/mbriggs/grail/web.TestConditionalPrecedence
 github.com/mbriggs/grail/web.TestPrivateRendering
 github.com/mbriggs/grail/web.TestPrivateFailure
 github.com/mbriggs/grail/web.TestControllerHeaders

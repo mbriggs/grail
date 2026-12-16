@@ -2395,6 +2395,25 @@ changes line counts owns the resulting diagnostic mismatch. Reserve
 `.jinja` for an implementation that supports its semantics.
 See the [handler comparison](docs/view-study.md#template-handlers).
 
+### D82. Choose validators for a representation before rendering
+
+Keep `web.Private` for a versioned private response. A published catalog
+can return [web.Conditional](web/README.md#modification-dates-and-public-responses)
+with `Public: true` and a publication time. Use `net/http` for precondition
+order, range checks and HEAD. Retain the modification date alongside
+the strong ETag on a 304 to match Action Controller.
+
+Rails' `fresh_when` can infer a timestamp from a record. A record rarely
+knows when its template or associations changed. Require the caller to
+supply the date and version it can defend. Distinct public and private
+ETag prefixes prevent accidental reuse when changing policy. Shared
+responses always require revalidation. Reject form protection and staged
+cookies on the public path, including cookies added after rendering.
+The application still owns viewer isolation and cache variation. These
+checks cannot identify personalized bytes or control outer middleware.
+The [shop and Action Pack checks](COVERAGE.md#conditional-catalog-responses)
+exercise the distinction.
+
 ## Pending
 
 None.

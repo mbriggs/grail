@@ -132,10 +132,12 @@ handlers for streaming and other paths where they are simpler.
   cover drag ordering, caption edits, revocation and stale writes.
   [Template handlers](../COVERAGE.md#template-handlers) cover Action
   View lookup, a generated shop, mail formats and reload failures.
-  Next compare Action Controller conditional GET against an external
-  shop. Exercise modification dates alongside ETags, GET and HEAD,
-  public and private cache policy, and prove a fresh request skips
-  rendering without sharing cookies or viewer-specific output.
+  [Catalog revalidation](../COVERAGE.md#conditional-catalog-responses)
+  covers dates and ETags, GET and HEAD, public and private cards and
+  filter cookies in buffered responses.
+  Next insert a new figure through the SQLite gallery editor. Compare
+  Action Text and Trix upload handling, then exercise failed uploads,
+  authorization changes, save and redisplay through Chromium.
 
 ## 4. Release readiness
 

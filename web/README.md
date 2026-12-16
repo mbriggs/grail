@@ -527,6 +527,36 @@ combines the article and timeline digests with the visible cards and
 paging controls. A timestamp on the parent record misses edits to its
 associations.
 
+## Modification dates and public responses
+
+A published catalog can use a date, an exact version, or both. Include
+all template and data changes in the publication revision and date.
+
+```go
+policy := web.Conditional{
+    Version:      catalog.Revision,
+    LastModified: catalog.PublishedAt,
+    Public:       true,
+}
+return policy.Render(c.Request, web.HTML, func(out io.Writer) error {
+    return catalog.WriteHTML(out)
+}), nil
+```
+
+`Public` allows shared caches to store the representation and requires
+revalidation before reuse. Leave it false for a private response. Use
+`web.Send` or controller dispatch. Mount public endpoints outside
+`FormProtection`. Grail rejects public responses carrying staged cookies,
+including those set in an After filter. Outer middleware must also keep
+cookies off these responses. The application owns authorization, `Vary`
+and ensuring all viewers of a public representation see identical bytes.
+
+`If-None-Match` takes precedence over `If-Modified-Since`. Clients can
+send only the date even when you publish both. Omit `LastModified` if
+different revisions can share an HTTP second or if a change of viewer
+can change the output without advancing the date. The [shop example](../cmd/grail/testdata/preview.go)
+uses a version alone for personalized cards.
+
 ## Response formats
 
 The scaffold wraps each resource action with `htmlOnly` from

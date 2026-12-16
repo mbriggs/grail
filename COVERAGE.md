@@ -3724,6 +3724,25 @@ classifies groups of two or more as galleries. The Go parser caps the
 whole document at 32 figures, discards submitted previews and rejects
 mixed groups and foreign containers after HTML parsing.
 
+## Conditional catalog responses
+
+[Go requests](web/content_test.go) and a [live Action Controller](web/testdata/conditional.rb)
+compare GET and HEAD status, render count, modification date and public
+cache visibility. Each issues its own opaque tag. Rails runs with strict
+freshness enabled. The matrix covers tag lists, wildcards, changed
+versions, matching, stale and malformed dates, conflicting validators
+and date-only responses. Go separately checks a non-UTC subsecond date,
+the Unix epoch, staged cookies before and after rendering, and form
+protection with a new and returning browser. Temporary Go overlays
+removing the final cookie guard, the date on tagged 304s or the distinct
+public tag prefix each failed their corresponding test.
+
+The [generated shop](cmd/grail/testdata/preview.go) pins a fragment digest,
+skips rendering on public revalidation and distinguishes two private
+viewers even when a browser forwards an earlier validator. This uses
+buffered HTTP recorders. It does not simulate an intermediary cache or
+prove that an application supplied every input to its version.
+
 ## Template handlers
 
 [Handler tests](internal/view/handler_test.go) compare a translated
