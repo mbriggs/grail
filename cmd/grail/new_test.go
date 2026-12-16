@@ -295,6 +295,10 @@ func TestNewApp(t *testing.T) {
 			if got, err := os.ReadFile(controller); err != nil || !bytes.Equal(got, edited) {
 				t.Fatalf("scaffolding or record regeneration changed the edited controller: %v", err)
 			}
+			installExample(t, "../../storage/README.md", "Local disk", filepath.Join(app, "photos", "store.go"))
+			copySource("portrait", "portrait_test.go")
+			edit("web/routes.go", ") (http.Handler, error) {", ", mount ...func(*http.ServeMux)) (http.Handler, error) {")
+			edit("web/routes.go", "// grail:resources", "for _, register := range mount { register(mux) }")
 			command("go", "mod", "tidy")
 			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
 				t.Fatal("lost edited session action", err)
@@ -305,6 +309,7 @@ func TestNewApp(t *testing.T) {
 			edit("web/access_test.go", "const want = 200", "const want = 302")
 			checkGuest()
 			openCatalog(edit, webName)
+
 			// Force a failed lookup with a non-empty session. A database
 			// failure must never look like a guest login redirect.
 			stop := "db.Close()"
@@ -351,6 +356,9 @@ func TestNewApp(t *testing.T) {
 			}
 			if !bytes.Contains(out, []byte("reset policy "+resetPolicyTrace+"\n")) {
 				t.Fatalf("unexpected reset policy in generated shop:\n%s", out)
+			}
+			if !bytes.Contains(out, []byte("--- PASS: TestPasswordReset/Portrait (")) {
+				t.Fatal("missing authenticated upload", string(out))
 			}
 			if !bytes.Contains(out, []byte("--- PASS: TestResetWait (")) || !bytes.Contains(out, []byte("--- PASS: TestPasswordReset (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
 				t.Fatalf("session flow did not run:\n%s", out)

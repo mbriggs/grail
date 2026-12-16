@@ -1533,6 +1533,18 @@ The cluster allows 500 connections. Sampling excludes the observer
 and can miss spikes. Keep six concurrent tests per package in the full
 and external suites. No per-pool cap was added on this evidence.
 
+## Local disk publication
+
+[Storage tests](storage/disk_test.go) interrupt staging and interleave
+purge or a second writer before linking. An overlay replacing Link with
+Rename failed TestDiskPublication by overwriting the winning file.
+[SQLite inventory](examples/sqlite/photos.go) also races purge with
+attachment and detachment under the writer lock. [Generated shops](cmd/grail/testdata/portrait.go)
+compile the [guide](storage/README.md#local-disk), upload after a password
+reset, reject a guest, serve both files, keep a linked portrait and sweep
+it after removal. Their link map exercises serial requests only. No test
+simulates power loss.
+
 ## Direct browser uploads
 
 [Chromium](examples/sqlite/testdata/photo.mjs) uses the pinned Rails

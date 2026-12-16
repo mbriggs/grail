@@ -25,10 +25,6 @@ when changing startup or the worker boundary.
 
 ## 3. Deliver reusable workflows
 
-- [ ] **Upload and delivery.** Extract the local disk path for authorized
-  upload, download, variants and cleanup. Test interrupted publication
-  and concurrent purge. Queue and capture a message on both engines,
-  including delivery failure and retry. Prove these paths in a fresh app.
 - [ ] **Form errors.** Submit nullable fields, repeated values, JSON and
   file collisions. Make a broken `params.Permit` definition fail at setup
   instead of returning a client 422. Exercise one HTML and JSON error

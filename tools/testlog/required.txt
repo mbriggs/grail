@@ -541,6 +541,9 @@ github.com/mbriggs/grail/schema/sqlite.TestCatalogOrder
 github.com/mbriggs/grail/schema/sqlite.TestIndexTargetMismatch
 github.com/mbriggs/grail/schema/sqlite.TestSQLiteConflictIdentity
 github.com/mbriggs/grail/signed.TestRotation
+github.com/mbriggs/grail/storage.TestDiskPublication
+github.com/mbriggs/grail/storage.TestDiskPurge
+github.com/mbriggs/grail/storage.TestDiskNames
 github.com/mbriggs/grail/storage.TestDownload
 github.com/mbriggs/grail/storage.TestInterruptedDownload
 github.com/mbriggs/grail/storage.TestImageLimits

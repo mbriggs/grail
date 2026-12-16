@@ -881,8 +881,8 @@ the copy. Keep workers disabled on read replicas to avoid replaying jobs.
 
 ## Shared product photos
 
-[Photos](photos.go) keeps originals and thumbnails in a private local
-directory. Give it one shop opened with Open, a dedicated os.Root outside
+[Photos](photos.go) uses [storage.Disk](../../storage/README.md#local-disk)
+for immutable originals, thumbnails and staging cleanup. Give it one shop opened with Open, a dedicated os.Root outside
 the public file tree and a purpose-specific signed verifier. Close the
 root and database when the application stops.
 

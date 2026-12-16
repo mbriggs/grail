@@ -174,6 +174,9 @@ func TestPasswordReset(t *testing.T) {
 	if _, err := domain.SignIn(ctx, db, email, "changed password", ""); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("Portrait", func(t *testing.T) {
+		checkPortrait(t, web.ApplicationController{DB: db}, email, user.ID)
+	})
 	// browser reset
 }
 

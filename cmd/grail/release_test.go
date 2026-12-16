@@ -225,21 +225,29 @@ func releasedShop(t *testing.T, backend string, env []string) {
 // Compile the actual code blocks so a stale example fails the rehearsal.
 func installGuide(t *testing.T, dir, backend string) {
 	t.Helper()
-	guide, err := os.ReadFile("../../testdb/README.md")
+	engine := map[string]string{"postgres": "PostgreSQL", "sqlite": "SQLite"}[backend]
+	for file, heading := range map[string]string{"database_test.go": engine, "reset_delivery_test.go": "Delivery and sign-in"} {
+		installExample(t, "../../testdb/README.md", heading, filepath.Join(dir, "web", file))
+	}
+}
+
+func installExample(t *testing.T, source, heading, dest string) {
+	t.Helper()
+	guide, err := os.ReadFile(source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine := map[string]string{"postgres": "PostgreSQL", "sqlite": "SQLite"}[backend]
-	for file, heading := range map[string]string{"database_test.go": engine, "reset_delivery_test.go": "Delivery and sign-in"} {
-		_, section, ok := strings.Cut(string(guide), "## "+heading+"\n")
-		section, _, _ = strings.Cut(section, "\n## ")
-		_, code, start := strings.Cut(section, "```go\n")
-		code, _, end := strings.Cut(code, "\n```")
-		if !ok || !start || !end {
-			t.Fatalf("missing Go example under %s", heading)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "web", file), []byte(code+"\n"), 0644); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(guide), "## "+heading+"\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	_, code, start := strings.Cut(section, "```go\n")
+	code, _, end := strings.Cut(code, "\n```")
+	if !ok || !start || !end {
+		t.Fatalf("missing Go example under %s", heading)
+	}
+	if err := os.WriteFile(dest, []byte(code+"\n"), 0644); err != nil {
+		t.Fatal(err)
 	}
 }

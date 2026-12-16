@@ -37,7 +37,6 @@ type Photo struct {
 }
 
 var photoDir = regexp.MustCompile(`^photo-[A-Z2-7]{26,}$`)
-var stagedPhoto = regexp.MustCompile(`^[A-Z2-7]{26,}$`)
 
 // Upload publishes immutable bytes only after checking the caller's digest.
 // Interrupted writes and unclaimed uploads are eligible for Sweep.
@@ -63,12 +62,11 @@ const photoThumbnail = "256-v3.png"
 
 var errInvalidPhoto = errors.New("invalid photo")
 
+func (p Photos) disk() storage.Disk { return storage.Disk{Root: p.Files, Prefix: "photo-"} }
+
 func (p Photos) reserve() (Photo, error) {
-	key := "photo-" + rand.Text()
-	if err := p.Files.Mkdir(key, 0700); err != nil {
-		return Photo{}, err
-	}
-	return Photo{key: key}, nil
+	key, err := p.disk().Reserve()
+	return Photo{key: key}, err
 }
 
 type photoUpload struct {
@@ -79,37 +77,30 @@ type photoUpload struct {
 // Retries share a signed digest and key. Each writer stages separately.
 // Link cannot overwrite a completed upload or recreate a swept directory.
 func (p Photos) publish(ctx context.Context, src io.Reader, grant photoUpload) error {
-	tmp := grant.Key + "/" + rand.Text()
-	f, err := p.Files.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	defer p.Files.Remove(tmp)
-	n, copyErr := io.Copy(f, io.LimitReader(src, photoLimit+1))
-	if err := errors.Join(copyErr, f.Close()); err != nil {
-		return err
-	}
-	if n == 0 || n > photoLimit || grant.Size != 0 && n != grant.Size {
+	_, err := p.disk().Publish(grant.Key, "original", src, photoLimit, func(staged io.Reader, size int64) error {
+		if grant.Size != 0 && grant.Size != size {
+			return errInvalidPhoto
+		}
+		if err := photoDecoders.Acquire(ctx, 1); err != nil {
+			return err
+		}
+		defer photoDecoders.Release(1)
+		data := make([]byte, size)
+		if _, err := io.ReadFull(staged, data); err != nil {
+			return err
+		}
+		if sha256.Sum256(data) != grant.Digest || grant.Media != "" && http.DetectContentType(data) != grant.Media {
+			return errInvalidPhoto
+		}
+		if _, err := storage.DecodeImage(data); err != nil {
+			return errInvalidPhoto
+		}
+		return nil
+	})
+	if errors.Is(err, storage.ErrInvalidUpload) {
 		return errInvalidPhoto
 	}
-	if err := photoDecoders.Acquire(ctx, 1); err != nil {
-		return err
-	}
-	defer photoDecoders.Release(1)
-	data, err := p.Files.ReadFile(tmp)
-	if err != nil {
-		return err
-	}
-	if sha256.Sum256(data) != grant.Digest || grant.Media != "" && http.DetectContentType(data) != grant.Media {
-		return errInvalidPhoto
-	}
-	if _, err := storage.DecodeImage(data); err != nil {
-		return errInvalidPhoto
-	}
-	if err := p.Files.Link(tmp, grant.Key+"/original"); !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	return nil
+	return err
 }
 
 // Attach replaces the product's link, even when reusing the original.
@@ -141,21 +132,8 @@ func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Phot
 // Sweep checks one directory at a time. Holding the SQLite writer lock from
 // the last reference check through removal excludes a concurrent Attach.
 func (p Photos) Sweep(ctx context.Context, before time.Time) error {
-	entries, err := fs.ReadDir(p.Files.FS(), ".")
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		key := entry.Name()
-		if !entry.IsDir() || !photoDir.MatchString(key) {
-			continue
-		}
-		if old, err := olderThan(entry, before); err != nil {
-			return err
-		} else if !old {
-			continue
-		}
-		removed, err := sqlite.Transaction(ctx, p.DB, func(tx *sqlite.Tx) (bool, error) {
+	return p.disk().Sweep(before, func(key string) error {
+		_, err := sqlite.Transaction(ctx, p.DB, func(tx *sqlite.Tx) (bool, error) {
 			var used bool
 			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM product_photos WHERE blob_key=?1)
  OR EXISTS(SELECT 1 FROM gallery_photos WHERE blob_key=?1)`, key).Scan(&used)
@@ -164,49 +142,8 @@ func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 			}
 			return true, p.Files.RemoveAll(key)
 		})
-		if err != nil {
-			return err
-		}
-		if !removed {
-			if err := p.sweepStaging(key, before); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func olderThan(entry fs.DirEntry, before time.Time) (bool, error) {
-	info, err := entry.Info()
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	return err == nil && info.ModTime().Before(before), err
-}
-
-// A process can exit before unlinking its private name, even after
-// publication. Staging names never become attachment keys. Sweep them
-// outside the writer transaction and leave newer retries alone.
-func (p Photos) sweepStaging(key string, before time.Time) error {
-	files, err := fs.ReadDir(p.Files.FS(), key)
-	if err != nil {
 		return err
-	}
-	for _, file := range files {
-		if !file.Type().IsRegular() || (file.Name() != "256.png" && file.Name() != "256-v2.png" && !stagedPhoto.MatchString(file.Name())) {
-			continue
-		}
-		old, err := olderThan(file, before)
-		if err != nil {
-			return err
-		}
-		if old {
-			if err := p.Files.Remove(key + "/" + file.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-		}
-	}
-	return nil
+	}, "256.png", "256-v2.png")
 }
 
 // ServeHTTP mounts at GET /photos/{token}. Each request verifies the
@@ -273,16 +210,12 @@ func (p Photos) thumbnail(ctx context.Context, key string) ([]byte, error) {
 	if data == nil {
 		return nil, fs.ErrNotExist
 	}
-	tmp := key + "/" + rand.Text()
-	defer p.Files.Remove(tmp)
-	if err := p.Files.WriteFile(tmp, data, 0600); err != nil {
+	created, err := p.disk().Publish(key, photoThumbnail, bytes.NewReader(data), int64(len(data)), nil)
+	if err != nil {
 		return nil, err
 	}
-	if err := p.Files.Link(tmp, dst); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return p.Files.ReadFile(dst)
-		}
-		return nil, err
+	if !created {
+		return p.Files.ReadFile(dst)
 	}
 	return data, nil
 }

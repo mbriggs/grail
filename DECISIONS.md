@@ -1979,6 +1979,24 @@ identity. Local files need atomic publication and a sweep synchronized
 with attachment. Putting those operations behind one provider interface
 would conceal which writes can roll back.
 
+Use [storage.Disk](storage/README.md#local-disk) for private local files.
+Rails DiskService copies to the final path before checking integrity.
+Stage and validate first, then use a hard link so a delayed writer cannot
+replace the winner or recreate a swept reservation. The application must
+serialize its final reference check and removal with attachment.
+
+SQLite photos fell from 288 to 221 lines. Disk adds 161 framework lines,
+127 test lines and three operations on one type. A second caller in the
+[generated shop](cmd/grail/testdata/portrait.go) uses the guide directly.
+Generated code and database statements are unchanged. On Go 1.27.3 arm64,
+the combined storage and inventory archives grew 0.15% to 97.76 MB.
+Three alternating warm inventory rebuilds per version took 2.02–2.05 s.
+For a 64×64 PNG padded with 512 KiB, two 30-upload runs used 54–55
+allocations on success and 25 on checksum failure, down from 60 and 29.
+Bytes rose from 639 to 645–648 KB and from 567 to 575–576 KB. Passing
+the staged size allows one allocation for the input buffer. Growing it
+with io.ReadAll took 1.19 MB on success.
+
 [Remote mirroring](examples/sqlite/README.md#mirror-originals-to-a-private-bucket)
 stays in the shop. When two products share an original, the first detach
 revokes one link and leaves one private copy. Only local sweep makes

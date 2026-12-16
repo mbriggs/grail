@@ -1,0 +1,127 @@
+package storage_test
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+	"testing"
+	"testing/iotest"
+	"time"
+
+	"github.com/mbriggs/grail/storage"
+)
+
+func newDisk(t *testing.T) (storage.Disk, string) {
+	t.Helper()
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	disk := storage.Disk{Root: root, Prefix: "photo-"}
+	key, err := disk.Reserve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return disk, key
+}
+
+func TestDiskPublication(t *testing.T) {
+	d, key := newDisk(t)
+	rejected := errors.New("rejected")
+	for _, tc := range []struct {
+		name  string
+		src   io.Reader
+		check func(io.Reader, int64) error
+		want  error
+	}{
+		{"empty", strings.NewReader(""), nil, storage.ErrInvalidUpload},
+		{"overflow", strings.NewReader("abcd"), nil, storage.ErrInvalidUpload},
+		{"interrupted", io.MultiReader(strings.NewReader("a"), iotest.ErrReader(io.ErrUnexpectedEOF)), nil, io.ErrUnexpectedEOF},
+		{"invalid", strings.NewReader("abc"), func(io.Reader, int64) error { return rejected }, rejected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			created, err := d.Publish(key, "original", tc.src, 3, tc.check)
+			if created || !errors.Is(err, tc.want) {
+				t.Fatalf("created=%v err=%v", created, err)
+			}
+			if files, err := fs.ReadDir(d.Root.FS(), key); err != nil || len(files) != 0 {
+				t.Fatalf("files=%v err=%v", files, err)
+			}
+		})
+	}
+	// Interleave another publisher at the last point before linking.
+	created, err := d.Publish(key, "original", strings.NewReader("abc"), 3, func(r io.Reader, _ int64) error {
+		data, err := io.ReadAll(r)
+		if err != nil || string(data) != "abc" {
+			t.Fatal(string(data), err)
+		}
+		if _, err := d.Root.Stat(key + "/original"); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal("visible before validation", err)
+		}
+		ok, err := d.Publish(key, "original", strings.NewReader("xyz"), 3, nil)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return nil
+	})
+	if err != nil || created {
+		t.Fatal("replaced completed file", created, err)
+	}
+	if data, err := d.Root.ReadFile(key + "/original"); err != nil || string(data) != "xyz" {
+		t.Fatal(string(data), err)
+	}
+}
+
+func TestDiskPurge(t *testing.T) {
+	d, key := newDisk(t)
+	now := time.Now().Add(time.Hour)
+	if err := d.Sweep(time.Time{}, func(string) error { t.Fatal("visited fresh reservation"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	retired := errors.New("reference check failed")
+	if err := d.Sweep(now, func(string) error { return retired }); !errors.Is(err, retired) {
+		t.Fatal(err)
+	}
+	// The sweeper wins while the publisher has a staged file.
+	created, err := d.Publish(key, "preview.png", strings.NewReader("png"), 3, func(io.Reader, int64) error {
+		return d.Sweep(now, func(k string) error {
+			if k != key {
+				t.Fatal(k)
+			}
+			return d.Root.RemoveAll(k)
+		})
+	})
+	if created || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(created, err)
+	}
+	if _, err := d.Root.Stat(key); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("resurrected key", err)
+	}
+}
+
+func TestDiskNames(t *testing.T) {
+	d, key := newDisk(t)
+	for _, name := range []string{"", "..", "a/b.png", "../other.png", "original", "preview", "/original", "a\\b.png"} {
+		if err := d.Sweep(time.Now(), func(string) error { return nil }, name); !errors.Is(err, fs.ErrInvalid) {
+			t.Fatalf("retired %q: %v", name, err)
+		}
+		if name != "original" {
+			if _, err := d.Publish(key, name, strings.NewReader("x"), 1, nil); !errors.Is(err, fs.ErrInvalid) {
+				t.Fatalf("name %q: %v", name, err)
+			}
+		}
+	}
+	other := storage.Disk{Root: d.Root, Prefix: "other-"}
+	if _, err := other.Publish(key, "original", strings.NewReader("x"), 1, nil); !errors.Is(err, fs.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if err := other.Sweep(time.Now().Add(time.Hour), func(string) error { t.Fatal("crossed prefixes"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (storage.Disk{Root: d.Root, Prefix: "../"}).Reserve(); !errors.Is(err, fs.ErrInvalid) {
+		t.Fatal(err)
+	}
+}

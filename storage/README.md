@@ -33,6 +33,84 @@ mux in `web/routes.go`. This keeps the form and upload under the same
 session-bound `web.FormProtection` policy. A separate `web.Forms` wrapper
 cannot verify a token bound to the session cookie.
 
+## Local disk
+
+Use `storage.Disk` on a private filesystem that supports hard links.
+Open the directory once with `os.OpenRoot` and close it at shutdown.
+Only trusted code should write there. The application chooses who can
+upload and which record can refer to the returned key.
+
+This helper accepts an image up to 1 MiB. It publishes the original
+only after a successful decode, then stores a PNG preview. Limit concurrent
+decodes separately since a small JPEG can expand to millions of pixels.
+
+```go
+package photos
+
+import (
+    "bytes"
+    "io"
+
+    "github.com/mbriggs/grail/storage"
+)
+
+func Store(disk storage.Disk, src io.Reader) (string, error) {
+    key, err := disk.Reserve()
+    if err != nil {
+        return "", err
+    }
+    var preview []byte
+    check := func(r io.Reader, size int64) error {
+        data := make([]byte, size)
+        if _, err := io.ReadFull(r, data); err != nil {
+            return err
+        }
+        preview = storage.Thumbnail(data, 256, 256)
+        if preview == nil {
+            return storage.ErrInvalidUpload
+        }
+        return nil
+    }
+    if _, err := disk.Publish(key, "original", src, 1<<20, check); err != nil {
+        return "", err
+    }
+    _, err = disk.Publish(key, "small.png", bytes.NewReader(preview), int64(len(preview)), nil)
+    if err != nil {
+        return "", err
+    }
+    return key, nil
+}
+```
+
+After both writes succeed, save the key on the authorized record. For
+a read, load the current key through that record, open
+`disk.Root.Open(key + "/original")` and defer closing the file. Use the
+download helpers above. Never accept a directory or variant path from
+the request. Give changed transforms new filenames.
+
+Each call above reserves a new key. For retries on an existing key,
+bind the grant to an expected checksum and verify it in the callback.
+`Publish` returns `false, nil` when a file already exists. It never
+compares or replaces that file. Treat `storage.ErrInvalidUpload` as
+invalid input and propagate filesystem failures.
+
+### Cleanup
+
+A failed transaction or interrupted upload can leave files behind.
+Choose a cutoff older than all valid grants and in-flight writes. Run
+`disk.Sweep(cutoff, visit, "obsolete.png")` periodically. In `visit`,
+exclude concurrent attachments, check every table that can use the
+key, and call `disk.Root.RemoveAll(key)` only when no reference remains.
+Hold the exclusion through removal. Attachment must take the same lock
+and confirm the original exists before committing. SQLite can use an
+immediate writer transaction. On PostgreSQL, both operations can lock
+the same reservation row before checking references.
+
+Sweep itself removes old temporary files and explicitly retired variants
+from surviving directories. A callback failure stops the pass. Retry
+after correcting it. Atomic publication prevents partial reads. Durability
+across power loss depends on the filesystem and its sync policy.
+
 ## Direct browser uploads
 
 The [SQLite photo editor](../examples/sqlite/direct.go) accepts Rails'
