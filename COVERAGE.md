@@ -3999,6 +3999,23 @@ frame after shutdown while the second was in flight. The wire comparison
 covers successful commands. [D89](DECISIONS.md#d89-how-can-one-action-cable-command-send-several-messages)
 describes partial delivery and the difference in action error handling.
 
+### Switching live sources
+
+[Two subscriptions](actioncable/switch_test.go) share a topic, then one
+moves rooms while keeping its alerts. The same trace replaces and stops
+sources, including a repeated stop. PostgreSQL and SQLite each forward
+the same six identifier and payload pairs as the [Ruby channel](actioncable/testdata/switch.rb)
+using [Rails streams](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/channel/streams.rb#L90-L151).
+The Ruby adapter dispatches synchronously. Grail waits for registration
+before publishing. This comparison leaves the handoff interval open.
+
+A separate socket test holds an old send during replacement and checks
+cleanup before startup. A Go overlay discarding the retiring producer's
+result sent a false success on rejection, unauthorized disconnect and a
+cleanup failure joined with cancellation. All three cases failed as
+expected. The [socket model](docs/formal.md) covers subscription lifetimes
+and does not establish ordering between successive named producers.
+
 ### Slow socket delivery
 
 [TestSlowSubscriber](actioncable/pressure_test.go) connects two WebSocket

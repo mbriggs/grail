@@ -30,6 +30,7 @@ github.com/mbriggs/grail/actioncable.TestCallbackPanic
 github.com/mbriggs/grail/actioncable.TestShutdownBlockedSocket
 github.com/mbriggs/grail/actioncable.TestSlowSubscriber
 github.com/mbriggs/grail/actioncable.TestActionReplies
+github.com/mbriggs/grail/actioncable.TestSwitchRevocation
 github.com/mbriggs/grail/actioncable.TestReplyPressure
 github.com/mbriggs/grail/actioncable.TestRevokedStream
 github.com/mbriggs/grail/actioncable.TestBlockedStreamRevocation

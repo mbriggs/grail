@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -31,6 +32,16 @@ type Transmit func(context.Context, any) error
 
 // Stream produces messages until the source ends or ctx is canceled.
 type Stream func(context.Context, Transmit) error
+
+// StreamChange is an Action result that replaces one producer on this
+// subscription. Name is an application-defined slot, empty for Channel.Stream.
+// A nil Stream stops the slot. Reply follows the usual Action reply rules
+// after the previous producer exits, before any new producer messages.
+type StreamChange struct {
+	Name   string
+	Stream Stream
+	Reply  any
+}
 
 var errCallbackPanic = errors.New("actioncable: callback panicked")
 
@@ -84,10 +95,16 @@ type subscription struct {
 	channel Channel
 	ctx     context.Context
 	cancel  context.CancelFunc
-	done    chan struct{}
+	sources map[string]producer
+}
+
+type producer struct {
+	cancel context.CancelFunc
+	done   chan error
 }
 
 type event struct {
+	source  context.Context
 	sub     *subscription
 	data    json.RawMessage
 	written chan error
@@ -124,8 +141,8 @@ func (c *session) execute(conn Connection, cmd command) error {
 			return err
 		}
 		if channel.Stream != nil {
-			sub.done = make(chan struct{})
-			go sub.run(c.events)
+			sub.start("", channel.Stream, c.events)
+			sub.channel.Stream = nil
 		}
 	case "unsubscribe":
 		if sub != nil {
@@ -160,7 +177,43 @@ func (c *session) execute(conn Connection, cmd command) error {
 	return nil
 }
 
+func (s *subscription) start(name string, stream Stream, out chan<- event) {
+	if s.sources == nil {
+		s.sources = make(map[string]producer)
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	done := make(chan error, 1)
+	s.sources[name] = producer{cancel, done}
+	go func() { err := s.run(ctx, stream, out); cancel(); done <- err }()
+}
+
+// The writer cannot receive an event while it joins a producer. Cancellation
+// releases a pending handoff. Check the result here so revocation cannot
+// disappear behind a concurrent change of source.
+func (s *subscription) stop(name string) error {
+	p, ok := s.sources[name]
+	if !ok {
+		return nil
+	}
+	delete(s.sources, name)
+	p.cancel()
+	err := <-p.done
+	if errtree.Single(err, func(cause error) bool { return cause == context.Canceled }) {
+		return nil
+	}
+	return err
+}
+
 func (c *session) respond(sub *subscription, reply any) error {
+	if change, ok := reply.(StreamChange); ok {
+		if err := sub.stop(change.Name); err != nil {
+			return c.failed(sub, err)
+		}
+		if change.Stream != nil && sub.ctx.Err() == nil {
+			sub.start(change.Name, change.Stream, c.events)
+		}
+		reply = change.Reply
+	}
 	if reply == nil {
 		return nil
 	}
@@ -182,8 +235,10 @@ func (c *session) respond(sub *subscription, reply any) error {
 func (c *session) remove(sub *subscription) (err error) {
 	delete(c.subs, sub.id)
 	sub.cancel()
-	if sub.done != nil {
-		<-sub.done
+	for name := range sub.sources {
+		if failure := sub.stop(name); errors.Is(failure, ErrUnauthorized) || errors.Is(failure, errCallbackPanic) {
+			err = failure
+		}
 	}
 	if sub.channel.Close != nil {
 		defer func() {
@@ -193,7 +248,7 @@ func (c *session) remove(sub *subscription) (err error) {
 		}()
 		sub.channel.Close()
 	}
-	return nil
+	return err
 }
 
 func (c *session) failed(sub *subscription, err error) error {
@@ -215,7 +270,7 @@ func (c *session) message(sub *subscription, value any) error {
 }
 
 func (c *session) deliver(e event) error {
-	if c.subs[e.sub.id] != e.sub {
+	if c.subs[e.sub.id] != e.sub || (e.err == nil && e.source.Err() != nil) {
 		return nil
 	}
 	if e.err != nil {
@@ -226,13 +281,12 @@ func (c *session) deliver(e event) error {
 	return err
 }
 
-func (s *subscription) run(out chan<- event) {
-	defer close(s.done)
+func (s *subscription) run(source context.Context, stream Stream, out chan<- event) (err error) {
 	send := func(ctx context.Context, v any) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.ctx.Err(); err != nil {
+		if err := source.Err(); err != nil {
 			return err
 		}
 		data, err := json.Marshal(v)
@@ -247,32 +301,31 @@ func (s *subscription) run(out chan<- event) {
 		// The producer can be canceled while the writer is still busy.
 		written := make(chan error, 1)
 		select {
-		case out <- event{sub: s, data: data, written: written}:
+		case out <- event{source: source, sub: s, data: data, written: written}:
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-s.ctx.Done():
-			return s.ctx.Err()
+		case <-source.Done():
+			return source.Err()
 		}
 		select {
 		case err := <-written:
 			return err
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-s.ctx.Done():
-			return s.ctx.Err()
+		case <-source.Done():
+			return source.Err()
 		}
 	}
-	var err error
 	defer func() {
 		if recover() != nil {
 			err = callbackPanic()
 		}
-		if err != nil && s.ctx.Err() == nil {
+		if err != nil && source.Err() == nil {
 			select {
-			case out <- event{sub: s, err: err}:
-			case <-s.ctx.Done():
+			case out <- event{source: source, sub: s, err: err}:
+			case <-source.Done():
 			}
 		}
 	}()
-	err = s.channel.Stream(s.ctx, send)
+	return stream(source, send)
 }

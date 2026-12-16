@@ -192,9 +192,10 @@ handlers for streaming and other paths where they are simpler.
   pass locked rows once, preserve operator retries and restart without
   a durable checkpoint. [Ordered action replies](../COVERAGE.md#ordered-action-replies)
   cover multiple messages, isolation, cancellation and backpressure.
-  Next compare switching streams on an active subscription with Rails.
-  Exercise source replacement, revocation during a switch, cleanup of
-  the old source and delivery to unaffected subscriptions.
+  [Switching live sources](../COVERAGE.md#switching-live-sources)
+  preserves unrelated subscriptions and checks revocation during cleanup.
+  Next extend the socket model across a source change. Check for stale
+  deliveries and lost denials, then replay counterexamples in Go.
 
 ## 4. Release readiness
 

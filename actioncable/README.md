@@ -146,6 +146,31 @@ and `null` origins fail before either callback. Both paths require
 
 [Campfire’s RoomChannel](../examples/campfire/web/cable.go) uses a session cookie and checks room membership before confirmation and on every wakeup. The socket carries refresh signals. The HTTP page still authorizes and renders viewer-specific content.
 
+## Switching streams
+
+An action can change one source while the channel keeps receiving alerts
+and handling commands. After authorizing the requested room, return
+
+```go
+return actioncable.StreamChange{Name: "room", Stream: roomMessages(room)}, nil
+```
+
+To stop just that source, return `actioncable.StreamChange{Name: "room"}`.
+Stopping an absent source succeeds. The empty name selects the initial
+`Channel.Stream`. Choose a fixed set of names in application code. Each
+live slot runs a goroutine and the subscription limit counts channels.
+
+The socket cancels the old producer and waits for it to exit. Open
+resources inside the replacement producer and defer their cleanup there.
+A denial from the retiring producer can prevent the replacement from
+starting. Keep cleanup prompt because the socket waits to handle commands.
+`Channel.Close` runs once after all producers exit on channel removal.
+
+Use `Reply` to acknowledge a change before the first new message. For a
+readiness signal, send from inside the producer after registration as in
+[the watch action](switch_test.go). Broadcasts during the handoff can be
+missed. Resume a retained log from a known cursor when continuity matters.
+
 ## Remote disconnects
 
 Use a [retained cable log](../cable/README.md) to disconnect matching sockets across processes. Configure one shared listener per server. Use an application-defined identity derived from authenticated state. For a composite identity, include every component in a stable, unambiguous format.

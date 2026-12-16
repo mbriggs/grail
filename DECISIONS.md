@@ -2556,6 +2556,22 @@ Use Stream for incremental production and changing permissions.
 [Socket checks](COVERAGE.md#ordered-action-replies) exercise both the
 Rails channel and the receiving JavaScript client.
 
+### D90. How does a channel switch a source?
+
+Return a [StreamChange](actioncable/README.md#switching-streams) from an
+action. A room picker replaces the producer named `room` while `alerts`
+continues. The application authorizes topics and chooses bounded slot
+names. Rails tracks broadcasts with `stream_from` and `stop_stream_from`.
+Naming the role separately lets a Go producer change topics or transports
+without exposing a client-controlled registry.
+
+Resubscribing would tear down unrelated sources. Keep `Streams` for fixed
+groups. Independent replacement costs a child context and completion
+channel per producer plus a map on streaming subscriptions. The socket
+waits for cleanup before replacement, so a slow producer delays commands.
+This lets revocation win the race with replacement. Applications that need
+gap recovery must retain a cursor. See the [comparison](COVERAGE.md#switching-live-sources).
+
 ## Pending
 
 None.

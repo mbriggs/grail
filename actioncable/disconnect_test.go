@@ -27,7 +27,7 @@ func TestBlockedStreamRevocation(t *testing.T) {
 		defer cancel()
 		revoke := make(chan struct{})
 		stopped := make(chan error, 1)
-		s := &subscription{ctx: ctx, done: make(chan struct{})}
+		s := &subscription{ctx: ctx}
 		s.channel.Stream = Streams(
 			func(ctx context.Context, send Transmit) error {
 				err := send(ctx, "held")
@@ -37,7 +37,7 @@ func TestBlockedStreamRevocation(t *testing.T) {
 			func(context.Context, Transmit) error { <-revoke; return ErrReject },
 		)
 		out := make(chan event)
-		go s.run(out)
+		s.start("", s.channel.Stream, out)
 		synctest.Wait()
 		close(revoke)
 		synctest.Wait()
@@ -52,7 +52,9 @@ func TestBlockedStreamRevocation(t *testing.T) {
 		if e := <-out; !errors.Is(e.err, ErrReject) || e.data != nil {
 			t.Fatal(e)
 		}
-		<-s.done
+		if err := s.stop(""); !errors.Is(err, ErrReject) {
+			t.Fatal(err)
+		}
 	})
 }
 
