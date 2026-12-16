@@ -657,6 +657,11 @@ scheduler := job.Scheduler{
 }
 ```
 
+For [SQLite](../examples/sqlite/README.md#refresh-a-recurring-label),
+supply `sqlitejob.Scheduled(queue, hook)` in `Scheduler.Producers`.
+The hook takes a managed `*sqlite.Tx`, a pointer to the typed entry and
+`job.Next` after the context. The scheduler serializes writes on SQLite.
+
 Register the same producers on **every scheduler replica**. The database stores schedules and job arguments. Each scheduler supplies its own Go code. An unconfigured scheduler will enqueue directly. Use database constraints for rules that must hold across different scheduler versions. Duplicate registrations for a queue are rejected.
 
 The scheduler locks the due task and checks its execution history before calling the hook. Use `job.CurrentOccurrence(ctx)` to read TaskKey, Queue and the original ScheduledAt. The hook receives the latest stored payload and priority. Changing the entry affects only this occurrence. Setting At delays eligibility while preserving the original execution marker. An empty Concurrency inherits the stored settings because only the digest of the original key is available. Supply a new key to replace them. A recurring job cannot join a batch.

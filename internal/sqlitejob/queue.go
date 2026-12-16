@@ -28,7 +28,7 @@ func EnqueueWith(ctx context.Context, tx writer, queue string, payload, environm
 			return Submission{payload, at, priority, limit, batch}, nil
 		})
 	}
-	due, err := dueMillis(at)
+	due, err := DueMillis(at)
 	if err != nil {
 		return err
 	}
@@ -36,7 +36,8 @@ func EnqueueWith(ctx context.Context, tx writer, queue string, payload, environm
 	return err
 }
 
-func dueMillis(at time.Time) (any, error) {
+// DueMillis returns NULL for immediate work and rounds future times up.
+func DueMillis(at time.Time) (any, error) {
 	// Round up so millisecond storage cannot make a future job eligible early.
 	var due any
 	if !at.IsZero() {
@@ -77,7 +78,7 @@ func EnqueueMany(ctx context.Context, tx writer, queue string, env []byte, n int
 			if err != nil {
 				return err
 			}
-			due, err := dueMillis(s.At)
+			due, err := DueMillis(s.At)
 			if err != nil {
 				return err
 			}

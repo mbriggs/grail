@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -17,11 +18,9 @@ type Occurrence struct {
 	ScheduledAt time.Time
 }
 
-type occurrenceKey struct{}
-
 // CurrentOccurrence reports the recurring submission enclosing a hook.
 func CurrentOccurrence(ctx context.Context) (Occurrence, bool) {
-	o, ok := ctx.Value(occurrenceKey{}).(Occurrence)
+	o, ok := ctx.Value(jobrun.OccurrenceKey{}).(Occurrence)
 	return o, ok
 }
 
@@ -47,7 +46,7 @@ type scheduledEntry struct {
 }
 
 func (p Producer[T]) runScheduled(ctx context.Context, tx pgx.Tx, task *scheduledEntry) error {
-	ctx = context.WithValue(ctx, occurrenceKey{}, Occurrence{TaskKey: task.key, Queue: task.queue, ScheduledAt: task.at})
+	ctx = context.WithValue(ctx, jobrun.OccurrenceKey{}, Occurrence{TaskKey: task.key, Queue: task.queue, ScheduledAt: task.at})
 	return p.runStored(ctx, tx, task.payload, Options{Priority: task.priority}, func(ctx context.Context, data []byte, opts Options) error {
 		var err error
 		task.inserted, err = task.insert(ctx, tx, data, opts)

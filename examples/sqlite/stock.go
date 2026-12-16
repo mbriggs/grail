@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -137,4 +138,17 @@ func ReprintLabels(ctx context.Context, tx *sqlite.Tx, ids []int64, opts sqlitej
 		labels[i] = StockChange{p.ID, p.InventoryCount, p.LockVersion}
 	}
 	return Labels.EnqueueAllWith(ctx, tx, labels, opts)
+}
+
+// ShelfLabels refreshes a recurring label from current stock. A sold-out
+// product skips this run and can print again after a restock.
+func ShelfLabels() sqlitejob.ScheduledProducer {
+	return sqlitejob.Scheduled(Labels, func(ctx context.Context, tx *sqlite.Tx, e *sqlitejob.Entry[StockChange], next job.Next) error {
+		p, err := inventory.Products.Find(ctx, tx, e.Value.ProductID)
+		if err != nil || p.InventoryCount == 0 {
+			return err
+		}
+		e.Value = StockChange{p.ID, p.InventoryCount, p.LockVersion}
+		return next(ctx)
+	})
 }

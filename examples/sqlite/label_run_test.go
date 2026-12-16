@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -58,5 +59,58 @@ func TestBulkLabelRun(t *testing.T) {
 	b, err := sqlitejob.BatchStatus(ctx, db, id)
 	if err != nil || b.Total != 4 || b.Completed != 3 || b.Pending != 1 {
 		t.Fatal(b, err)
+	}
+}
+
+func TestRecurringShelfLabels(t *testing.T) {
+	ctx, shop := catalog(t)
+	db := shop.DB
+	now := time.Now().UTC()
+	daily := fmt.Sprintf("0 %d * * *", now.Add(-12*time.Hour).Hour())
+	task, err := sqlitejob.Recurring("mugs", daily, Labels, StockChange{ProductID: 3}, sqlitejob.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func() sqlitejob.Scheduler {
+		s := sqlitejob.Scheduler{Static: []sqlitejob.Task{task}, Producers: []sqlitejob.ScheduledProducer{ShelfLabels()}}
+		if err := s.Sync(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := start()
+	// Two missed days. The first run skips an empty shelf.
+	due := now.Truncate(time.Hour).Add(-36 * time.Hour)
+	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET next_at=?", due.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Tick(ctx, db); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	stock := Stock{DB: db}
+	if _, err := stock.Adjust(ctx, 3, 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Tick(ctx, db); err == nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER offline"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stock.Adjust(ctx, 3, 2); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{1, 0} {
+		if n, err := start().Tick(ctx, db); err != nil || n != want {
+			t.Fatal(n, err)
+		}
+	}
+	var printed StockChange
+	worked, err := Labels.Poll(db, func(_ context.Context, _ int64, v StockChange) error { printed = v; return nil })(ctx)
+	if err != nil || !worked || printed != (StockChange{3, 9, 2}) {
+		t.Fatal(printed, worked, err)
 	}
 }

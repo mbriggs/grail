@@ -1,12 +1,12 @@
 package job
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -26,42 +26,10 @@ func (h Hook[T]) run(ctx context.Context, tx pgx.Tx, value *T, run Next) error {
 	if h == nil {
 		return run(ctx)
 	}
-	var called, closed, repeated bool
-	var failure error
-	defer func() { closed = true }()
-	err := h(ctx, tx, value, func(inner context.Context) error {
-		if closed || called {
-			repeated = true
-			return errNext
-		}
-		called = true
-		// A hook recovering a panic cannot accidentally acknowledge the job.
-		failure = errIncomplete
-		failure = run(inner)
-		return failure
-	})
-	if repeated {
-		return errors.Join(errNext, failure, err)
-	}
-	if failure != nil && !errors.Is(err, failure) {
-		if err == nil {
-			return failure
-		}
-		return errors.Join(failure, err)
-	}
-	if !called && err == nil {
-		return errHookSkipped
-	}
-	return err
+	return jobrun.Around(func(next Next) error { return h(ctx, tx, value, next) }, run)
 }
 
-var (
-	// Keep the local control signal private. A handler may itself return
-	// ErrAborted from a nested enqueue that needs its own retry policy.
-	errHookSkipped = errors.New("job: hook skipped next")
-	errNext        = errors.New("job: next must run at most once within the hook")
-	errIncomplete  = errors.New("job: next did not return")
-)
+var errHookSkipped = jobrun.ErrHookSkipped
 
 // Producer wraps individual submissions in a transaction or savepoint.
 // Use Queue directly for bulk inserts, which skip per-job hooks.
@@ -105,10 +73,7 @@ func (p Producer[T]) EnqueueWith(ctx context.Context, db record.DB, value T, opt
 // know which process will enqueue them.
 func (p Producer[T]) runStored(ctx context.Context, tx pgx.Tx, payload []byte, opts Options, insert func(context.Context, []byte, Options) error) error {
 	entry := Entry[T]{Options: opts}
-	if err := unmarshalPayload(payload, &entry.Value); err != nil {
-		return err
-	}
-	before, err := marshalPayload(entry.Value)
+	encode, err := jobrun.Stored(payload, &entry.Value, marshalPayload)
 	if err != nil {
 		return err
 	}
@@ -116,13 +81,9 @@ func (p Producer[T]) runStored(ctx context.Context, tx pgx.Tx, payload []byte, o
 		if entry.Options.Batch != 0 {
 			return errors.New("job: recurring jobs and batch callbacks cannot join a batch")
 		}
-		data, err := marshalPayload(entry.Value)
+		data, err := encode()
 		if err != nil {
 			return err
-		}
-		// Preserve fields from newer applications for policy-only hooks.
-		if bytes.Equal(data, before) {
-			data = payload
 		}
 		return insert(inner, data, entry.Options)
 	})

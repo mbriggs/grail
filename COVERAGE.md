@@ -592,6 +592,32 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Recurring enqueue callbacks
+
+[SQLite](job/sqlite/scheduled_test.go) and [PostgreSQL](job/scheduled_producer_test.go)
+exercise static and dynamic tasks in the same page sequence. Skip one
+occurrence, fail after inserting another and commit two. Check hook
+writes, commit callbacks, priorities, delays, admission keys, execution
+markers and observer events. Rewind recorded tasks and inspect which
+hooks run. Disabling SQLite's marker precheck with a Go overlay invoked
+two extra hooks and failed at both unique marker inserts. The database
+still prevented duplicate jobs. SQLite also checks nested rollback, retained and repeated
+continuations, a swallowed insert error, panics on either side of commit
+and a policy edit preserving a newer payload field and stored capacity.
+
+[Solid Queue on PostgreSQL](job/testdata/process_loss.rb) exercises
+Active Job callbacks through the upstream recurring task. Aborting
+before enqueue and raising after enqueue each leave no job or marker.
+Submitting the same instant twice calls the hook twice but leaves one
+job with the edited priority. Grail checks the marker first.
+The probe supplies the adapter name and calls the model directly.
+It does not exercise Ruby timer wakeups.
+
+[Inventory](examples/sqlite/label_run_test.go) skips an empty shelf,
+restocks, rejects a job insert with a trigger, changes the count again
+and starts fresh schedulers against the same shop. One label prints
+the latest revision. The restart recreates scheduler state in process.
+
 ## Bulk label runs
 
 [Queue tests](job/sqlite/bulk_test.go) send 257 snapshots over three

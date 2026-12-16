@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -23,10 +24,10 @@ func TestHookContinuation(t *testing.T) {
 		_ = next(ctx)
 		return nil
 	})
-	if err := duplicate.run(ctx, nil, &n, func(context.Context) error { n++; return nil }); !errors.Is(err, errNext) || n != 1 {
+	if err := duplicate.run(ctx, nil, &n, func(context.Context) error { n++; return nil }); !errors.Is(err, jobrun.ErrNext) || n != 1 {
 		t.Fatal(n, err)
 	}
-	if err := retained(ctx); !errors.Is(err, errNext) || n != 1 {
+	if err := retained(ctx); !errors.Is(err, jobrun.ErrNext) || n != 1 {
 		t.Fatal(n, err)
 	}
 	swallow := Hook[int](func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
@@ -38,7 +39,7 @@ func TestHookContinuation(t *testing.T) {
 	if err := swallow.run(ctx, nil, &n, func(context.Context) error { return cause }); err != cause {
 		t.Fatal(err)
 	}
-	if err := swallow.run(ctx, nil, &n, func(context.Context) error { panic("oops") }); err != errIncomplete {
+	if err := swallow.run(ctx, nil, &n, func(context.Context) error { panic("oops") }); err != jobrun.ErrIncomplete {
 		t.Fatal(err)
 	}
 }

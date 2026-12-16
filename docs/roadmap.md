@@ -150,9 +150,11 @@ handlers for streaming and other paths where they are simpler.
   cover rejected edits, stored fields, retry snapshots and encoding errors.
   [Bulk label runs](../COVERAGE.md#bulk-label-runs) cover both queues,
   Active Job and Solid Queue, including admission and late rollback.
-  Next compare recurring enqueue hooks on SQLite with PostgreSQL and
-  Solid Queue. Exercise a skipped label run, duplicate occurrence,
-  failed hook and restart. Check which effects survive each outcome.
+  [Recurring enqueue callbacks](../COVERAGE.md#recurring-enqueue-callbacks)
+  cover sold-out shelves, restarts, duplicate markers and failed hooks.
+  Next compare SQLite batch completion with Solid Queue and PostgreSQL
+  callback producers. Exercise a required producer missing on one replica,
+  veto, paired callback failure, repair and concurrent recovery.
 
 ## 4. Release readiness
 

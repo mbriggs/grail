@@ -60,10 +60,11 @@ func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (
 			if err := ctx.Err(); err != nil {
 				return count, errors.Join(append(failures, err)...)
 			}
-			id, err := o.enqueue(ctx, db, commit)
+			id, err := o.enqueue(ctx, db, commit, s.producerFor(o.queue))
 			if err != nil {
 				failures = append(failures, fmt.Errorf("sqlitejob: task %q: %w", o.key, err))
-			} else if id != 0 {
+			}
+			if id != 0 {
 				count++
 			}
 			after = o.id
@@ -108,7 +109,7 @@ func (s Scheduler) page(ctx context.Context, db sqlite.DB, after, end, cutoff in
 	return page, rows.Err()
 }
 
-func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transaction) (id int64, err error) {
+func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transaction, producer ScheduledProducer) (id int64, err error) {
 	if observe := observer(ctx); observe != nil {
 		start := time.Now()
 		_, nested := db.(*sqlite.Tx)
@@ -128,6 +129,9 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 	next, err := schedule.Next(time.UnixMilli(o.at))
 	if err != nil {
 		return 0, err
+	}
+	if producer.run != nil {
+		return producer.enqueue(ctx, commit, o, next)
 	}
 	env, err := environment(ctx)
 	if err != nil {
@@ -159,18 +163,22 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 		if err != nil {
 			return 0, err
 		}
-		// A conflict-discard trigger may have removed the inserted job.
-		marked, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_recurring_executions(task_key,run_at,job_id)
- SELECT ?,?,id FROM grail_jobs_pending WHERE id=?`, o.key, o.at, id)
-		if err != nil {
-			return 0, err
-		}
-		n, err := marked.RowsAffected()
-		if err != nil || n == 0 {
-			return 0, err
-		}
-		return id, nil
+		return o.mark(ctx, tx, id)
 	})
+}
+
+func (o occurrence) mark(ctx context.Context, tx *sqlite.Tx, id int64) (int64, error) {
+	// A conflict-discard trigger may have removed the inserted job.
+	marked, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_recurring_executions(task_key,run_at,job_id)
+ SELECT ?,?,id FROM grail_jobs_pending WHERE id=?`, o.key, o.at, id)
+	if err != nil {
+		return 0, err
+	}
+	n, err := marked.RowsAffected()
+	if err != nil || n == 0 {
+		return 0, err
+	}
+	return id, nil
 }
 
 func (s Scheduler) service() job.SQLiteService {

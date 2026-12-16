@@ -298,7 +298,12 @@ Both Grail engines persist the next instant across restarts, so downtime
 can produce catch-up work. [SQLite](../COVERAGE.md#sqlite-recurring-work)
 uses one writer per occurrence and supports static sync, transactional
 dynamic registration, marker cleanup and CLI inspection. PostgreSQL
-also offers concurrent dispatch and producer hooks.
+also offers concurrent dispatch. [Both schedulers](../COVERAGE.md#recurring-enqueue-callbacks)
+run typed enqueue hooks. Solid Queue runs callbacks before its unique
+occurrence insert. On replay its transaction rolls back, but the callback
+has already run. Grail checks the retained marker under the writer lock
+first to avoid repeating application work. A veto in Grail also rolls
+back the hook's database writes.
 [Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/recurring_task.rb)
 reports the Active Job UUID of a successful occurrence. Grail reports
 the stored job ID. Both distinguish duplicate skips from enqueue errors.

@@ -8,15 +8,37 @@ if ARGV.fetch(0) == "claim"
   # Two attempts to record one occurrence must leave exactly one job.
   class DailyLabel < ReportCallback
     def self.queue_adapter_name = "solid_queue"
+    class_attribute :mode, :calls, default: 0
+    before_enqueue do
+      self.class.calls += 1
+      throw :abort if mode == :veto
+      self.priority = -5
+    end
+    after_enqueue { raise "printer offline" if mode == :fail }
+
   end
   instant = Time.utc(2025, 1, 1, 9)
   task = SolidQueue::RecurringTask.from_configuration("daily", class: "DailyLabel", schedule: "every day at 9am")
+  DailyLabel.mode = :veto
+  task.enqueue(at: instant)
+  raise if SolidQueue::Job.exists? || SolidQueue::RecurringExecution.exists?
+  DailyLabel.mode = :fail
+  begin
+    task.enqueue(at: instant)
+    raise "missing callback failure"
+  rescue RuntimeError => e
+    raise unless e.message == "printer offline"
+  end
+  raise if SolidQueue::Job.exists? || SolidQueue::RecurringExecution.exists?
+  DailyLabel.mode = :ok
   occurrences = []
   capture = ->(event) { occurrences << event.payload }
   ActiveSupport::Notifications.subscribed(capture, "enqueue_recurring_task.solid_queue") do
     raise unless task.enqueue(at: instant)
     raise if task.enqueue(at: instant)
   end
+  # The duplicate runs callbacks before the unique occurrence insert rolls back.
+  raise unless DailyLabel.calls == 4 && SolidQueue::Job.sole.priority == -5
   raise unless occurrences.size == 2 && occurrences.all? { |p| p[:task] == "daily" && p[:at] == instant }
   raise unless occurrences.first[:active_job_id] == SolidQueue::Job.sole.active_job_id
   raise unless occurrences.last[:skipped] && !occurrences.last[:active_job_id]

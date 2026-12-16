@@ -407,6 +407,33 @@ application transaction. Set a busy timeout appropriate for your other
 writers. A failed write leaves that occurrence due. `Run` reports tick
 errors and continues. Set `OnError` for application-specific handling.
 
+### Refresh a recurring label
+
+Register [ShelfLabels](stock.go) on each scheduler that reads this
+database. The hook reads the current count in the writer transaction.
+A sold-out shelf skips the day. A database error leaves the run due.
+
+```go
+daily, err := sqlitejob.Recurring("mugs", "@daily", Labels,
+    StockChange{ProductID: 3}, sqlitejob.Options{})
+if err != nil {
+    return err
+}
+scheduler := sqlitejob.Scheduler{
+    Static: []sqlitejob.Task{daily},
+    Producers: []sqlitejob.ScheduledProducer{ShelfLabels()},
+}
+return scheduler.Run(ctx, db)
+```
+
+Use `sqlitejob.Scheduled(queue, hook)` for your own typed hook.
+Call `next(ctx)` once to submit the edited entry. Returning nil without
+calling it rolls back the hook's writes and advances the schedule.
+Read the original instant with `job.CurrentOccurrence(ctx)`.
+Keep network calls out of the hook because SQLite holds the writer lock.
+See [recurring enqueue hooks](../../job/README.md#recurring-enqueue-hooks)
+for delay, concurrency, replay and commit behavior.
+
 The database remembers each enqueued task key and UTC instant even
 after the job finishes. `sqlitejob.ClearRecurring(ctx, db, before, 500)`
 removes up to 500 markers older than the cutoff whose jobs are gone.

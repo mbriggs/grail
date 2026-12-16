@@ -60,6 +60,7 @@ func (t Task) Expression() string { return t.schedule.Expression() }
 type Scheduler struct {
 	Lifecycle job.Lifecycle
 	Static    []Task
+	Producers []ScheduledProducer
 	TimeZone  string
 	Dynamic   bool
 	Interval  time.Duration
@@ -135,6 +136,13 @@ func Unschedule(ctx context.Context, db sqlite.Execer, key string) error {
 func (s Scheduler) validate() error {
 	if s.Interval < 0 || s.BatchSize < 0 || s.BatchSize > math.MaxInt32 {
 		return engine.ErrSchedule
+	}
+	seen := make(map[string]bool, len(s.Producers))
+	for _, p := range s.Producers {
+		if p.queue == "" || p.run == nil || seen[p.queue] {
+			return fmt.Errorf("sqlitejob: invalid or duplicate scheduled producer for %q", p.queue)
+		}
+		seen[p.queue] = true
 	}
 	return nil
 }

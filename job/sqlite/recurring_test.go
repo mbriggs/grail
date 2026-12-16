@@ -65,11 +65,11 @@ func TestRecurringClaims(t *testing.T) {
 	commit := func(db *sql.DB) transaction {
 		return func(run func(*sqlite.Tx) (int64, error)) (int64, error) { return sqlite.Transaction(ctx, db, run) }
 	}
-	id, err := a.tasks[0].enqueue(ctx, db, commit(db))
+	id, err := a.tasks[0].enqueue(ctx, db, commit(db), ScheduledProducer{})
 	if id == 0 || err != nil {
 		t.Fatal(id, err)
 	}
-	lost, err := b.tasks[0].enqueue(ctx, other, commit(other))
+	lost, err := b.tasks[0].enqueue(ctx, other, commit(other), ScheduledProducer{})
 	if lost != 0 || err != nil {
 		t.Fatal(lost, err)
 	}
