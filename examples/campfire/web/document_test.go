@@ -46,17 +46,29 @@ func checkDocument(t *testing.T, got template.HTML, want string, assets string) 
 	t.Helper()
 	// Only full documents receive the masked token in their head.
 	const meta = `<meta name="csrf-param" content="authenticity_token">
-<meta name="csrf-token" content="token&lt;&amp;&#34;">`
+			<meta name="csrf-token" content="token&lt;&amp;&#34;">`
 	want = strings.Replace(want, "</head>", meta+"</head>", 1)
 	const start = `<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">`
 	want = strings.Replace(want, start, start+"\n", 1)
+	// Script sections retain the indentation from their declaring partial.
+	prefixes := map[string]string{"picture": "\t\t\t\t", "audio": "\t\t\t\t", "emoji-prompt": "\t\t\t", "editor": "\t\t", "boosts": "\t", "composer": "\t\t\t\t"}
+	if assets == "emoji-prompt editor" {
+		prefixes["emoji-prompt"] = ""
+	}
 	for _, asset := range strings.Fields(assets) {
 		script := `<script defer src="/assets/` + asset + `.js"></script>` + "\n"
 		if strings.Count(want, script) != 1 {
 			t.Fatalf("missing or repeated %q", asset)
 		}
 		want = strings.Replace(want, script, "", 1)
-		want = strings.Replace(want, "</body>", script+"</body>", 1)
+		want = strings.Replace(want, "</body>", prefixes[asset]+script+"</body>", 1)
+	}
+	if assets != "" {
+		tail := "\t\t\t"
+		if assets == "emoji-prompt editor" {
+			tail = "\t"
+		}
+		want = strings.Replace(want, "</body>", tail+"</body>", 1)
 	}
 	if want != string(got) {
 		i := 0
@@ -191,7 +203,7 @@ func TestEditDocument(t *testing.T) {
 			}
 			want := priorDocument(t, name, p)
 			if !frame {
-				want = strings.Replace(want, "<body class=\"settings\"><main>", "\n<body class=\"settings\">\n<main>", 1)
+				want = strings.Replace(want, "<body class=\"settings\"><main>", "\n<body class=\"settings\">\n\t<main>", 1)
 				want = strings.Replace(want, "</main></body>", "</main>\n</body>", 1)
 			}
 			checkDocument(t, got, want, assets)
@@ -269,7 +281,7 @@ func TestListDocuments(t *testing.T) {
 	}
 	// The shared layout puts head, body and main on separate lines.
 	single := strings.Replace(want.String(), "</head><body", "</head>\n<body", 1)
-	if got.String() != strings.Replace(single, "><main>", ">\n<main>", 1) {
+	if got.String() != strings.Replace(single, "><main>", ">\n\t<main>", 1) {
 		t.Fatalf("single message changed: %q", got.String())
 	}
 
@@ -292,7 +304,7 @@ func TestListDocuments(t *testing.T) {
 		if err := p.search(&got, p.Token, recent); err != nil {
 			t.Fatal(err)
 		}
-		checkDocument(t, template.HTML(got.String()), strings.Replace(want.String(), "><main>", ">\n<main>", 1), "")
+		checkDocument(t, template.HTML(got.String()), strings.Replace(want.String(), "><main>", ">\n\t<main>", 1), "")
 	}
 }
 

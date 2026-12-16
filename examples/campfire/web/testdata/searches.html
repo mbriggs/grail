@@ -1,23 +1,23 @@
 {{define "searches"}}{{template "head" "Search"}}
 <body class="settings searches"><main>
-<a href="/">← Back to Campfire</a>
-<form class="panel" method="post" action="/searches" role="search">
-{{template "csrf" .}}
-<h1>Search all rooms</h1>
-<label class="field"><input type="search" name="q" value="{{.Cursor.Search}}" required maxlength="1024" placeholder="Search messages" aria-label="Search messages"></label>
-<button>Search</button>
-</form>
-{{if .Recent}}
-<section class="panel">
-<h2>Recent searches</h2>
-{{range .Recent}}<a href="/searches?q={{.Query}}">{{.Query}}</a>{{end}}
-<form method="post" action="/searches/clear">{{template "csrf" .}}<input type="hidden" name="_method" value="DELETE"><button>Clear recent searches</button></form>
-</section>
-{{end}}
-{{if .Cursor.Search}}
-<section class="panel" aria-label="Search results">
-<h2>{{len .Messages}} results for “{{.Cursor.Search}}”</h2>
-{{.SearchResults}}
-</section>
-{{end}}
+	<a href="/">← Back to Campfire</a>
+	<form class="panel" method="post" action="/searches" role="search">
+		{{template "csrf" .}}
+		<h1>Search all rooms</h1>
+		<label class="field"><input type="search" name="q" value="{{.Cursor.Search}}" required maxlength="1024" placeholder="Search messages" aria-label="Search messages"></label>
+		<button>Search</button>
+	</form>
+	{{if .Recent}}
+		<section class="panel">
+			<h2>Recent searches</h2>
+			{{range .Recent}}<a href="/searches?q={{.Query}}">{{.Query}}</a>{{end}}
+			<form method="post" action="/searches/clear">{{template "csrf" .}}<input type="hidden" name="_method" value="DELETE"><button>Clear recent searches</button></form>
+		</section>
+	{{end}}
+	{{if .Cursor.Search}}
+		<section class="panel" aria-label="Search results">
+			<h2>{{len .Messages}} results for “{{.Cursor.Search}}”</h2>
+			{{.SearchResults}}
+		</section>
+	{{end}}
 </main></body></html>{{end}}

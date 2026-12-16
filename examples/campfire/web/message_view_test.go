@@ -279,7 +279,7 @@ func TestAttachmentHelperDiagnostics(t *testing.T) {
 	} {
 		source[path].Data = []byte(strings.Replace(string(body), call, tc.expr, 1))
 		err := set.Reload(source)
-		if err == nil || !strings.Contains(err.Error(), path+":2:1:") || !strings.Contains(err.Error(), tc.problem) || set.Snapshot() != original {
+		if err == nil || !strings.Contains(err.Error(), path+":2:2:") || !strings.Contains(err.Error(), tc.problem) || set.Snapshot() != original {
 			t.Errorf("%s: rejected at wrong site or invalid reload published: %v", tc.expr, err)
 		}
 	}

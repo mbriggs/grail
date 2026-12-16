@@ -1,85 +1,85 @@
 {{define "head"}}<!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.}} · Campfire</title>
-{{template "_assets.html.grail"}}</head>{{end}}
+		<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>{{.}} · Campfire</title>
+		{{template "_assets.html.grail"}}</head>{{end}}
 
 {{define "csrf"}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}
 {{define "csrf_meta"}}{{if .}}<meta name="csrf-param" content="authenticity_token">
-<meta name="csrf-token" content="{{.}}">{{end}}{{end}}
+			<meta name="csrf-token" content="{{.}}">{{end}}{{end}}
 {{define "room"}}{{template "head" "Rooms"}}
 <body class="rooms">
-<header><img class="icon" src="/assets/campfire-icon.png" alt=""><strong>Campfire</strong>
-<a href="/users/me/profile">Profile</a>
-<a href="/account/custom_emojis">Custom emoji</a>
-<a href="/account/edit">Invite people</a>
-<form action="/session" method="post">{{template "csrf" .}}<input name="_method" type="hidden" value="DELETE"><button>Sign out</button></form></header>
+	<header><img class="icon" src="/assets/campfire-icon.png" alt=""><strong>Campfire</strong>
+	<a href="/users/me/profile">Profile</a>
+	<a href="/account/custom_emojis">Custom emoji</a>
+	<a href="/account/edit">Invite people</a>
+	<form action="/session" method="post">{{template "csrf" .}}<input name="_method" type="hidden" value="DELETE"><button>Sign out</button></form></header>
 <div class="workspace">
-<nav aria-label="Rooms">
-<a href="/searches">Search all rooms</a>
-<h2>Rooms</h2>
-{{range .Rooms}}{{if ne .Kind "direct"}}<a href="/rooms/{{.ID}}" {{if eq $.Room.ID .ID}}aria-current="page"{{end}}>{{if index $.Unread .ID}}<span class="unread" aria-label="Unread">●</span> {{end}}{{.Name}}{{if eq .Kind "closed"}} <small>Closed</small>{{end}}</a>{{end}}{{end}}
-{{if .CanCreate}}<a class="add" href="/rooms/opens/new">+ New room</a>{{end}}
-<h2>Direct conversations</h2>
-{{range .Rooms}}{{if eq .Kind "direct"}}<a href="/rooms/{{.ID}}" {{if eq $.Room.ID .ID}}aria-current="page"{{end}}>{{if index $.Unread .ID}}<span class="unread" aria-label="Unread">●</span> {{end}}{{.Name}}</a>{{end}}{{end}}
-<a class="add" href="/rooms/directs/new">+ New conversation</a>
-</nav>
-<main>
-{{if .Room.ID}}
-<section id="conversation" data-admin="{{.Viewer.Administrator}}" data-page-size="{{pageSize}}" data-live="{{.Live}}" data-stream="{{.Stream}}">
-<div class="room-title"><h1>{{.Room.Name}}</h1>
-<a href="/rooms/{{.Room.ID}}/involvement">Notifications</a>
-{{if .Manage}}<a href="/rooms/{{.Room.Kind}}s/{{.Room.ID}}/edit">Edit room</a>{{else if eq .Room.Kind "direct"}}<a href="/rooms/directs/{{.Room.ID}}/edit">Conversation details</a>{{end}}
-</div>
-{{template "timeline" .}}
-</section>
-<div id="outbox" aria-live="polite"></div>
-<template id="outgoing"><article>
-<strong>{{.Name}}</strong> <span>Sending…</span>
-<p></p><small></small>
-<div hidden><button type="button">Restore</button> <button type="button">Dismiss</button></div>
-</article></template>
-<div id="typing" role="status" data-user="{{.Viewer.ID}}" data-room="{{.Room.ID}}"></div>
-<div id="offline" role="status" hidden>Offline. Reconnecting…</div>
-<form class="compose" data-draft-scope="{{.DraftScope}}" enctype="multipart/form-data" method="post" action="/rooms/{{.Room.ID}}/messages">
-{{template "csrf" .}}
-<img class="avatar" src="/users/me/avatar" alt="{{.Name}}">
-{{template "editor"}}
-<button>Send</button>
-</form>
-<form class="search" action="/rooms/{{.Room.ID}}">
-<input type="search" name="q" value="{{.Cursor.Search}}" aria-label="Search this room" placeholder="Search this room"><button>Search</button></form>
-<template id="message-actions">
-<div class="message-actions">
-<div class="quick-boosts">
-<button type="button" aria-label="Thumbs up">👍</button>
-<button type="button" aria-label="Clapping">👏</button>
-<button type="button" aria-label="Waving hand">👋</button>
-<button type="button" aria-label="Muscle">💪</button>
-<button type="button" aria-label="Red heart">❤️</button>
-<button type="button" aria-label="Face with tears of joy">😂</button>
-<button type="button" aria-label="Party popper">🎉</button>
-<button type="button" aria-label="Fire">🔥</button>
-</div>
-<button type="button" class="new-boost">New boost</button>
-<button type="button" class="reply">Reply</button>
-<button type="button" class="copy" aria-live="polite">Copy link</button>
-</div>
-</template>
-<template id="boost-form">
-<form class="boost-form">
-<input name="boost[content]" aria-label="Boost" maxlength="16" required autocomplete="off">
-<button type="submit">Submit</button>
-<button type="button">Cancel</button>
-</form>
-</template>
-<template id="picture-viewer">
-<dialog class="picture" aria-label="Picture preview">
-<img alt="">
-<a download>Download</a> <button type="button" hidden aria-live="polite">Share</button>
-<form method="dialog"><button>Close</button></form>
-</dialog>
-</template>
+	<nav aria-label="Rooms">
+		<a href="/searches">Search all rooms</a>
+		<h2>Rooms</h2>
+		{{range .Rooms}}{{if ne .Kind "direct"}}<a href="/rooms/{{.ID}}" {{if eq $.Room.ID .ID}}aria-current="page"{{end}}>{{if index $.Unread .ID}}<span class="unread" aria-label="Unread">●</span> {{end}}{{.Name}}{{if eq .Kind "closed"}} <small>Closed</small>{{end}}</a>{{end}}{{end}}
+		{{if .CanCreate}}<a class="add" href="/rooms/opens/new">+ New room</a>{{end}}
+		<h2>Direct conversations</h2>
+		{{range .Rooms}}{{if eq .Kind "direct"}}<a href="/rooms/{{.ID}}" {{if eq $.Room.ID .ID}}aria-current="page"{{end}}>{{if index $.Unread .ID}}<span class="unread" aria-label="Unread">●</span> {{end}}{{.Name}}</a>{{end}}{{end}}
+		<a class="add" href="/rooms/directs/new">+ New conversation</a>
+	</nav>
+	<main>
+		{{if .Room.ID}}
+			<section id="conversation" data-admin="{{.Viewer.Administrator}}" data-page-size="{{pageSize}}" data-live="{{.Live}}" data-stream="{{.Stream}}">
+				<div class="room-title"><h1>{{.Room.Name}}</h1>
+					<a href="/rooms/{{.Room.ID}}/involvement">Notifications</a>
+					{{if .Manage}}<a href="/rooms/{{.Room.Kind}}s/{{.Room.ID}}/edit">Edit room</a>{{else if eq .Room.Kind "direct"}}<a href="/rooms/directs/{{.Room.ID}}/edit">Conversation details</a>{{end}}
+				</div>
+				{{template "timeline" .}}
+			</section>
+			<div id="outbox" aria-live="polite"></div>
+			<template id="outgoing"><article>
+					<strong>{{.Name}}</strong> <span>Sending…</span>
+					<p></p><small></small>
+					<div hidden><button type="button">Restore</button> <button type="button">Dismiss</button></div>
+				</article></template>
+			<div id="typing" role="status" data-user="{{.Viewer.ID}}" data-room="{{.Room.ID}}"></div>
+			<div id="offline" role="status" hidden>Offline. Reconnecting…</div>
+			<form class="compose" data-draft-scope="{{.DraftScope}}" enctype="multipart/form-data" method="post" action="/rooms/{{.Room.ID}}/messages">
+				{{template "csrf" .}}
+				<img class="avatar" src="/users/me/avatar" alt="{{.Name}}">
+				{{template "editor"}}
+				<button>Send</button>
+			</form>
+			<form class="search" action="/rooms/{{.Room.ID}}">
+				<input type="search" name="q" value="{{.Cursor.Search}}" aria-label="Search this room" placeholder="Search this room"><button>Search</button></form>
+			<template id="message-actions">
+				<div class="message-actions">
+					<div class="quick-boosts">
+						<button type="button" aria-label="Thumbs up">👍</button>
+						<button type="button" aria-label="Clapping">👏</button>
+						<button type="button" aria-label="Waving hand">👋</button>
+						<button type="button" aria-label="Muscle">💪</button>
+						<button type="button" aria-label="Red heart">❤️</button>
+						<button type="button" aria-label="Face with tears of joy">😂</button>
+						<button type="button" aria-label="Party popper">🎉</button>
+						<button type="button" aria-label="Fire">🔥</button>
+					</div>
+					<button type="button" class="new-boost">New boost</button>
+					<button type="button" class="reply">Reply</button>
+					<button type="button" class="copy" aria-live="polite">Copy link</button>
+				</div>
+			</template>
+			<template id="boost-form">
+				<form class="boost-form">
+					<input name="boost[content]" aria-label="Boost" maxlength="16" required autocomplete="off">
+					<button type="submit">Submit</button>
+					<button type="button">Cancel</button>
+				</form>
+			</template>
+			<template id="picture-viewer">
+				<dialog class="picture" aria-label="Picture preview">
+					<img alt="">
+					<a download>Download</a> <button type="button" hidden aria-live="polite">Share</button>
+					<form method="dialog"><button>Close</button></form>
+				</dialog>
+			</template>
 <script defer src="/assets/messages.js"></script>
 <script defer src="/assets/picture.js"></script>
 <script defer src="/assets/audio.js"></script>
@@ -87,52 +87,52 @@
 <script defer src="/assets/editor.js"></script>
 <script defer src="/assets/boosts.js"></script>
 <script defer src="/assets/composer.js"></script>
-{{else}}<h1>No rooms yet</h1>{{end}}
-</main>
+			{{else}}<h1>No rooms yet</h1>{{end}}
+	</main>
 </div>
 </body></html>{{end}}
 
 {{define "editMessage"}}{{template "head" "Edit message"}}<body class="settings"><main>
-{{template "editFrame" .}}
+	{{template "editFrame" .}}
 <script defer src="/assets/emoji-prompt.js"></script>
 <script defer src="/assets/editor.js"></script>
 </main></body></html>{{end}}
 
 {{define "editFrame"}}{{range .Messages}}<turbo-frame id="edit_message_{{.ID}}" target="_top">
-<a id="cancel-edit" href="/rooms/{{.RoomID}}">← Back to room</a>
-<form class="panel" enctype="multipart/form-data" method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
-{{template "csrf" $}}<input type="hidden" name="_method" value="PATCH">
-<h1>Edit message</h1>
-{{with $.Alert}}<p role="alert">{{.}}</p>{{end}}
-{{file .}}
-{{if .Filename}}<label><input type="checkbox" name="message[remove_attachment]" value="1"> Remove attachment</label>{{end}}
-{{template "editor" .}}
-<button>Save changes</button>
-</form>
-<details class="panel"><summary>Delete message</summary>
-<form method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
-{{template "csrf" $}}<input type="hidden" name="_method" value="DELETE"><button>Delete for everyone</button>
-</form></details>
+	<a id="cancel-edit" href="/rooms/{{.RoomID}}">← Back to room</a>
+	<form class="panel" enctype="multipart/form-data" method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
+		{{template "csrf" $}}<input type="hidden" name="_method" value="PATCH">
+		<h1>Edit message</h1>
+		{{with $.Alert}}<p role="alert">{{.}}</p>{{end}}
+		{{file .}}
+		{{if .Filename}}<label><input type="checkbox" name="message[remove_attachment]" value="1"> Remove attachment</label>{{end}}
+		{{template "editor" .}}
+		<button>Save changes</button>
+	</form>
+	<details class="panel"><summary>Delete message</summary>
+		<form method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
+			{{template "csrf" $}}<input type="hidden" name="_method" value="DELETE"><button>Delete for everyone</button>
+		</form></details>
 </turbo-frame>{{end}}{{end}}
 
 {{define "editor"}}
 <div class="editor">
-<p role="alert" hidden></p>
-<details hidden{{if .}} open{{end}}>
-<summary>Rich text</summary>
-<div class="tools" role="group" aria-label="Formatting">
-<button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
-<button type="button" data-command="italic" aria-label="Italic"><i>I</i></button>
-<button type="button" data-command="underline" aria-label="Underline"><u>U</u></button>
-<button type="button" data-command="strikeThrough" aria-label="Strikethrough"><s>S</s></button>
-<button type="button" data-command="createLink">Link</button>
-<button type="button" data-command="insertUnorderedList">List</button>
-<button type="button" data-command="formatBlock">Code</button>
-<button type="button" data-command="removeFormat">Clear formatting</button>
-</div>
-</details>
-<div class="editable prose" hidden contenteditable="true" role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write a message…">{{with .}}{{with formatted .}}{{.}}{{else}}{{.Body}}{{end}}{{end}}</div>
-<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">{{with .}}{{.Body}}{{end}}</textarea>
-<label class="upload-file">{{if and . .Filename}}Replace file{{else}}Attach file{{end}} · up to 5 MiB<input type="file" name="message[attachment]"></label>
+	<p role="alert" hidden></p>
+	<details hidden{{if .}} open{{end}}>
+		<summary>Rich text</summary>
+		<div class="tools" role="group" aria-label="Formatting">
+			<button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
+			<button type="button" data-command="italic" aria-label="Italic"><i>I</i></button>
+			<button type="button" data-command="underline" aria-label="Underline"><u>U</u></button>
+			<button type="button" data-command="strikeThrough" aria-label="Strikethrough"><s>S</s></button>
+			<button type="button" data-command="createLink">Link</button>
+			<button type="button" data-command="insertUnorderedList">List</button>
+			<button type="button" data-command="formatBlock">Code</button>
+			<button type="button" data-command="removeFormat">Clear formatting</button>
+		</div>
+	</details>
+	<div class="editable prose" hidden contenteditable="true" role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write a message…">{{with .}}{{with formatted .}}{{.}}{{else}}{{.Body}}{{end}}{{end}}</div>
+	<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">{{with .}}{{.Body}}{{end}}</textarea>
+	<label class="upload-file">{{if and . .Filename}}Replace file{{else}}Attach file{{end}} · up to 5 MiB<input type="file" name="message[attachment]"></label>
 </div>
 {{end}}
