@@ -66,8 +66,8 @@ async function page(direction, cursor) {
 
 // Reconnect from the newest page until we overlap the old window.
 // On a permalink, refresh the selected window instead of jumping to now.
-async function historySince(current) {
-  const anchor = timeline.dataset.anchor
+async function historySince(current, reader) {
+  const anchor = reader?.dataset.messageId || timeline.dataset.anchor
   if (anchor !== "0") return page("around", anchor)
   const first = timeline.firstElementChild?.id
   const articles = []
@@ -80,13 +80,42 @@ async function historySince(current) {
   return articles.slice(-windowSize)
 }
 
+function editors() {
+  return [...timeline.querySelectorAll(editing)].map(editor => editor.closest("article"))
+}
+
+// Refresh a contiguous window covering the drafts, even when a long
+// absence has pushed them off the newest page. Deleted posts stay gone.
+async function refreshEditors(current, history) {
+  const drafts = editors()
+  if (drafts.every(draft => history.some(article => article.id === draft.id))) return history
+  for (const draft of drafts) {
+    const anchor = draft.dataset.messageId
+    const posts = await page("around", anchor)
+    if (!posts || generation !== current) return null
+    const at = posts.findIndex(article => article.id === draft.id)
+    if (at < 0) continue
+    const last = drafts.at(-1)
+    while (posts.length - at < windowSize && !posts.some(article => article.id === last.id)) {
+      const batch = await page("after", posts.at(-1).dataset.messageId)
+      if (!batch || generation !== current) return null
+      posts.push(...batch)
+      if (batch.length < pageSize) break
+    }
+    timeline.dataset.anchor = anchor
+    const start = Math.min(at, Math.max(0, posts.length - windowSize))
+    return posts.slice(start, start + windowSize)
+  }
+  return history
+}
+
 // Keep a live editor attached. Detaching a frame can interrupt a
 // submission and moving a focused field loses the selection.
-function showHistory(history) {
-  const drafts = [...timeline.querySelectorAll(editing)].map(editor => editor.closest("article"))
-  const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0]
+function showHistory(history, reader) {
+  const drafts = editors()
+  const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0] || reader
   const top = reading?.getBoundingClientRect().top
-  if (reading) {
+  if (drafts.length) {
     const keep = new Set(history.map(article => article.id))
     for (const article of [...timeline.children]) {
       if (!drafts.includes(article) || !keep.has(article.id)) article.remove()
@@ -99,11 +128,13 @@ function showHistory(history) {
   } else {
     timeline.replaceChildren(...history)
   }
-  const at = history.findIndex(article => article.dataset.messageId === timeline.dataset.anchor)
+  const anchor = drafts.length ? timeline.dataset.anchor : reader?.dataset.messageId || timeline.dataset.anchor
+  const at = history.findIndex(article => article.dataset.messageId === anchor)
   earlier.hidden = (at < 0 ? history.length : at) < pageSize
   later.hidden = latest.hidden = at < 0 || history.length - at <= pageSize
-  if (reading?.isConnected) {
-    window.scrollBy(0, reading.getBoundingClientRect().top - top)
+  const restored = reading && document.getElementById(reading.id)
+  if (restored) {
+    window.scrollBy(0, restored.getBoundingClientRect().top - top)
   } else if (at >= 0) {
     history[at].classList.add("search-highlight")
     history[at].scrollIntoView({block:"center"})
@@ -142,6 +173,16 @@ async function extend(direction) {
 }
 
 if (timeline) {
+  document.getElementById("composer").addEventListener("keydown", event => {
+    if (event.key !== "ArrowUp" || event.isComposing || event.target.value.trim() || !later.hidden) return
+    const mine = timeline.querySelectorAll(`[data-creator="${timeline.dataset.viewer}"]`)
+    const message = mine[mine.length - 1]
+    if (!message) return
+    event.preventDefault()
+    const field = message.querySelector("textarea")
+    if (field) field.focus()
+    else message.querySelector(".edit-message").click()
+  })
   timeline.addEventListener("turbo:before-fetch-response", event => {
     const editor = event.target.closest(editing)
     const {response} = event.detail.fetchResponse
@@ -182,18 +223,18 @@ if (timeline) consumer.subscriptions.create({
     const current = ++generation
     pending = []
     try {
-      let history = await historySince(current)
-      if (generation !== current) return
-      // A long absence or a scrolled permalink can put a draft outside
-      // the refreshed page. Recheck it against the authorized history.
-      const draft = timeline.querySelector(editing)?.closest("article")
-      if (history && draft && !history.some(article => article.id === draft.id)) {
-        history = await page("around", draft.dataset.messageId)
-        if (generation !== current) return
-        timeline.dataset.anchor = draft.dataset.messageId
+      // Resume at the first visible post when the reader has scrolled
+      // away. Initial loads still follow the URL or the latest page.
+      let reader
+      if (current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(editing)) {
+        reader = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
       }
+      let history = await historySince(current, reader)
+      if (generation !== current) return
+      if (history) history = await refreshEditors(current, history)
+      if (generation !== current) return
       if (!history) return location.reload()
-      showHistory(history)
+      showHistory(history, reader)
       pending.forEach(apply)
       pending = null
       timeline.dataset.connected = "true"

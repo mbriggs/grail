@@ -111,8 +111,9 @@ when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.
 
 The other browser receives the sanitized article over Action Cable.
-Choose **Edit message** on your post to edit in place. Press Escape to
-discard the draft or Control/Command + Enter to save. Administrators can
+Choose **Edit message** on your post to edit in place. When caught up,
+press Arrow Up in the empty composer to edit your last visible post.
+Press Escape to discard the draft or Control/Command + Enter to save. Administrators can
 also edit and delete another member’s post. The server checks access
 again on each write. **View message** works without JavaScript.
 
@@ -127,8 +128,10 @@ to load more or choose **Jump to latest**. While there’s a gap, new posts
 appear in order as you page forward. The browser keeps up to 300 posts.
 
 After subscribing, the room reloads the permalink window or fetches
-40-message pages from the latest post back to the old window. It then
-applies concurrent changes in delivery order.
+40-message pages from the latest post back to the old window. During
+reconnect it keeps the first visible post in place for a reader scrolled
+back in history. Open editors stay attached for messages still present
+in the authorized window. Drafts live in the page and are lost on reload.
 
 [The delivery test](web/messages_test.go) checks identical HTTP and
 retained Turbo Stream payloads, rollback on broadcast failure, and loss

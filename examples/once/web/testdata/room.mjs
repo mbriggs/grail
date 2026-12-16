@@ -136,7 +136,15 @@ try {
   await draft.fill("Local draft")
   await draft.press("Escape")
   await own.getByText("Before draft").waitFor()
-  await own.getByRole("link", {name:"Edit message"}).click()
+  await post("Someone else's newer post")
+  await other.getByText("Someone else's newer post").waitFor()
+  const composer = other.locator("#composer")
+  await composer.fill("Unsent")
+  await composer.press("ArrowUp")
+  assert.equal(await composer.inputValue(), "Unsent")
+  await composer.fill("")
+  await composer.press("ArrowUp")
+  assert.equal(await draft.inputValue(), "Before draft")
   await draft.fill("   ")
   await draft.press("Control+Enter")
   await other.getByRole("alert").filter({hasText:"Enter a message."}).waitFor()
@@ -144,14 +152,22 @@ try {
   await draft.fill("Local draft")
   await draft.evaluate(field => field.setSelectionRange(2, 6))
   const position = (await draft.boundingBox()).y
-  const interrupt = async (count, label) => {
-    await other.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).disconnect())
-    await other.locator("[data-connected]").waitFor({state:"detached"})
-    for (let i=0;i<count;i++) await post(label + i)
+  const disconnect = async tab => {
+    await tab.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).disconnect())
+    await tab.locator("[data-connected]").waitFor({state:"detached"})
+  }
+  const interrupt = async whileAway => {
+    await disconnect(other)
+    await whileAway()
     await other.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
     await other.waitForSelector("[data-connected]", {state:"attached"})
   }
-  await interrupt(85, "Catch up ")
+  // Post through the real controller without echoing the backlog to
+  // the sender. It will reopen the permalink after the interruption.
+  await disconnect(page)
+  await interrupt(async () => {
+    for (let i=0;i<85;i++) await post("Catch up " + i)
+  })
   await other.getByText("Catch up 84").waitFor()
   assert.equal(await draft.inputValue(), "Local draft")
   assert.deepEqual(await draft.evaluate(field => [field === document.activeElement, field.selectionStart, field.selectionEnd]), [true,2,6])
@@ -159,7 +175,16 @@ try {
   // The draft is now outside the newest 300 posts. A fresh window
   // around it should retain the editor without pretending to be current.
   const anchor = await draft.evaluate(field => field.closest("article").dataset.messageId)
-  await interrupt(220, "Overflow ")
+  await post("Second editable post", other)
+  await other.getByText("Second editable post").waitFor()
+  await composer.press("ArrowUp")
+  await draft.nth(1).fill("Second draft")
+  await interrupt(async () => {
+    for (let i=0;i<220;i++) await post("Overflow " + i)
+  })
+  assert.deepEqual(await draft.evaluateAll(fields => fields.map(field => field.value)), ["Local draft", "Second draft"])
+  await draft.nth(1).press("Escape")
+  await other.getByText("Second editable post").waitFor()
   await page.goto(new URL("/rooms/1/@" + anchor, page.url()).href)
   await page.waitForSelector("[data-connected]", {state:"attached"})
   assert.equal(await draft.inputValue(), "Local draft")
@@ -173,6 +198,18 @@ try {
   await page.getByRole("button", {name:"Delete message"}).click()
   await other.getByText("Local draft").waitFor({state:"detached"})
   await page.locator("article textarea").waitFor({state:"detached"})
+  const reading = other.getByText("Catch up 15", {exact:true})
+  await reading.evaluate(node => node.scrollIntoView({block:"center"}))
+  const beforeReconnect = (await reading.boundingBox()).y
+  await interrupt(async () => {
+    const deleted = page.locator("article").filter({hasText:"Catch up 16"})
+    await deleted.getByRole("link", {name:"Edit message"}).click()
+    page.once("dialog", dialog => dialog.accept())
+    await page.getByRole("button", {name:"Delete message"}).click()
+    await page.locator("article textarea").waitFor({state:"detached"})
+  })
+  assert.ok(Math.abs((await reading.boundingBox()).y - beforeReconnect) < 2)
+  assert.equal(await other.getByText("Catch up 16", {exact:true}).count(), 0)
   await other.getByRole("link", {name:"Account"}).click()
   await other.getByRole("link", {name:"Edit profile"}).click()
   await other.getByLabel("Bio").fill("Hello <friends>")

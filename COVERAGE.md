@@ -5567,7 +5567,12 @@ forged user and topic fields and subscription after logout.
 invalid input, keyboard save and confirmed administrator deletion. All
 four upstream `catching_up_test.rb` cases passed in Chrome (30 assertions).
 The Grail browser checks focus, selection and scroll after 85 missed
-messages and the same draft after another 220. Go overlays discarding
+messages and two drafts after another 220. Refreshing only the first
+draft’s page lost the second editor. A separate disconnect checks that
+deleting a neighboring post preserves the reader’s scroll position.
+Five more upstream system tests (41 assertions) covered Arrow Up, editing,
+deletion and two offline removals. Ban cleanup remains open in Grail.
+Go overlays discarding
 the editor or skipping the second window each lost the textarea.
 The room query also returns the viewer’s role. Shared articles carry the
 author ID and no viewer token. The bundled script grew from 14,813 to
