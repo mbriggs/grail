@@ -25,6 +25,7 @@ const releasePage = `UPDATE grail_jobs_pending AS h SET admission='blocked',toke
  WHERE h.id IN (SELECT value FROM json_each(?2)) AND ` + expired
 
 type page struct {
+	promote            func(Promotion)
 	queue              string
 	cutoff             int64
 	scheduled, holders []int64
@@ -46,11 +47,12 @@ func dispatch(ctx context.Context, db *sql.DB) error {
 }
 
 // Dispatch returns schedules processed and reservations released separately.
-func Dispatch(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool) (int, int64, error) {
+func Dispatch(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool, promote func(Promotion)) (int, int64, error) {
 	p, err := plan(ctx, db, queue, size, onlyBlocked)
 	if err != nil {
 		return 0, 0, err
 	}
+	p.promote = promote
 	return p.apply(ctx, db)
 }
 
@@ -121,6 +123,11 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 		return 0, 0, err
 	}
 	defer tx.Rollback()
+	if p.promote != nil {
+		if _, err := tx.ExecContext(ctx, watchPromotions); err != nil {
+			return 0, 0, err
+		}
+	}
 	var released int64
 	if len(p.holders) > 0 {
 		result, err := tx.ExecContext(ctx, releasePage, p.queue, string(ids))
@@ -136,8 +143,18 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	var promotions []Promotion
+	if p.promote != nil {
+		promotions, err = readPromotions(ctx, tx)
+		if err != nil {
+			return 0, 0, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, err
+	}
+	for _, promotion := range promotions {
+		p.promote(promotion)
 	}
 	return n, released, nil
 }
@@ -165,4 +182,43 @@ func (p page) admit(ctx context.Context, tx *sql.Tx) (int, error) {
 		n += int(changed)
 	}
 	return n, nil
+}
+
+// Promotion identifies the actual winner of a reservation transfer.
+// A queue-scoped dispatch can release a waiter in another queue.
+type Promotion struct {
+	ID     int64
+	Queue  string
+	Digest string
+}
+
+// UPDATE RETURNING sees the expired holder, not the waiter selected by
+// the release trigger. Observe the latter only on nonempty observed pages.
+// Both TEMP objects are removed before commit or by rollback.
+const watchPromotions = `CREATE TEMP TABLE grail_job_promotions(id INTEGER,queue TEXT,digest TEXT);
+CREATE TEMP TRIGGER grail_job_promoted AFTER UPDATE OF admission ON main.grail_jobs_pending
+ WHEN old.admission='blocked' AND new.admission='ready'
+ BEGIN
+ INSERT INTO grail_job_promotions VALUES(new.id,new.queue,lower(hex(new.key_digest)));
+ END`
+
+func readPromotions(ctx context.Context, tx *sql.Tx) ([]Promotion, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id,queue,digest FROM temp.grail_job_promotions ORDER BY rowid")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Promotion
+	for rows.Next() {
+		var p Promotion
+		if err := rows.Scan(&p.ID, &p.Queue, &p.Digest); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx, "DROP TRIGGER temp.grail_job_promoted; DROP TABLE temp.grail_job_promotions")
+	return out, err
 }

@@ -602,6 +602,18 @@ admission, idle reads behind a writer, contention recovery, shutdown and
 a failed batch callback followed by another page. The [upgrade rehearsal](cmd/grail/release_test.go)
 admits a checkpoint through the new CLI before a consumer resumes it.
 
+The live probe also checks dispatch page sizes, idle silence and release
+notifications. [TestPromotionCommit](job/sqlite/dispatcher_test.go)
+schedules two labels sharing a printer and expires its reservation.
+A deferred foreign key rejects the sweep at commit after the trigger
+already chose the next label. A second connection confirms that it
+remains blocked. The observer sees only a failed sweep with zero changes.
+The retry reports the winning ID before its summary. Structured logs omit
+arguments, concurrency keys, digests and the failure message. The page
+tests also check cross-queue handoff and TEMP cleanup on a reused connection.
+Worker polls and ordinary handler acknowledgements can also promote jobs.
+These tests cover explicit dispatch and sweeps.
+
 [Two stale snapshots](internal/sqlitejob/dispatch_test.go) exercise
 competing admissions and a WAL renewal between selection and release.
 The renewal test constructs the stale deadline explicitly. The plan guard
@@ -741,10 +753,14 @@ no producer hook for batch callbacks. The Ruby probe runs on PostgreSQL.
 ## SQLite recurring work
 
 The [Solid Queue probe](job/testdata/process_loss.rb) attempts the same
-task and instant twice. One job and one marker survive. Cleanup retains
+task and instant twice through `RecurringTask.enqueue`. Its notifications
+identify one Active Job and one skip. One job and one marker survive. Cleanup retains
 the marker until the job disappears. [SQLite tests](job/sqlite/recurring_test.go)
 hold two WAL readers at a barrier before competing for the writer.
-One advances the schedule. A replay after completion remains suppressed
+One advances the schedule. The observer receives one job ID and one skip,
+and marks savepoint submissions provisional. A marker failure reports an
+error without the rolled-back ID. The [shop](cmd/grail/testdata/release_sqlite.go)
+also checks the scheduled printer event. A replay after completion remains suppressed
 until explicit marker cleanup. An aborted marker insert rolls back both
 job and deadline. A later task still runs. A trigger adds an overdue task
 between pages and the new task waits for the next tick.

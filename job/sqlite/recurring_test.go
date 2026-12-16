@@ -40,6 +40,8 @@ func TestRecurringClaims(t *testing.T) {
 	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
 	setDue(t, db, at)
 	mustOK(t, s.Sync(ctx, other))
+	var events []job.Event
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) { events = append(events, e) })
 	rollback := errors.New("rollback")
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		n, err := s.TickTx(ctx, tx)
@@ -61,15 +63,28 @@ func TestRecurringClaims(t *testing.T) {
 		t.Fatal(a, b)
 	}
 	commit := func(db *sql.DB) transaction {
-		return func(run func(*sqlite.Tx) (bool, error)) (bool, error) { return sqlite.Transaction(ctx, db, run) }
+		return func(run func(*sqlite.Tx) (int64, error)) (int64, error) { return sqlite.Transaction(ctx, db, run) }
 	}
-	ok, err := a.tasks[0].enqueue(ctx, commit(db))
-	if !ok || err != nil {
-		t.Fatal(ok, err)
+	id, err := a.tasks[0].enqueue(ctx, db, commit(db))
+	if id == 0 || err != nil {
+		t.Fatal(id, err)
 	}
-	ok, err = b.tasks[0].enqueue(ctx, commit(other))
-	if ok || err != nil {
-		t.Fatal(ok, err)
+	lost, err := b.tasks[0].enqueue(ctx, other, commit(other))
+	if lost != 0 || err != nil {
+		t.Fatal(lost, err)
+	}
+	if len(events) != 3 || !events[0].InTransaction || events[0].JobID == 0 || events[1].InTransaction || events[1].JobID != id || events[1].Skipped || !events[2].Skipped || events[2].JobID != 0 {
+		t.Fatal(events)
+	}
+	for _, e := range events {
+		if e.Kind != job.EnqueueRecurring || e.TaskKey != "daily" || e.Queue != "reports" || !e.ScheduledAt.Equal(at) || e.Err != nil {
+			t.Fatal(e)
+		}
+	}
+	var stored int64
+	mustOK(t, db.QueryRow("SELECT job_id FROM grail_jobs_recurring_executions").Scan(&stored))
+	if stored != id {
+		t.Fatal(stored, id)
 	}
 	tasks, err := RecurringTasks(ctx, other)
 	mustOK(t, err)
@@ -171,7 +186,12 @@ func TestRecurringFailureIsolation(t *testing.T) {
  BEGIN INSERT INTO grail_jobs_recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority)
  VALUES ('added',0,'@daily',0,'reports',x'31',0); END`)
 	mustOK(t, err)
+	var events []job.Event
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) { events = append(events, e) })
 	n, err := s.Tick(ctx, db)
+	if len(events) != 3 || events[0].Err == nil || events[0].JobID != 0 || events[0].Skipped || events[1].JobID == 0 || events[2].JobID == 0 {
+		t.Fatal(events)
+	}
 	if n != 2 || err == nil || !strings.Contains(err.Error(), "marker error") {
 		t.Fatal(n, err)
 	}
@@ -243,15 +263,23 @@ func TestConcurrentSchedulers(t *testing.T) {
 	ready := make(chan struct{}, 2)
 	start := make(chan struct{})
 	results := make(chan result, 2)
+	events := make(chan job.Event, 2)
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) {
+		select {
+		case events <- e:
+		default:
+			t.Errorf("extra scheduler event %+v", e)
+		}
+	})
 	for _, pool := range []*sql.DB{db, other} {
 		_, err := pool.ExecContext(ctx, "PRAGMA busy_timeout=5000")
 		mustOK(t, err)
 		go func() {
-			n, err := s.tick(ctx, pool, func(run func(*sqlite.Tx) (bool, error)) (bool, error) {
+			n, err := s.tick(ctx, pool, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
 				ready <- struct{}{}
 				select {
 				case <-ctx.Done():
-					return false, ctx.Err()
+					return 0, ctx.Err()
 				case <-start:
 					return sqlite.Transaction(ctx, pool, run)
 				}
@@ -274,6 +302,13 @@ func TestConcurrentSchedulers(t *testing.T) {
 		r := <-results
 		mustOK(t, r.err)
 		total += r.n
+	}
+	if len(events) != 2 {
+		t.Fatal(len(events))
+	}
+	a, b := <-events, <-events
+	if a.Skipped == b.Skipped || a.Err != nil || b.Err != nil || a.Skipped != (a.JobID == 0) || b.Skipped != (b.JobID == 0) {
+		t.Fatal(a, b)
 	}
 	if total != 1 {
 		t.Fatal(total)

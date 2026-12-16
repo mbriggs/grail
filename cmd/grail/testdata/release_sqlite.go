@@ -42,8 +42,13 @@ func TestUpgrade(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		var scheduled []job.Event
+		submit = job.WithObserver(submit, func(_ context.Context, e job.Event) { scheduled = append(scheduled, e) })
 		if n, err := scheduler.Tick(submit, db); err != nil || n != 1 {
 			t.Fatal(n, err)
+		}
+		if len(scheduled) != 1 || scheduled[0].Kind != job.EnqueueRecurring || scheduled[0].JobID == 0 || scheduled[0].TaskKey != "print.daily" || scheduled[0].InTransaction {
+			t.Fatal(scheduled)
 		}
 		offline := errors.New("printer offline")
 		runner := sqlitejob.Runner[string]{Queue: q, Rules: []sqlitejob.Rule[string]{

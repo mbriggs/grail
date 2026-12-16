@@ -22,7 +22,7 @@ type occurrence struct {
 // Tick tries each due task once. Each occurrence commits independently.
 // A failed occurrence stays due and does not prevent later tasks running.
 func (s Scheduler) Tick(ctx context.Context, db *sql.DB) (int, error) {
-	return s.tick(ctx, db, func(run func(*sqlite.Tx) (bool, error)) (bool, error) {
+	return s.tick(ctx, db, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
 		return sqlite.Transaction(ctx, db, run)
 	})
 }
@@ -30,12 +30,12 @@ func (s Scheduler) Tick(ctx context.Context, db *sql.DB) (int, error) {
 // TickTx isolates each occurrence in a savepoint. The count remains
 // provisional until the caller commits the transaction.
 func (s Scheduler) TickTx(ctx context.Context, tx *sqlite.Tx) (int, error) {
-	return s.tick(ctx, tx, func(run func(*sqlite.Tx) (bool, error)) (bool, error) {
+	return s.tick(ctx, tx, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
 		return sqlite.Savepoint(ctx, tx, run)
 	})
 }
 
-type transaction func(func(*sqlite.Tx) (bool, error)) (bool, error)
+type transaction func(func(*sqlite.Tx) (int64, error)) (int64, error)
 
 func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (int, error) {
 	if err := s.validate(); err != nil {
@@ -60,10 +60,10 @@ func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (
 			if err := ctx.Err(); err != nil {
 				return count, errors.Join(append(failures, err)...)
 			}
-			added, err := o.enqueue(ctx, commit)
+			id, err := o.enqueue(ctx, db, commit)
 			if err != nil {
 				failures = append(failures, fmt.Errorf("sqlitejob: task %q: %w", o.key, err))
-			} else if added {
+			} else if id != 0 {
 				count++
 			}
 			after = o.id
@@ -108,29 +108,41 @@ func (s Scheduler) page(ctx context.Context, db sqlite.DB, after, end, cutoff in
 	return page, rows.Err()
 }
 
-func (o occurrence) enqueue(ctx context.Context, commit transaction) (bool, error) {
+func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transaction) (id int64, err error) {
+	if observe := observer(ctx); observe != nil {
+		start := time.Now()
+		_, nested := db.(*sqlite.Tx)
+		defer func() {
+			observe(ctx, job.Event{
+				Kind: job.EnqueueRecurring, TaskKey: o.key,
+				Execution:     job.Execution{Queue: o.queue, JobID: id, ScheduledAt: time.UnixMilli(o.at).UTC()},
+				InTransaction: nested, Skipped: id == 0 && err == nil, Err: err, Duration: time.Since(start),
+			})
+		}()
+	}
+
 	schedule, err := job.ParseSchedule(o.spec, "")
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	next, err := schedule.Next(time.UnixMilli(o.at))
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	env, err := environment(ctx)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
-	return commit(func(tx *sqlite.Tx) (bool, error) {
+	return commit(func(tx *sqlite.Tx) (int64, error) {
 		// Recheck the observed schedule under the writer lock. Read payload
 		// and limits from the current row so a same-time edit takes effect.
 		changed, err := tx.ExecContext(ctx, `UPDATE grail_jobs_recurring_tasks SET next_at=?
  WHERE id=? AND next_at=? AND schedule=? AND queue=?`, next.UnixMilli(), o.id, o.at, o.spec, o.queue)
 		if err != nil {
-			return false, err
+			return 0, err
 		}
 		if n, err := changed.RowsAffected(); err != nil || n == 0 {
-			return false, err
+			return 0, err
 		}
 		inserted, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending
  (queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,environment)
@@ -138,23 +150,26 @@ func (o occurrence) enqueue(ctx context.Context, commit transaction) (bool, erro
  FROM grail_jobs_recurring_tasks WHERE id=? AND NOT EXISTS
  (SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, env, o.id, o.key, o.at)
 		if err != nil {
-			return false, err
+			return 0, err
 		}
 		if n, err := inserted.RowsAffected(); err != nil || n == 0 {
-			return false, err
+			return 0, err
 		}
 		id, err := inserted.LastInsertId()
 		if err != nil {
-			return false, err
+			return 0, err
 		}
 		// A conflict-discard trigger may have removed the inserted job.
 		marked, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_recurring_executions(task_key,run_at,job_id)
  SELECT ?,?,id FROM grail_jobs_pending WHERE id=?`, o.key, o.at, id)
 		if err != nil {
-			return false, err
+			return 0, err
 		}
 		n, err := marked.RowsAffected()
-		return n == 1, err
+		if err != nil || n == 0 {
+			return 0, err
+		}
+		return id, nil
 	})
 }
 

@@ -196,7 +196,8 @@ single claimed ID per poll and one outcome per attempt. This lets a
 [SQLite observer](../COVERAGE.md#sqlite-job-events) distinguish a stored
 retry from a failed acknowledgement. SQLite commits the claim separately
 even for transactional work. PostgreSQL can claim and execute together.
-SQLite scheduler and per-promotion notifications remain open.
+SQLite reports [recurring attempts](../COVERAGE.md#sqlite-recurring-work)
+and [explicit dispatch](../COVERAGE.md#sqlite-job-dispatch).
 
 ### Job batches
 
@@ -237,7 +238,10 @@ Both Grail engines persist the next instant across restarts, so downtime
 can produce catch-up work. [SQLite](../COVERAGE.md#sqlite-recurring-work)
 uses one writer per occurrence and supports static sync, transactional
 dynamic registration, marker cleanup and CLI inspection. PostgreSQL
-also offers concurrent dispatch, producer hooks and scheduler events.
+also offers concurrent dispatch and producer hooks.
+[Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/recurring_task.rb)
+reports the Active Job UUID of a successful occurrence. Grail reports
+the stored job ID. Both distinguish duplicate skips from enqueue errors.
 Grail enqueues typed payloads. Ruby command strings have no equivalent.
 
 ### Queue controls
@@ -274,8 +278,12 @@ within each due page. Both engines support standalone dispatch and manual
 release. SQLite worker polls also dispatch globally. Its [dispatcher](../COVERAGE.md#sqlite-job-dispatch)
 checks expiry on each pass and runs batch maintenance between pages to
 share the writer. Solid Queue runs [maintenance](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/dispatcher/maintenance.rb)
-separately. Process registration, lifecycle hooks and per-promotion events
-remain PostgreSQL-only in Grail.
+separately. Its [instrumentation tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/integration/instrumentation_test.rb)
+check dispatch sizes and released IDs. SQLite reports promotions from
+explicit dispatch and sweeps. The observer receives a digest in place
+of the raw concurrency key. Automatic promotions during worker polls and
+acknowledgements, process registration and lifecycle hooks still have
+broader coverage on PostgreSQL.
 
 ### Job priority
 

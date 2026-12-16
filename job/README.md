@@ -927,6 +927,21 @@ A successful Claim precedes Started and carries the same queue, job ID and attem
 
 Each started attempt normally emits one outcome after acknowledgement. Duration includes decoding, execution and finalization. With an explicit outer pgx transaction, the worker can only confirm its savepoint. `InTransaction` flags provisional results. Observations are process-local and a crash can leave an unmatched start. Use transactional writes for durable auditing.
 
+SQLite schedulers report `EnqueueRecurring` for each attempted occurrence.
+A stale schedule, existing marker or concurrency discard sets `Skipped`.
+A failed occurrence sets `Err` and leaves the job ID zero. `TickTx` reports
+provisional results until the caller commits.
+
+For SQLite, explicit `DispatchNext` and `SweepBlocked` calls report
+`ReleaseBlocked` for each promoted waiter after commit. The queue can
+differ from the caller's queue. Observed nonempty pages create a TEMP
+trigger and table within the writer transaction and drop both before
+commit. Capture failures abort the page. The dispatch summary counts
+scheduled admissions, including blocked and discarded jobs. A release
+alone produces no dispatch summary. A sweep always reports
+`ReleaseManyBlocked`, including when idle. Automatic transfers during
+worker polls and acknowledgement have no separate release event.
+
 SQLite typed queues use the same `job.WithObserver` for enqueue, claim,
 start, continuation steps and attempt outcomes. An enqueue through
 `*sqlite.Tx` or `*sql.Tx` sets `InTransaction`. Its caller can still roll

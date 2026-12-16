@@ -1,8 +1,10 @@
 package sqlitejob
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +26,8 @@ func TestDispatchPages(t *testing.T) {
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=CASE WHEN id=2 THEN 1 ELSE 2 END WHERE id<5")
 	mustOK(t, err)
 	mustOK(t, b.Pause(ctx, db))
+	var events []job.Event
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) { events = append(events, e) })
 	if n, err := b.DispatchNext(ctx, other, 2); n != 2 || err != nil {
 		t.Fatal(n, err)
 	}
@@ -53,6 +57,20 @@ func TestDispatchPages(t *testing.T) {
 	if id != 3 {
 		t.Fatal("expected highest priority shared waiter", id)
 	}
+	if len(events) != 4 || events[0].Queue != string(b) {
+		t.Fatal(events)
+	}
+	for i, want := range []int{2, 1, 1} {
+		e := events[i]
+		if e.Kind != job.DispatchScheduled || e.Count != want || e.Affected != int64(want) || e.Err != nil {
+			t.Fatal(e)
+		}
+	}
+	e := events[3]
+	if e.Kind != job.ReleaseBlocked || e.JobID != int64(id) || e.Queue != string(b) || !e.Released || len(e.ConcurrencyDigest) != 64 {
+		t.Fatal(e)
+	}
+
 }
 
 func TestDispatchRecovery(t *testing.T) {
@@ -73,13 +91,33 @@ func TestDispatchRecovery(t *testing.T) {
  CREATE TRIGGER refuse_last BEFORE UPDATE OF admission ON grail_jobs_pending
  WHEN new.id=6 AND new.admission='admit' BEGIN SELECT RAISE(ABORT,'refused'); END`)
 	mustOK(t, err)
+	var events []job.Event
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) { events = append(events, e) })
 	if n, err := (Dispatcher{}).DispatchNext(ctx, other); n != 0 || err == nil || !strings.Contains(err.Error(), "refused") {
 		t.Fatal(n, err)
 	}
 	checkCounts(t, db, q, job.Stats{Ready: 2, Blocked: 2, Scheduled: 2})
+	if len(events) != 1 || events[0].Kind != job.DispatchScheduled || events[0].Affected != 0 || events[0].Err == nil {
+		t.Fatal(events)
+	}
 	for _, want := range []int64{1, 1, 0} {
+		events = nil
 		if n, err := SweepBlocked(ctx, other, 1); n != want || err != nil {
 			t.Fatal(n, err)
+		}
+		if len(events) != int(want)+1 {
+			t.Fatal(events)
+		}
+		if want == 1 && (events[0].Kind != job.ReleaseBlocked || !events[0].Released || events[0].JobID%2 != 0) {
+			t.Fatal(events)
+		}
+		if e := events[want]; e.Kind != job.ReleaseManyBlocked || e.Affected != want || e.Count != 1 || e.Err != nil {
+			t.Fatal(e)
+		}
+		var leftovers int
+		mustOK(t, other.QueryRow("SELECT count(*) FROM sqlite_temp_schema WHERE name LIKE 'grail_job_promot%'").Scan(&leftovers))
+		if leftovers != 0 {
+			t.Fatal("leaked capture objects", leftovers)
 		}
 	}
 	checkCounts(t, db, q, job.Stats{Ready: 2, Blocked: 2, Scheduled: 2})
@@ -194,5 +232,65 @@ func TestDispatcherBatches(t *testing.T) {
 	b, err := BatchStatus(t.Context(), db, 1)
 	if err != nil || b.CallbackError == "" || b.FinishedAt != nil {
 		t.Fatal(b, err)
+	}
+}
+
+func TestPromotionCommit(t *testing.T) {
+	t.Parallel()
+	db, other := openQueue(t)
+	const q Queue[string] = "labels"
+	const key = "private-printer"
+	const value = "confidential-label"
+	var buf bytes.Buffer
+	log := job.LogEvents(slog.New(slog.NewJSONHandler(&buf, nil)))
+	var events []job.Event
+	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) { events = append(events, e); log(ctx, e) })
+	task, err := Recurring("daily", "@daily", q, value, Options{Concurrency: job.Concurrency{Key: key}})
+	mustOK(t, err)
+	s := Scheduler{Static: []Task{task}}
+	mustOK(t, s.Sync(ctx, db))
+	setDue(t, db, time.Unix(0, 0))
+	for range 2 {
+		if n, err := s.Tick(ctx, db); n != 1 || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	if len(events) != 2 || events[1].JobID == 0 {
+		t.Fatal(events)
+	}
+	waiter := events[1].JobID
+	checkCounts(t, other, q, job.Stats{Ready: 1, Blocked: 1})
+	_, err = db.Exec(`PRAGMA foreign_keys=ON;
+ CREATE TABLE parent(id INTEGER PRIMARY KEY);
+ CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED);
+ UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL;
+ CREATE TRIGGER reject_promotion AFTER UPDATE OF admission ON grail_jobs_pending
+ WHEN old.admission='blocked' AND new.admission='ready'
+ BEGIN INSERT INTO child VALUES (1); END`)
+	mustOK(t, err)
+	events = nil
+	if n, err := SweepBlocked(ctx, db, 1); n != 0 || err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
+		t.Fatal(n, err)
+	}
+	if len(events) != 1 || events[0].Kind != job.ReleaseManyBlocked || events[0].Err == nil || events[0].Affected != 0 {
+		t.Fatal(events)
+	}
+	var state string
+	mustOK(t, other.QueryRow("SELECT admission FROM grail_jobs_pending WHERE id=?", waiter).Scan(&state))
+	if state != "blocked" {
+		t.Fatal(state)
+	}
+	_, err = db.Exec("DROP TRIGGER reject_promotion")
+	mustOK(t, err)
+	if n, err := SweepBlocked(ctx, db, 1); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	if len(events) != 3 || events[1].Kind != job.ReleaseBlocked || events[1].JobID != waiter || events[2].Affected != 1 {
+		t.Fatal(events)
+	}
+	for _, secret := range []string{value, key, events[1].ConcurrencyDigest, "FOREIGN KEY"} {
+		if strings.Contains(buf.String(), secret) {
+			t.Fatal("sensitive dispatch log")
+		}
 	}
 }

@@ -47,7 +47,7 @@ func (d Dispatcher) DispatchNext(ctx context.Context, db *sql.DB) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, _, err := engine.Dispatch(ctx, db, "", settings.BatchSize, false)
+	n, _, err := dispatchPage(ctx, db, "", settings.BatchSize, false)
 	return n, err
 }
 
@@ -57,7 +57,7 @@ func (q Queue[T]) DispatchNext(ctx context.Context, db *sql.DB, size int) (int, 
 	if db == nil || q == "" || size < 1 || size > math.MaxInt32 {
 		return 0, errors.New("sqlitejob: expected a queue and positive dispatch size")
 	}
-	n, _, err := engine.Dispatch(ctx, db, string(q), size, false)
+	n, _, err := dispatchPage(ctx, db, string(q), size, false)
 	return n, err
 }
 
@@ -67,7 +67,7 @@ func SweepBlocked(ctx context.Context, db *sql.DB, size int) (int64, error) {
 	if db == nil || size < 1 || size > math.MaxInt32 {
 		return 0, errors.New("sqlitejob: invalid release batch size")
 	}
-	_, n, err := engine.Dispatch(ctx, db, "", size, true)
+	_, n, err := dispatchPage(ctx, db, "", size, true)
 	return n, err
 }
 
@@ -113,4 +113,23 @@ func (d Dispatcher) Run(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+func dispatchPage(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool) (int, int64, error) {
+	o := observer(ctx)
+	if o == nil {
+		return engine.Dispatch(ctx, db, queue, size, onlyBlocked, nil)
+	}
+	start := time.Now()
+	n, released, err := engine.Dispatch(ctx, db, queue, size, onlyBlocked, func(p engine.Promotion) {
+		o(ctx, job.Event{Kind: job.ReleaseBlocked, Execution: job.Execution{Queue: p.Queue, JobID: p.ID}, ConcurrencyDigest: p.Digest, Released: true})
+	})
+	e := job.Event{Kind: job.DispatchScheduled, Execution: job.Execution{Queue: queue}, Count: size, Affected: int64(n), Duration: time.Since(start), Err: err}
+	if onlyBlocked {
+		e.Kind, e.Affected = job.ReleaseManyBlocked, released
+	} else if n == 0 && (err == nil || ctx.Err() == context.Canceled && errors.Is(err, context.Canceled)) {
+		return n, released, err
+	}
+	o(ctx, e)
+	return n, released, err
 }

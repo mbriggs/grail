@@ -19,6 +19,7 @@ end
 root = ENV.fetch("GRAIL_SOLID_QUEUE_ROOT")
 loader = Zeitwerk::Loader.new
 loader.push_dir(File.join(root, "app/models"))
+loader.push_dir(File.join(root, "app/jobs"))
 loader.setup
 options = PG::Connection.conninfo_parse(ENV.fetch("GRAIL_TEST_URL")).to_h { |o| [o[:keyword].to_sym, o[:val]] }.compact
 ActiveRecord::Base.establish_connection(options.merge(adapter: "postgresql"))
@@ -29,19 +30,20 @@ if ARGV.fetch(0) == "claim"
   require_relative "batch_lifecycle"
   worker = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "delivery")
   # Two attempts to record one occurrence must leave exactly one job.
-  delivery = Struct.new(:provider_job_id) { def successfully_enqueued? = true }
-  instant = Time.utc(2025, 1, 1, 9)
-  2.times do |i|
-    begin
-      SolidQueue::RecurringExecution.record("daily", instant) do
-        row = SolidQueue::Job.create!(queue_name: "daily", class_name: "Label", arguments: {}, scheduled_at: instant)
-        delivery.new(row.id)
-      end
-      raise unless i.zero?
-    rescue SolidQueue::RecurringExecution::AlreadyRecorded
-      raise if i.zero?
-    end
+  class DailyLabel < ReportCallback
+    def self.queue_adapter_name = "solid_queue"
   end
+  instant = Time.utc(2025, 1, 1, 9)
+  task = SolidQueue::RecurringTask.from_configuration("daily", class: "DailyLabel", schedule: "every day at 9am")
+  occurrences = []
+  capture = ->(event) { occurrences << event.payload }
+  ActiveSupport::Notifications.subscribed(capture, "enqueue_recurring_task.solid_queue") do
+    raise unless task.enqueue(at: instant)
+    raise if task.enqueue(at: instant)
+  end
+  raise unless occurrences.size == 2 && occurrences.all? { |p| p[:task] == "daily" && p[:at] == instant }
+  raise unless occurrences.first[:active_job_id] == SolidQueue::Job.sole.active_job_id
+  raise unless occurrences.last[:skipped] && !occurrences.last[:active_job_id]
   SolidQueue::RecurringExecution.clear_in_batches
   raise unless SolidQueue::RecurringExecution.sole.job_id == SolidQueue::Job.sole.id
   SolidQueue::Job.sole.destroy!
@@ -79,15 +81,26 @@ if ARGV.fetch(0) == "claim"
   end
   due = SolidQueue::ScheduledExecution.where(job_id: scheduled.first(3).map(&:id))
   due.update_all(scheduled_at: 1.minute.ago)
-  raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 2
-  raise unless scheduled[0].reload.scheduled? && scheduled[1].reload.ready? && scheduled[2].reload.blocked?
-  raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 1
-  raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 0
+  dispatches = []
+  capture = ->(event) { dispatches << [event.payload[:batch_size], event.payload[:size]] }
+  ActiveSupport::Notifications.subscribed(capture, "dispatch_scheduled.solid_queue") do
+    raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 2
+    raise unless scheduled[0].reload.scheduled? && scheduled[1].reload.ready? && scheduled[2].reload.blocked?
+    raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 1
+    raise unless SolidQueue::ScheduledExecution.dispatch_next_batch(2) == 0
+  end
+  raise unless dispatches == [[2, 2], [2, 1]]
   raise unless scheduled[3].reload.scheduled?
   SolidQueue::BlockedExecution.update_all(expires_at: 1.minute.ago)
-  raise unless SolidQueue::BlockedExecution.unblock(1) == 0
-  SolidQueue::Semaphore.where(key: "printer").delete_all
-  raise unless SolidQueue::BlockedExecution.unblock(1) == 1
+  releases = []
+  capture = ->(event) { releases << event.payload }
+  ActiveSupport::Notifications.subscribed(capture, /release(_many)?_blocked\.solid_queue/) do
+    raise unless SolidQueue::BlockedExecution.unblock(1) == 0
+    SolidQueue::Semaphore.where(key: "printer").delete_all
+    raise unless SolidQueue::BlockedExecution.unblock(1) == 1
+  end
+  raise unless releases.size == 3 && releases.first[:size] == 0 && releases.last[:size] == 1
+  raise unless releases[1][:released] && releases[1][:job_id] == scheduled[2].id
   raise unless scheduled[2].reload.ready? && scheduled[0].reload.blocked?
   scheduled.each { |row| row.reload.destroy! }
   # The same signed priorities and ties as the SQLite worker trace.

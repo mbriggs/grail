@@ -253,6 +253,11 @@ recovering expired reservations while consumers are offline, run
 drained batches at startup and every ten minutes. Set
 `DisableBatchMaintenance` if another service owns that work.
 
+Pass `job.WithObserver(ctx, job.LogEvents(nil))` to the dispatcher and
+scheduler to follow recurring work. A scheduled label can join the
+blocked queue. Look for `release_blocked` with its job ID when an explicit
+dispatch or sweep promotes it. The log omits printer keys and arguments.
+
 For a single page, set `GRAIL_SQLITE_PATH` and run one of these commands.
 
 ```sh
