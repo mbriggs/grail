@@ -65,8 +65,21 @@ func (c *Messages) setMessage(context.Context) (web.Response, error) {
 
 func (c *Messages) negotiate(context.Context) (web.Response, error) {
 	c.Header().Add("Vary", "Accept")
-	c.format = web.Negotiate(c.Request, web.HTML, web.TurboStream)
-	if c.format == "" || c.format != web.HTML && (c.Request.Method == "GET" || c.Request.Method == "HEAD") {
+	offers := []string{web.HTML, web.TurboStream}
+	switch c.Request.Method {
+	case "GET", "HEAD":
+		// A redirected Turbo submission still prefers streams on the GET.
+		offers = offers[:1]
+	case "PATCH", "PUT":
+		// The editor needs the whole frame. The presentation target
+		// exists only in browsers that aren't editing the message.
+		c.Header().Add("Vary", "Turbo-Frame")
+		if c.Request.Header.Get("Turbo-Frame") != "" {
+			offers = offers[:1]
+		}
+	}
+	c.format = web.Negotiate(c.Request, offers...)
+	if c.format == "" {
 		return status(406), nil
 	}
 	return nil, nil

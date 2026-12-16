@@ -24,12 +24,14 @@ var ErrRoomInput = errors.New("invalid room name or members")
 func DirectoryTopic(user int64) string { return fmt.Sprintf("user:%d:rooms", user) }
 
 // A direct room has a different display name for each participant.
-const directorySQL = `SELECT r.id,
+const roomTitle = `
  CASE WHEN r.type='Rooms::Direct' THEN coalesce(
    (SELECT group_concat(u.name, ', ' ORDER BY u.id)
     FROM memberships other JOIN users u ON other.user_id=u.id
     WHERE other.room_id=r.id AND other.user_id<>viewer.id), viewer.name)
- ELSE r.name END, r.type
+ ELSE r.name END`
+const directorySQL = `SELECT r.id,` + roomTitle + `, r.type` + roomAccess
+const roomAccess = `
  FROM rooms r JOIN memberships m ON m.room_id=r.id
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 

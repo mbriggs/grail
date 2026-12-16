@@ -13,10 +13,12 @@ func LastRoom(ctx context.Context, db *sql.DB, user, preferred int64) (int64, er
 	return id, err
 }
 
-func RoomName(ctx context.Context, db *sql.DB, user, room int64) (string, error) {
-	var r Room
-	err := db.QueryRowContext(ctx, directorySQL+" AND r.id=?", user, room).Scan(&r.ID, &r.Name, &r.Type)
-	return r.Name, err
+func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (string, bool, error) {
+	var name string
+	var admin bool
+	const query = "SELECT " + roomTitle + ", viewer.role='administrator'" + roomAccess + " AND r.id=?"
+	err := db.QueryRowContext(ctx, query, user, room).Scan(&name, &admin)
+	return name, admin, err
 }
 
 func Member(ctx context.Context, db *sql.DB, user, room int64) (bool, error) {

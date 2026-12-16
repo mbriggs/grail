@@ -15,9 +15,9 @@ import (
 )
 
 type Post struct {
-	ID, RoomID       int64
-	Author, ClientID string
-	Body             richtext.Content
+	ID, RoomID, CreatorID int64
+	Author, ClientID      string
+	Body                  richtext.Content
 }
 
 func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":messages" }
@@ -40,7 +40,7 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, body richtext.Co
 		if err != nil {
 			return nil, err
 		}
-		payload, err := render(Post{ID: m.ID, RoomID: room, Author: author, ClientID: clientID, Body: body})
+		payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body})
 		if err != nil {
 			return nil, err
 		}
@@ -57,7 +57,7 @@ type History struct {
 	Before, After, Around int64
 }
 
-const historyFields = `SELECT m.id,m.body,m.client_message_id,u.name
+const historyFields = `SELECT m.id,m.body,m.client_message_id,u.name,m.creator_id
  FROM messages m`
 const historyAccess = ` JOIN users u ON u.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
@@ -118,7 +118,7 @@ func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	for rows.Next() {
 		p := Post{RoomID: h.Room}
 		var body string
-		if err := rows.Scan(&p.ID, &body, &p.ClientID, &p.Author); err != nil {
+		if err := rows.Scan(&p.ID, &body, &p.ClientID, &p.Author, &p.CreatorID); err != nil {
 			return nil, err
 		}
 		p.Body, err = richtext.Parse(body)
@@ -156,7 +156,7 @@ type MessageDetail struct {
 }
 
 func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
-	rows, err := db.QueryContext(ctx, `SELECT m.body,m.client_message_id,author.name,
+	rows, err := db.QueryContext(ctx, `SELECT m.body,m.client_message_id,author.name,m.creator_id,
  m.creator_id=viewer.id OR viewer.role='administrator'
  FROM messages m JOIN users author ON author.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id
@@ -175,7 +175,7 @@ func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	p := Post{ID: ref.ID, RoomID: ref.Room}
 	var body string
 	var allowed bool
-	if err := rows.Scan(&body, &p.ClientID, &p.Author, &allowed); err != nil {
+	if err := rows.Scan(&body, &p.ClientID, &p.Author, &p.CreatorID, &allowed); err != nil {
 		return MessageDetail{}, err
 	}
 	p.Body, err = richtext.Parse(body)

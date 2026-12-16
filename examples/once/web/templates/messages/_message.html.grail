@@ -1,8 +1,9 @@
-<article class="message" id="message_{{ data.ID }}" data-message-id="{{ data.ID }}" data-client-message-id="{{ data.ClientID }}">
-	<div class="message__body">
+<article class="message" id="message_{{ data.ID }}" data-message-id="{{ data.ID }}" data-creator="{{ data.CreatorID }}" data-client-message-id="{{ data.ClientID }}">
+	<turbo-frame id="edit_message_{{ data.ID }}" class="message__body">
 		<strong class="message__author">{{ data.Author }}</strong>
 		{% render "messages/presentation", data %}
-		<a href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
-		<a href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
-	</div>
+		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
+		<a class="edit-message" hidden href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit message</a>
+		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
+	</turbo-frame>
 </article>

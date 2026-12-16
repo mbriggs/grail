@@ -1,4 +1,13 @@
-{% render "shared/form", view.Forms().Submission(view.MessagePath(), "PATCH") do %}
-	<label>Message <textarea name="message[body]" required>{{ data.Post.Body.HTML }}</textarea></label>
-	<button>Save message</button>
-{% end %}
+<turbo-frame id="edit_message_{{ data.Post.ID }}" class="message__body">
+	<div class="message__body-content--editing">
+		{% render "shared/form", view.Forms().Submission(view.MessagePath(), "PATCH") do %}
+			<label>Message <textarea autofocus name="message[body]" required>{{ data.Post.Body.HTML }}</textarea></label>
+			<button>Save message</button>
+		{% end %}
+		<div role="alert" class="error"></div>
+		<a href="{{ view.MessagePath() }}">Close editor and discard changes</a>
+		{% render "shared/form", view.Forms().Submission(view.MessagePath(), "DELETE") do %}
+			<button data-turbo-confirm="Are you sure you want to delete this message?">Delete message</button>
+		{% end %}
+	</div>
+</turbo-frame>

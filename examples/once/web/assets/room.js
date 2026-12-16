@@ -1,7 +1,10 @@
-import {createConsumer} from "./actioncable.esm.js"
+import {Turbo, cable} from "./turbo.min.js"
+
+// Keep normal navigation outside message frames.
+Turbo.session.drive = false
 
 const timeline = document.querySelector("[data-stream]")
-const consumer = createConsumer("/cable")
+const consumer = await cable.getConsumer()
 const parser = new DOMParser()
 let generation = 0
 let pending = []
@@ -10,10 +13,15 @@ const later = document.getElementById("later")
 const latest = document.getElementById("latest")
 const pageSize = 40
 const windowSize = 300
+const editing = ".message__body-content--editing"
 
 function trim(edge) {
   while (timeline.childElementCount > windowSize) {
-    if (edge === "before") {
+    // Stop at an open editor. The opposite edge remains pageable.
+    const dropLast = edge === "before"
+      ? !timeline.lastElementChild.querySelector(editing)
+      : timeline.firstElementChild.querySelector(editing)
+    if (dropLast) {
       timeline.lastElementChild.remove()
       later.hidden = latest.hidden = false
     } else {
@@ -72,12 +80,31 @@ async function historySince(current) {
   return articles.slice(-windowSize)
 }
 
+// Keep a live editor attached. Detaching a frame can interrupt a
+// submission and moving a focused field loses the selection.
 function showHistory(history) {
-  timeline.replaceChildren(...history)
+  const drafts = [...timeline.querySelectorAll(editing)].map(editor => editor.closest("article"))
+  const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0]
+  const top = reading?.getBoundingClientRect().top
+  if (reading) {
+    const keep = new Set(history.map(article => article.id))
+    for (const article of [...timeline.children]) {
+      if (!drafts.includes(article) || !keep.has(article.id)) article.remove()
+    }
+    let next = timeline.firstElementChild
+    for (const article of history) {
+      if (article.id === next?.id) next = next.nextElementSibling
+      else timeline.insertBefore(article, next)
+    }
+  } else {
+    timeline.replaceChildren(...history)
+  }
   const at = history.findIndex(article => article.dataset.messageId === timeline.dataset.anchor)
   earlier.hidden = (at < 0 ? history.length : at) < pageSize
   later.hidden = latest.hidden = at < 0 || history.length - at <= pageSize
-  if (at >= 0) {
+  if (reading?.isConnected) {
+    window.scrollBy(0, reading.getBoundingClientRect().top - top)
+  } else if (at >= 0) {
     history[at].classList.add("search-highlight")
     history[at].scrollIntoView({block:"center"})
   } else {
@@ -115,6 +142,23 @@ async function extend(direction) {
 }
 
 if (timeline) {
+  timeline.addEventListener("turbo:before-fetch-response", event => {
+    const editor = event.target.closest(editing)
+    const {response} = event.detail.fetchResponse
+    if (!editor || response.ok) return
+    event.preventDefault()
+    editor.querySelector("[role=alert]").textContent = response.status === 422
+      ? "Enter a message." : "Could not save. Check your connection and access to this room."
+  })
+  timeline.addEventListener("keydown", event => {
+    if (event.target.tagName !== "TEXTAREA" || event.isComposing) return
+    if (event.key === "Escape") {
+      event.target.closest("turbo-frame").querySelector("a").click()
+    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      event.target.form.requestSubmit()
+    }
+  })
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (entry.isIntersecting && !entry.target.hidden) {
@@ -138,8 +182,16 @@ if (timeline) consumer.subscriptions.create({
     const current = ++generation
     pending = []
     try {
-      const history = await historySince(current)
+      let history = await historySince(current)
       if (generation !== current) return
+      // A long absence or a scrolled permalink can put a draft outside
+      // the refreshed page. Recheck it against the authorized history.
+      const draft = timeline.querySelector(editing)?.closest("article")
+      if (history && draft && !history.some(article => article.id === draft.id)) {
+        history = await page("around", draft.dataset.messageId)
+        if (generation !== current) return
+        timeline.dataset.anchor = draft.dataset.messageId
+      }
       if (!history) return location.reload()
       showHistory(history)
       pending.forEach(apply)

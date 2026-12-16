@@ -110,11 +110,16 @@ invalidates outstanding signup links. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.
 
-The other browser receives the sanitized article over Action Cable. The JavaScript
-client is the upstream Rails bundle from Campfire's lockfile at
-`439aad5ac9b0` ([license](ACTIONCABLE-LICENSE)). Choose **View message** to edit or
-delete your post. Administrators can also change another member's post.
-Edits and removals appear in the other browser without a reload.
+The other browser receives the sanitized article over Action Cable.
+Choose **Edit message** on your post to edit in place. Press Escape to
+discard the draft or Control/Command + Enter to save. Administrators can
+also edit and delete another member’s post. The server checks access
+again on each write. **View message** works without JavaScript.
+
+[Turbo](TURBO-LICENSE) and [Action Cable](ACTIONCABLE-LICENSE) come from
+the single `turbo-rails` browser bundle pinned by Campfire at
+`41afa4b3e4fb` (Turbo 8.0.23). We omit its source map. Frames handle
+message edits. Links outside frames use normal browser navigation.
 
 Choose **Permalink** to open a message with up to 40 posts on either
 side. A missing message opens the latest page. Scroll in either direction

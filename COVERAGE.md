@@ -5563,6 +5563,17 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+[Inline editing](examples/once/web/testdata/room.mjs) exercises cancel,
+invalid input, keyboard save and confirmed administrator deletion. All
+four upstream `catching_up_test.rb` cases passed in Chrome (30 assertions).
+The Grail browser checks focus, selection and scroll after 85 missed
+messages and the same draft after another 220. Go overlays discarding
+the editor or skipping the second window each lost the textarea.
+The room query also returns the viewer’s role. Shared articles carry the
+author ID and no viewer token. The bundled script grew from 14,813 to
+105,543 bytes before stripping the source map reference. Compile and
+allocation changes are unmeasured.
+
 [Permalinks](examples/once/web/history_test.go) cover tied timestamps,
 missing anchors and both ends of a room. The upstream catching-up browser
 cases at lines 8 and 54 passed locally. Separate Go overlays removing

@@ -70,7 +70,7 @@ try {
   // Once's catching_up_test.rb misses 45 posts, more than one page.
   // Hold the module until after the initial HTML but before subscribing.
   await page.waitForSelector("[data-connected]",{state:"attached"})
-  const post = async text => page.evaluate(async body => {
+  const post = async (text, tab = page) => tab.evaluate(async body => {
     const form = document.querySelector('form[action$="/messages"]')
     const fields = new URLSearchParams(new FormData(form))
     fields.set("message[body]",body)
@@ -127,6 +127,52 @@ try {
   await other.getByText("Earlier messages").scrollIntoViewIfNeeded()
   await other.getByText("Anchor",{exact:true}).waitFor()
   assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), [...actual,"Held until the gap closes"])
+  // Use the actual consumer to interrupt the reader without navigating.
+  assert.equal(await other.getByRole("link", {name:"Edit message"}).count(), 0)
+  await post("Before draft", other)
+  const own = other.locator("article").last()
+  await own.getByRole("link", {name:"Edit message"}).click()
+  const draft = other.locator("article textarea")
+  await draft.fill("Local draft")
+  await draft.press("Escape")
+  await own.getByText("Before draft").waitFor()
+  await own.getByRole("link", {name:"Edit message"}).click()
+  await draft.fill("   ")
+  await draft.press("Control+Enter")
+  await other.getByRole("alert").filter({hasText:"Enter a message."}).waitFor()
+  assert.equal(await draft.inputValue(), "   ")
+  await draft.fill("Local draft")
+  await draft.evaluate(field => field.setSelectionRange(2, 6))
+  const position = (await draft.boundingBox()).y
+  const interrupt = async (count, label) => {
+    await other.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).disconnect())
+    await other.locator("[data-connected]").waitFor({state:"detached"})
+    for (let i=0;i<count;i++) await post(label + i)
+    await other.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
+    await other.waitForSelector("[data-connected]", {state:"attached"})
+  }
+  await interrupt(85, "Catch up ")
+  await other.getByText("Catch up 84").waitFor()
+  assert.equal(await draft.inputValue(), "Local draft")
+  assert.deepEqual(await draft.evaluate(field => [field === document.activeElement, field.selectionStart, field.selectionEnd]), [true,2,6])
+  assert.ok(Math.abs((await draft.boundingBox()).y - position) < 2)
+  // The draft is now outside the newest 300 posts. A fresh window
+  // around it should retain the editor without pretending to be current.
+  const anchor = await draft.evaluate(field => field.closest("article").dataset.messageId)
+  await interrupt(220, "Overflow ")
+  await page.goto(new URL("/rooms/1/@" + anchor, page.url()).href)
+  await page.waitForSelector("[data-connected]", {state:"attached"})
+  assert.equal(await draft.inputValue(), "Local draft")
+  assert.ok(await other.getByText("Jump to latest").isVisible())
+  assert.equal(await other.getByText("Overflow 219").count(), 0)
+  await draft.press("Control+Enter")
+  for (const tab of [page,other]) await tab.locator("article [dir=auto]").filter({hasText:"Local draft"}).waitFor()
+  const moderated = page.locator("article").filter({hasText:"Local draft"})
+  await moderated.getByRole("link", {name:"Edit message"}).click()
+  page.once("dialog", dialog => dialog.accept())
+  await page.getByRole("button", {name:"Delete message"}).click()
+  await other.getByText("Local draft").waitFor({state:"detached"})
+  await page.locator("article textarea").waitFor({state:"detached"})
   await other.getByRole("link", {name:"Account"}).click()
   await other.getByRole("link", {name:"Edit profile"}).click()
   await other.getByLabel("Bio").fill("Hello <friends>")
