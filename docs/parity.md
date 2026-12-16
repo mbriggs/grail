@@ -724,6 +724,7 @@ separately from earlier verification runs.
 | Restoration and migration history | [psql](../migrate/restore_test.go) now reports a line and SQLSTATE without forwarding raw diagnostics. [Repeated versions](../migrate/boundary_test.go) revert once. [SQLite](../migrate/sqlite_test.go) rolls back a Rails text version `001` by numeric identity. |
 | Expression indexes miss non-default operator classes | [PostgreSQL inspection](../schema/schema_test.go) now flags a second expression key with `text_pattern_ops` in all five pgx modes. |
 | Callback panic triggers a database rollback after commit | No rollback reached PostgreSQL. [The pgx tracer](../record/transaction_test.go) stays armed because pgx rejects the closed handle locally. [SQLite](../record/sqlite/transaction_test.go) also preserves the commit and stops later callbacks. |
+| Test database leaks | [Isolation checks](../internal/testdb/postgres_test.go) reproduced an idle admin session and three abandoned databases. Fresh tests reconnect for cleanup. Failed resets and unpublished template build failures now drop their private databases. An uncertain publication result still requires inspection. |
 | Zero durations can survive JSON omission | Check empty parts separately from [calendar parts that cancel only nominally](../calendar/conversion_test.go). |
 | Submitted versions can be ignored | A regenerated delete requires an explicit version. Compare scaffold updates, no-op edits and deletes with [Stockroom](../examples/store/web/products.go). |
 

@@ -15,7 +15,7 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 1. Check the review against current code
 
-- [ ] **Check persistence and recovery.** Check database cleanup, worker retries,
+- [ ] **Check persistence and recovery.** Exercise worker retries,
   cable retention and cache expiry under load. Verify failure reporting on
   both engines, including what an operator can recover.
 - [ ] **Count retained topics and cold cache writes.** Create and expire

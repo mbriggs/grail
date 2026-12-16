@@ -233,6 +233,9 @@ func popIdleDB(ctx context.Context, q queryRower, base *url.URL, key string) (*p
 	if err != nil {
 		return nil, false, err
 	}
+	if !strings.HasPrefix(name, "grail_test_") {
+		return nil, false, fmt.Errorf("testdb: unexpected lease name %q", name)
+	}
 	var meta dbMeta
 	if key != "" {
 		if err := unmarshalMeta(rawMeta, &meta); err != nil {
@@ -242,20 +245,36 @@ func popIdleDB(ctx context.Context, q queryRower, base *url.URL, key string) (*p
 	return &pooledDB{name: name, url: databaseURL(base, name), meta: meta}, true, nil
 }
 
-func pushIdleDB(ctx context.Context, admin *pgxpool.Pool, key, name string, meta dbMeta) {
+// Return only a successfully reset database to the shared pool. A reset
+// timeout must not consume the time available to discard the database.
+func releaseDB(t testing.TB, admin *pgxpool.Pool, key string, entry *pooledDB, clean bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if !clean {
+		if _, err := admin.Exec(ctx, "DROP DATABASE "+pgx.Identifier{entry.name}.Sanitize()+" WITH (FORCE)"); err != nil {
+			t.Errorf("testdb: discard %q: %v", entry.name, err)
+		}
+		return
+	}
 	rawMeta := []byte("{}")
 	if key != "" {
-		encoded, err := json.Marshal(meta)
+		encoded, err := json.Marshal(entry.meta)
 		if err != nil {
+			t.Error(err)
 			return
 		}
 		rawMeta = encoded
 	}
-	_, _ = admin.Exec(ctx, `
+	_, err := admin.Exec(ctx, `
 		INSERT INTO grail_testdb_idle (key, db_name, meta)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (db_name) DO UPDATE SET key = EXCLUDED.key, meta = EXCLUDED.meta`,
-		key, name, rawMeta)
+		key, entry.name, rawMeta)
+	// A lost reply could mean another test already owns this database.
+	if err != nil {
+		t.Errorf("testdb: return %q to pool: %v", entry.name, err)
+	}
 }
 
 func unmarshalMeta(raw []byte, meta *dbMeta) error {
@@ -308,7 +327,8 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pgxpool.Po
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { admin.Close(context.Background()) })
+	defer admin.Close(context.Background())
+	adminConfig := admin.Config()
 	ident := pgx.Identifier{name}.Sanitize()
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+ident); err != nil {
 		t.Fatal(err)
@@ -316,6 +336,12 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pgxpool.Po
 	t.Cleanup(func() {
 		dropCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		admin, err := pgx.ConnectConfig(dropCtx, adminConfig)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer admin.Close(dropCtx)
 		if _, err := admin.Exec(dropCtx, "DROP DATABASE "+ident+" WITH (FORCE)"); err != nil {
 			t.Error(err)
 		}
@@ -365,9 +391,7 @@ func leaseEmpty(t testing.TB, raw string, base *url.URL) *pgxpool.Pool {
 	t.Cleanup(func() {
 		releaseCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if resetEmptyDatabase(releaseCtx, entry) {
-			pushIdleDB(releaseCtx, st.pool, "", entry.name, dbMeta{})
-		}
+		releaseDB(t, st.pool, "", entry, resetEmptyDatabase(releaseCtx, entry))
 	})
 	return openPool(t, entry.url, entry.name)
 }
@@ -400,7 +424,7 @@ func terminateAndCheckSafe(ctx context.Context, conn *pgx.Conn) bool {
 	b.Queue(emptySafetySQL)
 	br := conn.SendBatch(ctx, &b)
 	defer br.Close()
-	if _, err := br.Exec(); err != nil {
+	if err := checkTerminated(br.QueryRow()); err != nil {
 		return false
 	}
 	var clean bool
@@ -410,7 +434,18 @@ func terminateAndCheckSafe(ctx context.Context, conn *pgx.Conn) bool {
 	return br.Close() == nil
 }
 
-const terminateOthersSQL = `SELECT pg_terminate_backend(pid, 5000)
+func checkTerminated(row pgx.Row) error {
+	var ok bool
+	if err := row.Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("testdb: could not terminate database connections")
+	}
+	return nil
+}
+
+const terminateOthersSQL = `SELECT coalesce(bool_and(pg_terminate_backend(pid, 5000)), true)
 FROM pg_stat_activity
 WHERE datname = current_database() AND pid <> pg_backend_pid()`
 
@@ -453,7 +488,11 @@ func leaseMigrated(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pg
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { mp.release(st.pool, entry) })
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		releaseDB(t, st.pool, mp.key, entry, mp.resetDatabase(ctx, entry))
+	})
 	return openPool(t, entry.url, entry.name)
 }
 
@@ -529,12 +568,23 @@ func (mp *migrationPool) buildOrLoadTemplate(st *adminState, base *url.URL) erro
 	})
 }
 
-func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn, base *url.URL) error {
+func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn, base *url.URL) (err error) {
 	name := "grail_tmpl_" + mp.key[:16]
 	ident := pgx.Identifier{name}.Sanitize()
 	if _, err := conn.Exec(ctx, "CREATE DATABASE "+ident+" STRATEGY = FILE_COPY"); err != nil {
 		return err
 	}
+	// Only discard a database we created and have not offered for reuse.
+	// An interrupted publication can leave a valid template row.
+	publishing := false
+	defer func() {
+		if !publishing {
+			drop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_, cleanup := conn.Exec(drop, "DROP DATABASE "+ident+" WITH (FORCE)")
+			err = errors.Join(err, cleanup)
+		}
+	}()
 	tmplURL := databaseURL(base, name)
 	runner := migrate.Runner{URL: tmplURL, Environment: "test", Sources: mp.sources}
 	if err := runner.Migrate(ctx); err != nil {
@@ -544,13 +594,15 @@ func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn,
 	if err != nil {
 		return err
 	}
-	if _, err := conn.Exec(ctx, "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = $1", name); err != nil {
+	row := conn.QueryRow(ctx, "SELECT coalesce(bool_and(pg_terminate_backend(pid, 5000)), true) FROM pg_stat_activity WHERE datname = $1", name)
+	if err := checkTerminated(row); err != nil {
 		return err
 	}
 	rawMeta, err := json.Marshal(meta)
 	if err != nil {
 		return err
 	}
+	publishing = true
 	if _, err := conn.Exec(ctx, "INSERT INTO grail_testdb_templates (key, db_name, meta) VALUES ($1, $2, $3)", mp.key, name, rawMeta); err != nil {
 		return err
 	}
@@ -594,15 +646,6 @@ func (mp *migrationPool) cloneFromTemplate(ctx context.Context, st *adminState, 
 		return nil
 	})
 	return entry, err
-}
-
-func (mp *migrationPool) release(admin *pgxpool.Pool, entry *pooledDB) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if !mp.resetDatabase(ctx, entry) {
-		return
-	}
-	pushIdleDB(ctx, admin, mp.key, entry.name, entry.meta)
 }
 
 func (mp *migrationPool) resetDatabase(ctx context.Context, entry *pooledDB) bool {
@@ -758,7 +801,7 @@ func checkState(ctx context.Context, conn *pgx.Conn, checkSQL string) (string, [
 	br := conn.SendBatch(ctx, &b)
 	defer br.Close()
 
-	if _, err := br.Exec(); err != nil {
+	if err := checkTerminated(br.QueryRow()); err != nil {
 		return "", nil, nil, err
 	}
 	var fp string

@@ -2,6 +2,7 @@ package testdb
 
 import (
 	"context"
+	"crypto/rand"
 	"io/fs"
 	"os"
 	"testing"
@@ -319,8 +320,23 @@ func TestNonEphemeralDropsDatabase(t *testing.T) {
 	}
 	var dbName string
 	t.Run("create", func(t *testing.T) {
+		if raw := os.Getenv("GRAIL_TEST_URL"); raw != "" {
+			u, err := parseBaseURL(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := u.Query()
+			q.Set("application_name", "fresh_"+rand.Text())
+			u.RawQuery = q.Encode()
+			t.Setenv("GRAIL_TEST_URL", u.String())
+		}
 		db := Postgres(t, migrations)
 		dbName = db.Config().ConnConfig.Database
+		var held int
+		if err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+			WHERE application_name = current_setting('application_name') AND datname <> current_database()`).Scan(&held); err != nil || held != 0 {
+			t.Fatalf("idle admin connections %d: %v", held, err)
+		}
 	})
 	// Confirm database was dropped on cleanup.
 	admin := Postgres(t)
@@ -413,4 +429,52 @@ func TestEphemeralNonTableSeeds(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestDiscardFailedDatabases(t *testing.T) {
+	var names []string
+	enableEphemeralForTest(t, func() []string { return names })
+	observer := Postgres(t)
+	names = append(names, observer.Config().ConnConfig.Database)
+	ctx := t.Context()
+	checkDropped := func(t *testing.T, name string) {
+		t.Helper()
+		var exists bool
+		if err := observer.QueryRow(ctx, "SELECT EXISTS(SELECT FROM pg_database WHERE datname=$1)", name).Scan(&exists); err != nil || exists {
+			t.Errorf("database %q survived failed setup or reset: exists=%v err=%v", name, exists, err)
+		}
+	}
+	for _, sources := range [][]fs.FS{nil, {fstest.MapFS{"1_seed.sql": {Data: []byte("CREATE TABLE seeded AS SELECT 1 AS id")}}}} {
+		var name string
+		t.Run("reset", func(t *testing.T) {
+			db := Postgres(t, sources...)
+			name = db.Config().ConnConfig.Database
+			names = append(names, name)
+			if _, err := db.Exec(ctx, "ALTER DATABASE "+pgx.Identifier{name}.Sanitize()+" SET work_mem='8MB'"); err != nil {
+				t.Fatal(err)
+			}
+		})
+		checkDropped(t, name)
+	}
+	raw := os.Getenv("GRAIL_TEST_URL")
+	base, err := parseBaseURL(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := getAdminState(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := []fs.FS{fstest.MapFS{"1_bad.sql": {Data: []byte("SELECT 1/0")}}}
+	key, err := sourcesKey(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "grail_tmpl_" + key[:16]
+	names = append(names, name)
+	mp := migrationPool{sources: bad, key: key}
+	if err := mp.buildOrLoadTemplate(st, base); err == nil {
+		t.Fatal("accepted bad migration")
+	}
+	checkDropped(t, name)
 }
