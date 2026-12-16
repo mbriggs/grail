@@ -77,6 +77,7 @@ func associations(tables []schema.Table) map[tableID][]association {
 
 // Through selects two direct associations. Owner is the database table name.
 // Via and Source are the generated Go association names on the owner and middle.
+// Two singular edges produce a read-only pointer. Any plural edge yields a slice.
 type Through struct {
 	Owner    string `json:"owner"`
 	Via      string `json:"via"`
@@ -110,17 +111,24 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 			return fmt.Errorf("through %v: expected a reverse association on %s", key, owner.Name)
 		}
 		second, ok := direct(first.target, p.Source)
-		if !ok || (!first.many && !second.many) || (second.forward && id(second.target) == id(owner) && slices.Equal(first.remote, second.local) && slices.Equal(first.local, second.remote)) {
-			return fmt.Errorf("through %v: invalid collection path via %s", key, first.target.Name)
+		if !ok {
+			return fmt.Errorf("through %v: unknown association %s on %s", key, p.Source, first.target.Name)
+		}
+		if second.forward && id(second.target) == id(owner) && slices.Equal(first.remote, second.local) && slices.Equal(first.local, second.remote) {
+			return fmt.Errorf("through %v: %s reverses %s", key, p.Source, p.Via)
+		}
+		many := first.many || second.many
+		if !many && p.Writable {
+			return fmt.Errorf("through %v: singular paths are read-only", key)
 		}
 		name := second.name
-		if !second.many {
+		if first.many && !second.many {
 			name = inflection.Plural(name)
 			if second.name == singular(second.target) {
 				name = GoName(second.target.Name)
 			}
 		}
-		a := association{name: name + "Through" + first.name, target: second.target, local: first.local, remote: first.remote, many: true, via: &through{first.target, second, p.Writable}}
+		a := association{name: name + "Through" + first.name, target: second.target, local: first.local, remote: first.remote, many: many, via: &through{first.target, second, p.Writable}}
 		if p.Writable && !a.canWrite(owner) {
 			return fmt.Errorf("through %v: writes require independent writable foreign keys whose union is a primary or unconditional unique key with matching equality on %s", key, first.target.Name)
 		}

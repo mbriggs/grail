@@ -809,6 +809,23 @@ exit and recovery with real transactions. It does not simulate power loss.
 [Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
 comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
 
+## Singular through reads
+
+[Generated rooms](cmd/grail/testdata/connected/roster.tmpl) on PostgreSQL
+and SQLite load a featured channel through a composite primary key.
+[Active Record](cmd/grail/testdata/connected/roster.rb) and Grail agree
+on two visible channels, a filtered target, a disabled link and a
+missing link. Both issue two reads for this scoped page. Grail also
+reloads repeated owners with and without filters in one read per batch,
+clears previously visible pointers and checks one room with Sole.
+
+[Generator policy](recordgen/through_test.go) rejects the singular
+declaration with only pair uniqueness, partial or deferrable uniqueness
+or incompatible equality. Even an additional unique pair cannot enable
+link writes on a singular path. This relies on the inspected constraints
+remaining in force. The comparison covers reads through a reverse edge
+followed by a forward edge, with no automatic intermediate writes.
+
 ## Collated channel keys
 
 [Generated apps](cmd/grail/connected_test.go) read six subscriptions

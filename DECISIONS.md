@@ -2499,6 +2499,22 @@ publish a prefix of the run. Return the error to roll back the entire
 transaction on either engine. A deliberate discard on a full key
 counts toward batch completion, as in [Solid Queue](COVERAGE.md#bulk-label-runs).
 
+### D87. When does a through path load a pointer?
+
+Infer cardinality from the two direct edges at generation time. A
+unique room feature referencing a channel gives
+`room.ChannelThroughRoomFeature *Channel`. Keep the existing collection
+type whenever either edge can return multiple rows. A scope can hide
+a result but cannot prove uniqueness. A change to the supporting key
+requires regeneration and may require updating the declared path.
+
+Use the existing through loader and query methods. This keeps the
+[scoped preload](COVERAGE.md#singular-through-reads) at two queries
+without a new runtime type or configuration flag. Reading the final
+pointer leaves the intermediate field alone. Replacing a singular link
+can involve application-owned fields such as who enabled the feature.
+Require an explicit write to that row and reject `writable` on the path.
+
 ## Pending
 
 None.

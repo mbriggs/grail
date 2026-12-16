@@ -107,7 +107,7 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 	}
 	// A bad path in the second package must leave the first output untouched.
 	config(`,"through":[{"owner":"users","via":"Memberships","source":"Room"}]`)
-	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "invalid collection path") {
+	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "unknown association Room on memberships") {
 		t.Fatalf("expected an unresolved through path, got %v", err)
 	}
 	if !bytes.Equal(rooms, read("rooms")) || !bytes.Equal(people, read("people")) {

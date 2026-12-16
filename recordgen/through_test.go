@@ -40,6 +40,10 @@ func TestThroughPolicy(t *testing.T) {
 	if _, err := recordgen.Source("chat", tables, bad); err == nil {
 		t.Fatal("accepted unknown source")
 	}
+	bad.Source = "User"
+	if _, err := recordgen.Source("chat", tables, bad); err == nil || !strings.Contains(err.Error(), "User reverses Messages") {
+		t.Fatalf("accepted a path directly back to its owner: %v", err)
+	}
 	path.Writable = true
 	for _, idx := range []schema.Index{
 		{Unique: true, Valid: true, NonstandardEquality: true, Columns: []string{"room_id", "user_id"}},
@@ -57,6 +61,33 @@ func TestThroughPolicy(t *testing.T) {
 	data, err = recordgen.Source("chat", tables, path)
 	if err != nil || !strings.Contains(string(data), "record.Links[") {
 		t.Fatalf("unique link: %v", err)
+	}
+
+	// A unique pair still permits multiple rooms per user. Filtering the
+	// middle table at runtime cannot establish singularity either.
+	single := recordgen.Through{Owner: "users", Via: "Message", Source: "Room"}
+	for _, idx := range []schema.Index{
+		tables[2].Indexes[0],
+		{Unique: true, Valid: true, Columns: []string{"user_id"}, Predicate: "active"},
+		{Unique: true, Valid: true, Columns: []string{"user_id"}, Deferrable: true},
+		{Unique: true, Valid: true, Columns: []string{"user_id"}, NonstandardEquality: true},
+	} {
+		tables[2].Indexes = []schema.Index{idx}
+		if _, err := recordgen.Source("chat", tables, single); err == nil {
+			t.Fatalf("ambiguous singular path: %+v", idx)
+		}
+	}
+	tables[2].Indexes = []schema.Index{
+		{Unique: true, Valid: true, Columns: []string{"user_id"}},
+		{Unique: true, Valid: true, Columns: []string{"user_id", "room_id"}},
+	}
+	data, err = recordgen.Source("chat", tables, single)
+	if err != nil || !strings.Contains(strings.Join(strings.Fields(string(data)), " "), "RoomThroughMessage *Room") {
+		t.Fatalf("singular path: %v", err)
+	}
+	single.Writable = true
+	if _, err := recordgen.Source("chat", tables, single); err == nil || !strings.Contains(err.Error(), "singular paths are read-only") {
+		t.Fatalf("singular link writes: %v", err)
 	}
 }
 

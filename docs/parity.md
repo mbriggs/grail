@@ -145,6 +145,11 @@ independent of the renderer's measured value.
   database equality used by [Rails citext queries](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/adapters/postgresql/citext_test.rb#L68-L72).
   The pinned [Rails preloader](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/preloader/association.rb#L184-L195)
   groups by Ruby keys and loses case variants that its join resolves.
+  [Singular through reads](../COVERAGE.md#singular-through-reads)
+  match [Rails scoped preloads](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_one_through_associations_test.rb#L169-L196).
+  Rails can [replace the intermediate row](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/has_one_through_association.rb).
+  [D87](../DECISIONS.md#d87-when-does-a-through-path-load-a-pointer)
+  keeps that write explicit.
   [Session lookup](../COVERAGE.md#sessions-across-tabs)
   joins one owner without a second snapshot. [Room preferences](../COVERAGE.md#room-selections)
   use an existing typed projection because the form needs three fields.

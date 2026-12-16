@@ -10,10 +10,12 @@ import (
 	{{if .Split}}
 	"errors"
 	"github.com/mbriggs/grail/arel"
+	"example.com/roster/people"
+	{{end}}
 	{{if .SQLite}}
 	"github.com/mbriggs/grail/record/sqlite"
 	{{end}}
-	"example.com/roster/people"
+	{{if or .Split (not .SQLite)}}
 	"github.com/mbriggs/grail/record"
 	{{end}}
 	{{if .SQLite}}
@@ -64,6 +66,7 @@ func TestRoster(t *testing.T) {
 	defer conn.Close(ctx)
 	{{end}}
 	checkChannels(t, &counter{connection: conn})
+	checkFeatures(t, &counter{connection: conn})
 	db := &counter{connection: conn}
 	r, m := rooms.Rooms, rooms.Memberships
 	owners, err := r.Where(r.ID.Eq(1)).Order(r.TenantID.Asc()).Preload(r.Memberships.Preload(m.Room)).All(ctx, db)
@@ -266,5 +269,47 @@ func checkChannels(t *testing.T, db *counter) {
 		} else if *row.stored != stored[i] {
 			t.Fatal("wrong channel", i, *row.stored)
 		}
+	}
+}
+
+func checkFeatures(t *testing.T, db *counter) {
+	t.Helper()
+	ctx := t.Context()
+	r := rooms.Rooms
+	path := r.ChannelThroughRoomFeature
+	visible := path.WhereThrough(rooms.RoomFeatures.Enabled.Eq(1)).Where(rooms.Channels.Visible.Eq(1))
+	rows, err := r.Order(r.TenantID.Asc(), r.ID.Asc()).Preload(visible).All(ctx, db)
+	if err != nil || len(rows) != 5 || db.calls != 2 {
+		t.Fatal("featured channels", len(rows), db.calls, err)
+	}
+	check := func(rows []rooms.Room, want ...string) {
+		t.Helper()
+		for i, code := range want {
+			var channel *rooms.Channel = rows[i].ChannelThroughRoomFeature
+			if code == "" {
+				if channel != nil {
+					t.Fatal("unexpected channel", i, channel)
+				}
+			} else if channel == nil || channel.Code != code || channel.TenantID != rows[i].TenantID {
+				t.Fatal("wrong feature", i, code, channel)
+			}
+		}
+	}
+	check(rows, "News", "", "", "NEWS", "")
+
+	// Reload in place, including a repeated owner. Scoping a second time
+	// must clear earlier pointer values for hidden or disabled features.
+	rows = append(rows, rows[1])
+	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, rows, path); err != nil || db.calls != 3 {
+		t.Fatal("unfiltered", db.calls, err)
+	}
+	check(rows, "News", "Private", "NEWS", "NEWS", "", "Private")
+	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, rows, visible); err != nil || db.calls != 4 {
+		t.Fatal("filtered", db.calls, err)
+	}
+	check(rows, "News", "", "", "NEWS", "", "")
+	channel, err := visible.For(rows[0]).Sole(ctx, db)
+	if err != nil || channel.Code != "News" || db.calls != 5 {
+		t.Fatal("one owner", channel, db.calls, err)
 	}
 }

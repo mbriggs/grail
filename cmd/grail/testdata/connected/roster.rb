@@ -65,3 +65,25 @@ ActiveSupport::Notifications.subscribed(observer, "sql.active_record") do
   raise loaded.inspect unless loaded == [nil, nil, nil, nil, nil, "News"]
   raise reads.inspect unless reads == %w[subscriptions channels]
 end
+
+class RoomFeature < ActiveRecord::Base
+  belongs_to :channel, foreign_key: [:tenant_id, :code]
+end
+
+class Room
+  has_one :room_feature, -> { where(enabled: 1) }, foreign_key: [:tenant_id, :room_id]
+  has_one :featured_channel, -> { where(visible: 1) }, through: :room_feature, source: :channel
+end
+
+reads.clear
+observer = lambda do |event|
+  table = event.payload[:sql][/FROM "(rooms|room_features|channels)"/, 1]
+  reads << table if table
+end
+ActiveSupport::Notifications.subscribed(observer, "sql.active_record") do
+  rooms = Room.order(:tenant_id, :id).preload(:featured_channel).to_a
+  codes = rooms.map { |r| r.featured_channel&.code }
+  raise codes.inspect unless codes == ["News", nil, nil, "NEWS", nil]
+  # The target scope brings channels into the intermediate query.
+  raise reads.inspect unless reads == %w[rooms room_features]
+end

@@ -166,9 +166,11 @@ handlers for streaming and other paths where they are simpler.
   compare generated traversal and grouped lookups across a cyclic schema
   on both engines. [Collated channel keys](../COVERAGE.md#collated-channel-keys)
   cover duplicate requests, hidden targets, stored spelling and query
-  counts across packages. Next compare Rails singular through reads
-  with generated paths on both engines. Include a missing intermediate
-  row, scoped targets, repeated owners and ambiguous cardinality.
+  counts across packages. [Singular through reads](../COVERAGE.md#singular-through-reads)
+  cover a unique intermediate row, missing and filtered targets, repeated
+  owners and ambiguous keys. Next exercise a path beginning with a
+  belongs-to edge on both engines. Include nullable references, shared
+  intermediates, collated keys and owner-scoped query counts.
 
 ## 4. Release readiness
 

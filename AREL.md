@@ -547,7 +547,7 @@ The Rails reference is `../rails/activerecord/lib/active_record/associations/pre
 
 ## Through associations
 
-Direct foreign keys generate associations automatically. Declare each two-step collection in its record package in `grail.json` and run `grail db:generate`. For example, a package entry can look like this.
+Direct foreign keys generate associations automatically. Declare each two-step path in its record package in `grail.json` and run `grail db:generate`. For example, a package entry can look like this.
 
 ```json
 {
@@ -559,7 +559,7 @@ Direct foreign keys generate associations automatically. Declare each two-step c
 }
 ```
 
-Use the SQL owner table name and the generated Go names of two direct associations. The first step follows a reverse foreign key. At least one step must be plural. The example generates TeamsThroughMemberships. The opposite direction needs a separate declaration. The Go API accepts the same declarations as variadic `recordgen.Through` arguments to `recordgen.PostgreSQL.Source` and `recordgen.SQLite.Source`.
+Use the SQL owner table name and the generated Go names of two direct associations. The first step follows a reverse foreign key. A plural step makes the result a collection. The example generates TeamsThroughMemberships. The opposite direction needs a separate declaration. The Go API accepts the same declarations as variadic `recordgen.Through` arguments to `recordgen.PostgreSQL.Source` and `recordgen.SQLite.Source`.
 
 ```go
 teams := People.TeamsThroughMemberships
@@ -580,9 +580,32 @@ Preload joins the intermediate table inside the target query, leaving the parent
 
 OrderThrough orders by intermediate fields. Order and OrderThrough append in call order. SQL DISTINCT requires order expressions in the select list, so use ordinary target columns for ordering with Distinct. Use different aliases when joining multiple paths. Grail uses `_grail_link` internally and projects synthetic owner keys named `_grail_owner_0`, `_grail_owner_1` and so on for explicit joins. Avoid conflicting target column names.
 
+### Singular through reads
+
+When both steps are singular the loaded field is a pointer. For example,
+`room_features` has a primary key on `(tenant_id, room_id)` referencing
+`rooms` and a foreign key on `(tenant_id, code)` referencing `channels`.
+Declare `{"owner":"rooms","via":"RoomFeature","source":"Channel"}` in
+the package's `through` list.
+
+```go
+feature := Rooms.ChannelThroughRoomFeature.
+    WhereThrough(RoomFeatures.Enabled.Eq(1)).
+    Where(Channels.Visible.Eq(1))
+rooms, err := Rooms.Preload(feature).All(ctx, db)
+```
+
+After a successful read, `rooms[i].ChannelThroughRoomFeature` is a
+`*Channel`. It is nil if the room lacks a feature, the feature is
+disabled or the channel is hidden. To require exactly one match for a
+single room, use `feature.For(room).Sole(ctx, db)`. Only a schema key
+can establish singularity for a reverse edge. Filtering a collection
+does not change its type. Update the intermediate record explicitly
+when changing the featured channel.
+
 ### Link writes
 
-To enable CreateLink and DeleteLinks, add `"writable": true` to the path and regenerate. The middle table needs two disjoint writable foreign keys with a primary key or valid unconditional unique index covering exactly their union under the same comparison rules as reverse associations. An index with extra key columns, a predicate or an expression cannot establish that guarantee. Only the original unscoped path exposes the methods. Pass a transaction to compose them with other changes.
+For a collection, to enable CreateLink and DeleteLinks, add `"writable": true` to the path and regenerate. The middle table needs two disjoint writable foreign keys with a primary key or valid unconditional unique index covering exactly their union under the same comparison rules as reverse associations. An index with extra key columns, a predicate or an expression cannot establish that guarantee. Only the original unscoped path exposes the methods. Pass a transaction to compose them with other changes.
 
 ```go
 link, err := People.TeamsThroughMemberships.CreateLink(
@@ -612,7 +635,7 @@ The comparison uses the checkout at `../rails`, commit `72fd525d9c`. In `activer
 
 Run `go test -count=1 ./recordgen -run 'TestAssociations|TestThroughTypeErrors'` with GRAIL_TEST_URL set. The [generated model tests](recordgen/testdata/association_test.go) execute against PostgreSQL. The upstream Ruby suites are reference material.
 
-Grail generates two-step collections. For longer paths use nested Preload. Rails also supports explicitly declared arbitrary chains, polymorphic source types, STI, callback-driven writes, collection replacement, dependent strategies, cached targets and disabling joins. Those behaviors remain outside this implementation.
+Grail generates two-step paths beginning with a reverse foreign key. For longer paths use nested Preload. Rails also supports explicitly declared arbitrary chains, polymorphic source types, STI, callback-driven writes, collection replacement, dependent strategies, cached targets and disabling joins. Those behaviors remain outside this implementation.
 
 ## Writing rows
 

@@ -28,6 +28,9 @@ const channelSchema = `
  CREATE TABLE channels(tenant_id bigint NOT NULL, code citext NOT NULL, visible bigint NOT NULL,
  PRIMARY KEY(tenant_id,code));
  CREATE TABLE subscriptions(id bigint NOT NULL PRIMARY KEY, tenant_id bigint NOT NULL, code citext NOT NULL,
+ FOREIGN KEY(tenant_id,code) REFERENCES channels(tenant_id,code));
+ CREATE TABLE room_features(tenant_id bigint NOT NULL, room_id bigint NOT NULL, code citext NOT NULL, enabled bigint NOT NULL,
+ PRIMARY KEY(tenant_id,room_id), FOREIGN KEY(tenant_id,room_id) REFERENCES rooms(tenant_id,id),
  FOREIGN KEY(tenant_id,code) REFERENCES channels(tenant_id,code));`
 const rosterPostgres = rosterSchema + "ALTER TABLE users ADD " + rosterHome + "; CREATE EXTENSION citext;" + channelSchema
 const rosterSeed = `INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(1,2,'Cam',NULL),(2,2,'Bea',NULL);
@@ -35,6 +38,7 @@ const rosterSeed = `INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(
  UPDATE users SET home_id=1;
  INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2),(1,2,1),(2,2,2);
  INSERT INTO channels VALUES(1,'News',1),(2,'NEWS',1),(1,'Private',0),(2,'PRIVATE',1);
+ INSERT INTO room_features VALUES(1,1,'News',1),(1,2,'Private',1),(2,1,'NEWS',0),(2,2,'NEWS',1);
  INSERT INTO subscriptions VALUES(1,1,'news'),(2,1,'NEWS'),(3,2,'news'),(4,1,'private'),(5,1,'news'),(6,1,'News');`
 
 func TestRailsConnectedRoster(t *testing.T) {
@@ -82,7 +86,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		execute = func(sql string) { _, err := db.ExecContext(ctx, sql); must(err) }
 		// Only the parent declares NOCASE. Its comparison governs the FK.
 		channels := strings.Replace(channelSchema, "citext", "text COLLATE NOCASE", 1)
-		channels = strings.Replace(channels, "citext", "text", 1)
+		channels = strings.ReplaceAll(channels, "citext", "text")
 		schema := strings.Replace(rosterSchema, "/*home*/", ", "+rosterHome, 1)
 		execute("PRAGMA foreign_keys=ON;" + strings.ReplaceAll(schema+channels, "bigint", "integer"))
 	} else {
@@ -100,10 +104,11 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		layouts = append(layouts, app)
 		writeTestModule(t, app.dir, "example.com/roster", root)
 		write := func(name string, data []byte) { must(os.WriteFile(app.path(name), data, 0644)) }
-		records := `{"package":"rooms","output":"rooms/records.gen.go","through":[{"owner":"rooms","via":"Memberships","source":"User"}]}`
+		const feature = `{"owner":"rooms","via":"RoomFeature","source":"Channel"}`
+		records := `{"package":"rooms","output":"rooms/records.gen.go","through":[` + feature + `,{"owner":"rooms","via":"Memberships","source":"User"}]}`
 		owner := "rooms"
 		if split {
-			records = `{"package":"rooms","output":"rooms/records.gen.go","tables":["rooms","memberships","channels"]},{"package":"people","output":"people/records.gen.go"}`
+			records = `{"package":"rooms","output":"rooms/records.gen.go","tables":["rooms","memberships","channels","room_features"],"through":[` + feature + `]},{"package":"people","output":"people/records.gen.go"}`
 			owner = "people"
 		}
 		write("grail.json", []byte(`{"records":[`+records+`]}`))
