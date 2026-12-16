@@ -236,10 +236,11 @@ handlers for streaming and other paths where they are simpler.
   access. [Reset link revisions](../COVERAGE.md#reset-link-revisions)
   compare lifetime, purpose, rollback and changes to the account.
   [Subscription links](../COVERAGE.md#subscription-token-rotation) check
-  token generation and concurrent revocation. Next audit Active Record
-  attribute normalization against email changes and lookups. Compare
-  typed queries, raw SQL and loading older rows. Check that normalization
-  and uniqueness agree when an address changes or two writers race.
+  token generation and concurrent revocation. [Email identity](../COVERAGE.md#email-normalization)
+  checks normalized writes and queries, legacy rows and competing edits.
+  Next audit Active Record integer and string enums against application
+  state transitions. Compare defaults, unknown stored values, NULL,
+  invalid assignments and typed filters on both engines.
 
 ## 4. Release readiness
 

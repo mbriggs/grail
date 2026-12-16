@@ -246,6 +246,8 @@ func TestNewApp(t *testing.T) {
 			}
 			command(bin, "g", "install", "job")
 			inApp("g", "scaffold", "Order", "number:string")
+			copySource("email", "email_test.go")
+			checkEmailIdentity(backend, edit)
 			copySource("passwords", "passwords_test.go")
 			copySource("reset_lock", "../domain/reset_lock_test.go")
 			checkResetWait(backend, edit)
@@ -319,6 +321,9 @@ func TestNewApp(t *testing.T) {
 			}
 			if !bytes.Contains(out, []byte("--- PASS: TestReviews (")) || !bytes.Contains(out, []byte("--- PASS: TestOrders (")) || !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) || !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
 				t.Fatalf("edited routes did not run:\n%s", out)
+			}
+			if !bytes.Contains(out, []byte("--- PASS: TestEmailIdentity (")) || !bytes.Contains(out, []byte("email identity "+emailIdentityTrace+"\n")) {
+				t.Fatalf("unexpected email normalization in generated shop:\n%s", out)
 			}
 			if !bytes.Contains(out, []byte("reset policy "+resetPolicyTrace+"\n")) {
 				t.Fatalf("unexpected reset policy in generated shop:\n%s", out)
@@ -558,6 +563,29 @@ func StockCard(p domain.Product)(string,error){
  if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
 	edit("web/products_test.go", `path := post(base, values, 303)`, `values.Set("product[name]","A & <B>")
  path := post(base, values, 303)`)
+}
+
+func checkEmailIdentity(backend string, edit func(string, string, string)) {
+	if backend == "sqlite" {
+		edit("web/email_test.go", "// open identity database", `db:=testdb.SQLite(t,os.DirFS("../db/migrate"))
+ query,pending:=db.QueryRowContext,"grail_jobs_pending"`)
+		edit("web/email_test.go", "// acquire writers", `db.SetMaxOpenConns(2)
+a,err:=db.Conn(ctx)
+ if err!=nil{t.Fatal(err)}
+ defer a.Close()
+ b,err:=db.Conn(ctx)
+ if err!=nil{t.Fatal(err)}
+ defer b.Close()`)
+	} else {
+		edit("web/email_test.go", "// open identity database", `db:=testdb.Postgres(t,os.Getenv("GRAIL_TEST_URL"),os.DirFS("../db/migrate"))
+ query,pending:=db.QueryRow,"grail_jobs.pending"`)
+		edit("web/email_test.go", "// acquire writers", `a,err:=db.Acquire(ctx)
+ if err!=nil{t.Fatal(err)}
+ defer a.Release()
+ b,err:=db.Acquire(ctx)
+ if err!=nil{t.Fatal(err)}
+ defer b.Release()`)
+	}
 }
 
 // PostgreSQL blocks the second write. An immediate SQLite transaction

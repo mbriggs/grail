@@ -9,6 +9,7 @@ import (
  "fmt"
  "strings"
  "time"
+ "unicode/utf8"
 
  <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/record"<%end%>
@@ -22,11 +23,18 @@ func tokenDigest(token string)string{
  return fmt.Sprintf("%x",sha256.Sum256([]byte(token)))
 }
 
-func normalizeEmail(email string)string{return strings.ToLower(strings.TrimSpace(email))}
+// NormalizeEmail supplies the same identity for writes, sign-in and resets.
+// Validate the original bytes before lowercasing can replace malformed UTF-8.
+func NormalizeEmail(raw string)(string,error){
+ if !utf8.ValidString(raw)||strings.ContainsRune(raw,0){return "",errors.New("invalid email address")}
+ return strings.ToLower(strings.TrimSpace(raw)),nil
+}
 
 func SignIn(ctx context.Context, db <%template "authDB" .%>, email,password,previous string)(string,error){
  if password==""||len(password)>72{return "",ErrUnauthorized}
- user,err:=Users.Where(Users.EmailAddress.Eq(normalizeEmail(email))).First(ctx,db)
+ address,err:=NormalizeEmail(email)
+ if err!=nil{return "",ErrUnauthorized}
+ user,err:=Users.Where(Users.EmailAddress.Eq(address)).First(ctx,db)
  if errors.Is(err,sql.ErrNoRows){
   // Do the expensive step even for an unknown email address.
   if _,err:=bcrypt.GenerateFromPassword([]byte("missing"),bcrypt.DefaultCost);err!=nil{return "",err}

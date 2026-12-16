@@ -3257,6 +3257,29 @@ One warm-cache `go test -count=1 ./...` took 1.95 seconds on M5 Pro.
 Domain and web archives were 26.7 and 20.0 MB. Runtime allocations and
 the PostgreSQL compile delta were unmeasured.
 
+### Email normalization
+
+`cmd/grail.TestRailsEmailIdentity` runs the Rails authentication rule on
+PostgreSQL. `TestNewApp` requires the same trace from `TestEmailIdentity`
+in fresh PostgreSQL and SQLite shops. Assignment trims and lowercases an
+address, typed lookup finds it and a raw comparison with the original input
+misses. An edit changes the stored address. A legacy mixed-case insert
+loads unchanged and a canonical lookup misses it.
+
+Rails rejects a second update to the same canonical address. Each shop
+starts two writers on separate connections together and requires one
+unique violation, one matching row and the losing account's previous
+address. The start barrier permits either order and cannot prove lock
+contention.
+
+Before the fix, lowercasing invalid UTF-8 in direct Go calls matched an
+account containing U+FFFD on both engines. The correct password could
+start a session and a reset request queued mail. Both paths now reject
+that input and NUL before conversion. HTTP scalar parsing already rejected
+these bytes. The shared trace covers ASCII. Ruby and Go can differ on
+Unicode whitespace and casing. Applications own syntax checks, existing
+data cleanup and any writes that bypass `NormalizeEmail`.
+
 ### Reset link revisions
 
 Both generated shops accepted an unexpired one-hour link issued with

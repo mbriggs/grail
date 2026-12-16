@@ -88,6 +88,12 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Email identity.** The [Rails authentication model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/railties/lib/rails/generators/rails/authentication/templates/app/models/user.rb.tt)
+  declares a normalizer. [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/attributes/normalization.rb#L50-L72)
+  applies it to assignment and typed query arguments. Grail keeps the rule
+  in the editable [authentication scaffold](../COVERAGE.md#email-normalization).
+  Callers pass the normalized value to `Set` and `Eq`. This keeps record
+  loading faithful to the database and leaves other email columns alone.
 * **Opaque subscription tokens.** Rails [has_secure_token](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/secure_token.rb)
   can issue a token before SQL. The [upstream tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/secure_token_test.rb)
   cover supplied values and regeneration. [Stockroom](../COVERAGE.md#subscription-token-rotation)

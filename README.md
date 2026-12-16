@@ -165,20 +165,30 @@ binds form tokens to the session cookie. Edit `web/sessions.go` and
 Run `go mod tidy` to include bcrypt in the app's module.
 
 For a first account, create a user from an application setup command
-with a trusted, normalized address and a password supplied privately.
-For example, using `golang.org/x/crypto/bcrypt` and the default domain package,
+with a privately supplied password. This example uses the default domain
+package, `github.com/mbriggs/grail/mailer` and `golang.org/x/crypto/bcrypt`.
 
 ```go
+address, err := domain.NormalizeEmail(input)
+if err != nil || !mailer.ValidAddress(address) {
+    return errors.New("invalid email address")
+}
 digest, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 if err != nil {
     return err
 }
 _, err = domain.Users.Create(ctx, db,
-    domain.Users.EmailAddress.Set("ada@example.org"),
+    domain.Users.EmailAddress.Set(address),
     domain.Users.PasswordDigest.Set(string(digest)),
 )
 return err
 ```
+
+Use `domain.NormalizeEmail` for edits and lookups too. Sign-in and password
+resets already use it. It rejects malformed UTF-8 and NUL, trims whitespace
+and lowercases the address. Check address syntax separately. The unique
+index compares stored values. Before importing older accounts, resolve any
+[collisions after normalization](COVERAGE.md#email-normalization).
 
 Sessions expire after 24 hours on the server. The cookie lasts for the
 browser session. The example limits sign-in to ten attempts per IP per

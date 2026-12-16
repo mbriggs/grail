@@ -17,6 +17,15 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
+const emailIdentityTrace = `["ada@example.org",true,false,"ada+edit@example.org","Legacy@Example.ORG",false]`
+
+func TestRailsEmailIdentity(t *testing.T) {
+	out := railsShop(t, "email.rb")
+	if strings.TrimSpace(string(out)) != emailIdentityTrace {
+		t.Fatalf("Rails email normalization: %s", out)
+	}
+}
+
 const resetPolicyTrace = "issued=yes,session=yes,other-purpose=no,other-lifetime=no,expired=no,changed-email=no,restored-email=yes,rollback=yes,changed-password=no"
 
 func TestRailsResetPolicy(t *testing.T) {

@@ -76,14 +76,18 @@ func TestResetWait(t *testing.T) {
 	check("expired", issue(p.links, -time.Minute))
 	change := func(email string) {
 		t.Helper()
-		n, err := Users.Where(Users.ID.Eq(user.ID)).UpdateAll(ctx, db, Users.EmailAddress.Set(email))
+		address, err := NormalizeEmail(email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := Users.Where(Users.ID.Eq(user.ID)).UpdateAll(ctx, db, Users.EmailAddress.Set(address))
 		if err != nil || n != 1 {
 			t.Fatal(n, err)
 		}
 	}
-	change("blocked-changed@example.org")
+	change(" BLOCKED-CHANGED@example.org ")
 	check("changed-email", sibling)
-	change(user.EmailAddress)
+	change(" BLOCKED@EXAMPLE.ORG ")
 	check("restored-email", sibling)
 	// hold writer
 	deadline := time.Now().Add(time.Second)
