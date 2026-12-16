@@ -5598,6 +5598,12 @@ class, table borders computed as separate. The stored Trix fixture
 uses a Grail-signed user reference. Importing Rails SGIDs and editing
 Open Graph embeds remain separate work.
 
+Once's three reconnect cases passed 14 assertions. Chromium feeds
+retryable and permanent disconnect frames to the real Action Cable
+client and advances its clock across the five-second grace period.
+The default retry missed the early recovery check. The message
+subscription now drives the timer, including duplicate disconnects.
+
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
 `WithoutLayout` method adds seven framework lines. Campfire’s

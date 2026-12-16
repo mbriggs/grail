@@ -157,6 +157,11 @@ side. A missing message opens the latest page. Scroll in either direction
 to load more or choose **Jump to latest**. While there’s a gap, new posts
 appear in order as you page forward. The browser keeps up to 300 posts.
 
+If the server permits reconnection, the room tries once after one to
+two seconds, then leaves retries to Action Cable. After five seconds
+offline, the composer pauses until reconnection. Your draft stays in
+the editor. A permanent disconnect requires reopening the page.
+
 After subscribing, the room reloads the permalink window or fetches
 40-message pages from the latest post back to the old window. During
 reconnect it keeps the first visible post in place for a reader scrolled

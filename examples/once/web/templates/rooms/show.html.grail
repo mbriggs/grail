@@ -28,6 +28,7 @@
 <button id="later" hidden>Later messages</button>
 <a id="latest" href="/rooms/{{ data.ID }}" hidden>Jump to latest</a>
 <div id="outbox" aria-live="polite"></div>
+<div id="offline" role="alert" hidden>Offline. Sending is paused.</div>
 <template id="pending-message">
 	<div class="message" data-pending-message>
 		<strong class="message__author">{{ data.ViewerName }}</strong>

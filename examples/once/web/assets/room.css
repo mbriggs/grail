@@ -163,6 +163,16 @@ form:not(.formatting) #composer lexxy-toolbar { display: none }
 #outbox .message { margin-left: auto; opacity: .65 }
 #outbox .message--failed { opacity: 1; border: 1px solid #a21b1b }
 #outbox .lexxy-content { white-space: pre-wrap }
+#offline {
+  position: fixed;
+  bottom: 5rem;
+  left: var(--edge);
+  background: #121212;
+  color: white;
+  padding: .4rem .75rem;
+  border-radius: .5rem;
+}
+main > form[inert] { opacity: .6 }
 #typing:not(:empty) {
   position: absolute;
   bottom: calc(100% + .45rem);

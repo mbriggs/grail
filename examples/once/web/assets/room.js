@@ -220,11 +220,32 @@ function receive(html) {
   else apply(stream)
 }
 
+// Use the message subscription as the room heartbeat. A brief reconnect
+// leaves the composer usable while history catches up.
+const composer = document.getElementById("composer")?.closest("form")
+const offline = document.getElementById("offline")
+let retryTimer, offlineTimer
+function scheduleOffline({willAttemptReconnect} = {}) {
+  clearTimeout(offlineTimer)
+  clearTimeout(retryTimer)
+  offlineTimer = setTimeout(() => {
+    composer.inert = true
+    offline.hidden = false
+  }, 5000)
+  // Try once before Action Cable's ordinary reconnect monitor kicks in.
+  if (willAttemptReconnect) retryTimer = setTimeout(() => consumer.connect(), 1000 + Math.random()*1000)
+}
+
+if (timeline) scheduleOffline()
 if (timeline) consumer.subscriptions.create({
   channel: "RoomMessagesChannel",
   signed_stream_name: timeline.dataset.stream
 }, {
   async connected() {
+    clearTimeout(offlineTimer)
+    clearTimeout(retryTimer)
+    composer.inert = false
+    offline.hidden = true
     // Subscribe first, then close the gap between the initial GET and
     // confirmation. Buffer concurrent changes until the snapshot arrives.
     const current = ++generation
@@ -250,11 +271,13 @@ if (timeline) consumer.subscriptions.create({
     }
   },
   received: receive,
-  disconnected() {
+  disconnected(event) {
+    scheduleOffline(event)
     generation++
     delete timeline.dataset.connected
   },
   rejected() {
+    scheduleOffline()
     generation++
     timeline.replaceChildren()
     delete timeline.dataset.connected

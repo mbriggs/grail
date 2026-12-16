@@ -280,6 +280,53 @@ try {
   assert.equal(await mobile.locator("article").count(),1)
   await touch.close()
 
+  // Feed Action Cable real disconnect frames. Advance the browser clock
+  // through the retry window and the longer offline grace period.
+  const recovery = await browser.newPage({storageState:await context.storageState()})
+  recovery.setDefaultTimeout(5000)
+  await recovery.clock.install()
+  await recovery.goto(url+"/rooms/1")
+  const connected = recovery.locator("[data-connected]")
+  await connected.waitFor({state:"attached"})
+  const draft = recovery.locator("#composer [contenteditable=true]")
+  await draft.click()
+  await draft.pressSequentially("Keep this draft")
+  assert.equal(await draft.textContent(),"Keep this draft")
+  // A second disconnect supersedes both timers from the first.
+  await recovery.evaluate(async () => {
+    const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
+    const room = consumer.subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === "RoomMessagesChannel")
+    room.disconnected({willAttemptReconnect:false})
+    room.disconnected({willAttemptReconnect:false})
+    await room.connected()
+  })
+  await recovery.clock.fastForward(5500)
+  assert.ok(await recovery.locator("#offline").isHidden())
+  const drop = async reconnect => {
+    await recovery.evaluate(async reconnect => {
+      const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
+      const data = JSON.stringify({type:"disconnect",reason:"remote",reconnect})
+      consumer.connection.webSocket.dispatchEvent(new MessageEvent("message",{data}))
+    },reconnect)
+    await connected.waitFor({state:"detached"})
+  }
+  await drop(true)
+  await recovery.clock.fastForward(2100)
+  await connected.waitFor({state:"attached",timeout:2000})
+  assert.equal(await draft.textContent(),"Keep this draft")
+  await drop(false)
+  await recovery.clock.fastForward(3000)
+  assert.ok(await recovery.locator("#offline").isHidden())
+  await recovery.clock.fastForward(2500)
+  assert.ok(await recovery.locator("#offline").isVisible())
+  assert.equal(await connected.count(),0)
+  assert.equal(await recovery.locator("form:has(#composer)").evaluate(node => node.inert),true)
+  await recovery.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
+  await connected.waitFor({state:"attached"})
+  assert.equal(await recovery.locator("form:has(#composer)").evaluate(node => node.inert),false)
+  assert.equal(await draft.textContent(),"Keep this draft")
+  await recovery.close()
+
   await room(3)
   await tab.getByRole("link",{name:"Edit message"}).click()
   await edit.locator("h1").waitFor()
