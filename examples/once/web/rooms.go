@@ -65,6 +65,6 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	posts, err := domain.History(ctx, c.DB, id, c.UserID)
+	posts, err := (domain.History{Room: id, Viewer: c.UserID}).Page(ctx, c.DB)
 	return timeline{Stream: stream, ID: id, Name: name, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }

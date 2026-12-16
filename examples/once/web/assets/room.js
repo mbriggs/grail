@@ -13,6 +13,7 @@ function apply(stream) {
   switch (stream.getAttribute("action")) {
     case "append":
       if (target === timeline && node && !document.getElementById(node.id)) timeline.append(node)
+      if (timeline.childElementCount > windowSize) timeline.firstElementChild.remove()
       break
     case "replace":
       if (node?.id === target.id && target !== timeline) target.replaceWith(node)
@@ -20,6 +21,27 @@ function apply(stream) {
     case "remove":
       if (target !== timeline) target.remove()
   }
+}
+
+// Work back from the newest page until we overlap the old window.
+// Rebuild from server HTML so edits and removals during the gap win.
+const windowSize = 300
+
+async function historySince(anchor, current) {
+  const url = new URL(timeline.dataset.history, location.href)
+  const articles = []
+  while (articles.length < windowSize) {
+    const response = await fetch(url, {cache: "no-cache"})
+    if (generation !== current || response.redirected || !response.ok) return null
+    if (response.status === 204) break
+    const page = parser.parseFromString(await response.text(), "text/html").body
+    const first = page.firstElementChild
+    if (!first) return null
+    articles.unshift(...page.children)
+    if (articles.some(article => article.id === anchor)) break
+    url.searchParams.set("before", first.dataset.messageId)
+  }
+  return articles.slice(-windowSize)
 }
 
 consumer.subscriptions.create({
@@ -32,11 +54,10 @@ consumer.subscriptions.create({
     const current = ++generation
     pending = []
     try {
-      const response = await fetch(location.href, {cache: "no-store"})
-      const snapshot = parser.parseFromString(await response.text(), "text/html").getElementById(timeline.id)
+      const history = await historySince(timeline.firstElementChild?.id, current)
       if (generation !== current) return
-      if (!response.ok || !snapshot) return location.reload()
-      timeline.replaceChildren(...snapshot.children)
+      if (!history) return location.reload()
+      timeline.replaceChildren(...history)
       pending.forEach(apply)
       pending = null
       timeline.dataset.connected = "true"

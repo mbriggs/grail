@@ -1,8 +1,11 @@
 package web_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,7 +28,11 @@ func TestProfileCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
+	var avatar bytes.Buffer
+	if err := png.Encode(&avatar, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse", Avatar: avatar.Bytes()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,6 +51,14 @@ func TestProfileCredentials(t *testing.T) {
 	}
 	defer conn.Remote.Close()
 	const path = "/users/me/profile"
+	const photo = "/users/me/avatar"
+	webtest.New(t, app, "http://campfire.example").Get(photo, 302)
+	response := client.Get(photo, 200)
+	if response.Header().Get("Content-Type") != "image/png" || !bytes.Equal(response.Body.Bytes(), avatar.Bytes()) {
+		t.Fatal("wrong avatar")
+	}
+	client.Post(photo, url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
+	client.Get(photo, 404)
 	update := func(fields url.Values, status int) {
 		t.Helper()
 		fields.Set("authenticity_token", webtest.Token(t, client.Get(path, 200)))

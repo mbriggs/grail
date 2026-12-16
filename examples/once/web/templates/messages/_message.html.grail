@@ -1,4 +1,4 @@
-<article class="message" id="message_{{ data.ID }}" data-client-message-id="{{ data.ClientID }}">
+<article class="message" id="message_{{ data.ID }}" data-message-id="{{ data.ID }}" data-client-message-id="{{ data.ClientID }}">
   <div class="message__body">
     <strong class="message__author">{{ data.Author }}</strong>
     {% render "messages/presentation", data %}

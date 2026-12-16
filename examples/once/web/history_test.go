@@ -1,0 +1,82 @@
+package web_test
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestMessageHistory(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://campfire.example")
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	const path = "/rooms/1/messages"
+	client.Get(path, 204)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each adjacent pair shares a timestamp. Insert pairs in reverse time order.
+	exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<84)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT i,1,1,'body','same', (i-1)/2 FROM n ORDER BY i DESC`)
+	ids := regexp.MustCompile(`<article class="message" id="message_([0-9]+)"`)
+	check := func(query string, start int) string {
+		t.Helper()
+		page := client.Get(path+query, 200)
+		html := page.Body.String()
+		found := ids.FindAllStringSubmatch(html, -1)
+		if len(found) != 40 || strings.Contains(html, "<main>") || strings.Contains(html, "authenticity_token") {
+			t.Fatalf("%s: expected 40 standalone messages, got %d", query, len(found))
+		}
+		for i, id := range found {
+			if id[1] != fmt.Sprint(start+i) {
+				t.Fatalf("%s: got %s at %d", query, id[1], i)
+			}
+		}
+		tag := page.Header().Get("ETag")
+		if tag == "" || page.Header().Get("Cache-Control") != "private, no-cache" {
+			t.Fatal(page.Header())
+		}
+		return tag
+	}
+	tag := check("", 45)
+	check("?before=44", 4)
+	check("?after=41", 42)
+	client.Get(path+"?before=1", 204)
+	client.Get(path+"?after=84", 204)
+	client.Get(path+"?before=100", 404)
+	for _, q := range []string{"?before=-1", "?before=1&before=2", "?after=3&before=4"} {
+		client.Get(path+q, 400)
+	}
+	conditional := func(want int) {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("If-None-Match", tag)
+		client.Do(r, want)
+	}
+	conditional(304)
+	exec("UPDATE users SET name='Changed'")
+	conditional(200)
+	exec("DELETE FROM memberships")
+	conditional(404)
+}

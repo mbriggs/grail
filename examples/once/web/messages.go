@@ -21,6 +21,7 @@ type Messages struct {
 }
 
 var messageFields = params.Permit(domain.Messages.Body, domain.Messages.ClientMessageID).Must()
+var messageList = web.View[ApplicationHelper, []domain.Post]("messages/index.html.grail")
 var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
 var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, domain.Post]("messages/destroy.html.grail")
@@ -29,16 +30,21 @@ func (c Messages) actions() web.Actions {
 	c.Heading, c.Paths = "Message", "/rooms"
 	show := web.Page("messages/show", (*Messages).Show)
 	edit := web.Page("messages/edit", (*Messages).Show)
-	c.Views = loadViews(show, edit, appendPost, replacePost, removePost)
+	c.Views = loadViews(show, edit, messageList, appendPost, replacePost, removePost)
 	return web.BindActions(c, web.Methods[*Messages]{
-		Show: show.Run, Edit: edit.Run, Create: (*Messages).Create, Update: (*Messages).Update, Destroy: (*Messages).Destroy,
+		Index:   (*Messages).Index,
+		Show:    show.Run,
+		Edit:    edit.Run,
+		Create:  (*Messages).Create,
+		Update:  (*Messages).Update,
+		Destroy: (*Messages).Destroy,
 	})
 }
 
 func (*Messages) Filters() web.Filters[*Messages] {
 	return web.Filters[*Messages]{
 		{Before: (*Messages).setRoom},
-		{Before: (*Messages).setMessage, Except: []string{"Create"}},
+		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
 		{Before: (*Messages).negotiate},
 		{Before: (*Messages).load, Only: []string{"Show", "Edit"}},
 		{Before: (*Messages).ensureCanAdminister, Only: []string{"Edit"}},
@@ -64,6 +70,38 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 		return status(406), nil
 	}
 	return nil, nil
+}
+
+func (c *Messages) Index(ctx context.Context) (web.Response, error) {
+	h := domain.History{Room: c.ref.Room, Viewer: c.UserID}
+	q := c.Request.URL.Query()
+	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After} {
+		if q.Has(name) {
+			id, err := params.Scalar[int64](q[name])
+			if err != nil || id <= 0 {
+				return status(400), nil
+			}
+			*dest = id
+		}
+	}
+	if h.Before != 0 && h.After != 0 {
+		return status(400), nil
+	}
+	posts, err := h.Page(ctx, c.DB)
+	if err != nil {
+		return nil, err
+	}
+	if len(posts) == 0 {
+		return status(204), nil
+	}
+	html, err := messageList.Render(c.ViewSnapshot(), c.ApplicationHelper, posts)
+	if err != nil {
+		return nil, err
+	}
+	return func(w http.ResponseWriter) error {
+		web.ServePrivate(w, c.Request, "text/html; charset=utf-8", []byte(html))
+		return nil
+	}, nil
 }
 
 func (c *Messages) load(ctx context.Context) (web.Response, error) {

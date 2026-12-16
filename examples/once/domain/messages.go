@@ -50,18 +50,45 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, body richtext.Co
 }
 
 // History checks membership in the same statement that reads message bodies.
-func History(ctx context.Context, db *sql.DB, room, user int64) ([]Post, error) {
-	rows, err := db.QueryContext(ctx, `SELECT m.id,m.body,m.client_message_id,u.name
+// A missing anchor is distinct from an empty page. Include the ID in the
+// cursor so posts with the same creation timestamp remain reachable.
+type History struct {
+	Room, Viewer  int64
+	Before, After int64
+}
+
+func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
+	const source = `SELECT m.id,m.body,m.client_message_id,u.name
  FROM messages m JOIN users u ON u.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
- WHERE m.room_id=? ORDER BY m.id DESC LIMIT 40`, user, room)
+ WHERE m.room_id=?`
+	args := []any{h.Viewer, h.Room}
+	query := source
+	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT 40"
+	if h.Before != 0 || h.After != 0 {
+		cursor, op := h.Before, "<"
+		if h.After != 0 {
+			cursor, op = h.After, ">"
+			order = " ORDER BY m.created_at,m.id LIMIT 40"
+		}
+		var stamp int64
+		err := db.QueryRowContext(ctx, `SELECT m.created_at FROM messages m
+ JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
+ WHERE m.room_id=? AND m.id=?`, h.Viewer, h.Room, cursor).Scan(&stamp)
+		if err != nil {
+			return nil, err
+		}
+		query += " AND (m.created_at,m.id) " + op + " (?,?)"
+		args = append(args, stamp, cursor)
+	}
+	rows, err := db.QueryContext(ctx, query+order, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var posts []Post
 	for rows.Next() {
-		p := Post{RoomID: room}
+		p := Post{RoomID: h.Room}
 		var body string
 		if err := rows.Scan(&p.ID, &body, &p.ClientID, &p.Author); err != nil {
 			return nil, err
@@ -72,8 +99,22 @@ func History(ctx context.Context, db *sql.DB, room, user int64) ([]Post, error) 
 		}
 		posts = append(posts, p)
 	}
-	slices.Reverse(posts)
-	return posts, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(posts) == 0 {
+		ok, err := Member(ctx, db, h.Viewer, h.Room)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, sql.ErrNoRows
+		}
+	}
+	if h.After == 0 {
+		slices.Reverse(posts)
+	}
+	return posts, nil
 }
 
 // MessageRef always resolves through the viewer's active room membership.

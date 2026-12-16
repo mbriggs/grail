@@ -5510,3 +5510,12 @@ same run to 125 tests and 447 assertions. [Message administration](examples/once
 covers authors, administrators, ordinary readers and revoked membership.
 Aborting the cable insert undoes edits and deletes. A second Chromium
 session sees both changes live and reloads after deletion.
+
+The Once comparison including the four index cases passed 129 tests
+(466 assertions). [History](examples/once/web/history_test.go) adds an ID
+tie-breaker for equal timestamps, checks rendered ETags and denies a
+revoked reader even with a matching validator. In Chromium, delaying the
+subscription across 45 posts lost the anchor and first five posts with
+one page. Three runs recovered all 46 in order with bounded paging.
+A Go overlay disabling the write permission check made an ordinary
+reader's PATCH return 302 where the test required 403.

@@ -1,5 +1,5 @@
 <h2>{{ data.Name }}</h2>
-<section id="messages_room_{{ data.ID }}" aria-label="Messages" data-stream="{{ data.Stream }}">
+<section id="messages_room_{{ data.ID }}" aria-label="Messages" data-history="{{ data.Action }}" data-stream="{{ data.Stream }}">
   {% for post in data.Posts %}{% render "messages/message", post %}{% end %}
 </section>
 {% render "shared/form", view.Forms().Submission(data.Action, "POST") do %}

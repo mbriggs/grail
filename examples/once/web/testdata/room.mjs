@@ -67,6 +67,41 @@ try {
   await other.reload()
   await other.waitForSelector("[data-connected]",{state:"attached"})
   assert.equal(await other.locator("article").count(),0)
+  // Once's catching_up_test.rb misses 45 posts, more than one page.
+  // Hold the module until after the initial HTML but before subscribing.
+  await page.waitForSelector("[data-connected]",{state:"attached"})
+  const post = async text => page.evaluate(async body => {
+    const form = document.querySelector('form[action$="/messages"]')
+    const fields = new URLSearchParams(new FormData(form))
+    fields.set("message[body]",body)
+    const response = await fetch(form.action, {
+      method:"POST", body:fields, headers:{Accept:"text/vnd.turbo-stream.html"}
+    })
+    if (!response.ok) throw new Error("message rejected: " + response.status)
+    await response.text()
+  },text)
+  await post("Anchor")
+  await other.getByText("Anchor").waitFor()
+  let resume
+  const held = new Promise(resolve => { resume = resolve })
+  let pause
+  const paused = new Promise(resolve => { pause = resolve })
+  await other.route("**/assets/room.js",async route => {
+    pause()
+    await held
+    await route.continue()
+  },{times:1})
+  const loading = other.reload({timeout:15000})
+  await paused
+  try {
+    for (let i=0;i<45;i++) await post("Missed " + i)
+  } finally {
+    resume()
+  }
+  await loading
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  const actual = await other.locator("article [dir=auto]").allTextContents()
+  assert.deepEqual(actual,["Anchor", ...Array.from({length:45},(_,i)=>"Missed " + i)])
   await other.getByRole("link", {name:"Account"}).click()
   await other.getByRole("link", {name:"Edit profile"}).click()
   await other.getByLabel("Bio").fill("Hello <friends>")

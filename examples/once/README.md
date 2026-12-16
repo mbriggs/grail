@@ -85,8 +85,15 @@ when relying on this setting.
 
 The other browser receives the sanitized article over Action Cable. The JavaScript
 client is the upstream Rails bundle from Campfire's lockfile at
-`439aad5ac9b0` ([license](ACTIONCABLE-LICENSE)). The page reloads the
-latest 40 messages after subscription and merges concurrent appends by ID.
+`439aad5ac9b0` ([license](ACTIONCABLE-LICENSE)). Choose **View message** to edit or
+delete your post. Administrators can also change another member's post.
+Edits and removals appear in the other browser without a reload.
+
+After subscription, the room fetches 40-message pages until it reaches
+the old window or 300 posts. It applies concurrent changes in delivery
+order. Longer gaps require paging through the history endpoint. For
+example, `/rooms/1/messages?before=83` returns up to 40 earlier posts
+as HTML. There is no scroll control for earlier pages yet.
 
 [The delivery test](web/messages_test.go) checks identical HTTP and
 retained Turbo Stream payloads, rollback on broadcast failure, and loss

@@ -208,7 +208,7 @@ CREATE INDEX memberships_user ON memberships(user_id, room_id)
 ;
 CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at)
 ;
-CREATE INDEX messages_room ON messages(room_id,id)
+CREATE INDEX messages_room ON messages(room_id, created_at, id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -326,3 +326,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216170100);
 INSERT INTO schema_migrations(version) VALUES (20261216170200);
 INSERT INTO schema_migrations(version) VALUES (20261216173000);
 INSERT INTO schema_migrations(version) VALUES (20261216173100);
+INSERT INTO schema_migrations(version) VALUES (20261216173200);
