@@ -121,3 +121,26 @@ func samePeriod(a, b time.Time) bool {
 	nameB, offsetB := b.Zone()
 	return nameA == nameB && offsetA == offsetB && a.IsDST() == b.IsDST()
 }
+
+// NextOccurrence advances to the next civil date with the requested weekday,
+// retaining the local clock where possible. Today is excluded.
+func NextOccurrence(at time.Time, day time.Weekday) (time.Time, error) {
+	return occurrence(at, day, 1)
+}
+
+// PreviousOccurrence moves to the previous civil date with the requested
+// weekday. A skipped date resolves forward by the gap and may return at.
+func PreviousOccurrence(at time.Time, day time.Weekday) (time.Time, error) {
+	return occurrence(at, day, -1)
+}
+
+func occurrence(at time.Time, day time.Weekday, direction int) (time.Time, error) {
+	if day < time.Sunday || day > time.Saturday {
+		return time.Time{}, errors.New("calendar: invalid weekday")
+	}
+	days := direction * int(day-at.Weekday())
+	if days <= 0 {
+		days += 7
+	}
+	return Days(direction * days).Since(at)
+}

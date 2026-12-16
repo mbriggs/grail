@@ -185,3 +185,92 @@ func TestCalendarBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestWeekdayOccurrences(t *testing.T) {
+	t.Parallel()
+	// Walk dates independently, including the leap day and year boundary.
+	for n := 0; n < 400; n++ {
+		start := time.Date(2023, 12, 20+n, 3, 14, 15, 123456789, time.UTC)
+		for day := time.Sunday; day <= time.Saturday; day++ {
+			for _, step := range []int{-1, 1} {
+				fn := NextOccurrence
+				if step < 0 {
+					fn = PreviousOccurrence
+				}
+				want := start.AddDate(0, 0, step)
+				for want.Weekday() != day {
+					want = want.AddDate(0, 0, step)
+				}
+				if got, err := fn(start, day); err != nil || got != want {
+					t.Fatalf("%v %v %d got %v, %v want %v", start, day, step, got, err, want)
+				}
+			}
+		}
+	}
+	for _, fn := range []func(time.Time, time.Weekday) (time.Time, error){NextOccurrence, PreviousOccurrence} {
+		for _, day := range []time.Weekday{-1, 7} {
+			if _, err := fn(time.Time{}, day); err == nil {
+				t.Fatal(day)
+			}
+		}
+	}
+	for _, test := range occurrenceTransitions {
+		start := instant(t, test.zone, test.start)
+		before, err := PreviousOccurrence(start, test.day)
+		if err != nil || before.Format(time.RFC3339Nano) != test.before {
+			t.Error(test, before, err)
+		}
+		after, err := NextOccurrence(start, test.day)
+		if err != nil || after.Format(time.RFC3339Nano) != test.after {
+			t.Error(test, after, err)
+		}
+	}
+}
+
+var occurrenceTransitions = []struct {
+	zone, start   string
+	day           time.Weekday
+	before, after string
+}{
+	{"Pacific/Apia", "2011-12-31T12:00:00+14:00", time.Friday, "2011-12-31T12:00:00+14:00", "2012-01-06T12:00:00+14:00"},
+	{"Australia/Lord_Howe", "2025-10-03T02:15:00+10:30", time.Sunday, "2025-09-28T02:15:00+10:30", "2025-10-05T02:45:00+11:00"},
+	{"America/Toronto", "2025-11-03T01:30:00-05:00", time.Sunday, "2025-11-02T01:30:00-05:00", "2025-11-09T01:30:00-05:00"},
+	{"America/Toronto", "2025-10-31T01:30:00-04:00", time.Sunday, "2025-10-26T01:30:00-04:00", "2025-11-02T01:30:00-04:00"},
+}
+
+func TestRailsWeekdayOccurrences(t *testing.T) {
+	t.Parallel()
+	inputs := [][2]string{{"UTC", "2017-12-14T03:14:15.123456789Z"}, {"Europe/Paris", "2024-02-29T13:00:00+01:00"}}
+	for _, tc := range occurrenceTransitions {
+		inputs = append(inputs, [2]string{tc.zone, tc.start})
+	}
+	data, err := json.Marshal(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := railsResults(t, data, `
+results = JSON.parse(STDIN.read).flat_map do |zone,stamp|
+  at = Time.find_zone!(zone).iso8601(stamp)
+  %i[sunday monday tuesday wednesday thursday friday saturday].map do |day|
+    [at.prev_occurring(day).iso8601(9), at.next_occurring(day).iso8601(9)]
+  end
+end
+puts JSON.generate(results)
+`)
+	var want [][2]string
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != 7*len(inputs) {
+		t.Fatal(err, string(out))
+	}
+	for i, in := range inputs {
+		start := instant(t, in[0], in[1])
+		for day := time.Sunday; day <= time.Saturday; day++ {
+			for j, fn := range []func(time.Time, time.Weekday) (time.Time, error){PreviousOccurrence, NextOccurrence} {
+				got, err := fn(start, day)
+				expected := want[i*7+int(day)][j]
+				if err != nil || got.Format("2006-01-02T15:04:05.000000000Z07:00") != expected {
+					t.Errorf("%v %v got %v, %v want %v", start, day, got, err, expected)
+				}
+			}
+		}
+	}
+}

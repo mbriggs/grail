@@ -199,6 +199,7 @@ github.com/mbriggs/grail/calendar.TestDurationDifferences
 github.com/mbriggs/grail/calendar.TestCompareDurations
 github.com/mbriggs/grail/calendar.TestStartOfDay
 github.com/mbriggs/grail/calendar.TestWeekBounds
+github.com/mbriggs/grail/calendar.TestWeekdayOccurrences
 github.com/mbriggs/grail/calendar.TestCalendarBounds
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationWebAlias
 github.com/mbriggs/grail/cmd/grail.TestSQLiteJobRecovery
@@ -384,6 +385,7 @@ github.com/mbriggs/grail/examples/store.TestAdjacentReports
 github.com/mbriggs/grail/examples/store.TestRetrospectiveReport
 github.com/mbriggs/grail/examples/store.TestReportWindows
 github.com/mbriggs/grail/examples/store.TestWeeklyProductReports
+github.com/mbriggs/grail/examples/store.TestFridayHandoff
 github.com/mbriggs/grail/examples/store.TestCalendarProductReports
 github.com/mbriggs/grail/job/sqlite.TestClearAdmissions
 github.com/mbriggs/grail/job/sqlite.TestWorkerPolicyAndMigration

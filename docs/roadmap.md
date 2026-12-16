@@ -210,9 +210,11 @@ handlers for streaming and other paths where they are simpler.
   matching across versions, concurrent replacement and LRU accounting.
   [Duration ordering](../COVERAGE.md#duration-ordering) covers equality
   across units, long intervals and queued windows over clock changes.
-  Next compare Active Support's previous and next occurrence of a named
-  weekday. Check same-day exclusion, leap years, missing dates and
-  repeated or skipped local hours in a reporting schedule.
+  [Weekday handoffs](../COVERAGE.md#weekday-handoffs) compare the
+  previous and next occurrence of a named weekday across clock changes.
+  Next check Active Support's next and previous working day across
+  weekends and date changes. Distinguish Monday through Friday from
+  business calendars with holidays and avoid a second scheduling API.
 
 ## 4. Release readiness
 

@@ -157,3 +157,26 @@ func TestCalendarProductReports(t *testing.T) {
 		}
 	})
 }
+
+// A Wednesday stock check reports arrivals between consecutive Friday
+// handoffs. The local closing hour stays fixed across the clock change.
+func TestFridayHandoff(t *testing.T) {
+	t.Parallel()
+	zone, err := time.LoadLocation("America/Toronto")
+	check(t, err)
+	checkAt := time.Date(2025, 3, 12, 17, 0, 0, 0, zone)
+	start, err := calendar.PreviousOccurrence(checkAt, time.Friday)
+	check(t, err)
+	end, err := calendar.NextOccurrence(checkAt, time.Friday)
+	check(t, err)
+	open := time.Date(2025, 3, 7, 22, 0, 0, 0, time.UTC)
+	closeAt := time.Date(2025, 3, 14, 21, 0, 0, 0, time.UTC)
+	productReports(t, func(t *testing.T, insert func(time.Time) int64, query func(time.Time, time.Time) []int64) {
+		insert(open.Add(-time.Microsecond))
+		want := []int64{insert(open), insert(closeAt.Add(-time.Microsecond))}
+		insert(closeAt)
+		if got := query(start, end); !slices.Equal(got, want) {
+			t.Fatalf("[%v,%v): got %v want %v", start, end, got, want)
+		}
+	})
+}

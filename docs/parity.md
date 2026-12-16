@@ -278,6 +278,12 @@ unit values and a wide sum. [Queued reports](../COVERAGE.md#duration-ordering)
 retain the original parts. Defining Go `IsZero` by the sum would let
 `encoding/json` omit a window that changes a deadline.
 
+Rails [weekday occurrences](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/core_ext/date_and_time/calculations.rb#L388-L405)
+exclude today for [all seven targets](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/core_ext/date_and_time_behavior.rb#L286-L304).
+[Stockroom handoffs](../COVERAGE.md#weekday-handoffs) use
+`PreviousOccurrence` and `NextOccurrence` for local close times.
+A skipped date can move the result to another weekday, as in Rails.
+
 Active Support multiplies each part by a numeric factor. Grail's
 `Scale` accepts signed integers, including zero, and retains fractional
 components to the billionth. It reports overflow on use or serialization.

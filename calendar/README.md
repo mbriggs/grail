@@ -72,6 +72,29 @@ Use the returned end directly in a less-than predicate. In Kathmandu,
 January 1986 started at 00:15 and February started at 00:00. Adding one
 month to the January start would include 15 minutes of February.
 
+## Weekday handoffs
+
+For a Wednesday stock check at 17:00 local time, find the surrounding
+Friday handoffs in the same zone.
+
+```go
+start, err := calendar.PreviousOccurrence(checkAt, time.Friday)
+if err != nil {
+    return err
+}
+end, err := calendar.NextOccurrence(checkAt, time.Friday)
+if err != nil {
+    return err
+}
+// Select arrivals at or after start and strictly before end.
+```
+
+Both functions exclude today's civil date. Starting on Friday selects
+Fridays seven dates away in either direction. The local clock follows
+the same gap and overlap rules as `Days`. Apia skipped December 30, 2011,
+so the previous Friday from noon on Saturday December 31 resolves back
+to that Saturday at noon. Check for progress when iterating backwards.
+
 ## Combining units
 
 `Add`, `Sub` and `Neg` return new durations. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.

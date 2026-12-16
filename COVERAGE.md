@@ -4991,6 +4991,20 @@ calendar day minus 24 hours compares equal to zero but moves an autumn
 Toronto window forward one hour. This comparison uses Active Support's
 calendar averages. It cannot predict elapsed time for a specific start.
 
+## Weekday handoffs
+
+[Calendar checks](calendar/day_test.go) walk 400 consecutive dates
+one day at a time for all targets in both directions. Live Rails checks
+cover the original Thursday fixture, leap day, Apia's skipped Friday,
+Lord Howe's half-hour gap and both approaches to Toronto's repeated
+hour. Overlays including today or advancing by elapsed 24-hour steps
+failed on the first Wednesday and the skipped Friday respectively.
+
+[Stockroom](examples/store/week_test.go) selects arrivals between Friday
+handoffs at 17:00. Fixed UTC rows one microsecond either side of the
+inclusion boundaries check the 167-hour week on both engines. The helper
+selects a weekday without consulting holidays or opening hours.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,
