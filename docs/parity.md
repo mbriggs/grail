@@ -14,6 +14,25 @@ error matching. All three examples now use public packages in production.
 attachment removal and revoked access together. A revocation can still
 race a socket write after the final membership check.
 
+## How to read the audit
+
+For each workflow, record where the behavior lives and what evidence
+supports it. These descriptions can overlap. A deliberate application
+solution can satisfy the port when the guide and regression show how.
+
+| Description | Evidence required |
+| --- | --- |
+| Verified | A reproducible comparison or test with its limits. Internal trials can qualify here. |
+| Application-owned | Link the caller and identify the policy or code the application maintains. |
+| Framework-supported | Link the documented public API and a test through that API. |
+| Productized | Show a scaffold or external application exercising the workflow and recovering from failure using public interfaces. |
+
+For example, [order preferences](../COVERAGE.md#order-preferences) are
+verified application code in a generated shop. The record revision and
+locking APIs are public. The shop's JSON accessors are fixture code.
+Likewise, [remote publication](../COVERAGE.md#remote-publication) demonstrates
+an application protocol. It does not establish a public object storage service.
+
 ## What was compared
 
 The sibling checkouts were clean. Rails `72fd525d9c01`, Solid Queue
@@ -87,6 +106,15 @@ public dispatch and view stack. Keep the public controller decision
 independent of the renderer's measured value.
 
 ## Durable data and input
+
+* **Domain packages.** [D100](../DECISIONS.md#d100-where-do-generated-associations-stop)
+  settles ownership. Public typed queries support [explicit roster reads](../COVERAGE.md#rosters-during-deletion)
+  and [collated joins](../COVERAGE.md#collated-channel-keys). Applications
+  define their SQL views. [PostgreSQL generation tests](../recordgen/source_test.go)
+  exercise ordinary and materialized view reads. Both generators embed
+  relations and [skip table-specific writes](../recordgen/query.go).
+  Verify the [remaining view contracts](roadmap.md#4-scale-across-domain-packages)
+  before claiming that generated relations prevent every write.
 
 * **Structured preferences.** Rails [compares individual keys](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/store.rb#L153-L207)
   and [leaves a NULL document untouched on read](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/store_test.rb#L197-L231).
@@ -675,6 +703,21 @@ and edited files. The [distribution rehearsal](../COVERAGE.md#public-imports)
 installs versioned tools and runs public application tests on both engines
 without a checkout replacement. A published tag and an upgrade between
 different framework revisions remain separate release checks.
+
+## Review of dc6d5c1
+
+This review predates the generated shop comparisons for email, enums
+and JSON preferences. Track the [new pass](roadmap.md#1-check-the-review-against-current-code)
+separately from earlier verification runs.
+
+| Finding | Evidence and next check |
+| --- | --- |
+| Cross-package associations are missing | [Deliberate boundary](../DECISIONS.md#d100-where-do-generated-associations-stop). Verify foreign keys and consumer-owned views in a split shop. |
+| A split build needs 1.6 GB | The [serial trial](record.md#package-boundary-trial) reports one compiler process. Measure the entire build as well. |
+| Extended CONNECT can reach a nil connection | The pinned WebSocket accept path requires hijacking. Verify error and shutdown paths before changing the transport. |
+| Empty scopes can yield aggregate rows | Compare direct and nested queries with [cardinality compilation](../arel/select.go) on both engines. Reproduction pending. |
+| Zero durations can survive JSON omission | Check empty parts separately from [calendar parts that cancel only nominally](../calendar/conversion_test.go). |
+| Submitted versions can be ignored | A regenerated delete requires an explicit version. Compare scaffold updates, no-op edits and deletes with [Stockroom](../examples/store/web/products.go). |
 
 ## Review findings checked against the implementation
 

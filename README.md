@@ -280,6 +280,13 @@ List each public table or view in exactly one package. One package may omit `tab
 
 Within a package, foreign keys generate typed direct associations and inverse loading. Across packages, the database still enforces the foreign key and Grail generates the ID column. A caller importing both packages can use `identity.People.Find(ctx, tx, product.PersonID)` for a non-null key. Pass the same transaction to both operations. Keep tables together when bidirectional traversal matters. For an uncountable table such as `fish`, the type is `Fish` and the relation is `FishTable`.
 
+For a list spanning domains, [batch the lookup](docs/record.md#connected-package-comparison)
+or use a [typed join](docs/record.md#collated-keys-across-packages).
+For a recurring dashboard, define a SQL view in a migration and list it
+under the package that consumes the result in `grail.json`. Include tenant
+keys in joins and restrict the rows each caller can see. See
+[package ownership](DECISIONS.md#d100-where-do-generated-associations-stop).
+
 Add behavior in ordinary files in the same package as the generated types. See [Product.InStock](examples/store/inventory/product.go). For objects without a table, define fields directly.
 
 ```go
@@ -680,7 +687,7 @@ titles, err := PostTitles.Order(PostTitles.ID.Asc()).All(ctx, db)
 
 The catalog reader attaches functions in the inspected namespace returning SETOF a discovered table or view to that row type. Arguments are positional and always supplied, including those with defaults. Overloads get a By suffix with their PostgreSQL input types. Grail casts bound arguments to the declared types. Qualify objects inside function bodies or set the function search path explicitly. Each execution can invoke the function again, so use side-effect-free functions for scopes.
 
-Views and materialized views get read APIs only. PostgreSQL may report view fields as nullable even when base columns are required. Scalar functions, anonymous RETURNS TABLE outputs, variadic and OUT parameters, extension functions and CALL procedures have no generated bindings yet.
+Grail skips table-specific write generation for views and materialized views. Generated relations still expose bulk methods. Enforce read-only access in the database. PostgreSQL may report view fields as nullable even when base columns are required. Scalar functions, anonymous RETURNS TABLE outputs, variadic and OUT parameters, extension functions and CALL procedures have no generated bindings yet.
 
 ## New records
 

@@ -91,7 +91,7 @@ Regenerate tables with fields that collide with [relation methods](AREL.md#findi
 | test/cases/adapters/postgresql/xml_test.rb | [Generated PostgreSQL model](recordgen/testdata/native_upsert_test.go) covers NULL, save, projection, bulk update, reload and conflict updates. [Negative compilation tests](recordgen/source_test.go) reject direct XML lowercasing, pattern matching and inequalities. Base column operations still depend on PostgreSQL operator support. |
 | sanitization.rb and connection_adapters/postgresql_adapter.rb | EscapeLike quotes literal search terms. Constraint matches SQLSTATE and constraint name through wrapped errors. Apps choose the resulting domain error. |
 
-Generated relation variables remain shared and must be treated as read-only. Direct associations stay within a generated package. Custom extension mappings, automatic cross-package traversal and broad date handling remain open.
+Generated relation variables remain shared and must be treated as read-only. [D100](DECISIONS.md#d100-where-do-generated-associations-stop) keeps generated associations within a package. Across domains use [explicit batch reads](docs/record.md#connected-package-comparison), typed joins or a SQL view owned by the consumer. Custom extension mappings and broad date handling remain open.
 
 ## Structured preferences
 

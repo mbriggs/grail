@@ -134,6 +134,11 @@ check the resulting records and notification jobs.
 Write migrations in SQL. Generate inspectable typed records and table handles.
 Use predicates for shared conditions and Go functions for ordering, paging or preloading.
 
+Generate associations within a domain package. Keep cross-domain foreign
+keys in SQL. Compose explicit package calls, batch lookups or typed joins.
+A consuming package can own a SQL view for a shared read shape.
+See [D100](DECISIONS.md#d100-where-do-generated-associations-stop).
+
 Pass context and the execution handle separately. Compose operations in a transaction
 closure. Check ownership in the write or lock the rows that establish it.
 [Restocking](examples/store/inventory/restock.go) commits stock and pending jobs in

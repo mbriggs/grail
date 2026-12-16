@@ -2738,6 +2738,41 @@ policy. [Browser tests](COVERAGE.md#inline-mail-previews) cover the
 trusted outbound case. The ticket desk separately authorizes and
 rebuilds inbound content.
 
+### D100. Where do generated associations stop?
+
+Generate associations, inverses and through paths only within a Go package.
+Choose packages around domain ownership. A foreign key across packages
+still belongs in the database. Preserve its scalar or composite columns,
+catalog metadata and constraints. Moving a table must never silently
+weaken referential integrity. Reject a declared through path that crosses
+packages with a useful diagnostic.
+
+For example, fulfillment owns orders and line items. Accounts owns users.
+Preload line items locally. Keep `orders.user_id` referencing `users.id`.
+An operation needing both domains can call the accounts package explicitly,
+passing the same transaction. For a list, batch the keys or use a typed
+join. Decide what a missing or inaccessible target means for that operation.
+
+For an order dashboard, fulfillment can own a SQL view joining orders
+to the permitted account columns. Assign `order_summaries` to fulfillment
+in `grail.json`. Query its generated fields without importing account
+records. Include tenant keys in the join and apply the caller's visibility
+rules. A view still depends on its source schema. Coordinate changes in
+migrations and plan refresh and acceptable staleness for materialized data.
+
+Generating edges in both directions can create Go import cycles. Generating
+only one direction makes the package dependency a consequence of schema
+layout. Keep dependencies explicit even when a single generated edge would
+compile. Frequent bidirectional navigation is a reason to reconsider which
+package owns the tables. The cost is explicit query composition and a
+choice of consistency boundary for multi-query reads.
+
+The [connected build](docs/record.md#connected-roster-at-scale),
+[roster deletion](COVERAGE.md#rosters-during-deletion) and
+[collated joins](COVERAGE.md#collated-channel-keys) support this choice.
+The [view acceptance work](docs/roadmap.md#4-scale-across-domain-packages)
+remains open.
+
 ## Pending
 
 None.
