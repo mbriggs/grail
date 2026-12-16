@@ -27,21 +27,6 @@
 </form>
 </main><script src="/assets/avatar.js"></script></body></html>{{end}}
 
-{{define "login"}}{{template "head" "Sign in"}}
-<body class="login">
-<main>
-<form class="panel" method="post" action="/session">
-{{template "csrf" .}}
-<img class="icon" src="{{asset "campfire-icon.png"}}" alt="">
-<h1>Campfire</h1>
-{{if .Alert}}<p role="alert">{{.Alert}}</p>{{end}}
-<label class="field"><img src="{{asset "email.svg"}}" alt=""><input type="email" name="email_address" aria-label="Email address" value="{{.Email}}" placeholder="Enter your email address" autocomplete="username" required autofocus></label>
-<label class="field"><img src="{{asset "password.svg"}}" alt=""><input type="password" name="password" aria-label="Password" placeholder="Enter your password" maxlength="72" autocomplete="current-password" required></label>
-<button class="submit">Sign in</button>
-{{if not .MailDisabled}}<a href="/session/password_resets/new">Forgot your password?</a>{{end}}
-</form>
-</main></body></html>{{end}}
-
 {{define "requestReset"}}{{template "head" "Reset your password"}}
 <body class="settings"><main>
 <form class="panel" method="post" action="/session/password_resets">

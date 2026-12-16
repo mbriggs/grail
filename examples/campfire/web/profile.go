@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"net/http"
 	"time"
 
@@ -16,10 +15,7 @@ import (
 const profilePath = "/users/me/profile"
 
 type profileController struct {
-	web.Controller
-	web.ViewContent
-	app   *app
-	user  *chat.User
+	ApplicationController
 	Alert string
 }
 
@@ -30,12 +26,12 @@ type profileData struct {
 
 // Only the session determines whose profile is visible.
 func (c *profileController) Profile(ctx context.Context) (profileData, error) {
-	rooms, err := c.user.RoomList(ctx, c.app.db)
+	rooms, err := c.session.User.RoomList(ctx, c.app.db)
 	if err != nil {
 		return profileData{}, err
 	}
 	c.Alert = profileAlert.take(c, c.Request)
-	return profileRooms(*c.user, rooms), nil
+	return profileRooms(*c.session.User, rooms), nil
 }
 
 func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
@@ -43,22 +39,15 @@ func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
 }
 
 var profileAction = web.Page("profile", (*profileController).Profile)
-var profileViews = mustViews(web.LoadViews(profileTemplates(), profileAction))
+var profileViews = mustViews(web.LoadViews(viewTemplates(), profileAction))
 
-func profileTemplates() fs.FS {
-	root, err := fs.Sub(files, "templates")
-	if err != nil {
-		panic(err)
-	}
-	return root
-}
-
-func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	c := profileController{app: a, user: s.User}
+func (a *app) profileActions() web.Actions {
+	c := profileController{ApplicationController: ApplicationController{app: a}}
 	c.Views = profileViews
-	if err := web.Dispatch(w, r, c, profileAction.Run); err != nil {
-		web.Failure(w, r, err)
-	}
+	return web.BindActions(c, web.Methods[*profileController]{
+		Show: profileAction.Run, Update: (*profileController).Update,
+		Custom: map[string]func(*profileController, context.Context) (web.Response, error){"RemoveAvatar": (*profileController).RemoveAvatar},
+	})
 }
 
 func profileInput(r *http.Request) (chat.Profile, error) {
@@ -84,37 +73,33 @@ func profileInput(r *http.Request) (chat.Profile, error) {
 	return input, err
 }
 
-func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Session) {
+func (c *profileController) Update(ctx context.Context) (web.Response, error) {
+	a, r, s := c.app, c.Request, c.session
 	input, err := profileInput(r)
 	if err != nil {
-		http.Error(w, "Invalid profile parameters.", http.StatusBadRequest)
-		return
+		return badRequest("Invalid profile parameters."), nil
 	}
 	d := device(r)
 	if input.Challenge != "" {
 		limit := web.RateLimit{Scope: "profile", Max: 10, Within: 3 * time.Minute}
-		ok, err := limit.Allow(r.Context(), a.counts, d.IP)
+		ok, err := limit.Allow(ctx, a.counts, d.IP)
 		if err != nil {
-			web.Failure(w, r, err)
-			return
+			return nil, err
 		}
 		if !ok {
-			profileAlert.set(w, r, "limited")
-			http.Redirect(w, r, profilePath, http.StatusFound)
-			return
+			profileAlert.set(c, r, "limited")
+			return c.found(profilePath), nil
 		}
 	}
-	rotation, err := input.Save(r.Context(), a.db, s, d)
+	rotation, err := input.Save(ctx, a.db, s, d)
 	var issues model.Errors[chat.User]
 	switch {
 	case err != nil && !report.Single(err):
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	case errors.Is(err, chat.ErrUnauthorized):
-		http.Redirect(w, r, "/session/new", http.StatusFound)
-		return
+		return c.found("/session/new"), nil
 	case errors.Is(err, chat.ErrRegistered):
-		profileAlert.set(w, r, "taken")
+		profileAlert.set(c, r, "taken")
 	case errors.As(err, &issues):
 		for issue := range issues.All() {
 			code := issue.Field
@@ -124,31 +109,28 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 					code = "wrong"
 				}
 			}
-			profileAlert.set(w, r, code)
+			profileAlert.set(c, r, code)
 			break
 		}
 	case err != nil:
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	default:
 		if rotation.Token != "" {
-			setSession(w, r, rotation.Token)
-			a.disconnectSessions(r.Context(), rotation.Revoked, true)
+			setSession(c, r, rotation.Token)
+			a.disconnectSessions(ctx, rotation.Revoked, true)
 		}
-		profileAlert.set(w, r, "saved")
+		profileAlert.set(c, r, "saved")
 	}
-	http.Redirect(w, r, profilePath, http.StatusFound)
+	return c.found(profilePath), nil
 }
 
-func (a *app) removeAvatar(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	err := s.RemoveAvatar(r.Context(), a.db)
+func (c *profileController) RemoveAvatar(ctx context.Context) (web.Response, error) {
+	err := c.session.RemoveAvatar(ctx, c.app.db)
 	if report.Single(err) && errors.Is(err, chat.ErrUnauthorized) {
-		http.Redirect(w, r, "/session/new", http.StatusFound)
-		return
+		return c.found("/session/new"), nil
 	}
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	http.Redirect(w, r, profilePath, http.StatusFound)
+	return c.found(profilePath), nil
 }

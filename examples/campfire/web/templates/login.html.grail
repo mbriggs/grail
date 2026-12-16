@@ -1,0 +1,10 @@
+{{ view.Title("Sign in") }}<form class="panel" method="post" action="/session">
+{% render "csrf", view.Forms().Token %}
+<img class="icon" src="{{ view.Asset("campfire-icon.png") }}" alt="">
+<h1>Campfire</h1>
+{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
+<label class="field"><img src="{{ view.Asset("email.svg") }}" alt=""><input type="email" name="email_address" aria-label="Email address" value="{{ data.Email }}" placeholder="Enter your email address" autocomplete="username" required autofocus></label>
+<label class="field"><img src="{{ view.Asset("password.svg") }}" alt=""><input type="password" name="password" aria-label="Password" placeholder="Enter your password" maxlength="72" autocomplete="current-password" required></label>
+<button class="submit">Sign in</button>
+{% if !data.MailDisabled %}<a href="/session/password_resets/new">Forgot your password?</a>{% end %}
+</form>

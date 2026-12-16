@@ -128,9 +128,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		mux.HandleFunc(method+" /join/{code}", a.guest(a.join))
 		mux.HandleFunc(method+" /join/{code}/email_verification", a.guest(a.verify))
 	}
-	session := routes.Resource("session", web.Actions{
-		New: a.newSession, Create: a.signIn, Destroy: a.authenticated(a.signOut),
-	})
+	session := routes.Resource("session", a.sessionActions())
 	if !c.MailDisabled {
 		session.Resources("password_resets", "token", web.Actions{
 			New: a.newPasswordReset, Create: a.requestPasswordReset,
@@ -151,11 +149,10 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		handler.sockets = &actioncable.Server{Origin: a.origin, Connect: a.connectCable}
 		root.Handle("GET /cable", handler.sockets)
 	}
-	routes.Scope("users/{user}").Resource("profile", web.Actions{
-		Show: a.authenticated(a.profile), Update: a.authenticated(a.updateProfile),
-	})
+	profile := a.profileActions()
+	routes.Scope("users/{user}").Resource("profile", profile)
 	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
-	mux.HandleFunc("DELETE /users/me/avatar", a.authenticated(a.removeAvatar))
+	mux.HandleFunc("DELETE /users/me/avatar", profile.Custom("RemoveAvatar"))
 	forms := web.FormProtection{MaxBytes: maxFormBytes, SessionCookie: "session_token"}
 	root.Handle("/", forms.Handler(limitUploads(web.ReportErrors(a.withRooms(mux)))))
 	return handler

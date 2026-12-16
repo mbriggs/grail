@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,11 +14,13 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/net/html"
 )
 
 func profileFixture(n int) (*profileController, []chat.Room) {
-	c := &profileController{user: &chat.User{Name: "A & B", Bio: "<script>"}}
+	c := &profileController{}
+	c.session.User = &chat.User{Name: "A & B", Bio: "<script>"}
 	c.Request = httptest.NewRequest("GET", profilePath, nil)
 	rooms := make([]chat.Room, n)
 	for i := range rooms {
@@ -78,7 +82,7 @@ view = ActionView::Base.empty
 	}
 	c, rooms := profileFixture(0)
 	w := httptest.NewRecorder()
-	if err := c.render(w, profileRooms(*c.user, rooms)); err != nil {
+	if err := c.render(w, profileRooms(*c.session.User, rooms)); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := radioOptions(t, w.Body.String()), radioOptions(t, string(body)); !slices.Equal(got, want) {
@@ -88,7 +92,7 @@ view = ActionView::Base.empty
 
 func TestProfileSections(t *testing.T) {
 	c, rooms := profileFixture(2)
-	c.user.Bio = "\nFirst"
+	c.session.User.Bio = "\nFirst"
 	for _, tc := range []struct {
 		rooms          []chat.Room
 		shared, direct bool
@@ -99,7 +103,7 @@ func TestProfileSections(t *testing.T) {
 		{rooms, true, true},
 	} {
 		w := httptest.NewRecorder()
-		if err := c.render(w, profileRooms(*c.user, tc.rooms)); err != nil {
+		if err := c.render(w, profileRooms(*c.session.User, tc.rooms)); err != nil {
 			t.Fatal(err)
 		}
 		if body := w.Body.String(); !strings.Contains(body, "<title>Profile · Campfire</title>") || !strings.Contains(body, `<body class="settings profile">`) {
@@ -125,7 +129,7 @@ func BenchmarkProfileRender(b *testing.B) {
 			c, rooms := profileFixture(n)
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := c.render(httptest.NewRecorder(), profileRooms(*c.user, rooms)); err != nil {
+				if err := c.render(httptest.NewRecorder(), profileRooms(*c.session.User, rooms)); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -142,7 +146,7 @@ func BenchmarkProfileResponse(b *testing.B) {
 			for b.Loop() {
 				w = httptest.NewRecorder()
 				err := web.Send(c.Request.Context(), w, func(out http.ResponseWriter) error {
-					return c.render(out, profileRooms(*c.user, rooms))
+					return c.render(out, profileRooms(*c.session.User, rooms))
 				})
 				if err != nil {
 					b.Fatal(err)
@@ -152,5 +156,58 @@ func BenchmarkProfileResponse(b *testing.B) {
 				b.Fatal(w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+type ProfileParent = profileController
+
+// Exercise the real profile layout and cookie helpers without a database.
+// Fail after the partials have rendered and all three cookies are staged.
+type profileProbe struct {
+	ProfileParent
+	staged *int
+}
+
+func (*profileProbe) Filters() web.Filters[*profileProbe] {
+	return web.Filters[*profileProbe]{
+		{Skip: "session"},
+		{After: func(c *profileProbe, _ context.Context) error {
+			if c.Request.URL.Path == "/fail" {
+				*c.staged = len(c.Header().Values("Set-Cookie"))
+				return errors.New("after render")
+			}
+			return nil
+		}},
+	}
+}
+
+func TestProfileStaging(t *testing.T) {
+	var staged int
+	base := profileProbe{staged: &staged}
+	base.Views = profileViews
+	actions := web.BindActions(base, web.Methods[*profileProbe]{Show: func(c *profileProbe, _ context.Context) (web.Response, error) {
+		c.Alert = profileAlert.take(c, c.Request)
+		viewer := chat.User{Name: "Current"}
+		if c.Request.URL.Path == "/fail" {
+			viewer.Name = "Discarded"
+			setSession(c, c.Request, "discarded-token")
+		}
+		return web.Render(&c.ProfileParent, "profile", profileRooms(viewer, nil), 200), nil
+	}})
+	b := webtest.New(t, actions.Show, "http://shop.example")
+	b.SetCookie(&http.Cookie{Name: string(profileAlert), Value: "saved", Path: "/"})
+	failed := b.Get("/fail", 500)
+	if staged != 3 {
+		t.Fatalf("staged %d cookies, want 3", staged)
+	}
+	if len(failed.Result().Cookies()) != 0 || strings.Contains(failed.Body.String(), "Discarded") {
+		t.Fatal("failed profile published cookies or content")
+	}
+	ok := b.Get("/profile", 200).Body.String()
+	if !strings.Contains(ok, "Current") || strings.Contains(ok, "Discarded") || !strings.Contains(ok, "Settings saved.") {
+		t.Fatal("lost pending notice or reused failed page")
+	}
+	if strings.Contains(b.Get("/profile", 200).Body.String(), "Settings saved.") {
+		t.Fatal("notice survived successful response")
 	}
 }

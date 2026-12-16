@@ -35,8 +35,8 @@ func csrfCookie(r *http.Request, value string, age int) *http.Cookie {
 
 // ResetCSRF discards the browser secret on session transitions. Redirect
 // to a fresh GET before submitting the next form.
-func ResetCSRF(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, csrfCookie(r, "", -1))
+func ResetCSRF(w HeaderWriter, r *http.Request) {
+	w.Header().Add("Set-Cookie", csrfCookie(r, "", -1).String())
 }
 
 func (p FormProtection) authenticator(r *http.Request, secret []byte) []byte {

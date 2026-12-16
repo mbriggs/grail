@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"reflect"
@@ -144,5 +145,30 @@ func TestRailsSessionSnapshot(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("session lookup %v, Rails %v", got, want)
+	}
+}
+
+func TestSessionQueries(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	installed(t, db)
+	b := newBrowser(web.Routes(db))
+	q := traceRequest(t, db, b, 0, nil)
+	for _, step := range []struct {
+		path     string
+		form     url.Values
+		status   int
+		redirect string
+		queries  int
+	}{
+		{"/session/new", nil, 200, "", 1},
+		{"/session", url.Values{"email_address": {"x@example.org"}, "password": {"wrong"}}, 401, "", 2},
+		{"/session", url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}}, 302, "/", 6},
+	} {
+		q.count = 0
+		expect(t, b.request(step.path, step.form, nil), step.status, step.redirect)
+		if q.count != step.queries {
+			t.Errorf("%s status %d issued %d queries, want %d", step.path, step.status, q.count, step.queries)
+		}
 	}
 }

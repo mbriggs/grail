@@ -265,6 +265,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestEditDocument
 github.com/mbriggs/grail/examples/campfire/web.TestDocumentHead
 github.com/mbriggs/grail/examples/campfire/web.TestListDocuments
 github.com/mbriggs/grail/examples/campfire/web.TestProfileSections
+github.com/mbriggs/grail/examples/campfire/web.TestProfileStaging
 github.com/mbriggs/grail/examples/campfire/web.TestHistoryRefresh
 github.com/mbriggs/grail/examples/campfire/web.TestPermalinkSnapshot
 github.com/mbriggs/grail/examples/campfire/web.TestConcurrentMessageRender
@@ -568,6 +569,7 @@ github.com/mbriggs/grail/examples/store.TestReplyBacklog
 github.com/mbriggs/grail/examples/store.TestReplyLockedBacklog
 github.com/mbriggs/grail/mailbox.TestSweepResume
 github.com/mbriggs/grail/examples/campfire.TestSessionSnapshot
+github.com/mbriggs/grail/examples/campfire.TestSessionQueries
 github.com/mbriggs/grail/examples/campfire.TestSessionActivity
 github.com/mbriggs/grail/examples/campfire.TestSessionRevisions
 github.com/mbriggs/grail/examples/campfire.TestInvolvementSnapshot

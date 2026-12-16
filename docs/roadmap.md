@@ -24,16 +24,10 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 2. Make the application paths agree
 
-- [ ] **Carry optimistic locking through forms.** Start with the reproduced
-  upgrade failure. Adding a required integer `lock_version` with default
-  zero to existing orders makes the generated `Destroy` require a version
-  on both engines. Keep the compiler check. Prove fresh scaffolding and
-  upgrading an edited shop without overwriting application code. Submit the
-  version shown on edit and delete, preserve it on invalid input, and reject
-  missing, malformed, duplicate and stale versions. Compare two browser
-  sessions with Active Record, including unchanged edits and deleted rows.
-- [ ] **Use Campfire to test the web conventions.** Port sessions, rooms
-  and messages one flow at a time. Exercise controller filters, staged
+- [ ] **Use Campfire to test the web conventions.** Port rooms and
+  messages one flow at a time using the
+  [session baseline](parity.md#campfire-session-and-profile-controllers).
+  Exercise controller filters, staged
   headers, flash, forms, layouts, partials, Turbo and route precedence.
   Measure application code, query count, allocations and reload time.
   Delete redundant templates and routing workarounds as their replacements

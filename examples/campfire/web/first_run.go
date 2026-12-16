@@ -61,7 +61,7 @@ const (
 	profileAlert alertCookie = "profile_alert"
 )
 
-func (a alertCookie) set(w http.ResponseWriter, r *http.Request, code string) {
+func (a alertCookie) set(w web.HeaderWriter, r *http.Request, code string) {
 	if _, ok := alerts[code]; ok {
 		cookie(w, r, string(a), code, 60)
 	}
