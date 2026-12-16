@@ -22,9 +22,10 @@ func TestWorkerCheck(t *testing.T) {
 	t.Setenv("RESET_OUTBOX", t.TempDir())
 	t.Setenv("RESET_FROM", "campfire@example.org")
 	t.Setenv("RESET_ORIGIN", "https://campfire.example")
-	if err := run([]string{"check"}); err != nil {
-		t.Fatal(err)
-	}
+	args := os.Args
+	defer func() { os.Args = args }()
+	os.Args = []string{args[0], "check"}
+	main()
 	for _, name := range []string{"RESET_FROM", "RESET_ORIGIN", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, "invalid")
