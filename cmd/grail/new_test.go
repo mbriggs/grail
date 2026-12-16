@@ -320,6 +320,9 @@ func TestNewApp(t *testing.T) {
 			if !bytes.Contains(out, []byte("--- PASS: TestReviews (")) || !bytes.Contains(out, []byte("--- PASS: TestOrders (")) || !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) || !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
 				t.Fatalf("edited routes did not run:\n%s", out)
 			}
+			if !bytes.Contains(out, []byte("reset policy "+resetPolicyTrace+"\n")) {
+				t.Fatalf("unexpected reset policy in generated shop:\n%s", out)
+			}
 			if !bytes.Contains(out, []byte("--- PASS: TestResetWait (")) || !bytes.Contains(out, []byte("--- PASS: TestPasswordReset (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
 				t.Fatalf("session flow did not run:\n%s", out)
 			}

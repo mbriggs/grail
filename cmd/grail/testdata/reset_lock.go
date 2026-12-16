@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -24,14 +25,66 @@ func TestResetWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	secret := strings.Repeat("12", 32)
+	p, err := NewPasswords(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var trace []string
+	check := func(step, token string) {
+		t.Helper()
+		if err := p.Check(ctx, db, token); err == nil {
+			trace = append(trace, step+"=yes")
+		} else if !errors.Is(err, signed.ErrInvalid) {
+			t.Fatal(step, err)
+		} else {
+			trace = append(trace, step+"=no")
+		}
+	}
+	issue := func(links *signed.Encryptor[resetRequest], lifetime time.Duration) string {
+		t.Helper()
+		token, err := links.EncryptURL(resetFor(user), time.Now().Add(lifetime))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	sibling := issue(p.links, p.lifetime)
+	check("issued", sibling)
 	session, err := startSession(ctx, db, user, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := NewPasswords(strings.Repeat("12", 32))
+	check("session", sibling)
+	otherPurpose := func(purpose string) string {
+		t.Helper()
+		other, err := signed.NewEncryptor[resetRequest](purpose, bytes.Repeat([]byte{0x12}, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return issue(other, p.lifetime)
+	}
+	if err := p.Check(ctx, db, otherPurpose("password-reset")); !errors.Is(err, signed.ErrInvalid) {
+		t.Fatal("accepted legacy policy", err)
+	}
+	check("other-purpose", otherPurpose("email-change/"+p.lifetime.String()))
+	previous, err := newPasswords(secret, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
+	check("other-lifetime", issue(previous.links, previous.lifetime))
+	check("expired", issue(p.links, -time.Minute))
+	change := func(email string) {
+		t.Helper()
+		n, err := Users.Where(Users.ID.Eq(user.ID)).UpdateAll(ctx, db, Users.EmailAddress.Set(email))
+		if err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+	}
+	change("blocked-changed@example.org")
+	check("changed-email", sibling)
+	change(user.EmailAddress)
+	check("restored-email", sibling)
 	// hold writer
 	deadline := time.Now().Add(time.Second)
 	token, err := p.links.EncryptURL(resetFor(user), deadline)
@@ -67,6 +120,8 @@ func TestResetWait(t *testing.T) {
 		t.Fatal("session not restored", err)
 	}
 
+	check("rollback", sibling)
+
 	// Two callers already verified the same password revision before either wrote.
 	fresh, err := p.links.EncryptURL(resetFor(user), time.Now().Add(time.Minute))
 	if err != nil {
@@ -83,6 +138,8 @@ func TestResetWait(t *testing.T) {
 	if first != nil || !errors.Is(second, signed.ErrInvalid) {
 		t.Fatal("expected one winner", first, second)
 	}
+	check("changed-password", sibling)
+	t.Log("reset policy", strings.Join(trace, ","))
 	if _, err := startSession(ctx, db, user, ""); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("stale sign-in", err)
 	}

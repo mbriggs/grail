@@ -3238,6 +3238,26 @@ One warm-cache `go test -count=1 ./...` took 1.95 seconds on M5 Pro.
 Domain and web archives were 26.7 and 20.0 MB. Runtime allocations and
 the PostgreSQL compile delta were unmeasured.
 
+### Reset link revisions
+
+Both generated shops accepted an unexpired one-hour link issued with
+the old lifetime-independent purpose. The [passwords template](cmd/grail/scaffold/passwords.tmpl)
+now binds the lifetime to the encrypted purpose. The [worker](cmd/grail/scaffold/password_mailer.tmpl)
+uses the same setting to calculate expiry. A policy change invalidates
+outstanding links while that policy is in effect. The generated code
+also rejects the earlier unqualified purpose.
+
+[Active Record](cmd/grail/testdata/reset_policy.rb) and [fresh generated
+shops](cmd/grail/testdata/reset_lock.go) must produce the same
+[trace](cmd/grail/scaffold_test.go). Opening a session preserves a link.
+A different purpose, a different configured lifetime, expiry or a changed
+address rejects it. Restoring the address restores the link while the
+digest still matches. A sibling link survives a rolled-back password
+replacement and fails after a committed one. Rails rolls back explicitly.
+Both Go adapters force expiry during a blocked replacement. The Rails
+fixture uses a custom revision expression. This comparison covers
+acceptance decisions, not token bytes or permanent revocation.
+
 ### Password reset mail
 
 The [fresh shops](cmd/grail/testdata/passwords.go) install job migrations

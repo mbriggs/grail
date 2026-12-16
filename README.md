@@ -216,6 +216,15 @@ reset URLs out of access logs. Edit the two templates in
 invalidates the other links and revokes all sessions for that account.
 The user then signs in again.
 
+The reset link checks the current email address and password digest.
+Restoring both values can restore an unexpired link. Use a separate
+revocation counter if a change must permanently invalidate all prior
+links. The generated `NewPasswords` sets the lifetime for the worker
+and binds it to the encryption purpose. Deploy the same policy to both
+processes. Adopting this template in an older shop invalidates links
+issued with the old `password-reset` purpose. Existing apps own their
+generated code and must apply the change themselves.
+
 ## Try the persistence layer
 
 Use Go 1.27 or newer, a PostgreSQL server, and matching PostgreSQL client tools on PATH. Run the first command from this checkout. Choose a new development database.

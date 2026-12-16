@@ -88,6 +88,15 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Revision-bound tokens.** Active Record [includes the declared lifetime
+  in the purpose](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/token_for.rb#L14-L37)
+  and [rechecks embedded data after lookup](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/token_for_test.rb#L64-L116).
+  [Generated resets](../COVERAGE.md#reset-link-revisions) compare a
+  custom Rails definition for the same account fields. Rails
+  [has_secure_password](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/secure_password.rb#L266-L268)
+  uses part of the salt. Grail includes the email address and full digest
+  and encrypts the payload. The comparison checks acceptance across
+  changes. It does not assume interchangeable tokens.
 * **Signed record IDs.** [Active Record](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/signed_id.rb)
   checks the model purpose before searching a relation. Its
   [signed ID tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/signed_id_test.rb)

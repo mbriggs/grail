@@ -233,9 +233,11 @@ handlers for streaming and other paths where they are simpler.
   check read-only initialization, composite ownership and competing inserts.
   [Signed placement selectors](../COVERAGE.md#signed-placement-selectors)
   exchange scalar and composite IDs with Active Record and check current
-  access. Next compare Rails `generates_token_for` with revision-bound
-  links. Verify which edits invalidate a link, what happens on rollback
-  and how a change of purpose or lifetime affects outstanding links.
+  access. [Reset link revisions](../COVERAGE.md#reset-link-revisions)
+  compare lifetime, purpose, rollback and changes to the account.
+  Next compare Active Record secure tokens with Stockroom subscription
+  links. Check initialization versus insert defaults, supplied values,
+  regeneration, uniqueness and the effect of rollback on existing links.
 
 ## 4. Release readiness
 

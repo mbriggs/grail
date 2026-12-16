@@ -17,14 +17,30 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
+const resetPolicyTrace = "issued=yes,session=yes,other-purpose=no,other-lifetime=no,expired=no,changed-email=no,restored-email=yes,rollback=yes,changed-password=no"
+
+func TestRailsResetPolicy(t *testing.T) {
+	out := railsShop(t, "reset_policy.rb")
+	if strings.TrimSpace(string(out)) != resetPolicyTrace {
+		t.Fatalf("Rails reset policy: %s", out)
+	}
+}
+
 func TestRailsRequiredParent(t *testing.T) {
+	railsShop(t, "review.rb")
+}
+
+func railsShop(t *testing.T, script string) []byte {
+	t.Helper()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	db := testdb.Postgres(t)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/review.rb")
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+	return out
 }
 
 func TestScaffoldReferenceFields(t *testing.T) {
