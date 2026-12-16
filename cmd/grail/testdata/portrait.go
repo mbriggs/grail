@@ -2,89 +2,35 @@ package web_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"image"
 	"image/png"
-
 	"io/fs"
 	"mime/multipart"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"testing"
 	"time"
 
-	"example.com/shop/photos"
+	"example.com/shop/domain"
 	shop "example.com/shop/web"
 	"github.com/mbriggs/grail/storage"
-	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
-// The fixture runs requests serially. The shop owns the account-to-key link.
-type portraits struct {
-	shop.ApplicationController
-	disk storage.Disk
-	keys map[int64]string
-}
-
-func (c *portraits) Create(context.Context) (web.Response, error) {
-	const limit = 1 << 20
-	part, ok := web.SingleFile(c.Request, "portrait", limit)
-	if !ok || part == nil {
-		return nil, errors.New("missing portrait")
-	}
-	file, err := part.Open()
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	key, err := photos.Store(c.disk, file)
-	if err != nil {
-		return nil, err
-	}
-	c.keys[c.UserID] = key
-	return c.Redirect("/portrait"), nil
-}
-
-func (c *portraits) Show(context.Context) (web.Response, error) {
-	key := c.keys[c.UserID]
-	if key == "" {
-		return func(w http.ResponseWriter) error { http.NotFound(w, c.Request); return nil }, nil
-	}
-	return func(w http.ResponseWriter) error {
-		name := "original"
-		if c.Request.URL.Query().Has("small") {
-			name = "small.png"
-		}
-		f, err := c.disk.Root.Open(key + "/" + name)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		if name == "original" {
-			storage.ServeDownload(w, c.Request, "portrait.png", f)
-		} else {
-			storage.ServePNG(w, c.Request, f)
-		}
-		return nil
-	}, nil
-}
-
 func checkPortrait(t *testing.T, base shop.ApplicationController, email string, id int64) {
-	root, err := os.OpenRoot(t.TempDir())
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("private", 0700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot("private")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	p := portraits{base, storage.Disk{Root: root}, map[int64]string{}}
-	handler, err := shop.Routes(base.DB, func(mux *http.ServeMux) {
-		web.NewRoutes(mux).Resource("portrait", web.BindActions(p, web.Methods[*portraits]{
-			Create: (*portraits).Create, Show: (*portraits).Show,
-		}))
-	})
+	disk := storage.Disk{Root: root}
+	handler, err := shop.Routes(base.DB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,13 +71,22 @@ func checkPortrait(t *testing.T, base shop.ApplicationController, email string, 
 	if size.Width != 256 || size.Height != 128 {
 		t.Fatal(size)
 	}
-	key := p.keys[id]
+	account, err := domain.Users.Find(t.Context(), base.DB, id)
+	check(err)
+	if account.PhotoKey == nil {
+		t.Fatal("missing portrait key")
+	}
+	key := *account.PhotoKey
 	if key == "" {
 		t.Fatal("missing portrait for signed-in user")
 	}
 	sweep := func() {
-		check(p.disk.Sweep(time.Now().Add(time.Hour), func(k string) error {
-			if p.keys[id] == k {
+		check(disk.Sweep(time.Now().Add(time.Hour), func(k string) error {
+			owner, err := domain.Users.Find(t.Context(), base.DB, id)
+			if err != nil {
+				return err
+			}
+			if owner.PhotoKey != nil && *owner.PhotoKey == k {
 				return nil
 			}
 			return root.RemoveAll(k)
@@ -139,7 +94,9 @@ func checkPortrait(t *testing.T, base shop.ApplicationController, email string, 
 	}
 	sweep()
 	client.Get("/portrait", 200)
-	delete(p.keys, id)
+	account.PhotoKey = nil
+	_, err = domain.Users.Save(t.Context(), base.DB, account)
+	check(err)
 	sweep()
 	client.Get("/portrait", 404)
 	if _, err := root.Stat(key); !errors.Is(err, fs.ErrNotExist) {

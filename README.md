@@ -11,6 +11,10 @@ Grail is pre-release. The quickstart uses a local checkout.
 Use Go 1.27 or newer and a POSIX shell. **Windows is unsupported.**
 
 Start at the root of the Grail checkout with the Go bin directory on PATH.
+If you switch Go versions, check that `go version` and `go tool compile -V`
+agree. An inherited `GOROOT` can point to the previous compiler. Unset
+it and recheck both commands before installing Grail.
+
 Choose a new directory for the app. These commands create a sibling named `shop`.
 
 ```sh
@@ -61,7 +65,8 @@ move the checkout. Setting `GRAIL_ROOT` has the same effect.
 
 Open [products](http://127.0.0.1:3000/products), create a product and
 edit its count. Check [health](http://127.0.0.1:3000/up) if the page
-doesn't load. Stop the server before changing Go code.
+doesn't load. If port 3000 is busy, run `bin/grail server -p 3001`
+and use port 3001 in the links. Stop the server before changing Go code.
 
 ## Finish the shop
 
@@ -73,7 +78,7 @@ doesn't load. Stop the server before changing Go code.
    setup for your engine and the shared delivery test. This exercises
    password reset through sign-in with the new password. To run the
    worker separately, [enable resets](cmd/grail/README.md#enable-password-resets).
-3. [Add an authenticated upload](storage/README.md#local-disk).
+3. [Upload and download a private portrait](docs/guides/portrait.md).
    Register the action in `web/routes.go` under the same session and
    form protection as the product pages. Check the signed-in user's
    access before storing or serving a file. [Test the form](web/webtest/README.md)

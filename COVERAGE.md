@@ -1577,8 +1577,9 @@ attachment and detachment under the writer lock. [Generated shops](cmd/grail/tes
 compile the [guide](storage/README.md#local-disk), upload after a password
 reset, reject a guest, serve both files, keep a linked portrait and sweep
 it after removal. The uncompressed PNG returned 413 with the default
-64 KiB request limit on SQLite. Their link map exercises serial requests only. No test
-simulates power loss.
+64 KiB request limit on SQLite. The [portrait controller](docs/guides/portrait.md)
+stores the key on the user. The sweep fixture assumes serial requests.
+No test simulates power loss.
 
 ## Direct browser uploads
 
@@ -3496,6 +3497,33 @@ engine passed without skips in 2.63 s on PostgreSQL and 2.25 s on SQLite
 route edit and 82 test lines beyond copied helpers. This pass opened the
 root per upload and omitted serving, cleanup and live SMTP. The
 [maintainer test](cmd/grail/testdata/portrait.go) covers reads and cleanup.
+
+### Release walkthrough
+
+A second fresh agent built separate PostgreSQL and SQLite modules on
+Go 1.27.5 using only the root and package READMEs and generated app
+files. No source lookups or application compile errors. A sandbox denial
+on the Go cache and PostgreSQL socket required local execution. An
+inherited GOROOT selected the 1.27.3 compiler. Unsetting it, checking
+both versions and reinstalling worked. The public guides now cover
+compiler selection, changing a busy port and testing the decoded reset
+path on loopback. Repeating those steps passed on both shops.
+
+From setup to the first green browser run took about 3m30s on this
+host. Each app added 77 controller lines, a 35-line helper, a 34-line
+seed command and route and form edits. The agent extended the 99-line
+delivery test by 32 lines. Five tests passed per engine. Simulating a
+lost acknowledgement after local file delivery produced two attempts
+with one message ID and one file. No real provider was contacted.
+
+The agent had to assemble the portrait workflow from separate guides.
+Both shops passed again with the [walkthrough](docs/guides/portrait.md).
+Chromium 159 exercised CRUD, stale edit and delete (both 409), sign-in,
+a byte-exact 120,303-byte PNG, another account (404), rejection of text
+(422) with the original intact, a 1,200,000-byte body (413), request ID
+correlation, reset, session revocation and new sign-in. TestNewApp
+also compiles the guide blocks and checks the PNG preview and cleanup.
+The independent shops exercised local HTTP, without a TLS endpoint.
 
 ### Product to password reset
 

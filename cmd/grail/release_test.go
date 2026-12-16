@@ -250,21 +250,27 @@ func installGuide(t *testing.T, dir, backend string) {
 
 func installExample(t *testing.T, source, heading, dest string) {
 	t.Helper()
-	guide, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	code := guideBlock(t, source, heading, "go")
 	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
 		t.Fatal(err)
-	}
-	_, section, ok := strings.Cut(string(guide), "## "+heading+"\n")
-	section, _, _ = strings.Cut(section, "\n## ")
-	_, code, start := strings.Cut(section, "```go\n")
-	code, _, end := strings.Cut(code, "\n```")
-	if !ok || !start || !end {
-		t.Fatalf("missing Go example under %s", heading)
 	}
 	if err := os.WriteFile(dest, []byte(code+"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func guideBlock(t *testing.T, source, heading, language string) string {
+	t.Helper()
+	guide, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(guide), "## "+heading+"\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	_, code, start := strings.Cut(section, "```"+language+"\n")
+	code, _, end := strings.Cut(code, "\n```")
+	if !ok || !start || !end {
+		t.Fatalf("missing %s example under %s", language, heading)
+	}
+	return code
 }

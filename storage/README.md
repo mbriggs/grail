@@ -87,6 +87,9 @@ func Store(disk storage.Disk, src io.Reader) (string, error) {
 
 ### Upload from a generated shop
 
+For the complete controller, route and form, follow the
+[private portrait walkthrough](../docs/guides/portrait.md).
+
 In `web/routes.go`, after generating authentication, change the existing
 form protection literal to
 `web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}`.

@@ -259,6 +259,7 @@ func TestNewApp(t *testing.T) {
 			copySource("preferences", "../domain/preferences.go")
 			copySource("preferences_test", "../domain/preferences_test.go")
 			checkOrderFields(t, app, backend, edit)
+			command(bin, "g", "migration", "AddPhotoKeyToUsers", "photo_key:string")
 			copySource("email", "email_test.go")
 			checkEmailIdentity(backend, edit)
 			copySource("passwords", "passwords_test.go")
@@ -301,8 +302,12 @@ func TestNewApp(t *testing.T) {
 			installExample(t, "../../storage/README.md", "Local disk", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
 			edit("web/routes.go", "FormProtection{SessionCookie: sessionCookie}", "FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}")
-			edit("web/routes.go", ") (http.Handler, error) {", ", mount ...func(*http.ServeMux)) (http.Handler, error) {")
-			edit("web/routes.go", "// grail:resources", "for _, register := range mount { register(mux) }")
+			const guide = "../../docs/guides/portrait.md"
+			installExample(t, guide, "Prepare the shop", filepath.Join(app, "web", "portrait.go"))
+			route := guideBlock(t, guide, "Register the actions and form", "go")
+			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
+			const signout = `{{ view.Forms().ButtonTo("Sign out", "/session", "DELETE") }}`
+			edit("web/templates/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Register the actions and form", "html"))
 			command("go", "mod", "tidy")
 			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
 				t.Fatal("lost edited session action", err)

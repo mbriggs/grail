@@ -148,6 +148,14 @@ a different Host. Visit `/passwords/new` and enter the first account's
 email. Read the resulting multipart `.eml` in the private outbox. Keep
 that directory outside the web root and remove test messages after use.
 
+For a local test account on the default loopback server, leave
+`RESET_ORIGIN` set to an HTTPS origin. Open the file in a mail reader
+so it decodes the link across line breaks. Copy just the
+`/passwords/…/edit` path from the decoded message and append it to
+`http://127.0.0.1:3000` in the same local test environment. Submit a
+new password. The old session should require sign-in again. Use the
+original HTTPS link for deployed accounts.
+
 To trace a reset, match the POST response's `X-Request-ID` to
 `request_id` in the password worker log. Retries keep the same ID.
 In `web/routes.go`, keep `web.RequestIDs`
