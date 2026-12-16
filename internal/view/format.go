@@ -229,7 +229,7 @@ func indentLines(src string, tags []formatTag) string {
 		if keep || body == "" || body == "\n" || body == "\r\n" {
 			out.WriteString(line)
 		} else {
-			out.WriteString(strings.Repeat("  ", indent))
+			out.WriteString(strings.Repeat("\t", indent))
 			out.WriteString(body)
 		}
 		offset = end

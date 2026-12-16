@@ -1,7 +1,7 @@
 <article class="message" id="message_{{ data.ID }}" data-message-id="{{ data.ID }}" data-client-message-id="{{ data.ClientID }}">
-  <div class="message__body">
-    <strong class="message__author">{{ data.Author }}</strong>
-    {% render "messages/presentation", data %}
-    <a href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
-  </div>
+	<div class="message__body">
+		<strong class="message__author">{{ data.Author }}</strong>
+		{% render "messages/presentation", data %}
+		<a href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
+	</div>
 </article>

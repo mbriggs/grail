@@ -1,86 +1,86 @@
 <form class="center max-width" action="{{ view.FormPath() }}" method="post" enctype="multipart/form-data">
-  {{ view.Forms().Submission(view.FormPath(), "POST").Hidden }}
-  <section class="nametag u-relative">
-    <div class="flex justify-center align-center pad-block">
-      <img src="/assets/lanyard.svg" class="nametag__lanyard" alt="">
-    </div>
-    <div class="nametag__inner flex flex-column gap">
-      <fieldset class="flex flex-column center-block">
-        <legend class="txt-large txt-align-center"><strong>{{ view.Heading }}</strong></legend>
-        <label class="align-center center avatar__form gap">
-          <span class="btn input--file">
-            <img src="/assets/camera.svg" alt="">
-            <input type="file" name="user[avatar]" class="input" accept="image/*" aria-label="Add your avatar">
-            <span class="for-screen-reader">Add your avatar</span>
-          </span>
-          <span class="btn avatar input--file txt-xx-large">
-            <img id="preview" src="/assets/default-avatar.svg" alt="Add your avatar">
-            <span class="for-screen-reader">Avatar</span>
-          </span>
-        </label>
-      </fieldset>
-      {% if data != "" %}<p role="alert" class="txt-negative">{{ data }}</p>{% end %}
-      <div class="flex align-center gap">
-        <details class="position-relative">
-          <summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
-          <div class="language-list-menu shadow"><dl class="language-list">
-              <dt>🇺🇸</dt><dd class="margin-none">Enter your name</dd>
-              <dt>🇪🇸</dt><dd class="margin-none">Introduce tu nombre</dd>
-              <dt>🇫🇷</dt><dd class="margin-none">Entrez votre nom</dd>
-              <dt>🇮🇳</dt><dd class="margin-none">अपना नाम दर्ज करें</dd>
-              <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihren Namen ein</dd>
-              <dt>🇧🇷</dt><dd class="margin-none">Insira seu nome</dd>
-              <dt>🇯🇵</dt><dd class="margin-none">お名前を入力してください</dd>
-            </dl></div>
-        </details>
-        <label class="flex align-center gap flex-item-grow txt-large input input--actor">
-          <input class="input" name="user[name]" type="text" autocomplete="name" placeholder="Name" aria-label="Name" required autofocus>
-          <img src="/assets/person.svg" alt="" width="24" height="24" class="colorize--black">
-        </label>
-      </div>
-      <div class="flex align-center gap">
-        <details class="position-relative">
-          <summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
-          <div class="language-list-menu shadow"><dl class="language-list">
-              <dt>🇺🇸</dt><dd class="margin-none">Enter your email address</dd>
-              <dt>🇪🇸</dt><dd class="margin-none">Introduce tu correo electrónico</dd>
-              <dt>🇫🇷</dt><dd class="margin-none">Entrez votre adresse courriel</dd>
-              <dt>🇮🇳</dt><dd class="margin-none">अपना ईमेल पता दर्ज करें</dd>
-              <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihre E-Mail-Adresse ein</dd>
-              <dt>🇧🇷</dt><dd class="margin-none">Insira seu endereço de email</dd>
-              <dt>🇯🇵</dt><dd class="margin-none">メールアドレスを入力してください</dd>
-            </dl></div>
-        </details>
-        <label class="flex align-center gap flex-item-grow txt-large input input--actor">
-          {% if view.VerifiedEmail != "" %}
-            <span aria-label="Verified email">{{ view.VerifiedEmail }}</span>
-          {% else %}
-            <input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required>
-          {% end %}
-          <img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
-        </label>
-      </div>
-      <div class="flex align-center gap">
-        <details class="position-relative">
-          <summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
-          <div class="language-list-menu shadow"><dl class="language-list">
-              <dt>🇺🇸</dt><dd class="margin-none">Enter your password</dd>
-              <dt>🇪🇸</dt><dd class="margin-none">Introduce tu contraseña</dd>
-              <dt>🇫🇷</dt><dd class="margin-none">Saisissez votre mot de passe</dd>
-              <dt>🇮🇳</dt><dd class="margin-none">अपना पासवर्ड दर्ज करें</dd>
-              <dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihr Passwort ein</dd>
-              <dt>🇧🇷</dt><dd class="margin-none">Insira sua senha</dd>
-              <dt>🇯🇵</dt><dd class="margin-none">パスワードを入力してください</dd>
-            </dl></div>
-        </details>
-        <label class="flex align-center gap flex-item-grow txt-large input input--actor">
-          <input class="input" name="user[password]" type="password" autocomplete="new-password" placeholder="Password" aria-label="Password" required maxlength="72">
-          <img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
-        </label>
-      </div>
-      <button class="btn btn--reversed center txt-large" type="submit">
-        <img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Save</span>
-      </button>
-    </div>
-  </section>
+	{{ view.Forms().Submission(view.FormPath(), "POST").Hidden }}
+	<section class="nametag u-relative">
+		<div class="flex justify-center align-center pad-block">
+			<img src="/assets/lanyard.svg" class="nametag__lanyard" alt="">
+		</div>
+		<div class="nametag__inner flex flex-column gap">
+			<fieldset class="flex flex-column center-block">
+				<legend class="txt-large txt-align-center"><strong>{{ view.Heading }}</strong></legend>
+				<label class="align-center center avatar__form gap">
+					<span class="btn input--file">
+						<img src="/assets/camera.svg" alt="">
+						<input type="file" name="user[avatar]" class="input" accept="image/*" aria-label="Add your avatar">
+						<span class="for-screen-reader">Add your avatar</span>
+					</span>
+					<span class="btn avatar input--file txt-xx-large">
+						<img id="preview" src="/assets/default-avatar.svg" alt="Add your avatar">
+						<span class="for-screen-reader">Avatar</span>
+					</span>
+				</label>
+			</fieldset>
+			{% if data != "" %}<p role="alert" class="txt-negative">{{ data }}</p>{% end %}
+			<div class="flex align-center gap">
+				<details class="position-relative">
+					<summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
+					<div class="language-list-menu shadow"><dl class="language-list">
+							<dt>🇺🇸</dt><dd class="margin-none">Enter your name</dd>
+							<dt>🇪🇸</dt><dd class="margin-none">Introduce tu nombre</dd>
+							<dt>🇫🇷</dt><dd class="margin-none">Entrez votre nom</dd>
+							<dt>🇮🇳</dt><dd class="margin-none">अपना नाम दर्ज करें</dd>
+							<dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihren Namen ein</dd>
+							<dt>🇧🇷</dt><dd class="margin-none">Insira seu nome</dd>
+							<dt>🇯🇵</dt><dd class="margin-none">お名前を入力してください</dd>
+						</dl></div>
+				</details>
+				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
+					<input class="input" name="user[name]" type="text" autocomplete="name" placeholder="Name" aria-label="Name" required autofocus>
+					<img src="/assets/person.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<div class="flex align-center gap">
+				<details class="position-relative">
+					<summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
+					<div class="language-list-menu shadow"><dl class="language-list">
+							<dt>🇺🇸</dt><dd class="margin-none">Enter your email address</dd>
+							<dt>🇪🇸</dt><dd class="margin-none">Introduce tu correo electrónico</dd>
+							<dt>🇫🇷</dt><dd class="margin-none">Entrez votre adresse courriel</dd>
+							<dt>🇮🇳</dt><dd class="margin-none">अपना ईमेल पता दर्ज करें</dd>
+							<dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihre E-Mail-Adresse ein</dd>
+							<dt>🇧🇷</dt><dd class="margin-none">Insira seu endereço de email</dd>
+							<dt>🇯🇵</dt><dd class="margin-none">メールアドレスを入力してください</dd>
+						</dl></div>
+				</details>
+				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
+					{% if view.VerifiedEmail != "" %}
+						<span aria-label="Verified email">{{ view.VerifiedEmail }}</span>
+					{% else %}
+						<input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required>
+					{% end %}
+					<img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<div class="flex align-center gap">
+				<details class="position-relative">
+					<summary class="btn" aria-label="Translate"><img src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
+					<div class="language-list-menu shadow"><dl class="language-list">
+							<dt>🇺🇸</dt><dd class="margin-none">Enter your password</dd>
+							<dt>🇪🇸</dt><dd class="margin-none">Introduce tu contraseña</dd>
+							<dt>🇫🇷</dt><dd class="margin-none">Saisissez votre mot de passe</dd>
+							<dt>🇮🇳</dt><dd class="margin-none">अपना पासवर्ड दर्ज करें</dd>
+							<dt>🇩🇪</dt><dd class="margin-none">Geben Sie Ihr Passwort ein</dd>
+							<dt>🇧🇷</dt><dd class="margin-none">Insira sua senha</dd>
+							<dt>🇯🇵</dt><dd class="margin-none">パスワードを入力してください</dd>
+						</dl></div>
+				</details>
+				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
+					<input class="input" name="user[password]" type="password" autocomplete="new-password" placeholder="Password" aria-label="Password" required maxlength="72">
+					<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<button class="btn btn--reversed center txt-large" type="submit">
+				<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Save</span>
+			</button>
+		</div>
+	</section>
 </form>

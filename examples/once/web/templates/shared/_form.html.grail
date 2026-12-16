@@ -1,4 +1,4 @@
 <form method="{{ data.Method }}" action="{{ data.Action }}">
-  {{ data.Hidden }}
-  {% yield %}
+	{{ data.Hidden }}
+	{% yield %}
 </form>

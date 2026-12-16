@@ -1,23 +1,23 @@
 {% if !view.Frame %}{% view.Append("scripts") do %}<script defer src="/assets/emoji-prompt.js"></script>
-    <script defer src="/assets/editor.js"></script>
-  {% end %}{% end %}
+		<script defer src="/assets/editor.js"></script>
+	{% end %}{% end %}
 <div class="editor" data-room="{{ data.RoomID }}">
-  <p role="alert" hidden></p>
-  <details hidden{% if data.ID != 0 %} open{% end %}>
-    <summary>Rich text</summary>
-    <div class="tools" role="group" aria-label="Formatting">
-      <button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
-      <button type="button" data-command="italic" aria-label="Italic"><i>I</i></button>
-      <button type="button" data-command="underline" aria-label="Underline"><u>U</u></button>
-      <button type="button" data-command="strikeThrough" aria-label="Strikethrough"><s>S</s></button>
-      <button type="button" data-command="createLink">Link</button>
-      <button type="button" data-command="insertUnorderedList">List</button>
-      <button type="button" data-command="formatBlock">Code</button>
-      <button type="button" data-command="removeFormat">Clear formatting</button>
-    </div>
-  </details>
-  <div class="editable prose" hidden contenteditable="true" role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write a message…">{% if data.Rich != "" %}{{ data.Rich }}{% else %}{{ data.Body }}{% end %}</div>
-  <textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">
+	<p role="alert" hidden></p>
+	<details hidden{% if data.ID != 0 %} open{% end %}>
+		<summary>Rich text</summary>
+		<div class="tools" role="group" aria-label="Formatting">
+			<button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
+			<button type="button" data-command="italic" aria-label="Italic"><i>I</i></button>
+			<button type="button" data-command="underline" aria-label="Underline"><u>U</u></button>
+			<button type="button" data-command="strikeThrough" aria-label="Strikethrough"><s>S</s></button>
+			<button type="button" data-command="createLink">Link</button>
+			<button type="button" data-command="insertUnorderedList">List</button>
+			<button type="button" data-command="formatBlock">Code</button>
+			<button type="button" data-command="removeFormat">Clear formatting</button>
+		</div>
+	</details>
+	<div class="editable prose" hidden contenteditable="true" role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write a message…">{% if data.Rich != "" %}{{ data.Rich }}{% else %}{{ data.Body }}{% end %}</div>
+	<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">
 {{ data.Body }}</textarea>
-  <label class="upload-file">{% if data.Filename != "" %}Replace file{% else %}Attach file{% end %} · up to 5 MiB<input type="file" name="message[attachment]"></label>
+	<label class="upload-file">{% if data.Filename != "" %}Replace file{% else %}Attach file{% end %} · up to 5 MiB<input type="file" name="message[attachment]"></label>
 </div>

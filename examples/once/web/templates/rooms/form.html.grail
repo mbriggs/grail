@@ -1,20 +1,20 @@
 {% if data.Editable %}
-  {% render "shared/form", view.Forms().Submission(data.Action, data.Method) do %}
-    {% if data.Direct %}<h2>Direct conversation</h2>{% else %}
-      <label>Room name <input name="room[name]" value="{{ data.Name }}" required></label>
-    {% end %}
-    {% for user in data.People %}
-      <label><input type="checkbox" name="user_ids[]" value="{{ user.ID }}" {% if user.Selected %}checked{% end %}>{{ user.Name }}</label>
-    {% end %}
-    <button>Save room</button>
-  {% end %}
+	{% render "shared/form", view.Forms().Submission(data.Action, data.Method) do %}
+		{% if data.Direct %}<h2>Direct conversation</h2>{% else %}
+			<label>Room name <input name="room[name]" value="{{ data.Name }}" required></label>
+		{% end %}
+		{% for user in data.People %}
+			<label><input type="checkbox" name="user_ids[]" value="{{ user.ID }}" {% if user.Selected %}checked{% end %}>{{ user.Name }}</label>
+		{% end %}
+		<button>Save room</button>
+	{% end %}
 {% else %}
-  <h2>Direct conversation</h2>
-  {% for user in data.People %}<strong>{{ user.Name }}</strong>{% end %}
+	<h2>Direct conversation</h2>
+	{% for user in data.People %}<strong>{{ user.Name }}</strong>{% end %}
 {% end %}
 {% if data.Deletable %}
-  {% render "shared/form", view.Forms().Submission(data.DeletePath, "DELETE") do %}
-    <button data-confirm="Delete this room and all its messages? This cannot be undone.">Delete room</button>
-  {% end %}
-  <script type="module" src="/assets/confirm.js"></script>
+	{% render "shared/form", view.Forms().Submission(data.DeletePath, "DELETE") do %}
+		<button data-confirm="Delete this room and all its messages? This cannot be undone.">Delete room</button>
+	{% end %}
+	<script type="module" src="/assets/confirm.js"></script>
 {% end %}

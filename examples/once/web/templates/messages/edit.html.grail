@@ -1,4 +1,4 @@
 {% render "shared/form", view.Forms().Submission(view.MessagePath(), "PATCH") do %}
-  <label>Message <textarea name="message[body]" required>{{ data.Post.Body.HTML }}</textarea></label>
-  <button>Save message</button>
+	<label>Message <textarea name="message[body]" required>{{ data.Post.Body.HTML }}</textarea></label>
+	<button>Save message</button>
 {% end %}

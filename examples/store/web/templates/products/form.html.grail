@@ -1,4 +1,4 @@
 {% render "detail", view.Title do %}{% if data.CanSwitchLanguage %}
-    {% if view.Copy.French() %}<a lang="en" href="?locale=en">English</a>{% else %}<a lang="fr-CA" href="?locale=fr-CA">Français</a>{% end %}
-  {% end %}
-  {% render "editor", data %}{% end %}
+		{% if view.Copy.French() %}<a lang="en" href="?locale=en">English</a>{% else %}<a lang="fr-CA" href="?locale=fr-CA">Français</a>{% end %}
+	{% end %}
+	{% render "editor", data %}{% end %}

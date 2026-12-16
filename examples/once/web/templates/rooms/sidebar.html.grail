@@ -1,11 +1,11 @@
 {% for room in data %}
-  <div data-room="{{ room.ID }}">
-    <a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>
-    {% if room.Shared() %}
-      <a href="/rooms/opens/{{ room.ID }}/edit">Edit as open</a>
-      <a href="/rooms/closeds/{{ room.ID }}/edit">Edit as closed</a>
-    {% else %}
-      <a href="/rooms/directs/{{ room.ID }}/edit">Edit conversation</a>
-    {% end %}
-  </div>
+	<div data-room="{{ room.ID }}">
+		<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>
+		{% if room.Shared() %}
+			<a href="/rooms/opens/{{ room.ID }}/edit">Edit as open</a>
+			<a href="/rooms/closeds/{{ room.ID }}/edit">Edit as closed</a>
+		{% else %}
+			<a href="/rooms/directs/{{ room.ID }}/edit">Edit conversation</a>
+		{% end %}
+	</div>
 {% end %}

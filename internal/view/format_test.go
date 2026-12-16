@@ -21,24 +21,24 @@ func TestFormat(t *testing.T) {
 {%yield%}
 {%end%}
 </main>`, `<main>
-  {% if data.OK && len(data.Items) > 0 %}
-    {% for item in data.Items %}
-      <input value="{{ item.Label("}}", "%}") }}" {% if item.Active %}checked{% end %}>
-    {% else %}
-      <br>
-    {% end %}
-  {% else if data.Other %}
-    {% render "card", data do %}
-      {% view.Form(data) do |a, b| %}
-        {{ a }} {{ b }}
-      {% end %}
-    {% end %}
-  {% else %}
-    {% yield %}
-  {% end %}
+	{% if data.OK && len(data.Items) > 0 %}
+		{% for item in data.Items %}
+			<input value="{{ item.Label("}}", "%}") }}" {% if item.Active %}checked{% end %}>
+		{% else %}
+			<br>
+		{% end %}
+	{% else if data.Other %}
+		{% render "card", data do %}
+			{% view.Form(data) do |a, b| %}
+				{{ a }} {{ b }}
+			{% end %}
+		{% end %}
+	{% else %}
+		{% yield %}
+	{% end %}
 </main>`},
 		{"mail.text.grail", "  {%if data.OK%}\r\n {{data}}  \r\n{%end%}", "  {% if data.OK %}\r\n {{ data }}  \r\n{% end %}"},
-		{"safe.grail", "<div>\n<pre>\n  a\n<b>{{data}}</b>\n</pre>\n<script>\nif (a < b) {}\n</script>\n</div>", "<div>\n  <pre>\n  a\n<b>{{ data }}</b>\n</pre>\n  <script>\nif (a < b) {}\n</script>\n</div>"},
+		{"safe.grail", "<div>\n<pre>\n  a\n<b>{{data}}</b>\n</pre>\n<script>\nif (a < b) {}\n</script>\n</div>", "<div>\n\t<pre>\n  a\n<b>{{ data }}</b>\n</pre>\n\t<script>\nif (a < b) {}\n</script>\n</div>"},
 	} {
 		got, err := Format(tt.name, tt.src)
 		if err != nil || got != tt.want {

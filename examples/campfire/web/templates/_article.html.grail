@@ -1,10 +1,10 @@
 <article id="message-{{ data.ID }}" {% if data.Anchor %}class="anchor"{% end %} data-creator="{{ data.CreatorID }}" data-client-message-id="{{ data.ClientMessageID }}" data-created="{{ data.CreatedAt.UnixMicro() }}">
-  <div><strong>{{ data.CreatorName }}</strong> <a class="permalink" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}"><time datetime="{{ data.CreatedAt.UTC().Format("2006-01-02T15:04:05Z") }}">{{ data.CreatedAt.UTC().Format("Jan 2 · 15:04 UTC") }}</time></a>
-    <details class="options" name="message"><summary>Actions</summary></details>
-    {% if data.Editable %}<a href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit</a>{% end %}</div>
-  {% if data.Body != "" %}<div class="prose{% if data.OnlyEmoji %} emoji-only{% end %}">{{ data.Body }}</div>{% end %}
-  {% render "file", data %}
-  {% if len(data.Boosts) > 0 %}<div class="boosts">{% for boost in data.Boosts %}
-        <campfire-boost class="boost{% if boost.OnlyEmoji %} emoji-only{% end %}" data-id="{{ boost.ID }}" data-booster="{{ boost.BoosterID }}"><strong>{{ boost.Name }}</strong> <span>{{ boost.Text }}</span></campfire-boost>
-      {% end %}</div>{% end %}
+	<div><strong>{{ data.CreatorName }}</strong> <a class="permalink" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}"><time datetime="{{ data.CreatedAt.UTC().Format("2006-01-02T15:04:05Z") }}">{{ data.CreatedAt.UTC().Format("Jan 2 · 15:04 UTC") }}</time></a>
+		<details class="options" name="message"><summary>Actions</summary></details>
+		{% if data.Editable %}<a href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit</a>{% end %}</div>
+	{% if data.Body != "" %}<div class="prose{% if data.OnlyEmoji %} emoji-only{% end %}">{{ data.Body }}</div>{% end %}
+	{% render "file", data %}
+	{% if len(data.Boosts) > 0 %}<div class="boosts">{% for boost in data.Boosts %}
+				<campfire-boost class="boost{% if boost.OnlyEmoji %} emoji-only{% end %}" data-id="{{ boost.ID }}" data-booster="{{ boost.BoosterID }}"><strong>{{ boost.Name }}</strong> <span>{{ boost.Text }}</span></campfire-boost>
+			{% end %}</div>{% end %}
 </article>

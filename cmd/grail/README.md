@@ -23,7 +23,7 @@ pass `--stdin-filename notice.text.grail` to format a plain text buffer. Use
 to list files that need formatting and exit with a nonzero status.
 
 The formatter spaces Grail tags and expressions and indents existing HTML
-and block lines by two spaces per level. It keeps inline markup on the same
+and block lines by one tab per level. It keeps inline markup on the same
 line and preserves indentation inside `pre`, `textarea`, `script` and `style`.
 For `.text.grail` files it only formats Grail tags. It checks expression
 syntax and block structure without loading the app or checking Go types.

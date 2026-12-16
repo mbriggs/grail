@@ -1,15 +1,15 @@
 {{ view.Title("Room notifications") }}{% render "layouts/head", "" %}
 <body class="settings"><main>
-    <a href="/rooms/{{ data.RoomID }}">← Back to room</a>
-    <form class="panel" method="post" action="/rooms/{{ data.RoomID }}/involvement">
-      {% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="PUT">
-      <h1>Room notifications</h1>
-      <label>Notify me
-        <select name="involvement">
-          {% for choice in data.Choices() %}
-            <option value="{{ choice }}" {% if data.Selected(choice) %}selected{% end %}>{{ data.Label(choice) }}</option>
-          {% end %}
-        </select></label>
-      <button>Save changes</button>
-    </form>
-  </main></body></html>
+		<a href="/rooms/{{ data.RoomID }}">← Back to room</a>
+		<form class="panel" method="post" action="/rooms/{{ data.RoomID }}/involvement">
+			{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="PUT">
+			<h1>Room notifications</h1>
+			<label>Notify me
+				<select name="involvement">
+					{% for choice in data.Choices() %}
+						<option value="{{ choice }}" {% if data.Selected(choice) %}selected{% end %}>{{ data.Label(choice) }}</option>
+					{% end %}
+				</select></label>
+			<button>Save changes</button>
+		</form>
+	</main></body></html>

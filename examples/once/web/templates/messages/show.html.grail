@@ -1,6 +1,6 @@
 {% render "messages/message", data.Post %}
 {% if data.CanAdminister %}
-  <a href="{{ view.MessagePath() }}/edit">Edit message</a>
-  {{ view.Forms().ButtonTo("Delete message", view.MessagePath(), "DELETE") }}
+	<a href="{{ view.MessagePath() }}/edit">Edit message</a>
+	{{ view.Forms().ButtonTo("Delete message", view.MessagePath(), "DELETE") }}
 {% end %}
 <a href="/rooms/{{ data.Post.RoomID }}">Back to room</a>

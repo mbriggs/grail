@@ -1,5 +1,5 @@
 {% if data != "" %}<p role="status">{{ data }}</p>{% end %}
 {% render "shared/form", view.Forms().Submission(view.Request.URL.EscapedPath(), "POST") do %}
-  <label>Email address <input type="email" name="email_address" autocomplete="username" required></label>
-  <button>Send verification link</button>
+	<label>Email address <input type="email" name="email_address" autocomplete="username" required></label>
+	<button>Send verification link</button>
 {% end %}

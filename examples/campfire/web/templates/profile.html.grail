@@ -1,28 +1,28 @@
 {{ view.Title("Profile") }}<form class="panel" method="post" enctype="multipart/form-data" action="/users/me/profile">
-  {% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="PATCH">
-  <h1>Profile</h1>
-  {% if view.Alert != "" %}<p role="alert">{{ view.Alert }}</p>{% end %}
-  <label>Name <input name="user[name]" autocomplete="name" required value="{{ data.Viewer.Name }}"></label>
-  <label>Bio <textarea name="user[bio]">
+	{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="PATCH">
+	<h1>Profile</h1>
+	{% if view.Alert != "" %}<p role="alert">{{ view.Alert }}</p>{% end %}
+	<label>Name <input name="user[name]" autocomplete="name" required value="{{ data.Viewer.Name }}"></label>
+	<label>Bio <textarea name="user[bio]">
 {{ data.Viewer.Bio }}</textarea></label>
-  <label>Avatar <input type="file" name="user[avatar]" accept="image/png,image/jpeg,image/gif,image/webp"></label>
-  <label>Email <input type="email" name="user[email_address]" autocomplete="username" required value="{{ data.Viewer.EmailAddress }}"></label>
-  <label>New password <input type="password" name="user[password]" autocomplete="new-password"></label>
-  <label>Current password to change credentials <input type="password" name="user[password_challenge]" autocomplete="current-password"></label>
-  <button class="submit">Save</button><a href="/">Back to rooms</a>
+	<label>Avatar <input type="file" name="user[avatar]" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+	<label>Email <input type="email" name="user[email_address]" autocomplete="username" required value="{{ data.Viewer.EmailAddress }}"></label>
+	<label>New password <input type="password" name="user[password]" autocomplete="new-password"></label>
+	<label>Current password to change credentials <input type="password" name="user[password_challenge]" autocomplete="current-password"></label>
+	<button class="submit">Save</button><a href="/">Back to rooms</a>
 </form>
 <form class="panel" method="post" action="/users/me/avatar">
-  {% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="DELETE">
-  <img src="/users/me/avatar" alt="Current avatar" width="64"><button type="submit">Remove avatar</button>
+	{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="DELETE">
+	<img src="/users/me/avatar" alt="Current avatar" width="64"><button type="submit">Remove avatar</button>
 </form>
 <fieldset class="panel" id="appearance" hidden>
-  <legend>Appearance</legend>
-  <label><input type="radio" name="color_scheme" value="light"> Always light</label>
-  <label><input type="radio" name="color_scheme" value="dark"> Always dark</label>
-  <label><input type="radio" name="color_scheme" value="auto" checked> Same as device</label>
+	<legend>Appearance</legend>
+	<label><input type="radio" name="color_scheme" value="light"> Always light</label>
+	<label><input type="radio" name="color_scheme" value="dark"> Always dark</label>
+	<label><input type="radio" name="color_scheme" value="auto" checked> Same as device</label>
 </fieldset>
 <nav class="panel" aria-label="Your rooms">{% if len(data.Rooms) > 0 %}<h2>Rooms</h2>{% end %}
-  {% for room in data.Rooms %}{% render "membership", room %}{% end %}
-  {% if len(data.Rooms) > 0 && len(data.Directs) > 0 %}<hr>{% end %}
-  {% if len(data.Directs) > 0 %}<h2>Direct conversations</h2>{% end %}
-  {% for room in data.Directs %}{% render "membership", room %}{% end %}</nav>
+	{% for room in data.Rooms %}{% render "membership", room %}{% end %}
+	{% if len(data.Rooms) > 0 && len(data.Directs) > 0 %}<hr>{% end %}
+	{% if len(data.Directs) > 0 %}<h2>Direct conversations</h2>{% end %}
+	{% for room in data.Directs %}{% render "membership", room %}{% end %}</nav>
