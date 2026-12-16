@@ -32,9 +32,6 @@ each workflow. Remove superseded APIs and their callers together.
   session pages and SQLite inventory's locations form to `.html.grail`.
   Remove `web.Templates` and duplicate rendering paths. Preserve escaping,
   form submission, CSRF, CSP, layout and browser regressions.
-- [ ] **Dispatch tests.** Move the nine test files and fixtures from
-  `internal/dispatch` to `web`. Update CI, required test names and evidence
-  links. Run the finite histories and live Rails comparisons in their new home.
 - [ ] **Addresses.** Give `mailer.Message` one representation for each
   address role. Exercise single and multiple recipients, display names,
   reply routing, Bcc privacy, capture and queued delivery on both engines.

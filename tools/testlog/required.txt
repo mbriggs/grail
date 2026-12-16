@@ -317,8 +317,8 @@ github.com/mbriggs/grail/examples/store/web.TestSubscriptionControls
 github.com/mbriggs/grail/examples/store/web.TestEditorFailureKeepsNotice
 github.com/mbriggs/grail/examples/store/web.TestRegionalPages
 github.com/mbriggs/grail/examples/store/web.TestRegionalReload
-github.com/mbriggs/grail/internal/dispatch.TestContentHistories
-github.com/mbriggs/grail/internal/dispatch.TestLayoutPriority
+github.com/mbriggs/grail/web.TestContentHistories
+github.com/mbriggs/grail/web.TestLayoutPriority
 github.com/mbriggs/grail/internal/keycmp.TestFloatKeys
 github.com/mbriggs/grail/internal/sqlitejob.TestCanceledWriter
 github.com/mbriggs/grail/job.TestSelectionPatterns

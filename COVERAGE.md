@@ -1847,15 +1847,15 @@ Validate percent escapes once. Reject controls and literal backslashes
 anywhere. Reject network paths, dot segments and encoded backslashes in
 the path. Preserve encoded backslashes in queries and fragments. This
 avoids Go's path cleanup turning `/items#part/../section` into `/section`.
-[Redirect tests](internal/dispatch/redirect_test.go) cover failure after
-staging a cookie. [Chromium](internal/dispatch/testdata/redirect.mjs) uses
+[Redirect tests](web/redirect_test.go) cover failure after
+staging a cookie. [Chromium](web/testdata/redirect.mjs) uses
 trusted proxy headers, rejects unsafe inputs and follows POST with GET
 for both 302 and 303. DELETE stays DELETE after Campfire's explicit 302
 and becomes GET after Stockroom's default 303. Run `bin/verify external`
 with Playwright configured. Existing direct handlers still own their
 destinations. The public helper is web.Redirect.
 
-[Buffered responses](internal/dispatch/response_test.go) match a direct
+[Buffered responses](web/response_test.go) match a direct
 Go server when a renderer changes a cookie slice and adds a second cookie
 after WriteHeader or the first Write. Staging begins with a copy of
 middleware headers. Add preserves earlier cookies, Del removes defaults
@@ -1867,7 +1867,7 @@ bodies before the outer writer receives any headers. This includes 205
 even though Go's HTTP writer permits a body there. Use direct handlers
 for informational responses and trailers.
 
-[Revalidation](internal/dispatch/response_test.go) covers a changed
+[Revalidation](web/response_test.go) covers a changed
 template, an encrypted notice appearing and disappearing, and deleting
 the notice cookie even on 304. [Message edits](examples/campfire/messages_test.go)
 exercise layout-free frames, 422 redisplay and preserving an existing
@@ -2015,7 +2015,7 @@ the rendered screens and allocation cost.
 A [loopback server](web/controller_test.go) follows a halted request,
 a write redirect, one-shot flash, private revalidation and a 204.
 The client checks that the private policy replaced middleware no-store.
-[Dispatcher tests](internal/dispatch/dispatch_test.go) overlap requests,
+[Dispatcher tests](web/dispatch_test.go) overlap requests,
 cancel at three points and inject action and nested render failures.
 They reject nil and shared controller parents before assigning Request.
 Applications remain responsible for synchronizing shared dependencies.
@@ -2048,17 +2048,17 @@ inputs, empty branches, lexical scope across callbacks, URL filtering
 and rejection of block calls in attribute and script contexts.
 [Campfire requests](examples/campfire/rooms_test.go) check both sides
 of a direct conversation in the [profile](examples/campfire/web/templates/profile.html.grail).
-[Layout selection](internal/dispatch/layout_test.go) compares controller
+[Layout selection](web/layout_test.go) compares controller
 ancestry, explicit choices and suppression with Rails. Campfire now binds
 its [profile layout](examples/campfire/web/templates/layouts/profile.html.grail)
-and page together. [Named content tests](internal/dispatch/content_test.go)
+and page together. [Named content tests](web/dispatch_content_test.go)
 check nested capture against Action View, compare four-write histories
 with a backwards scan, and pause a render after it captures its head slot.
 A layout read failure leaves the snapshot in place. After correction,
 the next request finishes on the new page, slot and layout before the
 first resumes on its original versions. Parse and type errors also leave
 the previous snapshot live. Run
-`go test -race -count=50 -run 'Reload|LayoutFailure|PinnedEntryTree' ./internal/view ./internal/dispatch`.
+`go test -race -count=50 -run 'Reload|LayoutFailure|PinnedEntryTree' ./internal/view ./web`.
 A layout execution failure discards the redirect, cookie and body both
 when returning a string and when [writing directly into dispatch](docs/view-study.md#writing-the-profile-layout-into-dispatch).
 [Costs and limits](docs/view-study.md#named-content)
@@ -2101,7 +2101,7 @@ one branch rejects the template and names the original tag across
 partial, yield and helper boundaries. See [diagnostic limits](docs/view-study.md#partial-scope).
 Run `bin/verify fuzz` or focus on `FuzzViewSource` and `FuzzBlockEscaping`.
 
-[Dispatch tests](internal/dispatch/dispatch_test.go)
+[Dispatch tests](web/dispatch_test.go)
 reuse a request-aware badge from a page, Go helper and action. The
 [application trials](docs/view-study.md#partial-scope) share a form
 wrapper and room links. These results apply to templates compiled together.
@@ -2909,11 +2909,11 @@ and shared card. Run `bin/verify full` for the local cases and
 
 ## Local form submissions
 
-[Button tests](internal/dispatch/forms_test.go) parse HTML and submit
+[Button tests](web/forms_test.go) parse HTML and submit
 the resulting controls through FormProtection for GET, POST, PATCH, PUT
 and DELETE. GET carries no token. Local writes require a token source.
 The internal helpers reject external and ambiguous destinations using
-the [same cases as redirects](internal/dispatch/redirect_test.go).
+the [same cases as redirects](web/redirect_test.go).
 `TestRailsButtonTo` uses Action View with button tags and token embedding
 enabled and the UTF-8 enforcer disabled. Compare action, method, escaped
 label and hidden fields after normalizing override case. Grail's local
@@ -2929,9 +2929,9 @@ After CSRF verification repeated overrides and file parts named
 `_method` return 400. Run `bin/verify full`, then `bin/verify external`
 with Playwright for Rails and browser flows.
 
-[Custom form tests](internal/dispatch/button_test.go) check atomic
+[Custom form tests](web/button_test.go) check atomic
 failure after a valid row and fuzz button output against a contextual
-html/template reference. [Chromium](internal/dispatch/testdata/button.mjs)
+html/template reference. [Chromium](web/testdata/button.mjs)
 submits the labeled button behind a trusted proxy, checks the destination
 and rejects ambiguous actions before rendering. The [live boost
 flow](examples/campfire/testdata/boosts.mjs) checks the same POST and

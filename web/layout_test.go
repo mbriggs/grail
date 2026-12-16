@@ -1,4 +1,4 @@
-package dispatch
+package web_test
 
 import (
 	"fmt"
@@ -12,11 +12,11 @@ import (
 )
 
 type applicationController struct{ web.Controller }
-type catalogController struct{ applicationController }
+type CatalogController struct{ applicationController }
 type layoutHelper struct{}
 type APIItemsController struct {
 	layoutHelper
-	catalogController
+	CatalogController
 }
 type settingsController struct{ web.Controller }
 
@@ -69,7 +69,7 @@ func TestLayoutPriority(t *testing.T) {
 }
 
 func TestSharedLayoutParent(t *testing.T) {
-	type shared struct{ *catalogController }
+	type shared struct{ *CatalogController }
 	if _, err := layout[shared](available(7), "", NoLayout); err == nil {
 		t.Fatal("accepted shared request state during binding")
 	}
@@ -78,7 +78,7 @@ func TestSharedLayoutParent(t *testing.T) {
 func TestAmbiguousLayout(t *testing.T) {
 	type ambiguousController struct {
 		web.Controller
-		catalogController
+		CatalogController
 	}
 	if _, err := layout[ambiguousController](available(7), "", ""); err == nil {
 		t.Fatal("layout selected by field order")

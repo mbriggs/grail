@@ -42,7 +42,7 @@ jobs:
       - name: Exercise in-memory benchmarks once
         run: >-
           go test -run '^$' -bench . -benchtime=1x
-          ./arel ./internal/dispatch ./internal/view ./mailer ./model ./richtext ./web
+          ./arel ./internal/view ./mailer ./model ./richtext ./web
       - name: Fuzz all parser and codec targets
         run: bin/verify fuzz
 

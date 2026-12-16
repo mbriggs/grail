@@ -683,7 +683,7 @@ allocations even for a single button.
 
 ### Repeated buttons
 
-[BenchmarkBoostButtons](../internal/dispatch/button_test.go) compares
+[BenchmarkBoostButtons](../web/button_test.go) compares
 the short helper and a partial wrapping a button with an icon and an
 accessible label. The fixture uses distinct paths and one masked token.
 The partial is a comparison fixture. Live Campfire keeps its buttons
@@ -798,7 +798,7 @@ was flat in Campfire. Framework Go grew by 36 lines including comments.
 The scaffold controller and view templates grew by 19 source lines
 combined. Formatted output size, compiler time and archive size were
 unmeasured. No SQL was added. The [loopback test](../web/controller_test.go)
-and [failure checks](../internal/dispatch/dispatch_test.go) cover
+and [failure checks](../web/dispatch_test.go) cover
 publication and cancellation. See [web](../web/README.md#controller-actions)
 for the action, response and direct handler choices.
 
@@ -823,7 +823,7 @@ Rails' `actionpack/lib/action_controller/metal.rb` calls `new.dispatch`
 for each request. Grail copies a controller value. Embed every controller
 in the chain by value so that installing Request writes to the copy.
 An embedded `*ApplicationController` shared the request slot across
-copies and panicked when nil. [The regression](../internal/dispatch/dispatch_test.go)
+copies and panicked when nil. [The regression](../web/dispatch_test.go)
 checks both cases and allows unrelated pointer dependencies. Layout
 registration and direct dispatch check whether the value already has
 the pointer receiver's request setter. Go promotes that method to the
@@ -836,7 +836,7 @@ No generated or application changes were needed.
 
 Rails Action Controller's `metal/implicit_render.rb` looks up a template
 after an action and sometimes responds with 204 when none exists.
-[Dispatch](../internal/dispatch/dispatch_fixture_test.go) binds a named method to a typed
+[Dispatch](../web/dispatch_fixture_test.go) binds a named method to a typed
 call once at startup. An implicit HTML action needs its lowercased screen
 in the application's existing template set. Missing screens and mismatched
 action results fail registration. Application adapters still prepare the
@@ -866,7 +866,7 @@ M5 Pro, gave these medians.
 
 The timing ranges overlap. Use name and value pairs because the outer
 writer only needs to append them. Reading the mutable map published late
-cookies in the [loopback comparison](../internal/dispatch/response_test.go).
+cookies in the [loopback comparison](../web/response_test.go).
 There are no database calls, generated changes or new public types.
 
 ### Cost against 8400583
@@ -1212,7 +1212,7 @@ when the enclosing layouts move over.
 ## Controller layout selection
 
 Campfire's profile action gets its surrounding document from
-`layouts/profile` by convention. The first [layout lookup](../internal/dispatch/layout_fixture_test.go)
+`layouts/profile` by convention. The first [layout lookup](../web/layout_fixture_test.go)
 trial registered against the existing html/template set at startup.
 Fragments such as message streams skip lookup.
 
@@ -1226,7 +1226,7 @@ at a lookup step. An explicit response choice wins over a controller
 choice. An absent explicit name fails setup. No conventional match
 leaves the body unwrapped.
 
-[The comparison](../internal/dispatch/layout_test.go) exercises three
+[The comparison](../web/layout_test.go) exercises three
 levels of template availability, a controller choice and a response
 choice. It runs a fixed expectation table locally and renders real ERB
 through ActionController with the reference bundle. This covers static
@@ -1269,7 +1269,7 @@ therefore precedes an outer append. Replace discards earlier contributions
 even for an empty body. Give each render fresh content state. A standalone
 helper without Content cannot call these methods.
 
-[The tests](../internal/dispatch/content_test.go) scan four contributions
+[The tests](../web/dispatch_content_test.go) scan four contributions
 in reverse until the last replacement for each slot. An Action View fixture
 matches nested ERB capture and escaped title replacement. In the pinned
 Rails checkout, direct string replacement with `flush: true` preserved
