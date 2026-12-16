@@ -1,4 +1,4 @@
-package mailer
+package deliveries
 
 import (
 	"context"

@@ -17,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 )
 
 func TestRegionalEditor(t *testing.T) {
@@ -117,7 +117,7 @@ func TestRegionalEditor(t *testing.T) {
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	zone, err := time.LoadLocation("America/Toronto")
 	check(t, err)
@@ -189,7 +189,7 @@ func TestConcurrentEditors(t *testing.T) {
 			t.Fatal(ok, err)
 		}
 	}
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	want := map[string]string{
 		"Restock delivery failures for Coffee":       "2 notifications out of 2",

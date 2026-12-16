@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -160,7 +161,7 @@ func TestLabelReport(t *testing.T) {
 		if !worked {
 			return
 		}
-		got, err := mailer.AllSQLite(ctx, db)
+		got, err := deliveries.AllSQLite(ctx, db)
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatal(got, err)
 		}

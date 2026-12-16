@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -23,7 +24,7 @@ func TestCapture(t *testing.T) {
 	db := testdb.Postgres(t, job.Migrations())
 	ctx := t.Context()
 	letter := mailer.Message{To: []mail.Address{{Address: "reader@example.org"}}, Subject: "Tea", Body: "Ready"}
-	capture := func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, 42, letter) }
+	capture := func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 42, letter) }
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +35,7 @@ func TestCapture(t *testing.T) {
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := mailer.All(ctx, db); err != nil || len(got) != 0 {
+	if got, err := deliveries.All(ctx, db); err != nil || len(got) != 0 {
 		t.Fatal(got, err)
 	}
 	if err := pgx.BeginFunc(ctx, db, capture); err != nil {
@@ -43,11 +44,11 @@ func TestCapture(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		retry := letter
 		retry.Subject = "Changed after commit"
-		return mailer.Capture(ctx, tx, 42, retry)
+		return deliveries.Capture(ctx, tx, 42, retry)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := mailer.All(ctx, db); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], letter) {
+	if got, err := deliveries.All(ctx, db); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], letter) {
 		t.Fatal(got, err)
 	}
 }
@@ -72,7 +73,7 @@ func TestCaptureUpgrade(t *testing.T) {
 		{Name: "empty.txt", Type: "text/plain; charset=utf-8", Data: []byte{}},
 	}}
 	capture := func(id int64, msg mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, msg) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, msg) })
 	}
 	empty := plain
 	empty.Attachments = []mailer.Attachment{}
@@ -89,7 +90,7 @@ func TestCaptureUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(r.Migrate(ctx))
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	check(err)
 	if !reflect.DeepEqual(got, []mailer.Message{rich, plain, plain}) {
 		t.Fatalf("unexpected deliveries: %#v", got)
@@ -103,7 +104,7 @@ func TestInlineCapture(t *testing.T) {
 	file := mailer.Attachment{Name: "badge.png", Type: "application/octet-stream", Data: []byte("original")}
 	m := mailer.Message{To: []mail.Address{{Address: "reader@example.org"}}, Body: "Tea", Subject: "Tea", HTML: "<p>Tea</p>", Attachments: []mailer.Attachment{file, image}}
 	capture := func(msg mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, 1, msg) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 1, msg) })
 	}
 	for _, bad := range []mailer.Message{
 		{Attachments: []mailer.Attachment{image}},
@@ -123,7 +124,7 @@ func TestInlineCapture(t *testing.T) {
 	if err := capture(retry); err != nil {
 		t.Fatal(err)
 	}
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	if err != nil || !reflect.DeepEqual(got, []mailer.Message{m}) {
 		t.Fatal(got, err)
 	}
@@ -142,17 +143,17 @@ func TestSingleFormatCapture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, int64(i+1), msg) }); err != nil {
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, int64(i+1), msg) }); err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, msg)
 	}
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
 	var mailbox bytes.Buffer
-	if err := mailer.WriteMailbox(ctx, db, &mailbox); err != nil {
+	if err := deliveries.WriteMailbox(ctx, db, &mailbox); err != nil {
 		t.Fatal(err)
 	}
 	if want := "To: ada@example.org\nSubject: Welcome\n[Tea & cake]\n\nTo: ada@example.org\nSubject: Welcome\n[HTML only]\n\n"; mailbox.String() != want {
@@ -195,7 +196,7 @@ func TestTicketReply(t *testing.T) {
 			t.Errorf("job %d ticket %d", id, ticket)
 		}
 		jobID = id
-		if err := mailer.Capture(ctx, tx, id, reply); err != nil {
+		if err := deliveries.Capture(ctx, tx, id, reply); err != nil {
 			return err
 		}
 		return fail
@@ -203,7 +204,7 @@ func TestTicketReply(t *testing.T) {
 	if _, err := q.WorkOneTx(ctx, db, send); !errors.Is(err, fail) {
 		t.Fatal(err)
 	}
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	check(err)
 	if len(got) != 0 {
 		t.Fatal("rolled back capture survived")
@@ -217,15 +218,15 @@ func TestTicketReply(t *testing.T) {
 	if !worked {
 		t.Fatal("missing retry")
 	}
-	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, jobID, ticketReply()) }))
-	got, err = mailer.All(ctx, db)
+	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, jobID, ticketReply()) }))
+	got, err = deliveries.All(ctx, db)
 	check(err)
 	if !reflect.DeepEqual(got, []mailer.Message{reply}) {
 		t.Fatal("committed recipient lists changed")
 	}
 	checkRecipients(t, got[0], []string{"owner@example.org", "jo@example.org", "team@example.org", "help@example.org", "archive@example.org"})
 	var out bytes.Buffer
-	check(mailer.WriteMailbox(ctx, db, &out))
+	check(deliveries.WriteMailbox(ctx, db, &out))
 	if out.String() != "To: owner@example.org, jo@example.org\nCc: team@example.org, help@example.org\nSubject: Re: ticket 74\nFixed\n\n" {
 		t.Fatal(out.String())
 	}
@@ -236,7 +237,7 @@ func TestRecipientMigration(t *testing.T) {
 	db := testdb.Postgres(t, job.Migrations())
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
 	store := func(id int64, m mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, m) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
 	}
 	single := mailer.Message{To: []mail.Address{{Name: "Reader", Address: "reader@example.org"}}, Bcc: []mail.Address{}}
 	if err := store(1, single); err != nil {
@@ -264,7 +265,7 @@ func TestRecipientMigration(t *testing.T) {
 	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0].To, single.To) || !reflect.DeepEqual(got[1], blind) {
 		t.Fatal("lost private envelope", err)
 	}
@@ -274,7 +275,7 @@ func TestThreadMigration(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
 	store := func(id int64, m mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, m) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
 	}
 	plain := ticketReply()
 	plain.References = []string{}
@@ -306,7 +307,7 @@ func TestThreadMigration(t *testing.T) {
 	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	if err != nil || !reflect.DeepEqual(got, []mailer.Message{ticketReply(), reply}) {
 		t.Fatal(err, got)
 	}
@@ -326,13 +327,13 @@ func TestAutoReplyMigration(t *testing.T) {
 	}
 	m := ticketReply()
 	m.AutoReply = true
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, 2, m) }); err != nil {
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 2, m) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 4); err == nil || !strings.Contains(err.Error(), "automatic replies") {
 		t.Fatal(err)
 	}
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	if err != nil || len(got) != 2 || got[0].AutoReply || !reflect.DeepEqual(got[1], m) {
 		t.Fatal(err, got)
 	}

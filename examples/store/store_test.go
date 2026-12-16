@@ -26,6 +26,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/report"
@@ -412,7 +413,7 @@ func TestRestock(t *testing.T) {
 	if batch.Completed != 2 || batch.FinishedAt == nil || batch.Progress() != 100 {
 		t.Fatal(batch)
 	}
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 || !strings.Contains(letters[0].Subject, "Tea") || letters[0].To[0].Address == letters[1].To[0].Address {
 		t.Fatal(letters)
@@ -433,7 +434,7 @@ func TestRestock(t *testing.T) {
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	check(t, run([]string{"work"}, io.Discard))
 	pending(0)
-	letters, err = mailer.All(ctx, db)
+	letters, err = deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 {
 		t.Fatal("mailed deleted subscription")
@@ -493,7 +494,7 @@ func TestRetry(t *testing.T) {
 	check(t, q.Enqueue(ctx, tx, "retry"))
 	check(t, tx.Commit(ctx))
 	run := func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
-		if err := mailer.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload}); err != nil {
+		if err := deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload}); err != nil {
 			return err
 		}
 		return errors.New("temporary failure")
@@ -501,7 +502,7 @@ func TestRetry(t *testing.T) {
 	if _, err := q.WorkOneTx(ctx, db, run); err == nil {
 		t.Fatal("worker swallowed error")
 	}
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 0 {
 		t.Fatal("partial delivery committed")
@@ -512,13 +513,13 @@ func TestRetry(t *testing.T) {
 		t.Fatal(attempts)
 	}
 	worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
-		return mailer.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload})
+		return deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload})
 	})
 	check(t, err)
 	if !worked {
 		t.Fatal("retry lost")
 	}
-	letters, err = mailer.All(ctx, db)
+	letters, err = deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 1 {
 		t.Fatal(letters)
@@ -694,7 +695,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 			t.Fatal(e.Fields, e.Handled)
 		}
 	}
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 0 {
 		t.Fatal("failed attempts committed mail")
@@ -715,7 +716,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	letters, err = mailer.All(ctx, db)
+	letters, err = deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 1 || letters[0].To[0].Address != "customer@example.org" {
 		t.Fatal(letters)
@@ -768,7 +769,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	}
 	worked, err = inventory.DeliverRestockFailure(t.Context(), db)
 	check(t, err)
-	letters, err = mailer.All(ctx, db)
+	letters, err = deliveries.All(ctx, db)
 	check(t, err)
 	if !worked || len(letters) != 2 || letters[1].To[0].Address != "inventory@example.invalid" || letters[1].Subject != "Restock delivery failures for Tea" || !strings.Contains(letters[1].Body, "failed to deliver 1 notification out of 1") {
 		t.Fatal(worked, letters)
@@ -935,7 +936,7 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 	check(t, err)
 	worked, err := inventory.DeliverRestock(ctx, db)
 	check(t, err)
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	batches, err := job.Batches(ctx, db, 0, 2)
 	check(t, err)

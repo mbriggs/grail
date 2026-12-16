@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/examples/store/inventory"
-	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -99,7 +99,7 @@ func TestNestedRestock(t *testing.T) {
 					t.Fatal(i, worked, err)
 				}
 			}
-			letters, err := mailer.All(ctx, db)
+			letters, err := deliveries.All(ctx, db)
 			check(t, err)
 			var recipients []string
 			for _, letter := range letters {

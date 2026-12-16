@@ -1,4 +1,4 @@
-package mailer
+package deliveries
 
 import (
 	"context"
@@ -8,13 +8,14 @@ import (
 	"io"
 	"net/mail"
 
+	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // CaptureSQLite records one local message in the SQLite job transaction.
 // Use inside a PollTx handler. A retry keeps the first committed message.
-func CaptureSQLite(ctx context.Context, tx *sqlite.Tx, jobID int64, m Message) error {
-	if err := m.checkCapture(); err != nil {
+func CaptureSQLite(ctx context.Context, tx *sqlite.Tx, jobID int64, m mailer.Message) error {
+	if err := m.CheckCapture(); err != nil {
 		return err
 	}
 	single, to := captureTo(m.To)
@@ -22,13 +23,13 @@ func CaptureSQLite(ctx context.Context, tx *sqlite.Tx, jobID int64, m Message) e
  job_id,recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,sender,message_id,html,attachments,
  to_addresses,cc_addresses,bcc_addresses,in_reply_to,reference_ids,auto_reply)
  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO NOTHING`, jobID, single.Address, m.Subject, m.Body,
-		single.Name, m.From.Name, m.ReplyTo.Address, m.ReplyTo.Name, m.From.Address, m.ID, string(m.HTML), jsonList[Attachment](m.Attachments),
+		single.Name, m.From.Name, m.ReplyTo.Address, m.ReplyTo.Name, m.From.Address, m.ID, string(m.HTML), jsonList[mailer.Attachment](m.Attachments),
 		jsonList[mail.Address](to), jsonList[mail.Address](m.Cc), jsonList[mail.Address](m.Bcc), m.InReplyTo, jsonList[string](m.References), m.AutoReply)
 	return err
 }
 
 // AllSQLite reads local deliveries in job order, including private Bcc addresses and attachment bytes.
-func AllSQLite(ctx context.Context, db sqlite.DB) ([]Message, error) {
+func AllSQLite(ctx context.Context, db sqlite.DB) ([]mailer.Message, error) {
 	rows, err := db.QueryContext(ctx, `SELECT recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,
  sender,message_id,html,attachments,to_addresses,cc_addresses,bcc_addresses,in_reply_to,reference_ids,auto_reply
  FROM grail_jobs_deliveries ORDER BY job_id`)
@@ -36,16 +37,16 @@ func AllSQLite(ctx context.Context, db sqlite.DB) ([]Message, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	messages := []Message{}
+	messages := []mailer.Message{}
 	for rows.Next() {
 		var single mail.Address
-		var m Message
+		var m mailer.Message
 		if err := rows.Scan(&single.Address, &m.Subject, &m.Body, &single.Name, &m.From.Name, &m.ReplyTo.Address, &m.ReplyTo.Name,
-			&m.From.Address, &m.ID, &m.HTML, (*jsonList[Attachment])(&m.Attachments), (*jsonList[mail.Address])(&m.To), (*jsonList[mail.Address])(&m.Cc),
+			&m.From.Address, &m.ID, &m.HTML, (*jsonList[mailer.Attachment])(&m.Attachments), (*jsonList[mail.Address])(&m.To), (*jsonList[mail.Address])(&m.Cc),
 			(*jsonList[mail.Address])(&m.Bcc), &m.InReplyTo, (*jsonList[string])(&m.References), &m.AutoReply); err != nil {
 			return nil, err
 		}
-		if err := m.restoreTo(single); err != nil {
+		if err := restoreTo(&m, single); err != nil {
 			return nil, err
 		}
 		messages = append(messages, m)

@@ -22,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 )
 
 func installed(t *testing.T, db *pgxpool.Pool) (*browser, string) {
@@ -182,7 +183,7 @@ func TestVerificationRecipient(t *testing.T) {
 	check(t, invites.Request(ctx, code, " "+strings.ToUpper(address)+" "))
 	worked, err := invites.DeliverOne(ctx, web.Origin)
 	check(t, err)
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	if !worked || len(letters) != 1 || letters[0].To[0].Address != address {
 		t.Fatal("missing normalized recipient")
@@ -243,7 +244,7 @@ func TestVerification(t *testing.T) {
 		}
 		drain(true)
 	}
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 || letters[0].HTML != "" || letters[1].HTML != "" {
 		t.Fatal("expected two text invitations")
@@ -286,7 +287,7 @@ func TestVerification(t *testing.T) {
 	drain(true)
 	_, err = db.Exec(ctx, "UPDATE email_verifications SET expires_at=now() - interval '1 second'")
 	check(t, err)
-	letters, err = mailer.All(ctx, db)
+	letters, err = deliveries.All(ctx, db)
 	check(t, err)
 	expired, err := url.Parse(strings.Fields(letters[2].Body)[0])
 	check(t, err)
@@ -312,7 +313,7 @@ func TestVerification(t *testing.T) {
 		drain(true)
 	}
 	drain(false)
-	after, err := mailer.All(ctx, db)
+	after, err := deliveries.All(ctx, db)
 	check(t, err)
 	if !reflect.DeepEqual(after, letters) {
 		t.Fatal("mailed revoked invitation")
@@ -431,7 +432,7 @@ func TestVerificationConcurrency(t *testing.T) {
 	if len(promoted) != 1 || promoted[0].JobID != waiting || promoted[0].Queue != string(q) || !promoted[0].Released || promoted[0].InTransaction {
 		t.Fatal(promoted)
 	}
-	letters, err := mailer.All(ctx, db)
+	letters, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(letters) != 3 || letters[0].To[0].Address != "bea@example.org" || letters[1].To[0].Address != "bea@example.org" || letters[2].To[0].Address != "cal@example.org" {
 		t.Fatal(letters)
@@ -464,7 +465,7 @@ func TestSelectedWorker(t *testing.T) {
 	if _, err := chat.Rooms.Where(chat.Rooms.ID.Eq(room.ID)).First(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	messages, err := mailer.All(ctx, db)
+	messages, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(messages) != 0 {
 		t.Fatal(messages)
@@ -472,7 +473,7 @@ func TestSelectedWorker(t *testing.T) {
 	env["CAMPFIRE_MAIL"] = "on"
 	check(t, runWith([]string{"work", "campfire.ver*"}))
 	check(t, runWith([]string{"mailbox"}))
-	messages, err = mailer.All(ctx, db)
+	messages, err = deliveries.All(ctx, db)
 	check(t, err)
 	if len(messages) != 1 || messages[0].To[0].Address != "guest@example.com" {
 		t.Fatal(messages)
@@ -483,7 +484,7 @@ func TestSelectedWorker(t *testing.T) {
 	}
 	// A newer writer can capture a rich delivery alongside the old invitation.
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return mailer.Capture(ctx, tx, -1, mailer.Message{
+		return deliveries.Capture(ctx, tx, -1, mailer.Message{
 			To: []mail.Address{{Address: "other@example.org"}}, Subject: "Notes", Body: "Text only", HTML: "<p>Notes</p>",
 			Attachments: []mailer.Attachment{{Name: "notes.txt", Type: "text/plain", Data: []byte("Hi")}},
 		})
@@ -623,7 +624,7 @@ func recoverVerification(t *testing.T, dispatcher bool) {
 	if dispatcher {
 		check(t, runDispatcher(observed, db))
 		// Promotion must leave the second message for the worker.
-		letters, err := mailer.All(ctx, db)
+		letters, err := deliveries.All(ctx, db)
 		check(t, err)
 		if len(letters) != 1 || len(released) != 1 {
 			t.Fatal(len(letters), released)
@@ -632,7 +633,7 @@ func recoverVerification(t *testing.T, dispatcher bool) {
 	} else {
 		check(t, w.Drain(observed))
 	}
-	messages, err := mailer.All(ctx, db)
+	messages, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(released) != 1 || released[0] != id || len(messages) != 2 {
 		t.Fatal(released, len(messages))

@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -59,7 +60,7 @@ func PasswordResetHandler(origin string) job.Handler {
 		if err != nil {
 			return err
 		}
-		return mailer.Capture(ctx, tx, id, mailer.Message{
+		return deliveries.Capture(ctx, tx, id, mailer.Message{
 			To: []mail.Address{{Address: req.Email}}, Subject: "Reset your password",
 			Body: origin + "/session/password_resets/" + token + "\n\nThis link will work for 15 minutes.",
 		})

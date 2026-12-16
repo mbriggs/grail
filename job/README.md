@@ -10,8 +10,8 @@ Commit the [job baseline](migrations/001_job_baseline.sql),
 [recipient lists](migrations/003_delivery_recipients.sql),
 [thread identifiers](migrations/004_delivery_thread.sql) and
 [automatic replies](migrations/005_delivery_auto_reply.sql) copied into
-`db/migrate`. Applications on the baseline can repeat both commands
-before deploying the [new mailer](../mailer/README.md). The second
+`db/migrate`. Repeat both commands to apply pending
+[delivery migrations](../mailer/README.md#local-postgresql-capture). The second
 migration accepts existing text rows. Its rollback refuses to discard
 rich deliveries. The third adds nullable recipient lists. Archive and
 drain captures with address lists before rolling it back. The fourth
@@ -20,13 +20,6 @@ to discard either. The fifth treats existing mail as ordinary mail.
 Archive and drain automatic replies before rolling it back.
 Reinstalling preserves local edits to scoped migrations.
 Add `cache` to the install command for the shared counter table.
-
-**Pre-release cutover.** Applications using the earlier 27 scripts need
-a fresh database and a migration directory with the new baseline in place
-of the old job scripts. Keep the old database and its migration history
-together. Drain work and archive data before retiring it. The installer
-does not reset a database or convert old histories. Running both sets
-of migrations fails when PostgreSQL sees the existing schema.
 
 For rollback, stop services and empty all job tables, including deliveries,
 processes, schedules and batch history. The reverse migration locks the

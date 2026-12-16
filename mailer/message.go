@@ -1,3 +1,4 @@
+// Package mailer composes MIME messages and delivers them to files or SMTP.
 package mailer
 
 import (
@@ -328,4 +329,26 @@ func (f Attachment) add(mixed *multipart.Writer) error {
 
 func nonASCII(s string) bool {
 	return len(s) != utf8.RuneCountInString(s)
+}
+
+// CheckCapture validates recipients, thread identifiers, inline references
+// and attachment text for local capture. Encode also checks transport fields
+// such as the sender and message ID.
+func (m Message) CheckCapture() error {
+	if _, err := m.Destinations(); err != nil {
+		return err
+	}
+	if err := m.checkThread(); err != nil {
+		return err
+	}
+	if _, err := m.inlineCount(); err != nil {
+		return err
+	}
+	// JSON would silently replace invalid UTF-8 in attachment metadata.
+	for _, a := range m.Attachments {
+		if !utf8.ValidString(a.Name) || !utf8.ValidString(a.Type) {
+			return errors.New("invalid UTF-8 in attachment metadata")
+		}
+	}
+	return nil
 }

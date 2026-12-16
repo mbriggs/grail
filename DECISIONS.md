@@ -407,8 +407,8 @@ customize. Generate editable session and password reset handlers that use
 shared cookie and request protection. The application owns those files
 after generation. Keep schema-derived records separately regenerable.
 
-Reserve `mailer` for outbound delivery and capture, `mailbox` for inbound
-mail and `storage` for attachments. [Local capture](mailer/capture.go)
+Reserve `mailer` for outbound delivery, `mailer/deliveries` for capture, `mailbox` for inbound
+mail and `storage` for attachments. [Local capture](mailer/deliveries/capture.go)
 stores one outbound message per PostgreSQL job. Both examples retain
 their `mailbox` command to inspect those deliveries.
 
@@ -1283,7 +1283,7 @@ the mixed rows through a typed projection with `coalesce(html, '')` and
 nullable attachments. The old All projection returned only plain text in
 both layouts. The [Stockroom](examples/store/store_test.go) and
 [Campfire](examples/campfire/invitation_test.go) commands now share a
-[text reader](mailer/mailbox.go) streams plain alternatives without loading
+[text reader](mailer/deliveries/mailbox.go) that streams plain alternatives without loading
 attachment data. The [installed migration](job/migrations/002_delivery_parts.sql)
 adds nullable fields. [Upgrade tests](mailer/capture_test.go) keep old and new
 plain rows through rollback and reject downgrade with rich data. The public
@@ -2688,12 +2688,34 @@ between the MIME message, private recipients and committed capture.
 
 ### D95. Who owns local SQLite mail capture?
 
-Call `mailer.CaptureSQLite(ctx, tx, id, message)` inside `PollTx`.
+Import `github.com/mbriggs/grail/mailer/deliveries` only for durable capture.
+Call `deliveries.CaptureSQLite(ctx, tx, id, message)` inside `PollTx`.
+PostgreSQL workers use `deliveries.Capture(ctx, tx, id, message)`.
 The queue supplies the identity and transaction. Install the table
 through the job migrations as on PostgreSQL. This costs one empty table
 for workers without mail and avoids coordinating two installers for a
 single operation. Keep the job ID after removal from the pending queue.
 A foreign key with cascading deletion would erase every completed letter.
+
+The PostgreSQL baseline creates the table and four subsequent migrations
+extend it. SQLite adds it at version 14. Splitting the installer would
+require coordinating existing migration histories and the PostgreSQL
+schema rollback for one optional table. Keep the SQL with jobs and
+verify [installation](cmd/grail/install_test.go), [PostgreSQL upgrades](mailer/capture_test.go)
+and [SQLite downgrade refusal](mailer/sqlite_test.go). Neither queue
+needs the delivery package to run.
+
+A standalone Go 1.27.3 arm64 app encoding one fixed message went from
+245 to 195 dependencies (12 pgx packages to zero) and 5,562,994 to
+5,091,858 executable bytes. Three forced `go build -a -p 4` runs per
+layout took 4.71–5.52 s and 2.47–2.52 s respectively. These sequential
+local runs include toolchain work and background load. MIME bytes matched.
+Encoding stayed at 36 allocations and 1,209 bytes. Capture against a
+stub transaction stayed at 14 and 504, with one insert on either engine
+and no additional queries. The split adds four framework lines, four
+example lines, 27 test lines, a package and `Message.CheckCapture` for
+validation without transport fields. Generated code is unchanged.
+Injecting a record import failed [dependency verification](tools/testlog/inventory_test.go).
 
 Give the first committed message for each job a stable place in the
 mailbox. Repeated content from distinct jobs remains visible, as with

@@ -443,7 +443,7 @@ poll := sqlitejob.BatchCallbacks(db, LabelReportProducer())
 
 Run `CaptureLabelReports(db, staff)` to archive the resulting notices
 with their job acknowledgments. Inspect them with
-[`mailer.WriteMailboxSQLite`](../../mailer/README.md#local-sqlite-capture).
+[`deliveries.WriteMailboxSQLite`](../../mailer/README.md#local-sqlite-capture).
 
 Upgrade every worker and maintenance CLI before writing
 `RequireProducer`. Older binaries ignore this flag. Register the same
@@ -597,8 +597,7 @@ idempotent. Even empty paused queues appear in `sqlitejob.Queues(ctx, db)`.
 `Labels.Stats(ctx, db)` counts ready, scheduled, blocked, claimed, expired and
 failed jobs in one snapshot. Expired leases can be reclaimed after
 resume. Latency measures the oldest ready job's time since eligibility,
-including time paused. Legacy immediate jobs stored zero for their due
-time. They count as ready but contribute no age. A keyed schedule stays scheduled
+including time paused. Immediate jobs with a zero due time count as ready but contribute no age. A keyed schedule stays scheduled
 until dispatch. Blocked jobs wait for capacity.
 
 ### Clear ready labels

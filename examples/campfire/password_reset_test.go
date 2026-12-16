@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -26,7 +27,7 @@ func drainResetMail(t *testing.T, db *pgxpool.Pool) []mailer.Message {
 	w, err := buildWorker(db, web.Config{Origin: resetOrigin}, []string{"campfire.password_reset"})
 	check(t, err)
 	check(t, w.Drain(t.Context()))
-	letters, err := mailer.All(t.Context(), db)
+	letters, err := deliveries.All(t.Context(), db)
 	check(t, err)
 	return letters
 }
@@ -150,7 +151,7 @@ func TestPasswordResetRecipient(t *testing.T) {
 	check(t, invites.Request(ctx, account.JoinCode, address))
 	worked, err := invites.DeliverOne(ctx, resetOrigin)
 	check(t, err)
-	notes, err := mailer.All(ctx, db)
+	notes, err := deliveries.All(ctx, db)
 	check(t, err)
 	if !worked || len(notes) != 1 || notes[0].To[0].Address != address {
 		t.Fatal("expected existing-account notification")

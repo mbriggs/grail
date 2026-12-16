@@ -1,7 +1,10 @@
 # Outbound mail
 
 Use one message for local inspection, preview and delivery. A plain local
-message needs three fields. Import `net/mail` for addresses.
+message needs three fields. Import `net/mail` for addresses and
+`github.com/mbriggs/grail/mailer` for composition, files and SMTP.
+For transactional database capture, also import
+`github.com/mbriggs/grail/mailer/deliveries`.
 
 ```go
 msg := mailer.Message{
@@ -9,7 +12,7 @@ msg := mailer.Message{
     Subject:   "Reset your password",
     Body:      resetURL,
 }
-return mailer.Capture(ctx, tx, jobID, msg)
+return deliveries.Capture(ctx, tx, jobID, msg)
 ```
 
 Use a printable subject of up to 980 UTF-8 bytes. The encoder folds
@@ -179,7 +182,7 @@ reply, err := (mailer.Message{
 if err != nil {
     return err
 }
-return mailer.Capture(ctx, tx, jobID, reply)
+return deliveries.Capture(ctx, tx, jobID, reply)
 ```
 
 The copy replaces any previous thread. The parent's Message-ID becomes
@@ -316,12 +319,12 @@ In a SQLite worker, use the transaction and job ID supplied by the queue.
 
 ```go
 poll := notices.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, msg mailer.Message) error {
-    return mailer.CaptureSQLite(ctx, tx, id, msg)
+    return deliveries.CaptureSQLite(ctx, tx, id, msg)
 })
 ```
 
-Use `mailer.AllSQLite(ctx, db)` for complete messages or
-`mailer.WriteMailboxSQLite(ctx, db, out)` for a text preview without Bcc
+Use `deliveries.AllSQLite(ctx, db)` for complete messages or
+`deliveries.WriteMailboxSQLite(ctx, db, out)` for a text preview without Bcc
 or attachment data. Both list by job ID even when a higher priority job
 finished first. Capture commits with job completion. A failed attempt
 leaves no delivery and a duplicate ID keeps the first committed message.
@@ -332,8 +335,8 @@ Migration 014 refuses downgrade while the table holds mail.
 Install the capture tables with `grail generate install job` and `grail db:migrate`.
 Capture stores the supplied parts in the job transaction. The first
 committed capture wins. Empty attachment and address lists read back as nil. Use
-`mailer.All(ctx, db)` to inspect complete messages in job order or
-`mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives. HTML-only messages show `[HTML only]`.
+`deliveries.All(ctx, db)` to inspect complete messages in job order or
+`deliveries.WriteMailbox(ctx, db, out)` to stream their text alternatives. HTML-only messages show `[HTML only]`.
 
 `All` returns the private Bcc list. The terminal preview omits it.
 Capture checks recipients, thread IDs and inline IDs. Encode checks transport fields. Call `Encode` in delivery

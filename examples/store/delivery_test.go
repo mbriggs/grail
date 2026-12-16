@@ -12,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/mailbox"
-	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 )
 
 func localMail(t *testing.T) {
@@ -62,7 +62,7 @@ func TestDeliveryWorker(t *testing.T) {
 	t.Setenv("STORE_MAIL_ORIGIN", "https://store.example.org")
 	t.Setenv("STORE_MAIL_FROM", "alerts@shop.example.net")
 	check(t, runWorker(ctx, db, "work", provider.Client().Transport))
-	messages, err := mailer.All(ctx, db)
+	messages, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(replies) != 1 || len(messages) != 0 {
 		t.Fatal("expected queued message to reach only the provider")

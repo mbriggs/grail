@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	sqlitejob "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
@@ -40,18 +41,18 @@ func TestSQLiteCapture(t *testing.T) {
 			m.Attachments = []mailer.Attachment{}
 		}
 		id := int64(i + 1)
-		if _, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, mailer.CaptureSQLite(ctx, tx, id, m) }); err != nil {
+		if _, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, deliveries.CaptureSQLite(ctx, tx, id, m) }); err != nil {
 			t.Fatal(err)
 		}
-		if err := pgx.BeginFunc(ctx, pg, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, m) }); err != nil {
+		if err := pgx.BeginFunc(ctx, pg, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) }); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := mailer.AllSQLite(ctx, db)
+	got, err := deliveries.AllSQLite(ctx, db)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
-	reference, err := mailer.All(ctx, pg)
+	reference, err := deliveries.All(ctx, pg)
 	if err != nil || !reflect.DeepEqual(got, reference) {
 		t.Fatal(reference, err)
 	}
@@ -59,23 +60,23 @@ func TestSQLiteCapture(t *testing.T) {
 	if _, err := pg.Exec(ctx, "UPDATE grail_jobs.deliveries SET recipient='extra@example.org' WHERE job_id=2"); err != nil {
 		t.Fatal(err)
 	}
-	if partial, err := mailer.All(ctx, pg); err == nil || partial != nil {
+	if partial, err := deliveries.All(ctx, pg); err == nil || partial != nil {
 		t.Fatal(partial, err)
 	}
 	if _, err := pg.Exec(ctx, "UPDATE grail_jobs.deliveries SET recipient='' WHERE job_id=2"); err != nil {
 		t.Fatal(err)
 	}
 	var preview, pgPreview bytes.Buffer
-	if err := mailer.WriteMailbox(ctx, pg, &pgPreview); err != nil {
+	if err := deliveries.WriteMailbox(ctx, pg, &pgPreview); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_deliveries SET attachments='[1]' WHERE job_id=2"); err != nil {
 		t.Fatal(err)
 	}
-	if partial, err := mailer.AllSQLite(ctx, db); err == nil || partial != nil {
+	if partial, err := deliveries.AllSQLite(ctx, db); err == nil || partial != nil {
 		t.Fatal(partial, err)
 	}
-	if err := mailer.WriteMailboxSQLite(ctx, db, &preview); err != nil {
+	if err := deliveries.WriteMailboxSQLite(ctx, db, &preview); err != nil {
 		t.Fatal(err)
 	}
 	if preview.String() != pgPreview.String() || !strings.Contains(preview.String(), "[HTML only]") || strings.Contains(preview.String(), "private") || strings.Contains(preview.String(), "archive@example.org") {
@@ -102,16 +103,16 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 	recipient := "rollback@example.org"
 	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, subject string) error {
 		m := mailer.Message{To: []mail.Address{{Address: recipient}}, Subject: subject}
-		if err := mailer.CaptureSQLite(ctx, tx, id, m); err != nil {
+		if err := deliveries.CaptureSQLite(ctx, tx, id, m); err != nil {
 			return err
 		}
 		m.Subject = "duplicate"
-		return mailer.CaptureSQLite(ctx, tx, id, m)
+		return deliveries.CaptureSQLite(ctx, tx, id, m)
 	})
 	if _, err := poll(ctx); err == nil || !strings.Contains(err.Error(), "ack fault") {
 		t.Fatal(err)
 	}
-	if got, err := mailer.AllSQLite(ctx, db); err != nil || len(got) != 0 {
+	if got, err := deliveries.AllSQLite(ctx, db); err != nil || len(got) != 0 {
 		t.Fatal(got, err)
 	}
 	run("DROP TRIGGER lose_ack")
@@ -127,7 +128,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	want := []mailer.Message{{To: []mail.Address{{Address: recipient}}, Subject: "first"}, {To: []mail.Address{{Address: recipient}}, Subject: "second"}}
-	if got, err := mailer.AllSQLite(ctx, db); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := deliveries.AllSQLite(ctx, db); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
 }
@@ -151,7 +152,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
-		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}})
+		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}})
 	})
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
@@ -159,7 +160,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	if err := r.To(ctx, 13); err == nil {
 		t.Fatal("dropped captured mail")
 	}
-	if got, err := mailer.AllSQLite(ctx, db); err != nil || len(got) != 1 {
+	if got, err := deliveries.AllSQLite(ctx, db); err != nil || len(got) != 1 {
 		t.Fatal(got, err)
 	}
 	if _, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_deliveries"); err != nil {
@@ -197,7 +198,7 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	db := appdb.SQLite(t, sqlitejob.Migrations())
 	const q sqlitejob.Queue[string] = "desk"
 	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, item string) error {
-		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
+		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
 	})
 	for _, item := range []string{"previous", "Tea", "Tea", "Coffee"} {
 		if err := q.Enqueue(ctx, db, item); err != nil {
@@ -207,7 +208,7 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 			t.Fatal(ok, err)
 		}
 	}
-	messages, err := mailer.AllSQLite(ctx, db)
+	messages, err := deliveries.AllSQLite(ctx, db)
 	if err != nil || len(messages) != 4 {
 		t.Fatal(messages, err)
 	}

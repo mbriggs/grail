@@ -14,8 +14,8 @@ import (
 )
 
 type listedPackage struct {
-	Dir, ImportPath                    string
-	Imports, TestGoFiles, XTestGoFiles []string
+	Dir, ImportPath                          string
+	Imports, Deps, TestGoFiles, XTestGoFiles []string
 }
 
 // Check the independent inventory against packages included by Go. In
@@ -34,7 +34,7 @@ func TestVerificationInventory(t *testing.T) {
 		covered[key.Package] = true
 	}
 
-	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,TestGoFiles,XTestGoFiles", "./...")
+	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,Deps,TestGoFiles,XTestGoFiles", "./...")
 	list.Dir = "../.."
 	list.Stderr = os.Stderr
 	out, err := list.Output()
@@ -48,6 +48,9 @@ func TestVerificationInventory(t *testing.T) {
 			t.Fatal(err)
 		}
 		checkExampleImports(t, pkg)
+		if pkg.ImportPath == "github.com/mbriggs/grail/mailer" {
+			checkMailImports(t, pkg.Deps)
+		}
 		files := append(pkg.TestGoFiles, pkg.XTestGoFiles...)
 		if len(files) > 0 && !covered[pkg.ImportPath] {
 			t.Errorf("%s has tests but no required regression", pkg.ImportPath)
@@ -90,5 +93,19 @@ func checkExampleImports(t *testing.T, pkg listedPackage) {
 			continue
 		}
 		t.Errorf("%s imports %s directly, which external applications cannot use", pkg.ImportPath, dep)
+	}
+}
+
+// MIME, SMTP and file delivery must work without either database adapter.
+func checkMailImports(t *testing.T, deps []string) {
+	t.Helper()
+	if len(deps) == 0 {
+		t.Fatal("go list omitted mailer dependencies")
+	}
+	for _, dep := range deps {
+		switch dep {
+		case "github.com/jackc/pgx/v5", "modernc.org/sqlite", "github.com/mbriggs/grail/record", "github.com/mbriggs/grail/record/sqlite":
+			t.Errorf("mailer pulls in %s", dep)
+		}
 	}
 }

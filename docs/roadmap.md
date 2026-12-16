@@ -26,11 +26,6 @@ when changing startup or the worker boundary.
 
 ### Package ownership before v0.1
 
-- [ ] **Separate mail encoding and capture decisions.** Test pure MIME and
-  SMTP imports without database adapters. Revisit [D95](../DECISIONS.md#d95-who-owns-local-sqlite-mail-capture)
-  for ownership of delivery migrations on both engines. Compare fresh
-  installs, job-only apps and upgrades with existing mail. Preserve atomic
-  capture and retry identity. Record any change to the installer contract.
 - [ ] **Settle time and worker boundaries.** Evaluate moving `ZonedTime`
   and Rails zone names to `calendar`, placing SQLite supervision with its
   adapter and aligning `job/sqlite` naming with `record/sqlite` and

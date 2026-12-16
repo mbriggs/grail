@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 )
 
 // The desk has already authorized ticket 74. A message claiming to be
@@ -98,7 +99,7 @@ func TestTicketThread(t *testing.T) {
 			return err
 		}
 		msg.To = []mail.Address{{Address: owner}}
-		return mailer.Capture(ctx, tx, id, msg)
+		return deliveries.Capture(ctx, tx, id, msg)
 	}
 	if worked, err := replies.WorkOneTx(ctx, db, send); err != nil || !worked {
 		t.Fatal(worked, err)
@@ -106,7 +107,7 @@ func TestTicketThread(t *testing.T) {
 	if worked, err := replies.WorkOneTx(ctx, db, send); err != nil || worked {
 		t.Fatal("extra reply", worked, err)
 	}
-	got, err := mailer.All(ctx, db)
+	got, err := deliveries.All(ctx, db)
 	check(err)
 	if len(got) != 1 {
 		t.Fatal(len(got))

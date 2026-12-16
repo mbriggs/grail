@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -76,14 +77,14 @@ func deskBounce(t *testing.T) bounceResult {
 			return err
 		}
 		msg.To = []mail.Address{{Address: owner}}
-		return mailer.Capture(ctx, tx, id, msg)
+		return deliveries.Capture(ctx, tx, id, msg)
 	}
 	worked, err := notices.WorkOneTx(ctx, db, send)
 	check(err)
 	if !worked {
 		t.Fatal("missing notification")
 	}
-	messages, err := mailer.All(ctx, db)
+	messages, err := deliveries.All(ctx, db)
 	check(err)
 	if len(messages) != 1 || !messages[0].AutoReply {
 		t.Fatal(messages)

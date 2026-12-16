@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/locale"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -47,7 +48,7 @@ func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 		if err != nil {
 			return err
 		}
-		return mailer.Capture(ctx, tx, id, msg)
+		return deliveries.Capture(ctx, tx, id, msg)
 	})
 }
 
@@ -75,7 +76,7 @@ func RestockCallbacks(db record.DB) job.Poll {
 // DeliverRestockFailure captures the original batch outcome even after manual retries.
 func DeliverRestockFailure(ctx context.Context, db record.DB) (bool, error) {
 	return failures.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, b job.BatchNotification[restockFailure]) error {
-		return mailer.Capture(ctx, tx, id, failureNotice(ctx, b))
+		return deliveries.Capture(ctx, tx, id, failureNotice(ctx, b))
 	})
 }
 

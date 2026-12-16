@@ -17,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
-	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -61,7 +61,7 @@ func run(args []string, out io.Writer) error {
 		case "work", "worker", "workers":
 			return runWorker(ctx, db, args[0], nil)
 		case "mailbox":
-			return mailer.WriteMailbox(ctx, db, out)
+			return deliveries.WriteMailbox(ctx, db, out)
 		default:
 			return errors.New("usage: store [work|worker|workers|mailbox|preview]")
 		}

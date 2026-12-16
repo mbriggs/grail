@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 )
 
 type verificationRequest struct{ Code, Email string }
@@ -104,7 +105,7 @@ func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64
 		if err != nil {
 			return err
 		}
-		return mailer.Capture(ctx, tx, id, msg)
+		return deliveries.Capture(ctx, tx, id, msg)
 	}
 }
 

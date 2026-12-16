@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -77,7 +78,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 			return err
 		}
 		m.To = []mail.Address{{Address: owner}}
-		return mailer.CaptureSQLite(ctx, tx, id, m)
+		return deliveries.CaptureSQLite(ctx, tx, id, m)
 	})
 	if ok, err := poll(ctx); ok || err != nil {
 		t.Fatal("reply survived rollback", ok, err)
@@ -100,7 +101,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 	if ok, err := poll(ctx); ok || err != nil {
 		t.Fatal("extra reply", ok, err)
 	}
-	got, err := mailer.AllSQLite(ctx, db)
+	got, err := deliveries.AllSQLite(ctx, db)
 	if err != nil || len(got) != 1 {
 		t.Fatal(got, err)
 	}

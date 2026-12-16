@@ -10,7 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 )
 
 func TestReplyWorker(t *testing.T) {
@@ -30,7 +30,7 @@ func TestReplyWorker(t *testing.T) {
 	_, err = input.Save(ctx, db, item.ID)
 	check(t, err)
 	check(t, run([]string{"work"}, io.Discard))
-	messages, err := mailer.All(ctx, db)
+	messages, err := deliveries.All(ctx, db)
 	check(t, err)
 	if len(messages) != 1 || !strings.HasPrefix(messages[0].ReplyTo.Address, "stop+") {
 		t.Fatal("missing reply address")

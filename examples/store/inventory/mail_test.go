@@ -28,6 +28,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -586,7 +587,7 @@ func TestRestockSubjectFallback(t *testing.T) {
 		if worked, err := DeliverRestock(ctx, db); err != nil || !worked {
 			t.Fatalf("capture worked=%v err=%v", worked, err)
 		}
-		captured, err := mailer.All(ctx, db)
+		captured, err := deliveries.All(ctx, db)
 		if err != nil || len(captured) != i+1 || captured[i].Subject != want {
 			t.Fatal(captured, err)
 		}

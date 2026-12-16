@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -190,7 +191,7 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 // acknowledges the report. Use a separate external worker for SMTP.
 func CaptureLabelReports(db *sql.DB, staff string) job.Poll {
 	return LabelReports.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, r job.BatchResult) error {
-		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{
+		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{
 			To: []mail.Address{{Address: staff}}, Subject: fmt.Sprintf("Label run %d", r.ID),
 			Body: fmt.Sprintf("%d printed, %d failed.", r.Completed, r.Failed),
 		})

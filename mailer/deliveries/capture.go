@@ -1,20 +1,20 @@
-// Package mailer composes MIME messages and captures local deliveries.
-package mailer
+// Package deliveries captures local messages in the transaction that completes a job.
+package deliveries
 
 import (
 	"context"
 	"errors"
 	"net/mail"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record"
 )
 
 // Capture records at most one message per job in the PostgreSQL job schema.
 // A retry keeps the first committed message.
-func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
-	if err := m.checkCapture(); err != nil {
+func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m mailer.Message) error {
+	if err := m.CheckCapture(); err != nil {
 		return err
 	}
 	single, to := captureTo(m.To)
@@ -38,7 +38,7 @@ func optionalList[T any](list []T) []T {
 }
 
 // All reads captured parts in job order, including private Bcc addresses and attachment bytes.
-func All(ctx context.Context, db record.DB) ([]Message, error) {
+func All(ctx context.Context, db record.DB) ([]mailer.Message, error) {
 	rows, err := db.Query(ctx, `SELECT recipient,subject,body,
  coalesce(recipient_name,''),coalesce(from_name,''),coalesce(reply_to,''),coalesce(reply_to_name,''),
  coalesce(sender,''),coalesce(message_id,''),coalesce(html,''),attachments,to_addresses,cc_addresses,bcc_addresses,
@@ -47,35 +47,16 @@ func All(ctx context.Context, db record.DB) ([]Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Message, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (mailer.Message, error) {
 		var single mail.Address
-		var m Message
+		var m mailer.Message
 		err := row.Scan(&single.Address, &m.Subject, &m.Body, &single.Name, &m.From.Name,
 			&m.ReplyTo.Address, &m.ReplyTo.Name, &m.From.Address, &m.ID, &m.HTML, &m.Attachments, &m.To, &m.Cc, &m.Bcc, &m.InReplyTo, &m.References, &m.AutoReply)
 		if err == nil {
-			err = m.restoreTo(single)
+			err = restoreTo(&m, single)
 		}
 		return m, err
 	})
-}
-
-func (m Message) checkCapture() error {
-	if _, err := m.Destinations(); err != nil {
-		return err
-	}
-	if err := m.checkThread(); err != nil {
-		return err
-	}
-	if _, err := m.inlineCount(); err != nil {
-		return err
-	}
-	// JSON would silently replace invalid UTF-8 in attachment metadata.
-	for _, a := range m.Attachments {
-		if !utf8.ValidString(a.Name) || !utf8.ValidString(a.Type) {
-			return errors.New("invalid UTF-8 in attachment metadata")
-		}
-	}
-	return nil
 }
 
 // The capture tables store a lone recipient in scalar columns so that
@@ -87,7 +68,7 @@ func captureTo(to []mail.Address) (mail.Address, []mail.Address) {
 	return mail.Address{}, to
 }
 
-func (m *Message) restoreTo(single mail.Address) error {
+func restoreTo(m *mailer.Message, single mail.Address) error {
 	if single == (mail.Address{}) {
 		return nil
 	}
