@@ -12,6 +12,14 @@ try {
   const tab = await context.newPage()
   tab.on("pageerror", err => console.error(err))
   const field = tab.locator("#composer [contenteditable=true]")
+  async function cableConnection(page, action) {
+    await page.evaluate(async action => {
+      const {cable} = await import("/assets/turbo.min.js")
+      const consumer = await cable.getConsumer()
+      consumer[action]()
+    },action)
+    await page.locator("[data-connected]").waitFor({state:action === "connect" ? "attached" : "detached"})
+  }
   const room = async id => {
     await tab.goto(url + "/rooms/" + id)
     await tab.waitForSelector("[data-connected]", {state:"attached"})
@@ -204,8 +212,7 @@ try {
   await observed.locator(".boost").waitFor({state:"detached"})
   // Disconnect with a focused draft. Reconnect must restore missed boosts
   // without replacing the form or its selection.
-  await reader.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).disconnect())
-  await reader.locator("[data-connected]").waitFor({state:"detached"})
+  await cableConnection(reader, "disconnect")
   await post.getByRole("link",{name:"Edit message"}).click()
   await edit.locator(image).waitFor()
   await edit.press("End")
@@ -218,8 +225,7 @@ try {
   assert.deepEqual(await reactions.allTextContents(),["👍","👏","👋","💪","❤️","😂","🎉","🔥"])
   await reactions.last().click()
   await post.locator(".boost").getByText("🔥").waitFor()
-  await reader.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
-  await reader.locator("[data-connected]").waitFor({state:"attached"})
+  await cableConnection(reader, "connect")
   await observed.locator(".boost").getByText("🔥").waitFor()
   await observed.locator(".lexxy-content").filter({hasText:"Offline"}).waitFor()
   await checkDraft()
@@ -239,6 +245,18 @@ try {
   await deleteOnPhone.tap()
   await post.locator(".boost").waitFor({state:"detached"})
   await spectator.close()
+
+  // A quote carries visible text. Only the original keeps the signed slot.
+  const originalEmoji = "#" + await post.getAttribute("id")
+  const emojiPath = await post.locator(image).getAttribute("src")
+  await post.getByRole("button",{name:"Reply"}).click()
+  await field.locator("blockquote").filter({hasText:":campfire:"}).waitFor()
+  assert.equal(await field.locator("blockquote img").count(),0)
+  await field.pressSequentially("Quoted icon")
+  await field.press("Enter")
+  const quoted = tab.locator("article").filter({hasText:"Quoted icon"})
+  await quoted.locator("blockquote " + image).waitFor()
+  await empty()
 
   await field.pressSequentially("Hey @Kev")
   await tab.locator(".lexxy-prompt-menu__item").filter({hasText:"<em>Kevin</em>"}).waitFor()
@@ -289,8 +307,20 @@ try {
   // A server error keeps the draft. A successful response must not
   // erase edits made while the submission was in flight.
   const path = "**/rooms/1/messages"
-  await tab.route(path, route => route.fulfill({status:503}), {times:1})
+  // A history refresh can use the same URL. Inject faults into writes only.
+  async function nextPost(pattern, handle) {
+    let used = false
+    async function intercept(route) {
+      if (used || route.request().method() !== "POST") return route.fallback()
+      used = true
+      await handle(route)
+      await tab.unroute(pattern, intercept)
+    }
+    await tab.route(pattern, intercept)
+  }
+  await nextPost(path, route => route.fulfill({status:503}))
   await field.pressSequentially("Keep me")
+  await restored("Keep me")
   await field.press("Enter")
   await tab.getByRole("status").filter({hasText:"Could not confirm"}).waitFor()
   await tab.locator(".message--failed .lexxy-content").filter({hasText:"Keep me"}).waitFor()
@@ -299,11 +329,11 @@ try {
   await restored("Keep me")
   let release
   const held = new Promise(resolve => { release = resolve })
-  await tab.route(path, async route => {
+  await nextPost(path, async route => {
     const response = await route.fetch()
     await held
     await route.fulfill({response})
-  }, {times:1})
+  })
   await field.press("Enter")
   try {
     await tab.locator("article").getByText("Keep me").waitFor()
@@ -322,10 +352,10 @@ try {
   // member reusing its browser ID must never displace our pending post.
   let resume
   const paused = new Promise(resolve => { resume = resolve })
-  await tab.route(path, async route => {
+  await nextPost(path, async route => {
     await paused
     await route.continue()
-  }, {times:1})
+  })
   const pending = tab.locator("[data-pending-message]")
   const literal = "sed 's/a/$&/' and echo $'b' and $$ and $` and $messageTimestamp$ end"
   await field.press("ControlOrMeta+a")
@@ -380,10 +410,10 @@ try {
   // deliberately restore its original formatted content.
   let reject
   const waiting = new Promise(resolve => { reject = resolve })
-  await tab.route(path, async route => {
+  await nextPost(path, async route => {
     await waiting
     await route.fulfill({status:503})
-  }, {times:1})
+  })
   await field.pressSequentially("Lost ~~reply~~ ")
   await field.press("Enter")
   try {
@@ -500,14 +530,29 @@ try {
     })
     assert.ok([302,303].includes(response.status()), path + " " + response.status())
   }
+  await room(1)
+  const cached = await elsewhere.get(url + emojiPath)
+  assert.equal(cached.status(),200)
+  const etag = cached.headers().etag
+  assert.ok(etag)
+  const validate = () => elsewhere.get(url + emojiPath,{headers:{"If-None-Match":etag}})
+  assert.equal((await validate()).status(),304)
+  await cableConnection(tab, "disconnect")
+  await remove(emojiPath)
+  assert.equal((await validate()).status(),404)
+  await cableConnection(tab, "connect")
+  await tab.locator(originalEmoji).filter({hasText:"☒"}).waitFor()
+  await quoted.locator("blockquote").filter({hasText:":campfire:"}).waitFor()
+  assert.equal(await tab.locator(image).count(),0)
+
   await room(2)
   const activeRoom = tab.locator('#rooms [data-room="2"]')
   await activeRoom.waitFor({state:"attached"})
-  await tab.route("**/rooms/2/messages", async route => {
+  await nextPost("**/rooms/2/messages", async route => {
     await remove("/rooms/2")
     await activeRoom.waitFor({state:"detached"})
     await route.continue()
-  }, {times:1})
+  })
   await field.pressSequentially("Anyone here?")
   await field.press("Enter")
   await tab.locator(".message--failed").getByText("Anyone here?").waitFor()

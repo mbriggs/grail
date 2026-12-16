@@ -177,7 +177,9 @@ The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
 On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
 to keep Enter for new lines and use Control/Command + Enter to send.
 On touch screens, tap **Send**. Choose **Reply** to quote a message
-with its author and permalink. The editor asks before replacing an
+with its author and permalink. Quoting a custom emoji copies the
+shortcode. It follows the current image for that name and stays readable
+if the emoji is removed. The editor asks before replacing an
 unsent draft. Without the editor, the native form
 remains usable.
 

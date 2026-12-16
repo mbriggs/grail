@@ -5620,7 +5620,12 @@ also checks that missing references become plain text in the editor.
 Once’s composer system test passed eight assertions. [Chromium](examples/once/web/testdata/composer.mjs)
 checks prefix order, Tab selection, accessible image text, posting,
 reloading and editing. Without Once’s hidden shortcode Lexxy used the MIME
-type as the image description.
+type as the image description. A live Once reply to “Time to :campfire:”
+kept only “Time to” in the editor and stored blockquote. Grail copies
+the visible shortcode into the quote so a reply to an emoji-only message
+keeps its meaning. The browser checks image revalidation (304 then 404)
+and reconnect after deletion. The original signed slot shows ☒ and the
+quote shows the literal name.
 
 [Literal shortcodes](examples/once/domain/shortcodes_test.go) follow the
 current name on reload. Both ports use [ReplaceText](richtext/replace.go)

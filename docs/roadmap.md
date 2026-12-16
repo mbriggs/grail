@@ -132,8 +132,7 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Check [custom emoji](../examples/once/web/emoji_test.go) in quotes,
-  cached responses and replay after deletion. Compare animated WebP
+- [ ] Compare animated [custom emoji](../examples/once/web/emoji_test.go)
   and avatar WebP output with Once.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
