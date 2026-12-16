@@ -235,7 +235,7 @@ Set `Force` to run the loader even for a hit. Set `SkipNil` to return a nil resu
 
 MaxAge measures time since the key first entered the FIFO queue. Replacing a value with Set or Fetch renews its TTL and preserves its original eviction position and age. Delete the key before writing to start a new lifetime.
 
-When MaxAge is the only limit, Prune checks both TTL and age and takes eligible entries in FIFO order. A live refresh lease protects an entry. PostgreSQL skips rows locked by another transaction. MaxEntries and MaxBytes still require ranking the namespace.
+When MaxAge is the only limit, Prune checks both TTL and age and takes eligible entries in FIFO order. A live refresh lease protects an entry. PostgreSQL skips rows locked by another transaction. MaxEntries and MaxBytes still require a namespace scan.
 
 Cache migration 4 for PostgreSQL and 2 for SQLite add an index on namespace and creation time. The queries work without this index, but a sweep can scan fresh entries. Allow for an index build that blocks writes during migration. PostgreSQL probes up to 1,025 deadline matches across the two indexes. If the probe fills, Prune walks FIFO directly. A large backlog near the tail or many leased entries can still require a long scan. Run `go test ./cache -run "Test(PruneAge|SQLitePruneAge)" -bench BenchmarkPruneFresh` with `GRAIL_TEST_URL` set to inspect the indexed paths and measure a sweep of 20,000 fresh entries.
 
@@ -263,16 +263,16 @@ Each attempt selects victims afresh. A failed sharded call can have
 already committed deletions on other shards. Cancel the context and wait
 for Run to return before closing the database.
 
-Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks rank the eligible namespace by insertion order and account for key, version and payload lengths. This requires scanning the namespace. Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
+Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks count eligible entries and, when needed, sum stored key, version and payload lengths. If the cache is within limits and nothing has expired, neither engine needs running totals. When over capacity, Grail evicts the oldest eligible entries until both limits fit or the batch fills. A large new value can displace several older ones. See [measurements under writes](../COVERAGE.md#exact-capacity-under-writes). Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
 
 ### Capacity and sampling
 
 [BenchmarkCapacityEviction](capacity_bench_test.go) compares exact
 `MaxBytes` pruning with a test-only approximation of Solid Cache's
 `Entry::Size::Estimate` and `Entry::Expiration`. On 60,000 live rows,
-deleting 100 entries at a target of 90% of the total took 42.0 ms
-with exact ranking and 0.77 ms with sampling. Both runs include transaction start
-and rollback. These are medians of three one-second runs on PostgreSQL
+deleting 100 entries at a target of 90% of the total took 4.54 ms
+with exact pruning and 0.79 ms with sampling. Both runs include transaction start
+and rollback. These are medians of three 500 ms runs on PostgreSQL
 18.7 over a local socket, Go 1.27.3, Apple M5 Pro.
 
 The sample counts the largest 10,000 entries, estimates the remainder

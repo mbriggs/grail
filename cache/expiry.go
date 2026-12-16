@@ -60,19 +60,30 @@ func (p Postgres) Prune(ctx context.Context, limits Limits, batch int) (affected
 	if limits.MaxEntries == 0 && limits.MaxBytes == 0 {
 		return p.affected(ctx, pruneAge, p.Namespace, batch, limits.MaxAge)
 	}
-	return p.affected(ctx, `WITH candidates AS (
- SELECT id,xmin AS revision,expires_at<=statement_timestamp() OR ($3::interval>interval '0' AND created_at<=statement_timestamp()-$3::interval) AS expired,
- octet_length(key)::bigint+coalesce(octet_length(value),0)+coalesce(octet_length(version),0) AS bytes
+	// Lock expired rows first. Count live excess once, then walk FIFO
+	// until the rows before this one cover both deficits. Rank before
+	// SKIP LOCKED so a busy victim cannot displace a newer keeper.
+	return p.affected(ctx, `WITH live AS NOT MATERIALIZED (
+ SELECT id,xmin AS revision,
+ CASE WHEN $5::bigint>0 THEN octet_length(key)::bigint+coalesce(octet_length(value),0)+coalesce(octet_length(version),0) END AS bytes
  FROM grail_cache.entries WHERE namespace=$1 AND (refresh_until IS NULL OR refresh_until<=statement_timestamp())
+ AND expires_at>statement_timestamp() AND ($3::interval=interval '0' OR created_at>statement_timestamp()-$3::interval)
+ ), expired AS MATERIALIZED (
+ SELECT id FROM grail_cache.entries WHERE namespace=$1 AND (refresh_until IS NULL OR refresh_until<=statement_timestamp())
+ AND (expires_at<=statement_timestamp() OR ($3::interval>interval '0' AND created_at<=statement_timestamp()-$3::interval))
+ ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED
+ ), excess AS MATERIALIZED (
+ SELECT count(*)-$4::bigint AS entries,sum(bytes)-$5 AS bytes FROM live
  ), ranked AS (
- SELECT id,revision,expired,row_number() OVER newest AS position,sum(bytes) OVER newest AS total
- FROM candidates WINDOW newest AS (ORDER BY expired,id DESC)
+ SELECT id,revision,row_number() OVER fifo AS position,
+ sum(bytes) OVER (fifo ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS removed
+ FROM live WHERE (SELECT ($4>0 AND entries>0) OR bytes>0 FROM excess)
+ WINDOW fifo AS (ORDER BY id)
  ), victims AS (
- SELECT e.id FROM grail_cache.entries e JOIN ranked r USING(id)
- WHERE e.xmin=r.revision AND (r.expired OR ($4::bigint>0 AND r.position>$4) OR ($5::bigint>0 AND r.total>$5))
- AND (e.refresh_until IS NULL OR e.refresh_until<=statement_timestamp())
- ORDER BY r.expired DESC,e.id LIMIT $2 FOR UPDATE OF e SKIP LOCKED)
- DELETE FROM grail_cache.entries USING victims WHERE entries.id=victims.id`, p.Namespace, batch, limits.MaxAge, limits.MaxEntries, limits.MaxBytes)
+ SELECT e.id FROM ranked r JOIN grail_cache.entries e USING(id) CROSS JOIN excess
+ WHERE e.xmin=r.revision AND (($4>0 AND r.position<=entries) OR coalesce(r.removed,0)<excess.bytes)
+ ORDER BY e.id LIMIT ($2-(SELECT count(*) FROM expired)) FOR UPDATE OF e SKIP LOCKED)
+ DELETE FROM grail_cache.entries WHERE id=ANY(ARRAY(SELECT id FROM expired UNION ALL SELECT id FROM victims))`, p.Namespace, batch, limits.MaxAge, limits.MaxEntries, limits.MaxBytes)
 }
 
 // Maintenance schedules bounded runs of Prune. Each run starts immediately

@@ -3615,12 +3615,48 @@ runs on Apple M5 Pro, Go 1.27.3, in milliseconds per sweep.
 
 | Store | Age only | 20,000 entry limit | 1 MiB limit |
 | --- | ---: | ---: | ---: |
-| PostgreSQL | 0.107 | 10.17 | 10.20 |
-| SQLite | 0.043 | 32.84 | 33.02 |
+| PostgreSQL | 0.107 | 1.05 | 1.45 |
+| SQLite | 0.037 | 3.71 | 4.75 |
 
-Exact capacity checks rank the namespace even when nothing expires.
-These timings include statement execution and exclude the rest interval.
-They cannot predict writer tail latency under continuous load.
+## Exact capacity under writes
+
+[Capacity tests](cache/capacity_test.go) keep the newest contiguous
+suffix that fits both limits after excluding leased and expired entries.
+The model predicts every deletion page and exact survivor keys on both
+engines for 243 combinations of entry limit, byte limit and batch size.
+These cover uneven values, version bytes, TTL, age and a leased old row.
+A SQLite overlay changing the strict byte comparison to include equality
+removed six rows instead of five in `bytes9-entries0-page8`. It lost
+the newest value, which fit exactly. A second PostgreSQL connection
+locks both an expired row and an excess live row. Skipping them must
+leave the newest eligible entry intact even with space in the batch.
+
+PostgreSQL locks expired victims first, then computes the live excess.
+The FIFO walk counts locked rows toward the excess before skipping them
+and rechecks the row revision. SQLite counts all eligible rows and
+deducts expired victims first. Its single writer lets it calculate
+running totals on just the first page. Both still scan the namespace.
+
+[BenchmarkPruneWriting](cache/expiry_plan_test.go) replaces one key
+continuously during 40 consecutive sweeps of up to ten entries each.
+Start with 20,000 entries, payload lengths cycling from 0 to 256,
+one lease every 101 rows and one expired row near the tail. Compare
+`5d718f9` via Go overlay with the new statements in alternating pairs
+(old/new, new/old, old/new). Values are medians of three runs in ms
+on Apple M5 Pro, Go 1.27.3, PostgreSQL 18.7 and file-backed SQLite WAL.
+
+| Store and byte limit | Sweep before | Sweep after | Longest write before | Longest write after |
+| --- | ---: | ---: | ---: | ---: |
+| PostgreSQL 4 MiB | 11.68 | 5.99 | 0.66 | 0.64 |
+| PostgreSQL 32 KiB | 16.84 | 6.64 | 1.35 | 0.49 |
+| SQLite 4 MiB | 35.03 | 5.73 | 1,361 | 192 |
+| SQLite 32 KiB | 37.88 | 13.98 | 1,468 | 190 |
+
+The tight loop omits Maintenance's rest interval. SQLite can still
+delay a writer across multiple sweeps. Write counts vary with scheduling
+and run length. The longest write is a contention example, not a bound.
+Reproduce with `go test ./cache -run '^$' -bench '^BenchmarkPruneWriting$' -benchtime=40x -count=3`
+with GRAIL_TEST_URL set.
 
 ## Work remaining
 

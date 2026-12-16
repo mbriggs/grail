@@ -104,6 +104,8 @@ github.com/mbriggs/grail/cache.TestPrune
 github.com/mbriggs/grail/cache.TestCacheLifetime
 github.com/mbriggs/grail/cache.TestMaintenanceLockTimeout
 github.com/mbriggs/grail/cache.TestMaintenanceBacklog
+github.com/mbriggs/grail/cache.TestCapacityVictims
+github.com/mbriggs/grail/cache.TestCapacityLockedHead
 github.com/mbriggs/grail/cache.TestMaintainSQLite
 github.com/mbriggs/grail/cable.TestSQLiteBatchTimestamp
 github.com/mbriggs/grail/cable.TestWriterTrimShutdown

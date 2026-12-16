@@ -26,15 +26,25 @@ func (p SQLite) Prune(ctx context.Context, limits Limits, batch int) (affected i
 	if limits.MaxEntries == 0 && limits.MaxBytes == 0 {
 		return p.affected(ctx, sqlitePruneAge, p.Namespace, now, limits.MaxAge.Microseconds(), batch)
 	}
+	// The writer sees a stable page. Count expired rows in the excess
+	// and deduct them first. LIMIT 0 skips page selection when the
+	// namespace fits. Only one page needs running byte totals.
 	return p.affected(ctx, `DELETE FROM grail_cache_entries WHERE id IN (
- WITH candidates AS (
+ WITH eligible AS NOT MATERIALIZED (
  SELECT id, expires_at<=?2 OR (?3>0 AND created_at<=?2-?3) AS expired,
- length(key)+coalesce(length(value),0)+coalesce(length(version),0) AS bytes
+ CASE WHEN ?5>0 THEN length(key)+coalesce(length(value),0)+coalesce(length(version),0) END AS bytes
  FROM grail_cache_entries WHERE namespace=?1 AND (refresh_until IS NULL OR refresh_until<=?2)
+ ), excess AS MATERIALIZED (
+ SELECT count(*)-?4 AS entries,sum(bytes)-?5 AS bytes,max(expired) AS due FROM eligible
+ ), page AS (
+ SELECT id,expired,bytes FROM eligible
+ ORDER BY expired DESC,id
+ LIMIT (SELECT CASE WHEN due OR (?4>0 AND entries>0) OR bytes>0 THEN ?6 ELSE 0 END FROM excess)
  ), ranked AS (
- SELECT id,expired,row_number() OVER newest AS position,sum(bytes) OVER newest AS total
- FROM candidates WINDOW newest AS (ORDER BY expired,id DESC)
+ SELECT id,expired,row_number() OVER fifo AS position,
+ sum(bytes) OVER (fifo ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS removed
+ FROM page WINDOW fifo AS (ORDER BY expired DESC,id)
  )
- SELECT id FROM ranked WHERE expired OR (?4>0 AND position>?4) OR (?5>0 AND total>?5)
- ORDER BY expired DESC,id LIMIT ?6)`, p.Namespace, now, limits.MaxAge.Microseconds(), limits.MaxEntries, limits.MaxBytes, batch)
+ SELECT id FROM ranked CROSS JOIN excess
+ WHERE expired OR (?4>0 AND position<=entries) OR coalesce(removed,0)<bytes)`, p.Namespace, now, limits.MaxAge.Microseconds(), limits.MaxEntries, limits.MaxBytes, batch)
 }

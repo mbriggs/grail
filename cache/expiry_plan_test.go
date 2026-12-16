@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func freshSQLite(t testing.TB) SQLite {
 	if err := r.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func TestPruneAgePlans(t *testing.T) {
 		{"fresh", "", 20000},
 		{"tail", "UPDATE grail_cache.entries SET expires_at=now() WHERE id=20000", 19999},
 		{"leased", "UPDATE grail_cache.entries SET expires_at=now(),refresh_token='busy',refresh_until=now()+interval '1 hour' WHERE id=1", 19999},
-		{"age", "UPDATE grail_cache.entries SET created_at=now()-interval '2 hours' WHERE id=19999", 19998},
+		{"age", "UPDATE grail_cache.entries SET created_at=now()-interval '2 hours' WHERE id=19998", 19998},
 	} {
 		if scenario.setup != "" {
 			tag, err := tx.Exec(ctx, scenario.setup)
@@ -179,5 +180,95 @@ func TestSQLitePruneAgePlan(t *testing.T) {
 	lite := strings.Join(lines, "\n")
 	if !strings.Contains(lite, "grail_cache_age") || !strings.Contains(lite, "grail_cache_expiry") || strings.Contains(lite, "SCAN grail_cache_entries") {
 		t.Fatalf("expected indexed age and TTL checks:\n%s", lite)
+	}
+}
+
+// Use a fixed iteration count so both engines start each sweep at the
+// same occupancy. A concurrent writer continually replaces the newest key.
+func BenchmarkPruneWriting(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		limit int64
+	}{
+		{"within", 1 << 22}, {"over", 1 << 15},
+	} {
+		b.Run("postgres/"+tc.name, func(b *testing.B) {
+			db := freshPostgres(b)
+			_, err := db.Exec(b.Context(), `UPDATE grail_cache.entries SET value=repeat('x', (id%257)::int)::bytea,
+ expires_at=CASE WHEN id=19998 THEN now() ELSE 'infinity' END,
+ refresh_token=CASE WHEN id%101=1 THEN 'busy' END,
+ refresh_until=CASE WHEN id%101=1 THEN 'infinity'::timestamptz END`)
+			if err != nil {
+				b.Fatal(err)
+			}
+			benchmarkWriter(b, Postgres{DB: db, Namespace: "labels"}, tc.limit)
+		})
+		b.Run("sqlite/"+tc.name, func(b *testing.B) {
+			store := freshSQLite(b)
+			_, err := store.DB.ExecContext(b.Context(), `UPDATE grail_cache_entries SET value=zeroblob(id%257),
+ expires_at=CASE WHEN id=19998 THEN 0 ELSE 9223372036854775807 END,
+ refresh_token=CASE WHEN id%101=1 THEN 'busy' END,
+ refresh_until=CASE WHEN id%101=1 THEN 9223372036854775807 END`)
+			if err != nil {
+				b.Fatal(err)
+			}
+			benchmarkWriter(b, store, tc.limit)
+		})
+	}
+}
+
+func benchmarkWriter(b *testing.B, store interface {
+	Set(context.Context, string, []byte, time.Duration) error
+	Prune(context.Context, Limits, int) (int64, error)
+}, limit int64) {
+	ctx := b.Context()
+	stop := make(chan struct{})
+	done := make(chan error, 1)
+	ready := make(chan struct{})
+	var delays []time.Duration
+	go func() {
+		for {
+			start := time.Now()
+			err := store.Set(ctx, "printer", []byte("tea"), 0)
+			delays = append(delays, time.Since(start))
+			if len(delays) == 1 {
+				close(ready)
+			}
+			if err != nil {
+				done <- err
+				return
+			}
+			select {
+			case <-stop:
+				done <- nil
+				return
+			default:
+			}
+		}
+	}()
+	<-ready
+	defer func() {
+		close(stop)
+		if err := <-done; err != nil {
+			b.Fatal(err)
+		}
+		slices.Sort(delays)
+		b.ReportMetric(float64(delays[len(delays)*99/100].Microseconds()), "writer-p99-us")
+		b.ReportMetric(float64(delays[len(delays)-1].Microseconds()), "writer-max-us")
+		b.ReportMetric(float64(len(delays))/float64(b.N), "writes/op")
+	}()
+	i := 0
+	for b.Loop() {
+		n, err := store.Prune(ctx, Limits{MaxBytes: limit}, 10)
+		want := int64(0)
+		if limit == 1<<15 {
+			want = 10
+		} else if i == 0 {
+			want = 1
+		}
+		if err != nil || (i < 40 && n != want) || n > 10 {
+			b.Fatal(i, n, err)
+		}
+		i++
 	}
 }

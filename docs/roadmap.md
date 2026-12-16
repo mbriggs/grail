@@ -86,11 +86,13 @@ handlers for streaming and other paths where they are simpler.
   [SQLite reservation transfers](../COVERAGE.md#sqlite-automatic-promotions)
   now cover worker polls, retries, acknowledgements and managed clears.
   [Cache maintenance](../COVERAGE.md#cache-maintenance-under-load)
-  recovers from printer contention and bounds each run. Next reduce
-  the cost of exact capacity checks. Compare idle and over-limit sweeps
-  under sustained writes on both engines, including writer latency,
-  active leases, uneven payload sizes and sparse expiry. Preserve exact
-  FIFO victims and the per-statement deletion limit.
+  recovers from printer contention and bounds each run. [Exact capacity
+  checks](../COVERAGE.md#exact-capacity-under-writes) reduce writer delays
+  while preserving FIFO eviction. Next trace one Campfire message to a
+  busy room. Compare Rails channel delivery and Solid Cable polling with
+  Grail under fan-out, replay, membership revocation and slow readers.
+  Measure per-viewer authorization queries and check what reaches the
+  browser when membership changes during a shared render.
 
 ## 4. Release readiness
 
