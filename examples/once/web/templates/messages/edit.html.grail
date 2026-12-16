@@ -1,7 +1,8 @@
 <turbo-frame id="edit_message_{{ data.Post.ID }}" class="message__body">
 	<div class="message__body-content--editing">
 		{% render "shared/form", view.Forms().Submission(view.MessagePath(), "PATCH") do %}
-			<label>Message <textarea autofocus name="message[body]" required>{{ data.Post.Body.HTML }}</textarea></label>
+			<label for="edit_body_{{ data.Post.ID }}">Message</label>
+			<textarea id="edit_body_{{ data.Post.ID }}" autofocus name="message[body]" required>{{ data.Post.Body.HTML }}</textarea>
 			<button>Save message</button>
 		{% end %}
 		<div role="alert" class="error"></div>

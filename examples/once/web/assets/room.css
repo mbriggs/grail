@@ -1,0 +1,149 @@
+:root {
+  --sidebar: clamp(17rem, 26vw, 22rem);
+  --edge: clamp(.9rem, 2vw, 1.6rem);
+  --line: #b9b6ae;
+  scroll-padding-block: 4rem 7rem;
+}
+body {
+  max-width: none;
+  margin: 0 var(--sidebar) 0 0;
+  padding: 4.25rem var(--edge) 7rem;
+  color: #121212;
+  font: 1rem/1.35 system-ui, sans-serif;
+}
+main > h1 { display: none }
+main > h2 {
+  position: fixed;
+  top: 1rem;
+  left: var(--edge);
+  z-index: 1;
+  max-width: calc(100% - var(--sidebar) - 6rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  padding: .62rem 1.1rem;
+  border-radius: .5rem;
+  font-size: 1rem;
+  background: black;
+  color: white;
+}
+main a { color: inherit }
+#room-menu {
+  position: fixed;
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  width: var(--sidebar);
+  padding: 1rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: white;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  z-index: 2;
+}
+#room-menu a { text-decoration: none }
+#room-menu a:hover { text-decoration: underline }
+#rooms > div { margin-bottom: .5rem }
+#rooms a:first-child, #room-menu > a, main > button, main > form > button, .message form > button {
+  display: inline-block;
+  width: fit-content;
+  padding: .54rem 1rem;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 2rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#rooms a:not(:first-child) { font-size: .75rem; margin-left: .4rem }
+#room-menu footer { display: flex; margin-top: auto; gap: 1rem }
+#menu-toggle { display: none }
+@media (max-width: 48rem) {
+  :root { --sidebar: 0rem }
+  #menu-toggle {
+    display: block;
+    position: fixed;
+    top: .65rem;
+    right: var(--edge);
+    z-index: 3;
+    margin: 0;
+    padding: .25rem;
+    width: 2.65rem;
+    height: 2.65rem;
+    font-size: 1.2rem;
+  }
+  #room-menu { width: min(100%,20rem); padding-top: 4rem; box-shadow: 0 0 2rem #0002 }
+  #menu-toggle[aria-expanded=false] + #room-menu { display: none }
+}
+.message {
+  width: fit-content;
+  max-width: 90%;
+  background: #f3f2ef;
+  border-radius: .7rem;
+  margin-bottom: 1.25rem;
+  padding: .6rem 1rem;
+  overflow-wrap: anywhere;
+}
+.message__author { font-size: .8rem }
+.message__body { display: block }
+.message__body > a { font-size: .75rem; color: #54534e; margin-right: .5rem }
+.message__body p { margin: 0 }
+.message__body textarea { box-sizing: border-box; max-width: 100% }
+main > form {
+  position: fixed;
+  inset: auto calc(var(--sidebar) + var(--edge)) 1rem var(--edge);
+  display: flex;
+  gap: .25rem;
+  align-items: end;
+  padding: .25rem;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 1.5rem;
+  box-shadow: 0 0 0 4px white;
+}
+main > form:focus-within { outline: 3px solid #97beff; border-color: transparent }
+main > form > label { position: absolute; width: 1px; height: 1px; overflow: hidden }
+main > form > button {
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  margin: 0;
+  font-weight: bold;
+  border: 0;
+  text-decoration: underline;
+}
+main > form > button:is([type=submit], [aria-pressed=true]) {
+  background: black;
+  color: white;
+  text-decoration: none;
+}
+main > form > button:disabled { opacity: .5 }
+main > form > [role=status]:not(:empty) {
+  position: absolute;
+  bottom: calc(100% + .5rem);
+  padding: .5rem;
+  color: #a21b1b;
+  background: white;
+}
+#composer {
+  --lexxy-editor-rows: 1.35rem;
+  --lexxy-editor-padding: .36rem;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  flex: 1;
+  min-width: 0;
+  min-height: 2.15rem;
+  max-height: 44dvh;
+  margin-left: .38rem;
+  overflow: visible;
+}
+#composer .lexxy-editor__content {
+  max-height: 35dvh;
+  overflow-y: auto;
+}
+#composer p, lexxy-editor button { margin-block: 0 }
+#composer [data-dropdown-panel] { top: auto; bottom: 100% }
+form:not(.formatting) #composer lexxy-toolbar { display: none }
+#latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }

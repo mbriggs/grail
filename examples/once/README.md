@@ -117,6 +117,17 @@ Press Escape to discard the draft or Control/Command + Enter to save. Administra
 also edit and delete another member’s post. The server checks access
 again on each write. **View message** works without JavaScript.
 
+The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
+On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
+to keep Enter for new lines and use Control/Command + Enter to send.
+On touch screens, tap **Send**. Without the editor, the native form
+remains usable.
+
+Unsent messages stay in local storage by account and room when available.
+They survive sign-out and are readable by people with access to the
+browser profile. Inline edits stay in the open page only. If delivery
+is uncertain, check the room before sending again.
+
 [Turbo](TURBO-LICENSE) and [Action Cable](ACTIONCABLE-LICENSE) come from
 the single `turbo-rails` browser bundle pinned by Campfire at
 `41afa4b3e4fb` (Turbo 8.0.23). We omit its source map. Frames handle

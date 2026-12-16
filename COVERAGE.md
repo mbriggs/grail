@@ -5563,6 +5563,17 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+[Composer](examples/once/web/testdata/composer.mjs) covers per-account
+and per-room drafts, denied storage, touch and desktop Enter, formatted
+edits, failed sends and a late acknowledgement. An overlay clearing the
+editor unconditionally lost “Next draft”. Four upstream composer tests
+passed in Chrome (32 assertions). Screenshots at 390 and 1280 px showed
+the bottom composer and sidebar layout. Search, media controls and
+message styling still differ. Lexxy adds 675,313 JS bytes before
+compression. Both forms use the same named input and server validation.
+Keyboard shortcuts and draft lifetime belong to Campfire. No new Go
+API or database query was needed.
+
 [Inline editing](examples/once/web/testdata/room.mjs) exercises cancel,
 invalid input, keyboard save and confirmed administrator deletion. All
 four upstream `catching_up_test.rb` cases passed in Chrome (30 assertions).

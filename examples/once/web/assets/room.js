@@ -173,16 +173,15 @@ async function extend(direction) {
 }
 
 if (timeline) {
-  document.getElementById("composer").addEventListener("keydown", event => {
-    if (event.key !== "ArrowUp" || event.isComposing || event.target.value.trim() || !later.hidden) return
-    const mine = timeline.querySelectorAll(`[data-creator="${timeline.dataset.viewer}"]`)
-    const message = mine[mine.length - 1]
-    if (!message) return
-    event.preventDefault()
-    const field = message.querySelector("textarea")
-    if (field) field.focus()
-    else message.querySelector(".edit-message").click()
+  const menu = document.getElementById("menu-toggle")
+  menu.onclick = () => menu.setAttribute("aria-expanded", menu.getAttribute("aria-expanded") !== "true")
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+      menu.setAttribute("aria-expanded", "false")
+      menu.focus()
+    }
   })
+  import("./composer.js").then(({compose}) => compose(timeline, receive), () => {})
   timeline.addEventListener("turbo:before-fetch-response", event => {
     const editor = event.target.closest(editing)
     const {response} = event.detail.fetchResponse
@@ -192,14 +191,15 @@ if (timeline) {
       ? "Enter a message." : "Could not save. Check your connection and access to this room."
   })
   timeline.addEventListener("keydown", event => {
-    if (event.target.tagName !== "TEXTAREA" || event.isComposing) return
-    if (event.key === "Escape") {
-      event.target.closest("turbo-frame").querySelector("a").click()
-    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault()
-      event.target.form.requestSubmit()
-    }
-  })
+    const editor = event.target.closest("textarea, lexxy-editor")
+    if (!editor || event.isComposing || editor.hasOpenPrompt) return
+    const save = event.key === "Enter" && (event.metaKey || event.ctrlKey)
+    if (!save && event.key !== "Escape") return
+    event.preventDefault()
+    event.stopPropagation()
+    if (save) editor.closest("form").requestSubmit()
+    else editor.closest("turbo-frame").querySelector("a").click()
+  }, true)
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (entry.isIntersecting && !entry.target.hidden) {
@@ -211,6 +211,13 @@ if (timeline) {
     observer.observe(button)
     button.onclick = () => extend(button === earlier ? "before" : "after")
   }
+}
+
+function receive(html) {
+  const stream = parser.parseFromString(html, "text/html").querySelector("turbo-stream")
+  if (!stream) return
+  if (pending) pending.push(stream)
+  else apply(stream)
 }
 
 if (timeline) consumer.subscriptions.create({
@@ -242,12 +249,7 @@ if (timeline) consumer.subscriptions.create({
       if (current === generation) consumer.connection.reopen()
     }
   },
-  received(html) {
-    const stream = parser.parseFromString(html, "text/html").querySelector("turbo-stream")
-    if (!stream) return
-    if (pending) pending.push(stream)
-    else apply(stream)
-  },
+  received: receive,
   disconnected() {
     generation++
     delete timeline.dataset.connected

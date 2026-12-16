@@ -59,3 +59,37 @@ func TestBrowserCampfire(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+func TestBrowserComposer(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	ctx := t.Context()
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := domain.Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := (domain.InvitationsByMail{}).Join(ctx, db, invite.Code, "", domain.Registration{Name: "Pat", Email: "pat@example.org", Password: "other secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (domain.RoomChange{Type: domain.Open, Name: "HQ"}).Save(ctx, db, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(app)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	defer app.Sockets.Shutdown(ctx)
+	cmd := exec.CommandContext(ctx, "node", "testdata/composer.mjs", server.URL, token, second)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
