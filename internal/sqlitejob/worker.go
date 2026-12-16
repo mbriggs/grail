@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -101,7 +102,7 @@ func (r Runner) invoke(ctx context.Context, c Claim, tx bool, handle func(contex
 	}
 	defer func() {
 		if v := recover(); v != nil {
-			failure = fmt.Errorf("sqlitejob: handler panic: %v", v)
+			failure = fmt.Errorf("sqlitejob: handler panic: %v\n%s", v, debug.Stack())
 		}
 	}()
 	if c.EnvironmentErr != nil {

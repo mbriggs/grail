@@ -10,6 +10,7 @@ import (
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 )
 
 func observer(ctx context.Context) job.Observer {
@@ -118,4 +119,17 @@ func observeResult(ctx context.Context, o job.Observer, execution job.Execution,
 		progress.Kind, progress.Err = job.BatchProgressError, b.Err
 	}
 	o(ctx, progress)
+}
+
+// Match the worker's observer, reporter and OnError ordering.
+func serviceError(ctx context.Context, operation string, err error, notify func(error)) {
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	ctx = report.Scope(ctx)
+	if o := observer(ctx); o != nil {
+		o(ctx, job.Event{Kind: job.ThreadError, Operation: operation, Err: err})
+	}
+	report.Send(ctx, err, report.Options{Unhandled: true, Source: "application.solid_queue", Fields: report.Fields{"operation": operation}})
+	notify(err)
 }

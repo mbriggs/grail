@@ -15,9 +15,9 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 1. Check the review against current code
 
-- [ ] **Check persistence and recovery.** Exercise worker retries,
-  cable retention and cache expiry under load. Verify failure reporting on
-  both engines, including what an operator can recover.
+- [ ] **Check retention and recovery.** Exercise cable retention and cache
+  expiry under load. Verify failure reporting and operator recovery on
+  both engines.
 - [ ] **Count retained topics and cold cache writes.** Create and expire
   many `RemoteID` sessions. Count topic rows after trimming and check
   replay gaps and cursor reuse before pruning. For N cold `FetchMulti` keys,

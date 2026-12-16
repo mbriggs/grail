@@ -11,7 +11,6 @@ import (
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/report"
 )
 
 type occurrence struct {
@@ -204,10 +203,8 @@ func (s Scheduler) loop(ctx context.Context, db *sql.DB) error {
 	ticker := time.NewTicker(s.Interval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		if _, err := s.Tick(ctx, db); err != nil && ctx.Err() == nil {
-			report.Send(report.Scope(ctx), err, report.Options{Unhandled: true, Source: "application.solid_queue", Fields: report.Fields{"operation": "schedule_tick"}})
-			notify(err)
-		}
+		_, err := s.Tick(ctx, db)
+		serviceError(ctx, "schedule_tick", err, notify)
 		select {
 		case <-ctx.Done():
 			return nil

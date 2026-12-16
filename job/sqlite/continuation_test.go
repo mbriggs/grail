@@ -185,7 +185,12 @@ func TestContinuationShutdown(t *testing.T) {
 }
 
 func TestContinuationLimits(t *testing.T) {
-	ctx := t.Context()
+	var resumes []job.Event
+	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
+		if e.Kind == job.ResumeScheduled {
+			resumes = append(resumes, e)
+		}
+	})
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
 	mustOK(t, q.Enqueue(ctx, db, 7))
@@ -207,8 +212,11 @@ func TestContinuationLimits(t *testing.T) {
 			return broken
 		})
 	}
-	if ok, err := r.Poll(db, handle)(ctx); !ok || !errors.Is(err, broken) {
-		t.Fatal(ok, err)
+	if ok, err := r.Poll(db, handle)(ctx); !ok || err != nil {
+		t.Errorf("committed resume: %v %v", ok, err)
+	}
+	if len(resumes) != 1 || !errors.Is(resumes[0].Cause, broken) || resumes[0].Err != nil || resumes[0].RetryQueue != "resume" {
+		t.Fatal(resumes)
 	}
 	r.Queue = "resume"
 	if ok, err := r.Poll(other, handle)(ctx); !ok || !errors.Is(err, job.ErrResumeLimit) {

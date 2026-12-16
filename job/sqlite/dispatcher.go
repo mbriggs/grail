@@ -10,7 +10,6 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/report"
 )
 
 // Dispatcher advances due schedules and expired reservations without
@@ -93,19 +92,13 @@ func (d Dispatcher) Run(ctx context.Context, db *sql.DB) error {
 
 func (d Dispatcher) loop(ctx context.Context, db *sql.DB) error {
 	notify := jobrun.ErrorHandler("dispatcher", d.OnError)
-	failure := func(operation string, err error) {
-		if err != nil && ctx.Err() == nil {
-			report.Send(report.Scope(ctx), err, report.Options{Unhandled: true, Source: "application.solid_queue", Fields: report.Fields{"operation": operation}})
-			notify(err)
-		}
-	}
 	var next time.Time
 	for ctx.Err() == nil {
 		n, err := d.DispatchNext(ctx, db)
-		failure("dispatch", err)
+		serviceError(ctx, "dispatch", err, notify)
 		if !d.DisableBatchMaintenance && !time.Now().Before(next) && ctx.Err() == nil {
 			_, full, sweepErr := sweepPage(ctx, db, d.BatchSize)
-			failure("sweep_batches", sweepErr)
+			serviceError(ctx, "sweep_batches", sweepErr, notify)
 			if sweepErr != nil || !full {
 				next = time.Now().Add(d.MaintenanceInterval)
 			} else {

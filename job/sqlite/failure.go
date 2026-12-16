@@ -32,7 +32,7 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 	if q == "" || afterJobID < 0 || limit < 1 {
 		return nil, errors.New("sqlitejob: expected a queue, nonnegative cursor and positive limit")
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id,failures,priority,attempts,failed_at,last_error,enqueued_at,scheduled_at FROM grail_jobs_pending
+	rows, err := db.QueryContext(ctx, `SELECT id,failures,priority,attempts,failed_at,coalesce(last_error,''),enqueued_at,scheduled_at FROM grail_jobs_pending
  WHERE queue=? AND id>? AND failed_at IS NOT NULL ORDER BY id LIMIT ?`, string(q), afterJobID, limit)
 	if err != nil {
 		return nil, err

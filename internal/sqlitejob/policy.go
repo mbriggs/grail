@@ -65,7 +65,9 @@ func (c Claim) finish(ctx context.Context, d jobrun.Decision, storage error, rel
 		c.Outcome.Decision, c.Outcome.Storage = d, storage
 		c.Outcome.Released, c.Outcome.Finished = released, true
 	}
-	if d.Discard && storage == nil {
+	// A committed continuation carries its triggering error on the
+	// ResumeScheduled event. Only failed storage should fail this poll.
+	if (d.Discard || d.Progress != nil) && storage == nil {
 		return nil
 	}
 	parked := d.Cause != nil && !released && !d.Retry && !d.Discard && d.Progress == nil
