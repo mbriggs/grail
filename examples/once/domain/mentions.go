@@ -207,7 +207,7 @@ func displayAttachment(id, label string) (template.HTML, error) {
 type messageBody struct {
 	doc     richtext.Document
 	labels  map[string]string
-	content richtext.Content
+	content Body
 }
 
 func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]messageBody, error) {
@@ -221,25 +221,25 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 		if err != nil {
 			return nil, err
 		}
-		bodies[i] = messageBody{doc, labels, body}
+		bodies[i] = messageBody{doc, labels, Body{Content: body}}
 	}
 	return bodies, expandShortcodes(ctx, db, bodies)
 }
 
 // Resolve and authorize submitted references inside the message transaction.
-func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (string, richtext.Content, error) {
+func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (string, Body, error) {
 	bodies, err := messageBodies(ctx, tx, room, []string{input})
 	if err != nil {
-		return "", richtext.Content{}, err
+		return "", Body{}, err
 	}
 	body := bodies[0]
 	for _, id := range body.doc.References() {
 		if body.labels[id] == "" {
-			return "", richtext.Content{}, ErrBody
+			return "", Body{}, ErrBody
 		}
 	}
 	if strings.TrimSpace(body.content.Text) == "" {
-		return "", richtext.Content{}, ErrBody
+		return "", Body{}, ErrBody
 	}
 	markup, _, err := body.doc.Stored(body.labels, "@someone", "@")
 	return markup, body.content, err

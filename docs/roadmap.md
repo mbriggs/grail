@@ -133,8 +133,8 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
 - [ ] Check [custom emoji](../examples/once/web/emoji_test.go) in boosts,
-  quotes, cached responses and replay after deletion. Compare emoji-only
-  sizing, animated WebP and pointer selection against Once.
+  quotes, cached responses and replay after deletion. Compare animated
+  WebP and keyboard and pointer interactions in the boost picker with Once.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions

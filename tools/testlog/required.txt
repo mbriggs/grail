@@ -659,6 +659,7 @@ github.com/mbriggs/grail/richtext.TestMissingReferenceText
 github.com/mbriggs/grail/richtext.TestEditorAttachment
 github.com/mbriggs/grail/examples/sqlite.TestGalleryEditorAttachment
 github.com/mbriggs/grail/examples/once/domain.TestRoomMentions
+github.com/mbriggs/grail/examples/once/domain.TestOnlyEmoji
 github.com/mbriggs/grail/examples/once/domain.TestLiteralEmoji
 github.com/mbriggs/grail/examples/once/domain.TestEmojiAttachments
 github.com/mbriggs/grail/examples/once/web.TestMentionPicker

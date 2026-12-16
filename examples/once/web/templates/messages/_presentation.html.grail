@@ -1,1 +1,1 @@
-<div class="lexxy-content" dir="auto" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}</div>
+<div class="lexxy-content" dir="auto" data-emoji-only="{{ data.Body.OnlyEmoji }}" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}</div>

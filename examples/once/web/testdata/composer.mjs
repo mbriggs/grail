@@ -112,6 +112,16 @@ try {
   await edit.waitFor({state:"detached"})
   await post.locator(image).waitFor()
 
+  await field.pressSequentially(":base")
+  await choices.filter({hasText:":basecamp:"}).click()
+  await field.locator('img[alt=":basecamp:"]').waitFor()
+  await field.press("Enter")
+  const large = tab.locator('article [data-emoji-only=true] img[alt=":basecamp:"]')
+  await large.waitFor()
+  const height = locator => locator.evaluate(img => img.getBoundingClientRect().height)
+  assert.ok(await height(large) > 2 * await height(post.locator(image)))
+  await empty()
+
   await field.pressSequentially("Hey @Kev")
   await tab.locator(".lexxy-prompt-menu__item").filter({hasText:"<em>Kevin</em>"}).waitFor()
   await field.press("Tab")

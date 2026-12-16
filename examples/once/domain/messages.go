@@ -14,10 +14,15 @@ import (
 	"github.com/mbriggs/grail/richtext"
 )
 
+type Body struct {
+	richtext.Content
+	OnlyEmoji bool
+}
+
 type Post struct {
 	ID, RoomID, CreatorID int64
 	Author, ClientID      string
-	Body                  richtext.Content
+	Body                  Body
 }
 
 func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":messages" }

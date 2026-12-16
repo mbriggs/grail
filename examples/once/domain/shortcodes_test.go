@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"html/template"
 	"os"
 	"strings"
 	"testing"
@@ -40,5 +41,22 @@ func TestLiteralEmoji(t *testing.T) {
 	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
 	if err != nil || len(page) != 1 || !strings.Contains(string(page[0].Body.HTML), `src="/account/custom_emojis/2"`) || !strings.Contains(page[0].Body.Text, "<b> :campfire: :other:") {
 		t.Fatal(page, err)
+	}
+}
+
+func TestOnlyEmoji(t *testing.T) {
+	images := map[string]template.HTML{":campfire:": "<img>"}
+	for text, want := range map[string]bool{
+		":campfire:": true, ":campfire: 🎉": true, "🎉": true, ":campfire: time": false, ":nope:": false, "": false,
+		"😄🤘": true, "Haha! 😄🤘": false, "🔥\nmultiple lines\n💯": false, "🔥 💯": false,
+		"🔥:campfire:💯": true, "🔥 :campfire: 💯": false, "❤️": true, "👍🏽": true, "👩‍💻": false, "🎉\n": false,
+		":campfire: :nope:": false, ":campfire: :campfire:": true, "\u00a0:campfire:": false,
+	} {
+		if onlyEmoji(text, images) != want {
+			t.Errorf("onlyEmoji(%q) want %t", text, want)
+		}
+	}
+	if onlyEmoji(":campfire:", nil) {
+		t.Fatal("unknown emoji enlarged")
 	}
 }

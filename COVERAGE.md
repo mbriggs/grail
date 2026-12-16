@@ -5627,8 +5627,10 @@ current name on reload. Both ports use [ReplaceText](richtext/replace.go)
 to keep attributes and code intact. Allowing replacement inside code
 failed both the framework and SQLite regressions. The display fuzzer now
 checks that decoding and re-escaping text preserves sanitized markup.
-Once’s helper and room controller passed 21 assertions in seven tests,
-including boost and sizing cases still open in the SQLite port.
+Once’s helper and room controller passed 21 assertions in seven tests.
+The SQLite port generates the emoji ranges from Once’s String#all_emoji?
+on Ruby 4.0.10. Chromium clicks a suggestion and compares the resulting
+image height to an inline emoji. Boosts remain open.
 
 [Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
 without cookies, administrator writes and preservation on bad uploads,

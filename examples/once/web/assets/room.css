@@ -199,3 +199,12 @@ main > form[inert] { opacity: .6 }
     border-radius: 0;
   }
 }
+
+.message .lexxy-content[data-emoji-only="true"] {
+  font-size: 2.4em;
+  line-height: 1.4;
+}
+.message:has(.lexxy-content[data-emoji-only="true"]) {
+  background: transparent;
+  border-radius: 0;
+}
