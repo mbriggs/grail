@@ -785,8 +785,8 @@ notice pending. Stockroom uses the encrypted flash for typed data.
 ## Review of dc6d5c1
 
 This review predates the generated shop comparisons for email, enums
-and JSON preferences. Track the [new pass](roadmap.md#1-check-the-review-against-current-code)
-separately from earlier verification runs.
+and JSON preferences. The [roadmap](roadmap.md) tracks the remaining
+application, ownership and scale checks.
 
 | Finding | Evidence and next check |
 | --- | --- |
@@ -794,8 +794,11 @@ separately from earlier verification runs.
 | A split build needs 1.6 GB | The [serial trial](record.md#package-boundary-trial) reports one compiler process. Measure the entire build as well. |
 | Extended CONNECT can reach a nil connection | Did not reproduce. [Rejected handshakes and shutdown](../actioncable/interruption_test.go) cover HTTP/2 CONNECT, missing hijacking support and a blocked welcome write with coder/websocket v1.8.15. |
 | Inherited selectors can name absent actions | [Grail](../web/filter_binding_test.go) rejects them at registration. [Strict Rails](../web/testdata/filters.rb) rejects them during dispatch. Keep startup validation under D56. |
+| Forwarded scheme casing | Action Dispatch over Rack treated `HTTPS` and `HtTpS` as insecure on a plain HTTP hop. [Grail](../web/proxy_test.go) rejects both with 400 from a trusted proxy. Keep the [lowercase proxy contract](../web/README.md) to prevent a silent downgrade. |
 | Logical assets and disconnected clients | [Logical assets](../web/assets_test.go) now allow shared revalidation unless setting cookies. [Committed writes](../web/report_test.go) skip reports for isolated broken pipes and connection resets. |
 | Empty scopes can yield aggregate rows | Fixed. [Direct and nested counts](../arel/empty_group_test.go) reproduced an extra row on both engines and a PostgreSQL ROLLUP grand total. Ordinary empty input still produces totals. |
+| Bare joins and lock order | PostgreSQL 18.7 planned identical operators, indexes and costs for 1, 8 and 12 direct or derived parent joins over 10,000 rows with both collapse limits at 8. Unconditionally unwrapping a [lateral join](../arel/lock_test.go) caused SQLSTATE 42601. Keep the wrapper and the [documented lock strength precondition](../AREL.md). |
+| Migration contention and driver errors | Competing [SQLite writers](../migrate/sqlite_test.go) and [PostgreSQL migrators](../migrate/migrate_test.go) receive `ErrLocked`. Keep immediate refusal. This does not bound DDL waits. [SQLite hooks](../record/sqlite/commit_test.go) require a single known rejection. Drivers without the tested modernc error contract remain unverified. See [operational follow-ups](roadmap.md#6-after-v01). |
 | Missing sources and invalid sort expressions can compile | Fixed. [Compiler regressions](../arel/omission_test.go) distinguish an explicit SQLite empty name from a missing source and validate omitted orders without adding binds. |
 | Priority filters can miss ownership changes | [Grouped updates](../arel/priority_write_test.go) now recheck direct columns after a PostgreSQL lock wait. Joined priorities stay inside the key query. [Rails and Grail](../record/value_order_rails_test.go) both retain all rows for an empty list with filtering off. |
 | Signed references bypass HTML5 repair | [Display and editor output](../richtext/edit_test.go) reproduced invalid list nesting. Scan now binds verified IDs after repair. [Chromium](../richtext/browser_test.go) checks the DOM, visible tokens and a second edit after revocation. |

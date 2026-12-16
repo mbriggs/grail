@@ -65,6 +65,8 @@ func TestOuterJoinLock(t *testing.T) {
 	right := arel.JoinOnAs[item](q, "missing", arel.Ref[item]("missing", id).Eq(99)).Left()
 	joined := q.Join(right).ForUpdate()
 	ids(t, db, joined.LockOf("items"), 1, 2, 3)
+	// PostgreSQL requires a subquery after LATERAL even for a bare table.
+	ids(t, db, q.Join(right.Lateral()).ForUpdate().LockOf("items"), 1, 2, 3)
 	for _, bad := range []arel.Select[item]{joined, joined.LockOf("missing")} {
 		_, err := record.Pluck(t.Context(), db, id.SelectFrom(bad))
 		var pg *pgconn.PgError

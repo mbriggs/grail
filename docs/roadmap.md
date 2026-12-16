@@ -15,12 +15,8 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 1. Check the review against current code
 
-- [ ] **Finish review triage.** Include CLI, validation, calendar zero
-  values, signing, mail and test infrastructure. Record a reproduction,
-  counterexample or unresolved condition for each material claim in
-  [the audit](parity.md#review-of-dc6d5c1). Add failing regressions before
-  fixes. Block v0.1 on correctness risks in the release checklist. Assign
-  remaining findings to a named follow-up with evidence and scope.
+Use the [review results](parity.md#review-of-dc6d5c1) when checking the
+release criteria. Reproduce any new release blocker before changing code.
 
 ## 2. Make the application paths agree
 
@@ -133,6 +129,10 @@ when changing startup or the worker boundary.
   and tooling. Exercise nested forms, Trix galleries, mirror and multipart
   recovery, inbound MIME and charset limits, recipients and outbound
   headers. Test real services where available.
+- [ ] **Database operations.** Before offering configurable migration waits,
+  test lock contention, cancellation and recovery on both engines. Require
+  real deferred constraint and lost-commit tests for each additional SQLite
+  driver before promising rollback callbacks. The v0.1 shop uses modernc.
 - [ ] **Close operational gaps.** Compare job administration, scheduling,
   retries and supervision across engines. Address idle polling, cache
   capacity, expiry and batching, retained topics, replay, revocation and

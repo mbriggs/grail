@@ -53,6 +53,8 @@ func TestForwardingBoundary(t *testing.T) {
 		{"[2001:db8:1::1]:42", []string{"2001:db8:2::1"}, "https", false, "2001:db8:2::1", true},
 		{"10.1.2.3:42", []string{"192.0.2.1, unknown"}, "https", false, "", false},
 		{"10.1.2.3:42", []string{"192.0.2.1"}, "https, http", false, "", false},
+		{"10.1.2.3:42", []string{"192.0.2.1"}, "HTTPS", false, "", false},
+		{"10.1.2.3:42", []string{"192.0.2.1"}, "HtTpS", true, "", false},
 		{"10.1.2.3:42", nil, "https", false, "", false},
 	} {
 		target := "http://app.test/"
