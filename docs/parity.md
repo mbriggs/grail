@@ -88,6 +88,15 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Structured preferences.** Rails [compares individual keys](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/store.rb#L153-L207)
+  and [leaves a NULL document untouched on read](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/store_test.rb#L197-L231).
+  [Shop methods](../ACTIVE_RECORD.md#structured-preferences) decode a draft
+  and compare it with the original before encoding, following the
+  [Ecto reversion rule](https://github.com/elixir-ecto/ecto/blob/fdf5a7cc3aa72bc67a68aea75268a028ca0eaba3/lib/ecto/changeset.ex#L1953-L1977).
+  The [two-engine comparison](../COVERAGE.md#order-preferences) uses
+  application-owned boolean accessors, public record revisions and
+  whole-row optimistic locking. The application rejects non-boolean
+  values for these keys. Rails allows other JSON types.
 * **Integer and string enums.** Rails [maps stored codes to labels](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/enum.rb#L212-L238)
   and its [negative scopes include NULL](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/enum_test.rb#L87-L97).
   An unknown code reads as nil in Rails. [Ecto.Enum](https://github.com/elixir-ecto/ecto/blob/fdf5a7cc3aa72bc67a68aea75268a028ca0eaba3/lib/ecto/enum.ex#L180-L197)

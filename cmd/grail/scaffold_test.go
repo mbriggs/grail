@@ -17,6 +17,15 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
+const preferenceTrace = `[null,false,null,[null,true],false,false,true,{"gift":null},false,false,false,[false,true],false,[false,true],false,{"future":{"id":9007199254740993},"gift":true},[null,false],false]`
+
+func TestRailsOrderPreferences(t *testing.T) {
+	out := railsShop(t, "preferences.rb")
+	if strings.TrimSpace(string(out)) != preferenceTrace {
+		t.Fatalf("Rails order preferences: %s", out)
+	}
+}
+
 const orderStateTrace = `["packed","postal",10,"P",30,"C",90,"X",["A"],["B","C2"],["B"],["C2"]]`
 
 func TestRailsOrderStates(t *testing.T) {

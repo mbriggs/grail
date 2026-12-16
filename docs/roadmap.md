@@ -239,10 +239,15 @@ handlers for streaming and other paths where they are simpler.
   token generation and concurrent revocation. [Email identity](../COVERAGE.md#email-normalization)
   checks normalized writes and queries, legacy rows and competing edits.
   [Order states](../COVERAGE.md#order-states) check integer and string
-  codes, unknown values and NULL-aware negative scopes. Next compare
-  Active Record store accessors on structured order preferences. Exercise
-  missing keys, explicit nulls, changes and reversions, unrelated edits
-  and stale writers on PostgreSQL and SQLite.
+  codes, unknown values and NULL-aware negative scopes. [Order preferences](../COVERAGE.md#order-preferences)
+  check JSON accessors, reversion and stale writes on both engines.
+  Next exercise optimistic locking through scaffolded edit and delete
+  forms. Compare stale submissions across requests with Active Record.
+  Adding a required integer `lock_version` with default zero and regenerating
+  both shops made `Orders.Destroy` require the submitted version. The old
+  controller failed to compile on both engines. Keep that check. Prove the
+  upgrade path for edited apps and keep stale edits from overwriting a
+  newer row, including unchanged submissions.
 
 ## 4. Release readiness
 

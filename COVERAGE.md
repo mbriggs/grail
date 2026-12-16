@@ -3257,6 +3257,26 @@ One warm-cache `go test -count=1 ./...` took 1.95 seconds on M5 Pro.
 Domain and web archives were 26.7 and 20.0 MB. Runtime allocations and
 the PostgreSQL compile delta were unmeasured.
 
+### Order preferences
+
+`cmd/grail.TestRailsOrderPreferences` checks [Rails on PostgreSQL](cmd/grail/testdata/preferences.rb).
+`TestNewApp` installs [application methods](cmd/grail/testdata/preferences.go)
+beside generated records and requires [the same trace](cmd/grail/testdata/preferences_test.go)
+with PostgreSQL JSONB and SQLite TEXT. Reading a flag and saving a note
+preserves SQL NULL. Setting a missing flag to true and clearing it leaves
+an explicit JSON null. The document changes even though the accessor
+returns to nil. Assigning nil to a missing sibling keeps that key absent.
+
+Reverting a stored false value keeps the original bytes and lock version.
+A later edit changes only the intended flag. A stale sibling edit fails
+and a reload retains the winner and the nested integer 9007199254740993.
+An overlay deleting that nested field on a flag write caused the reversion
+check to fail on both engines. The shops also reject malformed flag values
+and invalid JSON on edit and can restore SQL NULL. This covers sequential
+saves of independent revisions and JSON objects with unique keys. It
+does not exercise overlapping transactions, duplicate keys, serialized
+Ruby stores or automatic merging of sibling edits.
+
 ### Order states
 
 `cmd/grail.TestRailsOrderStates` runs [Active Record](cmd/grail/testdata/order_states.rb)

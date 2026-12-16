@@ -61,6 +61,7 @@ Regenerate tables with fields that collide with [relation methods](AREL.md#findi
 | relation/calculations.rb and test/cases/calculations_test.rb | [Scalar calculations](AREL.md#calculations) and grouped aggregate expressions match [live Rails](record/calculation_rails_test.go) for distinct values, pagination, empty inputs and NULLs. Grouped results are ordered Go rows with explicit keys. [PostgreSQL](examples/store/calculation_test.go) and [SQLite](examples/sqlite/calculation_test.go) retain native numerical types. |
 | relation/calculations.rb and test/cases/calculations_test.rb | [Pick and Pluck](AREL.md#picking-and-plucking-values) compare ordered IDs, multi-column reads, distinct values, pagination and NULLs with [live Rails](record/projection_rails_test.go). [SQLite](examples/sqlite/projection_test.go) also checks native expressions and scan errors. Pick preserves LIMIT 0 and reports a missing row separately from SQL NULL. |
 | secure_token.rb and test/cases/secure_token_test.rb | [Subscription tokens](COVERAGE.md#subscription-token-rotation) use an insert default and a unique index. The same DELETE accepts Rails-generated and PostgreSQL-generated values. |
+| store.rb and test/cases/store_test.rb | [Order preferences](#structured-preferences) compare key changes, reversion and stale saves with Rails JSONB accessors. |
 | enum.rb and test/cases/enum_test.rb | [Order states](#integer-and-string-enums) compare defaults, changes, invalid labels, NULL and unknown codes on PostgreSQL and SQLite. |
 | activemodel/lib/active_model/attributes/normalization.rb and test/cases/normalized_attribute_test.rb | [Generated accounts](COVERAGE.md#email-normalization) share an explicit email rule for assignment and typed lookup. Loading and raw SQL preserve stored spelling. |
 | token_for.rb and test/cases/token_for_test.rb | [Generated reset links](COVERAGE.md#reset-link-revisions) bind a lifetime and recheck the account revision. The shop encrypts its own payload and enforces the revision in the write. |
@@ -91,6 +92,40 @@ Regenerate tables with fields that collide with [relation methods](AREL.md#findi
 | sanitization.rb and connection_adapters/postgresql_adapter.rb | EscapeLike quotes literal search terms. Constraint matches SQLSTATE and constraint name through wrapped errors. Apps choose the resulting domain error. |
 
 Generated relation variables remain shared and must be treated as read-only. Direct associations stay within a generated package. Custom extension mappings, automatic cross-package traversal and broad date handling remain open.
+
+## Structured preferences
+
+The [generated shop exercise](cmd/grail/testdata/preferences.go) adds
+editable methods beside the generated record. It stores preferences in
+PostgreSQL JSONB or SQLite TEXT. Each read decodes an independent draft.
+For an order preference loaded as `row`, a gift-wrap edit looks like this.
+
+```go
+draft, err := row.Preferences()
+if err != nil {
+    return err
+}
+if err := draft.SetGift(new(true)); err != nil {
+    return err
+}
+edit, err := row.WithPreferences(draft)
+if err != nil {
+    return err
+}
+saved, err := OrderPreferences.Save(ctx, db, edit)
+```
+
+Compare the values returned by `Gift()` on the original and edited drafts
+for a pending change. For a saved change, compare the original with the
+draft read from `saved`. Its own revision already reflects the write.
+A missing key and JSON null both return nil. Check map membership when
+presence matters. `OrderPreferences.Changes(edit).Changed(OrderPreferences.Settings)`
+asks whether the whole document changed.
+
+Apply the draft to the same row you read. The version check on that row
+rejects a competing save, including an edit to a different key. Reload
+and reconcile on `record.ErrStale`. Attaching an old draft to a newly
+loaded row would discard this protection.
 
 ## Integer and string enums
 
