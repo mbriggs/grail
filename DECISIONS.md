@@ -2359,6 +2359,25 @@ it can reuse the client or quit without changing the submission result.
 
 ### D78. What does a SQLite worker registration own?
 
+Keep process registration and replacement in `job`. The SQLite adapter
+owns its scheduler, dispatcher and queue SQL. Moving the supervisor to
+`job/sqlite` would require exporting registration, heartbeat and Unix
+child coordination across the package boundary or duplicating them.
+A wrapper around `RunSQLite` would add a second way to start the same
+group. The shared startup transaction does pull `record/sqlite` into
+`job`. It does not import the modernc driver. Keep this cost visible
+when measuring application builds.
+
+Keep the declared package name `sqlitejob`. Eleven of sixteen Go files
+and templates importing the adapter also imported `record/sqlite` in
+the ownership trial. A package rename overlay broke an external
+`queue.PollTx` caller with `sqlite redeclared`. An explicit import alias
+restored compilation with the same 7,315,346 executable bytes. It would
+add that alias to generated authentication and require source edits
+without changing SQL, runtime allocations or payloads. Both process
+modes passed two shuffled race runs including registration rollback,
+contention, pruning during a claim and child replacement.
+
 Use the same goroutine supervisor on both engines. For a standalone
 Unix command, `(job.ExecSupervisor{}).RunSQLite(ctx, db, printer.Process("labels"))`
 isolates each service in a fresh process. Each child opens the same

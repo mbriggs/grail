@@ -860,6 +860,10 @@ return (job.Supervisor{}).Run(ctx, pool,
 )
 ```
 
+Import `github.com/mbriggs/grail/job/sqlite` as its declared name
+`sqlitejob`. The transaction type `*sqlite.Tx` comes from
+`github.com/mbriggs/grail/record/sqlite`.
+
 For SQLite, install the [registration](sqlite/migrations/012_register_sqlite_jobs.sql)
 and [dispatcher metadata](sqlite/migrations/013_describe_sqlite_jobs.sql)
 migrations. Use the same SQLite file for
@@ -921,9 +925,7 @@ processes and fail at startup. The parent synchronizes static schedules
 before launch. Each child registers separately. A failed launch can
 leave the new schedule in place.
 
-**Upgrade note.** Previously, `ExecSupervisor` inherited `Supervisor.RunSQLite`
-through embedding, so an `ExecSupervisor` ran SQLite services as
-goroutines. Use `job.Supervisor` explicitly to retain that behavior.
+Use `job.Supervisor` to run services as goroutines in one process.
 Both `ExecSupervisor` entry points require Unix.
 
 The parent launches the same executable with the same arguments for each named service. Each service starts in a separate Unix process group so the supervisor handles foreground terminal signals, including QUIT during child startup. The supervisor signals or kills only its direct children. Handlers that launch commands own their cancellation and cleanup. Every invocation must construct the same service list, open its own pool, call Run and exit when Run returns. Keep application initialization repeatable. Reserve `GRAIL_JOB_CHILD` and file descriptors 3 and 4 for the startup handshake. Build the executable before running it so the service manager can signal the supervisor directly. Budget database connections for the parent and each child pool.

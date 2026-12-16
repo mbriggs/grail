@@ -24,13 +24,10 @@ when changing startup or the worker boundary.
 
 ## 3. Deliver reusable workflows
 
-### Package ownership before v0.1
-
-- [ ] **Settle worker boundaries.** Evaluate placing SQLite supervision with its
-  adapter and aligning `job/sqlite` naming with `record/sqlite` and
-  `schema/sqlite`. Compile external callers, replay stored job payloads
-  and test supervisor recovery. Resolve ownership by API clarity, dependency
-  direction and upgrade cost independently of build speed.
+Preserve [transactional mail capture](../DECISIONS.md#d95-who-owns-local-sqlite-mail-capture),
+[named job arguments](../DECISIONS.md#d102-where-do-named-times-belong)
+and [worker recovery](../DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own)
+when measuring driver boundaries.
 
 ## 4. Scale across domain packages
 
