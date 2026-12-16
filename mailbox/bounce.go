@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // BounceWith rejects a message and requests one transactional notification.
@@ -23,8 +24,11 @@ func BounceWith[T any](queue job.Queue[T], value T) error {
 	}}
 }
 
+var errReplyEngine = errors.New("mailbox: notification queue uses a different database engine")
+
 type bounceReply struct {
-	enqueue func(context.Context, pgx.Tx) error
+	enqueueSQLite func(context.Context, *sqlite.Tx) error
+	enqueue       func(context.Context, pgx.Tx) error
 }
 
 func (*bounceReply) Error() string { return ErrBounce.Error() }

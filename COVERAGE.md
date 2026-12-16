@@ -5055,6 +5055,31 @@ failed batch first and reads back in job order. These checks cover
 local storage. SMTP delivery and arbitrary concurrent list offsets
 remain outside the comparison.
 
+### SQLite inbound mail
+
+[Both engines](mailbox/relay_rails_test.go) replay the same HTTPS
+requests as the Rails relay, including invalid UTF-8, missing IDs,
+duplicates and changed bytes with a reused ID. Compare response codes,
+exact sources and routing jobs. Rails runs on PostgreSQL in this check.
+Its [receipt identity](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/app/models/action_mailbox/inbound_email/message_id.rb)
+combines an extracted or generated ID with a checksum. Grail hashes
+the source before parsing. Both engines run the same [receipt histories](mailbox/inbound_test.go)
+and reject bad top-level MIME before invoking the handler.
+
+[SQLite WAL tests](mailbox/sqlite_test.go) observe processing from a
+separate reader, race eight callers for one job, interrupt notification
+enqueue and recover the parked job. A competing writer gets a busy
+error during purge. Replaying the same bytes after commit creates a
+new receipt. Rollback preserves the duplicate barrier. Changing the
+exclusive cutoff to inclusive in a Go overlay deletes a receipt at
+the boundary and fails the success case. This tests recorded milliseconds,
+without a fairness guarantee for writers.
+
+The [SQLite desk](mailbox/sqlite_ticket_test.go) uses public packages.
+An interrupted route loses the comment and reply job together. Retry
+preserves the thread and delivery follows reassignment. The test assumes
+an authorized ticket and ends at local capture.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

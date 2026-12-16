@@ -1,0 +1,103 @@
+package mailbox_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/mail"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+)
+
+// The desk authorized ticket 74 independently of the incoming headers.
+// Resolve the current owner when the reply worker runs.
+func TestSQLiteTicketThread(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	if _, err := migrate.Copy(dir, "mailbox", mailbox.SQLiteMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	db := testdb.SQLite(t, sqlitejob.Migrations(), os.DirFS(dir))
+	if _, err := db.ExecContext(ctx, `CREATE TABLE tickets(id INTEGER PRIMARY KEY, owner TEXT);
+ INSERT INTO tickets VALUES(74,'old@example.org'),(99,'other@example.org');
+ CREATE TABLE comments(ticket INTEGER REFERENCES tickets,body BLOB)`); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte("Reply-To: stranger@example.org\r\nMessage-ID: <incoming@example.org>\r\nReferences: <ticket-99@example.org>\r\n\r\nPlease help")
+	if ok, err := mailbox.ReceiveSQLite(ctx, db, raw); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	type reply struct {
+		Ticket    int64
+		Parent    string
+		Ancestors []string
+	}
+	const replies sqlitejob.Queue[reply] = "desk.reply"
+	interrupted := errors.New("interrupted")
+	fail := interrupted
+	handle := func(ctx context.Context, tx *sqlite.Tx, in *mail.Message) error {
+		body, err := io.ReadAll(in.Body)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO comments VALUES(74,?)", body); err != nil {
+			return err
+		}
+		thread, err := (mailer.Message{}).WithParent(in.Header)
+		if err != nil {
+			return mailbox.ErrBounce
+		}
+		if err := replies.Enqueue(ctx, tx, reply{74, thread.InReplyTo, thread.References}); err != nil {
+			return err
+		}
+		return fail
+	}
+	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(0, 0)}
+	if ok, err := router.ProcessOneSQLite(ctx, db, handle); !ok || !errors.Is(err, interrupted) {
+		t.Fatal(ok, err)
+	}
+	poll := replies.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, v reply) error {
+		m := mailer.Message{Subject: "Ticket update", Body: "Fixed", InReplyTo: v.Parent, References: v.Ancestors}
+		if err := tx.QueryRowContext(ctx, "SELECT owner FROM tickets WHERE id=?", v.Ticket).Scan(&m.Recipient); err != nil {
+			return err
+		}
+		return mailer.CaptureSQLite(ctx, tx, id, m)
+	})
+	if ok, err := poll(ctx); ok || err != nil {
+		t.Fatal("reply survived rollback", ok, err)
+	}
+	fail = nil
+	if ok, err := router.ProcessOneSQLite(ctx, db, handle); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM comments WHERE ticket=74 AND body=?", []byte("Please help")).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE tickets SET owner='owner@example.org' WHERE id=74"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := poll(ctx); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := poll(ctx); ok || err != nil {
+		t.Fatal("extra reply", ok, err)
+	}
+	got, err := mailer.AllSQLite(ctx, db)
+	if err != nil || len(got) != 1 {
+		t.Fatal(got, err)
+	}
+	if m := got[0]; m.Recipient != "owner@example.org" || m.InReplyTo != "incoming@example.org" || !slices.Equal(m.References, []string{"ticket-99@example.org", "incoming@example.org"}) {
+		t.Fatal(m)
+	}
+}

@@ -3,6 +3,7 @@ package mailbox
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -26,6 +27,8 @@ func TestRailsRelay(t *testing.T) {
 		return data
 	}
 	relay := Relay{DB: db, Password: "secret", MaxBytes: 1 << 20}
+	sqliteDB := sqliteMailbox(t)
+	sqliteRelay := SQLiteRelay{DB: sqliteDB, Password: relay.Password, MaxBytes: relay.MaxBytes}
 	var input [][]any
 	var statuses []int
 	post := func(password, kind string, source []byte) {
@@ -38,6 +41,12 @@ func TestRailsRelay(t *testing.T) {
 		w := httptest.NewRecorder()
 		relay.ServeHTTP(w, r)
 		statuses = append(statuses, w.Code)
+		r.Body = io.NopCloser(bytes.NewReader(source))
+		sw := httptest.NewRecorder()
+		sqliteRelay.ServeHTTP(sw, r)
+		if sw.Code != w.Code {
+			t.Fatalf("SQLite %d PostgreSQL %d", sw.Code, w.Code)
+		}
 	}
 	const mime = "message/rfc822"
 	welcome := fixture("welcome.eml")
@@ -83,6 +92,25 @@ func TestRailsRelay(t *testing.T) {
 	if err != nil || !slices.Equal(statuses, rails.Statuses) || !equal(stored, sources) || !equal(stored, rails.Sources) || jobs != len(sources) {
 		t.Fatalf("Grail %v receipts=%d jobs=%d, Rails %v receipts=%d: %v", statuses, len(stored), jobs, rails.Statuses, len(rails.Sources), err)
 	}
+	rows, err := sqliteDB.QueryContext(ctx, `SELECT r.source FROM grail_mailbox_inbound_emails r
+ FULL JOIN grail_jobs_pending j ON CAST(j.payload AS TEXT)=CAST(r.id AS TEXT)
+ AND j.queue=? AND r.status='pending' ORDER BY j.id`, string(route))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var sqliteSources [][]byte
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		sqliteSources = append(sqliteSources, raw)
+	}
+	if err := rows.Err(); err != nil || !equal(sqliteSources, rails.Sources) {
+		t.Fatal("SQLite source or job mismatch", len(sqliteSources), err)
+	}
+
 }
 
 func railsMailboxArgs(root string) []string {

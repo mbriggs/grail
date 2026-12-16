@@ -1,6 +1,7 @@
 # Inbound mail
 
-Install the job queue and receipt table in the same PostgreSQL database.
+Install the job queue and receipt table together in one database.
+For [SQLite](#sqlite-receipts), use the SQLite installer. For PostgreSQL run
 
 ```sh
 grail generate install job mailbox
@@ -27,6 +28,43 @@ or a duplicate already retained. Retry the same bytes after an uncertain
 commit. Changing any byte, even with the same Message-ID, creates a new
 receipt. The size limit bounds each request. Choose it with concurrent
 uploads in mind.
+
+## SQLite receipts
+
+```sh
+grail generate install --sqlite job mailbox
+grail db:migrate --sqlite app.sqlite
+```
+
+Use the same relay protocol and router policy with a `*sql.DB`. The handler
+takes a `*sqlite.Tx` from `record/sqlite`. Run the poll function from a worker.
+
+```go
+mux.Handle("/inbound", mailbox.SQLiteRelay{
+    DB: db, Password: password, MaxBytes: 1 << 20,
+})
+router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Minute, 0)}
+poll := func(ctx context.Context) (bool, error) {
+    return router.ProcessOneSQLite(ctx, db, handle)
+}
+```
+
+Keep the handler short. It holds the SQLite writer. The [ticket example](sqlite_ticket_test.go)
+stores a comment and enqueues a reply together, then reads the current
+owner in the reply worker. Use `mailbox.BounceWithSQLite(queue, id)` with
+a queue from `job/sqlite` to request a notification on rejection.
+
+For a custom ingress, call `mailbox.ReceiveSQLite(ctx, db, raw)` with
+the original bytes. Inspect failed rows in `grail_mailbox_inbound_emails`
+and use `mailbox.RetrySQLite(ctx, db, id)` after fixing the cause. A
+pending receipt with a parked job needs [job recovery](#recovery-and-retention).
+
+Call `mailbox.PurgeBatchSQLite(ctx, db, cutoff, 500)` once per page.
+The cutoff is exclusive. SQLite records processing time in Unix
+milliseconds and deletes ties in receipt ID order. A busy writer can
+delay the whole page. Configure a busy timeout on each connection and
+retry a failed page. Only a committed deletion allows a fresh receipt
+for identical bytes.
 
 ## Route one message
 

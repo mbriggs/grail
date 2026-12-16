@@ -36,7 +36,13 @@ type Relay struct {
 }
 
 func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if relay.DB == nil || relay.Password == "" || relay.MaxBytes <= 0 || !web.IsHTTPS(r) {
+	serveRelay(w, r, relay.DB != nil, relay.Password, relay.MaxBytes, func(ctx context.Context, raw []byte) (bool, error) {
+		return Receive(ctx, relay.DB, raw)
+	})
+}
+
+func serveRelay(w http.ResponseWriter, r *http.Request, configured bool, secret string, maxBytes int64, receive func(context.Context, []byte) (bool, error)) {
+	if !configured || secret == "" || maxBytes <= 0 || !web.IsHTTPS(r) {
 		http.NotFound(w, r)
 		return
 	}
@@ -46,7 +52,7 @@ func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, password, ok := r.BasicAuth()
-	if len(r.Header.Values("Authorization")) != 1 || !ok || user != "actionmailbox" || subtle.ConstantTimeCompare([]byte(password), []byte(relay.Password)) != 1 {
+	if len(r.Header.Values("Authorization")) != 1 || !ok || user != "actionmailbox" || subtle.ConstantTimeCompare([]byte(password), []byte(secret)) != 1 {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Action Mailbox"`)
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -56,7 +62,7 @@ func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, relay.MaxBytes))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	var large *http.MaxBytesError
 	switch {
 	case errors.As(err, &large):
@@ -64,7 +70,7 @@ func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err != nil || len(raw) == 0:
 		w.WriteHeader(http.StatusBadRequest)
 	default:
-		if _, err := Receive(r.Context(), relay.DB, raw); err != nil {
+		if _, err := receive(r.Context(), raw); err != nil {
 			reportFailure(r.Context(), "grail.mailbox.relay", err, nil)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
@@ -133,6 +139,9 @@ func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) err
 		}
 		if status == "bounced" {
 			if reply, ok := errors.AsType[*bounceReply](stop.Cause); ok {
+				if reply.enqueue == nil {
+					return errReplyEngine
+				}
 				return reply.enqueue(ctx, tx)
 			}
 			return nil
@@ -189,19 +198,26 @@ func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(contex
 		if err := tx.QueryRow(ctx, `UPDATE grail_mailbox.inbound_emails SET status='processing' WHERE id=$1 AND status='pending' RETURNING source`, id).Scan(&raw); err != nil {
 			return err
 		}
-		msg, err := mail.ReadMessage(bytes.NewReader(raw))
-		if err != nil || !validContentType(msg.Header) {
-			return ErrBounce
-		}
-		suppress := suppressReply(msg.Header)
-		if err := handle(ctx, tx, msg); err != nil {
-			if suppress && bounceOnly(err) {
-				return ErrBounce
-			}
+		if err := routeSource(ctx, tx, raw, handle); err != nil {
 			return err
 		}
 		return finish(ctx, tx, id, "processing", "delivered")
 	})
+}
+
+func routeSource[Tx any](ctx context.Context, tx Tx, raw []byte, handle func(context.Context, Tx, *mail.Message) error) error {
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil || !validContentType(msg.Header) {
+		return ErrBounce
+	}
+	suppress := suppressReply(msg.Header)
+	if err := handle(ctx, tx, msg); err != nil {
+		if suppress && bounceOnly(err) {
+			return ErrBounce
+		}
+		return err
+	}
+	return nil
 }
 
 // Purge deletes terminal receipts strictly before the cutoff. A later

@@ -22,7 +22,7 @@ grail generate scaffold [--sqlite] NAME field[:string|text|integer|boolean|date|
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
 grail generate install [job] [cache] [cable] [mailbox]
-grail generate install --sqlite job cache cable
+grail generate install --sqlite job cache cable mailbox
 grail generate revert VERSION [VERSION ...]
 grail db:migrate [--version VERSION] [--scope SCOPE]
 grail db:migrate:up|db:migrate:down --version VERSION

@@ -16,3 +16,15 @@ func Migrations() fs.FS {
 	}
 	return files
 }
+
+//go:embed migrations/sqlite/*.sql
+var sqliteMigrations embed.FS
+
+// SQLiteMigrations returns the SQLite receipt schema. Install job/sqlite alongside it.
+func SQLiteMigrations() fs.FS {
+	files, err := fs.Sub(sqliteMigrations, "migrations/sqlite")
+	if err != nil {
+		panic(err)
+	}
+	return files
+}

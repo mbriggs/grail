@@ -1,0 +1,321 @@
+package mailbox
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"io/fs"
+	"net/mail"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+)
+
+func sqliteMailbox(t *testing.T) *sql.DB {
+	t.Helper()
+	dir := t.TempDir()
+	if _, err := migrate.Copy(dir, "mailbox", SQLiteMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	db := testdb.SQLite(t, sqlitejob.Migrations(), os.DirFS(dir))
+	db.SetMaxOpenConns(4)
+	return db
+}
+
+func TestSQLiteReceiptLifecycle(t *testing.T) {
+	for _, tc := range receiptCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db := sqliteMailbox(t)
+			var reports int
+			ctx := report.WithSubscriber(t.Context(), "capture", func(ctx context.Context, e report.Event) {
+				if e.Source == string(route) {
+					var status string
+					if err := db.QueryRowContext(ctx, "SELECT status FROM grail_mailbox_inbound_emails WHERE id=?", e.Fields["receipt_id"]).Scan(&status); err != nil || status != "failed" {
+						t.Error(status, err)
+					}
+					reports++
+				}
+			})
+			if _, err := db.ExecContext(ctx, "CREATE TABLE effects(id int)"); err != nil {
+				t.Fatal(err)
+			}
+			raw, valid := tc.source()
+			if fresh, err := ReceiveSQLite(ctx, db, raw); !fresh || err != nil {
+				t.Fatal(fresh, err)
+			}
+			r := Router{Attempts: tc.attempts, Wait: job.Fixed(0, 0)}
+			if ok, err := r.ProcessOneSQLite(ctx, db, nil); ok || err == nil {
+				t.Fatal(ok, err)
+			}
+			for i, cause := range tc.results {
+				if fresh, err := ReceiveSQLite(ctx, db, raw); fresh || err != nil {
+					t.Fatal(fresh, err)
+				}
+				if n, err := PurgeBatchSQLite(ctx, db, time.Now().Add(time.Hour), 1); n != 0 || err != nil {
+					t.Fatal(n, err)
+				}
+				called := false
+				ok, err := r.ProcessOneSQLite(ctx, db, func(ctx context.Context, tx *sqlite.Tx, msg *mail.Message) error {
+					called = true
+					body, err := io.ReadAll(msg.Body)
+					if err != nil || string(body) != "hello" {
+						t.Fatal(string(body), err)
+					}
+					const query = "SELECT status FROM grail_mailbox_inbound_emails"
+					var local, committed string
+					if err := tx.QueryRowContext(ctx, query).Scan(&local); err != nil || local != "processing" {
+						t.Fatal(local, err)
+					}
+					if err := db.QueryRowContext(ctx, query).Scan(&committed); err != nil || committed != "pending" {
+						t.Fatal(committed, err)
+					}
+					if _, err := tx.ExecContext(ctx, "INSERT INTO effects VALUES(1)"); err != nil {
+						t.Fatal(err)
+					}
+					return cause
+				})
+				want := cause
+				if i == len(tc.results)-1 {
+					want = nil
+				}
+				if !ok || !errors.Is(err, want) || called != valid {
+					t.Fatal(ok, err, called)
+				}
+			}
+			var status string
+			var processed int64
+			var effects, jobs int
+			err := db.QueryRowContext(ctx, `SELECT status,processed_at,(SELECT count(*) FROM effects),(SELECT count(*) FROM grail_jobs_pending) FROM grail_mailbox_inbound_emails`).Scan(&status, &processed, &effects, &jobs)
+			if err != nil || status != tc.status || jobs != 0 || effects > 1 || (effects == 1) != (status == "delivered") || reports > 1 || (reports == 1) != (status == "failed") {
+				t.Fatal(status, effects, jobs, reports, err)
+			}
+			if fresh, err := ReceiveSQLite(ctx, db, raw); fresh || err != nil {
+				t.Fatal(fresh, err)
+			}
+			cutoff := time.UnixMilli(processed)
+			if n, err := PurgeBatchSQLite(ctx, db, cutoff, 1); n != 0 || err != nil {
+				t.Fatal(n, err)
+			}
+			if n, err := PurgeBatchSQLite(ctx, db, cutoff.Add(time.Nanosecond), 1); n != 1 || err != nil {
+				t.Fatal(n, err)
+			}
+		})
+	}
+}
+
+func TestSQLiteReceiptMigration(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "mail.sqlite")
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
+	if err := r.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if ok, err := ReceiveSQLite(ctx, db, []byte("no queue")); ok || err == nil {
+		t.Fatal(ok, err)
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_mailbox_inbound_emails").Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO grail_mailbox_inbound_emails(digest,source) VALUES(zeroblob(32),x'01')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 0); err == nil {
+		t.Fatal("lost receipt")
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM grail_mailbox_inbound_emails"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSQLiteBounceRecovery(t *testing.T) {
+	ctx, db := t.Context(), sqliteMailbox(t)
+	const notices sqlitejob.Queue[int] = "tickets.closed"
+	run := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("CREATE TABLE rejected(id integer)")
+	run(`CREATE TRIGGER refuse BEFORE INSERT ON grail_jobs_pending WHEN NEW.queue='tickets.closed'
+ BEGIN SELECT RAISE(ABORT,'notification fault'); END`)
+	handle := func(ctx context.Context, tx *sqlite.Tx, m *mail.Message) error {
+		clear(m.Header)
+		if _, err := tx.ExecContext(ctx, "INSERT INTO rejected VALUES(74)"); err != nil {
+			return err
+		}
+		return BounceWithSQLite(notices, 74)
+	}
+	receive := func(raw string) {
+		t.Helper()
+		if ok, err := ReceiveSQLite(ctx, db, []byte(raw)); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	receive("To: desk@example.org\r\n\r\nHello")
+	r := Router{}
+	if ok, err := r.ProcessOneSQLite(ctx, db, handle); !ok || err == nil {
+		t.Fatal(ok, err)
+	}
+	parked, err := sqliteRoute.Failures(ctx, db, 0, 2)
+	if err != nil || len(parked) != 1 {
+		t.Fatal(parked, err)
+	}
+	var id int64
+	if err := db.QueryRowContext(ctx, "SELECT id FROM grail_mailbox_inbound_emails WHERE status='pending'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := RetrySQLite(ctx, db, id); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	run("DROP TRIGGER refuse")
+	if ok, err := sqliteRoute.Retry(ctx, db, parked[0].FailureID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	receive("Auto-Submitted: auto-replied\r\n\r\nAutomatic")
+	for range 2 {
+		if ok, err := r.ProcessOneSQLite(ctx, db, handle); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	var bounces, effects, queued int
+	err = db.QueryRowContext(ctx, `SELECT count(*),(SELECT count(*) FROM rejected),(SELECT count(*) FROM grail_jobs_pending)
+ FROM grail_mailbox_inbound_emails WHERE status='bounced'`).Scan(&bounces, &effects, &queued)
+	if err != nil || bounces != 2 || effects != 0 || queued != 1 {
+		t.Fatal(bounces, effects, queued, err)
+	}
+	var ticket int
+	ok, err := notices.Poll(db, func(_ context.Context, _ int64, n int) error { ticket = n; return nil })(ctx)
+	if !ok || err != nil || ticket != 74 {
+		t.Fatal(ok, ticket, err)
+	}
+}
+
+func TestSQLiteRetryRace(t *testing.T) {
+	ctx, db := t.Context(), sqliteMailbox(t)
+	raw := []byte("Message-ID: <same@example.org>\r\n\r\nbody")
+	once := func(claim func() (bool, error)) {
+		t.Helper()
+		const clients = 8
+		start := make(chan struct{})
+		type result struct {
+			won bool
+			err error
+		}
+		results := make(chan result, clients)
+		for range clients {
+			go func() {
+				<-start
+				won, err := claim()
+				results <- result{won, err}
+			}()
+		}
+		close(start)
+		winners := 0
+		for range clients {
+			got := <-results
+			if got.err != nil {
+				t.Error(got.err)
+			}
+			if got.won {
+				winners++
+			}
+		}
+		var jobs int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending").Scan(&jobs); err != nil || jobs != 1 || winners != 1 {
+			t.Fatal(jobs, winners, err)
+		}
+	}
+	once(func() (bool, error) { return ReceiveSQLite(ctx, db, raw) })
+	r := Router{Attempts: 1}
+	if ok, err := r.ProcessOneSQLite(ctx, db, func(context.Context, *sqlite.Tx, *mail.Message) error { return errors.New("exhaust") }); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	var id int64
+	if err := db.QueryRowContext(ctx, "SELECT id FROM grail_mailbox_inbound_emails WHERE status='failed'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	once(func() (bool, error) { return RetrySQLite(ctx, db, id) })
+	if ok, err := r.ProcessOneSQLite(ctx, db, func(context.Context, *sqlite.Tx, *mail.Message) error { return nil }); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if n, err := PurgeBatchSQLite(ctx, db, time.Now().Add(time.Hour), 1); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	once(func() (bool, error) { return ReceiveSQLite(ctx, db, raw) })
+	if ok, err := RetrySQLite(ctx, db, id); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	var next int64
+	if err := db.QueryRowContext(ctx, "SELECT id FROM grail_mailbox_inbound_emails").Scan(&next); err != nil || next <= id {
+		t.Fatal(next, err)
+	}
+}
+
+func TestSQLiteRedeliveryDuringPurge(t *testing.T) {
+	ctx, db := t.Context(), sqliteMailbox(t)
+	db.SetMaxOpenConns(2)
+	raw := []byte("Message-ID: <first@example.org>\r\n\r\nbody")
+	for _, source := range [][]byte{raw, []byte("To: b@example.org\r\n\r\nother")} {
+		if ok, err := ReceiveSQLite(ctx, db, source); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if ok, err := (Router{}).ProcessOneSQLite(ctx, db, func(context.Context, *sqlite.Tx, *mail.Message) error { return nil }); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	// Ties must retain a deterministic page boundary.
+	if _, err := db.ExecContext(ctx, "UPDATE grail_mailbox_inbound_emails SET processed_at=100"); err != nil {
+		t.Fatal(err)
+	}
+	for _, commit := range []bool{false, true} {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := PurgeBatchSQLite(ctx, tx, time.UnixMilli(101), 1); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		// The second physical connection must return contention, never a
+		// speculative duplicate acknowledgment while the deletion is in flight.
+		if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+			t.Fatal(err)
+		}
+		ok, err := ReceiveSQLite(ctx, db, raw)
+		var busy interface{ Code() int }
+		if ok || !errors.As(err, &busy) || busy.Code() != 5 {
+			t.Fatal(ok, err)
+		}
+		if commit {
+			err = tx.Commit()
+		} else {
+			err = tx.Rollback()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fresh, err := ReceiveSQLite(ctx, db, raw); err != nil || fresh != commit {
+			t.Fatal(fresh, err)
+		}
+	}
+}

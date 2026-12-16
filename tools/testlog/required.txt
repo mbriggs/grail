@@ -396,6 +396,13 @@ github.com/mbriggs/grail/job/sqlite.TestQueueLatency
 github.com/mbriggs/grail/job/sqlite.TestFailureGeneration
 github.com/mbriggs/grail/job/sqlite.TestInvalidPollers
 github.com/mbriggs/grail/job/sqlite.TestTransactionalDelivery
+github.com/mbriggs/grail/mailbox.TestReceiptLifecycle
+github.com/mbriggs/grail/mailbox.TestSQLiteReceiptLifecycle
+github.com/mbriggs/grail/mailbox.TestSQLiteReceiptMigration
+github.com/mbriggs/grail/mailbox.TestSQLiteBounceRecovery
+github.com/mbriggs/grail/mailbox.TestSQLiteRetryRace
+github.com/mbriggs/grail/mailbox.TestSQLiteRedeliveryDuringPurge
+github.com/mbriggs/grail/mailbox.TestSQLiteTicketThread
 github.com/mbriggs/grail/mailbox.TestBounceReply
 github.com/mbriggs/grail/mailbox.TestBounceRecovery
 github.com/mbriggs/grail/mailbox.TestBounceMarkers
@@ -424,6 +431,7 @@ github.com/mbriggs/grail/mailer.TestSQLiteCapture
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryAck
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryMigration
 github.com/mbriggs/grail/cmd/grail.TestStoreInstall
+github.com/mbriggs/grail/cmd/grail.TestSQLiteStoreRecords
 github.com/mbriggs/grail/mailer.TestRecipientMigration
 github.com/mbriggs/grail/mailer.TestMailViews
 github.com/mbriggs/grail/mailer.TestMailViewHandlers

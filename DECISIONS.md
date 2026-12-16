@@ -2668,6 +2668,24 @@ earlier entry, so an offset cannot serve as a delivery cursor.
 Use [file delivery](#d94-how-should-a-worker-deliver-mail-to-local-files)
 when the application needs MIME bytes outside a transaction.
 
+### D96. How does a SQLite mailbox handle competing writers?
+
+Keep [D51](#d51-where-does-inbound-delivery-commit) on SQLite. Install
+`job` and `mailbox` together. A relay takes a pool and owns its commit.
+The application receives a native transaction from
+`Router.ProcessOneSQLite`. Share relay validation, parsing, suppression
+and retry policy across engines. Keep transaction and notification
+queue types specific to each engine. A mismatched notification must
+fail the terminal operation so an operator can recover the job.
+
+Use a unique digest and a monotonic receipt ID. A late retry must never
+select a new message after the old one was purged. Each bounded purge
+takes the SQLite writer once. PostgreSQL can skip locked rows and needs
+a cursor to avoid revisiting them. SQLite can restart at the oldest
+remaining index entry. A concurrent relay may need to retry the whole
+request. The [writer checks](COVERAGE.md#sqlite-inbound-mail) cover
+both commit and rollback of a competing purge.
+
 ## Pending
 
 None.

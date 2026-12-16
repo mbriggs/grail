@@ -78,7 +78,7 @@ the schema built from `db/migrate/`. [Campfire](examples/campfire) uses
 | `arel`, `record`, `record/sqlite` | Compose typed SQL, execute through pgx or database/sql and manage transactions | PostgreSQL and SQLite |
 | `model`, `params`, `web` | Field errors, permitted input and HTTP conventions. Domain operations can run without HTTP | No database required |
 | `signed`, `report`, `richtext`, `storage`, `calendar` | Protect messages, report errors, sanitize markup, process images and calculate calendar durations | No database required |
-| `job`, `job/sqlite`, `mailer`, `mailbox` | [Mailbox](mailbox/README.md) commits receipts with routing jobs. `job` parses recurring schedules and uses `calendar` to format queue latency. [Mailer](mailer/README.md) composes MIME and captures local deliveries | PostgreSQL and SQLite for queues and capture. PostgreSQL for receipts. Encoding needs no database |
+| `job`, `job/sqlite`, `mailer`, `mailbox` | [Mailbox](mailbox/README.md) commits receipts with routing jobs. `job` parses recurring schedules and uses `calendar` to format queue latency. [Mailer](mailer/README.md) composes MIME and captures local deliveries | PostgreSQL and SQLite for queues, receipts and capture. Encoding needs no database |
 | `cache` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
 | `cable`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
 

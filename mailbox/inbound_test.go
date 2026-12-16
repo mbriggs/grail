@@ -193,15 +193,16 @@ func TestRelayCommitReply(t *testing.T) {
 	}
 }
 
-func TestReceiptLifecycle(t *testing.T) {
-	t.Parallel()
+type receiptCase struct {
+	name     string
+	attempts int
+	results  []error
+	status   string
+}
+
+func receiptCases() []receiptCase {
 	transient := errors.New("retry")
-	for _, tc := range []struct {
-		name     string
-		attempts int
-		results  []error
-		status   string
-	}{
+	return []receiptCase{
 		{"success", 2, []error{nil}, "delivered"},
 		{"retry", 2, []error{transient, nil}, "delivered"},
 		{"reject", 2, []error{ErrBounce}, "bounced"},
@@ -214,23 +215,33 @@ func TestReceiptLifecycle(t *testing.T) {
 		{"missing boundary", 2, []error{ErrBounce}, "bounced"},
 		{"duplicate type", 2, []error{ErrBounce}, "bounced"},
 		{"invalid type", 2, []error{ErrBounce}, "bounced"},
-	} {
+	}
+}
+
+func (tc receiptCase) source() ([]byte, bool) {
+	raw := []byte("To: ada@example.org\r\n\r\nhello")
+	bad := map[string]string{
+		"malformed":        "broken header",
+		"missing boundary": "Content-Type: multipart/mixed",
+		"duplicate type":   "Content-Type: text/plain\r\nContent-Type: text/html",
+		"invalid type":     "Content-Type: text/plain; charset",
+	}[tc.name]
+	if bad != "" {
+		raw = []byte(bad + "\r\n\r\nhello")
+	}
+	return raw, bad == ""
+}
+
+func TestReceiptLifecycle(t *testing.T) {
+	t.Parallel()
+	for _, tc := range receiptCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			ctx, db := t.Context(), database(t)
 			if _, err := db.Exec(ctx, "CREATE TABLE effects(id int)"); err != nil {
 				t.Fatal(err)
 			}
-			raw := []byte("To: ada@example.org\r\n\r\nhello")
-			bad := map[string]string{
-				"malformed":        "broken header",
-				"missing boundary": "Content-Type: multipart/mixed",
-				"duplicate type":   "Content-Type: text/plain\r\nContent-Type: text/html",
-				"invalid type":     "Content-Type: text/plain; charset",
-			}[tc.name]
-			if bad != "" {
-				raw = []byte(bad + "\r\n\r\nhello")
-			}
+			raw, valid := tc.source()
 			receive := func(want bool) {
 				t.Helper()
 				if fresh, err := Receive(ctx, db, raw); err != nil || fresh != want {
@@ -275,7 +286,7 @@ func TestReceiptLifecycle(t *testing.T) {
 				if i == len(tc.results)-1 {
 					want = nil
 				}
-				if !worked || !errors.Is(err, want) || called != (bad == "") {
+				if !worked || !errors.Is(err, want) || called != valid {
 					t.Fatal(worked, err, called)
 				}
 			}

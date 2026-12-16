@@ -108,7 +108,7 @@ func installMigrations(dir string, args []string) error {
 		if len(args) < 2 {
 			return fmt.Errorf("missing SQLite package")
 		}
-		packages = map[string]fs.FS{"job": sqlitejob.Migrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
+		packages = map[string]fs.FS{"job": sqlitejob.Migrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
 		args = args[1:]
 	}
 	for _, pkg := range args {

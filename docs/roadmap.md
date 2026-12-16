@@ -218,9 +218,13 @@ handlers for streaming and other paths where they are simpler.
   password reset links from complete MIME files on both engines.
   [SQLite mail capture](../COVERAGE.md#sqlite-mail-capture) checks
   worker rollback, operator inspection and Action Mailer deliveries.
-  Next compare inbound receipt handling on SQLite with PostgreSQL and
-  Action Mailbox. Prove atomic ingress and routing, duplicate suppression,
-  bounce, retry and retention under contention before exposing the API.
+  [SQLite inbound mail](../COVERAGE.md#sqlite-inbound-mail) covers the
+  Rails relay, transactional routing, bounce recovery, concurrent retry,
+  retention and a threaded reply after ticket reassignment.
+  Next check how a mailbox can use the original receipt ID and bytes
+  during routing. Compare Rails source access and retry behavior with
+  a ticket archive on both engines. Keep routine handlers simple and
+  raw mail out of job payloads and diagnostics.
 
 ## 4. Release readiness
 
