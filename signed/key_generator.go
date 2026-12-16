@@ -83,8 +83,8 @@ func (s *generatorState) derive(salt string, size int) ([]byte, error) {
 	return pbkdf2.Key(s.digest, s.secret, []byte(salt), s.iterations, size)
 }
 
-// DeriveKey matches Rails.application.key_generator with SHA256, 1000
-// iterations and a 32-byte output. Use a high-entropy application secret.
+// DeriveKey matches Rails.application.key_generator.generate_key(salt, 32)
+// with SHA256 and 1000 iterations. Use a high-entropy application secret.
 // Derive once on startup with a distinct salt for each cryptographic use.
 func DeriveKey(secret []byte, salt string) ([]byte, error) {
 	g, err := NewKeyGenerator(secret, KeyOptions{})

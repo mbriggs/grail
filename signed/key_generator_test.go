@@ -160,3 +160,36 @@ func TestAdditionalDigests(t *testing.T) {
 		}
 	}
 }
+
+// Rails.application.message_verifier calls generate_key(salt) without
+// the explicit length used by the AES-256-GCM encryptor.
+func TestRailsVerifierKeyLength(t *testing.T) {
+	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_verifiers", "-rjson", "-e", `
+generator = ActiveSupport::KeyGenerator.new("x"*64, iterations: 1000, hash_digest_class: OpenSSL::Digest::SHA256)
+verifiers = ActiveSupport::MessageVerifiers.new { |salt| generator.generate_key(salt) }.rotate(serializer: JSON)
+puts verifiers["notices"].generate("from Rails", purpose: "notice")
+`)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	g, err := NewKeyGenerator(bytes.Repeat([]byte("x"), 64), KeyOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []int{32, 64} {
+		key, err := g.GenerateKey("notices", size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := NewVerifier[string]("notice", SigningKey{Secret: key, Digest: crypto.SHA1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := v.Verify(strings.TrimSpace(string(out)))
+		if size == 32 && err != ErrInvalid || size == 64 && (err != nil || got != "from Rails") {
+			t.Fatal(size, got, err)
+		}
+	}
+}

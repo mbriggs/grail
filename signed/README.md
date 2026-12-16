@@ -85,7 +85,7 @@ if err != nil {
 }
 ```
 
-`DeriveKey` matches Rails.application.key_generator with SHA256, 1,000 PBKDF2 iterations and 32 output bytes. Pass the exact high-entropy secret_key_base bytes and use a distinct salt per application use. This setting assumes a random secret. Keep password hashing separate. You can also pass a random AES key directly to NewEncryptor.
+`DeriveKey` matches `Rails.application.key_generator.generate_key(salt, 32)` with SHA256 and 1,000 PBKDF2 iterations. Pass the exact high-entropy secret_key_base bytes and use a distinct salt per application use. This setting assumes a random secret. Keep password hashing separate. You can also pass a random AES key directly to NewEncryptor.
 
 Configure Rails MessageEncryptor with aes-256-gcm and the JSON serializer. `Encrypt` emits padded Base64. `EncryptURL` matches url_safe mode. `EncryptLegacy` uses nested JSON metadata for [encrypted cookies](../web/README.md#encrypted-cookies). All three protect purpose and expiration inside the ciphertext. Use `DecryptWithRotation` to identify valid messages decrypted with a fallback key. The reader rejects invalid tags, mismatched purposes and expired tokens with ErrInvalid. A token can be replayed until expiration or key retirement. Keep authorization and revocation in application state.
 
@@ -97,9 +97,29 @@ Use the exact secret, salt, digest, iteration count and byte length from the sou
 
 | Source settings | Digest | Iterations | Output bytes |
 | --- | --- | --- | --- |
+| Rails 7 application message verifier | SHA256 | 1,000 | 64 |
 | Rails 7 application with AES-256-GCM | SHA256 | 1,000 | 32 |
 | Earlier Rails application using SHA1 and AES-256-GCM | SHA1 | 1,000 | 32 |
 | Standalone Active Support defaults | SHA1 | 65,536 | 64 |
+
+For `Rails.application.message_verifier("notices")`, Rails calls
+`generate_key("notices")` with the default length of 64 bytes.
+The verifier's HMAC digest is a separate setting. For example, to
+read JSON messages signed with the default Active Support HMAC
+and purpose `"notice"`, use the following settings for an existing key.
+
+```go
+generator, err := signed.NewKeyGenerator(secret, signed.KeyOptions{})
+if err != nil {
+    return err
+}
+key, err := generator.GenerateKey("notices", 64)
+if err != nil {
+    return err
+}
+verifier, err := signed.NewVerifier[string]("notice",
+    signed.SigningKey{Secret: key, Digest: crypto.SHA1})
+```
 
 For a digest transition, use the earlier settings to derive a read key and supply the current key last.
 

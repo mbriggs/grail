@@ -9,7 +9,7 @@ import (
 // Count passing top-level tests that actually used each reference. One
 // comparison can need multiple dependencies or consult one several times.
 var referenceMinimum = map[string]int{
-	"GRAIL_ACTIVE_SUPPORT_LIB": 11,
+	"GRAIL_ACTIVE_SUPPORT_LIB": 12,
 	"GRAIL_RAILS_ROOT":         145,
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
