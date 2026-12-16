@@ -111,9 +111,23 @@ try {
   await checkEditor(ada, "turbo-frame form.panel", "PATCH", ["emoji-prompt", "editor"])
   assert.equal(await edit.innerText(), "Three\nFour")
   await edit.fill("Discard this")
+  // Confirmation precedes the initial refresh. ArrowUp is deliberately
+  // ignored during that fetch, even if the old card is already visible.
+  const room = base + "/rooms/1"
+  const release = Promise.withResolvers()
+  const hold = async route => {
+    if (route.request().resourceType() === "fetch") await release.promise
+    await route.continue()
+  }
+  await ada.route(room, hold)
   await edit.press("Escape")
-  await ada.waitForURL("**/rooms/1")
-  await ada.waitForFunction(() => window.signedRoom && !running)
+  await ada.waitForURL(room)
+  await ada.waitForFunction(() => window.signedRoom && running)
+  await editor.press("ArrowUp")
+  assert.equal(ada.url(), room)
+  release.resolve()
+  await ada.waitForFunction(() => !running && !pending)
+  await ada.unroute(room, hold)
   assert.equal(await text(ada, 3).innerText(), "Three\nFour")
   await editor.press("ArrowUp")
   await ada.waitForURL("**/rooms/1/messages/3/edit")

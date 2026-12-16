@@ -1710,7 +1710,12 @@ text, leaves the stored message intact and allows a corrected submission.
 [Two live sockets](examples/campfire/notices_test.go) receive the same
 viewer-independent replacement after an ordinary HTML edit redirects.
 [Chromium](examples/campfire/testdata/composer.mjs) exercises editing and
-cancellation on the full page. The frame check uses the HTTP protocol
+cancellation on the full page. After Escape, subscription confirmation
+can precede the first room refresh. Hold the fetch open, check that
+ArrowUp leaves the room visible, then release it and verify that ArrowUp
+opens the author's last message. Waiting only for confirmation and an
+idle timeline previously timed out on the second edit.
+The frame check uses the HTTP protocol
 directly. Campfire does not ship a Turbo client.
 
 [Campfire message writes](examples/campfire/messages_test.go) wait for a
