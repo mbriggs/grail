@@ -245,7 +245,11 @@ func TestVerification(t *testing.T) {
 	}
 	letters, err := mailer.All(ctx, db)
 	check(t, err)
-	if len(letters) != 2 || letters[0].Subject != "You already have an account on Campfire" || !strings.Contains(letters[0].Body, "/session/new?email_address=ada%40example.org") || letters[1].Recipient != "bea@example.org" || letters[1].Subject != "Finish joining Campfire" {
+	if len(letters) != 2 || letters[0].HTML != "" || letters[1].HTML != "" {
+		t.Fatal("expected two text invitations")
+	}
+	signIn := "Sign in: " + web.Origin + "/session/new?email_address=ada%40example.org\n\nForgot your password? " + web.Origin + "/session/password_resets/new"
+	if letters[0].Subject != "You already have an account on Campfire" || letters[0].Body != signIn || letters[1].Recipient != "bea@example.org" || letters[1].Subject != "Finish joining Campfire" || !strings.HasSuffix(letters[1].Body, "\n\nThis link will work for 1 day.") {
 		t.Fatal("incorrect invitation delivery")
 	}
 	link, err := url.Parse(strings.Fields(letters[1].Body)[0])

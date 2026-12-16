@@ -3295,7 +3295,7 @@ reject raw text bindings. [Stockroom](examples/store/inventory/mail_test.go)
 decodes a product name with an apostrophe, ampersand and angle brackets
 from both MIME parts. The [live fixture](examples/store/inventory/testdata/preview.rb)
 uses Action Mailer's format lookup. Grail requires both files for a paired
-action and leaves single plain messages to the caller.
+action. A complete filename selects a single format.
 
 [Relay requests](mailbox/inbound_test.go) accept HTTPS directly
 and through a configured trusted proxy. A forwarded protocol alone cannot
@@ -3317,6 +3317,34 @@ endings because Mail wrote LF. A separate assertion requires the original
 CRLF bytes from Grail. [PostgreSQL capture](mailer/capture_test.go)
 previously stored an empty attachment slice as a non-null array, blocking
 rollback. Plain captures now allow rollback while a real file still blocks it.
+
+### Single-format mail
+
+[Campfire invitations](examples/campfire/invitation_test.go) now render
+the [text template](examples/campfire/chat/invitation_mailer/verification.text.grail)
+for existing members and new registrations. The worker captures only
+plain text in both cases. [Reload tests](mailer/views_test.go) introduce
+broken actions, partials and layouts in each format. Each failure keeps
+the last good snapshot. Adding the other format cannot change the
+selection. Empty rendered alternatives fail before delivery.
+
+[Stockroom's comparison](examples/store/inventory/testdata/preview.rb)
+passes Grail and Action Mailer messages through Ruby Mail. Their MIME
+trees and decoded content agree for text, HTML, HTML with a download
+and paired alternatives. Before this change, HTML alone encoded an
+extra blank text part. [Go readback](mailer/message_test.go) also
+checks HTML with inline media. [PostgreSQL capture](mailer/capture_test.go)
+round-trips both single formats and their MIME types without a schema
+change. The terminal mailbox prints a marker for HTML-only deliveries.
+
+Three 300 ms runs of `BenchmarkMailFormats` with one processor on
+Go 1.27.3, darwin/arm64 M5 Pro, gave median render times of 1.00 µs
+for text, 1.12 µs for HTML and 2.14 µs for the pair. Allocations were
+21, 27 and 48 respectively. The templates include a partial and a
+layout. Other verification ran concurrently. These measurements exclude
+compilation, encoding, capture and delivery. The change adds 35 net
+framework Go lines and 21 Campfire Go lines plus five template lines.
+Generated code and database statement counts are unchanged.
 
 ### Inline outbound mail
 

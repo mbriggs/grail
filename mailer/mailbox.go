@@ -8,9 +8,12 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
-// WriteMailbox prints the text alternative of each local delivery in job order.
+// WriteMailbox prints local deliveries in job order. HTML-only messages
+// show a marker so the terminal never needs to interpret HTML.
 func WriteMailbox(ctx context.Context, db record.DB, out io.Writer) error {
-	rows, err := db.Query(ctx, "SELECT recipient,subject,body FROM grail_jobs.deliveries ORDER BY job_id")
+	rows, err := db.Query(ctx, `SELECT recipient,subject,
+ CASE WHEN body='' AND html<>'' THEN '[HTML only]' ELSE body END
+ FROM grail_jobs.deliveries ORDER BY job_id`)
 	if err != nil {
 		return err
 	}

@@ -1198,10 +1198,20 @@ helpers, layouts and partials. A mailer action returns a message and needs
 no HTTP request. [Stockroom](examples/store/inventory/mailer.go) uses
 `mailer.LoadViews[RestockMailer, restockPage](templates, "restock_mailer/available")`
 once for capture, preview and delivery. The action supplies the receiver,
-data and envelope to `views.Render`. Both formats must compile. Rails
-discovers whichever formats exist. Grail treats a missing alternative as
-a broken binding, so an accidental file deletion cannot change a delivery
-into plain mail on reload.
+data and envelope to `views.Render`. Both formats must compile for an
+action name. For a single format, pass the complete template filename,
+as in [Campfire](examples/campfire/chat/verification.go) with
+`invitation_mailer/verification.text.grail`. A filename selects exactly
+one binding even when its sibling exists. Rails discovers the available
+templates. Grail keeps the selected formats fixed across reloads so a
+deleted file cannot silently change a delivery.
+
+Empty strings denote absent alternatives in a message. A rendered
+template that produces zero bytes fails before capture or delivery.
+This keeps selection explicit without storing another field on the
+message or in the database. Re-encoding HTML with an empty text body
+now produces one HTML part. A direct empty plain message still encodes
+as text. See [single-format checks](COVERAGE.md#single-format-mail).
 
 A plain message needs no templates. Surface rendering and encoding
 failures before delivery. Supply a stable message ID across retries.

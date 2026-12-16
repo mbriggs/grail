@@ -19,8 +19,8 @@ import (
 	"unicode/utf8"
 )
 
-// Message carries one recipient and a plain body, optionally with HTML and
-// ordered attachments. Addresses are bare. Supply display names separately.
+// Message carries one recipient, text or HTML or both, and ordered attachments.
+// An empty Body with nonempty HTML sends only HTML. Addresses are bare.
 // Encode also requires From and a stable ID in local@domain form.
 type Message struct {
 	Recipient, Subject, Body string
@@ -202,6 +202,9 @@ func (l Message) files(group *multipart.Writer, inline bool) error {
 func (l Message) body(out io.Writer, parent *multipart.Writer) error {
 	if l.HTML == "" {
 		return text(out, parent, "plain", l.Body)
+	}
+	if l.Body == "" {
+		return text(out, parent, "html", string(l.HTML))
 	}
 	alt, err := container(out, parent, "alternative")
 	if err != nil {

@@ -3,9 +3,11 @@ package chat
 import (
 	"context"
 	"crypto/rand"
+	"embed"
 	"errors"
 	"fmt"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -52,6 +54,18 @@ func (i Invitations) DeliveryHandler(origin string) job.Handler {
 	return job.Runner[verificationRequest]{Queue: verifications}.HandleTx(i.delivery(origin))
 }
 
+//go:embed invitation_mailer
+var invitationFiles embed.FS
+
+type verificationPage struct {
+	Existing    bool
+	Link, Reset string
+}
+
+var verificationViews = sync.OnceValues(func() (*mailer.Views[struct{}, verificationPage], error) {
+	return mailer.LoadViews[struct{}, verificationPage](invitationFiles, "invitation_mailer/verification.text.grail")
+})
+
 func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64, verificationRequest) error {
 	return func(ctx context.Context, tx pgx.Tx, id int64, req verificationRequest) error {
 		a, err := Accounts.Where(Accounts.JoinCode.Eq(req.Code)).ForShare().First(ctx, tx)
@@ -68,21 +82,28 @@ func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err == nil && user.Role != "bot" {
-			return mailer.Capture(ctx, tx, id, mailer.Message{
-				Recipient: req.Email, Subject: "You already have an account on " + a.Name,
-				Body: "Sign in: " + origin + "/session/new?email_address=" + url.QueryEscape(req.Email) +
-					"\n\nForgot your password? " + origin + "/session/password_resets/new",
-			})
-		}
-		token := rand.Text()
-		if _, err := EmailVerifications.Create(ctx, tx, EmailVerifications.TokenDigest.Set(verificationKey(req.Code, token)), EmailVerifications.EmailAddress.Set(req.Email)); err != nil {
+		page := verificationPage{Existing: err == nil && user.Role != "bot"}
+		views, err := verificationViews()
+		if err != nil {
 			return err
 		}
-		return mailer.Capture(ctx, tx, id, mailer.Message{
-			Recipient: req.Email, Subject: "Finish joining " + a.Name,
-			Body: fmt.Sprintf("%s/join/%s?verification_token=%s\n\nThis link will work for 1 day.", origin, req.Code, token),
-		})
+		subject := "Finish joining " + a.Name
+		if page.Existing {
+			subject = "You already have an account on " + a.Name
+			page.Link = origin + "/session/new?email_address=" + url.QueryEscape(req.Email)
+			page.Reset = origin + "/session/password_resets/new"
+		} else {
+			token := rand.Text()
+			if _, err := EmailVerifications.Create(ctx, tx, EmailVerifications.TokenDigest.Set(verificationKey(req.Code, token)), EmailVerifications.EmailAddress.Set(req.Email)); err != nil {
+				return err
+			}
+			page.Link = fmt.Sprintf("%s/join/%s?verification_token=%s", origin, req.Code, token)
+		}
+		msg, err := views.Render(struct{}{}, page, mailer.Message{Recipient: req.Email, Subject: subject})
+		if err != nil {
+			return err
+		}
+		return mailer.Capture(ctx, tx, id, msg)
 	}
 }
 

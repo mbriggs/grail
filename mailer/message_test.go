@@ -310,3 +310,35 @@ func TestCalendarAttachment(t *testing.T) {
 		t.Fatal(file)
 	}
 }
+
+func TestHTMLBody(t *testing.T) {
+	for _, kind := range []string{"single", "mixed", "related"} {
+		m := example()
+		m.Body = ""
+		m.HTML = "<b>Tea &amp; cake</b>"
+		switch kind {
+		case "mixed":
+			m.Attachments = []Attachment{{Name: "notes.txt", Type: "text/plain", Data: []byte("tea")}}
+		case "related":
+			m.Attachments = []Attachment{Inline("badge.png", "image/png", []byte{1})}
+		}
+		wire, err := m.Encode(time.Unix(0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg, err := mail.ReadMessage(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := readPart(t, msg.Header.Get("Content-Type"), msg.Header.Get("Content-Transfer-Encoding"), msg.Body)
+		if kind != "single" {
+			if body.kind != "multipart/"+kind || len(body.parts) != 2 {
+				t.Fatal(body)
+			}
+			body = body.parts[0]
+		}
+		if body.kind != "text/html" || string(body.data) != string(m.HTML) {
+			t.Fatal(kind, body.kind)
+		}
+	}
+}

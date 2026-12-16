@@ -280,6 +280,13 @@ github.com/mbriggs/grail/mailbox.TestTicketDelivery
 github.com/mbriggs/grail/mailbox.TestTicketCharset
 github.com/mbriggs/grail/mailbox.TestTicketImages
 github.com/mbriggs/grail/mailer.TestCaptureUpgrade
+github.com/mbriggs/grail/mailer.TestMailViews
+github.com/mbriggs/grail/mailer.TestMailFormatBoundary
+github.com/mbriggs/grail/mailer.TestSingleMailView
+github.com/mbriggs/grail/mailer.TestEmptyMailAlternative
+github.com/mbriggs/grail/mailer.TestSingleFormatCapture
+github.com/mbriggs/grail/mailer.TestHTMLBody
+github.com/mbriggs/grail/examples/campfire.TestVerification
 github.com/mbriggs/grail/mailer.TestAttachmentHeaders
 github.com/mbriggs/grail/mailer.TestCalendarAttachment
 github.com/mbriggs/grail/mailer.TestInlineDelivery

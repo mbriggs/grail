@@ -131,3 +131,93 @@ func TestMailImageSource(t *testing.T) {
 		t.Fatal(msg.HTML, err)
 	}
 }
+
+func TestSingleMailView(t *testing.T) {
+	for _, format := range []string{"text", "html"} {
+		t.Run(format, func(t *testing.T) {
+			suffix := "." + format + ".grail"
+			path := "user_mailer/welcome" + suffix
+			files := greetingFiles("1")
+			for name := range files {
+				if !strings.HasSuffix(name, suffix) {
+					delete(files, name)
+				}
+			}
+			v, err := mailer.LoadViews[greeting, string](files, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stale := mailer.Message{Subject: "Tea", HTML: "old", Body: "old"}
+			check := func(rev string) {
+				t.Helper()
+				got, err := v.Render(greeting{}, "Tea & <b>", stale)
+				want := mailer.Message{Subject: "Tea"}
+				if format == "text" {
+					want.Body = rev + "[" + rev + "Tea & <b>]"
+				} else {
+					want.HTML = template.HTML(rev + "<main>" + rev + "<b>Tea &amp; &lt;b&gt;</b></main>")
+				}
+				if err != nil || !reflect.DeepEqual(got, want) {
+					t.Fatal(got, err)
+				}
+			}
+			check("1")
+			for _, bad := range []string{path, "user_mailer/_name" + suffix, "layouts/mailer" + suffix} {
+				next := greetingFiles("2")
+				next[bad].Data = []byte("{{ data.Missing }}")
+				if err := v.Reload(next); err == nil || !strings.Contains(err.Error(), bad) {
+					t.Fatal(bad, err)
+				}
+				check("1")
+			}
+			next := greetingFiles("2")
+			delete(next, path)
+			if err := v.Reload(next); err == nil {
+				t.Fatal("lost required action")
+			}
+			check("1")
+			if err := v.Reload(greetingFiles("3")); err != nil {
+				t.Fatal(err)
+			}
+			check("3")
+		})
+	}
+}
+
+func TestEmptyMailAlternative(t *testing.T) {
+	for _, format := range []string{"text", "html"} {
+		files := greetingFiles("")
+		delete(files, "layouts/mailer."+format+".grail")
+		files["user_mailer/welcome."+format+".grail"].Data = nil
+		v, err := mailer.LoadViews[greeting, string](files, "user_mailer/welcome")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := v.Render(greeting{}, "Tea", mailer.Message{Subject: "old"}); err == nil || !reflect.DeepEqual(got, mailer.Message{}) {
+			t.Fatal(format, got, err)
+		}
+	}
+}
+
+func BenchmarkMailFormats(b *testing.B) {
+	for _, suffix := range []string{".text.grail", ".html.grail", ""} {
+		name := "user_mailer/welcome" + suffix
+		b.Run(name, func(b *testing.B) {
+			v, err := mailer.LoadViews[greeting, string](greetingFiles(""), name)
+			if err != nil {
+				b.Fatal(err)
+			}
+			var got mailer.Message
+			b.ReportAllocs()
+			for b.Loop() {
+				got, err = v.Render(greeting{}, "Tea & coffee", mailer.Message{})
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+			if (got.Body == "") != (suffix == ".html.grail") || (got.HTML == "") != (suffix == ".text.grail") {
+				b.Fatal("wrong parts", got)
+			}
+		})
+	}
+}

@@ -6,9 +6,20 @@ require "base64"
 
 class StockroomMailer < ActionMailer::Base
   self.view_paths = [ActionView::FixtureResolver.new(
+    "stockroom_mailer/plain_notice.text.erb" => "Tea & cake",
+    "stockroom_mailer/html_notice.html.erb" => "<b>Tea &amp; cake</b>",
     "stockroom_mailer/preview.text.erb" => "<%= @name %> is back in stock.\nView product: <%= @product %>\nUnsubscribe: <%= @stop %>",
     "stockroom_mailer/preview.html.erb" => '<p><a href="<%= @product %>"><%= @name %></a> is back in stock.</p><p><a href="<%= @stop %>">Unsubscribe</a></p>'
   )]
+
+  def plain_notice
+    mail(from: "alerts@example.org", to: "reader@example.org", subject: "Tea")
+  end
+
+  def html_notice(download)
+    attachments["stock.bin"] = { mime_type: "application/octet-stream", content: (0..255).to_a.pack("C*") } if download
+    mail(from: "alerts@example.org", to: "reader@example.org", subject: "Tea")
+  end
 
   def badges(download)
     attachments.inline["badge.png"] = { mime_type: "image/png", content: [0, 1, 255].pack("C*") }
@@ -117,6 +128,13 @@ def badge_tree(wire)
   html = message.html_part.decoded
   abort "unresolved inline reference" unless html == %(<img src="#{image.url}">)
   tree(message, image.url)
+end
+
+notices = badges.pop(3)
+[StockroomMailer.plain_notice, StockroomMailer.html_notice(false), StockroomMailer.html_notice(true)].each_with_index do |notice, index|
+  expected = tree(Mail.read_from_string(notice.encoded))
+  actual = tree(Mail.read_from_string(notices.fetch(index)))
+  abort "Grail #{actual.inspect} Rails #{expected.inspect}" unless actual == expected
 end
 
 abort "missing inline examples" unless badges.size == 2

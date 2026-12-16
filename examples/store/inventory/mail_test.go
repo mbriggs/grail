@@ -501,6 +501,28 @@ func TestRailsRestockPreview(t *testing.T) {
 		}
 		wires = append(wires, wire)
 	}
+	// The same file set can also bind one explicit alternative.
+	files["notice.text.grail"].Data = []byte("{{ data }}")
+	files["notice.html.grail"].Data = []byte("<b>{{ data }}</b>")
+	for index, name := range []string{"notice.text.grail", "notice.html.grail", "notice.html.grail"} {
+		single, err := mailer.LoadViews[struct{}, string](files, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		preview.Attachments = nil
+		if index == 2 {
+			preview.Attachments = []mailer.Attachment{{Name: "stock.bin", Type: "application/octet-stream", Data: data}}
+		}
+		msg, err := single.Render(struct{}{}, "Tea & cake", preview)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire, err := msg.Encode(time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		wires = append(wires, wire)
+	}
 	var input bytes.Buffer
 	if err := json.NewEncoder(&input).Encode(wires); err != nil {
 		t.Fatal(err)

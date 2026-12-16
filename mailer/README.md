@@ -32,7 +32,10 @@ Use one job per recipient. Resolve the current subscription or permission
 each time the worker runs. Call the transport outside the transaction.
 See [Stockroom](../examples/store/inventory/mailer.go) for provider retries.
 
-Supply trusted, contextually escaped HTML in `HTML` alongside `Body`.
+Set `Body` for plain text and `HTML` for trusted, contextually escaped HTML.
+Supply both for multipart alternatives. When `HTML` is nonempty and
+`Body` is empty, the encoder now sends a single HTML part. This also
+applies when re-encoding earlier captures with an empty text body.
 `Attachments` is an ordered slice of `mailer.Attachment` with a filename
 in `Name`, a media type in `Type` and binary `Data`. Encoding buffers the
 whole message. Bound attachments in the application. `Message` now
@@ -98,7 +101,23 @@ return views.Render(UserMailer{}, user, mailer.Message{
 
 Put `Welcome {{ data.Name }}` in `user_mailer/welcome.text.grail` and
 `<p>Welcome {{ data.Name }}</p>` in `user_mailer/welcome.html.grail`.
-Both files are required. Plain messages can set `Body` directly.
+Both files are required for this action name.
+
+## Single-format templates
+
+Pass a complete filename when an action sends just one format.
+
+```go
+views, err := mailer.LoadViews[UserMailer, User](files, "user_mailer/welcome.text.grail")
+```
+
+Use `user_mailer/welcome.html.grail` for an HTML-only action.
+Adding a sibling template later leaves this selection unchanged.
+[Campfire](../examples/campfire/chat/verification.go) uses one text
+template for existing members and new invitations.
+
+## Rendering and reloads
+
 The helper receiver is `view`. A literal partial such as
 `{% render "name", data %}` resolves to a sibling `_name` in the same
 format. Optional `layouts/mailer.text.grail` and
@@ -107,9 +126,10 @@ Use `all:` in Go embed patterns to include files beginning with underscores.
 
 Text uses Go's text/template. HTML uses html/template contextual escaping.
 HTML block helpers are unavailable in text. Render returns a copy with
-both bodies replaced or a zero message on error. Preview and delivery
-can call the same action without an HTTP request. `views.Reload(files)`
-publishes both formats together after validation. In-flight messages
+both bodies replaced. An unselected body is cleared. A render error or
+an empty selected part returns a zero message and an error. Preview and
+delivery can call the same action without an HTTP request. `views.Reload(files)`
+publishes all selected formats together after validation. In-flight messages
 finish on their original templates.
 
 ## Local PostgreSQL capture
@@ -119,7 +139,7 @@ the new reader or writer. See the [job upgrade notes](../job/README.md).
 Capture stores the supplied parts in the job transaction. The first
 committed capture wins. Empty attachment lists read back as nil. Old text-only rows remain readable. Use
 `mailer.All(ctx, db)` to inspect complete messages in job order or
-`mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives.
+`mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives. HTML-only messages show `[HTML only]`.
 
 Beyond the inline ID checks, capture leaves transport validation to Encode. Call `Encode` in delivery
 tests to check headers, attachment metadata and MIME structure. Re-encoding

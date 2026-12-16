@@ -1,10 +1,14 @@
 package mailer_test
 
 import (
+	"bytes"
 	"io/fs"
+	"mime"
+	"net/mail"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
@@ -117,5 +121,50 @@ func TestInlineCapture(t *testing.T) {
 	got, err := mailer.All(ctx, db)
 	if err != nil || !reflect.DeepEqual(got, []mailer.Message{m}) {
 		t.Fatal(got, err)
+	}
+}
+
+func TestSingleFormatCapture(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.Postgres(t, job.Migrations())
+	var want []mailer.Message
+	for i, name := range []string{"user_mailer/welcome.text.grail", "user_mailer/welcome.html.grail"} {
+		v, err := mailer.LoadViews[greeting, string](greetingFiles(""), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg, err := v.Render(greeting{}, "Tea & cake", mailer.Message{Recipient: "ada@example.org", From: "shop@example.org", ID: "welcome@example.org", Subject: "Welcome"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, int64(i+1), msg) }); err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, msg)
+	}
+	got, err := mailer.All(ctx, db)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal(got, err)
+	}
+	var mailbox bytes.Buffer
+	if err := mailer.WriteMailbox(ctx, db, &mailbox); err != nil {
+		t.Fatal(err)
+	}
+	if want := "To: ada@example.org\nSubject: Welcome\n[Tea & cake]\n\nTo: ada@example.org\nSubject: Welcome\n[HTML only]\n\n"; mailbox.String() != want {
+		t.Fatal(mailbox.String())
+	}
+	for i, m := range got {
+		wire, err := m.Encode(time.Unix(0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := mail.ReadMessage(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		media, _, err := mime.ParseMediaType(decoded.Header.Get("Content-Type"))
+		if err != nil || media != []string{"text/plain", "text/html"}[i] {
+			t.Fatal(media, err)
+		}
 	}
 }
