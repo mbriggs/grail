@@ -1233,6 +1233,30 @@ header checks, removes 13 net production lines from the shop and adds
 93 net test lines. SQL and generated records stay unchanged. Build size,
 compile time and allocations were unmeasured.
 
+## Remote publication
+
+[SQLite Inventory](examples/sqlite/publication_test.go) runs the
+[Active Storage integrity cases](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/test/service/shared_service_tests.rb#L22-L43)
+against Rails DiskService and a loopback bucket. Both leave no corrupt
+object after a bad upload and return identical bytes on retry. DiskService
+checks MD5 after writing. The shop checks SHA-256 before sending and
+again against bucket metadata after conditional creation.
+
+The HTTP origin drops a successful PUT reply and lies about the digest
+on the next HEAD. An independent SQLite connection sweeps before retry.
+A deferred foreign key fails at commit, then another transaction attaches
+the same publication and downloads it before detach and deletion. A
+separate barrier holds PUT across reservation expiry. The next sweep
+collects the late object. Go overlays removing reservation consumption
+or accepting any nonempty checksum failed the respective regressions.
+
+A local Moto 5.1.17 rehearsal with SigV4 presigned URLs observed PUT
+200 and retry 412 with matching HEAD checksums. Moto required the
+signing transport to declare `X-Amz-Sdk-Checksum-Algorithm: SHA256`.
+Without it, HEAD omitted the checksum and publication failed closed.
+The rehearsal leaves hosted permissions, object versions and multipart
+transfers unverified.
+
 ## Private remote originals
 
 [SQLite Inventory](examples/sqlite/original_test.go) compares full downloads,

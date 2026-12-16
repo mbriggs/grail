@@ -65,7 +65,7 @@ func (o Originals) download(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer downloads.Release(1)
 	url := strings.TrimRight(o.Bucket, "/") + "/" + mirrorPrefix + photo.BlobKey
-	head, err := o.metadata(ctx, url)
+	head, err := o.metadata(ctx, url, false)
 	if err != nil {
 		return err
 	}
@@ -94,12 +94,15 @@ func (o Originals) download(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-func (o Originals) metadata(ctx context.Context, url string) (*http.Response, error) {
+func (o Originals) metadata(ctx context.Context, url string, checksum bool) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
+	if checksum {
+		req.Header.Set("X-Amz-Checksum-Mode", "ENABLED")
+	}
 	head, err := o.Transport.RoundTrip(req)
 	if err != nil {
 		return nil, err

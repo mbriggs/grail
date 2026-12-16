@@ -121,6 +121,10 @@ func (p Photos) Attach(ctx context.Context, tx *sqlite.Tx, productID int64, phot
 	if _, err := p.Files.Stat(photo.key + "/original"); err != nil {
 		return inventory.ProductPhoto{}, err
 	}
+	return attachPhoto(ctx, tx, productID, photo)
+}
+
+func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Photo) (inventory.ProductPhoto, error) {
 	if photo.Filename == "" {
 		photo.Filename = "photo"
 	}

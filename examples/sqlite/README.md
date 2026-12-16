@@ -736,6 +736,47 @@ Concurrent misses can duplicate decoding. Only a complete PNG wins
 publication. Cleanup takes the SQLite writer lock during local removal,
 so this design would stall writes with a slow remote provider.
 
+### Publish an original to a private bucket
+
+Choose one primary per shop. For remote storage, apply the
+[reservation migration](db/migrate/20261216053000_reserve_originals.sql).
+Give [Originals](publication.go) a dedicated private bucket prefix
+(`inventory/`) and a signing transport for conditional PUT, HEAD with
+checksum mode enabled, GET, ListObjectsV2 and DELETE. Require immutable
+keys and an unversioned bucket that returns SHA-256 on HEAD. Keep the
+prefix out of mirror cleanup and provider lifecycle expiration.
+
+```go
+upload, err := originals.Reserve(ctx, sha256.Sum256(data))
+if err != nil {
+    return err
+}
+photo, err := upload.Publish(ctx, bytes.NewReader(data))
+if err != nil {
+    return err
+}
+_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+    return photo.Attach(ctx, tx, productID, "tea.png", "Tea")
+})
+return err
+```
+
+Here `sqlite.Transaction` comes from `record/sqlite`. Check edit permission
+and the product version inside the same transaction. Bound incoming
+bodies before buffering and set timeouts on the source and bucket requests.
+The shop checks the image and its digest before PUT. If the reply is
+lost, retry `Publish` with the same upload and a fresh reader. Even if
+the object already exists, the stored size and checksum must match.
+A confirmed rollback lets you retry the attachment. After an uncertain
+commit, read the product again before deciding whether to retry.
+
+Run `originals.Sweep(ctx, time.Now().Add(-24*time.Hour))` periodically,
+choosing a cutoff longer than the allowed edit and retry window.
+An expired reservation cannot attach once swept. A late PUT can leave
+an unused object until the next pass. Restarting the process loses the
+in-memory upload handle. Start a new reservation and let cleanup reclaim
+the old one. This flow uses single PUTs up to 5 MiB.
+
 ### Download a private remote original
 
 Mount [Originals](original.go) for attachments already published to a
@@ -775,8 +816,8 @@ recall bytes already released. Four transfers can stage concurrently
 per process with a 15-second deadline for fetching and checking access.
 Set the HTTP server's write timeout separately.
 
-This reader assumes publication is complete. The local upload and
-attachment helpers still publish to disk. Mirroring can lag or fail,
+Use the [remote publication flow](#publish-an-original-to-a-private-bucket)
+for this reader. Local upload and attachment helpers publish to disk. Mirroring can lag or fail,
 so an attachment alone does not establish that a remote copy exists.
 
 ### Mirror originals to a private bucket

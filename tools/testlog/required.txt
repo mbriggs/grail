@@ -137,6 +137,8 @@ github.com/mbriggs/grail/examples/sqlite.TestStockJobEvents
 github.com/mbriggs/grail/examples/sqlite.TestPrivateOriginal
 github.com/mbriggs/grail/examples/sqlite.TestOriginalFailures
 github.com/mbriggs/grail/examples/sqlite.TestOriginalInFlight
+github.com/mbriggs/grail/examples/sqlite.TestOriginalPublication
+github.com/mbriggs/grail/examples/sqlite.TestAbandonedOriginal
 github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorInventory
 github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorLateWrite
 github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorRecovery

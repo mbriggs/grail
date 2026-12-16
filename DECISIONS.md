@@ -1975,8 +1975,19 @@ without holding the SQLite writer during network calls. A lost PUT reply
 can outlive a delete. Reconcile periodically from a fresh listing even
 after a successful cleanup. This costs a full key scan and delays physical
 removal. It preserves local reads through outages and keeps provider
-authentication outside Grail. A remote primary would need its own proof
-of publication before attaching.
+authentication outside Grail.
+
+For a [remote primary](examples/sqlite/README.md#publish-an-original-to-a-private-bucket),
+reserve a fresh key in SQLite before uploading. A timeout after writing
+`tea.png` leaves its outcome unknown. Retry conditional creation with
+the same key and compare the stored SHA-256 and size even after a
+precondition failure. Consume the reservation in the transaction that
+attaches the verified object. A rollback restores the reservation.
+Sweep checks both tables in one snapshot after expiring old reservations.
+Once neither table contains a key, it cannot be attached again. This
+costs a reservation write, a HEAD and periodic listing. It keeps network
+I/O outside the writer lock and allows a late write to be collected.
+The shop owns this protocol because it controls every attachment path.
 
 For an [already published original](examples/sqlite/README.md#download-a-private-remote-original),
 authorize before sending a bucket request and again before releasing

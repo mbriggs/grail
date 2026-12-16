@@ -209,6 +209,170 @@ func (opsCategory) writePlan(row Category, collect bool) ([]any, record.Row[Cate
 	return []any{before.ID}, fields, nil
 }
 
+type OriginalUpload struct {
+	revision   *OriginalUpload `db:"-" json:"-"`
+	BlobKey    string          `db:"blob_key"`
+	ReservedAt int64           `db:"reserved_at"`
+}
+
+func snapshotOriginalUpload(row *OriginalUpload) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsOriginalUpload) Original(row OriginalUpload) (OriginalUpload, bool) {
+	if row.revision == nil {
+		return OriginalUpload{}, false
+	}
+	baseline := *row.revision
+	snapshotOriginalUpload(&baseline)
+	return *baseline.revision, true
+}
+
+type opsOriginalUpload struct{}
+
+var batchesOriginalUpload = record.BatchSchema[OriginalUpload]{Keys: []record.BatchKey{
+	{Columns: []string{"blob_key"}, Primary: true, Collations: []string{"BINARY"}},
+}, Columns: map[string]func(*OriginalUpload) any{
+	"blob_key":    func(row *OriginalUpload) any { return row.BlobKey },
+	"reserved_at": func(row *OriginalUpload) any { return row.ReservedAt },
+}}
+
+func relationOriginalUpload() sqlite.Relation[OriginalUpload] {
+	return sqlite.From[OriginalUpload]("", "original_uploads", []string{"blob_key", "reserved_at"}, func(row *OriginalUpload) []any { return []any{&row.BlobKey, &row.ReservedAt} }).WithBatchSchema(&batchesOriginalUpload).WithSnapshot(snapshotOriginalUpload)
+}
+
+type tableOriginalUpload struct {
+	sqlite.Relation[OriginalUpload]
+	opsOriginalUpload
+	BlobKey    arel.SQLiteText[*OriginalUpload]
+	ReservedAt arel.Number[*OriginalUpload, int64, int64, float64]
+}
+
+var OriginalUploads = tableOriginalUpload{
+	Relation:   relationOriginalUpload(),
+	BlobKey:    arel.SQLiteTextColumn[*OriginalUpload]("blob_key"),
+	ReservedAt: arel.NumericColumn[*OriginalUpload, int64, int64, float64]("reserved_at"),
+}
+
+func (opsOriginalUpload) Diff(before, after *OriginalUpload) record.Diff[OriginalUpload] {
+	var d record.Diff[OriginalUpload]
+	record.Compare(&d, &OriginalUploads.BlobKey, before.BlobKey, after.BlobKey)
+	record.Compare(&d, &OriginalUploads.ReservedAt, before.ReservedAt, after.ReservedAt)
+	return d
+}
+func defaultsOriginalUpload() OriginalUpload {
+	return OriginalUpload{}
+}
+
+var storeOriginalUpload = sqlite.NewStore[OriginalUpload]("", "original_uploads", []string{"blob_key"}, []string{"blob_key", "reserved_at"}, []string(nil), relationOriginalUpload()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_original_uploads_1", Columns: []string{"blob_key"}, Dialect: arel.SQLite, TargetSQL: "(\"blob_key\" COLLATE \"BINARY\")"},
+).WithCounterColumns([]string{"reserved_at"}...)
+
+func (opsOriginalUpload) BuildInsert(rows []record.Row[OriginalUpload], opts record.InsertOptions[OriginalUpload]) (arel.Mutation[*OriginalUpload], error) {
+	return storeOriginalUpload.BuildInsert(rows, opts)
+}
+
+func (opsOriginalUpload) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[OriginalUpload], opts record.InsertOptions[OriginalUpload]) ([]OriginalUpload, error) {
+	return storeOriginalUpload.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsOriginalUpload) BuildUpsert(rows []record.Row[OriginalUpload], opts record.UpsertOptions[OriginalUpload]) (arel.Mutation[*OriginalUpload], error) {
+	return storeOriginalUpload.BuildUpsert(rows, opts)
+}
+
+func (opsOriginalUpload) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[OriginalUpload], opts record.UpsertOptions[OriginalUpload]) ([]OriginalUpload, error) {
+	return storeOriginalUpload.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsOriginalUpload) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[OriginalUpload]) (OriginalUpload, bool, error) {
+	return storeOriginalUpload.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsOriginalUpload) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[OriginalUpload]) (OriginalUpload, bool, error) {
+	return storeOriginalUpload.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsOriginalUpload) Key(keyBlobKey string) record.Key[OriginalUpload] {
+	return record.NewKey[OriginalUpload](arel.Arg("", "TEXT", keyBlobKey))
+}
+
+func (opsOriginalUpload) UpdateCounters(ctx context.Context, db sqlite.DB, keyBlobKey string, updates ...record.CounterUpdate[OriginalUpload]) (OriginalUpload, error) {
+	return storeOriginalUpload.UpdateCounters(ctx, db, []any{keyBlobKey}, updates...)
+}
+
+func (opsOriginalUpload) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*OriginalUpload], updates ...record.CounterUpdate[OriginalUpload]) ([]OriginalUpload, error) {
+	return storeOriginalUpload.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsOriginalUpload) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[OriginalUpload]) (OriginalUpload, error) {
+	return storeOriginalUpload.Create(ctx, db, fields...)
+}
+
+func (opsOriginalUpload) Find(ctx context.Context, db sqlite.DB, keyBlobKey string) (OriginalUpload, error) {
+	return storeOriginalUpload.Find(ctx, db, keyBlobKey)
+}
+
+func (opsOriginalUpload) Update(ctx context.Context, db sqlite.DB, keyBlobKey string, fields ...record.Assignment[OriginalUpload]) (OriginalUpload, error) {
+	return storeOriginalUpload.Update(ctx, db, []any{keyBlobKey}, fields...)
+}
+
+func (opsOriginalUpload) Destroy(ctx context.Context, db sqlite.DB, keyBlobKey string) (OriginalUpload, error) {
+	return storeOriginalUpload.Destroy(ctx, db, keyBlobKey)
+}
+
+var draftOriginalUpload = defaultsOriginalUpload()
+
+func (opsOriginalUpload) New() OriginalUpload {
+	row := defaultsOriginalUpload()
+	row.revision = &draftOriginalUpload
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsOriginalUpload) Changes(row OriginalUpload) record.Diff[OriginalUpload] {
+	if row.revision == nil {
+		return record.Diff[OriginalUpload]{}
+	}
+	before := row.revision
+	if row.revision != &draftOriginalUpload {
+		row.BlobKey = before.BlobKey
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsOriginalUpload) Save(ctx context.Context, db sqlite.DB, row OriginalUpload) (OriginalUpload, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return OriginalUpload{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeOriginalUpload.Update(ctx, db, keys, fields...)
+}
+
+func (opsOriginalUpload) writePlan(row OriginalUpload, collect bool) ([]any, record.Row[OriginalUpload], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked OriginalUpload: use New or load a full record")
+	}
+	insert := before == &draftOriginalUpload
+	var fields record.Row[OriginalUpload]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &OriginalUploads.BlobKey, before.BlobKey, row.BlobKey, insert)
+		}
+		record.AppendChange(&fields, &OriginalUploads.ReservedAt, before.ReservedAt, row.ReservedAt, false)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.BlobKey}, fields, nil
+}
+
 type Placement struct {
 	revision      *Placement `db:"-" json:"-"`
 	ID            int64      `db:"id"`

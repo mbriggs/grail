@@ -129,6 +129,11 @@ CREATE TABLE grail_jobs_processes (
 , dispatcher TEXT
  CHECK (dispatcher IS NULL OR (kind='dispatcher' AND json_valid(dispatcher)))) STRICT
 ;
+CREATE TABLE original_uploads (
+    blob_key TEXT PRIMARY KEY,
+    reserved_at INTEGER NOT NULL DEFAULT (unixepoch())
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -285,3 +290,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216021711);
 INSERT INTO schema_migrations(version) VALUES (20261216022434);
 INSERT INTO schema_migrations(version) VALUES (20261216030000);
 INSERT INTO schema_migrations(version) VALUES (20261216031000);
+INSERT INTO schema_migrations(version) VALUES (20261216053000);

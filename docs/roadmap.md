@@ -124,10 +124,11 @@ handlers for streaming and other paths where they are simpler.
   reused target IDs, retries and competing owner recreation.
   [Private remote reads](../COVERAGE.md#private-remote-originals) cover
   ranges, cancellation, missing objects and revocation in flight.
-  Next verify publication before attaching an original in a remote
-  primary. Compare Active Storage on checksum mismatch and retry.
-  Exercise a lost PUT reply, a failed database commit and abandoned
-  keys without relying on local mirror reconciliation.
+  [Remote publication](../COVERAGE.md#remote-publication) covers
+  checksum mismatch, uncertain PUTs, rollback and abandoned originals.
+  Next compare Active Storage multipart upload and recovery. Exercise
+  interrupted parts, failed completion, lost acknowledgements and abort
+  cleanup on an object larger than one part. Keep photo limits intact.
 
 ## 4. Release readiness
 
