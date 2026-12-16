@@ -54,15 +54,7 @@ func (r *packRow) bindBarcodes(old []inventory.Barcode, v url.Values) (bool, err
 		rows[b.ID] = i
 		r.Barcodes = append(r.Barcodes, barcodeRow{ID: b.ID, code: b.Code})
 	}
-	var scopes []string
-	if r.source != "" {
-		var err error
-		scopes, err = indexedScopes(v, r.source+"[barcodes_attributes]", maxBarcodes, "id", "code", "_destroy")
-		if err != nil {
-			return false, err
-		}
-	}
-	for _, scope := range scopes {
+	for _, scope := range r.codeScopes {
 		id, err := childID(v[scope+"[id]"])
 		if err != nil {
 			return false, err

@@ -2468,6 +2468,37 @@ The shop owns field names, limits, validation and deletion rules. This
 checks two collection levels and a bounded catalog. Build and runtime
 costs for the additional table remain unmeasured.
 
+### Indexed field grouping
+
+[Inventory](examples/sqlite/indexed.go) shares decimal index parsing,
+row limits and sparse ordering across placements, packs and barcodes.
+Each submitted pack field is visited once during grouping. The binder
+still resolves each ID against its owner. A discarded new pack with nine
+blank barcode rows passed at `bdfca8d`. Replaying
+[TestDiscardedPackLimit](examples/sqlite/indexed_test.go) against that
+revision fails. Inventory now checks the eight-row bound before ignoring
+the parent. Rails [checks each assigned collection](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/nested_attributes.rb#L547-L567)
+before rejecting rows. Inventory also checks descendants that will never
+be assigned. Rails [permits negative indices](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/test/controller/parameters/nested_parameters_permit_test.rb).
+Inventory accepts only canonical unsigned decimal indices to avoid aliases
+and sort without integer conversion. `FuzzPackScopes` compares the parser
+with an independent anchored grammar. The Rails and browser suites cover
+the common submitted shapes.
+
+`BenchmarkPackBinding` constructs new packs with eight codes each. Four
+samples per version in old/new/new/old order on Apple M5 Pro, 300 ms
+per sample, compared a Go overlay of `bdfca8d` with the shared pass.
+
+| Packs | Previous time | Shared pass | Allocations before → after |
+| --- | --- | --- | --- |
+| 1 | 8.34–9.05 µs | 4.53–4.81 µs | 156 → 120 |
+| 32 | 345–348 µs | 150–155 µs | 4,971 → 3,663 |
+
+The change adds 28 production lines in the example. It removes per-pack
+rescans and two regular expressions. Measurements exclude decoding,
+rendering and database writes. Keep field names, rejection and ownership
+in the shop until another application needs the same grouping contract.
+
 ## Nested writes
 
 [The SQLite staff editor](examples/sqlite/README.md#edit-stock-and-warehouse-aisles-together)

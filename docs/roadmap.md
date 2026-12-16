@@ -183,10 +183,11 @@ handlers for streaming and other paths where they are simpler.
   distinguishes registration loss from lease expiry and checks stale
   acknowledgements after slot transfer. [Barcodes within packs](../COVERAGE.md#barcodes-within-packs)
   cover two editable collection levels, parent-scoped IDs, sparse
-  additions, removal, redisplay and rollback. Next evaluate sharing
-  indexed field parsing across placements, packs and barcodes. Compare
-  application code, malformed inputs and costs at the catalog limits
-  before promoting any common behavior.
+  additions, removal, redisplay and rollback. [Indexed field grouping](../COVERAGE.md#indexed-field-grouping)
+  bounds discarded rows and removes repeated scans in the shop. Next
+  compare singular nested edits with Rails `update_only`. Exercise
+  creation, omitted and conflicting IDs, deletion, stale replacement
+  and rollback through an authorized parent.
 
 ## 4. Release readiness
 

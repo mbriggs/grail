@@ -302,11 +302,23 @@ func (page *locationPage) placements(values url.Values) (url.Values, error) {
 		return nil, nil
 	}
 	scopes := map[string]string{}
-	groups, err := indexedScopes(values, "product[placements_attributes]", len(page.Rows), "original", "aisle", "id", "_destroy")
-	if err != nil {
-		return nil, err
+	groups := scopeSet{}
+	for key := range values {
+		tail, ok := strings.CutPrefix(key, "product[placements_attributes]")
+		if !ok {
+			continue
+		}
+		_, field, err := groups.add(key, tail, len(page.Rows))
+		if err != nil {
+			return nil, err
+		}
+		switch field {
+		case "[original]", "[aisle]", "[id]", "[_destroy]":
+		default:
+			return nil, record.ErrStale
+		}
 	}
-	for _, scope := range groups {
+	for scope := range groups {
 		original, err := params.Scalar[string](values[scope+"[original]"])
 		if err != nil || scopes[original] != "" {
 			return nil, record.ErrStale
