@@ -55,6 +55,13 @@ func Page[C, D any, P controllerPointer[C]](name string, action func(P, context.
 	return PageAction[P, D]{binding, name, action}
 }
 
+// WithoutLayout returns a copy that renders just the action template.
+// Register the copy with LoadViews to skip layout discovery on every reload.
+func (p PageAction[P, D]) WithoutLayout() PageAction[P, D] {
+	p.Page = view.WithLayout(p.Page, ".", func(func(string) error) (string, error) { return "", nil })
+	return p
+}
+
 // Run calls the action and renders its successful result with status 200.
 func (p PageAction[P, D]) Run(c P, ctx context.Context) (Response, error) {
 	data, err := p.action(c, ctx)

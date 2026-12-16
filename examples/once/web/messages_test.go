@@ -265,3 +265,80 @@ func TestSidebarIdentity(t *testing.T) {
 		t.Fatal("accepted stale session", err)
 	}
 }
+
+func TestMentionPicker(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "<em>Давид</em>", Email: "d@example.org", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func() *webtest.Session {
+		t.Helper()
+		app, err := web.Routes(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return webtest.New(t, app, "http://campfire.example")
+	}
+	const path = "/rooms/1/mentions"
+	guest := open()
+	guest.Get(path, 302)
+	cookie := &http.Cookie{Name: "session_token", Value: token}
+	guest.SetCookie(cookie)
+	guest.Get("/rooms/bad/mentions", 404)
+	guest.Get("/rooms/2/mentions", 404)
+	if body := guest.Get(path+"?filter=absent", 200).Body.String(); strings.TrimSpace(body) != "" {
+		t.Fatal(body)
+	}
+	body := guest.Get(path+"?filter="+url.QueryEscape("дав"), 200).Body.String()
+	if !strings.HasPrefix(strings.TrimSpace(body), "<lexxy-prompt-item ") || !strings.Contains(body, "&lt;em&gt;Давид&lt;/em&gt;") || strings.Contains(body, "<em>") {
+		t.Fatal(body)
+	}
+	match := regexp.MustCompile(`sgid="([^"]+)"`).FindStringSubmatch(body)
+	if match == nil {
+		t.Fatal(body)
+	}
+	// Rebooting rotates stream and flash secrets. Mention identities must survive.
+	restarted := open()
+	restarted.SetCookie(cookie)
+	page := restarted.Get("/rooms/1", 200)
+	fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "message[body]": {`<action-text-attachment sgid="` + match[1] + `" content="forged"></action-text-attachment>`}}
+	restarted.Post("/rooms/1/messages", fields, 303)
+	shown := restarted.Get("/rooms/1", 200).Body.String()
+	if !strings.Contains(shown, `<span class="mention">&lt;em&gt;Давид&lt;/em&gt;</span>`) || strings.Contains(shown, match[1]) || strings.Contains(shown, "forged") {
+		t.Fatal(shown)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	restarted.Get(path, 404)
+}
+
+func BenchmarkMentionPicker(b *testing.B) {
+	db := testdb.SQLite(b, os.DirFS("../db/migrate"))
+	token, err := domain.SetUp(b.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, name := range []string{"match", "denied"} {
+		b.Run(name, func(b *testing.B) {
+			client := webtest.New(b, app, "http://campfire.example")
+			client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+			path, want := "/rooms/1/mentions?filter=ada", 200
+			if name == "denied" {
+				path, want = "/rooms/2/mentions", 404
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				w := client.Get(path, want)
+				if bytes.Contains(w.Body.Bytes(), []byte("lexxy-prompt-item")) != (want == 200) {
+					b.Fatal(w.Body.String())
+				}
+			}
+		})
+	}
+}

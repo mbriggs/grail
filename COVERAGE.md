@@ -5563,6 +5563,20 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+[Layout-free pages](web/views_test.go) follow Action View’s
+`layout: false` for the Once autocomplete response. One optional
+`WithoutLayout` method adds seven framework lines. Campfire’s
+[picker](examples/once/web/mentions.go) drops three lines, the second
+template path, explicit slice binding and manual status. A fresh SQLite
+shop opted its product index out while New retained the layout and CRUD
+passed. No generator or SQL changes. Against b493397, two interleaved
+500-request runs per build on Go 1.27.5 darwin/arm64 measured 289
+allocations per match (23.1–23.3 KB) and 149 per denial (14.8–15.0 KB)
+in both versions including the client. The binary grew from 47,075,890
+to 47,136,450 bytes. Build time remains unmeasured. The HTTP regression
+also checks an identity signed before a server restart and access after
+membership removal.
+
 [Room mentions](examples/once/domain/mentions_test.go) check forged,
 cross-room and revoked references, Unicode matching and renames.
 Removing the room predicate in an overlay allowed a cross-room write.

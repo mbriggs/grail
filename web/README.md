@@ -382,6 +382,11 @@ c.Views = loadViews(show, newPage)
 mux.HandleFunc("GET /products/{id}", web.Action(c, show.Run))
 ```
 
+For an HTML response such as autocomplete suggestions, register
+`web.Page("suggestions/index", (*Suggestions).Index).WithoutLayout()`.
+The action still returns typed data. Grail skips controller and application
+layouts for this page, including on template reload.
+
 In `products/show.html.grail`, `{{ data.Name }}` reads the product.
 Use `view` for the controller and its embedded helpers. A rejected Create
 can render New's form without running New or replacing submitted values.

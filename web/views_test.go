@@ -211,3 +211,39 @@ func TestSharedViewContracts(t *testing.T) {
 		check()
 	}
 }
+
+func TestPageWithoutLayout(t *testing.T) {
+	page := web.Page("catalog/show", (*catalogController).Show)
+	fragment := page.WithoutLayout()
+	files := catalogFiles("a")
+	full, err := web.LoadViews(files, page, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["layouts/application.html.grail"] = &fstest.MapFile{Data: []byte("{{ broken }}")}
+	parts, err := web.LoadViews(files, fragment, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(views *web.ViewSet, action web.PageAction[*catalogController, string], want string) {
+		t.Helper()
+		c := catalogController{wait: func() {}}
+		c.Views = views
+		w := httptest.NewRecorder()
+		web.Action(c, action.Run).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		if w.Code != 200 || w.Body.String() != want {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	body := "a" + strings.Repeat("a<b>A&amp;B</b>", 2)
+	check(full, page, "a<main>"+body+"</main>")
+	check(parts, fragment, body)
+	if err := parts.Reload(catalogFiles("b")); err != nil {
+		t.Fatal(err)
+	}
+	check(parts, fragment, "b"+strings.Repeat("b<b>A&amp;B</b>", 2))
+	delete(files, "catalog/_card.html.grail")
+	if err := parts.Reload(files); err == nil {
+		t.Fatal("accepted missing partial")
+	}
+}
