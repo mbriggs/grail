@@ -40,6 +40,27 @@ Re-reading the current row before applying an old edit loses that protection.
 
 [Find or create](../../AREL.md#find-or-create) uses SQLite conflict handling. The [lookup tests](lookup_test.go) cover concurrent category creation on separate connections and placement lookups by a composite warehouse key.
 
+## Edit one warehouse slot
+
+For a single product, open the slot in an authorized warehouse. The
+suggested aisle applies only when the warehouse has no placement yet.
+
+```go
+row, err := warehouse.PlacementFor(ctx, db, product.ID, suggested)
+if err != nil {
+    return err
+}
+// After the operator accepts an aisle, save through the same owner.
+row.Aisle = chosen
+saved, err := inventory.Warehouses.Placements.For(warehouse).Save(ctx, db, row)
+```
+
+[PlacementFor](inventory/placement.go) runs one read. A new draft
+doesn't reserve the slot. If another operator inserts first, the unique
+index rejects the later insert. Reload the slot for review before retrying.
+Existing placements have no lock version. For a full product edit, keep
+the locations form's single warehouse join and its stale input checks.
+
 ## Load related records
 
 The [second migration](db/migrate/002_add_inventory_associations.sql) gives products an optional category and places them in warehouses identified by region and code. A category can itself have a parent. [grail.json](grail.json) opts into the two directions through placements. Only the product side allows link writes.

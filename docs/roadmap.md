@@ -229,11 +229,12 @@ handlers for streaming and other paths where they are simpler.
   [Browser mail previews](../COVERAGE.md#inline-mail-previews) compare
   inline images with Action Mailer and check both alternatives in Chromium.
   [Scoped creation](../COVERAGE.md#scoped-creation) compares lookup and
-  bulk defaults on both engines with Active Record. Next exercise a
-  find-or-initialize workflow with generated drafts. Check that a hit
-  preserves stored values, a miss issues no write and an eventual insert
-  keeps the authorized owner. Compare explicit draft setup with relation
-  defaults before adding a new API.
+  bulk defaults on both engines with Active Record. [Placement drafts](../COVERAGE.md#warehouse-placement-drafts)
+  check read-only initialization, composite ownership and competing inserts.
+  Next audit Active Record signed IDs against Grail's typed verifiers.
+  Exercise purpose separation, expiration, rotation, deleted records and
+  lookup within an authorized scope. Compare wire behavior for scalar
+  and composite keys before proposing any generated API.
 
 ## 4. Release readiness
 

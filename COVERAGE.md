@@ -5157,6 +5157,23 @@ the scoped region. [Builder checks](arel/creation_test.go) cover clearing
 defaults and skipping nonliteral predicates. Only Rails runs the implicit
 draft cases. These tests do not establish authorization for arbitrary scopes.
 
+### Warehouse placement drafts
+
+[SQLite Inventory](examples/sqlite/placement_test.go) and [Rails on
+PostgreSQL](examples/sqlite/testdata/placement.rb) open the same product
+twice in CA/B while it already occupies CA/A and US/B. Each editor sees
+its suggested aisle. Saving the first draft to aisle 9 leaves the second
+with a unique conflict. Subsequent opens ignore new suggestions and
+return the stored aisle. Compare draft state, both owner columns, product,
+aisle and total rows after each step.
+
+SQLite enables query_only during each open on its single connection,
+checks one query and propagates a canceled read. Removing the association
+scope in a Go overlay returned CA/A instead of a draft and failed the
+first check. The two editors follow a fixed interleaving. This covers
+insert conflicts and leaves concurrent edits of an existing unversioned
+row to the application. Build and allocation costs were unmeasured.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

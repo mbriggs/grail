@@ -100,7 +100,7 @@ func TestRailsIndexedErrors(t *testing.T) {
 		submitted = append(submitted, slices.Sorted(maps.Keys(c.postJSON(v, 422))))
 	}
 	for mode, expected := range map[string][]any{"association": association, "submitted": submitted} {
-		compareNestedEdits(t, root, pg.Config().ConnString(), "pack_errors.rb", append([]string{mode}, queries...), expected)
+		compareActiveRecord(t, root, pg.Config().ConnString(), "pack_errors.rb", append([]string{mode}, queries...), expected)
 	}
 }
 

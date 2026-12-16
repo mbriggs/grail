@@ -190,6 +190,7 @@ github.com/mbriggs/grail/examples/sqlite.TestDeferredCatalogTouch
 github.com/mbriggs/grail/examples/sqlite.TestCatalogTimestampBoundary
 github.com/mbriggs/grail/examples/sqlite.TestScopedDeferredTouches
 github.com/mbriggs/grail/examples/sqlite.TestPlacementLookup
+github.com/mbriggs/grail/examples/sqlite.TestPlacementDraft
 github.com/mbriggs/grail/examples/sqlite.TestScopedPlacements
 github.com/mbriggs/grail/examples/sqlite.TestDeferredCategoryHistories
 github.com/mbriggs/grail/examples/sqlite.TestStockJobCrash

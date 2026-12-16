@@ -94,6 +94,12 @@ independent of the renderer's measured value.
   distinguish exact lookup keys, direct child writes and bulk defaults.
   Grail drafts start at the generated table. The application assigns values
   that come from a query, keeping SQL expressions out of draft fields.
+  [Warehouse placements](../COVERAGE.md#warehouse-placement-drafts)
+  follow [find_or_initialize_by](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation.rb#L317-L319)
+  and its [composite association test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/relations_test.rb#L1819-L1849).
+  Keep Take and New separate. The extra assignments are visible, only a
+  miss constructs a draft and neither the generator nor the relation
+  needs a second mapping from column names to Go setters.
 
 * **Data-changing CTEs.** Active Record [accepts bound SQL](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation/query_methods.rb#L2311-L2335)
   in [WITH](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/relation/with_test.rb#L29-L34).

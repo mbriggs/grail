@@ -75,10 +75,10 @@ func TestRailsPhotoEdits(t *testing.T) {
 		}
 		results = append(results, []any{w.Code, name, json.RawMessage(rows)})
 	}
-	compareNestedEdits(t, root, pg.Config().ConnString(), "photo_edit.rb", queries, results)
+	compareActiveRecord(t, root, pg.Config().ConnString(), "photo_edit.rb", queries, results)
 }
 
-func compareNestedEdits(t *testing.T, root, dsn, script string, queries []string, results []any) {
+func compareActiveRecord(t *testing.T, root, dsn, script string, queries []string, results []any) {
 	t.Helper()
 	input, err := json.Marshal(queries)
 	if err != nil {

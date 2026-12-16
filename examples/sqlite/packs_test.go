@@ -85,7 +85,7 @@ func TestRailsPacks(t *testing.T) {
 		}
 		results = append(results, []any{status, json.RawMessage(rows)})
 	}
-	compareNestedEdits(t, root, pg.Config().ConnString(), "packs.rb", queries, results)
+	compareActiveRecord(t, root, pg.Config().ConnString(), "packs.rb", queries, results)
 }
 
 func TestPackEdits(t *testing.T) {
