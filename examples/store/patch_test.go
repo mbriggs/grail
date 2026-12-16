@@ -21,11 +21,14 @@ func TestProductPatch(t *testing.T) {
 	b := browser{handler: web.Routes(db)}
 	b.request(t, "GET", "/products/1/edit", nil, 200)
 	const path = "/api/products/1"
-	submit := func(media, body, token string, status int) {
+	submit := func(media, body, token, accept string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest("PATCH", path, strings.NewReader(body))
 		r.ContentLength = -1 // Exercise the streaming body limit.
 		r.Header.Set("Content-Type", media)
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
 		r.Header.Set("X-CSRF-Token", token)
 		for _, cookie := range b.cookies {
 			r.AddCookie(cookie)
@@ -35,10 +38,11 @@ func TestProductPatch(t *testing.T) {
 		if w.Code != status || status == 204 && w.Body.Len() != 0 {
 			t.Fatalf("%.128q: got %d %q, want %d", body, w.Code, w.Body, status)
 		}
+		return w
 	}
 	send := func(body, token string, status int) {
 		t.Helper()
-		submit("application/json", body, token, status)
+		submit("application/json", body, token, "", status)
 	}
 	assertState := func(name string, count int32, version int64, jobs int) {
 		t.Helper()
@@ -70,7 +74,7 @@ func TestProductPatch(t *testing.T) {
 		send(body, b.token, 422)
 	}
 	b.request(t, "PATCH", path+"?product[name]=ignored", url.Values{"version": {"0"}, "product[inventory_count]": {"0", "1"}}, 422)
-	submit("text/plain", "name=Ignored", b.token, 415)
+	submit("text/plain", "name=Ignored", b.token, "", 415)
 	for _, key := range []string{"product[name]", "product[inventory_count]"} {
 		var body strings.Builder
 		form := multipart.NewWriter(&body)
@@ -79,8 +83,35 @@ func TestProductPatch(t *testing.T) {
 		_, err := form.CreateFormFile(key, "value.txt")
 		check(t, err)
 		check(t, form.Close())
-		submit(form.FormDataContentType(), body.String(), b.token, 422)
+		submit(form.FormDataContentType(), body.String(), b.token, "", 422)
 	}
+	const jsonType = "application/json"
+	for _, tc := range []struct {
+		media, body string
+		status      int
+		want        string
+	}{
+		{jsonType, `{"version":0,"name":" ","inventory_count":-1}`, 422, `{"inventory_count":["Stock cannot be negative."],"name":["Enter a product name."]}`},
+		{jsonType, `{"version":0,"name":null,"inventory_count":"private"}`, 422, `{"inventory_count":["Invalid value."],"name":["Invalid value."]}`},
+		{jsonType, `{"version":0,"id":42}`, 422, `{"base":["Expected permitted fields."]}`},
+		{"application/x-www-form-urlencoded", "version=0&product[name]=+", 422, `{"name":["Enter a product name."]}`},
+		{jsonType, `{"version":0,`, 400, `{"base":["Invalid product edit."]}`},
+		{jsonType, `{"name":"Coffee"}`, 400, `{"base":["Invalid edit version."]}`},
+		{jsonType, `{"version":1,"inventory_count":2}`, 409, `{"base":["Product changed."]}`},
+		{"text/plain", "name=Ignored", 415, `{"base":["Expected JSON or form data."]}`},
+	} {
+		w := submit(tc.media, tc.body, b.token, "text/plain;q=0.5, application/json", tc.status)
+		if w.Header().Get("Vary") != "Accept" || w.Header().Get("Content-Type") != jsonType || w.Body.String() != tc.want+"\n" {
+			t.Fatalf("patch %s: %v %q", tc.body, w.Header(), w.Body)
+		}
+	}
+	for _, accept := range []string{"", "application/json;q=0, */*"} {
+		w := submit(jsonType, `{"version":0,"inventory_count":-1}`, b.token, accept, 422)
+		if w.Body.String() != "inventory_count: Stock cannot be negative.\n" {
+			t.Fatal(w.Body)
+		}
+	}
+	submit(jsonType, `{"version":0,"inventory_count":2}`, b.token, "image/png", 406)
 	assertState(" Tea ", 0, 0, 0)
 	send(`{"version":0,"inventory_count":2,"id":42,"lock_version":42}`, b.token, 204)
 	send(`{"version":0,"name":"Stale"}`, b.token, 409)

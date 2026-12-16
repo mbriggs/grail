@@ -13,11 +13,12 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
 
-func TestStaleRollbackFailure(t *testing.T) {
+func TestProductRollbackFailure(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
 	p, err := inventory.Products.Create(ctx, db, inventory.Products.Name.Set("Tea"), inventory.Products.InventoryCount.Set(1))
 	if err != nil {
@@ -36,6 +37,7 @@ func TestStaleRollbackFailure(t *testing.T) {
 		status     int
 	}{
 		{"edit", path, url.Values{"_method": {"PATCH"}, "product[name]": {"Coffee"}, "product[inventory_count]": {"1"}, "version": {fmt.Sprint(p.LockVersion + 1)}}, 409},
+		{"patch", "/api" + path, url.Values{"_method": {"PATCH"}, "product[name]": {" "}, "version": {fmt.Sprint(p.LockVersion)}}, 422},
 		{"subscribe", path + "/subscribers", url.Values{"subscriber[email]": {"ada@example.org"}}, 303},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -46,6 +48,9 @@ func TestStaleRollbackFailure(t *testing.T) {
 				r := httptest.NewRequestWithContext(requestCtx, "POST", tc.path, strings.NewReader(tc.form.Encode()))
 				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				r.Header.Set("X-CSRF-Token", match[1])
+				if tc.name == "patch" {
+					r.Header.Set("Accept", "application/json")
+				}
 				for _, cookie := range form.Result().Cookies() {
 					r.AddCookie(cookie)
 				}
@@ -57,8 +62,16 @@ func TestStaleRollbackFailure(t *testing.T) {
 				t.Fatalf("clean rollback status %d, reports %d", w.Code, len(events))
 			}
 			w := send(conn)
-			if w.Code != 500 || w.Header().Get("Location") != "" || len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, inventory.ErrStale) || !errors.Is(events[0].Err, context.Canceled) {
+			if w.Code != 500 || w.Header().Get("Location") != "" || len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, context.Canceled) {
 				t.Fatalf("status %d, reports %d", w.Code, len(events))
+			}
+			if tc.name == "patch" {
+				var issues model.Errors[inventory.Product]
+				if !errors.As(events[0].Err, &issues) || !issues.HasCode(inventory.Products.Name, "blank") || strings.Contains(w.Body.String(), "Enter a product name.") {
+					t.Fatalf("lost or exposed validation failure: %v, %s", events[0].Err, w.Body)
+				}
+			} else if !errors.Is(events[0].Err, inventory.ErrStale) {
+				t.Fatal(events[0].Err)
 			}
 		})
 	}

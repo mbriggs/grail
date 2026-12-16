@@ -522,6 +522,13 @@ selects April through June for the quarter. Grail takes the month directly
 and resolves both endpoints before the database query. Fiscal periods
 remain application-defined.
 
+[Active Model's grouped JSON](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/errors.rb#L270-L298)
+and [symbolic error queries](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/test/cases/errors_test.rb#L469-L487)
+match [typed issues](../model/README.md) with explicit messages.
+[Stockroom](../COVERAGE.md#validation-messages) negotiates 422 responses
+independently of request encoding. Use `All` for codes and ordering across
+fields. Rails validator option matching remains outside this interface.
+
 [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/error.rb#L69-L108)
 can override model-level translations with an explicit message. Stockroom
 keeps the issue text as a final fallback. [Failure reports](../COVERAGE.md#stockroom-reporting)

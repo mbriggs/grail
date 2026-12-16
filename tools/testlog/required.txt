@@ -266,6 +266,7 @@ github.com/mbriggs/grail/examples/store.TestScopedSubscriberSave
 github.com/mbriggs/grail/examples/store.TestSubscriberImport
 github.com/mbriggs/grail/examples/store/inventory.TestProductEditInputHistories
 github.com/mbriggs/grail/examples/store/web.TestEditorBlock
+github.com/mbriggs/grail/examples/store/web.TestProductRollbackFailure
 github.com/mbriggs/grail/examples/store/web.TestSubscriptionControls
 github.com/mbriggs/grail/examples/store/web.TestEditorFailureKeepsNotice
 github.com/mbriggs/grail/examples/store/web.TestRegionalPages
@@ -425,6 +426,7 @@ github.com/mbriggs/grail/mailer.TestInlineDelivery
 github.com/mbriggs/grail/mailer.TestInvalidInline
 github.com/mbriggs/grail/mailer.TestInlineCapture
 github.com/mbriggs/grail/model.TestValidationResult
+github.com/mbriggs/grail/model.TestErrorMessages
 github.com/mbriggs/grail/params.TestSelectionBoundary
 github.com/mbriggs/grail/params.TestCheckboxEdit
 github.com/mbriggs/grail/params.TestNullableCheckbox

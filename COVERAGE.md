@@ -436,6 +436,24 @@ tabs. [Action View](web/meta_test.go) supplies the token emission matrix.
 The app embeds files at build time. The reload test uses an in-memory
 filesystem. See [costs](docs/view-study.md#campfire-document-head).
 
+## Validation messages
+
+[Active Model](model/testdata/errors.rb) and [Go](model/rails_test.go)
+compare six successive snapshots of field and base errors. Each checks
+the grouped JSON object, presence and three exact codes for each of three
+keys. Repeated identical messages stay in order. [Local cases](model/model_test.go)
+include empty text, an empty code and a literal field named `base`.
+The comparison uses explicit messages and symbolic codes. It excludes
+translation lookup, full labels and options on a validator.
+
+[Stockroom patches](examples/store/patch_test.go) negotiate JSON errors
+for malformed bodies, invalid versions, stale rows, unsupported input,
+empty selections, cast failures and two simultaneous field errors.
+A valid restock with an unacceptable response type also leaves stock,
+version and the pending queue unchanged. A [canceled PostgreSQL rollback](examples/store/web/rollback_test.go)
+after a blank name turns the same 422 into one reported 500. The event
+retains both causes and the client receives no validation message.
+
 ## Regional editor
 
 [Stockroom](examples/store/locale_test.go) submits a Canadian French edit,

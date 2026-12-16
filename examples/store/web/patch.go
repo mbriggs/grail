@@ -19,6 +19,16 @@ import (
 
 func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 	r := c.Request
+	c.Header().Add("Vary", "Accept")
+	format := web.Negotiate(r, "text/plain", web.JSON)
+	if format == "" {
+		return reject(http.StatusNotAcceptable, "Expected text/plain or application/json."), nil
+	}
+	rejectPatch := func(status int, message string) web.Response {
+		var issues model.Errors[inventory.Product]
+		issues.AddBase("invalid", message)
+		return patchFailure(format, status, issues)
+	}
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	version, valid := editVersion(r)
 	var edit func(inventory.Product) (inventory.Product, error)
@@ -31,7 +41,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		}
 		object, ok := patchObject(body)
 		if !ok {
-			return reject(400, "Invalid product edit."), nil
+			return rejectPatch(400, "Invalid product edit."), nil
 		}
 		version, err = strconv.ParseInt(string(object["version"]), 10, 64)
 		valid = err == nil && version >= 0
@@ -47,10 +57,10 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 			return productFields.ApplyMultipart(row, r.MultipartForm)
 		}
 	default:
-		return reject(415, "Expected JSON or form data."), nil
+		return rejectPatch(415, "Expected JSON or form data."), nil
 	}
 	if !valid {
-		return reject(400, "Invalid edit version."), nil
+		return rejectPatch(400, "Invalid edit version."), nil
 	}
 	_, err := inventory.PatchProduct(ctx, c.DB, c.ID, version, edit)
 	if err != nil {
@@ -59,10 +69,10 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		}
 		var issues model.Errors[inventory.Product]
 		if errors.As(err, &issues) {
-			return reject(422, issues.Error()), nil
+			return patchFailure(format, 422, issues), nil
 		}
 		if errors.Is(err, inventory.ErrStale) {
-			return reject(409, "Product changed."), nil
+			return rejectPatch(409, "Product changed."), nil
 		}
 		return nil, err
 	}
@@ -70,6 +80,17 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}, nil
+}
+
+func patchFailure(format string, status int, issues model.Errors[inventory.Product]) web.Response {
+	if format != web.JSON {
+		return reject(status, issues.Error())
+	}
+	return func(w http.ResponseWriter) error {
+		w.Header().Set("Content-Type", web.JSON)
+		w.WriteHeader(status)
+		return json.NewEncoder(w).Encode(issues)
+	}
 }
 
 // Decode one flat object before taking the row lock. Unmarshaling directly

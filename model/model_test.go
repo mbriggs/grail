@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -132,4 +133,31 @@ func TestConcurrentIssueBranches(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestErrorMessages(t *testing.T) {
+	var e model.Errors[item]
+	name := model.Field[item, string]("name")
+	check := func(want string) {
+		t.Helper()
+		if data, err := json.Marshal(e); err != nil || string(data) != want {
+			t.Fatalf("got %s, %v want %s", data, err, want)
+		}
+	}
+	check("{}")
+	if e.Has(nil) || e.Has(name) || e.HasCode(name, "") {
+		t.Fatal("empty result matched")
+	}
+	e.AddCode(name, "", "")
+	if !e.Has(name) || !e.HasCode(name, "") || e.HasCode(name, "invalid") || e.Has(nil) {
+		t.Fatal("empty code or message")
+	}
+	e.AddBase("closed", "Unavailable")
+	e.AddCode(name, "taken", "Already taken")
+	e.Add(name, "Already taken")
+	e.Add(model.Field[item, string]("base"), "Field error")
+	if !e.Has(nil) || !e.HasCode(nil, "closed") || e.HasCode(nil, "invalid") || e.HasCode(name, "closed") || !e.HasCode(name, "taken") {
+		t.Fatal(e)
+	}
+	check(`{"base":["Unavailable","Field error"],"name":["","Already taken","Already taken"]}`)
 }

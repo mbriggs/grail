@@ -88,6 +88,14 @@ malformed JSON returns 400. Invalid fields or no permitted changes in the
 request return 422. An unchanged value succeeds without a version bump.
 The full HTML editor still requires both fields.
 
+Send `Accept: application/json` to receive field messages for rejected
+edits. For example, a negative stock count returns 422 with
+`{"inventory_count":["Stock cannot be negative."]}`. The action puts
+object-level messages under `base`. Input encoding and response format
+are independent. Plain text is the default. A client that accepts neither
+format gets 406 before the edit. Middleware and infrastructure failures
+use their own error responses.
+
 ## Reserving stock
 
 [ReserveStock](inventory/product.go) applies a positive reservation quantity to a single product with a conditional decrement. It returns the updated product and true on success. A missing product or insufficient stock returns false without an error. The [concurrent reservation test](counters_test.go) starts two clients requesting seven units each from ten available units. One succeeds, leaving three. Inventory forms still use version-checked replacement edits.

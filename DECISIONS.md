@@ -2581,6 +2581,23 @@ keeps the subscription and runs no channel teardown on success. If errors
 compete, choose the wire outcome independently of map iteration order.
 [Pause tests](COVERAGE.md#pausing-a-channel) cover the competing outcomes.
 
+### D91. How do validation failures cross a JSON boundary?
+
+Encode `model.Errors[T]` as an object of message arrays, matching
+Active Model. A client can display `errors.name` or `errors.base`
+without parsing a sentence. Preserve duplicates. This allocates a map
+when encoding and loses ordering across keys. Keep `All` for ordered
+issues, codes and custom responses. A field named `base` and an object
+error share a JSON key. In Go, `issues.HasCode(nil, "closed")` checks
+only object errors. Exact field and code checks walk the immutable list
+without building a map or depending on translated text.
+
+The [Stockroom action](examples/store/web/patch.go) chooses its response
+format before writing and only exposes a single validation failure.
+A failed rollback remains a server error even when the validation issues
+can be extracted. [Comparisons and fault checks](COVERAGE.md#validation-messages)
+cover this boundary.
+
 ## Pending
 
 None.

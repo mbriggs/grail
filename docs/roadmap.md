@@ -200,10 +200,11 @@ handlers for streaming and other paths where they are simpler.
   `stop_all_streams`, repeated pauses, resumption and cleanup failures.
   [Shared identifiers](../COVERAGE.md#shared-action-cable-identifiers)
   cover a late Rails listener, duplicate commands, rejection and reuse.
-  Next compare Active Model field and base errors with a rejected
-  Stockroom JSON patch. Preserve repeated messages and their order,
-  check field and code queries, and verify rollback and response
-  negotiation without changing HTML redisplay.
+  [Validation messages](../COVERAGE.md#validation-messages) cover
+  Active Model field and base errors, JSON negotiation and failed rollback.
+  Next compare indexed child errors in the SQLite pack and barcode
+  editor. Check how Rails identifies rejected children after blank rows,
+  removal and reordering, then verify the user can correct the right row.
 
 ## 4. Release readiness
 

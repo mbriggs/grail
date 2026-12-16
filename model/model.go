@@ -2,6 +2,7 @@
 package model
 
 import (
+	"encoding/json"
 	"iter"
 	"strings"
 )
@@ -84,6 +85,46 @@ func (e Errors[T]) Error() string {
 		messages = append(messages, issue.String())
 	}
 	return strings.Join(messages, ", ")
+}
+
+// Has reports whether field has any issue, including an empty message.
+// Pass nil for issues added with AddBase.
+func (e Errors[T]) Has(field Attribute[T]) bool {
+	return e.has(field, nil)
+}
+
+// HasCode reports whether field has an issue with the exact code.
+// Pass nil for issues added with AddBase.
+func (e Errors[T]) HasCode(field Attribute[T], code string) bool {
+	return e.has(field, &code)
+}
+
+func (e Errors[T]) has(field Attribute[T], code *string) bool {
+	var name string
+	if field != nil {
+		name = field.FieldName(nil)
+	}
+	for f := e.last; f != nil; f = f.previous {
+		if f.issue.Field == name && (code == nil || f.issue.Code == *code) {
+			return true
+		}
+	}
+	return false
+}
+
+// MarshalJSON groups messages by field in validation order. As in Active
+// Model, object errors share the "base" key with any field named "base".
+// Use All to retain issue codes and distinguish those two cases.
+func (e Errors[T]) MarshalJSON() ([]byte, error) {
+	messages := make(map[string][]string)
+	for issue := range e.All() {
+		name := issue.Field
+		if name == "" {
+			name = "base"
+		}
+		messages[name] = append(messages[name], issue.Message)
+	}
+	return json.Marshal(messages)
 }
 
 // First returns the first message for a field name, or "" if it has none.
