@@ -12,6 +12,7 @@ type Document struct {
 	source   string
 	ordinary Content
 	ids      []string
+	missing  func(string) string
 }
 
 func (Document) String() string     { return "richtext.Document[redacted]" }
@@ -77,6 +78,14 @@ func ScanMany(sources []string, verify func(string) (string, error)) ([]Document
 
 // References preserves repetitions and leaves an empty ID at rejected slots.
 func (d Document) References() []string { return slices.Clone(d.ids) }
+
+// WithMissing selects fallback text by verified ID when a reference is
+// unavailable. Invalid signatures still use the render call's fallback.
+// The callback must be safe for concurrent renders. Its result is escaped.
+func (d Document) WithMissing(text func(id string) string) Document {
+	d.missing = text
+	return d
+}
 
 // Display escapes each visible label. Invalid, missing and empty labels
 // use the escaped fallback. Neither path emits a signed token.
@@ -154,6 +163,9 @@ func (d Document) render(labels map[string]string, fallback string, render func(
 		i++
 		label := labels[id]
 		if id == "" || label == "" {
+			if id != "" && d.missing != nil {
+				return slot{label: d.missing(id)}, nil
+			}
 			return slot{label: fallback}, nil
 		}
 		return render(id, label)

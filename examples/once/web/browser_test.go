@@ -94,6 +94,15 @@ func TestBrowserComposer(t *testing.T) {
 	if _, err := (domain.RoomChange{Type: domain.Open, Name: "HQ"}).Save(ctx, db, 1, 0); err != nil {
 		t.Fatal(err)
 	}
+	icon, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"basecamp", "campfire"} {
+		if err := domain.AddEmoji(ctx, db, 1, name, icon); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Start with stored Trix markup, bypassing the current editor and write path.
 	archive, err := (domain.RoomChange{Type: domain.Open, Name: "Archive"}).Save(ctx, db, 1, 0)
 	if err != nil {

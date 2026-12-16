@@ -120,7 +120,9 @@ The server strips colons and lowercases the name. PNG and JPEG previews
 fit within 128 pixels. GIF and decodable WebP files keep their original
 bytes. Uploads are limited to 128 KiB. Administrators can restrict new
 uploads and remove anyone’s emoji. Other members can remove their own.
-The editor and message display are still being connected to this list.
+In a room, type `:` and part of a name, then press Tab to insert the
+first match. Names beginning with your search come first. A deleted
+emoji appears as ☒ in saved messages, even if someone reuses its name.
 
 Administrators can rename the account and change its public logo on
 `/account/edit`. Save each form separately. Names appear in email subjects

@@ -183,14 +183,19 @@ function editorFor(field) {
   editor.setAttribute("name", field.name)
   editor.setAttribute("rows", "1")
   editor.setAttribute("remote-images", "false")
-  const prompt = document.createElement("lexxy-prompt")
-  prompt.setAttribute("trigger", "@")
-  prompt.setAttribute("name", "mention")
-  prompt.setAttribute("src", "/rooms/" + document.querySelector("[data-stream]").dataset.room + "/mentions")
-  prompt.setAttribute("remote-filtering", "true")
-  prompt.setAttribute("empty-results", "No matches")
-  editor.append(prompt)
-  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention")
+  const stream = document.querySelector("[data-stream]").dataset
+  const prompts = [["@", "mention", "/rooms/" + stream.room + "/mentions"]]
+  if (stream.emoji === "true") prompts.push([":", "custom-emoji", "/autocompletable/custom_emojis"])
+  for (const [trigger, name, src] of prompts) {
+    const prompt = document.createElement("lexxy-prompt")
+    prompt.setAttribute("trigger", trigger)
+    prompt.setAttribute("name", name)
+    prompt.setAttribute("src", src)
+    prompt.setAttribute("remote-filtering", "true")
+    prompt.setAttribute("empty-results", "No matches")
+    editor.append(prompt)
+  }
+  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji")
   if (field.value) editor.setAttribute("value", field.value)
   return editor
 }

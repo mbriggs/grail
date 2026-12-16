@@ -337,6 +337,15 @@ func TestGalleryEditorAttachment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	removed, err := doc.WithMissing(func(id string) string {
+		if id != photo.AccessToken {
+			t.Fatal("wrong photo")
+		}
+		return "Photo unavailable"
+	}).Editor(nil, "?")
+	if err != nil || removed.HTML != "Photo unavailable" {
+		t.Fatal(removed, err)
+	}
 	labels := map[string]string{photo.AccessToken: "Tea"}
 	editor, err := doc.EditorWith(labels, "?", func(_, label string) (string, template.HTML, error) {
 		return "application/vnd.catalog.photo", template.HTML("<b>" + template.HTMLEscapeString(label) + "</b>"), nil

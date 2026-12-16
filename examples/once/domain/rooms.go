@@ -15,13 +15,13 @@ func LastRoom(ctx context.Context, db *sql.DB, user, preferred int64) (int64, er
 
 type Header struct {
 	Name, ViewerName string
-	Admin            bool
+	Admin, HasEmoji  bool
 }
 
 func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (Header, error) {
 	var h Header
-	const query = "SELECT " + roomTitle + ", viewer.name, viewer.role='administrator'" + roomAccess + " AND r.id=?"
-	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.ViewerName, &h.Admin)
+	const query = "SELECT " + roomTitle + ", viewer.name, viewer.role='administrator', EXISTS(SELECT 1 FROM custom_emojis)" + roomAccess + " AND r.id=?"
+	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.ViewerName, &h.Admin, &h.HasEmoji)
 	return h, err
 }
 

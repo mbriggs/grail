@@ -22,3 +22,15 @@ func (c *Mentions) Index(ctx context.Context) ([]domain.Suggestion, error) {
 	}
 	return domain.Suggestions(ctx, c.DB, c.UserID, room, c.Request.URL.Query().Get("filter"))
 }
+
+type EmojiSuggestions struct{ ApplicationController }
+
+func (c EmojiSuggestions) actions() web.Actions {
+	index := web.Page("emojis/suggestions", (*EmojiSuggestions).Index).WithoutLayout()
+	c.Views = loadViews(index)
+	return web.BindActions(c, web.Methods[*EmojiSuggestions]{Index: index.Run}, web.HTMLOnly)
+}
+
+func (c *EmojiSuggestions) Index(ctx context.Context) ([]domain.EmojiSuggestion, error) {
+	return domain.EmojiSuggestions(ctx, c.DB, c.Request.URL.Query().Get("filter"))
+}

@@ -175,3 +175,34 @@ func TestDisplayWith(t *testing.T) {
 		t.Fatal(markup, text, err)
 	}
 }
+
+func TestMissingReferenceText(t *testing.T) {
+	const tag = `<action-text-attachment sgid="token"></action-text-attachment>`
+	doc, err := Scan(tag+strings.Replace(tag, "token", "invalid", 1), func(token string) (string, error) {
+		if token == "token" {
+			return "product:1", nil
+		}
+		return "product:2", errors.New("bad token")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := doc.WithMissing(func(id string) string {
+		if id != "product:1" {
+			t.Fatalf("unexpected reference %q", id)
+		}
+		return "<removed>"
+	})
+	out, err := missing.Editor(nil, "?")
+	if err != nil || out.HTML != "&lt;removed&gt;?" || out.Text != "<removed>?" {
+		t.Fatal(out, err)
+	}
+	out, err = doc.Display(nil, "?")
+	if err != nil || out.Text != "??" {
+		t.Fatal(out, err)
+	}
+	out, err = missing.Display(map[string]string{"product:1": "Visible"}, "?")
+	if err != nil || out.Text != "Visible?" {
+		t.Fatal(out, err)
+	}
+}

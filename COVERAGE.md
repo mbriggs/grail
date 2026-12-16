@@ -5610,7 +5610,17 @@ inserts. Changing the unique conflict to an overwrite gave four winners
 instead of one. Chromium caught a lost preview after Turbo replaced the
 form. It now checks a second submission, duplicate-name recovery and
 removal. The Once model, controller and autocomplete tests passed 89
-assertions in 19 cases. Suggestion and message parity remain open.
+assertions in 19 cases.
+
+[Signed emoji](examples/once/domain/mentions_test.go) shares one lookup
+with mentions per page. Swapping the emoji verifier for the user verifier
+accepted a forged type and failed the test. Deletion followed by name
+reuse leaves a missing attachment. The [gallery](examples/sqlite/gallery_test.go)
+also checks that missing references become plain text in the editor.
+Once’s composer system test passed eight assertions. [Chromium](examples/once/web/testdata/composer.mjs)
+checks prefix order, Tab selection, accessible image text, posting,
+reloading and editing. Without Once’s hidden shortcode Lexxy used the MIME
+type as the image description.
 
 [Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
 without cookies, administrator writes and preservation on bad uploads,

@@ -18,19 +18,28 @@ import (
 
 type Suggestion struct{ Name, Token string }
 
-func mentionSigner(ctx context.Context, db sqlite.DB) (*signed.Verifier[string], error) {
+type attachmentKeys struct {
+	user, emoji *signed.Verifier[string]
+}
+
+func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error) {
 	key, err := MentionKeys.Find(ctx, db, 1)
 	if err != nil {
-		return nil, err
+		return attachmentKeys{}, err
 	}
-	return signed.New[string]("campfire/user", key.Secret)
+	user, err := signed.New[string]("campfire/user", key.Secret)
+	if err != nil {
+		return attachmentKeys{}, err
+	}
+	emoji, err := signed.New[string]("campfire/custom-emoji", key.Secret)
+	return attachmentKeys{user, emoji}, err
 }
 
 func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query string) ([]Suggestion, error) {
 	if _, err := RoomHeader(ctx, db, viewer, room); err != nil {
 		return nil, err
 	}
-	signer, err := mentionSigner(ctx, db)
+	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +62,7 @@ func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query stri
 		if !strings.Contains(fold.String(name), query) {
 			continue
 		}
-		token, err := signer.Sign(strconv.FormatInt(id, 10), time.Time{})
+		token, err := keys.user.Sign(strconv.FormatInt(id, 10), time.Time{})
 		if err != nil {
 			return nil, err
 		}
@@ -62,20 +71,65 @@ func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query stri
 	return list, rows.Err()
 }
 
+type EmojiSuggestion struct {
+	Emoji
+	Token string
+}
+
+func (e EmojiSuggestion) Image() template.HTML {
+	return emojiImageTag(strconv.FormatInt(e.ID, 10), e.Shortcode())
+}
+
+func (e EmojiSuggestion) Attachment() template.HTML {
+	return emojiAttachment(strconv.FormatInt(e.ID, 10), e.Shortcode())
+}
+
+func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSuggestion, error) {
+	keys, err := attachmentSigners(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id,name FROM custom_emojis WHERE instr(name,?1)>0
+ ORDER BY instr(name,?1)=1 DESC,name LIMIT 20`, strings.ToLower(query))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []EmojiSuggestion
+	for rows.Next() {
+		var e EmojiSuggestion
+		if err := rows.Scan(&e.ID, &e.Name); err != nil {
+			return nil, err
+		}
+		token, err := keys.emoji.Sign(strconv.FormatInt(e.ID, 10), time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		// A colon here looks like a URL scheme to the editor sanitizer.
+		e.Token = "emoji." + token
+		list = append(list, e)
+	}
+	return list, rows.Err()
+}
+
 var ErrBody = errors.New("invalid message body")
 
 // Scan a whole page together. Plain messages need no key or user lookup.
 func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]richtext.Document, map[string]string, error) {
-	var signer *signed.Verifier[string]
+	var signers attachmentKeys
 	var keyErr error
 	docs, err := richtext.ScanMany(sources, func(token string) (string, error) {
-		if signer == nil && keyErr == nil {
-			signer, keyErr = mentionSigner(ctx, db)
+		if signers.user == nil && keyErr == nil {
+			signers, keyErr = attachmentSigners(ctx, db)
 		}
 		if keyErr != nil {
 			return "", keyErr
 		}
-		return signer.Verify(token)
+		if raw, ok := strings.CutPrefix(token, "emoji."); ok {
+			id, err := signers.emoji.Verify(raw)
+			return "emoji:" + id, err
+		}
+		return signers.user.Verify(token)
 	})
 	if keyErr != nil {
 		return nil, nil, keyErr
@@ -84,7 +138,8 @@ func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([
 		return nil, nil, ErrBody
 	}
 	var ids []string
-	for _, doc := range docs {
+	for i, doc := range docs {
+		docs[i] = doc.WithMissing(missingAttachment)
 		ids = append(ids, doc.References()...)
 	}
 	if len(ids) == 0 {
@@ -95,7 +150,9 @@ func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([
 		return nil, nil, err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name FROM users u JOIN memberships m ON m.user_id=u.id
- WHERE m.room_id=? AND u.status='active' AND u.id IN (SELECT value FROM json_each(?))`, room, string(keys))
+ WHERE m.room_id=?1 AND u.status='active' AND u.id IN (SELECT value FROM json_each(?2))
+ UNION ALL SELECT 'emoji:'||id, ':'||name||':' FROM custom_emojis
+ WHERE id IN (SELECT substr(value,7) FROM json_each(?2) WHERE value GLOB 'emoji:*')`, room, string(keys))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -111,19 +168,37 @@ func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([
 	return docs, labels, rows.Err()
 }
 
-func mention(name string) template.HTML {
-	return template.HTML(`<span class="mention">` + template.HTMLEscapeString(name) + `</span>`)
+func missingAttachment(id string) string {
+	if strings.HasPrefix(id, "emoji:") {
+		return "☒"
+	}
+	return "@someone"
+}
+
+func emojiImageTag(id, label string) template.HTML {
+	alt := template.HTMLEscapeString(label)
+	return template.HTML(`<img class="custom-emoji" src="/account/custom_emojis/` + template.HTMLEscapeString(id) + `" alt="` + alt + `" title="` + alt + `" loading="lazy">`)
+}
+
+func emojiAttachment(number, label string) template.HTML {
+	return emojiImageTag(number, label) + template.HTML(`<span class="for-screen-reader" aria-hidden="true">`+template.HTMLEscapeString(label)+`</span>`)
+}
+
+func attachment(id, label string) (string, template.HTML, error) {
+	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
+		return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
+	}
+	return "application/vnd.campfire.mention", template.HTML(`<span class="mention">` + template.HTMLEscapeString(label) + `</span>`), nil
 }
 
 func editable(doc richtext.Document, labels map[string]string) (richtext.Content, error) {
-	return doc.EditorWith(labels, "@someone", func(_, name string) (string, template.HTML, error) {
-		return "application/vnd.campfire.mention", mention(name), nil
-	})
+	return doc.EditorWith(labels, "@someone", attachment)
 }
 
 func display(doc richtext.Document, labels map[string]string) (richtext.Content, error) {
-	return doc.DisplayWith(labels, "@someone", func(_, name string) (template.HTML, error) {
-		return mention(name), nil
+	return doc.DisplayWith(labels, "@someone", func(id, label string) (template.HTML, error) {
+		_, html, err := attachment(id, label)
+		return html, err
 	})
 }
 

@@ -1,0 +1,7 @@
+{% for emoji in data %}
+	<lexxy-prompt-item search="{{ emoji.Name }}" sgid="{{ emoji.Token }}">
+		<template type="menu"><span>{{ emoji.Image() }} {{ emoji.Shortcode() }}</span></template>
+		<template type="editor">{{ emoji.Attachment() }}</template>
+		<template type="text">{{ emoji.Shortcode() }}</template>
+	</lexxy-prompt-item>
+{% end %}

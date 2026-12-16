@@ -654,8 +654,10 @@ github.com/mbriggs/grail/examples/once/web.TestTypingIdentity
 github.com/mbriggs/grail/examples/once/domain.TestRoomCleanup
 github.com/mbriggs/grail/examples/once/domain.TestRoomMatrix
 github.com/mbriggs/grail/examples/once/domain.TestPermalinkPlan
+github.com/mbriggs/grail/richtext.TestMissingReferenceText
 github.com/mbriggs/grail/richtext.TestEditorAttachment
 github.com/mbriggs/grail/examples/sqlite.TestGalleryEditorAttachment
 github.com/mbriggs/grail/examples/once/domain.TestRoomMentions
+github.com/mbriggs/grail/examples/once/domain.TestEmojiAttachments
 github.com/mbriggs/grail/examples/once/web.TestMentionPicker
 github.com/mbriggs/grail/web.TestRouteID

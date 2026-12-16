@@ -187,3 +187,15 @@ main > form[inert] { opacity: .6 }
   font-size: .875rem;
 }
 #typing:not(:empty)::after { content: " …" }
+.custom-emoji {
+  block-size: 1.375em;
+  display: inline-block;
+  inline-size: auto;
+  max-inline-size: 4em;
+  object-fit: contain;
+  vertical-align: middle;
+
+  .lexxy-prompt-menu__item & {
+    border-radius: 0;
+  }
+}

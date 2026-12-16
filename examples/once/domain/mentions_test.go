@@ -80,3 +80,62 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal("stale edit", err)
 	}
 }
+
+func TestEmojiAttachments(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db.SetMaxOpenConns(1)
+	if _, err := SetUp(ctx, db, Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO custom_emojis(name,image,content_type) VALUES ('campfire',x'01','image/png'),('basecamp',x'02','image/png'),('a_b',x'03','image/png');
+ WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20)
+ INSERT INTO custom_emojis(name,image,content_type) SELECT 'wave'||i,x'04','image/png' FROM n`)
+	for query, count := range map[string]int{"": 20, "_": 1, "%": 0} {
+		list, err := EmojiSuggestions(ctx, db, query)
+		if err != nil || len(list) != count {
+			t.Fatal(query, len(list), err)
+		}
+	}
+	list, err := EmojiSuggestions(ctx, db, "CAMP")
+	if err != nil || len(list) != 2 || list[0].Name != "campfire" || list[1].Name != "basecamp" {
+		t.Fatal(list, err)
+	}
+	tag := func(token string) string {
+		return `<action-text-attachment sgid="` + token + `" content-type="application/vnd.campfire.mention" content="impostor"></action-text-attachment>`
+	}
+	users, err := Suggestions(ctx, db, 1, 1, "Ada")
+	if err != nil || len(users) != 1 {
+		t.Fatal(users, err)
+	}
+	input := tag(users[0].Token) + " " + tag(list[0].Token)
+	render := func(p Post) ([]byte, error) { return []byte(p.Body.Text), nil }
+	for _, forged := range []string{"emoji." + users[0].Token, strings.TrimPrefix(list[0].Token, "emoji.")} {
+		if _, err := Publish(ctx, db, 1, 1, tag(forged), "forged", render); !errors.Is(err, ErrBody) {
+			t.Fatal("swapped attachment type", err)
+		}
+	}
+	live, err := Publish(ctx, db, 1, 1, input, "mixed", render)
+	if err != nil || string(live) != "Ada :campfire:" {
+		t.Fatal(string(live), err)
+	}
+	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	detail, err := ref.Find(ctx, db)
+	if err != nil || !strings.Contains(detail.Editor, "application/vnd.campfire.custom-emoji") || strings.Contains(detail.Editor, "impostor") || !strings.Contains(string(detail.Post.Body.HTML), `src="/account/custom_emojis/1"`) {
+		t.Fatal(detail, err)
+	}
+	exec(`DELETE FROM custom_emojis WHERE id=1; INSERT INTO custom_emojis(name,image,content_type) VALUES('campfire',x'05','image/png')`)
+	detail, err = ref.Find(ctx, db)
+	if err != nil || detail.Post.Body.Text != "Ada ☒" || strings.Contains(detail.Editor, list[0].Token) || strings.Contains(string(detail.Post.Body.HTML), "<img") {
+		t.Fatal(detail, err)
+	}
+	if _, err := ref.Update(ctx, db, input, render); !errors.Is(err, ErrBody) {
+		t.Fatal("replayed deleted emoji", err)
+	}
+}
