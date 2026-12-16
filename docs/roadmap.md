@@ -120,9 +120,11 @@ handlers for streaming and other paths where they are simpler.
   compares CTE materialization hints and plans on both engines.
   [Data-changing CTEs](../COVERAGE.md#data-changing-ctes) cover
   Campfire membership grants, conflicts and atomic archive moves.
-  Next revisit delayed dependent deletion when a target ID is reused
-  or an owner is recreated during cleanup. Compare Rails and both
-  engines, including a retry after reassignment.
+  [Delayed cleanup](../COVERAGE.md#delayed-singular-deletion) covers
+  reused target IDs, retries and competing owner recreation.
+  Next compare private remote primary reads with Active Storage using
+  SQLite Inventory. Verify ranges, cancellation, missing objects and
+  revocation during transfer. Keep mirror reconciliation separate.
 
 ## 4. Release readiness
 

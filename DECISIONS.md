@@ -2224,6 +2224,16 @@ statement. A single conditional delete can wait on the right lock and
 still use a stale snapshot. Use separate foreign keys if writers cannot
 cooperate.
 
+For example, suppose cover 7 has identity key 70. Capture 70 in the job.
+A new cover 7 gets key 71, so retrying the old job cannot remove it.
+Allocate these keys once per target lifetime. If the story itself can
+be recreated, a row lock on a missing story protects nothing. In the
+PostgreSQL trial, both creation and cleanup take the same transaction
+advisory lock for the story ID. Cleanup reads the owner in the next
+statement. SQLite's transactional worker already holds the writer
+reservation. Keep this coordination local to applications that reuse
+IDs. Campfire relies on generated room IDs staying unique over time.
+
 ### D75. Who schedules cache expiry?
 
 Use [Maintenance.Run](cache/expiry.go) with a pool-backed Prune method.

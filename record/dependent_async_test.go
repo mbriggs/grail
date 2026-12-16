@@ -2,6 +2,7 @@ package record_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,8 +83,9 @@ func (tx destructionTx) destroy(batch destruction, fail bool) (blocked bool, err
 }
 
 type destructionRun struct {
-	begin func(func(destructionTx) error) error
-	poll  func(func(destructionTx, int64, destruction) error) (bool, error)
+	sqlite *sql.DB
+	begin  func(func(destructionTx) error) error
+	poll   func(func(destructionTx, int64, destruction) error) (bool, error)
 }
 
 func TestPostgresAsyncDestroy(t *testing.T) {
@@ -167,6 +169,7 @@ func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destruct
 		}
 	}
 	return destructionRun{
+		sqlite: db,
 		begin: func(fn func(destructionTx) error) error {
 			_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) { return 0, fn(adapt(tx)) })
 			return err

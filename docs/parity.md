@@ -159,7 +159,10 @@ independent of the renderer's measured value.
   and [polymorphic belongs_to](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/belongs_to_association.rb)
   with explicit queue handlers. Rails deletes captured targets after
   reassignment. The trial preserves a moved cover or claimed writer.
-  Concurrent owner recreation and target ID reuse remain open.
+  [Replacement and retry](../COVERAGE.md#delayed-singular-deletion)
+  use immutable target keys and serialize owner recreation with cleanup.
+  Rails rechecks the owner once and deletes by captured application ID.
+  The Go trial assumes all PostgreSQL creators take the same lock.
 * **Attribution.** Rails' uniqueness validator can race a concurrent write.
   Ecto SQL's PostgreSQL adapter extracts constraint names and Ecto Repo
   matches declared constraints. No tested class passed [D53](../COVERAGE.md#sql-failure-attribution). [PostgreSQL rewrites](../PERSISTENCE.md#constraint-attribution-costs)

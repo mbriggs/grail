@@ -2252,7 +2252,7 @@ a rejoin against the cleanup lock and inject dependent failure.
 
 ## Delayed singular deletion
 
-[The story fixture](record/singular_async_test.go) runs thirteen histories
+[The story fixture](record/singular_async_test.go) runs seventeen histories
 on PostgreSQL and SQLite with persisted jobs. [Rails](record/testdata/destroy_singular.rb)
 runs the same setup and intervening edits with Active Record on PostgreSQL
 and the Active Job test adapter. The cases cover a single cover, two
@@ -2273,11 +2273,33 @@ The [lock barrier](record/dependent_async_test.go) proves the worker
 waits. A separate target lock followed by a fresh Read Committed check
 preserves a committed claim and deletes after rollback. The test assumes
 every claimant takes a key-share lock. SQLite serializes writes and runs
-the sequential histories. The concurrent barrier covers PostgreSQL only.
+the sequential histories. The concurrent adoption barrier covers PostgreSQL only.
 
-This trial assumes stable target IDs, one dependency per scenario and
-owner recreation before dispatch. It does not establish safety for
-concurrent owner recreation, arbitrary SQL writers or a reused target ID.
+Deleting and replacing cover, author or studio 7 exposed a failure in
+the original Go handler on both engines. It deleted the replacement,
+as Rails does, including when the cover changed between attempts.
+The Go jobs now capture target identity 70. A replacement with the same
+application ID gets identity 71 and survives the old job. Each table
+must issue immutable keys that never repeat, including after deletion.
+A unique index alone only protects keys that are still present.
+
+An additional Rails probe commits story 1 on another connection in
+the cover's before-destroy callback. The job already checked the owner
+and deletes the cover. The Go PostgreSQL fixture takes an advisory
+transaction lock keyed by story ID before checking existence. When
+recreation holds the lock first, cleanup waits, keeps the cover after
+commit and deletes it after rollback. When cleanup runs first, the
+other connection cannot acquire the lock until commit. SQLite returns
+SQLITE_BUSY on the competing insert. Both permit recreation after the
+worker commits, by which time the old cover is gone.
+Removing the worker's advisory lock with a Go overlay failed all three
+PostgreSQL recreation cases. The worker finished before the creator
+released its lock, and the competing creator could acquire the lock
+while cleanup was still in progress.
+
+This is a test of cooperating application writers, one dependency per
+scenario and Read Committed on PostgreSQL. It does not cover bypassing
+the lock or replacing a target while its identity is being captured.
 See [D74](DECISIONS.md#d74-what-authorizes-a-delayed-dependent-deletion).
 
 ## Delayed through deletion
