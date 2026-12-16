@@ -86,11 +86,29 @@ func Elapsed(d time.Duration) Duration { return single("nanoseconds", int64(d)) 
 
 // Add combines like units at their first position. For example, two months
 // advance January 31 to March 31 without an intermediate February clamp.
-func (d Duration) Add(other Duration) Duration {
+func (d Duration) Add(other Duration) Duration { return d.combine(other, false) }
+
+// Sub subtracts like units at their first position and appends new units
+// in the order they appear in other.
+func (d Duration) Sub(other Duration) Duration { return d.combine(other, true) }
+
+// Neg reverses each sign without reversing the order of the steps.
+func (d Duration) Neg() Duration { return Duration{}.Sub(d) }
+
+// Subtract directly so MinInt64 - MinInt64 can cancel even though the
+// positive magnitude of either operand cannot fit in an int64.
+func combineAmount(a, b int64, subtract bool) (int64, bool) {
+	if subtract {
+		return a - b, (b > 0 && a < math.MinInt64+b) || (b < 0 && a > math.MaxInt64+b)
+	}
+	return a + b, (b > 0 && a > math.MaxInt64-b) || (b < 0 && a < math.MinInt64-b)
+}
+
+func (d Duration) combine(other Duration, subtract bool) Duration {
 	if d.overflow || other.overflow {
 		return Duration{overflow: true}
 	}
-	if len(d.parts) == 0 {
+	if !subtract && len(d.parts) == 0 {
 		return other
 	}
 	if len(other.parts) == 0 {
@@ -99,17 +117,21 @@ func (d Duration) Add(other Duration) Duration {
 	parts := slices.Clone(d.parts)
 	for _, p := range other.parts {
 		i := slices.IndexFunc(parts, func(old part) bool { return old.unit == p.unit })
-		if i < 0 {
-			parts = append(parts, p)
-			continue
+		var n int64
+		if i >= 0 {
+			n = parts[i].amount
 		}
-		n := parts[i].amount
-		if (p.amount > 0 && n > math.MaxInt64-p.amount) || (p.amount < 0 && n < math.MinInt64-p.amount) {
+		amount, overflow := combineAmount(n, p.amount, subtract)
+		if overflow {
 			return Duration{overflow: true}
 		}
-		parts[i].amount += p.amount
-		if parts[i].amount == 0 {
+		switch {
+		case i < 0:
+			parts = append(parts, part{p.unit, amount})
+		case amount == 0:
 			parts = slices.Delete(parts, i, i+1)
+		default:
+			parts[i].amount = amount
 		}
 	}
 	return Duration{parts: parts}

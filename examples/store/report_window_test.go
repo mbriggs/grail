@@ -29,6 +29,7 @@ func TestReportWindows(t *testing.T) {
 		return job.ZonedTime{Time: time.Date(y, m, d, h, min, 0, ns, zone)}
 	}
 	spring := start(2025, 3, 8, 1, 30, 0)
+	beforeGap := start(2025, 3, 8, 3, 30, 0)
 	fall := start(2025, 11, 2, 0, 0, 0)
 	january := start(2024, 1, 30, 12, 0, 123456789)
 	day, hours, month := calendar.Days(1), calendar.Hours(2), calendar.Months(1)
@@ -39,10 +40,15 @@ func TestReportWindows(t *testing.T) {
 	}{
 		{spring, day.Add(hours), "2025-03-09T04:30:00-04:00"},
 		{spring, hours.Add(day), "2025-03-09T03:30:00-04:00"},
+		{beforeGap, day.Sub(hours), "2025-03-09T00:30:00-05:00"},
+		{beforeGap, hours.Neg().Add(day), "2025-03-09T01:30:00-05:00"},
+		{fall, day.Sub(calendar.Hours(24)), "2025-11-02T01:00:00-04:00"},
 		{fall, day, "2025-11-03T00:00:00-05:00"},
 		{fall, calendar.Hours(24), "2025-11-02T23:00:00-05:00"},
 		{fall, day.Add(hours), "2025-11-03T02:00:00-05:00"},
 		{fall, hours.Add(day), "2025-11-03T01:00:00-05:00"},
+		{january, month.Sub(day), "2024-02-28T12:00:00.123456789-05:00"},
+		{january, day.Neg().Add(month), "2024-02-29T12:00:00.123456789-05:00"},
 		{january, day.Add(month), "2024-02-29T12:00:00.123456789-05:00"},
 		{january, month.Add(day), "2024-03-01T12:00:00.123456789-05:00"},
 		{start(2049, 1, 1, 1, 30, 0), calendar.Months(-2), "2048-11-01T01:30:00-05:00"},

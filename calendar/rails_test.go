@@ -110,6 +110,7 @@ puts JSON.generate(results)
 		}
 	}
 	t.Run("fractional job JSON", testRailsFractionalJobJSON)
+	t.Run("signed windows", testRailsSignedWindows)
 }
 
 func TestRailsISO8601(t *testing.T) {
@@ -202,5 +203,66 @@ puts JSON.generate(d.parts.map { |unit, n| {unit: unit, amount: n} })
 	encoded, err := json.Marshal(d)
 	if err != nil || string(encoded) != `[{"unit":"hours","amount":0.00001},{"unit":"days","amount":1}]` {
 		t.Fatal(string(raw), string(encoded), err)
+	}
+}
+
+// Construct both operand lists independently so an encoder that reorders
+// components cannot change the Ruby expectations.
+func testRailsSignedWindows(t *testing.T) {
+	starts := []string{"2024-01-30T12:00:00-05:00", "2024-03-31T12:00:00-04:00", "2025-03-08T01:30:00-05:00", "2025-11-02T00:00:00-04:00"}
+	input, err := json.Marshal(starts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := railsResults(t, input, `
+day, month, hours = 1.day, 1.month, 2.hours
+values = [day, month, hours, 24.hours, day + month, month + day, hours + day, day + hours]
+windows = values.map { |d| -d } + values.product(values).map { |a,b| a - b }
+puts JSON.generate(JSON.parse(STDIN.read).flat_map do |stamp|
+  start = Time.iso8601(stamp).in_time_zone("America/Toronto")
+  windows.map do |window|
+    args = ActiveJob::Arguments.serialize([start, window])
+    t, d = ActiveJob::Arguments.deserialize(JSON.parse(JSON.generate(args)))
+    [d.since(t), t + d].map(&:iso8601)
+  end
+end)
+`)
+	var want [][2]string
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err, string(raw))
+	}
+	day, month, hours := Days(1), Months(1), Hours(2)
+	values := []Duration{day, month, hours, Hours(24), day.Add(month), month.Add(day), hours.Add(day), day.Add(hours)}
+	var windows []Duration
+	for _, d := range values {
+		windows = append(windows, d.Neg())
+	}
+	for _, a := range values {
+		for _, b := range values {
+			windows = append(windows, a.Sub(b))
+		}
+	}
+	if len(want) != len(starts)*len(windows) {
+		t.Fatal("Rails windows", len(want))
+	}
+	data, err := json.Marshal(windows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored []Duration
+	if err := json.Unmarshal(data, &restored); err != nil || len(restored) != len(windows) {
+		t.Fatal(len(restored), err)
+	}
+	for i, stamp := range starts {
+		start := instant(t, "America/Toronto", stamp)
+		for j, d := range restored {
+			for k, apply := range []func(time.Time) (time.Time, error){d.Since, d.Shift} {
+				got, err := apply(start)
+				expected := want[i*len(windows)+j][k]
+				if err != nil || got.Format(time.RFC3339) != expected {
+					t.Errorf("%s window %d %v mode %d: got %v (%v), want %s", stamp, j, d.parts, k, got, err, expected)
+				}
+			}
+		}
 	}
 }

@@ -3731,8 +3731,27 @@ mixed windows on each engine. The [Stockroom tests](examples/store/report_test.g
 also check product counts through PostgreSQL COPY and a negative lookback.
 SQLite exercises delivery through a second connection. It does not run
 the PostgreSQL inventory query. These checks compare outcomes across
-different payload formats. They added only tests and documentation.
-Build and runtime costs were unmeasured.
+different payload formats. Build and runtime costs were unmeasured.
+
+### Signed report windows
+
+[Signed window comparisons](calendar/rails_test.go) construct the operands
+independently in Ruby and Go. Each side negates eight durations and
+subtracts every ordered pair before its own job JSON round trip. Four
+Toronto starts exercise leap February, month-end clamping and both DST
+changes. Compare the timestamp and offset for both ordered steps and
+grouped wall-clock arithmetic. [Stockroom](examples/store/report_window_test.go)
+also sends signed windows through both real queues. At 03:30 on March 8,
+2025, applying one day then subtracting two hours ends at 00:30 on March 9.
+Subtracting the hours first ends at 01:30.
+Reversing the steps in Neg with a temporary Go overlay produced four
+Rails mismatches, including February 28 instead of leap day.
+
+[Boundary tests](calendar/duration_test.go) compare signed nanosecond
+arithmetic with arbitrary-precision integers. FuzzDuration checks exact
+cancellation across JSON and compares negated Since with Ago whenever
+negation fits. The live signed comparison uses whole units. Fractional
+inputs and the int64 endpoints have separate Go checks.
 
 ## Adjacent business days
 

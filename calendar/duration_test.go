@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"testing"
 	"time"
 )
@@ -107,6 +108,8 @@ func TestMixedDuration(t *testing.T) {
 func FuzzDuration(f *testing.F) {
 	f.Add(`[{"unit":"months","amount":1},{"unit":"days","amount":-1}]`)
 	f.Add("[]")
+	f.Add(`[{"unit":"days","amount":1.25},{"unit":"hours","amount":-2.5}]`)
+	f.Add(`[{"unit":"nanoseconds","amount":-9223372036854775808}]`)
 	f.Add(`[{"unit":"days","amount":1},{"unit":"hours","amount":2}]`)
 	f.Add(`[{"unit":"hours","amount":1},{"unit":"days","amount":-1}]`)
 	zone, err := time.LoadLocation("America/Toronto")
@@ -131,6 +134,23 @@ func FuzzDuration(f *testing.F) {
 		var restored Duration
 		if err := json.Unmarshal(raw, &restored); err != nil {
 			t.Fatal(err)
+		}
+		if zero := d.Sub(restored); zero.overflow || len(zero.parts) != 0 {
+			t.Fatal("did not cancel", s)
+		}
+		neg := restored.Neg()
+		if neg.overflow != slices.Contains(d.parts, part{"nanoseconds", math.MinInt64}) {
+			t.Fatal("negation overflow", s)
+		}
+		for _, at := range starts {
+			if neg.overflow {
+				break
+			}
+			backwards, err := d.Ago(at)
+			forward, other := neg.Since(at)
+			if (err == nil) != (other == nil) || backwards != forward {
+				t.Fatal("negated duration", s, at, backwards, forward, err, other)
+			}
 		}
 		// In UTC, resolving the zone once and after each step must agree.
 		a, e := d.Since(starts[0])
@@ -327,6 +347,46 @@ func TestRepeatedHourAcrossYears(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func TestDurationDifferences(t *testing.T) {
+	// Include cancellation, exact endpoints and overflow on either side.
+	limits := []int64{math.MinInt64, math.MinInt64 + 1, -1, 0, 1, math.MaxInt64 - 1, math.MaxInt64}
+	for _, a := range limits {
+		for _, b := range limits {
+			x, y := Elapsed(time.Duration(a)), Elapsed(time.Duration(b))
+			check := func(d Duration, want *big.Int) {
+				t.Helper()
+				got, err := d.Approximate()
+				if want.IsInt64() {
+					if err != nil || int64(got) != want.Int64() {
+						t.Fatalf("inputs %d, %d: got %d (%v), want %v", a, b, got, err, want)
+					}
+				} else if _, encode := json.Marshal(d); err == nil || encode == nil {
+					t.Fatalf("inputs %d, %d: accepted overflow %v", a, b, want)
+				}
+			}
+			check(x.Add(y), new(big.Int).Add(big.NewInt(a), big.NewInt(b)))
+			check(x.Sub(y), new(big.Int).Sub(big.NewInt(a), big.NewInt(b)))
+			check(y.Neg(), new(big.Int).Neg(big.NewInt(b)))
+		}
+	}
+	base := Months(2).Add(Days(1))
+	delta := Months(1).Add(Hours(2))
+	for _, tc := range []struct {
+		d    Duration
+		want string
+	}{
+		{base.Sub(delta), "P1M1DT-2H"},
+		{base.Neg(), "P-2M-1D"},
+		{base.Sub(base), "PT0S"},
+		{base, "P2M1D"},
+		{delta, "P1MT2H"},
+	} {
+		if got, err := tc.d.ISO8601(); err != nil || got != tc.want {
+			t.Errorf("got %q (%v), want %q", got, err, tc.want)
 		}
 	}
 }

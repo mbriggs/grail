@@ -255,6 +255,20 @@ selects transaction scopes, captures scheduling options by value and
 handles publication errors separately. An enqueue in the original
 transaction remains the default for work that must survive a crash.
 
+### Calendar arithmetic in reporting jobs
+
+[Active Support](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/lib/active_support/duration.rb#L283-L341)
+subtracts by negating components and merging matching units.
+[Its arithmetic tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/test/core_ext/duration_test.rb#L137-L186)
+check values and parts. [Active Job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/duration_serializer.rb)
+carries the ordered parts across serialization. Grail's
+[Sub and Neg](../calendar/README.md#combining-units) preserve that
+order in [queued reports](../COVERAGE.md#signed-report-windows).
+Grail subtracts directly so equal minimum int64 amounts cancel without
+an overflowing intermediate. Its JSON stores signed fixed-point parts
+and drops canceled units. A calendar day and 24 hours remain distinct
+even when the approximate total is zero.
+
 ### Record references
 
 Active Job [deserializes arguments before perform callbacks](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution.rb#L55-L73).

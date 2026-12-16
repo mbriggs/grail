@@ -44,7 +44,26 @@ miss some of them.
 
 ## Combining units
 
-`Add` returns a new duration. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.
+`Add`, `Sub` and `Neg` return new durations. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.
+
+`Sub` subtracts matching units and appends new units in order. `Neg`
+reverses each sign while preserving the order. For example, from
+January 30, 2024 at noon, `Months(1).Sub(Days(1))` reaches February 28
+at noon. Applying `Days(1).Neg().Add(Months(1))` reaches February 29.
+
+Keep calendar and elapsed units separate even when their approximate
+lengths cancel. In Toronto on November 2, 2025, a calendar day from
+midnight takes 25 hours. Subtracting 24 hours then leaves one hour.
+
+```go
+window := calendar.Days(1).Sub(calendar.Hours(24))
+end, err := window.Since(start) // 01:00 EDT, the first occurrence
+```
+
+An overflowing component causes an error when applying or encoding the
+result. For example, the smallest signed nanosecond count cannot be
+negated. Subtracting that count from itself still gives zero. Use
+`Ago` to apply a duration backwards directly.
 
 Use `Years`, `Months`, `Weeks`, `Days`, `Hours` and `Minutes` with whole numbers. Use `Elapsed` for a Go duration with nanosecond precision. The zero value leaves the input unchanged.
 

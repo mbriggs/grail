@@ -183,6 +183,7 @@ github.com/mbriggs/grail/examples/sqlite.TestSQLiteSchemaSnapshot
 
 github.com/mbriggs/grail/actioncable.TestSubscriptionLifetimes
 github.com/mbriggs/grail/calendar.TestCalendarArithmetic
+github.com/mbriggs/grail/calendar.TestDurationDifferences
 github.com/mbriggs/grail/calendar.TestStartOfDay
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationWebAlias
 github.com/mbriggs/grail/cmd/grail.TestSQLiteJobRecovery
