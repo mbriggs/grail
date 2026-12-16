@@ -272,6 +272,11 @@ func (l Local) Fetch(ctx context.Context, key string, options FetchOptions, load
 	return fetch(ctx, l, key, options, load)
 }
 
+// FetchWith is like Fetch but lets the loader set the stored expiry and version.
+func (l Local) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) ([]byte, error)) ([]byte, error) {
+	return fetchWith(ctx, l, key, options, load)
+}
+
 func (l Local) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
 	return fetchMany(ctx, l, keys, nil, options, load)
 }
@@ -280,10 +285,14 @@ func (l Local) FetchVersions(ctx context.Context, versions map[string]string, op
 	return fetchMany(ctx, l, versionKeys(versions), versions, options, load)
 }
 
-func (l Local) publish(ctx context.Context, key, token string, value []byte, ttl time.Duration) (bool, error) {
+func (l Local) publish(ctx context.Context, key, token string, value []byte, write WriteOptions) (bool, error) {
 	epoch := l.state.snapshot()
-	updates := l.remember(key, value, ttl)
-	ok, err := l.backendStore.publish(ctx, key, token, value, ttl)
+	entry := localValue(value, write.revision, write.ttl)
+	if write.at != nil {
+		entry.expires = *write.at
+	}
+	updates := map[string]localEntry{key: entry}
+	ok, err := l.backendStore.publish(ctx, key, token, value, write)
 	l.state.finish(epoch, updates, ok && err == nil)
 	return ok, err
 }

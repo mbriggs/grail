@@ -173,6 +173,11 @@ func (s Sharded) Fetch(ctx context.Context, key string, options FetchOptions, lo
 	return fetch(ctx, s, key, options, load)
 }
 
+// FetchWith is like Fetch but lets the loader set the stored expiry and version.
+func (s Sharded) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) ([]byte, error)) ([]byte, error) {
+	return fetchWith(ctx, s, key, options, load)
+}
+
 func (s Sharded) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
 	return fetchMany(ctx, s, keys, nil, options, load)
 }
@@ -198,8 +203,8 @@ func (s Sharded) release(ctx context.Context, key, token string) error {
 	return s.wrap(i, s.backend(i).release(ctx, key, token))
 }
 
-func (s Sharded) publish(ctx context.Context, key, token string, data []byte, ttl time.Duration) (bool, error) {
+func (s Sharded) publish(ctx context.Context, key, token string, data []byte, write WriteOptions) (bool, error) {
 	i := s.index(key)
-	published, err := s.backend(i).publish(ctx, key, token, data, ttl)
+	published, err := s.backend(i).publish(ctx, key, token, data, write)
 	return published, s.wrap(i, err)
 }

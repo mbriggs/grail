@@ -26,7 +26,16 @@ func (p Postgres) Fetch(ctx context.Context, key string, options FetchOptions, l
 	return fetch(ctx, p, key, options, load)
 }
 
+// FetchWith is like Fetch but lets the loader set the stored expiry and version.
+func (p Postgres) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) ([]byte, error)) ([]byte, error) {
+	return fetchWith(ctx, p, key, options, load)
+}
+
 func fetch(ctx context.Context, p refreshStore, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
+	return fetchWith(ctx, p, key, options, fixed(load))
+}
+
+func fetchWith(ctx context.Context, p refreshStore, key string, options FetchOptions, load loader[[]byte]) ([]byte, error) {
 	if err := options.normalize(); err != nil {
 		return nil, err
 	}
@@ -41,7 +50,7 @@ func fetch(ctx context.Context, p refreshStore, key string, options FetchOptions
 			return value, err
 		}
 	}
-	return refresh(ctx, Fetch, p, key, options, load)
+	return refreshChecked(ctx, Fetch, p, key, options, load, nil, nil)
 }
 
 func (options *FetchOptions) normalize() error {
@@ -64,20 +73,17 @@ type refreshState struct {
 
 // Transactions and SQL stay in the store. No database handle is held by the loader.
 type refreshStore interface {
+	binding() (string, version)
 	Get(context.Context, string) ([]byte, bool, error)
 	claim(context.Context, string, string, FetchOptions, []byte) (bool, error)
 	inspect(context.Context, string, FetchOptions) (refreshState, error)
 	release(context.Context, string, string) error
-	publish(context.Context, string, string, []byte, time.Duration) (bool, error)
-}
-
-func refresh(ctx context.Context, during EventKind, p refreshStore, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
-	return refreshChecked(ctx, during, p, key, options, load, nil, nil)
+	publish(context.Context, string, string, []byte, WriteOptions) (bool, error)
 }
 
 // A typed reader may reject a live value. Claim that exact payload only,
 // and validate values supplied by other workers before returning them.
-func refreshChecked(ctx context.Context, during EventKind, p refreshStore, key string, options FetchOptions, load func(context.Context) ([]byte, error), invalid []byte, accept func([]byte) (bool, error)) ([]byte, error) {
+func refreshChecked(ctx context.Context, during EventKind, p refreshStore, key string, options FetchOptions, load loader[[]byte], invalid []byte, accept func([]byte) (bool, error)) ([]byte, error) {
 	token := rand.Text()
 	claimed, err := p.claim(ctx, key, token, options, invalid)
 	if err != nil {
@@ -150,14 +156,16 @@ func releaseLease(ctx context.Context, p refreshStore, key, token string, cause 
 	return errors.Join(cause, p.release(cleanup, key, token))
 }
 
-func fill(ctx context.Context, during EventKind, p refreshStore, key string, token string, options FetchOptions, load func(context.Context) ([]byte, error)) (value []byte, err error) {
+func fill(ctx context.Context, during EventKind, p refreshStore, key string, token string, options FetchOptions, load loader[[]byte]) (value []byte, err error) {
 	published := false
 	defer func() {
 		if !published {
 			err = releaseLease(ctx, p, key, token, err)
 		}
 	}()
-	value, err = generate(ctx, during, load)
+	_, revision := p.binding()
+	write := WriteOptions{ttl: options.TTL, revision: revision}
+	value, err = generate(ctx, during, func(ctx context.Context) ([]byte, error) { return load(ctx, &write) })
 	if err != nil {
 		return nil, err
 	}
@@ -167,8 +175,15 @@ func fill(ctx context.Context, during EventKind, p refreshStore, key string, tok
 	if value == nil {
 		value = []byte{}
 	}
+	// Even a zeroed options value cannot remove a store's version scope.
+	if !write.revision.present {
+		write.revision = revision
+	}
+	if err := write.validate(); err != nil {
+		return nil, err
+	}
 	inner, op := fetchPhase(ctx, Write, during, 1)
-	stored, err := p.publish(inner, key, token, value, options.TTL)
+	stored, err := p.publish(inner, key, token, value, write)
 	op.changed(&stored, &err)
 	published = err == nil
 	return value, err
@@ -188,6 +203,11 @@ func (p Postgres) FetchVersions(ctx context.Context, versions map[string]string,
 
 func (p SQLite) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
 	return fetch(ctx, p, key, options, load)
+}
+
+// FetchWith is like Fetch but lets the loader set the stored expiry and version.
+func (p SQLite) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) ([]byte, error)) ([]byte, error) {
+	return fetchWith(ctx, p, key, options, load)
 }
 
 // FetchMulti reads hits in one batch and refreshes each distinct miss in
@@ -231,7 +251,7 @@ func fetchMany[S interface {
 		if versions != nil {
 			store = p.WithVersion(versions[key])
 		}
-		value, err := refresh(ctx, FetchMulti, store, key, options, func(ctx context.Context) ([]byte, error) { return load(ctx, key) })
+		value, err := refreshChecked(ctx, FetchMulti, store, key, options, func(ctx context.Context, _ *WriteOptions) ([]byte, error) { return load(ctx, key) }, nil, nil)
 		if err != nil {
 			return nil, err
 		}

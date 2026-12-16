@@ -2615,6 +2615,24 @@ costs an ordinal per row and a copy per imported issue. It avoids
 retaining an association graph or allocating by the largest client key.
 [Both Rails modes](COVERAGE.md#indexed-validation-errors) exercise this choice.
 
+### D93. When can a loader change cache expiry and version?
+
+Use [FetchWith](cache/README.md#expiry-discovered-during-a-fetch)
+for a supplier quote whose revision or deadline arrives with the price.
+Keep ordinary Fetch and bulk callbacks unchanged. Active Support gives
+the single-key block a private copy of its options. Grail exposes only
+write settings there. The lookup and lease still use the original request.
+A second method costs an extra callback signature and keeps the common
+path free of mutable configuration shared between callers.
+
+Pass the absolute deadline to the database in the same conditional update
+as the value and revision. Converting it to a duration before waiting for
+a connection can extend validity. Rails can reject a negative duration or
+discard it during option merging. Grail stores an already elapsed deadline
+as expired, preserving the explicit stale-read policy. Bind encryption
+to the published revision. A late writer can return its own result but
+cannot change the winner's metadata. See [the engine comparisons](COVERAGE.md#loader-selected-expiry).
+
 ## Pending
 
 None.

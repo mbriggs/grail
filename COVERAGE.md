@@ -4941,6 +4941,24 @@ and run length. The longest write is a contention example, not a bound.
 Reproduce with `go test ./cache -run '^$' -bench '^BenchmarkPruneWriting$' -benchtime=40x -count=3`
 with GRAIL_TEST_URL set.
 
+## Loader-selected expiry
+
+[The fetch tests](cache/write_options_test.go) compare Active Support
+MemoryStore at Rails `72fd525d9c` with encrypted values over a local
+view of one shard on PostgreSQL and SQLite. The trace changes the first
+key's version and deadline, reads it under both revisions and switches
+the second key back to a relative lifetime. Independent readers verify
+the stored version and the tests inspect database microseconds directly.
+The Ruby comparison covers visible reads. It does not simulate SQL leases.
+
+An observer holds publication until the deadline passes. Invalid lifetimes
+must release the claim. Moving a lease deadline into the past lets a
+second loader publish an explicit empty version before its predecessor
+returns. Three SQLite Go overlays dropped the absolute timestamp, ignored
+the new version or removed the token predicate. The exact expiry check,
+encrypted read and takeover assertion respectively caught the faults.
+These cases do not model clock skew between hosts.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

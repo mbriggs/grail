@@ -223,6 +223,37 @@ Use a pool or autocommit connection for Fetch. One caller claims an expired or m
 
 If a successful claim took at least half the lease, Grail makes one conditional update before calling the loader. This accounts for time spent waiting for a connection, a lock or the database response. The update can extend only the original token. If someone else published or took over, the caller returns to the normal wait path. Ordinary claims still take one write. The renewal can itself be delayed. An expired lease permits another caller to run the loader, so loaders should tolerate duplicate execution. Tokens prevent late writes or releases after takeover. Failed renewals and loader errors trigger a bounded cleanup attempt. If release also fails, the caller receives both errors and a stranded claim expires at its deadline. Panics propagate after cleanup.
 
+### Expiry discovered during a fetch
+
+Use `FetchWith` when the loaded value determines how long to keep it.
+For example, a supplier can return both a price and its validity window.
+
+```go
+quote, err := prices.WithVersion(revision).FetchWith(ctx, sku,
+    cache.FetchOptions{TTL: time.Hour},
+    func(ctx context.Context, write *cache.WriteOptions) (Quote, error) {
+        q, err := supplier.Price(ctx, sku)
+        if err != nil {
+            return Quote{}, err
+        }
+        write.ExpiresAt(q.ValidUntil)
+        write.SetVersion(q.Revision)
+        return q, nil
+    })
+```
+
+The lookup uses the requested revision. The next lookup needs the
+published revision to match a versioned read. Each loader starts with
+the store version and fetch TTL. Inspect them with `Version` and `TTL`.
+`ExpiresIn` and `ExpiresAt` replace each other. `Deadline` reports a fixed
+expiry. Use `ExpiresIn(0)` for no expiry. A fixed deadline must be nonzero
+and in UTC years 1 through 9999. Both engines round down to microseconds.
+
+The caller still receives a successful loader result if publication
+runs late or loses its lease. Check validity at use time for time-sensitive
+values. An expired entry can still qualify for an explicit `StaleFor`.
+Use the options only inside the loader.
+
 ### Bulk reads and refreshes
 
 Use `SetVersions(ctx, map[string]cache.VersionedValue{...}, ttl)` and `GetVersions(ctx, map[string]string{...})` for a distinct revision per key in a single batch. These explicit revisions take precedence over a shared `WithVersion` view.

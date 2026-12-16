@@ -204,10 +204,12 @@ handlers for streaming and other paths where they are simpler.
   Active Model field and base errors, JSON negotiation and failed rollback.
   [Indexed child errors](../COVERAGE.md#indexed-validation-errors)
   cover both Rails orders and correction after reordering and removal.
-  Next compare Active Support fetch blocks that set expiry and version
-  after loading a value. Exercise a deadline discovered during generation,
-  publication delays and lease takeover on both database caches. Check
-  that loader choices cannot change defaults or another key's lifetime.
+  [Loader-selected expiry](../COVERAGE.md#loader-selected-expiry) covers
+  per-key versions, delayed publication and takeover on both engines.
+  Next compare Active Support MemoryStore pattern invalidation across
+  versioned views, including concurrent replacement and LRU accounting.
+  Check what Solid Cache supports before promising database matching
+  for long keys stored as digests.
 
 ## 4. Release readiness
 

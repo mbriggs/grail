@@ -9,7 +9,6 @@ import (
 
 type valueStore interface {
 	Stats(context.Context) (Stats, error)
-	binding() (string, version)
 	insertEntry(context.Context, string, []byte, time.Time) (bool, error)
 	refreshStore
 	read(context.Context, []string, map[string]string) (map[string][]byte, error)
@@ -190,6 +189,11 @@ func (v Values[T]) Clear(ctx context.Context) (affected int64, failure error) {
 }
 
 func (v Values[T]) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) (T, error)) (T, error) {
+	return v.FetchWith(ctx, key, options, fixed(load))
+}
+
+// FetchWith is like Fetch but lets the loader set the stored expiry and version.
+func (v Values[T]) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) (T, error)) (T, error) {
 	var zero T
 	if err := options.normalize(); err != nil {
 		return zero, err
@@ -210,7 +214,7 @@ func (v Values[T]) Fetch(ctx context.Context, key string, options FetchOptions, 
 	return v.refresh(ctx, Fetch, key, options, data, load)
 }
 
-func (v Values[T]) refresh(ctx context.Context, during EventKind, key string, options FetchOptions, invalid []byte, load func(context.Context) (T, error)) (T, error) {
+func (v Values[T]) refresh(ctx context.Context, during EventKind, key string, options FetchOptions, invalid []byte, load loader[T]) (T, error) {
 	var result T
 	accept := func(data []byte) (bool, error) {
 		value, ok, err := v.decodeEntry(key, data)
@@ -219,14 +223,17 @@ func (v Values[T]) refresh(ctx context.Context, during EventKind, key string, op
 		}
 		return ok, err
 	}
-	_, err := refreshChecked(ctx, during, v.store, key, options, func(ctx context.Context) ([]byte, error) {
-		value, err := load(ctx)
+	_, err := refreshChecked(ctx, during, v.store, key, options, func(ctx context.Context, write *WriteOptions) ([]byte, error) {
+		value, err := load(ctx, write)
 		if err != nil {
 			return nil, err
 		}
 		result = value
 		if options.SkipNil && isNil(value) {
 			return nil, nil
+		}
+		if _, current := v.store.binding(); write.revision.present && write.revision != current {
+			return v.WithVersion(write.revision.value).encodeEntry(key, value)
 		}
 		return v.encodeEntry(key, value)
 	}, invalid, accept)
@@ -286,7 +293,7 @@ func (v Values[T]) fetchMany(ctx context.Context, keys []string, versions map[st
 			view = v.WithVersion(versions[key])
 		}
 		data := rows[key]
-		value, err := view.refresh(ctx, FetchMulti, key, options, data, func(ctx context.Context) (T, error) { return load(ctx, key) })
+		value, err := view.refresh(ctx, FetchMulti, key, options, data, func(ctx context.Context, _ *WriteOptions) (T, error) { return load(ctx, key) })
 		if err != nil {
 			return nil, err
 		}

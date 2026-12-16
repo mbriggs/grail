@@ -53,8 +53,9 @@ func (p Postgres) release(ctx context.Context, key string, token string) error {
 	return err
 }
 
-func (p Postgres) publish(ctx context.Context, key string, token string, value []byte, ttl time.Duration) (bool, error) {
-	n, err := p.affected(ctx, `UPDATE grail_cache.entries SET value=$3,version=$6,expires_at=`+expirySQL+`,
- refresh_token=NULL,refresh_until=NULL WHERE namespace=$1 AND key=$4 AND refresh_token=$5`, p.Namespace, ttl.Microseconds(), value, entryKey(key), token, p.version.bytes())
+func (p Postgres) publish(ctx context.Context, key string, token string, value []byte, write WriteOptions) (bool, error) {
+	p.version = write.revision
+	n, err := p.affected(ctx, `UPDATE grail_cache.entries SET value=$3,version=$6,expires_at=coalesce($7::timestamptz,`+expirySQL+`),
+ refresh_token=NULL,refresh_until=NULL WHERE namespace=$1 AND key=$4 AND refresh_token=$5`, p.Namespace, write.ttl.Microseconds(), value, entryKey(key), token, p.version.bytes(), write.at)
 	return n == 1, err
 }

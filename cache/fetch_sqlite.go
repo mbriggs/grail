@@ -52,9 +52,14 @@ func (p SQLite) release(ctx context.Context, key string, token string) error {
 	return err
 }
 
-func (p SQLite) publish(ctx context.Context, key string, token string, value []byte, ttl time.Duration) (bool, error) {
+func (p SQLite) publish(ctx context.Context, key string, token string, value []byte, write WriteOptions) (bool, error) {
+	p.version = write.revision
+	var deadline any
+	if write.at != nil {
+		deadline = write.at.UnixMicro()
+	}
 	n, err := p.affected(ctx, `UPDATE grail_cache_entries SET value=coalesce(?5,x''),version=CAST(?6 AS BLOB),
- expires_at=`+sqliteExpiry+`,refresh_token=NULL,refresh_until=NULL WHERE namespace=?3 AND key=?4 AND refresh_token=?7`,
-		sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision(), token)
+ expires_at=coalesce(?8,`+sqliteExpiry+`),refresh_token=NULL,refresh_until=NULL WHERE namespace=?3 AND key=?4 AND refresh_token=?7`,
+		sqliteNow{}, write.ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision(), token, deadline)
 	return n == 1, err
 }

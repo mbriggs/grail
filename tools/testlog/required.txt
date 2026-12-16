@@ -128,6 +128,7 @@ github.com/mbriggs/grail/job.TestDispatchCapacityUpgrade
 github.com/mbriggs/grail/cache.TestPostgresRenewalFailure
 github.com/mbriggs/grail/cache.TestSQLiteRenewalFailure
 github.com/mbriggs/grail/cache.TestLateLeaseRelease
+github.com/mbriggs/grail/cache.TestWriteOptions
 github.com/mbriggs/grail/cache.TestLeaseCleanupFailure
 github.com/mbriggs/grail/cache.TestPruneAgePlans
 github.com/mbriggs/grail/cache.TestPruneAgeOverflow

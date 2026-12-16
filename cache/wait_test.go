@@ -16,6 +16,8 @@ type contestedStore struct {
 	cancel context.CancelFunc
 }
 
+func (s *contestedStore) binding() (string, version) { return "", version{} }
+
 func (s *contestedStore) claim(context.Context, string, string, FetchOptions, []byte) (bool, error) {
 	return s.polls == 2, nil
 }
