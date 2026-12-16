@@ -102,9 +102,11 @@ handlers for streaming and other paths where they are simpler.
   photos, quoted groups and revocation through Action Text and Trix.
   [Remote photo mirrors](../COVERAGE.md#remote-photo-mirrors) cover lost
   acknowledgements and deletion during transfer with a local primary.
-  Next compare singular and polymorphic [delayed dependent destruction](parity.md#durable-data-and-input)
-  against Active Record. Exercise a replaced owner, reassignment before
-  execution and a retry after the first deletion on both engines.
+  [Delayed singular deletion](../COVERAGE.md#delayed-singular-deletion)
+  compares owner replacement, reassignment and retry on both engines.
+  Next compare SQLite worker registration and lifecycle with Solid Queue.
+  Exercise startup, heartbeat, graceful exit and recovery after abrupt
+  termination. Verify that process cleanup cannot invalidate a live lease.
 
 ## 4. Release readiness
 

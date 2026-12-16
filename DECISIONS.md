@@ -2213,6 +2213,17 @@ reference check on PostgreSQL. Carry the tenant once in each job and
 include it in every lookup, ownership check and delete. A foreign key
 alone cannot choose the retention policy.
 
+For [singular targets](COVERAGE.md#delayed-singular-deletion), a cover
+carries its current story ID, so check it directly in the delete. A
+polymorphic writer needs both kind and ID. Map the kind to a closed
+set of statements. A reference to studio 7 says nothing about author 7.
+Without a foreign key to acquire a lock, PostgreSQL claimants must take
+`FOR KEY SHARE` on the author and abort if it is missing. Cleanup takes
+`FOR UPDATE` first and checks references in the next Read Committed
+statement. A single conditional delete can wait on the right lock and
+still use a stale snapshot. Use separate foreign keys if writers cannot
+cooperate.
+
 ### D75. Who schedules cache expiry?
 
 Use [Maintenance.Run](cache/expiry.go) with a pool-backed Prune method.

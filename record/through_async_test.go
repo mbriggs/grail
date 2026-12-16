@@ -1,14 +1,12 @@
 package record_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
@@ -129,58 +127,12 @@ func TestPostgresAsyncThrough(t *testing.T) {
 	for _, commit := range []bool{false, true} {
 		t.Run(map[bool]string{true: "commit", false: "rollback"}[commit], func(t *testing.T) {
 			prepareThrough(t, r, "shared")
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-			defer cancel()
-			writer, err := db.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer writer.Rollback(ctx)
-			if _, err := writer.Exec(ctx, moveTag); err != nil {
-				t.Fatal(err)
-			}
-			pid := make(chan int32, 1)
-			done := make(chan error, 1)
-			go func() {
-				worked, err := r.poll(func(tx destructionTx, _ int64, b destruction) error {
-					ids, err := tx.ids("SELECT pg_backend_pid()")
-					if err != nil {
-						return err
-					}
-					pid <- int32(ids[0])
-					_, err = tx.removeTags(b, true, false)
-					return err
-				})
-				if !worked && err == nil {
-					err = errors.New("cleanup not claimed")
-				}
-				done <- err
-			}()
-			select {
-			case id := <-pid:
-				testdb.WaitForBlock(t, ctx, writer, id, done)
-			case err := <-done:
-				t.Fatal("early cleanup", err)
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
-			}
+			r.blockedCleanup(t, db, moveTag, commit, func(tx destructionTx, b destruction) (bool, error) {
+				return tx.removeTags(b, true, false)
+			})
 			scenario := "shared"
 			if commit {
-				err = writer.Commit(ctx)
 				scenario = "move"
-			} else {
-				err = writer.Rollback(ctx)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case err := <-done:
-				if err != nil {
-					t.Fatal(err)
-				}
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
 			}
 			got := throughTrace{Partial: [][2]int{}}
 			checkThroughState(t, r, got, throughCases(true)[scenario])

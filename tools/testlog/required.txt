@@ -41,6 +41,8 @@ github.com/mbriggs/grail/record/sqlite.TestDeferredCommitReply
 github.com/mbriggs/grail/examples/store.TestRestockCommitBoundary
 github.com/mbriggs/grail/record.TestPostgresAsyncDestroy
 github.com/mbriggs/grail/record.TestSQLiteAsyncDestroy
+github.com/mbriggs/grail/record.TestPostgresAsyncSingular
+github.com/mbriggs/grail/record.TestSQLiteAsyncSingular
 github.com/mbriggs/grail/record.TestPostgresAsyncThrough
 github.com/mbriggs/grail/record.TestSQLiteAsyncThrough
 github.com/mbriggs/grail/record.TestCounterHistories

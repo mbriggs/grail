@@ -112,8 +112,12 @@ independent of the renderer's measured value.
   also checks each child's current owner. Rails' [broader cases](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/activejob/destroy_association_async_test.rb)
   include composite and through keys. The [shared tag trial](../COVERAGE.md#delayed-through-deletion)
   compares the Rails target deletion policy with orphan-only cleanup
-  and checks tenant isolation. Polymorphic and singular asynchronous
-  associations remain open.
+  and checks tenant isolation. The [story trial](../COVERAGE.md#delayed-singular-deletion)
+  compares [has_one](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/has_one_association.rb)
+  and [polymorphic belongs_to](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/belongs_to_association.rb)
+  with explicit queue handlers. Rails deletes captured targets after
+  reassignment. The trial preserves a moved cover or claimed writer.
+  Concurrent owner recreation and target ID reuse remain open.
 * **Attribution.** Rails' uniqueness validator can race a concurrent write.
   Ecto SQL's PostgreSQL adapter extracts constraint names and Ecto Repo
   matches declared constraints. No tested class passed [D53](../COVERAGE.md#sql-failure-attribution). [PostgreSQL rewrites](../PERSISTENCE.md#constraint-attribution-costs)

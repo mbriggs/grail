@@ -2202,6 +2202,36 @@ composite keys, through associations or generated lifecycle callbacks.
 [Campfire room tests](examples/campfire/rooms_test.go) separately race
 a rejoin against the cleanup lock and inject dependent failure.
 
+## Delayed singular deletion
+
+[The story fixture](record/singular_async_test.go) runs thirteen histories
+on PostgreSQL and SQLite with persisted jobs. [Rails](record/testdata/destroy_singular.rb)
+runs the same setup and intervening edits with Active Record on PostgreSQL
+and the Active Job test adapter. The cases cover a single cover, two
+writer types with ID 7, an absent writer created later, a replacement
+cover, rollback, owner recreation, reassignment and retries. They check
+the queued class and ID, blocked work and surviving IDs in all four tables.
+
+A fault after deleting the cover checks that it disappeared inside the
+transaction. Both implementations restore the row on rollback. Rails
+replays the serialized job. Both Go workers retry the same persisted
+job ID. Moving the cover before retry makes a difference. Rails deletes
+it by ID. The Go policy preserves it and also keeps an author subsequently
+claimed by another story. Claiming studio 7 cannot protect author 7.
+
+With two PostgreSQL sessions, the initial single-statement delete waited
+for a claimant but still deleted author 7 after the claim committed.
+The [lock barrier](record/dependent_async_test.go) proves the worker
+waits. A separate target lock followed by a fresh Read Committed check
+preserves a committed claim and deletes after rollback. The test assumes
+every claimant takes a key-share lock. SQLite serializes writes and runs
+the sequential histories. The concurrent barrier covers PostgreSQL only.
+
+This trial assumes stable target IDs, one dependency per scenario and
+owner recreation before dispatch. It does not establish safety for
+concurrent owner recreation, arbitrary SQL writers or a reused target ID.
+See [D74](DECISIONS.md#d74-what-authorizes-a-delayed-dependent-deletion).
+
 ## Delayed through deletion
 
 [The Rails probe](record/testdata/destroy_through.rb) runs Active Record

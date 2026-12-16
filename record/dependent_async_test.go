@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,11 +26,12 @@ import (
 )
 
 type destruction struct {
+	Target        string
 	Tenant, Owner int
 	IDs           []int
 }
 
-// Both fixtures use the same transaction and queue adapters.
+// The fixtures use the same transaction and queue adapters.
 type destructionTx struct {
 	forUpdate string
 	exec      func(string, ...any) error
@@ -325,5 +327,61 @@ func TestRailsAsyncDestroy(t *testing.T) {
 	var got map[string]destroyTrace
 	if err := json.Unmarshal(out, &got); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v: %s want %+v", err, out, want)
+	}
+}
+
+func (r destructionRun) blockedCleanup(t *testing.T, db *pgxpool.Pool, change string, commit bool, destroy func(destructionTx, destruction) (bool, error)) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	writer, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Rollback(ctx)
+	if _, err := writer.Exec(ctx, change); err != nil {
+		t.Fatal(err)
+	}
+	pid := make(chan int32, 1)
+	done := make(chan error, 1)
+	go func() {
+		worked, err := r.poll(func(tx destructionTx, _ int64, b destruction) error {
+			ids, err := tx.ids("SELECT pg_backend_pid()")
+			if err != nil {
+				return err
+			}
+			pid <- int32(ids[0])
+			_, err = destroy(tx, b)
+			return err
+		})
+		if !worked && err == nil {
+			err = errors.New("cleanup not claimed")
+		}
+		done <- err
+	}()
+	select {
+	case id := <-pid:
+		testdb.WaitForBlock(t, ctx, writer, id, done)
+	case err := <-done:
+		t.Fatal("early cleanup", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	if commit {
+		err = writer.Commit(ctx)
+	} else {
+		err = writer.Rollback(ctx)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 }
