@@ -89,6 +89,15 @@ func (f Filter[P]) validate(actions []string, seen map[string]bool) error {
 
 type controllerAction[P any] func(P, context.Context) (Response, error)
 
+func filterContext(c any, ctx context.Context) context.Context {
+	if owner, ok := c.(controller); ok {
+		if r := owner.currentRequest(); r != nil {
+			return r.Context()
+		}
+	}
+	return ctx
+}
+
 // Leading before filters can return the action's original Response.
 // Allocate request-local state only for callbacks that span rendering.
 func filtered[P any](chain []Filter[P], action controllerAction[P]) controllerAction[P] {
@@ -102,6 +111,7 @@ func filtered[P any](chain []Filter[P], action controllerAction[P]) controllerAc
 			if err != nil || response != nil {
 				return response, err
 			}
+			ctx = filterContext(c, ctx)
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -126,7 +136,7 @@ type filterCall[P any] struct {
 }
 
 func (call *filterCall[P]) run() error {
-	c, ctx := call.controller, call.ctx
+	c, ctx := call.controller, filterContext(call.controller, call.ctx)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -156,7 +166,7 @@ func (call *filterCall[P]) run() error {
 		if err := call.run(); err != nil || !call.completed {
 			return err
 		}
-		return f.After(c, ctx)
+		return f.After(c, filterContext(c, ctx))
 	default:
 		return runAround(func(next func() error) error { return f.Around(c, ctx, next) }, call.run)
 	}

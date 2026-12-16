@@ -38,6 +38,8 @@ func (c *Controller) Header() http.Header {
 	return c.out.header
 }
 
+func (c *Controller) currentRequest() *http.Request { return c.Request }
+
 func (c *Controller) setRequest(r *http.Request, out *buffer) {
 	c.out = out
 	c.Request = r
@@ -51,6 +53,7 @@ func (c *Controller) setRequest(r *http.Request, out *buffer) {
 type Response func(http.ResponseWriter) error
 
 type controller interface {
+	currentRequest() *http.Request
 	setRequest(*http.Request, *buffer)
 	ViewSnapshot() *ViewSnapshot
 }
@@ -106,8 +109,18 @@ func Action[C any, P controllerPointer[C]](base C, action func(P, context.Contex
 
 func handler[C any, P controllerPointer[C]](base C, action func(P, context.Context) (Response, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := dispatch(w, r, base, action); err != nil {
-			Failure(w, r, err)
+		c := base
+		controller := P(&c)
+		returned := false
+		defer func() {
+			if !returned {
+				rememberPanicContext(r, controller.currentRequest())
+			}
+		}()
+		err := dispatch(w, r, controller, action)
+		returned = true
+		if err != nil {
+			failure(w, r, controller.currentRequest(), err)
 		}
 	}
 }
@@ -118,15 +131,14 @@ func Dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Requ
 	if err := plainController[C](); err != nil {
 		return err
 	}
-	return dispatch(w, r, c, action)
+	return dispatch(w, r, P(&c), action)
 }
 
-func dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
+func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P, action func(P, context.Context) (Response, error)) error {
 	ctx := r.Context()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	controller := P(&c)
 	out := newBuffer(w)
 	controller.setRequest(r, out)
 	response, err := action(controller, ctx)

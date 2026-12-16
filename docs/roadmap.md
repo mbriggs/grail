@@ -39,10 +39,8 @@ as the Section 3 shop works, even if unrelated investigations are open.
   Delete redundant templates and routing workarounds as their replacements
   pass. Keep streaming handlers explicit. Apply the [view checks](#evidence-required-for-the-view-layer).
 - [ ] **Trace requests and transactions.** Compare generated startup with
-  Stockroom, Campfire and SQLite. Follow
-  `report.WithFields` from a controller filter through `web.Failure`,
-  panic recovery and cancellation. Assert one redacted report carrying
-  the request context. Check worker retry, delivery and shutdown.
+  Stockroom, Campfire and SQLite. Check worker retry, delivery and shutdown.
+  Verify request correlation and redaction across the worker boundary.
 
 ## 3. Deliver reusable workflows
 

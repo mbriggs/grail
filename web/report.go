@@ -4,18 +4,35 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/mbriggs/grail/report"
 )
 
 const requestSource = "application.action_dispatch"
 
+// A controller may derive a new request in a filter. Carry its context
+// across panic unwinding without changing the panic value or the original
+// request's route pattern.
+type panicContextKey struct{}
+
+func rememberPanicContext(original, current *http.Request) {
+	if current == nil || current == original {
+		return
+	}
+	if slot, ok := original.Context().Value(panicContextKey{}).(*atomic.Pointer[http.Request]); ok {
+		slot.Store(current)
+	}
+}
+
 // ReportErrors scopes reporting to a request. Place it directly around the
 // mux so panics include the matched route. Leave response ownership and
 // optional interfaces (including Hijacker and Flusher) to the next handler.
 func ReportErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r = r.WithContext(report.Scope(requestReports(r.Context())))
+		var slot atomic.Pointer[http.Request]
+		ctx := report.Scope(requestReports(r.Context()))
+		r = r.WithContext(context.WithValue(ctx, panicContextKey{}, &slot))
 		defer func() {
 			v := recover()
 			if v == nil {
@@ -28,7 +45,7 @@ func ReportErrors(next http.Handler) http.Handler {
 			if !ok {
 				err = fmt.Errorf("web: panic of type %T", v)
 			}
-			reportRequest(r, err)
+			reportRequest(r, slot.Load(), err)
 			panic(v)
 		}()
 		next.ServeHTTP(w, r)
@@ -55,8 +72,11 @@ func requestReports(ctx context.Context) context.Context {
 	return ctx
 }
 
-func reportRequest(r *http.Request, err error) {
-	ctx := requestReports(context.WithoutCancel(r.Context()))
+func reportRequest(r, current *http.Request, err error) {
+	if current == nil {
+		current = r
+	}
+	ctx := requestReports(context.WithoutCancel(current.Context()))
 	// A concrete URL may contain a private invitation or reset token.
 	report.Send(ctx, err, report.Options{Source: requestSource, Unhandled: true, Fields: report.Fields{"route": r.Pattern}})
 }

@@ -31,6 +31,12 @@ func ID(r *http.Request) (int64, error) {
 }
 
 func Failure(w http.ResponseWriter, r *http.Request, err error) {
+	failure(w, r, r, err)
+}
+
+// Only cancellation of the original request signals a disconnected client.
+// A filter may cancel a child operation while the client is still waiting.
+func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 	single := report.Single(err)
 	if single && errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
 		return
@@ -43,7 +49,7 @@ func Failure(w http.ResponseWriter, r *http.Request, err error) {
 			if single && (errors.Is(delivery, syscall.EPIPE) || errors.Is(delivery, syscall.ECONNRESET)) {
 				return
 			}
-			reportRequest(r, err)
+			reportRequest(r, current, err)
 			return
 		}
 	}
@@ -58,6 +64,6 @@ func Failure(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		}
 	}
-	reportRequest(r, err)
+	reportRequest(r, current, err)
 	http.Error(w, "Could not complete the request. Please try again.", http.StatusInternalServerError)
 }

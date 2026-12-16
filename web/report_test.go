@@ -342,3 +342,136 @@ func TestClientDisconnect(t *testing.T) {
 		}
 	}
 }
+
+type reportController struct {
+	Controller
+	cancel  context.CancelFunc
+	failure error
+	mode    string
+}
+
+func (*reportController) Filters() Filters[*reportController] {
+	return Filters[*reportController]{{Before: func(c *reportController, ctx context.Context) (Response, error) {
+		ctx = report.WithFields(ctx, report.Fields{"area": "orders", "private": c.Request.PathValue("id")})
+		if c.mode == "child" {
+			child, stop := context.WithCancel(ctx)
+			stop()
+			ctx = child
+		}
+		c.Request = c.Request.WithContext(ctx)
+		return nil, nil
+	}}}
+}
+
+func TestFilterReports(t *testing.T) {
+	for _, mode := range []string{"action", "panic", "rollback", "cancel", "direct", "child"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			failure := errors.New("failure")
+			var events []report.Event
+			ctx = report.WithSubscriber(ctx, "capture", func(ctx context.Context, e report.Event) {
+				if ctx.Err() != nil {
+					t.Error("report inherited cancellation")
+				}
+				events = append(events, e)
+			})
+			ctx = report.WithMiddleware(ctx, func(_ context.Context, e report.Event) report.Fields {
+				delete(e.Fields, "private")
+				return e.Fields
+			})
+			actions := BindActions(reportController{cancel: cancel, failure: failure, mode: mode}, Methods[*reportController]{Show: func(c *reportController, ctx context.Context) (Response, error) {
+				switch mode {
+				case "panic":
+					panic(c.failure)
+				case "rollback":
+					c.cancel()
+					return nil, errors.Join(context.Canceled, c.failure)
+				case "cancel":
+					c.cancel()
+					return nil, ctx.Err()
+				case "direct":
+					report.Send(ctx, c.failure, report.Options{})
+					return nil, c.failure
+				default:
+					return nil, c.failure
+				}
+			}})
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /orders/{id}", actions.Show)
+			w := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(ctx, "GET", "/orders/secret?key=private", nil)
+			func() {
+				defer func() {
+					if v := recover(); (mode == "panic" && v != failure) || (mode != "panic" && v != nil) {
+						t.Errorf("unexpected panic %v", v)
+					}
+				}()
+				RequestIDs(ReportErrors(mux)).ServeHTTP(w, r)
+			}()
+			if mode == "cancel" {
+				if len(events) != 0 || w.Body.Len() != 0 {
+					t.Fatal("client cancellation was reported")
+				}
+				return
+			}
+			if len(events) != 1 {
+				t.Fatalf("%d reports", len(events))
+			}
+			e := events[0]
+			id := w.Header().Get("X-Request-ID")
+			if mode == "child" {
+				failure = context.Canceled
+			}
+			if !errors.Is(e.Err, failure) || e.Fields["area"] != "orders" || id == "" || e.Fields["request_id"] != id || e.Fields["private"] != "" {
+				t.Fatalf("wrong report fields %v", e.Fields)
+			}
+			if mode != "direct" && e.Fields["route"] != "GET /orders/{id}" {
+				t.Fatalf("route %q", e.Fields["route"])
+			}
+			if mode != "panic" && w.Code != 500 {
+				t.Fatal(w.Code)
+			}
+		})
+	}
+}
+
+type wrappedReports struct{ Controller }
+
+func (*wrappedReports) Filters() Filters[*wrappedReports] {
+	return Filters[*wrappedReports]{
+		{After: func(c *wrappedReports, ctx context.Context) error {
+			report.Send(ctx, errors.New("after"), report.Options{})
+			return nil
+		}},
+		{Around: func(c *wrappedReports, ctx context.Context, next func() error) error {
+			c.Request = c.Request.WithContext(report.WithFields(ctx, report.Fields{"around": "yes"}))
+			return next()
+		}},
+		{Before: func(c *wrappedReports, ctx context.Context) (Response, error) {
+			c.Request = c.Request.WithContext(report.WithFields(ctx, report.Fields{"before": "yes"}))
+			return nil, nil
+		}},
+	}
+}
+
+func TestWrappedFilterReports(t *testing.T) {
+	var reports []report.Event
+	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { reports = append(reports, e) })
+	actions := BindActions(wrappedReports{}, Methods[*wrappedReports]{Show: func(c *wrappedReports, ctx context.Context) (Response, error) {
+		report.Send(ctx, errors.New("action"), report.Options{})
+		return func(w http.ResponseWriter) error { w.WriteHeader(204); return nil }, nil
+	}})
+	w := httptest.NewRecorder()
+	r := httptest.NewRequestWithContext(ctx, "GET", "/", nil)
+	ReportErrors(actions.Show).ServeHTTP(w, r)
+	if w.Code != 204 || len(reports) != 2 {
+		t.Fatal(w.Code, len(reports))
+	}
+	for i, want := range []string{"action", "after"} {
+		e := reports[i]
+		if e.Err.Error() != want || e.Fields["around"] != "yes" || e.Fields["before"] != "yes" {
+			t.Fatal(want, e.Fields)
+		}
+	}
+}
