@@ -92,25 +92,12 @@ func (c applicationConnection) streamFrom(ctx context.Context, topic string, all
 	if err := authorize(ctx); err != nil {
 		return actioncable.Channel{}, err
 	}
-	sub, err := c.listener.Subscribe(ctx, topic)
-	if err != nil {
-		return actioncable.Channel{}, err
-	}
-	stream := func(ctx context.Context, send actioncable.Transmit) error {
-		for {
-			msg, err := sub.Next(ctx)
-			if err != nil {
-				return err
-			}
-			if err := authorize(ctx); err != nil {
-				return err
-			}
-			if err := send(ctx, string(msg.Payload)); err != nil {
-				return err
-			}
+	return actioncable.StreamFrom(ctx, c.listener, topic, func(ctx context.Context, payload []byte) (any, error) {
+		if err := authorize(ctx); err != nil {
+			return nil, err
 		}
-	}
-	return actioncable.Channel{Close: sub.Close, Stream: stream}, nil
+		return string(payload), nil
+	})
 }
 
 // The client never selects the user whose room list it observes.

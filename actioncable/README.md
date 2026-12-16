@@ -159,6 +159,26 @@ command. If components mount at different times, keep one subscription
 and share its readiness and messages in the application. Use distinct
 identifiers for independent lifetimes. See the [client trace](testdata/shared.mjs).
 
+## Forwarding a retained topic
+
+After authorizing a subscription, return a channel from
+`actioncable.StreamFrom`. It captures the current position before confirmation,
+reads new messages in order and closes the subscription on teardown.
+
+```go
+return actioncable.StreamFrom(ctx, listener, topic, func(ctx context.Context, payload []byte) (any, error) {
+    if err := authorize(ctx); err != nil {
+        return nil, err
+    }
+    return string(payload), nil
+})
+```
+
+The callback runs for each delivery. Return `nil, nil` to skip one event,
+`nil, actioncable.ErrReject` to revoke the subscription, or
+`nil, actioncable.ErrUnauthorized` to end the connection.
+See [filtered room notices](../examples/campfire/web/cable.go).
+
 ## Switching streams
 
 An action can change one source while the channel keeps receiving alerts

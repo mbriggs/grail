@@ -94,36 +94,21 @@ func (c *applicationConnection) roomNotices(unread bool) actioncable.Subscribe {
 		if unread {
 			topic, key = chat.UnreadTopic(s.UserID), "roomId"
 		}
-		sub, err := c.remote.Subscribe(ctx, topic)
-		if err != nil {
-			return actioncable.Channel{}, err
-		}
-		return actioncable.Channel{Close: sub.Close, Stream: func(ctx context.Context, send actioncable.Transmit) error {
-			for {
-				msg, err := sub.Next(ctx)
-				if err != nil {
-					return err
-				}
-				var notice chat.RoomNotice
-				if err := json.Unmarshal(msg.Payload, &notice); err != nil {
-					return err
-				}
-				visible, alert, err := notice.Delivery(ctx, c.db, s, unread, c.links)
-				if err != nil {
-					return err
-				}
-				if !visible {
-					continue
-				}
-				activity := map[string]any{key: notice.RoomID, "at": notice.At}
-				if alert {
-					activity["alert"] = true
-				}
-				if err := send(ctx, activity); err != nil {
-					return err
-				}
+		return actioncable.StreamFrom(ctx, c.remote, topic, func(ctx context.Context, payload []byte) (any, error) {
+			var notice chat.RoomNotice
+			if err := json.Unmarshal(payload, &notice); err != nil {
+				return nil, err
 			}
-		}}, nil
+			visible, alert, err := notice.Delivery(ctx, c.db, s, unread, c.links)
+			if err != nil || !visible {
+				return nil, err
+			}
+			activity := map[string]any{key: notice.RoomID, "at": notice.At}
+			if alert {
+				activity["alert"] = true
+			}
+			return activity, nil
+		})
 	}
 }
 
