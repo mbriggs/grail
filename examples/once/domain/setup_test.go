@@ -1,0 +1,81 @@
+package domain_test
+
+import (
+	"database/sql"
+	"os"
+	"sync"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+)
+
+func checkSetup(t *testing.T, db *sql.DB, want int) {
+	t.Helper()
+	for _, table := range []string{"accounts", "users", "rooms", "memberships", "sessions", "avatars"} {
+		var got int
+		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&got); err != nil || got != want {
+			t.Fatalf("%s: %d, want %d, error %v", table, got, want, err)
+		}
+	}
+}
+
+func TestSetupRace(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db.SetMaxOpenConns(5)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var tokens [5]string
+	for i := range tokens {
+		wg.Go(func() {
+			<-start
+			name := string(rune('A' + i))
+			token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: name, Email: name + "@example.org", Password: "secret123456", Avatar: []byte(name)})
+			if err != nil {
+				t.Error(err)
+			}
+			tokens[i] = token
+		})
+	}
+	close(start)
+	wg.Wait()
+	checkSetup(t, db, 1)
+	winners := 0
+	for i, token := range tokens {
+		if token == "" {
+			continue
+		}
+		winners++
+		id, err := domain.Resume(t.Context(), db, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		user, err := domain.Users.Find(t.Context(), db, id)
+		if err != nil || user.Name != string(rune('A'+i)) {
+			t.Fatalf("wrong administrator for request %d: %v", i, err)
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("%d sessions issued", winners)
+	}
+}
+
+func TestSetupRollback(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session failed'); END"); err != nil {
+		t.Fatal(err)
+	}
+	input := domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456", Avatar: []byte("avatar")}
+	if token, err := domain.SetUp(t.Context(), db, input); token != "" || err == nil {
+		t.Fatal("expected failure without token")
+	}
+	checkSetup(t, db, 0)
+	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := domain.SetUp(t.Context(), db, input); token == "" || err != nil {
+		t.Fatal(err)
+	}
+	checkSetup(t, db, 1)
+}

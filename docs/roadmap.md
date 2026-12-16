@@ -122,3 +122,21 @@ form and Turbo round trips, reload barriers and query counts. Inject a
 failure after staging cookies and a partial. The next request must see
 neither stale content nor a consumed notice. Compare a shared layout with
 two controller types and a standalone partial without request access.
+
+## Campfire replacement
+
+Use [the fresh SQLite app](../examples/once/README.md) and the locked
+Once Campfire checkout at `8a58768a38d3`. Derive each workflow from the
+Rails routes, implementation and tests. Retain the PostgreSQL port and
+its required regressions until the replacement passes equivalent checks.
+
+- [ ] Compare setup, sessions, recovery, invitations, profiles and account
+  administration in both browsers and persisted state.
+- [ ] Port rooms, messages, search, files, editing and moderation. Compare
+  the DOM and screenshots at desktop and mobile sizes.
+- [ ] Replay realtime delivery, reconnects, revocation, presence, unread
+  state, jobs, mail, push, bots and operational recovery.
+- [ ] Reconcile the upstream test inventory and all existing required
+  regressions. Run on PostgreSQL as well as SQLite. Compare application
+  code, generated code, query counts and build costs. Replace the old
+  tree and update its links only after the cutover checks pass.

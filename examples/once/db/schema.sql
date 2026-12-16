@@ -1,0 +1,284 @@
+CREATE TABLE users (
+    name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'administrator', 'bot')),
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email_address text NOT NULL UNIQUE,
+    password_digest text NOT NULL
+)
+;
+CREATE TABLE sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_digest text NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL
+)
+;
+CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)
+;
+CREATE TABLE grail_metadata(key TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL)
+;
+CREATE TABLE grail_jobs_pending (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ queue TEXT NOT NULL,
+ payload BLOB NOT NULL,
+ available_at INTEGER NOT NULL DEFAULT 0,
+ attempts INTEGER NOT NULL DEFAULT 0,
+ failed_at INTEGER,
+ failures INTEGER NOT NULL DEFAULT 0,
+ last_error TEXT,
+ token TEXT
+, readmitted INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0
+ CHECK(priority BETWEEN -2147483648 AND 2147483647), key_digest BLOB, capacity INTEGER, duration_ms INTEGER, discard_conflict INTEGER, reserved_until INTEGER, admission TEXT NOT NULL DEFAULT 'ready'
+ CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
+ CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
+ CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object'), enqueued_at INTEGER, scheduled_at INTEGER, environment BLOB
+ CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object')) STRICT
+;
+CREATE TABLE grail_jobs_pauses (
+ queue TEXT PRIMARY KEY
+) STRICT, WITHOUT ROWID
+;
+CREATE TABLE grail_jobs_clears (
+ singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+ generation INTEGER NOT NULL
+) STRICT
+;
+CREATE TABLE grail_jobs_recurring_tasks (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ task_key TEXT NOT NULL UNIQUE,
+ dynamic INTEGER NOT NULL CHECK (dynamic IN (0,1)),
+ schedule TEXT NOT NULL,
+ next_at INTEGER NOT NULL,
+ queue TEXT NOT NULL,
+ payload BLOB NOT NULL,
+ priority INTEGER NOT NULL,
+ key_digest BLOB,
+ capacity INTEGER,
+ duration_ms INTEGER,
+ discard_conflict INTEGER
+) STRICT
+;
+CREATE TABLE grail_jobs_recurring_executions (
+ task_key TEXT NOT NULL,
+ run_at INTEGER NOT NULL,
+ job_id INTEGER NOT NULL,
+ PRIMARY KEY(task_key,run_at)
+) STRICT, WITHOUT ROWID
+;
+CREATE TABLE grail_jobs_batches (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ description TEXT NOT NULL,
+ metadata BLOB NOT NULL,
+ callbacks BLOB NOT NULL,
+ total INTEGER NOT NULL DEFAULT 0,
+ pending INTEGER NOT NULL DEFAULT 0 CHECK (pending>=0),
+ failed INTEGER NOT NULL DEFAULT 0 CHECK (pending+failed<=total),
+ started_at INTEGER,
+ finished_at INTEGER,
+ retry_at INTEGER NOT NULL DEFAULT 0,
+ callback_error TEXT NOT NULL DEFAULT ''
+, environment BLOB
+ CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object')) STRICT
+;
+CREATE TABLE grail_jobs_processes (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ supervisor TEXT NOT NULL,
+ name TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ hostname TEXT NOT NULL,
+ pid INTEGER NOT NULL,
+ concurrency INTEGER NOT NULL CHECK (concurrency > 0),
+ active INTEGER NOT NULL DEFAULT 0 CHECK (active >= 0),
+ started_at INTEGER NOT NULL,
+ heartbeat_at INTEGER NOT NULL,
+ expires_at INTEGER NOT NULL
+, dispatcher TEXT
+ CHECK (dispatcher IS NULL OR (kind='dispatcher' AND json_valid(dispatcher)))) STRICT
+;
+CREATE TABLE grail_jobs_deliveries (
+ job_id INTEGER PRIMARY KEY,
+ recipient TEXT NOT NULL,
+ subject TEXT NOT NULL,
+ body TEXT NOT NULL,
+ recipient_name TEXT NOT NULL,
+ from_name TEXT NOT NULL,
+ reply_to TEXT NOT NULL,
+ reply_to_name TEXT NOT NULL,
+ sender TEXT NOT NULL,
+ message_id TEXT NOT NULL,
+ html TEXT NOT NULL,
+ attachments TEXT CHECK (json_type(attachments)='array'),
+ to_addresses TEXT CHECK (json_type(to_addresses)='array'),
+ cc_addresses TEXT CHECK (json_type(cc_addresses)='array'),
+ bcc_addresses TEXT CHECK (json_type(bcc_addresses)='array'),
+ in_reply_to TEXT NOT NULL,
+ reference_ids TEXT CHECK (json_type(reference_ids)='array'),
+ auto_reply INTEGER NOT NULL CHECK (auto_reply IN (0,1)),
+ delivered_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec')*1000000 AS INTEGER))
+) STRICT
+;
+CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL
+)
+;
+CREATE TABLE rooms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    creator_id INTEGER NOT NULL REFERENCES users(id)
+)
+;
+CREATE TABLE memberships (
+    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    involvement TEXT NOT NULL DEFAULT 'mentions',
+    PRIMARY KEY (room_id, user_id)
+)
+;
+CREATE TABLE avatars (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data BLOB NOT NULL
+)
+;
+CREATE INDEX sessions_user ON sessions(user_id)
+;
+CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
+;
+CREATE INDEX grail_jobs_keys ON grail_jobs_pending(key_digest,capacity) WHERE key_digest IS NOT NULL
+;
+CREATE INDEX grail_jobs_holders ON grail_jobs_pending(key_digest,reserved_until)
+ WHERE reserved_until IS NOT NULL
+;
+CREATE INDEX grail_jobs_waiters ON grail_jobs_pending(key_digest,priority,id) WHERE admission='blocked'
+;
+CREATE INDEX grail_jobs_schedules ON grail_jobs_pending(available_at,priority,id) WHERE admission='scheduled'
+;
+CREATE INDEX grail_jobs_expiry ON grail_jobs_pending(CASE WHEN token IS NULL THEN reserved_until ELSE available_at END)
+ WHERE reserved_until IS NOT NULL
+;
+CREATE INDEX grail_jobs_priority ON grail_jobs_pending(queue,priority,id,available_at)
+ WHERE failed_at IS NULL AND admission='ready'
+;
+CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue,available_at,priority,id)
+ WHERE failed_at IS NULL AND admission='ready'
+;
+CREATE INDEX grail_jobs_recurring_due ON grail_jobs_recurring_tasks(next_at)
+;
+CREATE INDEX grail_jobs_recurring_age ON grail_jobs_recurring_executions(run_at)
+;
+CREATE INDEX grail_jobs_drained ON grail_jobs_batches(retry_at,id)
+ WHERE started_at IS NOT NULL AND finished_at IS NULL AND pending=0
+;
+CREATE INDEX grail_jobs_finished ON grail_jobs_batches(finished_at) WHERE failed=0 AND finished_at IS NOT NULL
+;
+CREATE INDEX grail_jobs_members ON grail_jobs_pending(batch_id) WHERE batch_id IS NOT NULL
+;
+CREATE INDEX grail_jobs_expiring_processes ON grail_jobs_processes(expires_at)
+;
+CREATE INDEX memberships_user ON memberships(user_id, room_id)
+;
+CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
+ WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
+ AND new.token IS NULL AND new.failed_at IS NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET readmitted=coalesce(
+    (SELECT generation FROM grail_jobs_clears WHERE singleton=1),0)
+  WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
+ WHEN new.key_digest IS NOT NULL
+ BEGIN
+  SELECT RAISE(ABORT,'inconsistent concurrency limit')
+   WHERE (SELECT capacity FROM grail_jobs_pending WHERE key_digest=new.key_digest AND id<>new.id LIMIT 1)<>new.capacity;
+  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_admit AFTER UPDATE OF admission ON grail_jobs_pending
+ WHEN new.admission='admit'
+ BEGIN
+  UPDATE grail_jobs_pending SET admission='ready',reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
+   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE id=new.id AND (SELECT count(*) FROM grail_jobs_pending
+    WHERE key_digest=new.key_digest AND reserved_until IS NOT NULL)<new.capacity;
+  UPDATE grail_jobs_pending SET admission='blocked' WHERE id=new.id AND admission='admit';
+  UPDATE grail_jobs_pending SET admission='blocked',token=NULL,reserved_until=NULL
+   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=new.key_digest AND reserved_until IS NOT NULL
+    AND CASE WHEN token IS NULL THEN reserved_until ELSE available_at END<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+    ORDER BY reserved_until LIMIT 1)
+   AND EXISTS(SELECT 1 FROM grail_jobs_pending WHERE id=new.id AND admission='blocked');
+  DELETE FROM grail_jobs_pending WHERE id=new.id AND admission='blocked' AND discard_conflict=1;
+ END
+;
+CREATE TRIGGER grail_jobs_release AFTER UPDATE OF reserved_until ON grail_jobs_pending
+ WHEN old.reserved_until IS NOT NULL AND new.reserved_until IS NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET admission='ready',available_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
+   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=old.key_digest AND admission='blocked'
+    AND id<>old.id ORDER BY priority,id LIMIT 1);
+ END
+;
+CREATE TRIGGER grail_jobs_finish AFTER DELETE ON grail_jobs_pending
+ WHEN old.reserved_until IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET admission='ready',available_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
+   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=old.key_digest AND admission='blocked'
+    ORDER BY priority,id LIMIT 1);
+ END
+;
+CREATE TRIGGER grail_jobs_join_batch BEFORE INSERT ON grail_jobs_pending
+ WHEN new.batch_id IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_batches SET total=total+1,pending=pending+1
+   WHERE id=new.batch_id AND finished_at IS NULL;
+  SELECT RAISE(ABORT,'batch already finished') WHERE changes()=0;
+ END
+;
+CREATE TRIGGER grail_jobs_complete_member AFTER DELETE ON grail_jobs_pending
+ WHEN old.batch_id IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_batches SET pending=pending-1 WHERE id=old.batch_id;
+ END
+;
+CREATE TRIGGER grail_jobs_fail_member AFTER UPDATE OF failed_at ON grail_jobs_pending
+ WHEN old.batch_id IS NOT NULL AND new.failed_at IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_batches SET pending=pending-1,failed=failed+1 WHERE id=old.batch_id;
+  UPDATE grail_jobs_pending SET batch_id=NULL WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_submit AFTER INSERT ON grail_jobs_pending
+ BEGIN
+  UPDATE grail_jobs_pending SET enqueued_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   scheduled_at=new.available_at WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_resubmit AFTER UPDATE OF retry_counts ON grail_jobs_pending
+ WHEN old.token IS NOT NULL AND new.token IS NULL AND new.failed_at IS NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET enqueued_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   scheduled_at=new.available_at WHERE id=new.id;
+ END
+;
+INSERT INTO schema_migrations(version) VALUES (20261216161404);
+INSERT INTO schema_migrations(version) VALUES (20261216161432);
+INSERT INTO schema_migrations(version) VALUES (20261216161433);
+INSERT INTO schema_migrations(version) VALUES (20261216161434);
+INSERT INTO schema_migrations(version) VALUES (20261216161435);
+INSERT INTO schema_migrations(version) VALUES (20261216161436);
+INSERT INTO schema_migrations(version) VALUES (20261216161437);
+INSERT INTO schema_migrations(version) VALUES (20261216161438);
+INSERT INTO schema_migrations(version) VALUES (20261216161439);
+INSERT INTO schema_migrations(version) VALUES (20261216161440);
+INSERT INTO schema_migrations(version) VALUES (20261216161441);
+INSERT INTO schema_migrations(version) VALUES (20261216161442);
+INSERT INTO schema_migrations(version) VALUES (20261216161443);
+INSERT INTO schema_migrations(version) VALUES (20261216161444);
+INSERT INTO schema_migrations(version) VALUES (20261216161445);
+INSERT INTO schema_migrations(version) VALUES (20261216161500);

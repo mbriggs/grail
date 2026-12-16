@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ view.Heading }}</title>
+<style>
+body { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; color: #152d35 }
+a { color: #075e62 }
+input, textarea, button { font: inherit; padding: .4rem .7rem }
+label, button { display: block; margin-top: 1rem }
+.error { color: #a21b1b }
+</style>
+<main>
+<h1><a href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
+{{ data }}
+</main>
+</html>

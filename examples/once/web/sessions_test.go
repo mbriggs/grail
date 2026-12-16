@@ -1,0 +1,132 @@
+package web_test
+
+import (
+	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+
+	domain "github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/web/webtest"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func init() { resourceSession = signInForTest }
+
+func signInForTest(t *testing.T, db *sql.DB) *http.Cookie {
+	t.Helper()
+	ctx := t.Context()
+	const email = "customer@example.org"
+	hash, err := bcrypt.GenerateFromPassword([]byte("test password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = domain.Users.Create(ctx, db, domain.Users.EmailAddress.Set(email), domain.Users.PasswordDigest.Set(string(hash))); err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SignIn(ctx, db, email, "test password", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Cookie{Name: "session_token", Value: token}
+}
+
+func TestSessions(t *testing.T) {
+	ctx := t.Context()
+
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+
+	hash, err := bcrypt.GenerateFromPassword([]byte("secret phrase"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address, err := domain.NormalizeEmail(" Ada@Example.org ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := domain.Users.Create(ctx, db, domain.Users.EmailAddress.Set(address), domain.Users.PasswordDigest.Set(string(hash)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, handler, "https://shop.example")
+	cookie := func(w *httptest.ResponseRecorder, name string) *http.Cookie {
+		t.Helper()
+		for _, c := range w.Result().Cookies() {
+			if c.Name == name {
+				return c
+			}
+		}
+		t.Fatalf("missing cookie %s", name)
+		return nil
+	}
+	csrf := func() string { return webtest.Token(t, client.Get("/session/new", 200)) }
+	guest := webtest.New(t, handler, "https://shop.example")
+	guest.Get("/session", 302)
+	form := client.Get("/session/new", 200)
+	pre := webtest.Token(t, form)
+	previousSecret := cookie(form, "__Host-grail_csrf")
+	values := url.Values{"email_address": {" ADA@Example.org "}, "password": {"do not redisplay"}, "authenticity_token": {pre}, "return_to": {"//other.example"}}
+	if strings.Contains(client.Post("/session", values, 401).Body.String(), "do not redisplay") {
+		t.Fatal("password redisplayed")
+	}
+	values.Set("password", "secret phrase")
+	login := client.Post("/session", values, 303)
+	if path := login.Header().Get("Location"); path != "/session" {
+		t.Fatal(path)
+	}
+	const name = "__Host-session_token"
+	first := cookie(login, name)
+	if !first.HttpOnly || !first.Secure || first.SameSite != http.SameSiteLaxMode || first.Path != "/" {
+		t.Fatal("bad cookie")
+	}
+	if !strings.Contains(client.Get("/session", 200).Body.String(), "ada@example.org") {
+		t.Fatal("missing account")
+	}
+	logout := url.Values{"_method": {"DELETE"}, "authenticity_token": {pre}}
+	// Even a restored pre-login secret cannot authenticate this session.
+	client.SetCookie(previousSecret)
+	client.Post("/session", logout, 403)
+	values.Set("authenticity_token", csrf())
+	values.Set("return_to", "/session?tab=security")
+	login = client.Post("/session", values, 303)
+	if path := login.Header().Get("Location"); path != "/session?tab=security" {
+		t.Fatal(path)
+	}
+	current := cookie(login, name)
+	if current.Value == first.Value {
+		t.Fatal("no rotation")
+	}
+	client.SetCookie(first)
+	client.Get("/session", 302)
+	client.SetCookie(current)
+	logout.Set("authenticity_token", csrf())
+	if cookie(client.Post("/session", logout, 303), name).MaxAge >= 0 {
+		t.Fatal("session cookie survived sign out")
+	}
+	client.SetCookie(current)
+	client.Get("/session", 302)
+	values.Set("authenticity_token", csrf())
+	client.Post("/session", values, 303)
+	if _, err := domain.Sessions.Where(domain.Sessions.UserID.Eq(user.ID)).UpdateAll(ctx, db, domain.Sessions.ExpiresAt.Set(0)); err != nil {
+		t.Fatal(err)
+	}
+	client.Get("/session", 302)
+	values.Set("authenticity_token", csrf())
+	values.Add("password", "ambiguous")
+	for range 6 {
+		client.Post("/session", values, 400)
+	}
+	client.Post("/session", values, 429)
+}

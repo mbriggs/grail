@@ -1,0 +1,9 @@
+<h2>Sign in</h2>
+{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
+{% render "shared/form", view.Forms().Submission("/session", "POST") do %}
+  <input type="hidden" name="return_to" value="{{ data.ReturnTo }}">
+  <label>Email address <input type="email" name="email_address" autocomplete="username" required></label>
+  <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+  <button>Sign in</button>
+{% end %}
+{% if view.ResetEnabled %}<a href="/passwords/new">Forgot password?</a>{% end %}

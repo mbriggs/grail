@@ -1,0 +1,9 @@
+{% if data != "" %}<p role="alert">{{ data }}</p>{% end %}
+<form action="/first_run" method="post" enctype="multipart/form-data">
+{{ view.Forms().Submission("/first_run", "POST").Hidden }}
+<label>Add your avatar <input name="user[avatar]" type="file" accept="image/*"></label>
+<label>Name <input name="user[name]" autocomplete="name" required autofocus></label>
+<label>Email address <input name="user[email_address]" type="email" autocomplete="username" required></label>
+<label>Password <input name="user[password]" type="password" autocomplete="new-password" required maxlength="72"></label>
+<button>Save</button>
+</form>

@@ -1,0 +1,64 @@
+package domain
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"net/mail"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/signed"
+)
+
+//go:embed password_mailer/*.grail
+var passwordFiles embed.FS
+
+type PasswordMailer struct {
+	Passwords    Passwords
+	Origin, From string
+	Deliver      func(context.Context, mailer.Message) error
+}
+
+func (m PasswordMailer) Poll(db *sql.DB) (job.Poll, error) {
+	base, err := url.Parse(m.Origin)
+	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil || base.RequestURI() != "/" || base.Fragment != "" {
+		return nil, errors.New("set an HTTPS origin for password links")
+	}
+	if m.Passwords.links == nil || m.Deliver == nil || !mailer.ValidAddress(m.From) {
+		return nil, errors.New("invalid password mailer configuration")
+	}
+	views, err := mailer.LoadViews[struct{}, string](passwordFiles, "password_mailer/reset")
+	if err != nil {
+		return nil, err
+	}
+	_, host, _ := strings.Cut(m.From, "@")
+	send := func(ctx context.Context, id int64, req resetRequest) error {
+		user, err := req.owner(ctx, db)
+		if report.Single(err) && errors.Is(err, signed.ErrInvalid) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		token, err := m.Passwords.links.EncryptURL(req, time.Now().Add(m.Passwords.lifetime))
+		if err != nil {
+			return err
+		}
+		link := "https://" + base.Host + "/passwords/" + token + "/edit"
+		message, err := views.Render(struct{}{}, link, mailer.Message{
+			ID: fmt.Sprintf("reset-%d@%s", id, host), From: mail.Address{Address: m.From}, To: []mail.Address{{Address: user.EmailAddress}}, Subject: "Reset your password",
+		})
+		if err != nil {
+			return err
+		}
+		return m.Deliver(ctx, message)
+	}
+	return resets.Poll(db, send), nil
+}

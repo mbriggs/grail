@@ -615,3 +615,8 @@ github.com/mbriggs/grail/examples/sqlite.TestDeferredPrinter
 github.com/mbriggs/grail/job/sqlite.TestSQLiteExecCheck
 github.com/mbriggs/grail/job/sqlite.TestSQLiteExecStartup
 github.com/mbriggs/grail/job/sqlite.TestSQLiteExecSupervisor
+github.com/mbriggs/grail/examples/once/domain.TestSetupRace
+github.com/mbriggs/grail/examples/once/domain.TestSetupRollback
+github.com/mbriggs/grail/examples/once/web.TestFirstRun
+github.com/mbriggs/grail/examples/once/web.TestSessions
+github.com/mbriggs/grail/examples/once/web.TestHealth
