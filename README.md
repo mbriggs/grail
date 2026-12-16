@@ -93,8 +93,6 @@ bin/grail db:generate --check
 go test ./...
 ```
 
-For an older checkout-based app using the short module path `grail`, change that prefix to `github.com/mbriggs/grail` in imports and the `require`, `replace` and `tool` directives. Run `go mod tidy`, regenerate records with `bin/grail db:generate` and run the app tests.
-
 Run the server and password worker from the application root. Both call
 `internal/boot/database.go` to check connectivity and pending migrations
 before serving work. Edit that file to change pool settings. Run
@@ -111,9 +109,9 @@ forms submit the version the user saw. Invalid edits retain it. A stale
 submission returns 409 even if the submitted values match the current row.
 Missing, repeated or invalid versions return 400.
 
-To upgrade an edited scaffold, add `lock_version INTEGER NOT NULL DEFAULT 0`
+To enable optimistic locking on an existing table, add `lock_version INTEGER NOT NULL DEFAULT 0`
 in a migration and run `bin/grail db:migrate`. This regenerates records and
-leaves your controller, input and templates alone. The new `Destroy`
+leaves your controller, input and templates alone. The `Destroy`
 signature requires a version. Pass the hidden form value to both destroy
 and update (`int32` on PostgreSQL, `int64` on SQLite). Inside the write
 transaction compare it with the locked row before checking for changes.
@@ -248,8 +246,8 @@ that directory outside the web root and remove test messages after use.
 
 To trace a reset, match the POST response's `X-Request-ID` to
 `request_id` in the password worker log. Retries keep the same ID.
-For apps generated before request tracing, wrap `web.ReportErrors(mux)`
-in `web.RequestIDs` in `web/routes.go` before generating authentication.
+In `web/routes.go`, keep `web.RequestIDs`
+outside `web.ReportErrors` so error reports include the ID.
 
 For production replace the [local file callback](mailer/README.md#local-file-delivery) in `cmd/passwords/main.go`
 with your mail provider. Use `message.ID` for retry deduplication. Keep
@@ -362,16 +360,6 @@ The default keys are `product[name]` and `product[inventory_count]`.
 Use `WithRoot("restock")` to change the prefix. `ApplyJSON` takes an
 already decoded object with unprefixed keys. The [scalar decoder](params/params.go)
 supports strings, booleans, int16, int32, int64, calendar dates (`time.Time`) and nullable pointers to them.
-
-### Upgrading earlier applications
-
-`params.Selection.Columns` has been removed. Keep the ordered fields in
-the caller if you need to enumerate them. Use `selection.Key(column)` to
-resolve a permitted form name.
-
-`model.Errors[T]` now retains multiple messages in insertion order. Replace map indexing with `Message(field)` or `First(name)`, `len(errs)` with `errs.Len()`, and map iteration with `for issue := range errs.All()`.
-
-Generated names have changed. For example, `ProductRecord` becomes `Product`. Set the output path in `grail.json` if you want to retain an existing package. Run `grail db:generate`, update type references and move hand-written methods alongside their types. The CLI leaves old output paths untouched when you switch directories. Review obsolete generated files before removing them. Existing HTTP code can keep its layout. New scaffolds expect `web/routes.go` with the resource marker.
 
 ## Migration files
 
@@ -499,7 +487,7 @@ posts, err := recent.All(ctx, db) // []Post
 
 Where combines predicates with AND. The compiler checks the row type and value type of each comparison. Use Eq, Ne, IsNull or IsNotNull on a column. Ordered columns also support Lt, Lte, Gt and Gte. A column whose name collides with a relation method gets a Column suffix, e.g. `Posts.OrderColumn`.
 
-Queries can branch and run repeatedly. First now defaults to ascending primary key order on generated relations with key metadata. Use Take for the previous behavior without an implicit order. See [finding records](AREL.md#finding-records) for Last, Nth, FirstN, LastN and Sole. Count honors Limit and Offset. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
+Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Use Take to omit the implicit order. See [finding records](AREL.md#finding-records) for Last, Nth, FirstN, LastN and Sole. Count honors Limit and Offset. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
 ### Reading in batches
 
@@ -602,7 +590,7 @@ Read `person.TeamsThroughMemberships` on each result. Use `active.For(person)` f
 
 ## Composing queries
 
-After upgrading, run `grail db:generate` to get specialized numeric, text, array, JSONB, range and text search columns. Generated tsvector fields use pgtype.TSVector from pgx v5.13.0. The following examples use the store tables above. Import `github.com/mbriggs/grail/arel` for joins and `github.com/mbriggs/grail/record` for reusable model scopes.
+Run `grail db:generate` to get specialized numeric, text, array, JSONB, range and text search columns. Generated tsvector fields use pgtype.TSVector from pgx v5.13.0. The following examples use the store tables above. Import `github.com/mbriggs/grail/arel` for joins and `github.com/mbriggs/grail/record` for reusable model scopes.
 
 ```go
 authors := People.Where(People.Email.ILike("%@example.org"))

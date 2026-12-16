@@ -271,8 +271,8 @@ When MaxAge is the only limit, Prune checks both TTL and age and takes eligible 
 Cache migration 4 for PostgreSQL and 2 for SQLite add an index on namespace and creation time. The queries work without this index, but a sweep can scan fresh entries. Allow for an index build that blocks writes during migration. PostgreSQL probes up to 1,025 deadline matches across the two indexes. If the probe fills, Prune walks FIFO directly. A large backlog near the tail or many leased entries can still require a long scan. Run `go test ./cache -run "Test(PruneAge|SQLitePruneAge)" -bench BenchmarkPruneFresh` with `GRAIL_TEST_URL` set to inspect the indexed paths and measure a sweep of 20,000 fresh entries.
 
 Prune removes at most one batch of expired and excess entries per shard.
-For periodic cleanup, pass a pool-backed store's Prune method to
-Maintenance.Run. This replaces the three store.Maintain methods.
+For periodic cleanup, pass a pool-backed store's `Prune` method to
+`Maintenance.Run`.
 
 ```go
 sweep := cache.Maintenance{

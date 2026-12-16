@@ -42,12 +42,11 @@ See [Stockroom](../examples/store/inventory/mailer.go) for provider retries.
 
 Set `Body` for plain text and `HTML` for trusted, contextually escaped HTML.
 Supply both for multipart alternatives. When `HTML` is nonempty and
-`Body` is empty, the encoder now sends a single HTML part. This also
-applies when re-encoding earlier captures with an empty text body.
+`Body` is empty, the encoder sends a single HTML part.
 `Attachments` is an ordered slice of `mailer.Attachment` with a filename
 in `Name`, a media type in `Type` and binary `Data`. Encoding buffers the
-whole message. Bound attachments in the application. `Message` now
-contains a slice, so compare fields or use `reflect.DeepEqual` in tests.
+whole message. Bound attachments in the application. `Message` contains slices.
+Compare fields or use `reflect.DeepEqual` in tests.
 
 Use a filename without directory separators or control characters.
 The names `.` and `..` are reserved. A leaf media type can include
@@ -84,7 +83,7 @@ retry, assign a stable ID such as `badge-42@shop.example` before copying
 the attachment into the message or template data. Use ASCII letters,
 digits, underscores or hyphens in dot-separated local segments and a
 hostname after `@`. Omit brackets and the `cid:` prefix. An empty ID
-marks a download. Use keyed attachment literals when upgrading.
+marks a download.
 
 Encode and Capture reject duplicate or malformed IDs and inline parts
 without HTML. The caller must include the referenced parts. Files can
@@ -331,10 +330,9 @@ Migration 014 refuses downgrade while the table holds mail.
 
 ## Local PostgreSQL capture
 
-Run `grail generate install job` and `grail db:migrate` before deploying
-the new reader or writer. See the [job upgrade notes](../job/README.md).
+Install the capture tables with `grail generate install job` and `grail db:migrate`.
 Capture stores the supplied parts in the job transaction. The first
-committed capture wins. Empty attachment and address lists read back as nil. Old text-only rows remain readable. Use
+committed capture wins. Empty attachment and address lists read back as nil. Use
 `mailer.All(ctx, db)` to inspect complete messages in job order or
 `mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives. HTML-only messages show `[HTML only]`.
 

@@ -23,6 +23,27 @@ release criteria. Reproduce any new release blocker before changing code.
 Recheck [request tracing and shutdown](parity.md#request-tracing-and-shutdown)
 when changing startup or the worker boundary.
 
+### Remove pre-release compatibility code
+
+Before the first onboarding pass, give new apps one current path for
+each workflow. Remove superseded APIs and their callers together.
+
+- [ ] **Jobs.** Remove `Queue.WorkOne` and job-ID `Queue.Retry`. Prove
+  a stale failure ID cannot retry a newer failure of the same job.
+- [ ] **Views.** Port Campfire's emojis, invite, involvement, people and
+  session pages and SQLite inventory's locations form to `.html.grail`.
+  Remove `web.Templates` and duplicate rendering paths. Preserve escaping,
+  form submission, CSRF, CSP, layout and browser regressions.
+- [ ] **Dispatch tests.** Move the nine test files and fixtures from
+  `internal/dispatch` to `web`. Update CI, required test names and evidence
+  links. Run the finite histories and live Rails comparisons in their new home.
+- [ ] **Addresses.** Give `mailer.Message` one representation for each
+  address role. Exercise single and multiple recipients, display names,
+  reply routing, Bcc privacy, capture and queued delivery on both engines.
+- [ ] **Paths.** Compare numeric form and redirect callers of `web.Paths`
+  with `web.Routes` helpers for nested and named segments. Remove overlap.
+  Keep distinct helpers only for demonstrated differences in caller needs.
+
 ## 3. Deliver reusable workflows
 
 - [ ] **Upload and delivery.** Extract the local disk path for authorized
@@ -97,6 +118,10 @@ when changing startup or the worker boundary.
 
 ## 5. v0.1 release checklist
 
+- [ ] **Clean public surface.** Audit exports, generators, examples and
+  guides for deprecated methods, compatibility shims, duplicate APIs and
+  pre-release migration prose. Document current usage. Keep upgrade
+  evidence in tests and engineering notes.
 - [ ] **External shop.** Repeat the guide on PostgreSQL and SQLite from
   clean modules. Require CRUD with stale edit and delete rejection, sign-in
   and password reset, authorized upload and download, queued mail and
