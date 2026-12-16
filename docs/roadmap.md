@@ -15,17 +15,6 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 1. Check the review against current code
 
-- [ ] **Check retention and recovery.** Exercise cable retention and cache
-  expiry under load. Verify failure reporting and operator recovery on
-  both engines.
-- [ ] **Count retained topics and cold cache writes.** Create and expire
-  many `RemoteID` sessions. Count topic rows after trimming and check
-  replay gaps and cursor reuse before pruning. For N cold `FetchMulti` keys,
-  count claims, publishes and round trips on each engine. Test the reported
-  2N sequential writes against mixed hits and lease loss. Try a public
-  database-backed `web.FragmentStore` with `cache` from an external app.
-  Check whether private `valueStore` or the synchronous fragment API blocks
-  it. Preserve cancellation, error reporting and trusted HTML isolation.
 - [ ] **Finish review triage.** Include CLI, validation, calendar zero
   values, signing, mail and test infrastructure. Record a reproduction,
   counterexample or unresolved condition for each material claim in

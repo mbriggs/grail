@@ -218,3 +218,49 @@ func exerciseWait(t *testing.T, writer, reader cache.Local, expire func()) {
 		t.Fatal(e)
 	}
 }
+
+func TestFetchMultiLeaseLoss(t *testing.T) {
+	t.Run("postgres", func(t *testing.T) {
+		checkMultiLease(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())})
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		store, _ := sqliteStores(t)
+		checkMultiLease(t, store)
+	})
+}
+
+func checkMultiLease(t *testing.T, store interface {
+	Get(context.Context, string) ([]byte, bool, error)
+	Set(context.Context, string, []byte, time.Duration) error
+	FetchMulti(context.Context, []string, cache.FetchOptions, func(context.Context, string) ([]byte, error)) (map[string][]byte, error)
+}) {
+	ctx := t.Context()
+	check(t, store.Set(ctx, "hit", []byte("warm"), 0))
+	var loads []string
+	var writes []int64
+	trace := cache.WithObserver(ctx, func(_ context.Context, e cache.Event) {
+		if e.Kind == cache.Write && e.During == cache.FetchMulti {
+			writes = append(writes, e.Affected)
+		}
+	})
+	got, err := store.FetchMulti(trace, []string{"a", "hit", "a", "b"}, cache.FetchOptions{}, func(_ context.Context, key string) ([]byte, error) {
+		loads = append(loads, key)
+		if key == "a" {
+			check(t, store.Set(ctx, key, []byte("winner"), 0))
+		}
+		return []byte(key), nil
+	})
+	check(t, err)
+	if !slices.Equal(loads, []string{"a", "b"}) || !slices.Equal(writes, []int64{0, 1}) {
+		t.Fatal(loads, writes)
+	}
+	if string(got["a"]) != "a" || string(got["hit"]) != "warm" || string(got["b"]) != "b" {
+		t.Fatal(got)
+	}
+	for key, want := range map[string]string{"a": "winner", "b": "b"} {
+		value, ok, err := store.Get(ctx, key)
+		if err != nil || !ok || string(value) != want {
+			t.Fatal(key, string(value), ok, err)
+		}
+	}
+}

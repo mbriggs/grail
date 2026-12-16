@@ -500,6 +500,37 @@ the template and literal partials in its digest. Bump Revision when Go
 helper behavior changes. See the [generated shop preview](../cmd/grail/testdata/preview.go)
 and [Campfire card](../examples/campfire/web/message_view.go).
 
+### Database-backed fragments
+
+For PostgreSQL or SQLite, use the fragment digest with `cache.Typed`.
+This lets the request context reach the database and returns errors to
+the controller. Reserve a namespace writable only by trusted renderers.
+Use a separate namespace for user input. Use the same snapshot for the
+digest and the render.
+
+```go
+// At startup. SQLite uses cache.SQLite with the same namespace.
+store := cache.Postgres{DB: pool, Namespace: "shop/html"}
+cards := cache.Typed[template.HTML](store, nil)
+
+// In the request, after authorization. Include tenant, audience, locale
+// and product revision in key whenever they affect this card.
+snapshot := views.Snapshot()
+digest, err := card.Digest(snapshot)
+if err != nil {
+    return "", err
+}
+return cards.Fetch(ctx, digest+"/"+key, cache.FetchOptions{TTL: time.Hour},
+    func(context.Context) (template.HTML, error) {
+        return card.Render(snapshot, ApplicationHelper{}, item)
+    })
+```
+
+`template.HTML` comes from `html/template`. A cache hit bypasses escaping,
+so protect the database and every writer to that namespace. Use
+[authenticated cache values](../cache/README.md#encrypted-values) if
+the database itself is outside that trust boundary.
+
 ## Private conditional responses
 
 Authorize the request before testing a validator. If the response bytes
