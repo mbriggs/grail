@@ -41,7 +41,8 @@ func TestSessions(t *testing.T){
  user,err:=domain.Users.Create(ctx,db,domain.Users.EmailAddress.Set(address),domain.Users.PasswordDigest.Set(string(hash)))
  if err!=nil{t.Fatal(err)}
 
- handler:=web.Routes(db)
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
  client:=webtest.New(t,handler,"https://shop.example")
  cookie:=func(w *httptest.ResponseRecorder,name string)*http.Cookie{
  t.Helper()

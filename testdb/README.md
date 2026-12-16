@@ -134,7 +134,11 @@ func TestResetDelivery(t *testing.T) {
     if err != nil {
         t.Fatal(err)
     }
-    client := webtest.New(t, web.Routes(db), origin)
+    handler, err := web.Routes(db)
+    if err != nil {
+        t.Fatal(err)
+    }
+    client := webtest.New(t, handler, origin)
     token := func(path string) string {
         return webtest.Token(t, client.Get(path, 200))
     }

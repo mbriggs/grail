@@ -6,7 +6,10 @@ For a shop with [authentication](../../README.md#generate-session-authentication
 and a user you created in that database, exercise the whole sign-in flow.
 
 ```go
-handler := web.Routes(db)
+handler, err := web.Routes(db)
+if err != nil {
+    t.Fatal(err)
+}
 customer := webtest.New(t, handler, "https://shop.example")
 guest := webtest.New(t, handler, "https://shop.example")
 form := customer.Get("/session/new", 200)

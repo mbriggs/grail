@@ -7,7 +7,7 @@ import (
  "github.com/mbriggs/grail/web"
 )
 
-func Routes(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>)http.Handler{
+func Routes(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>)(http.Handler,error){
  mux:=http.NewServeMux()
  <%if .Table%>mux.Handle("GET /{$}",http.RedirectHandler("/<%.Table%>",http.StatusSeeOther))<%else%>
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){
@@ -16,11 +16,13 @@ func Routes(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>)http.Handler{
  })
  <%end%>
  // grail:resources
- return web.Forms(web.ReportErrors(mux))
+ return web.Forms(web.ReportErrors(mux)),nil
 }
 
 func ServerHandler(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>,trusted string)(http.Handler,error){
- handler,err:=web.TrustProxies(Routes(db),trusted)
+ routes,err:=Routes(db)
+ if err!=nil{return nil,err}
+ handler,err:=web.TrustProxies(routes,trusted)
  if err!=nil{return nil,err}
  root:=http.NewServeMux()
  root.HandleFunc("GET /up",web.Health)

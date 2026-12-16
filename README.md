@@ -176,10 +176,18 @@ generation and merge its checks into the generated declaration before serving.
 
 Use a new schema without existing users or sessions tables. Both belong
 in one records package. The generator expects the `// grail:resources`
-marker and the default `return web.Forms(...)` in `web/routes.go`. It
+marker and the default `return web.Forms(...), nil` in `web/routes.go`. It
 binds form tokens to the session cookie. Edit `web/sessions.go` and
 `domain/authentication.go` directly. Record regeneration leaves them alone.
 Run `go mod tidy` to include bcrypt in the app's module.
+
+Earlier shops with a single-result `Routes` should change its return type
+to `(http.Handler, error)` and append `, nil` to the final return before
+generating authentication. In `ServerHandler`, call `routes, err := Routes(db)`,
+return `nil, err` on failure, then pass `routes` to `web.TrustProxies`.
+Check the error in request tests too. Existing authentication code should
+return an error from `authenticationActions` on invalid configuration
+and propagate it through `Routes`.
 
 For a first account, create a user from an application setup command
 with a privately supplied password. This example uses the default domain
@@ -215,7 +223,10 @@ See the [session checks](COVERAGE.md#editable-session-handlers) for coverage.
 ### Enable password resets
 
 Install the job migrations once, as above. With no `RESET_KEY` the shop
-omits the reset routes and link. To try local mail capture, run these
+omits the reset routes and link. The worker always requires a key.
+A nonempty key must encode exactly 32 bytes in hex. Both processes
+reject invalid keys at startup without printing them.
+To try local mail capture, run these
 commands from the app root. Replace the origin with your HTTPS endpoint.
 
 ```sh

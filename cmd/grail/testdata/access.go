@@ -9,7 +9,10 @@ import (
 
 // No connection is needed to present an empty draft or reject a guest.
 func TestCatalogAccess(t *testing.T) {
-	handler := web.Routes(nil)
+	handler, err := web.Routes(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	const want = 200
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest("GET", "/products/new", nil))

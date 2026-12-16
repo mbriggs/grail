@@ -67,7 +67,11 @@ func TestPasswordReset(t *testing.T) {
 		}
 		return path
 	}
-	client := webtest.New(t, web.Routes(db), "https://other.example")
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, handler, "https://other.example")
 	csrf := webtest.Token(t, client.Get("/passwords/new", 200))
 	send := func(address string, status int) string {
 		return client.Post("/passwords", url.Values{"email_address": {address}, "authenticity_token": {csrf}}, status).Header().Get("Location")

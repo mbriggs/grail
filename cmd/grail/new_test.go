@@ -223,7 +223,7 @@ func TestNewApp(t *testing.T) {
  if !strings.Contains(editor,"<textarea id=\"person-bio\" name=\"person[bio]\">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
 			if backend == "sqlite" {
 				// Force a replacement connection before exercising the generated handlers.
-				edit("web/products_test.go", "handler := web.Routes(db)", `
+				edit("web/products_test.go", `handler, err := web.ServerHandler(db, "")`, `
  ctx:=t.Context()
  if err := db.PingContext(ctx); err != nil { t.Fatal(err) }
  db.SetMaxIdleConns(0)
@@ -232,7 +232,7 @@ func TestNewApp(t *testing.T) {
  var foreignKeys, busy int
  err := db.QueryRowContext(ctx,"SELECT * FROM pragma_journal_mode, pragma_foreign_keys, pragma_busy_timeout").Scan(&mode, &foreignKeys, &busy)
  if err != nil || mode != "wal" || foreignKeys != 1 || busy != 5000 { t.Fatal(mode, foreignKeys, busy, err) }
- handler := web.Routes(db)`)
+ handler, err := web.ServerHandler(db, "")`)
 			}
 			checkProductEdits(t, app, backend, edit)
 			webName := "web"
@@ -269,7 +269,9 @@ func TestNewApp(t *testing.T) {
  "net/http"`)
 				edit("web/passwords_test.go", "// browser reset", `t.Run("Browser",func(t *testing.T){
  mux:=http.NewServeMux()
- mux.Handle("/",web.Routes(db))
+ routes,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ mux.Handle("/",routes)
  mux.HandleFunc("GET /test-inbox",func(w http.ResponseWriter,r *http.Request){
  path,err:=receive(r.Context())
  if err!=nil{t.Error("missing mail",err);w.WriteHeader(500);return}
@@ -277,8 +279,11 @@ func TestNewApp(t *testing.T) {
  })
  checkBrowser(t,mux,"passwords.mjs")
  })`)
-				edit("web/sessions_test.go", "handler := web.Routes(db)", `handler := web.Routes(db)
- t.Run("Browser",func(t *testing.T){checkBrowser(t,web.Routes(db),"session.mjs")})`)
+				edit("web/sessions_test.go", "handler, err := web.Routes(db)", `t.Run("Browser",func(t *testing.T){
+ routes,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ checkBrowser(t,routes,"session.mjs")})
+ handler, err := web.Routes(db)`)
 			}
 			edit("web/sessions.go", "Check your email address and password.", "Check your shop credentials.")
 			edit("domain/password_mailer/reset.text.grail", "If you did not request", "Shop support: If you did not request")

@@ -24,14 +24,14 @@ type Sessions struct{
  ResetEnabled bool
 }
 
-func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions){
+func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions,error){
  c:=Sessions{ApplicationController:ApplicationController{DB:db},Limits:cache.NewMemoryCounters(1<<20)}
  c.Heading="Account"
  c.Paths=web.Paths("/session")
  var resets *web.Actions
  if key:=os.Getenv("RESET_KEY");key!=""{
  passwords,err:=domain.NewPasswords(key)
- if err!=nil{panic("RESET_KEY must be a hex-encoded 32-byte key")}
+ if err!=nil{return web.Actions{},nil,errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
  c.ResetEnabled=true
  resets=PasswordResets{ApplicationController:ApplicationController{DB:db},Links:passwords,Limits:c.Limits}.actions()
  }
@@ -43,7 +43,7 @@ func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions)
  Create:(*Sessions).Create,
  Destroy:(*Sessions).Destroy,
  Show:account.Run,
- },htmlOnly),resets
+ },htmlOnly),resets,nil
 }
 
 // All controllers inheriting ApplicationController require sign-in.

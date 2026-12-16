@@ -44,7 +44,8 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	routes, err := r.insertRoutes(src, `sessions, resets := authenticationActions(db)
+	routes, err := r.insertRoutes(src, `sessions, resets, authErr := authenticationActions(db)
+	if authErr != nil { return nil, authErr }
 	web.NewRoutes(mux).Resource("session",sessions)
 	if resets != nil {
 		mux.HandleFunc("GET /passwords/new", resets.New)
@@ -118,7 +119,7 @@ func bindSession(src []byte) ([]byte, error) {
 			continue
 		}
 		ret, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
-		if !ok || len(ret.Results) != 1 {
+		if !ok || len(ret.Results) != 2 || !isNilResult(ret.Results[1]) {
 			break
 		}
 		call, ok := ret.Results[0].(*ast.CallExpr)
@@ -136,7 +137,12 @@ func bindSession(src []byte) ([]byte, error) {
 		start, end := fset.PositionFor(selector.Sel.Pos(), false).Offset, fset.PositionFor(selector.Sel.End(), false).Offset
 		return format.Source(slices.Replace(src, start, end, []byte("FormProtection{SessionCookie:sessionCookie}.Handler")...))
 	}
-	return nil, errors.New("authentication needs Routes to return web.Forms(...) in web/routes.go")
+	return nil, errors.New("authentication needs Routes(db) (http.Handler, error) ending in return web.Forms(...), nil in web/routes.go")
+}
+
+func isNilResult(expr ast.Expr) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == "nil"
 }
 
 // The session declaration lives in a new file. Catch conflicts with

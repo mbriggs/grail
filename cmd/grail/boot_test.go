@@ -40,8 +40,10 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		} else {
 			bootFailure(t, command(name, "DATABASE_URL=postgres://localhost:bad/shop?password=private-credential"), "DATABASE_URL")
 		}
+		for _, key := range []string{"private-credential", strings.Repeat("ab", 31)} {
+			bootFailure(t, command(name, "RESET_KEY="+key, "GRAIL_ADDR=bad"), "RESET_KEY")
+		}
 	}
-	bootFailure(t, command("passwords", "RESET_KEY=private-credential"), "RESET_KEY")
 	check := command("passwords")
 	check.Args = append(check.Args, "check")
 	if out, err := check.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Password worker configuration is valid." {
@@ -94,11 +96,11 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 func bootFailure(t *testing.T, cmd *exec.Cmd, want string) {
 	t.Helper()
 	out, err := cmd.CombinedOutput()
-	if strings.Contains(string(out), "private-credential") {
+	if strings.Contains(string(out), "private-credential") || strings.Contains(string(out), strings.Repeat("ab", 31)) {
 		t.Errorf("%s leaked a credential", filepath.Base(cmd.Path))
 		return
 	}
-	if _, ok := errors.AsType[*exec.ExitError](err); !ok || !strings.Contains(string(out), want) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 || strings.Contains(string(out), "panic:") || !strings.Contains(string(out), want) {
 		t.Errorf("%s expected startup failure mentioning %q, got %v: %s", filepath.Base(cmd.Path), want, err, out)
 	}
 }

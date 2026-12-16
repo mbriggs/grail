@@ -1862,7 +1862,11 @@ client keeps cookies independently. Set its origin once, dispatch to
 the application's handler and return the original response recorder.
 
 ```go
-client := webtest.New(t, web.Routes(db), "https://shop.example")
+handler, err := web.Routes(db)
+if err != nil {
+    t.Fatal(err)
+}
+client := webtest.New(t, handler, "https://shop.example")
 form := client.Get("/products/new", 200)
 client.Post("/products", url.Values{
     "authenticity_token": {webtest.Token(t, form)},
@@ -1893,7 +1897,11 @@ example, in a PostgreSQL shop's web tests use
 
 ```go
 db := testdb.Postgres(t, adminURL, os.DirFS("../db/migrate"))
-client := webtest.New(t, web.Routes(db), "https://shop.example")
+handler, err := web.Routes(db)
+if err != nil {
+    t.Fatal(err)
+}
+client := webtest.New(t, handler, "https://shop.example")
 poll, err := delivery.Poll(db)
 ```
 

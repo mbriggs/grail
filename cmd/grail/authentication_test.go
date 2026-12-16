@@ -54,6 +54,12 @@ func TestAuthenticationPreflight(t *testing.T) {
 	}
 	reject("--sqlite")
 	reject("unknown")
+	legacy := strings.Replace(string(original), "(http.Handler, error)", "http.Handler", 1)
+	legacy = strings.Replace(legacy, "web.Forms(web.ReportErrors(mux)), nil", "web.Forms(web.ReportErrors(mux))", 1)
+	if err := os.WriteFile(path, []byte(legacy), 0644); err != nil {
+		t.Fatal(err)
+	}
+	reject()
 	edited := strings.Replace(string(original), "return web.Forms(", "// return web.Forms(mux)\n return customForms(", 1)
 	if err := os.WriteFile(path, []byte(edited), 0644); err != nil {
 		t.Fatal(err)
@@ -71,9 +77,9 @@ func TestAuthenticationPreflight(t *testing.T) {
 func TestAuthenticationWebAlias(t *testing.T) {
 	const src = `package web
 import httpweb "github.com/mbriggs/grail/web"
-func Routes(db DB) Handler {
+func Routes(db DB) (Handler,error) {
 	// grail:resources
-	return httpweb.Forms(httpweb.ReportErrors(mux))
+	return httpweb.Forms(httpweb.ReportErrors(mux)),nil
 }`
 	r := resource{}
 	routes, err := r.insertRoutes([]byte(src), "web.NewRoutes(mux).Resource(\"session\", sessions)")

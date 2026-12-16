@@ -10,7 +10,10 @@ import (
 
 func TestRouteTree(t *testing.T) {
 	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))
-	handler := web.Routes(nil)
+	handler, err := web.Routes(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		method, path string
 		status       int

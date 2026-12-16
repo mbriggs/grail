@@ -39,8 +39,8 @@ as the Section 3 shop works, even if unrelated investigations are open.
   Delete redundant templates and routing workarounds as their replacements
   pass. Keep streaming handlers explicit. Apply the [view checks](#evidence-required-for-the-view-layer).
 - [ ] **Trace requests and transactions.** Compare generated startup with
-  Stockroom, Campfire and SQLite. Reject invalid `RESET_KEY` at startup
-  on both engines without a panic or credential disclosure. Exercise `record.rootHandle` with a traced
+  Stockroom, Campfire and SQLite. Exercise
+  `record.rootHandle` with a traced
   pool, managed savepoint and wrapper hiding a transaction. Check exactly
   when `AfterCommit` runs and reject uncertain ownership. Follow
   `report.WithFields` from a controller filter through `web.Failure`,
