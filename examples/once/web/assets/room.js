@@ -12,13 +12,14 @@ const latest = document.getElementById("latest")
 const pageSize = 40
 const windowSize = 300
 const editing = ".message__body-content--editing"
+const draftSelector = editing + ", .boost-form"
 
 function trim(edge) {
   while (timeline.childElementCount > windowSize) {
     // Stop at an open editor. The opposite edge remains pageable.
     const dropLast = edge === "before"
-      ? !timeline.lastElementChild.querySelector(editing)
-      : timeline.firstElementChild.querySelector(editing)
+      ? !timeline.lastElementChild.querySelector(draftSelector)
+      : timeline.firstElementChild.querySelector(draftSelector)
     if (dropLast) {
       timeline.lastElementChild.remove()
       later.hidden = latest.hidden = false
@@ -81,7 +82,7 @@ async function historySince(current, reader) {
 }
 
 function editors() {
-  return [...timeline.querySelectorAll(editing)].map(editor => editor.closest("article"))
+  return [...timeline.children].filter(article => article.querySelector(draftSelector))
 }
 
 // Refresh a contiguous window covering the drafts, even when a long
@@ -122,8 +123,16 @@ function showHistory(history, reader) {
     }
     let next = timeline.firstElementChild
     for (const article of history) {
-      if (article.id === next?.id) next = next.nextElementSibling
-      else timeline.insertBefore(article, next)
+      if (article.id !== next?.id) {
+        timeline.insertBefore(article, next)
+        continue
+      }
+      // Refresh missed changes around either editor without detaching it.
+      if (!next.querySelector(editing)) {
+        next.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))
+      }
+      next.querySelector(".boosts").replaceWith(article.querySelector(".boosts"))
+      next = next.nextElementSibling
     }
   } else {
     timeline.replaceChildren(...history)
@@ -254,7 +263,7 @@ if (timeline) consumer.subscriptions.create({
       // Resume at the first visible post when the reader has scrolled
       // away. Initial loads still follow the URL or the latest page.
       let reader
-      if (current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(editing)) {
+      if (current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
         reader = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
       }
       let history = await historySince(current, reader)

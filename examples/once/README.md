@@ -213,8 +213,9 @@ the editor. A permanent disconnect requires reopening the page.
 After subscribing, the room reloads the permalink window or fetches
 40-message pages from the latest post back to the old window. During
 reconnect it keeps the first visible post in place for a reader scrolled
-back in history. Open editors stay attached for messages still present
-in the authorized window. Drafts live in the page and are lost on reload.
+back in history. Message and boost drafts stay attached for posts still
+in the authorized window. Missed edits and boosts refresh around the
+open draft. Drafts live in the page and are lost on reload.
 
 [The delivery test](web/messages_test.go) checks identical HTTP and
 retained Turbo Stream payloads, rollback on broadcast failure, and loss

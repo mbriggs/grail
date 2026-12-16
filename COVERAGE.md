@@ -5660,6 +5660,9 @@ and removals and focused deletion on tap. Resetting the form on replace
 lost both text and selection and failed the browser check. Typing in
 the frame insertion microtask reproduced a lost emoji lookup with
 `turbo:frame-load`. Binding on first focus passed both repeated runs.
+Disconnecting the mobile reader during an edit and a quick reaction
+lost the boost form. [Reconnect](examples/once/web/testdata/composer.mjs)
+now checks the missed edit and reaction alongside the draft and selection.
 [Portraits](examples/once/web/portraits_test.go) cover signed links,
 initials, bot fallback, PNG replacement and conditional reads. Omitting
 the version change failed the second upload. Chromium decodes the live
