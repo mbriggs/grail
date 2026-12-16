@@ -18,19 +18,19 @@ import (
 
 func TestStockDisplays(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
 	path := filepath.Join(t.TempDir(), "shop.db")
-	db, err := Open(ctx, path)
+	db, err := Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	display, err := Open(ctx, path)
+	display, err := Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer display.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
 	if err != nil {
 		t.Fatal(err)
