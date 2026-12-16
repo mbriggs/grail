@@ -36,6 +36,7 @@ func TestSkipPolicy(t *testing.T) {
 }
 
 func TestReferenceCounts(t *testing.T) {
+	t.Run("browser dependencies", checkBrowserReferences)
 	const run = `{"Action":"attr","Package":"p","Test":"TestA/sub","Key":"grail.reference","Value":"GRAIL_RAILS_ROOT"}
 {"Action":"attr","Package":"p","Test":"TestA","Key":"grail.reference","Value":"GRAIL_RAILS_ROOT"}
 {"Action":"pass","Package":"p","Test":"TestA/sub"}
@@ -292,5 +293,34 @@ func TestCommandModes(t *testing.T) {
 		if code != tc.code || !strings.Contains(out.String()+log.String(), tc.want) {
 			t.Errorf("%q: %d %s %s", tc.args, code, out.String(), log.String())
 		}
+	}
+}
+
+func checkBrowserReferences(t *testing.T) {
+	local, all := referenceCounts(false), referenceCounts(true)
+	if local["GRAIL_PLAYWRIGHT"] != 0 || all["GRAIL_PLAYWRIGHT"] == 0 || all["GRAIL_RAILS_ROOT"] != local["GRAIL_RAILS_ROOT"]+len(railsBrowsers) {
+		t.Fatal(local, all)
+	}
+	var log bytes.Buffer
+	req := requirements{repeat: 1, references: map[string]int{
+		"GRAIL_PLAYWRIGHT": len(railsBrowsers),
+		"GRAIL_RAILS_ROOT": len(railsBrowsers),
+	}}
+	c := checker{out: &log, req: req, comparisons: map[referenceUse]int{}}
+	for _, test := range railsBrowsers {
+		for name := range c.req.references {
+			c.comparisons[referenceUse{test, name}] = 1
+		}
+	}
+	if err := c.checkReferences(); err != nil {
+		t.Fatal(log.String())
+	}
+	for name := range c.req.references {
+		delete(c.comparisons, referenceUse{railsBrowsers[0], name})
+		c.comparisons[referenceUse{testKey{"other", "TestExtra"}, name}] = 1
+		if err := c.checkReferences(); err == nil {
+			t.Fatal("unrelated comparison masked missing", name)
+		}
+		c.comparisons[referenceUse{railsBrowsers[0], name}] = 1
 	}
 }

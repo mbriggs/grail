@@ -656,7 +656,7 @@ The [rotation test](sheet_test.go) reads an existing sheet during a key change a
 
 ## Current scope
 
-Inspection and generation open an existing file read-only. To initialize from the [schema snapshot](db/schema.sql) and apply pending migrations, run `go run ../../cmd/grail db:prepare --sqlite "$db"` on a fresh file. See [SQLite migrations](../../MIGRATIONS.md#sqlite) for rollback and rebuild behavior. Job processing and the Stockroom HTTP application remain separate work. SQLite support currently covers ordinary tables and views in main. Virtual and shadow tables are excluded.
+Inspection and generation open an existing file read-only. To initialize from the [schema snapshot](db/schema.sql) and apply pending migrations, run `go run ../../cmd/grail db:prepare --sqlite "$db"` on a fresh file. See [SQLite migrations](../../MIGRATIONS.md#sqlite) for rollback and rebuild behavior. The embedded [label worker](#queue-a-label-after-a-stock-edit) runs on this file. SQLite support currently covers ordinary tables and views in main. Virtual and shadow tables are excluded.
 
 SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns use any. Nullable columns use pointers. The example driver decodes DATE, DATETIME and TIMESTAMP into time.Time. See [SQLite timestamp bindings](../../AREL.md#sqlite-timestamp-bindings) before upgrading an existing database. Other database/sql drivers may require different timestamp configuration. Existing values that violate the declared type can fail to scan.
 
@@ -974,6 +974,33 @@ Allow 1,024 bytes per caption and 128 KiB of saved markup.
 The 512 KiB input limit leaves room for Trix preview markup. Discard submitted previews on save and
 use `Edit` to rebuild them with current filenames and five-minute links.
 [Chromium](testdata/gallery.mjs) runs Trix against real thumbnail URLs.
+
+### Edit a gallery in the browser
+
+[Gallery.Form](gallery_form.go) serves an existing gallery and its reader
+preview. Mount the editor behind product edit authorization. Load the
+current user's source permissions on every request, including POST.
+For a staff session that may edit a specific product, the route can use
+the same `Gallery` value as the example above.
+
+```go
+mux.Handle("/products/{id}/gallery", web.FormsWithLimit(
+    http.HandlerFunc(gallery.Form), sqlite.GalleryFormLimit,
+))
+mux.Handle("GET /photos/{token}", photos)
+```
+
+Here `sqlite` is the inventory example package. Serve Trix's CSS and
+UMD build at `/assets/trix.css` and `/assets/trix.js`. The editor posts
+the hidden gallery field with the revision it loaded and a masked form
+token. The request limit accounts for URL encoding. The gallery limits
+still apply to the decoded and stored documents.
+
+A successful save redirects to the editor. Follow **View gallery** to
+see the reader markup. A stale product or a removed source returns
+409. Reopen the editor to see current figures before retrying. Invalid
+gallery content returns 422. Upload new files through the separate
+[photo form](#direct-browser-uploads) before quoting them.
 
 ## Edit stock and warehouse aisles together
 

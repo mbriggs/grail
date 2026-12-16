@@ -256,9 +256,12 @@ hide a deleted one. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
 Rails' yarn.lock beside it with
 `npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5`.
-The [gallery check](examples/sqlite/testdata/gallery.mjs) loads Trix from
+The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from
 that directory's sibling package. Without `GRAIL_PLAYWRIGHT`, the command excludes
-`TestBrowser*` and `TestLiveBrowsers`. [TestNewApp](cmd/grail/new_test.go)
+`TestBrowser*` and `TestLiveBrowsers`. The Rails minimum then excludes only the
+[comparisons using both dependencies](tools/testlog/reference.go).
+With a browser, the runner also requires each of those tests by name
+and checks that each exercised both dependencies. [TestNewApp](cmd/grail/new_test.go)
 also runs a browser subtest inside each generated shop when Playwright
 is configured, checks its pass line and rejects skips in both the initial
 and edited shop's child test output.

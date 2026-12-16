@@ -128,10 +128,12 @@ handlers for streaming and other paths where they are simpler.
   checksum mismatch, uncertain PUTs, rollback and abandoned originals.
   [Multipart snapshots](../COVERAGE.md#multipart-snapshot-recovery)
   cover interrupted parts, uncertain completion, aborts and restoration.
-  Next drive the SQLite gallery through an actual Trix form submission.
-  Exercise browser drag ordering, caption edits, revoked photos and
-  stale writes through the request boundary. Compare saved display and
-  editor HTML with Action Text.
+  [Trix form submissions](../COVERAGE.md#gallery-form-submissions)
+  cover drag ordering, caption edits, revocation and stale writes.
+  Next exercise D34 and D48 from an external shop. Compare a custom
+  template handler with Action View registration and lookup. Verify
+  format selection, escaping, failure diagnostics, nested partials
+  and reload before committing to the extension API.
 
 ## 4. Release readiness
 

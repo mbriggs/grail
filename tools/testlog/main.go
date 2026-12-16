@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"strings"
 )
@@ -81,10 +80,7 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	}
 	req.noSkips = noSkips || external
 	if external {
-		req.references = maps.Clone(referenceMinimum)
-		if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-			delete(req.references, "GRAIL_PLAYWRIGHT")
-		}
+		req.references = referenceCounts(os.Getenv("GRAIL_PLAYWRIGHT") != "")
 	}
 	if err := checkWith(in, diagnostics, os.Getenv, req); err != nil {
 		fmt.Fprintln(diagnostics, err)

@@ -10,11 +10,30 @@ import (
 // comparison can need multiple dependencies or consult one several times.
 var referenceMinimum = map[string]int{
 	"GRAIL_ACTIVE_SUPPORT_LIB": 9,
-	"GRAIL_RAILS_ROOT":         118,
+	"GRAIL_RAILS_ROOT":         115,
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
 	"GRAIL_SOLID_QUEUE_ROOT":   5,
-	"GRAIL_PLAYWRIGHT":         36,
+	"GRAIL_PLAYWRIGHT":         37,
+}
+
+// These browser tests also use the Rails checkout. Excluding browser
+// tests must leave the full set of standalone Rails checks required.
+var railsBrowsers = []testKey{
+	{"github.com/mbriggs/grail/actioncable", "TestBrowserCableOrigins"},
+	{"github.com/mbriggs/grail/examples/campfire", "TestBrowserRevocationDuringRender"},
+	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserDirectPhoto"},
+	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryForm"},
+}
+
+func referenceCounts(browser bool) map[string]int {
+	counts := maps.Clone(referenceMinimum)
+	if browser {
+		counts["GRAIL_RAILS_ROOT"] += len(railsBrowsers)
+	} else {
+		delete(counts, "GRAIL_PLAYWRIGHT")
+	}
+	return counts
 }
 
 type referenceUse struct {
@@ -46,6 +65,16 @@ func (c *checker) checkReferences() error {
 		}
 	}
 	failed := false
+	if c.req.references["GRAIL_PLAYWRIGHT"] > 0 && c.req.references["GRAIL_RAILS_ROOT"] > 0 {
+		for _, test := range railsBrowsers {
+			for _, name := range []string{"GRAIL_PLAYWRIGHT", "GRAIL_RAILS_ROOT"} {
+				if c.comparisons[referenceUse{test, name}] != c.req.repeat {
+					fmt.Fprintf(c.out, "testlog: %s.%s missing %s comparison\n", test.Package, test.Test, name)
+					failed = true
+				}
+			}
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(c.req.references)) {
 		want := c.req.references[name]
 		if counts[name] < want {

@@ -3716,14 +3716,37 @@ In a second flow Trix moves a gallery outside its quote but keeps the
 two groups separated by prose. Editing the fourth caption leaves the
 first occurrence of the same photo unchanged. Detaching the other
 product invalidates the stale submission and removes both of its
-occurrences. Both surviving thumbnails still load. The test does not
-exercise drag gestures or HTTP form submission.
+occurrences. Both surviving thumbnails still load.
 
 The shop accepts single figures in their own blocks after removal.
 [Action Text](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/lib/action_text/attachment_gallery.rb)
 classifies groups of two or more as galleries. The Go parser caps the
 whole document at 32 figures, discards submitted previews and rejects
 mixed groups and foreign containers after HTML parsing.
+
+## Gallery form submissions
+
+[Chromium](examples/sqlite/testdata/gallery_form.mjs) drags the second
+photo before the first, observes a trusted drop, edits the caption in
+Trix and submits the real form. The test waits for the changed document
+before submission. It follows the 303 and compares the reopened editor
+and reader preview with [Action Text](examples/sqlite/testdata/gallery.rb)
+processing the submitted HTML. The Ruby probe uses
+[gallery canonicalization](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/lib/action_text/attachment_gallery.rb)
+and the [Trix editor](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/lib/action_text/editor/trix_editor.rb).
+The comparison normalizes editor references to signed identities,
+presentation and captions. It uses a fixture figure renderer and omits
+expiring image URLs from the reader HTML comparison.
+
+A second tab submits an older revision. After that conflict, a second
+SQLite connection detaches a source photo while the first tab still
+holds the current revision. Both attempts return 409 and leave the
+first save intact. Reopening hides the revoked figure in both views.
+[Request tests](examples/sqlite/gallery_form_test.go) check CSRF, missing
+and repeated fields, permission loss, payload limits, sanitized preview
+and explicit clearing. A Go overlay omitting the source check on save
+returned 303 instead of 409. The shop controls destination authorization.
+This flow edits existing figures and leaves file insertion to the caller.
 
 ## Shared photo captions
 
