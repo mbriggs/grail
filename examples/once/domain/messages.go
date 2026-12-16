@@ -55,6 +55,9 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, cl
 		if err != nil {
 			return nil, err
 		}
+		if err := m.markUnread(ctx, tx); err != nil {
+			return nil, err
+		}
 		payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body})
 		if err != nil {
 			return nil, err

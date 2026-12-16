@@ -627,6 +627,7 @@ github.com/mbriggs/grail/job/sqlite.TestSQLiteExecSupervisor
 github.com/mbriggs/grail/examples/once/domain.TestSetupRace
 github.com/mbriggs/grail/examples/once/domain.TestSetupRollback
 github.com/mbriggs/grail/examples/once/web.TestFirstRun
+github.com/mbriggs/grail/examples/once/web.TestPresenceIdentity
 github.com/mbriggs/grail/examples/once/web.TestRegistrationFields
 github.com/mbriggs/grail/examples/once/web.TestSessions
 github.com/mbriggs/grail/examples/once/web.TestHealth
@@ -654,6 +655,8 @@ github.com/mbriggs/grail/examples/once/web.TestInvolvement
 github.com/mbriggs/grail/examples/once/web.TestInvolvementRace
 github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
 github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
+github.com/mbriggs/grail/examples/once/domain.TestPresence
+github.com/mbriggs/grail/examples/once/domain.TestUnreadTransitions
 github.com/mbriggs/grail/examples/once/web.TestSidebarIdentity
 github.com/mbriggs/grail/examples/once/web.TestTypingIdentity
 github.com/mbriggs/grail/examples/once/domain.TestRoomCleanup

@@ -4,6 +4,7 @@
 	{% else %}
 		<div data-room="{{ room.ID }}">
 			<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>
+			{% if room.Unread %}<span class="unread" role="img" aria-label="Unread messages">●</span>{% end %}
 			{% if room.Shared() %}
 				<a href="/rooms/opens/{{ room.ID }}/edit">Edit as open</a>
 				<a href="/rooms/closeds/{{ room.ID }}/edit">Edit as closed</a>

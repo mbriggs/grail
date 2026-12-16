@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
@@ -40,7 +41,8 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 	}
 	return actioncable.Connection{Remote: remote, Check: connection.check, Channels: map[string]actioncable.Subscribe{
 		"RoomMessagesChannel":        connection.subscribeRoom,
-		"TypingNotificationsChannel": connection.subscribeTyping,
+		"TypingNotificationsChannel": inRoom(connection.subscribeTyping),
+		"PresenceChannel":            inRoom(connection.subscribePresence),
 		"SidebarChannel":             connection.subscribeSidebar,
 	}}, nil
 }
@@ -73,28 +75,61 @@ func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMe
 	return c.streamFrom(ctx, domain.Topic(room), room, textMessage)
 }
 
-func (c applicationConnection) subscribeTyping(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
-	var params struct {
-		Room int64 `json:"room_id"`
+func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error)) actioncable.Subscribe {
+	return func(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
+		var params struct {
+			Room int64 `json:"room_id"`
+		}
+		if json.Unmarshal(raw, &params) != nil || params.Room <= 0 {
+			return actioncable.Channel{}, actioncable.ErrReject
+		}
+		ch, err := subscribe(ctx, params.Room)
+		return ch, roomError(err)
 	}
-	if json.Unmarshal(raw, &params) != nil || params.Room <= 0 {
-		return actioncable.Channel{}, actioncable.ErrReject
+}
+
+func roomError(err error) error {
+	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+		return actioncable.ErrUnauthorized
 	}
-	ch, err := c.streamFrom(ctx, domain.TypingTopic(params.Room), params.Room, func(b []byte) any { return json.RawMessage(b) })
+	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		return actioncable.ErrReject
+	}
+	return err
+}
+
+func (c applicationConnection) action(run func(context.Context, *sql.DB) error) actioncable.Action {
+	return func(ctx context.Context, _ json.RawMessage) (any, error) {
+		return nil, roomError(run(ctx, c.db))
+	}
+}
+
+func (c applicationConnection) subscribePresence(ctx context.Context, room int64) (actioncable.Channel, error) {
+	visit, err := domain.Enter(ctx, c.db, c.token, room)
+	if err != nil {
+		return actioncable.Channel{}, err
+	}
+	return actioncable.Channel{
+		Actions: map[string]actioncable.Action{"present": c.action(visit.Present), "absent": c.action(visit.Absent), "refresh": c.action(visit.Refresh)},
+		Close: func() {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer cancel()
+			if err := visit.Leave(cleanup, c.db); err != nil {
+				report.Send(cleanup, err, report.Options{Source: "campfire.presence"})
+			}
+		},
+	}, nil
+}
+
+func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) (actioncable.Channel, error) {
+	ch, err := c.streamFrom(ctx, domain.TypingTopic(room), room, func(b []byte) any { return json.RawMessage(b) })
 	if err != nil {
 		return actioncable.Channel{}, err
 	}
 	notify := func(typing bool) actioncable.Action {
-		return func(ctx context.Context, _ json.RawMessage) (any, error) {
-			err := domain.NotifyTyping(ctx, c.db, c.token, params.Room, typing)
-			if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
-				return nil, actioncable.ErrUnauthorized
-			}
-			if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
-				return nil, actioncable.ErrReject
-			}
-			return nil, err
-		}
+		return c.action(func(ctx context.Context, db *sql.DB) error {
+			return domain.NotifyTyping(ctx, db, c.token, room, typing)
+		})
 	}
 	ch.Actions = map[string]actioncable.Action{"start": notify(true), "stop": notify(false)}
 	return ch, nil

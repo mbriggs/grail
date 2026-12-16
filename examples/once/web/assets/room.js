@@ -376,3 +376,38 @@ if (timeline) {
   })
   form.addEventListener("submit", stop)
 }
+
+// Brief tab switches keep the visit active. Each reconnect creates a new
+// server visit, so a hidden page must announce its absence again.
+if (timeline) {
+  let connected, present, change, heartbeat
+  const presence = consumer.subscriptions.create({
+    channel:"PresenceChannel", room_id:Number(timeline.dataset.room)
+  }, {
+    connected() {
+      connected = present = true
+      startHeartbeat()
+      visibilityChanged()
+    },
+    disconnected() {
+      connected = false
+      clearTimeout(change)
+      clearInterval(heartbeat)
+    }
+  })
+  function startHeartbeat() {
+    clearInterval(heartbeat)
+    heartbeat = setInterval(() => presence.perform("refresh"), 50000)
+  }
+  function visibilityChanged() {
+    clearTimeout(change)
+    if (!connected || present === (document.visibilityState === "visible")) return
+    change = setTimeout(() => {
+      present = document.visibilityState === "visible"
+      presence.perform(present ? "present" : "absent")
+      if (present) startHeartbeat()
+      else clearInterval(heartbeat)
+    }, 5000)
+  }
+  document.addEventListener("visibilitychange", visibilityChanged)
+}

@@ -33,10 +33,10 @@ const roomTitle = `
 
 type DirectoryEntry struct {
 	Room
-	Hidden bool
+	Hidden, Unread bool
 }
 
-const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement='invisible'` + roomAccess
+const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement='invisible',m.unread_at IS NOT NULL` + roomAccess
 const roomAccess = `
  FROM rooms r JOIN memberships m ON m.room_id=r.id
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
@@ -50,7 +50,7 @@ func Directory(ctx context.Context, db *sql.DB, user int64) ([]DirectoryEntry, e
 	var rooms []DirectoryEntry
 	for rows.Next() {
 		var r DirectoryEntry
-		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Hidden); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Hidden, &r.Unread); err != nil {
 			return nil, err
 		}
 		rooms = append(rooms, r)

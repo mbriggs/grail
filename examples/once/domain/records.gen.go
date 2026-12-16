@@ -1307,12 +1307,18 @@ type Membership struct {
 	RoomID      int64       `db:"room_id"`
 	UserID      int64       `db:"user_id"`
 	Involvement string      `db:"involvement"`
+	UnreadAt    *int64      `db:"unread_at"`
 	User        *User       `db:"-" json:"-"`
 	Room        *Room       `db:"-" json:"-"`
+	Visits      []Visit     `db:"-" json:"-"`
 }
 
 func snapshotMembership(row *Membership) {
 	original := *row
+	if original.UnreadAt != nil {
+		v := *original.UnreadAt
+		original.UnreadAt = &v
+	}
 	row.revision = &original
 }
 
@@ -1337,7 +1343,7 @@ var batchesMembership = record.BatchSchema[Membership]{Keys: []record.BatchKey{
 }}
 
 func relationMembership() sqlite.Relation[Membership] {
-	return sqlite.From[Membership]("", "memberships", []string{"room_id", "user_id", "involvement"}, func(row *Membership) []any { return []any{&row.RoomID, &row.UserID, &row.Involvement} }).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership)
+	return sqlite.From[Membership]("", "memberships", []string{"room_id", "user_id", "involvement", "unread_at"}, func(row *Membership) []any { return []any{&row.RoomID, &row.UserID, &row.Involvement, &row.UnreadAt} }).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership)
 }
 
 type tableMembership struct {
@@ -1346,8 +1352,10 @@ type tableMembership struct {
 	RoomID      arel.Number[*Membership, int64, int64, float64]
 	UserID      arel.Number[*Membership, int64, int64, float64]
 	Involvement arel.SQLiteText[*Membership]
+	UnreadAt    arel.Number[*Membership, int64, int64, float64]
 	User        sqlite.Association[Membership, User]
 	Room        sqlite.Association[Membership, Room]
+	Visits      childAssociation[Membership, Visit]
 }
 
 var Memberships = tableMembership{
@@ -1355,6 +1363,7 @@ var Memberships = tableMembership{
 	RoomID:      arel.NumericColumn[*Membership, int64, int64, float64]("room_id"),
 	UserID:      arel.NumericColumn[*Membership, int64, int64, float64]("user_id"),
 	Involvement: arel.SQLiteTextColumn[*Membership]("involvement"),
+	UnreadAt:    arel.NumericColumn[*Membership, int64, int64, float64]("unread_at"),
 	User: sqlite.NewAssociation("Membership.User", relationUser(), []string{"id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
 	}, func(row *Membership, items []User) {
@@ -1371,6 +1380,14 @@ var Memberships = tableMembership{
 			row.Room = &items[0]
 		}
 	}).WithForeignKeys([]string{"room_id"}),
+	Visits: childAssociation[Membership, Visit]{sqlite.NewAssociation("Membership.Visits", relationVisit(), []string{"room_id", "user_id"}, func(row *Membership) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Membership, items []Visit) {
+		if items == nil {
+			items = []Visit{}
+		}
+		row.Visits = items
+	}).WithParent("memberships", []string{"room_id", "user_id"}).WithInverse("Visit.Membership", func(child *Visit, owner *Membership) { child.Membership = owner }), &storeVisit, childPlanner[Visit](opsVisit{}).writePlan},
 }
 
 func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
@@ -1378,15 +1395,16 @@ func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
 	record.Compare(&d, &Memberships.RoomID, before.RoomID, after.RoomID)
 	record.Compare(&d, &Memberships.UserID, before.UserID, after.UserID)
 	record.Compare(&d, &Memberships.Involvement, before.Involvement, after.Involvement)
+	record.CompareNullable(&d, &Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
 	return d
 }
 func defaultsMembership() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
-var storeMembership = sqlite.NewStore[Membership]("", "memberships", []string{"room_id", "user_id"}, []string{"room_id", "user_id", "involvement"}, []string(nil), relationMembership()).WithUniqueIndexes(
+var storeMembership = sqlite.NewStore[Membership]("", "memberships", []string{"room_id", "user_id"}, []string{"room_id", "user_id", "involvement", "unread_at"}, []string(nil), relationMembership()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_memberships_1", Columns: []string{"room_id", "user_id"}, Dialect: arel.SQLite, TargetSQL: "(\"room_id\" COLLATE \"BINARY\", \"user_id\" COLLATE \"BINARY\")"},
-)
+).WithCounterColumns([]string{"unread_at"}...)
 
 func (opsMembership) BuildInsert(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[*Membership], error) {
 	return storeMembership.BuildInsert(rows, opts)
@@ -1414,6 +1432,14 @@ func (opsMembership) CreateOrFind(ctx context.Context, db sqlite.DB, lookup reco
 
 func (opsMembership) Key(keyRoomID int64, keyUserID int64) record.Key[Membership] {
 	return record.NewKey[Membership](arel.Arg("", "INTEGER", keyRoomID), arel.Arg("", "INTEGER", keyUserID))
+}
+
+func (opsMembership) UpdateCounters(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64, updates ...record.CounterUpdate[Membership]) (Membership, error) {
+	return storeMembership.UpdateCounters(ctx, db, []any{keyRoomID, keyUserID}, updates...)
+}
+
+func (opsMembership) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Membership], updates ...record.CounterUpdate[Membership]) ([]Membership, error) {
+	return storeMembership.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsMembership) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Membership]) (Membership, error) {
@@ -1482,6 +1508,7 @@ func (opsMembership) writePlan(row Membership, collect bool) ([]any, record.Row[
 			record.AppendChange(&fields, &Memberships.UserID, before.UserID, row.UserID, insert)
 		}
 		record.AppendChange(&fields, &Memberships.Involvement, before.Involvement, row.Involvement, false)
+		record.AppendNullableChange(&fields, &Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
 	}
 	if insert {
 		return nil, fields, nil
@@ -2076,6 +2103,7 @@ type Session struct {
 	ExpiresAt   int64    `db:"expires_at"`
 	IPAddress   string   `db:"ip_address"`
 	User        *User    `db:"-" json:"-"`
+	Visits      []Visit  `db:"-" json:"-"`
 }
 
 func snapshotSession(row *Session) {
@@ -2121,6 +2149,7 @@ type tableSession struct {
 	ExpiresAt   arel.Number[*Session, int64, int64, float64]
 	IPAddress   arel.SQLiteText[*Session]
 	User        sqlite.Association[Session, User]
+	Visits      childAssociation[Session, Visit]
 }
 
 var Sessions = tableSession{
@@ -2138,6 +2167,14 @@ var Sessions = tableSession{
 			row.User = &items[0]
 		}
 	}).WithForeignKeys([]string{"user_id"}),
+	Visits: childAssociation[Session, Visit]{sqlite.NewAssociation("Session.Visits", relationVisit(), []string{"session_id"}, func(row *Session) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Session, items []Visit) {
+		if items == nil {
+			items = []Visit{}
+		}
+		row.Visits = items
+	}).WithParent("sessions", []string{"id"}).WithInverse("Visit.Session", func(child *Visit, owner *Session) { child.Session = owner }), &storeVisit, childPlanner[Visit](opsVisit{}).writePlan},
 }
 
 func (opsSession) Diff(before, after *Session) record.Diff[Session] {
@@ -2525,6 +2562,211 @@ func (opsUser) writePlan(row User, collect bool) ([]any, record.Row[User], error
 		record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
 		record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
 		record.AppendChange(&fields, &Users.Bio, before.Bio, row.Bio, false)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
+type Visit struct {
+	revision     *Visit      `db:"-" json:"-"`
+	ID           int64       `db:"id"`
+	RoomID       int64       `db:"room_id"`
+	UserID       int64       `db:"user_id"`
+	SessionID    int64       `db:"session_id"`
+	PresentUntil *int64      `db:"present_until"`
+	Membership   *Membership `db:"-" json:"-"`
+	Session      *Session    `db:"-" json:"-"`
+}
+
+func snapshotVisit(row *Visit) {
+	original := *row
+	if original.PresentUntil != nil {
+		v := *original.PresentUntil
+		original.PresentUntil = &v
+	}
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsVisit) Original(row Visit) (Visit, bool) {
+	if row.revision == nil {
+		return Visit{}, false
+	}
+	baseline := *row.revision
+	snapshotVisit(&baseline)
+	return *baseline.revision, true
+}
+
+type opsVisit struct{}
+
+var batchesVisit = record.BatchSchema[Visit]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*Visit) any{
+	"id":         func(row *Visit) any { return row.ID },
+	"room_id":    func(row *Visit) any { return row.RoomID },
+	"user_id":    func(row *Visit) any { return row.UserID },
+	"session_id": func(row *Visit) any { return row.SessionID },
+}}
+
+func relationVisit() sqlite.Relation[Visit] {
+	return sqlite.From[Visit]("", "visits", []string{"id", "room_id", "user_id", "session_id", "present_until"}, func(row *Visit) []any {
+		return []any{&row.ID, &row.RoomID, &row.UserID, &row.SessionID, &row.PresentUntil}
+	}).WithBatchSchema(&batchesVisit).WithSnapshot(snapshotVisit)
+}
+
+type tableVisit struct {
+	sqlite.Relation[Visit]
+	opsVisit
+	ID           arel.Number[*Visit, int64, int64, float64]
+	RoomID       arel.Number[*Visit, int64, int64, float64]
+	UserID       arel.Number[*Visit, int64, int64, float64]
+	SessionID    arel.Number[*Visit, int64, int64, float64]
+	PresentUntil arel.Number[*Visit, int64, int64, float64]
+	Membership   sqlite.Association[Visit, Membership]
+	Session      sqlite.Association[Visit, Session]
+}
+
+var Visits = tableVisit{
+	Relation:     relationVisit(),
+	ID:           arel.NumericColumn[*Visit, int64, int64, float64]("id"),
+	RoomID:       arel.NumericColumn[*Visit, int64, int64, float64]("room_id"),
+	UserID:       arel.NumericColumn[*Visit, int64, int64, float64]("user_id"),
+	SessionID:    arel.NumericColumn[*Visit, int64, int64, float64]("session_id"),
+	PresentUntil: arel.NumericColumn[*Visit, int64, int64, float64]("present_until"),
+	Membership: sqlite.NewAssociation("Visit.Membership", relationMembership(), []string{"room_id", "user_id"}, func(row *Visit) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Visit, items []Membership) {
+		row.Membership = nil
+		if len(items) > 0 {
+			row.Membership = &items[0]
+		}
+	}).WithForeignKeys([]string{"room_id", "user_id"}),
+	Session: sqlite.NewAssociation("Visit.Session", relationSession(), []string{"id"}, func(row *Visit) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.SessionID)}
+	}, func(row *Visit, items []Session) {
+		row.Session = nil
+		if len(items) > 0 {
+			row.Session = &items[0]
+		}
+	}).WithForeignKeys([]string{"session_id"}),
+}
+
+func (opsVisit) Diff(before, after *Visit) record.Diff[Visit] {
+	var d record.Diff[Visit]
+	record.Compare(&d, &Visits.ID, before.ID, after.ID)
+	record.Compare(&d, &Visits.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, &Visits.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Visits.SessionID, before.SessionID, after.SessionID)
+	record.CompareNullable(&d, &Visits.PresentUntil, before.PresentUntil, after.PresentUntil)
+	return d
+}
+func defaultsVisit() Visit {
+	return Visit{}
+}
+
+var storeVisit = sqlite.NewStore[Visit]("", "visits", []string{"id"}, []string{"id", "room_id", "user_id", "session_id", "present_until"}, []string(nil), relationVisit()).WithCounterColumns([]string{"present_until"}...)
+
+func (opsVisit) BuildInsert(rows []record.Row[Visit], opts record.InsertOptions[Visit]) (arel.Mutation[*Visit], error) {
+	return storeVisit.BuildInsert(rows, opts)
+}
+
+func (opsVisit) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Visit], opts record.InsertOptions[Visit]) ([]Visit, error) {
+	return storeVisit.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsVisit) BuildUpsert(rows []record.Row[Visit], opts record.UpsertOptions[Visit]) (arel.Mutation[*Visit], error) {
+	return storeVisit.BuildUpsert(rows, opts)
+}
+
+func (opsVisit) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Visit], opts record.UpsertOptions[Visit]) ([]Visit, error) {
+	return storeVisit.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsVisit) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
+	return storeVisit.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsVisit) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
+	return storeVisit.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsVisit) Key(keyID int64) record.Key[Visit] {
+	return record.NewKey[Visit](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsVisit) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Visit]) (Visit, error) {
+	return storeVisit.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsVisit) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Visit], updates ...record.CounterUpdate[Visit]) ([]Visit, error) {
+	return storeVisit.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsVisit) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Visit]) (Visit, error) {
+	return storeVisit.Create(ctx, db, fields...)
+}
+
+func (opsVisit) Find(ctx context.Context, db sqlite.DB, keyID int64) (Visit, error) {
+	return storeVisit.Find(ctx, db, keyID)
+}
+
+func (opsVisit) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Visit]) (Visit, error) {
+	return storeVisit.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsVisit) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Visit, error) {
+	return storeVisit.Destroy(ctx, db, keyID)
+}
+
+var draftVisit = defaultsVisit()
+
+func (opsVisit) New() Visit {
+	row := defaultsVisit()
+	row.revision = &draftVisit
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsVisit) Changes(row Visit) record.Diff[Visit] {
+	if row.revision == nil {
+		return record.Diff[Visit]{}
+	}
+	before := row.revision
+	if row.revision != &draftVisit {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsVisit) Save(ctx context.Context, db sqlite.DB, row Visit) (Visit, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Visit{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeVisit.Update(ctx, db, keys, fields...)
+}
+
+func (opsVisit) writePlan(row Visit, collect bool) ([]any, record.Row[Visit], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Visit: use New or load a full record")
+	}
+	insert := before == &draftVisit
+	var fields record.Row[Visit]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Visits.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Visits.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, &Visits.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &Visits.SessionID, before.SessionID, row.SessionID, insert)
+		record.AppendNullableChange(&fields, &Visits.PresentUntil, before.PresentUntil, row.PresentUntil)
 	}
 	if insert {
 		return nil, fields, nil

@@ -133,7 +133,7 @@ CREATE TABLE rooms (
 CREATE TABLE memberships (
     room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    involvement TEXT NOT NULL DEFAULT 'mentions',
+    involvement TEXT NOT NULL DEFAULT 'mentions', unread_at INTEGER,
     PRIMARY KEY (room_id, user_id)
 )
 ;
@@ -203,6 +203,15 @@ CREATE TABLE boosts (
     created_at INTEGER NOT NULL
 )
 ;
+CREATE TABLE visits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    present_until INTEGER,
+    FOREIGN KEY (room_id, user_id) REFERENCES memberships(room_id, user_id) ON DELETE CASCADE
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -251,6 +260,10 @@ CREATE INDEX messages_by_creator ON messages(creator_id, id)
 CREATE INDEX boosts_message ON boosts(message_id, created_at, id)
 ;
 CREATE INDEX boosts_booster ON boosts(booster_id)
+;
+CREATE INDEX visits_membership ON visits(room_id, user_id, present_until)
+;
+CREATE INDEX visits_session ON visits(session_id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -376,3 +389,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173600);
 INSERT INTO schema_migrations(version) VALUES (20261216173700);
 INSERT INTO schema_migrations(version) VALUES (20261216173800);
 INSERT INTO schema_migrations(version) VALUES (20261216180000);
+INSERT INTO schema_migrations(version) VALUES (20261216184100);

@@ -415,3 +415,54 @@ func TestTypingIdentity(t *testing.T) {
 		t.Fatalf("expired sender: %v", err)
 	}
 }
+
+func TestPresenceIdentity(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
+	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+	conn, err := app.Sockets.Connect(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Remote.Close()
+	subscribe := conn.Channels["PresenceChannel"]
+	for _, raw := range []string{`{}`, `{"room_id":"1"}`, `{"room_id":3}`} {
+		if _, err := subscribe(ctx, json.RawMessage(raw)); !errors.Is(err, actioncable.ErrReject) {
+			t.Fatalf("subscription %s: %v", raw, err)
+		}
+	}
+	ident := json.RawMessage(`{"room_id":1,"user_id":2}`)
+	tab, err := subscribe(ctx, ident)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tab.Close()
+	other, err := subscribe(ctx, ident)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err := tab.Actions["absent"](ctx, json.RawMessage(`{"room_id":2,"visit_id":2}`)); err != nil {
+		t.Fatal(err)
+	}
+	var id, user, room int64
+	if err := db.QueryRow("SELECT id,user_id,room_id FROM visits WHERE present_until IS NOT NULL").Scan(&id, &user, &room); err != nil || id != 2 || user != 1 || room != 1 {
+		t.Fatalf("remaining visit %d user %d room %d: %v", id, user, room, err)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"present", "refresh"} {
+		if _, err := other.Actions[action](ctx, nil); !errors.Is(err, actioncable.ErrReject) {
+			t.Fatalf("revoked %s: %v", action, err)
+		}
+	}
+	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrReject) {
+		t.Fatalf("revoked subscription: %v", err)
+	}
+}

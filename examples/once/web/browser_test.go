@@ -2,6 +2,8 @@ package web_test
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -75,8 +77,8 @@ func TestBrowserCampfire(t *testing.T) {
 	}
 }
 
-func TestBrowserComposer(t *testing.T) {
-	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+func twoReaders(t *testing.T) (*sql.DB, string, string) {
+	t.Helper()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	ctx := t.Context()
 	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
@@ -94,6 +96,13 @@ func TestBrowserComposer(t *testing.T) {
 	if _, err := (domain.RoomChange{Type: domain.Open, Name: "HQ"}).Save(ctx, db, 1, 0); err != nil {
 		t.Fatal(err)
 	}
+	return db, token, second
+}
+
+func TestBrowserComposer(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	ctx := t.Context()
 	icon, err := os.ReadFile("assets/campfire-icon.png")
 	if err != nil {
 		t.Fatal(err)
@@ -118,16 +127,36 @@ func TestBrowserComposer(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES (?,1,?,'trix',?)", archive.ID, body, time.Now().UnixMicro()); err != nil {
 		t.Fatal(err)
 	}
+	runRoomBrowser(t, db, "composer", token, second)
+}
+
+func TestBrowserPresence(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var n int
+		if err := db.QueryRowContext(r.Context(), "SELECT count(*) FROM visits WHERE user_id=1 AND room_id=1 AND present_until>=?", time.Now().UnixMicro()).Scan(&n); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		fmt.Fprint(w, n)
+	}))
+	defer probe.Close()
+	runRoomBrowser(t, db, "presence", token, second, probe.URL)
+}
+
+func runRoomBrowser(t *testing.T, db *sql.DB, script string, args ...string) {
+	t.Helper()
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(app)
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	defer app.Sockets.Shutdown(ctx)
-	cmd := exec.CommandContext(ctx, "node", "testdata/composer.mjs", server.URL, token, second)
+	cmd := exec.CommandContext(ctx, "node", append([]string{"testdata/" + script + ".mjs", server.URL}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

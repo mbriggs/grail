@@ -5592,6 +5592,13 @@ sidebar link without replacing the timeline. Once’s involvement, mention
 and push suites passed 111 assertions in 19 cases. Grail saves the
 preference. Browser push delivery remains open.
 
+[Presence](examples/once/domain/presence_test.go) checks 96 unread
+transitions across room types, notification modes, senders, prior state
+and the microseconds around expiry. Expiring at equality broke the
+boundary cases. [Chromium](examples/once/web/testdata/presence.mjs)
+checks reconnects, overlapping tabs and sidebar updates. Once passed
+33 model/channel cases and four presence system tests.
+
 [Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
 change event, one-second throttle and five-second expiry. The upstream
 send-to-stop case passed eight assertions. Two Chromium contexts check
