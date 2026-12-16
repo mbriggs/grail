@@ -28,18 +28,12 @@ const childEnv = "GRAIL_JOB_CHILD"
 func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	scheduler, err := s.configure(processStore{pg: db}, children)
+	if db == nil {
+		return errors.New("job: missing supervisor database")
+	}
+	scheduler, err := s.settings(children)
 	if err != nil {
 		return err
-	}
-	if s.BootTimeout == 0 {
-		s.BootTimeout = 5 * time.Minute
-	}
-	if s.ShutdownTimeout == 0 {
-		s.ShutdownTimeout = 35 * time.Second
-	}
-	if s.BootTimeout < 0 || s.ShutdownTimeout < 0 {
-		return errors.New("job: invalid process deadlines")
 	}
 	if marker, ok := os.LookupEnv(childEnv); ok {
 		return s.runChild(ctx, db, children, marker)
@@ -249,4 +243,24 @@ func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, 
 			}
 		}
 	}
+}
+
+// Check validates the PostgreSQL group and child deadlines without
+// registering signal handlers or starting any processes.
+func (s ExecSupervisor) Check(children ...Process) error {
+	_, err := s.settings(children)
+	return err
+}
+
+func (s *ExecSupervisor) settings(children []Process) (*Scheduler, error) {
+	if s.BootTimeout == 0 {
+		s.BootTimeout = 5 * time.Minute
+	}
+	if s.ShutdownTimeout == 0 {
+		s.ShutdownTimeout = 35 * time.Second
+	}
+	if s.BootTimeout < 0 || s.ShutdownTimeout < 0 {
+		return nil, errors.New("job: invalid process deadlines")
+	}
+	return s.configure(false, children)
 }

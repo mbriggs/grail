@@ -150,6 +150,8 @@ func TestDynamicSchedule(t *testing.T) {
 		t.Fatal("duplicate succeeded")
 	}
 	s := Scheduler{Static: []Task{scheduleTask(t, "first", "@hourly", 1, Options{}), dynamic}}
+	// A static check cannot see the dynamic task already stored.
+	mustOK(t, s.Check())
 	if s.Sync(ctx, db) == nil {
 		t.Fatal("static replaced dynamic")
 	}
@@ -332,8 +334,9 @@ func TestRecurringValidation(t *testing.T) {
 	}
 	task := scheduleTask(t, "daily", "@daily", 1, Options{})
 	for _, s := range []Scheduler{{Interval: -1}, {BatchSize: -1}, {Static: []Task{task, task}}, {Static: []Task{task}, TimeZone: "missing/zone"}} {
-		if err := s.Sync(ctx, db); err == nil {
-			t.Fatal(s)
+		problem := s.Check()
+		if err := s.Sync(ctx, db); err == nil || problem == nil || err.Error() != problem.Error() {
+			t.Fatalf("check %v, sync %v", problem, err)
 		}
 	}
 	s := Scheduler{Static: []Task{task}}

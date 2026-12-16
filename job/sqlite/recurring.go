@@ -142,35 +142,16 @@ func (s Scheduler) validate() error {
 // Sync atomically replaces the static tasks. Nil leaves them untouched.
 // An empty non-nil slice removes them all.
 func (s Scheduler) Sync(ctx context.Context, db *sql.DB) error {
-	if err := s.validate(); err != nil {
+	apply, err := s.prepare()
+	if err != nil || apply == nil {
 		return err
 	}
-	if s.Static == nil {
-		return nil
-	}
-	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, s.sync(ctx, tx) })
+	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, apply(ctx, tx) })
 	return err
 }
 
-func (s Scheduler) sync(ctx context.Context, tx *sqlite.Tx) error {
-	tasks := make([]Task, len(s.Static))
-	keys := make(map[string]bool, len(tasks))
-	for i, t := range s.Static {
-		if t.key == "" || keys[t.key] {
-			return fmt.Errorf("sqlitejob: empty or duplicate task key %q", t.key)
-		}
-		keys[t.key] = true
-		resolved, err := s.Resolve(t)
-		if err != nil {
-			return err
-		}
-		tasks[i] = resolved
-	}
-	names, err := json.Marshal(keys)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM grail_jobs_recurring_tasks WHERE NOT dynamic AND task_key NOT IN (SELECT key FROM json_each(?))", string(names)); err != nil {
+func syncTasks(ctx context.Context, tx *sqlite.Tx, names string, tasks []Task) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM grail_jobs_recurring_tasks WHERE NOT dynamic AND task_key NOT IN (SELECT key FROM json_each(?))", names); err != nil {
 		return err
 	}
 	now, err := clock(ctx, tx)
@@ -226,4 +207,43 @@ func ClearRecurring(ctx context.Context, db sqlite.Execer, before time.Time, siz
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// Check validates scheduler settings and static tasks without syncing them.
+func (s Scheduler) Check() error {
+	_, err := s.prepare()
+	return err
+}
+
+// Resolve schedules before taking the SQLite writer lock. Only a nil
+// configuration skips synchronization. An empty list clears static tasks.
+func (s Scheduler) prepare() (func(context.Context, *sqlite.Tx) error, error) {
+	if err := s.validate(); err != nil {
+		return nil, err
+	}
+	if len(s.Static) == 0 {
+		if err := (job.Scheduler{TimeZone: s.TimeZone}).Check(); err != nil || s.Static == nil {
+			return nil, err
+		}
+	}
+	tasks := make([]Task, len(s.Static))
+	keys := make(map[string]bool, len(tasks))
+	for i, t := range s.Static {
+		if t.key == "" || keys[t.key] {
+			return nil, fmt.Errorf("sqlitejob: empty or duplicate task key %q", t.key)
+		}
+		keys[t.key] = true
+		resolved, err := s.Resolve(t)
+		if err != nil {
+			return nil, err
+		}
+		tasks[i] = resolved
+	}
+	names, err := json.Marshal(keys)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, tx *sqlite.Tx) error {
+		return syncTasks(ctx, tx, string(names), tasks)
+	}, nil
 }

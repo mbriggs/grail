@@ -34,7 +34,7 @@ type Process struct {
 }
 
 func (w Worker) Process(name string) Process {
-	return Process{name: name, kind: "worker", concurrency: max(1, w.Concurrency), validate: w.validate,
+	return Process{name: name, kind: "worker", concurrency: max(1, w.Concurrency), validate: w.Check,
 		serve: func(ctx context.Context, _ *pgxpool.Pool) error { return w.Run(ctx) }}
 }
 
@@ -42,7 +42,7 @@ func (s Scheduler) Process(name string) Process {
 	config := s
 	s.Static = nil
 	return Process{name: name, kind: "scheduler", concurrency: max(1, s.Concurrency), scheduler: &config,
-		validate: func() error { _, err := s.validate(); return err },
+		validate: config.Check,
 		serve:    func(ctx context.Context, db *pgxpool.Pool) error { return s.Run(ctx, db) }}
 }
 
@@ -119,7 +119,22 @@ type processStore struct {
 	lite *sql.DB
 }
 
-func (s *Supervisor) configure(db processStore, children []Process) (*Scheduler, error) {
+// Check validates a PostgreSQL process group without opening a database,
+// synchronizing tasks, starting hooks or polling. It cannot detect conflicts
+// with dynamic tasks already registered in the database.
+func (s Supervisor) Check(children ...Process) error {
+	_, err := s.configure(false, children)
+	return err
+}
+
+// CheckSQLite validates a group for RunSQLite. SQLiteService.Validate
+// callbacks must be safe to call without starting the service.
+func (s Supervisor) CheckSQLite(children ...Process) error {
+	_, err := s.configure(true, children)
+	return err
+}
+
+func (s *Supervisor) configure(lite bool, children []Process) (*Scheduler, error) {
 	if s.Heartbeat == 0 {
 		s.Heartbeat = time.Minute
 	}
@@ -129,7 +144,10 @@ func (s *Supervisor) configure(db processStore, children []Process) (*Scheduler,
 	if s.RestartDelay == 0 {
 		s.RestartDelay = time.Second
 	}
-	if db.pg == nil && db.lite == nil || len(children) == 0 || s.Heartbeat < time.Millisecond || s.Timeout <= s.Heartbeat || s.RestartDelay < 0 {
+	if len(children) == 0 {
+		return nil, errors.New("job: no processes configured")
+	}
+	if s.Heartbeat < time.Millisecond || s.Timeout <= s.Heartbeat || s.RestartDelay < 0 {
 		return nil, errors.New("job: invalid supervisor configuration")
 	}
 	s.OnError = errorHandler("supervisor", s.OnError)
@@ -137,15 +155,15 @@ func (s *Supervisor) configure(db processStore, children []Process) (*Scheduler,
 	var scheduler *Scheduler
 	var scheduled bool
 	for _, p := range children {
-		if strings.TrimSpace(p.name) == "" || strings.ContainsRune(p.name, 0) || names[p.name] {
+		if strings.TrimSpace(p.name) == "" || !validText(p.name) || names[p.name] {
 			return nil, fmt.Errorf("job: missing or duplicate process name %q", p.name)
 		}
-		if p.kind != "worker" && (db.lite != nil) != (p.sqlite != nil) {
-			return nil, errors.New("job: process and supervisor use different databases")
+		if p.kind != "worker" && lite != (p.sqlite != nil) {
+			return nil, fmt.Errorf("job: process %q and supervisor use different databases", p.name)
 		}
 		names[p.name] = true
 		if err := p.validate(); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("job: %s %q: %w", p.kind, p.name, err)
 		}
 		if p.kind == "scheduler" {
 			if scheduled {
@@ -165,7 +183,10 @@ func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Proce
 }
 
 func (s Supervisor) run(ctx context.Context, db processStore, children []Process) error {
-	scheduler, err := s.configure(db, children)
+	if db.pg == nil && db.lite == nil {
+		return errors.New("job: missing supervisor database")
+	}
+	scheduler, err := s.configure(db.lite != nil, children)
 	if err != nil {
 		return err
 	}

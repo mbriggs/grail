@@ -2432,6 +2432,22 @@ uploads out of the catalog and allows the application to recheck the
 editor and product at save time. The ownership rules live in the
 [shop](examples/sqlite/README.md#upload-directly-from-trix).
 
+### D84. Where does worker configuration get checked?
+
+The application owns the check command. For example, a generated
+`cmd/passwords` builds its real mail poll before choosing between
+`worker.Check()` and `worker.Run(ctx)`. A standalone framework command
+cannot reconstruct closures over the application's database and mailer.
+
+Library checks share validation with startup. A supervisor checks all
+children before writing the first registration or synchronizing static
+tasks. SQLite prepares the resolved schedule outside the writer lock.
+The application can also test its own dependencies during boot. This
+costs a database connection in the generated command. It catches pending
+migrations without running a poll that could consume a queued reset.
+Pool sizing stays with the application because a poll can use several
+connections, a separate pool or no database at all.
+
 ## Pending
 
 None.

@@ -367,3 +367,13 @@ func TestExecSupervisorConfiguration(t *testing.T) {
 		t.Fatal("accepted invalid child marker")
 	}
 }
+
+func TestExecCheck(t *testing.T) {
+	p := Dispatcher{}.Process("dispatch")
+	check(t, (ExecSupervisor{}).Check(p))
+	for _, s := range []ExecSupervisor{{BootTimeout: -1}, {ShutdownTimeout: -1}, {Supervisor: Supervisor{Timeout: time.Second}}} {
+		if s.Check(p) == nil {
+			t.Fatal("accepted invalid deadlines", s)
+		}
+	}
+}

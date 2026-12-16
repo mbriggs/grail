@@ -42,6 +42,17 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		}
 	}
 	bootFailure(t, command("passwords", "RESET_KEY=private-credential"), "RESET_KEY")
+	check := command("passwords")
+	check.Args = append(check.Args, "check")
+	if out, err := check.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Password worker configuration is valid." {
+		t.Fatal(err, string(out))
+	}
+	invalid := command("passwords", "RESET_ORIGIN=http://private-credential")
+	invalid.Args = append(invalid.Args, "check")
+	bootFailure(t, invalid, "HTTPS origin")
+	typo := command("passwords")
+	typo.Args = append(typo.Args, "chek")
+	bootFailure(t, typo, "usage: passwords")
 	runShopProcess(t, command("shop"), "listening addr=", func(log string) {
 		_, address, _ := strings.Cut(log, "listening addr=")
 		req, err := http.NewRequestWithContext(ctx, "GET", "http://"+strings.TrimSpace(address)+"/up.json", nil)

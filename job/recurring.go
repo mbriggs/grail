@@ -81,7 +81,7 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	if err != nil {
 		return Task{}, err
 	}
-	if strings.TrimSpace(key) == "" || strings.TrimSpace(string(q)) == "" || opts.Batch != 0 || !opts.At.IsZero() {
+	if !validText(key) || !validText(string(q)) || strings.TrimSpace(key) == "" || strings.TrimSpace(string(q)) == "" || opts.Batch != 0 || !opts.At.IsZero() {
 		return Task{}, errors.New("job: recurring tasks require a key, queue and no explicit At or Batch")
 	}
 	spec = schedule.Expression()
@@ -165,24 +165,9 @@ type Scheduler struct {
 // Sync replaces the static configuration atomically. A nil slice leaves it
 // alone. A non-nil empty slice explicitly removes all static tasks.
 func (s Scheduler) Sync(ctx context.Context, db record.DB) error {
-	if _, err := s.validate(); err != nil {
+	keys, zone, err := s.configuration()
+	if err != nil || s.Static == nil {
 		return err
-	}
-	zone, err := s.defaultZone()
-	if err != nil {
-		return err
-	}
-	if s.Static == nil {
-		return nil
-	}
-	keys := make([]string, 0, len(s.Static))
-	seen := map[string]bool{}
-	for _, t := range s.Static {
-		if t.key == "" || seen[t.key] {
-			return fmt.Errorf("job: empty or duplicate task key %q", t.key)
-		}
-		seen[t.key] = true
-		keys = append(keys, t.key)
 	}
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "LOCK TABLE grail_jobs.recurring_tasks IN EXCLUSIVE MODE"); err != nil {
@@ -252,4 +237,33 @@ func ClearRecurring(ctx context.Context, db record.Execer, before time.Time, siz
  WHERE e.run_at<$1 AND NOT EXISTS (SELECT FROM grail_jobs.pending p WHERE p.id=e.job_id)
  ORDER BY e.run_at LIMIT $2 FOR UPDATE OF e SKIP LOCKED)`, before, size)
 	return tag.RowsAffected(), err
+}
+
+// Check validates scheduler settings and static tasks without syncing them.
+func (s Scheduler) Check() error {
+	_, _, err := s.configuration()
+	return err
+}
+
+func (s Scheduler) configuration() ([]string, string, error) {
+	if _, err := s.validate(); err != nil {
+		return nil, "", err
+	}
+	zone, err := s.defaultZone()
+	if err != nil {
+		return nil, "", err
+	}
+	if s.Static == nil {
+		return nil, "", nil
+	}
+	keys := make([]string, 0, len(s.Static))
+	seen := map[string]bool{}
+	for _, t := range s.Static {
+		if t.key == "" || seen[t.key] {
+			return nil, "", fmt.Errorf("job: empty or duplicate task key %q", t.key)
+		}
+		seen[t.key] = true
+		keys = append(keys, t.key)
+	}
+	return keys, zone, nil
 }

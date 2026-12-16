@@ -388,3 +388,54 @@ func TestSupervisorParentCancellation(t *testing.T) {
 		}
 	}
 }
+
+func TestSupervisorCheck(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	task, err := Recurring("daily", "@daily", Queue[int]("labels"), 7, Options{})
+	check(t, err)
+	w := Worker{Queues: []Poll{func(context.Context) (bool, error) { panic("checked poll") }}}
+	s := Supervisor{Lifecycle: Lifecycle{Start: []ProcessHook{func(context.Context, ProcessInfo) error { panic("checked hook") }}}}
+	worker := w.Process("labels")
+	clock := Scheduler{Static: []Task{task}, TimeZone: "America/Toronto"}.Process("clock")
+	check(t, w.Check())
+	check(t, s.Check(worker, clock, Dispatcher{}.Process("dispatch")))
+	if s.Timeout != 0 || s.Heartbeat != 0 || s.RestartDelay != 0 || s.OnError != nil {
+		t.Fatal("check changed caller defaults")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	before := db.Stat().AcquireCount()
+	for _, group := range [][]Process{
+		nil, {worker, worker}, {worker, {}}, {w.Process("bad\x00")}, {w.Process("\xff")},
+		{worker, Worker{Queues: []Poll{nil}}.Process("broken")},
+		{worker, clock, Scheduler{}.Process("other")},
+		{worker, Scheduler{Static: []Task{task, task}}.Process("clock")},
+		{worker, Scheduler{Static: []Task{{}}}.Process("clock")},
+		{worker, Scheduler{TimeZone: "Bad/Zone"}.Process("clock")},
+		{worker, Dispatcher{BatchSize: -1}.Process("dispatch")},
+	} {
+		problem := s.Check(group...)
+		if problem == nil {
+			t.Fatal("check accepted invalid group", group)
+		}
+		err := s.Run(ctx, db, group...)
+		if err == nil || err.Error() != problem.Error() {
+			t.Fatalf("check %v, startup %v", problem, err)
+		}
+	}
+	if db.Stat().AcquireCount() != before {
+		t.Fatal("invalid group borrowed a database connection")
+	}
+	if s.CheckSQLite(clock) == nil {
+		t.Fatal("SQLite accepted PostgreSQL scheduler")
+	}
+	for _, invalid := range []string{"x\x00", "\xff"} {
+		if _, err := Recurring(invalid, "@daily", Queue[int]("labels"), 1, Options{}); err == nil {
+			t.Fatal(invalid)
+		}
+		if _, err := Recurring("daily", "@daily", Queue[int](invalid), 1, Options{}); err == nil {
+			t.Fatal(invalid)
+		}
+	}
+}

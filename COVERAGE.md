@@ -592,6 +592,29 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Worker configuration checks
+
+[TestSolidQueueCheck](job/process_loss_test.go) runs
+[Solid Queue configuration](job/testdata/configuration.rb) on the upstream
+schema and compares the verdict for one worker, no processes, 50 threads,
+a daily schedule and an invalid expression. The large group must warn in
+Ruby. Process, task and job tables must stay empty.
+
+[TestSupervisorCheck](job/supervisor_test.go) compares validation and
+startup diagnostics and checks the PostgreSQL pool acquisition count.
+[TestSQLiteSupervisorCheck](job/sqlite/supervisor_test.go) holds the
+only connection and checks that no invalid group even waits for it.
+Separate Go overlays validating the PostgreSQL replacement scheduler
+without its static tasks and ignoring SQLite preparation errors each
+failed the corresponding test. [TestExecCheck](job/exec_unix_test.go)
+covers Unix deadlines.
+
+[Generated shops](cmd/grail/boot_test.go) run the password worker check
+on both engines. They reject an invalid origin without leaking its value,
+reject a misspelled command and observe attempt one on the queued job when
+the worker finally runs. These checks cannot inspect poll bodies or
+predict conflicts with stored dynamic tasks.
+
 ## SQLite worker registration
 
 [Two WAL connections](job/sqlite/supervisor_test.go) observe a busy

@@ -750,6 +750,24 @@ object contains the page size, enabled sweeps and durations in nanoseconds.
 
 ## Supervising workers and schedulers
 
+To validate a group in a deployment check, build the same children that
+the worker command passes to `Run`. Return the first error to the caller.
+
+```go
+return supervisor.Check(worker.Process("labels"), scheduler.Process("clock"))
+```
+
+Use `CheckSQLite` for `RunSQLite` and `ExecSupervisor.Check` for Unix
+children. A standalone worker or scheduler has its own `Check()`.
+Startup repeats these checks automatically. They run without a database,
+polls or lifecycle hooks. Validate dependencies when constructing each poll.
+Conflicts with dynamic tasks are detected when startup syncs the schedule.
+
+For example, `go run ./cmd/passwords check` in a generated shop also opens
+the database, checks migrations, opens the outbox and builds the mailer.
+It exits before claiming jobs or writing mail. It cannot prove the outbox
+is writable or a delivery provider is reachable.
+
 Direct calls to `Worker.Run`, `Worker.Drain` and `Scheduler.Run` remain available without registration.
 
 ```go

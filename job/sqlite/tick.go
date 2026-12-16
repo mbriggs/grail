@@ -174,11 +174,8 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 }
 
 func (s Scheduler) service() job.SQLiteService {
-	service := job.SQLiteService{Validate: s.validate, Loop: s.loop, Lifecycle: s.Lifecycle, OnError: s.OnError}
-	if s.Static != nil {
-		service.Sync = s.sync
-	}
-	return service
+	apply, err := s.prepare()
+	return job.SQLiteService{Validate: func() error { return err }, Sync: apply, Loop: s.loop, Lifecycle: s.Lifecycle, OnError: s.OnError}
 }
 
 // Process synchronizes static tasks once at group startup.

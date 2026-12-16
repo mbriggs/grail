@@ -429,3 +429,42 @@ func TestSQLiteServiceContention(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestSQLiteSupervisorCheck(t *testing.T) {
+	t.Parallel()
+	db, _ := openQueue(t)
+	db.SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	held, err := db.Conn(ctx)
+	mustOK(t, err)
+	defer held.Close()
+	before := db.Stats().WaitCount
+	task := scheduleTask(t, "daily", "@daily", 7, Options{})
+	w := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { panic("checked poll") }}}.Process("labels")
+	s := job.Supervisor{}
+	clock := Scheduler{Static: []Task{task}, TimeZone: "America/Toronto"}.Process("clock")
+	mustOK(t, s.CheckSQLite(w, clock, Dispatcher{}.Process("dispatch")))
+	if s.Check(clock) == nil {
+		t.Fatal("PostgreSQL accepted SQLite scheduler")
+	}
+	for _, child := range []job.Process{
+		Scheduler{Static: []Task{task, task}}.Process("clock"),
+		Scheduler{Static: []Task{{}}}.Process("clock"),
+		Scheduler{TimeZone: "Bad/Zone"}.Process("clock"),
+		Scheduler{Static: []Task{task}, TimeZone: "Bad/Zone"}.Process("clock"),
+		Dispatcher{BatchSize: -1}.Process("dispatch"),
+		job.Dispatcher{}.Process("dispatch"),
+	} {
+		problem := s.CheckSQLite(w, child)
+		if problem == nil {
+			t.Fatal("check accepted invalid service", child)
+		}
+		if err := s.RunSQLite(ctx, db, w, child); err == nil || err.Error() != problem.Error() {
+			t.Fatalf("check %v, startup %v", problem, err)
+		}
+	}
+	if db.Stats().WaitCount != before {
+		t.Fatal("invalid group attempted to acquire a writer")
+	}
+}

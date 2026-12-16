@@ -196,6 +196,7 @@ export RESET_KEY="$(openssl rand -hex 32)"
 export RESET_ORIGIN=https://shop.example.org
 export RESET_FROM=support@example.org
 export RESET_OUTBOX="$(mktemp -d)"
+go run ./cmd/passwords check
 go run ./cmd/passwords &
 bin/grail server
 ```

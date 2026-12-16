@@ -26,7 +26,9 @@ type Worker struct {
 	Lifecycle   Lifecycle
 }
 
-func (w Worker) validate() error {
+// Check validates worker settings without calling polls or lifecycle hooks.
+// A non-nil Poll is opaque. Validate its dependencies when building it.
+func (w Worker) Check() error {
 	if len(w.Queues) == 0 || w.Concurrency < 0 || w.Interval < 0 || w.Grace < 0 {
 		return errors.New("job: invalid worker configuration")
 	}
@@ -41,7 +43,7 @@ func (w Worker) validate() error {
 // Drain handles available jobs serially until every queue reports idle.
 // It returns on the first error, including context cancellation.
 func (w Worker) Drain(ctx context.Context) error {
-	if err := w.validate(); err != nil {
+	if err := w.Check(); err != nil {
 		return err
 	}
 	life := w.Lifecycle.start(ctx, ProcessInfo{Kind: "worker", Concurrency: 1}, errorHandler("worker", w.OnError))
@@ -71,7 +73,7 @@ var errGraceExpired = jobrun.ErrGraceExpired
 // during Grace, then cancels their contexts and waits for them to return.
 // Pollers must honor context cancellation. OnError may run concurrently.
 func (w Worker) Run(ctx context.Context) error {
-	if err := w.validate(); err != nil {
+	if err := w.Check(); err != nil {
 		return err
 	}
 	if w.Interval == 0 {

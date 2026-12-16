@@ -349,6 +349,17 @@ lists task keys per process. Grail exposes the shared schedule through
 `jobs:recurring`. Both engines expose dispatcher settings. Unix child
 process supervision still requires PostgreSQL.
 
+### Worker configuration
+
+Solid Queue's [check command](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/cli.rb#L38-L42)
+exits unsuccessfully for invalid configuration. Its
+[tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/unit/configuration_test.rb#L309-L335)
+allow a small connection pool with a warning. The
+[live comparison](../COVERAGE.md#worker-configuration-checks) checks the
+same verdicts. Grail validates typed process groups and reports the first
+error. The [application command](../DECISIONS.md#d84-where-does-worker-configuration-get-checked)
+owns dependency checks and pool sizing. There is no YAML fallback.
+
 ### Job priority
 
 Solid Queue [orders executions](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/execution.rb)

@@ -137,10 +137,12 @@ handlers for streaming and other paths where they are simpler.
   filter cookies in buffered responses.
   [Trix uploads](../COVERAGE.md#gallery-uploads) cover new photos,
   failed uploads, authorization changes, redisplay and cleanup.
-  Next compare Solid Queue's `bin/jobs check` with Grail's worker
-  startup validation. Exercise configuration checks from a generated
-  application on both engines. Verify errors before claiming any jobs
-  or writing registrations and schedules.
+  [Worker configuration checks](../COVERAGE.md#worker-configuration-checks)
+  cover Solid Queue verdicts, startup before database access and generated
+  password workers on both engines.
+  Next exercise private remote originals for Trix gallery uploads. Compare
+  Rails Active Storage's upload handoff. Verify interrupted uploads, stale
+  saves, authorization changes and last-reference cleanup.
 
 ## 4. Release readiness
 
