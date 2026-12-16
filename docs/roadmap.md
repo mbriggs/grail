@@ -143,9 +143,12 @@ handlers for streaming and other paths where they are simpler.
   [Private gallery uploads](../COVERAGE.md#remote-gallery-uploads)
   cover signed cross-origin PUTs, lost replies, verified previews,
   concurrent edits and last-reference cleanup.
-  Next compare Rails nested collection creation and rejection with the
-  shop's indexed forms. Exercise client-added rows without preallocated
-  slots, validation redisplay, omission, deletion and owner isolation.
+  [Nested pack creation](../COVERAGE.md#nested-pack-creation) covers
+  client-added rows, rejection, redisplay, omission, deletion, owner
+  isolation and rollback across the stock update and its durable effects.
+  Next compare Active Job's permitted parameter serialization with a typed
+  queued application operation. Check that rejected input never enqueues
+  and accepted values survive a retry without carrying request secrets.
 
 ## 4. Release readiness
 

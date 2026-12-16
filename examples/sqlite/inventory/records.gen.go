@@ -576,6 +576,190 @@ func (opsOriginalUpload) writePlan(row OriginalUpload, collect bool) ([]any, rec
 	return []any{before.BlobKey}, fields, nil
 }
 
+type Pack struct {
+	revision  *Pack    `db:"-" json:"-"`
+	ID        int64    `db:"id"`
+	ProductID int64    `db:"product_id"`
+	Label     string   `db:"label"`
+	Units     int64    `db:"units"`
+	Product   *Product `db:"-" json:"-"`
+}
+
+func snapshotPack(row *Pack) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsPack) Original(row Pack) (Pack, bool) {
+	if row.revision == nil {
+		return Pack{}, false
+	}
+	baseline := *row.revision
+	snapshotPack(&baseline)
+	return *baseline.revision, true
+}
+
+type opsPack struct{}
+
+var batchesPack = record.BatchSchema[Pack]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*Pack) any{
+	"id":         func(row *Pack) any { return row.ID },
+	"product_id": func(row *Pack) any { return row.ProductID },
+	"label":      func(row *Pack) any { return row.Label },
+	"units":      func(row *Pack) any { return row.Units },
+}}
+
+func relationPack() sqlite.Relation[Pack] {
+	return sqlite.From[Pack]("", "packs", []string{"id", "product_id", "label", "units"}, func(row *Pack) []any { return []any{&row.ID, &row.ProductID, &row.Label, &row.Units} }).WithBatchSchema(&batchesPack).WithSnapshot(snapshotPack)
+}
+
+type tablePack struct {
+	sqlite.Relation[Pack]
+	opsPack
+	ID        arel.Number[*Pack, int64, int64, float64]
+	ProductID arel.Number[*Pack, int64, int64, float64]
+	Label     arel.SQLiteText[*Pack]
+	Units     arel.Number[*Pack, int64, int64, float64]
+	Product   sqlite.Association[Pack, Product]
+}
+
+var Packs = tablePack{
+	Relation:  relationPack(),
+	ID:        arel.NumericColumn[*Pack, int64, int64, float64]("id"),
+	ProductID: arel.NumericColumn[*Pack, int64, int64, float64]("product_id"),
+	Label:     arel.SQLiteTextColumn[*Pack]("label"),
+	Units:     arel.NumericColumn[*Pack, int64, int64, float64]("units"),
+	Product: sqlite.NewAssociation("Pack.Product", relationProduct(), []string{"id"}, func(row *Pack) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
+	}, func(row *Pack, items []Product) {
+		row.Product = nil
+		if len(items) > 0 {
+			row.Product = &items[0]
+		}
+	}).WithForeignKeys([]string{"product_id"}),
+}
+
+func (opsPack) Diff(before, after *Pack) record.Diff[Pack] {
+	var d record.Diff[Pack]
+	record.Compare(&d, &Packs.ID, before.ID, after.ID)
+	record.Compare(&d, &Packs.ProductID, before.ProductID, after.ProductID)
+	record.Compare(&d, &Packs.Label, before.Label, after.Label)
+	record.Compare(&d, &Packs.Units, before.Units, after.Units)
+	return d
+}
+func defaultsPack() Pack {
+	return Pack{}
+}
+
+var storePack = sqlite.NewStore[Pack]("", "packs", []string{"id"}, []string{"id", "product_id", "label", "units"}, []string(nil), relationPack()).WithCounterColumns([]string{"units"}...)
+
+func (opsPack) BuildInsert(rows []record.Row[Pack], opts record.InsertOptions[Pack]) (arel.Mutation[*Pack], error) {
+	return storePack.BuildInsert(rows, opts)
+}
+
+func (opsPack) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Pack], opts record.InsertOptions[Pack]) ([]Pack, error) {
+	return storePack.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsPack) BuildUpsert(rows []record.Row[Pack], opts record.UpsertOptions[Pack]) (arel.Mutation[*Pack], error) {
+	return storePack.BuildUpsert(rows, opts)
+}
+
+func (opsPack) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Pack], opts record.UpsertOptions[Pack]) ([]Pack, error) {
+	return storePack.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsPack) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Pack]) (Pack, bool, error) {
+	return storePack.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsPack) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Pack]) (Pack, bool, error) {
+	return storePack.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsPack) Key(keyID int64) record.Key[Pack] {
+	return record.NewKey[Pack](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsPack) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Pack]) (Pack, error) {
+	return storePack.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsPack) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Pack], updates ...record.CounterUpdate[Pack]) ([]Pack, error) {
+	return storePack.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsPack) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Pack]) (Pack, error) {
+	return storePack.Create(ctx, db, fields...)
+}
+
+func (opsPack) Find(ctx context.Context, db sqlite.DB, keyID int64) (Pack, error) {
+	return storePack.Find(ctx, db, keyID)
+}
+
+func (opsPack) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Pack]) (Pack, error) {
+	return storePack.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsPack) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Pack, error) {
+	return storePack.Destroy(ctx, db, keyID)
+}
+
+var draftPack = defaultsPack()
+
+func (opsPack) New() Pack {
+	row := defaultsPack()
+	row.revision = &draftPack
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsPack) Changes(row Pack) record.Diff[Pack] {
+	if row.revision == nil {
+		return record.Diff[Pack]{}
+	}
+	before := row.revision
+	if row.revision != &draftPack {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsPack) Save(ctx context.Context, db sqlite.DB, row Pack) (Pack, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Pack{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storePack.Update(ctx, db, keys, fields...)
+}
+
+func (opsPack) writePlan(row Pack, collect bool) ([]any, record.Row[Pack], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Pack: use New or load a full record")
+	}
+	insert := before == &draftPack
+	var fields record.Row[Pack]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Packs.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Packs.ProductID, before.ProductID, row.ProductID, insert)
+		record.AppendChange(&fields, &Packs.Label, before.Label, row.Label, insert)
+		record.AppendChange(&fields, &Packs.Units, before.Units, row.Units, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
 type Placement struct {
 	revision      *Placement `db:"-" json:"-"`
 	ID            int64      `db:"id"`
@@ -972,6 +1156,7 @@ type Product struct {
 	CategoryID                  *int64         `db:"category_id"`
 	Gallery                     string         `db:"gallery"`
 	GalleryPhotos               []GalleryPhoto `db:"-" json:"-"`
+	Packs                       []Pack         `db:"-" json:"-"`
 	Placements                  []Placement    `db:"-" json:"-"`
 	ProductPhoto                *ProductPhoto  `db:"-" json:"-"`
 	Category                    *Category      `db:"-" json:"-"`
@@ -1027,6 +1212,7 @@ type tableProduct struct {
 	CategoryID                  arel.Number[*Product, int64, int64, float64]
 	Gallery                     arel.SQLiteText[*Product]
 	GalleryPhotos               childAssociation[Product, GalleryPhoto]
+	Packs                       childAssociation[Product, Pack]
 	Placements                  childAssociation[Product, Placement]
 	ProductPhoto                childAssociation[Product, ProductPhoto]
 	Category                    sqlite.Association[Product, Category]
@@ -1051,6 +1237,14 @@ var Products = tableProduct{
 		}
 		row.GalleryPhotos = items
 	}).WithParent("products", []string{"id"}).WithInverse("GalleryPhoto.Product", func(child *GalleryPhoto, owner *Product) { child.Product = owner }), &storeGalleryPhoto, childPlanner[GalleryPhoto](opsGalleryPhoto{}).writePlan},
+	Packs: childAssociation[Product, Pack]{sqlite.NewAssociation("Product.Packs", relationPack(), []string{"product_id"}, func(row *Product) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Product, items []Pack) {
+		if items == nil {
+			items = []Pack{}
+		}
+		row.Packs = items
+	}).WithParent("products", []string{"id"}).WithInverse("Pack.Product", func(child *Pack, owner *Product) { child.Product = owner }), &storePack, childPlanner[Pack](opsPack{}).writePlan},
 	Placements: childAssociation[Product, Placement]{sqlite.NewAssociation("Product.Placements", relationPlacement(), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Product, items []Placement) {

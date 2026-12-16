@@ -2125,6 +2125,28 @@ Two tabs on the same screen may still see the same notice.
 
 [SQLite](examples/sqlite/bulk_test.go) commits a transfer on another connection before submission and checks both components of the warehouse key, including NOCASE. [AssignAisles](examples/sqlite/aisles.go) now rejects short writes after a trigger silently skipped product 450 and left 449 committed. Five extra application lines check the existing affected count. This detects skipped inputs for distinct products, without checking arbitrary trigger rewrites. A 450-product replay still takes two upserts in one transaction. No framework, generated code or public API changes. Compile costs and allocations were unmeasured.
 
+## Nested pack creation
+
+[Active Record](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/nested_attributes.rb#L543-L605)
+checks the submitted limit before rejecting blank additions and resolves
+saved children through the association. Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/nested_attributes_test.rb)
+cover rejection, destruction and limits. [TestRailsPacks](examples/sqlite/packs_test.go)
+feeds the same six encoded requests through the shop and
+[Rack with Active Record on PostgreSQL](examples/sqlite/testdata/packs.rb).
+Compare each outcome and every owner's labels and quantities after every
+request. The Ruby adapter maps missing children and excess rows to 409.
+Grail also rejects duplicate IDs and caps the whole editable collection.
+The comparison uses numeric child indices and a flat collection.
+
+[Chromium](examples/sqlite/testdata/locations.mjs) adds and discards
+rows, corrects an invalid integer and preserves escaped labels and a
+checked removal across validation failures. A SQLite trigger aborts
+the last insert after a deletion, an update, an aisle change, a stock
+edit, a label enqueue and a broadcast. The request test checks complete
+rollback, retry and stale replay. Separate Go overlays allowing an ID
+twice or bypassing the catalog limit by omitting saved rows both gave
+303 where the regressions required 409.
+
 ## Nested writes
 
 [The SQLite staff editor](examples/sqlite/README.md#edit-stock-and-warehouse-aisles-together)

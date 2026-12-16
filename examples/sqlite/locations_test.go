@@ -143,7 +143,7 @@ func TestLocationFileCollisions(t *testing.T) {
 	_, db := catalog(t)
 	c := locationsClient{t: t, h: Stock{DB: db.DB}.Locations()}
 	before := c.get()
-	for _, key := range []string{"product[inventory_count]", "product[lock_version]", placementKey(0, "original"), placementKey(0, "id"), placementKey(0, "aisle"), placementKey(0, "_destroy"), placementKey(99, "aisle")} {
+	for _, key := range []string{"product[inventory_count]", "product[lock_version]", placementKey(0, "original"), placementKey(0, "id"), placementKey(0, "aisle"), placementKey(0, "_destroy"), placementKey(99, "aisle"), packInput(88, "units"), packInput(0, "id")} {
 		v := c.get()
 		v.Set("product[inventory_count]", "10")
 		v.Set(placementKey(0, "aisle"), "new")

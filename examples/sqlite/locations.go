@@ -10,7 +10,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -22,7 +21,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-// Locations edits stock and the aisle at each warehouse. Mount behind
+// Locations edits stock, pack sizes and warehouse aisles. Mount behind
 // staff authorization for the product and all warehouses in this shop.
 func (s Stock) Locations() http.Handler {
 	mux := http.NewServeMux()
@@ -36,6 +35,7 @@ type locationPage struct {
 	Version     int64
 	Form        web.Form[inventory.Product]
 	Rows        []locationRow
+	Packs       []packRow
 	count       int64
 }
 
@@ -64,8 +64,42 @@ var locationsPage = template.Must(web.Templates().Parse(`{{define "locations"}}<
 {{if not .Existing}}<button type="button" hidden data-cancel>Cancel addition</button>{{end}}
 </fieldset>
 {{end}}
+<section id="packs"><h2>Pack sizes</h2>
+{{range .Packs}}<fieldset><legend>Pack</legend>
+{{if .ID}}<input type="hidden" name="{{.Scope}}[id]" value="{{.ID}}">{{end}}
+{{template "controls" .Form}}
+{{if not .ID}}<button type="button" data-discard>Discard pack</button>{{end}}
+</fieldset>{{end}}
+<template id="new-pack"><fieldset><legend>Pack</legend>
+<label>Pack label <input data-field="label"></label>
+<label>Units per pack <input data-field="units" inputmode="numeric"></label>
+<button type="button" data-discard>Discard pack</button>
+</fieldset></template>
+<button type="button" hidden id="add-pack" data-limit="{{.PackLimit}}">Add pack</button></section>
 <button>Save</button></form>
 <script>
+const packs = document.querySelector("#packs")
+const addPack = document.querySelector("#add-pack")
+let packIndex = packs.querySelectorAll("fieldset").length
+function refreshPackLimit() {
+  addPack.disabled = packs.querySelectorAll("fieldset").length >= Number(addPack.dataset.limit)
+}
+addPack.hidden = false
+refreshPackLimit()
+addPack.onclick = () => {
+  const row = document.querySelector("#new-pack").content.firstElementChild.cloneNode(true)
+  const scope = "product[packs_attributes][" + packIndex++ + "]"
+  for (const input of row.querySelectorAll("input")) input.name = scope + "[" + input.dataset.field + "]"
+  addPack.before(row)
+  refreshPackLimit()
+  row.querySelector("input").focus()
+}
+packs.onclick = event => {
+  if (event.target.matches("[data-discard]")) {
+    event.target.closest("fieldset").remove()
+    refreshPackLimit()
+  }
+}
 let next = document.querySelectorAll("fieldset").length
 for (const add of document.querySelectorAll("[data-add]")) {
   const row = add.nextElementSibling
@@ -107,7 +141,7 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 		// disappears from PostForm and could otherwise look like omission.
 		if r.MultipartForm != nil {
 			for key := range r.MultipartForm.File {
-				if key == "product[inventory_count]" || key == "product[lock_version]" || strings.HasPrefix(key, "product[placements_attributes]") {
+				if key == "product[inventory_count]" || key == "product[lock_version]" || strings.HasPrefix(key, "product[placements_attributes]") || strings.HasPrefix(key, packScope) {
 					http.Error(w, "Unexpected file in location edit.", http.StatusBadRequest)
 					return
 				}
@@ -128,7 +162,7 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, r.URL.Path, 303)
 			return
 		case report.Single(err) && errors.Is(err, record.ErrStale):
-			http.Error(w, "Stock or locations changed. Reload before editing.", 409)
+			http.Error(w, "Stock, locations or packs changed. Reload before editing.", 409)
 			return
 		case report.Single(err) && errors.Is(err, errLocationInput):
 			status = 422
@@ -164,6 +198,10 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 		return p, err
 	}
 	page.Name, page.Version = p.Name, p.LockVersion
+	p.Packs, err = inventory.Packs.Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).All(ctx, db)
+	if err != nil {
+		return p, err
+	}
 	rows, err := db.QueryContext(ctx, `SELECT w.region,w.code,l.id IS NOT NULL,coalesce(l.id,0),coalesce(l.aisle,'')
  FROM warehouses w LEFT JOIN placements l ON w.region=l.region AND w.code=l.warehouse_code AND l.product_id=?
  ORDER BY w.region,w.code`, id)
@@ -212,13 +250,15 @@ func (page *locationPage) bind(product inventory.Product, values url.Values) err
 			valid = false
 		}
 	}
-	if !valid {
+	packsOK, err := page.bindPacks(product, values)
+	if err != nil {
+		return err
+	}
+	if !valid || !packsOK {
 		return errLocationInput
 	}
 	return nil
 }
-
-var placementScope = regexp.MustCompile(`^product\[placements_attributes\]\[(0|[1-9][0-9]*)\]$`)
 
 // An index groups controls. It never selects a warehouse or sizes a slice.
 // Match the original slot against the current catalog, then re-key its
@@ -228,19 +268,16 @@ func (page *locationPage) placements(values url.Values) (url.Values, error) {
 		return nil, nil
 	}
 	scopes := map[string]string{}
-	pending := map[string]bool{}
-	for key, raw := range values {
-		if !strings.HasPrefix(key, "product[placements_attributes]") {
-			continue
+	groups, err := indexedScopes(values, "product[placements_attributes]", len(page.Rows), "original", "aisle", "id", "_destroy")
+	if err != nil {
+		return nil, err
+	}
+	for _, scope := range groups {
+		original, err := params.Scalar[string](values[scope+"[original]"])
+		if err != nil || scopes[original] != "" {
+			return nil, record.ErrStale
 		}
-		pending[key] = true
-		if scope, ok := strings.CutSuffix(key, "[original]"); ok {
-			original, err := params.Scalar[string](raw)
-			if err != nil || scopes[original] != "" || !placementScope.MatchString(scope) {
-				return nil, record.ErrStale
-			}
-			scopes[original] = scope
-		}
+		scopes[original] = scope
 	}
 	submitted := make(url.Values, len(scopes)*2)
 	for i := range page.Rows {
@@ -249,20 +286,20 @@ func (page *locationPage) placements(values url.Values) (url.Values, error) {
 		if !ok {
 			continue
 		}
-		delete(pending, scope+"[original]")
+		delete(scopes, row.Original)
+		if !row.Existing && (values.Has(scope+"[id]") || values.Has(scope+"[_destroy]")) {
+			return nil, record.ErrStale
+		}
 		submitted[row.Scope+"[aisle]"] = values[scope+"[aisle]"]
-		delete(pending, scope+"[aisle]")
 		if row.Existing {
 			id, err := params.Scalar[int64](values[scope+"[id]"])
 			if err != nil || id != row.ID {
 				return nil, record.ErrStale
 			}
-			delete(pending, scope+"[id]")
 			submitted[row.Scope+"[_destroy]"] = values[scope+"[_destroy]"]
-			delete(pending, scope+"[_destroy]")
 		}
 	}
-	if len(pending) != 0 {
+	if len(scopes) != 0 {
 		return nil, record.ErrStale
 	}
 	return submitted, nil
@@ -319,7 +356,11 @@ func (s Stock) saveLocations(ctx context.Context, tx *sqlite.Tx, product invento
 			return record.ErrStale
 		}
 	}
-	if changed && !stockChanged {
+	packsChanged, err := page.savePacks(ctx, tx, product)
+	if err != nil {
+		return err
+	}
+	if (changed || packsChanged) && !stockChanged {
 		_, err := inventory.Products.Touch(ctx, tx, product.ID, product.LockVersion)
 		return err
 	}

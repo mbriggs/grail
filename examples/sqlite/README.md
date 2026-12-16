@@ -1100,6 +1100,23 @@ version. It is visible to the client and provides no authorization.
 A stale form returns 409. Reload before retrying. A 422 preserves the
 submitted values and shows errors beside their fields.
 
+### Edit pack sizes
+
+Apply the [packs migration](db/migrate/20261216080000_product_packs.sql).
+On the same page, choose **Add pack**, enter a label and units per pack,
+then save. For example, a carton of 12 and a tray of 6 can belong to the
+same product. Adding rows needs JavaScript. Existing rows can be edited
+or removed without it. A blank new row is ignored. Use **Discard pack**
+for a new row or **Remove pack** for one already saved.
+
+The [pack editor](packs.go) groups `product[packs_attributes][73][units]`
+with its label, optional ID and removal flag. It orders indices numerically
+and renumbers them for redisplay. The ID must belong to this product and
+appear at most once. Omitting a saved row preserves it. Save removals
+before adding more packs at the 32-row limit. All pack writers must
+advance the product lock version. A pack-only edit advances it once
+without generating a stock label or broadcast.
+
 The editor renders the whole warehouse list and uses the default form
 body limit. Large catalogs need a bounded selection of warehouses. Keep
 the omission rule when editing only one page.

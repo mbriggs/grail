@@ -141,6 +141,13 @@ CREATE TABLE gallery_photos (
     filename TEXT NOT NULL
 , preview BLOB) STRICT, WITHOUT ROWID
 ;
+CREATE TABLE packs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products ON DELETE CASCADE,
+    label TEXT NOT NULL CHECK (trim(label) <> ''),
+    units INTEGER NOT NULL CHECK (units BETWEEN 1 AND 2147483647)
+) STRICT
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -185,6 +192,8 @@ CREATE INDEX grail_jobs_members ON grail_jobs_pending(batch_id) WHERE batch_id I
 CREATE INDEX grail_jobs_expiring_processes ON grail_jobs_processes(expires_at)
 ;
 CREATE INDEX gallery_by_product ON gallery_photos(product_id)
+;
+CREATE INDEX packs_by_product ON packs(product_id)
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -302,3 +311,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216031000);
 INSERT INTO schema_migrations(version) VALUES (20261216053000);
 INSERT INTO schema_migrations(version) VALUES (20261216060000);
 INSERT INTO schema_migrations(version) VALUES (20261216070000);
+INSERT INTO schema_migrations(version) VALUES (20261216080000);
