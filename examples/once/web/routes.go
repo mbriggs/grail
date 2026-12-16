@@ -51,6 +51,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	mux.HandleFunc("GET /{$}", rooms.Index)
 	room := root.Resources("rooms", "room", rooms)
 	room.Resources("messages", "id", Messages{ApplicationController: base}.actions())
+	room.Resources("mentions", "id", Mentions{base}.actions())
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
 	shared := web.NewRoutes(http.NewServeMux()).Scope("rooms")

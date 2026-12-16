@@ -17,6 +17,7 @@ type Account struct {
 	VerifyEmailAddresses bool        `db:"verify_email_addresses"`
 	RestrictRoomCreation bool        `db:"restrict_room_creation"`
 	Invitation           *Invitation `db:"-" json:"-"`
+	MentionKey           *MentionKey `db:"-" json:"-"`
 }
 
 func snapshotAccount(row *Account) {
@@ -57,6 +58,7 @@ type tableAccount struct {
 	VerifyEmailAddresses arel.Column[*Account, bool]
 	RestrictRoomCreation arel.Column[*Account, bool]
 	Invitation           childAssociation[Account, Invitation]
+	MentionKey           childAssociation[Account, MentionKey]
 }
 
 var Accounts = tableAccount{
@@ -73,6 +75,14 @@ var Accounts = tableAccount{
 			row.Invitation = &items[0]
 		}
 	}).WithParent("accounts", []string{"id"}).WithInverse("Invitation.Account", func(child *Invitation, owner *Account) { child.Account = owner }), &storeInvitation, childPlanner[Invitation](opsInvitation{}).writePlan},
+	MentionKey: childAssociation[Account, MentionKey]{sqlite.NewAssociation("Account.MentionKey", relationMentionKey(), []string{"account_id"}, func(row *Account) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Account, items []MentionKey) {
+		row.MentionKey = nil
+		if len(items) > 0 {
+			row.MentionKey = &items[0]
+		}
+	}).WithParent("accounts", []string{"id"}).WithInverse("MentionKey.Account", func(child *MentionKey, owner *Account) { child.Account = owner }), &storeMentionKey, childPlanner[MentionKey](opsMentionKey{}).writePlan},
 }
 
 func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
@@ -703,6 +713,171 @@ func (opsMembership) writePlan(row Membership, collect bool) ([]any, record.Row[
 		return nil, fields, nil
 	}
 	return []any{before.RoomID, before.UserID}, fields, nil
+}
+
+type MentionKey struct {
+	revision  *MentionKey `db:"-" json:"-"`
+	AccountID int64       `db:"account_id"`
+	Secret    []byte      `db:"secret"`
+	Account   *Account    `db:"-" json:"-"`
+}
+
+func snapshotMentionKey(row *MentionKey) {
+	original := *row
+	original.Secret = slices.Clone(original.Secret)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMentionKey) Original(row MentionKey) (MentionKey, bool) {
+	if row.revision == nil {
+		return MentionKey{}, false
+	}
+	baseline := *row.revision
+	snapshotMentionKey(&baseline)
+	return *baseline.revision, true
+}
+
+type opsMentionKey struct{}
+
+var batchesMentionKey = record.BatchSchema[MentionKey]{Keys: []record.BatchKey{
+	{Columns: []string{"account_id"}, Primary: true},
+}, Columns: map[string]func(*MentionKey) any{
+	"account_id": func(row *MentionKey) any { return row.AccountID },
+	"secret":     func(row *MentionKey) any { return row.Secret },
+}}
+
+func relationMentionKey() sqlite.Relation[MentionKey] {
+	return sqlite.From[MentionKey]("", "mention_keys", []string{"account_id", "secret"}, func(row *MentionKey) []any { return []any{&row.AccountID, &row.Secret} }).WithBatchSchema(&batchesMentionKey).WithSnapshot(snapshotMentionKey)
+}
+
+type tableMentionKey struct {
+	sqlite.Relation[MentionKey]
+	opsMentionKey
+	AccountID arel.Number[*MentionKey, int64, int64, float64]
+	Secret    arel.Column[*MentionKey, []byte]
+	Account   sqlite.Association[MentionKey, Account]
+}
+
+var MentionKeys = tableMentionKey{
+	Relation:  relationMentionKey(),
+	AccountID: arel.NumericColumn[*MentionKey, int64, int64, float64]("account_id"),
+	Secret:    "secret",
+	Account: sqlite.NewAssociation("MentionKey.Account", relationAccount(), []string{"id"}, func(row *MentionKey) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.AccountID)}
+	}, func(row *MentionKey, items []Account) {
+		row.Account = nil
+		if len(items) > 0 {
+			row.Account = &items[0]
+		}
+	}).WithForeignKeys([]string{"account_id"}).WithInverse("Account.MentionKey", func(child *Account, owner *MentionKey) { child.MentionKey = owner }),
+}
+
+func (opsMentionKey) Diff(before, after *MentionKey) record.Diff[MentionKey] {
+	var d record.Diff[MentionKey]
+	record.Compare(&d, &MentionKeys.AccountID, before.AccountID, after.AccountID)
+	record.Compare(&d, &MentionKeys.Secret, before.Secret, after.Secret)
+	return d
+}
+func defaultsMentionKey() MentionKey {
+	return MentionKey{}
+}
+
+var storeMentionKey = sqlite.NewStore[MentionKey]("", "mention_keys", []string{"account_id"}, []string{"account_id", "secret"}, []string(nil), relationMentionKey())
+
+func (opsMentionKey) BuildInsert(rows []record.Row[MentionKey], opts record.InsertOptions[MentionKey]) (arel.Mutation[*MentionKey], error) {
+	return storeMentionKey.BuildInsert(rows, opts)
+}
+
+func (opsMentionKey) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MentionKey], opts record.InsertOptions[MentionKey]) ([]MentionKey, error) {
+	return storeMentionKey.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsMentionKey) BuildUpsert(rows []record.Row[MentionKey], opts record.UpsertOptions[MentionKey]) (arel.Mutation[*MentionKey], error) {
+	return storeMentionKey.BuildUpsert(rows, opts)
+}
+
+func (opsMentionKey) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MentionKey], opts record.UpsertOptions[MentionKey]) ([]MentionKey, error) {
+	return storeMentionKey.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsMentionKey) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MentionKey]) (MentionKey, bool, error) {
+	return storeMentionKey.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsMentionKey) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MentionKey]) (MentionKey, bool, error) {
+	return storeMentionKey.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsMentionKey) Key(keyAccountID int64) record.Key[MentionKey] {
+	return record.NewKey[MentionKey](arel.Arg("", "INTEGER", keyAccountID))
+}
+
+func (opsMentionKey) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MentionKey]) (MentionKey, error) {
+	return storeMentionKey.Create(ctx, db, fields...)
+}
+
+func (opsMentionKey) Find(ctx context.Context, db sqlite.DB, keyAccountID int64) (MentionKey, error) {
+	return storeMentionKey.Find(ctx, db, keyAccountID)
+}
+
+func (opsMentionKey) Update(ctx context.Context, db sqlite.DB, keyAccountID int64, fields ...record.Assignment[MentionKey]) (MentionKey, error) {
+	return storeMentionKey.Update(ctx, db, []any{keyAccountID}, fields...)
+}
+
+func (opsMentionKey) Destroy(ctx context.Context, db sqlite.DB, keyAccountID int64) (MentionKey, error) {
+	return storeMentionKey.Destroy(ctx, db, keyAccountID)
+}
+
+var draftMentionKey = defaultsMentionKey()
+
+func (opsMentionKey) New() MentionKey {
+	row := defaultsMentionKey()
+	row.revision = &draftMentionKey
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMentionKey) Changes(row MentionKey) record.Diff[MentionKey] {
+	if row.revision == nil {
+		return record.Diff[MentionKey]{}
+	}
+	before := row.revision
+	if row.revision != &draftMentionKey {
+		row.AccountID = before.AccountID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsMentionKey) Save(ctx context.Context, db sqlite.DB, row MentionKey) (MentionKey, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return MentionKey{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMentionKey.Update(ctx, db, keys, fields...)
+}
+
+func (opsMentionKey) writePlan(row MentionKey, collect bool) ([]any, record.Row[MentionKey], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked MentionKey: use New or load a full record")
+	}
+	insert := before == &draftMentionKey
+	var fields record.Row[MentionKey]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &MentionKeys.AccountID, before.AccountID, row.AccountID, false)
+		}
+		record.AppendChange(&fields, &MentionKeys.Secret, before.Secret, row.Secret, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.AccountID}, fields, nil
 }
 
 type Message struct {

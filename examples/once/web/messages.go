@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -137,20 +135,16 @@ func (c *Messages) MessagePath() string {
 	return web.Paths(c.Paths.Show(c.ref.Room) + "/messages").Show(c.ref.ID)
 }
 
-func (c *Messages) input() (richtext.Content, string, int) {
+func (c *Messages) input() (string, string, int) {
 	r := c.Request
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 || !messageFields.Supplied(r.PostForm, domain.Messages.Body) {
-		return richtext.Content{}, "", 400
+		return "", "", 400
 	}
 	input, err := permitted(r, messageFields)
 	if err != nil || len(input.Body) > 64<<10 || len(input.ClientMessageID) > 128 {
-		return richtext.Content{}, "", 400
+		return "", "", 400
 	}
-	body, err := richtext.Parse(input.Body)
-	if err != nil || strings.TrimSpace(body.Text) == "" {
-		return richtext.Content{}, "", 422
-	}
-	return body, input.ClientMessageID, 0
+	return input.Body, input.ClientMessageID, 0
 }
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
@@ -184,6 +178,9 @@ func (c *Messages) render(entry web.View[ApplicationHelper, domain.Post]) func(d
 }
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
+	if report.Single(err) && errors.Is(err, domain.ErrBody) {
+		return status(422), nil
+	}
 	if report.Single(err) && errors.Is(err, domain.ErrForbidden) {
 		return status(403), nil
 	}

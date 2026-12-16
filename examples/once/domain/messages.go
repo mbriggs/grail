@@ -24,7 +24,7 @@ func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + "
 
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
-func Publish(ctx context.Context, db *sql.DB, room, user int64, body richtext.Content, clientID string, render func(Post) ([]byte, error)) ([]byte, error) {
+func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, clientID string, render func(Post) ([]byte, error)) ([]byte, error) {
 	if clientID == "" {
 		clientID = rand.Text()
 	}
@@ -35,8 +35,12 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, body richtext.Co
 		if err != nil {
 			return nil, err
 		}
+		markup, body, err := prepareBody(ctx, tx, room, input)
+		if err != nil {
+			return nil, err
+		}
 		m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
-			Messages.ClientMessageID.Set(clientID), Messages.Body.Set(string(body.HTML)), Messages.CreatedAt.Set(time.Now().UnixMicro()))
+			Messages.ClientMessageID.Set(clientID), Messages.Body.Set(markup), Messages.CreatedAt.Set(time.Now().UnixMicro()))
 		if err != nil {
 			return nil, err
 		}
@@ -115,16 +119,14 @@ func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	}
 	defer rows.Close()
 	var posts []Post
+	var sources []string
 	for rows.Next() {
 		p := Post{RoomID: h.Room}
 		var body string
 		if err := rows.Scan(&p.ID, &body, &p.ClientID, &p.Author, &p.CreatorID); err != nil {
 			return nil, err
 		}
-		p.Body, err = richtext.Parse(body)
-		if err != nil {
-			return nil, err
-		}
+		sources = append(sources, body)
 		posts = append(posts, p)
 	}
 	if err := rows.Err(); err != nil {
@@ -137,6 +139,16 @@ func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
 		}
 		if !ok {
 			return nil, sql.ErrNoRows
+		}
+	}
+	docs, labels, err := resolve(ctx, db, h.Room, sources)
+	if err != nil {
+		return nil, err
+	}
+	for i, doc := range docs {
+		posts[i].Body, err = display(doc, labels)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if h.After == 0 && h.Around == 0 {
@@ -153,6 +165,7 @@ type MessageRef struct {
 type MessageDetail struct {
 	Post          Post
 	CanAdminister bool
+	Editor        string
 }
 
 func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
@@ -178,16 +191,33 @@ func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	if err := rows.Scan(&body, &p.ClientID, &p.Author, &p.CreatorID, &allowed); err != nil {
 		return MessageDetail{}, err
 	}
-	p.Body, err = richtext.Parse(body)
-	return MessageDetail{p, allowed}, err
+	if err := rows.Close(); err != nil {
+		return MessageDetail{}, err
+	}
+	docs, labels, err := resolve(ctx, db, ref.Room, []string{body})
+	if err != nil {
+		return MessageDetail{}, err
+	}
+	p.Body, err = display(docs[0], labels)
+	detail := MessageDetail{Post: p, CanAdminister: allowed}
+	if err == nil && allowed {
+		var editor richtext.Content
+		editor, err = editable(docs[0], labels)
+		detail.Editor = string(editor.HTML)
+	}
+	return detail, err
 }
 
 var ErrForbidden = errors.New("operation forbidden")
 
-func (ref MessageRef) Update(ctx context.Context, db *sql.DB, body richtext.Content, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) Update(ctx context.Context, db *sql.DB, input string, render func(Post) ([]byte, error)) ([]byte, error) {
 	return ref.change(ctx, db, func(tx *sqlite.Tx, p Post) ([]byte, error) {
+		markup, body, err := prepareBody(ctx, tx, ref.Room, input)
+		if err != nil {
+			return nil, err
+		}
 		p.Body = body
-		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(string(body.HTML))); err != nil {
+		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(markup)); err != nil {
 			return nil, err
 		}
 		return render(p)

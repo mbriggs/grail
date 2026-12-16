@@ -78,31 +78,45 @@ func ScanMany(sources []string, verify func(string) (string, error)) ([]Document
 // References preserves repetitions and leaves an empty ID at rejected slots.
 func (d Document) References() []string { return slices.Clone(d.ids) }
 
-type presentation uint8
-
-const (
-	display presentation = iota
-	editor
-	stored
-)
-
 // Display escapes each visible label. Invalid, missing and empty labels
 // use the escaped fallback. Neither path emits a signed token.
 func (d Document) Display(labels map[string]string, fallback string) (Content, error) {
-	return d.render(labels, fallback, display, nil)
+	return d.DisplayWith(labels, fallback, nil)
 }
 
 // DisplayWith calls render only for visible slots. An empty fragment
 // uses the escaped label. The label always supplies the plain text.
 // Return only trusted inline HTML. A render error discards all output.
 func (d Document) DisplayWith(labels map[string]string, fallback string, render func(id, label string) (template.HTML, error)) (Content, error) {
-	return d.render(labels, fallback, display, render)
+	return d.render(labels, fallback, func(id, label string) (slot, error) {
+		if render == nil {
+			return slot{label: label}, nil
+		}
+		html, err := render(id, label)
+		return slot{label: label, fragment: html}, err
+	})
 }
 
 // Editor includes a verified token only for a visible label. Authorize
 // the editor first and check submitted tokens again on every write.
 func (d Document) Editor(labels map[string]string, fallback string) (Content, error) {
-	return d.render(labels, fallback, editor, nil)
+	return d.EditorWith(labels, fallback, nil)
+}
+
+// EditorWith rebuilds Action Text content-type and content attributes for
+// editors such as Lexxy. Only visible references reach render. Supply a
+// trusted inline fragment and an application-selected content type.
+// Client-supplied attributes are discarded on the next Scan.
+func (d Document) EditorWith(labels map[string]string, fallback string, render func(id, label string) (string, template.HTML, error)) (Content, error) {
+	return d.render(labels, fallback, func(id, label string) (slot, error) {
+		s := slot{label: label, retain: true}
+		if render == nil {
+			return s, nil
+		}
+		kind, content, err := render(id, label)
+		s.kind, s.content = kind, content
+		return s, err
+	})
 }
 
 // Stored preserves authorized tokens for persistence. Never send this
@@ -111,7 +125,7 @@ func (d Document) Editor(labels map[string]string, fallback string) (Content, er
 // Only authorized slots survive into this pass. Keep their labels out of
 // both columns and let the application choose a searchable placeholder.
 func (d Document) Stored(labels map[string]string, fallback, placeholder string) (markup, text string, err error) {
-	out, err := d.render(labels, fallback, stored, nil)
+	out, err := d.render(labels, fallback, func(string, string) (slot, error) { return slot{retain: true}, nil })
 	if err != nil {
 		return "", "", err
 	}
@@ -130,7 +144,7 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 	return string(index.HTML), index.Text, nil
 }
 
-func (d Document) render(labels map[string]string, fallback string, mode presentation, render func(string, string) (template.HTML, error)) (Content, error) {
+func (d Document) render(labels map[string]string, fallback string, render func(string, string) (slot, error)) (Content, error) {
 	if len(d.ids) == 0 {
 		return d.ordinary, nil
 	}
@@ -142,13 +156,6 @@ func (d Document) render(labels map[string]string, fallback string, mode present
 		if id == "" || label == "" {
 			return slot{label: fallback}, nil
 		}
-		if mode == stored {
-			return slot{retain: true}, nil
-		}
-		if render != nil {
-			html, err := render(id, label)
-			return slot{label: label, fragment: html}, err
-		}
-		return slot{label: label, retain: mode == editor}, nil
+		return render(id, label)
 	})
 }

@@ -2,7 +2,7 @@
 	<div class="message__body-content--editing">
 		{% render "shared/form", view.Forms().Submission(view.MessagePath(), "PATCH") do %}
 			<label for="edit_body_{{ data.Post.ID }}">Message</label>
-			<textarea id="edit_body_{{ data.Post.ID }}" autofocus name="message[body]" required>{{ data.Post.Body.HTML }}</textarea>
+			<textarea id="edit_body_{{ data.Post.ID }}" autofocus name="message[body]" required>{{ data.Editor }}</textarea>
 			<button>Save message</button>
 		{% end %}
 		<div role="alert" class="error"></div>

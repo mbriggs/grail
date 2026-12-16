@@ -22,7 +22,7 @@ class Citations extends Extension {
 }
 
 configure({
-  global: {extensions:[Citations]},
+  global: {attachmentContentTypeNamespace:"campfire", extensions:[Citations]},
   default: {toolbar:{attachments:false}, headings:["h1"]}
 })
 
@@ -132,8 +132,15 @@ function editorFor(field) {
   editor.id = field.id
   editor.setAttribute("name", field.name)
   editor.setAttribute("rows", "1")
-  editor.setAttribute("attachments", "false")
   editor.setAttribute("remote-images", "false")
+  const prompt = document.createElement("lexxy-prompt")
+  prompt.setAttribute("trigger", "@")
+  prompt.setAttribute("name", "mention")
+  prompt.setAttribute("src", "/rooms/" + document.querySelector("[data-stream]").dataset.room + "/mentions")
+  prompt.setAttribute("remote-filtering", "true")
+  prompt.setAttribute("empty-results", "No matches")
+  editor.append(prompt)
+  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention")
   if (field.value) editor.setAttribute("value", field.value)
   return editor
 }

@@ -72,7 +72,7 @@ func TestBrowserComposer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := (domain.InvitationsByMail{}).Join(ctx, db, invite.Code, "", domain.Registration{Name: "Pat", Email: "pat@example.org", Password: "other secret"})
+	second, err := (domain.InvitationsByMail{}).Join(ctx, db, invite.Code, "", domain.Registration{Name: "<em>Kevin</em>", Email: "pat@example.org", Password: "other secret"})
 	if err != nil {
 		t.Fatal(err)
 	}

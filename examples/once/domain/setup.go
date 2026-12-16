@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"strings"
@@ -59,6 +60,11 @@ func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) 
 			return "", nil
 		}
 		if err != nil {
+			return "", err
+		}
+		var secret [32]byte
+		rand.Read(secret[:])
+		if _, err := MentionKeys.Create(ctx, tx, MentionKeys.AccountID.Set(id), MentionKeys.Secret.Set(secret[:])); err != nil {
 			return "", err
 		}
 		if _, err := Invitations.Create(ctx, tx, Invitations.AccountID.Set(id), Invitations.Code.Set(joinCode())); err != nil {

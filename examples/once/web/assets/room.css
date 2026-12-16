@@ -159,3 +159,4 @@ form:not(.formatting) #composer lexxy-toolbar { display: none }
   text-decoration: underline;
   cursor: pointer;
 }
+.mention { font-weight: 600; color: #1656a7 }

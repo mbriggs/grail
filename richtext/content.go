@@ -26,6 +26,8 @@ type slot struct {
 	index    string
 	retain   bool
 	fragment template.HTML
+	kind     string
+	content  template.HTML
 }
 
 type resolveSlot func(token string) (slot, error)
@@ -215,7 +217,14 @@ func (w *writer) slot(token string) error {
 		return err
 	}
 	if value.retain {
-		w.markup.WriteString(`<action-text-attachment sgid="` + html.EscapeString(token) + `">`)
+		w.markup.WriteString(`<action-text-attachment sgid="` + html.EscapeString(token) + `"`)
+		if value.kind != "" {
+			w.markup.WriteString(` content-type="` + html.EscapeString(value.kind) + `"`)
+		}
+		if value.content != "" {
+			w.markup.WriteString(` content="` + html.EscapeString(string(value.content)) + `"`)
+		}
+		w.markup.WriteByte('>')
 	}
 	if value.fragment != "" {
 		w.markup.WriteString(string(value.fragment))

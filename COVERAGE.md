@@ -5563,11 +5563,24 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+[Room mentions](examples/once/domain/mentions_test.go) check forged,
+cross-room and revoked references, Unicode matching and renames.
+Removing the room predicate in an overlay allowed a cross-room write.
+Seven upstream autocomplete and composer tests passed (35 assertions).
+The Grail browser selects, saves, reloads, edits and quotes a name
+containing literal HTML. A textarea needs the HTML source as a string
+to preserve entities. [EditorWith](richtext/editor_test.go) replaces
+client-side DOM reconstruction and handles a second app’s
+[Trix gallery](examples/sqlite/gallery_test.go). Campfire owns the
+mention type, signing key and room policy. Plain pages avoid both
+queries. Pages with references read the key once and resolve active
+members in one query. The picker scans sorted names until 20 match.
+Large-room cost and allocations are unmeasured.
+
 [Quoted replies](examples/once/web/testdata/composer.mjs) retain emphasis,
 author and permalink. Without Campfire’s Lexxy citation node, sending
 dropped the cite. Both upstream browser tests passed (15 assertions).
-Grail confirms before replacing a draft. The mention check supplies a
-rendered span to verify literal text. Mention lookup remains open.
+Grail confirms before replacing a draft. The browser now quotes a real mention as literal text.
 
 [Composer](examples/once/web/testdata/composer.mjs) covers per-account
 and per-room drafts, denied storage, touch and desktop Enter, formatted

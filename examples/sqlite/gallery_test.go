@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -309,5 +311,37 @@ func TestGalleryProseBoundary(t *testing.T) {
 		if _, err := parseGallery(source); !errors.Is(err, errGallery) {
 			t.Fatal("unexpected gallery", source, err)
 		}
+	}
+}
+
+// A Trix gallery reference can be reopened by a different Action Text editor
+// without taking its caption or display markup from the client.
+func TestGalleryEditorAttachment(t *testing.T) {
+	ctx := t.Context()
+	shop, _ := photoShop(t)
+	refs, err := signed.New[string]("catalog.gallery", make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := Gallery{Photos: shop, References: refs, Visible: func(int64) bool { return true }}
+	shop.attach(t, 1, shop.upload(t, 32))
+	photo, err := inventory.ProductPhotos.Find(ctx, shop.DB, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	figure, err := g.Figure(photo, "untrusted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := richtext.Scan(figure, refs.Verify)
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := map[string]string{photo.AccessToken: "Tea"}
+	editor, err := doc.EditorWith(labels, "?", func(_, label string) (string, template.HTML, error) {
+		return "application/vnd.catalog.photo", template.HTML("<b>" + template.HTMLEscapeString(label) + "</b>"), nil
+	})
+	if err != nil || editor.Text != "Tea" || !strings.Contains(string(editor.HTML), `content="&lt;b&gt;Tea&lt;/b&gt;"`) || strings.Contains(string(editor.HTML), "untrusted") {
+		t.Fatal(editor, err)
 	}
 }
