@@ -51,6 +51,12 @@ reverses each sign while preserving the order. For example, from
 January 30, 2024 at noon, `Months(1).Sub(Days(1))` reaches February 28
 at noon. Applying `Days(1).Neg().Add(Months(1))` reaches February 29.
 
+`Scale` multiplies each component by a signed integer before applying
+the period. From January 31, 2024, `Months(1).Scale(2)` reaches March 31.
+Applying a month twice reaches February 29 and then March 29. Use the
+first approach for offsets from a fixed reporting date and the second
+when each period starts where the last one ended.
+
 Keep calendar and elapsed units separate even when their approximate
 lengths cancel. In Toronto on November 2, 2025, a calendar day from
 midnight takes 25 hours. Subtracting 24 hours then leaves one hour.

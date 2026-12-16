@@ -353,7 +353,7 @@ func TestRepeatedHourAcrossYears(t *testing.T) {
 
 func TestDurationDifferences(t *testing.T) {
 	// Include cancellation, exact endpoints and overflow on either side.
-	limits := []int64{math.MinInt64, math.MinInt64 + 1, -1, 0, 1, math.MaxInt64 - 1, math.MaxInt64}
+	limits := []int64{math.MinInt64, math.MinInt64 + 1, -2, -1, 0, 1, 2, math.MaxInt64 - 1, math.MaxInt64}
 	for _, a := range limits {
 		for _, b := range limits {
 			x, y := Elapsed(time.Duration(a)), Elapsed(time.Duration(b))
@@ -370,6 +370,7 @@ func TestDurationDifferences(t *testing.T) {
 			}
 			check(x.Add(y), new(big.Int).Add(big.NewInt(a), big.NewInt(b)))
 			check(x.Sub(y), new(big.Int).Sub(big.NewInt(a), big.NewInt(b)))
+			check(x.Scale(b), new(big.Int).Mul(big.NewInt(a), big.NewInt(b)))
 			check(y.Neg(), new(big.Int).Neg(big.NewInt(b)))
 		}
 	}
@@ -382,11 +383,42 @@ func TestDurationDifferences(t *testing.T) {
 		{base.Sub(delta), "P1M1DT-2H"},
 		{base.Neg(), "P-2M-1D"},
 		{base.Sub(base), "PT0S"},
+		{base.Scale(-3), "P-6M-3D"},
+		{base.Scale(0), "PT0S"},
 		{base, "P2M1D"},
 		{delta, "P1MT2H"},
 	} {
 		if got, err := tc.d.ISO8601(); err != nil || got != tc.want {
 			t.Errorf("got %q (%v), want %q", got, err, tc.want)
+		}
+	}
+}
+
+func TestScaleReportPeriod(t *testing.T) {
+	start := time.Date(2024, time.January, 31, 12, 0, 0, 0, time.UTC)
+	month := Months(1)
+	first, err := month.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repeated, err := month.Since(first)
+	if err != nil || repeated != time.Date(2024, time.March, 29, 12, 0, 0, 0, time.UTC) {
+		t.Fatalf("two monthly steps: %v (%v)", repeated, err)
+	}
+	scaled, err := month.Scale(2).Since(start)
+	if err != nil || scaled != time.Date(2024, time.March, 31, 12, 0, 0, 0, time.UTC) {
+		t.Fatalf("one two-month step: %v (%v)", scaled, err)
+	}
+	for _, invalid := range []Duration{
+		Elapsed(1).Add(month).Scale(math.MaxInt64),
+		Elapsed(math.MinInt64).Scale(-1).Scale(0),
+		Years(5000).Scale(2),
+	} {
+		if _, err := json.Marshal(invalid); err == nil {
+			t.Fatal("encoded out-of-range duration")
+		}
+		if _, err := invalid.Since(start); err == nil {
+			t.Fatal("applied out-of-range duration")
 		}
 	}
 }

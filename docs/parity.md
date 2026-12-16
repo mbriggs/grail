@@ -269,6 +269,12 @@ an overflowing intermediate. Its JSON stores signed fixed-point parts
 and drops canceled units. A calendar day and 24 hours remain distinct
 even when the approximate total is zero.
 
+Active Support multiplies each part by a numeric factor. Grail's
+`Scale` accepts signed integers, including zero, and retains fractional
+components to the billionth. It reports overflow on use or serialization.
+Ruby supports larger integers and fractional multipliers. The comparison
+covers the shared range and checks Go overflow separately.
+
 ### Record references
 
 Active Job [deserializes arguments before perform callbacks](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution.rb#L55-L73).

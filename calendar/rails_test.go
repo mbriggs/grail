@@ -218,6 +218,7 @@ func testRailsSignedWindows(t *testing.T) {
 day, month, hours = 1.day, 1.month, 2.hours
 values = [day, month, hours, 24.hours, day + month, month + day, hours + day, day + hours]
 windows = values.map { |d| -d } + values.product(values).map { |a,b| a - b }
+windows.concat((values + [1.5.days, ActiveSupport::Duration.parse("P0.5M")]).product([-2, 0, 2, 3]).map { |d,n| d * n })
 puts JSON.generate(JSON.parse(STDIN.read).flat_map do |stamp|
   start = Time.iso8601(stamp).in_time_zone("America/Toronto")
   windows.map do |window|
@@ -240,6 +241,19 @@ end)
 	for _, a := range values {
 		for _, b := range values {
 			windows = append(windows, a.Sub(b))
+		}
+	}
+	scaled := values
+	for _, spec := range []string{"P1.5D", "P0.5M"} {
+		d, err := ParseISO8601(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scaled = append(scaled, d)
+	}
+	for _, d := range scaled {
+		for _, n := range []int64{-2, 0, 2, 3} {
+			windows = append(windows, d.Scale(n))
 		}
 	}
 	if len(want) != len(starts)*len(windows) {

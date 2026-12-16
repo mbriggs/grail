@@ -33,6 +33,10 @@ func TestReportWindows(t *testing.T) {
 	fall := start(2025, 11, 2, 0, 0, 0)
 	january := start(2024, 1, 30, 12, 0, 123456789)
 	day, hours, month := calendar.Days(1), calendar.Hours(2), calendar.Months(1)
+	halfMonth, err := calendar.ParseISO8601("P0.5M")
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		start  job.ZonedTime
 		period calendar.Duration
@@ -47,6 +51,9 @@ func TestReportWindows(t *testing.T) {
 		{fall, calendar.Hours(24), "2025-11-02T23:00:00-05:00"},
 		{fall, day.Add(hours), "2025-11-03T02:00:00-05:00"},
 		{fall, hours.Add(day), "2025-11-03T01:00:00-05:00"},
+		{january, month.Scale(2), "2024-03-30T12:00:00.123456789-04:00"},
+		{january, halfMonth.Scale(3), "2024-02-29T12:00:00.123456789-05:00"},
+		{january, month.Scale(-2), "2023-11-30T12:00:00.123456789-05:00"},
 		{january, month.Sub(day), "2024-02-28T12:00:00.123456789-05:00"},
 		{january, day.Neg().Add(month), "2024-02-29T12:00:00.123456789-05:00"},
 		{january, day.Add(month), "2024-02-29T12:00:00.123456789-05:00"},

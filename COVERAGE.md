@@ -3750,8 +3750,12 @@ Rails mismatches, including February 28 instead of leap day.
 [Boundary tests](calendar/duration_test.go) compare signed nanosecond
 arithmetic with arbitrary-precision integers. FuzzDuration checks exact
 cancellation across JSON and compares negated Since with Ago whenever
-negation fits. The live signed comparison uses whole units. Fractional
-inputs and the int64 endpoints have separate Go checks.
+negation fits. The live comparison also multiplies the eight periods,
+one and a half days and half a month by −2, 0, 2 and 3. Each side
+serializes the result before applying it. A separate Go check starts
+on January 31, 2024 and distinguishes March 31 after one two-month step
+from March 29 after two monthly steps. The integer oracle covers
+products outside the shared range, including the minimum int64 times −1.
 
 ## Adjacent business days
 

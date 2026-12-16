@@ -171,10 +171,11 @@ handlers for streaming and other paths where they are simpler.
   owners and ambiguous keys. [Through a shared parent](../COVERAGE.md#through-a-shared-parent)
   covers nullable references, shared rooms, collated channel keys and
   owner-scoped counts. [Signed report windows](../COVERAGE.md#signed-report-windows)
-  cover duration subtraction and negation across job handoffs on both
-  engines. Next compare scaling a reporting period with applying it
-  repeatedly. Include month-end clamping, signed factors, fractional
-  components and overflow against Active Support.
+  cover subtraction, negation and scaling across job handoffs on both
+  engines, including month-end clamping and fractional components.
+  Next compare weekly reporting boundaries against Active Support.
+  Include explicit week starts, year changes and midnight transitions.
+  Check adjacent reports for omissions and duplicate rows on both engines.
 
 ## 4. Release readiness
 

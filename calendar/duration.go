@@ -93,7 +93,28 @@ func (d Duration) Add(other Duration) Duration { return d.combine(other, false) 
 func (d Duration) Sub(other Duration) Duration { return d.combine(other, true) }
 
 // Neg reverses each sign without reversing the order of the steps.
-func (d Duration) Neg() Duration { return Duration{}.Sub(d) }
+func (d Duration) Neg() Duration { return d.Scale(-1) }
+
+// Scale multiplies each component by factor, preserving step order.
+// Months(1).Scale(2) advances January 31 to March 31 in one step.
+func (d Duration) Scale(factor int64) Duration {
+	if d.overflow || factor == 1 {
+		return d
+	}
+	if factor == 0 {
+		return Duration{}
+	}
+	parts := slices.Clone(d.parts)
+	for i, p := range parts {
+		product := p.amount * factor
+		// MinInt64 / -1 wraps, so division alone misses this overflow.
+		if (factor == -1 && p.amount == math.MinInt64) || product/factor != p.amount {
+			return Duration{overflow: true}
+		}
+		parts[i].amount = product
+	}
+	return Duration{parts: parts}
+}
 
 // Subtract directly so MinInt64 - MinInt64 can cancel even though the
 // positive magnitude of either operand cannot fit in an int64.
