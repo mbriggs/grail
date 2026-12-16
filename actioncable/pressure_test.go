@@ -95,25 +95,28 @@ func (room *replayRoom) server(t *testing.T) *actioncable.Server {
 	}}
 }
 
+func pipeClient(t *testing.T, srv *actioncable.Server, path, id string) client {
+	t.Helper()
+	ws, _, err := websocket.Dial(t.Context(), "ws://example.org/"+path, &websocket.DialOptions{
+		HTTPClient:   &http.Client{Transport: pipeTransport{srv}},
+		HTTPHeader:   http.Header{"Origin": {"http://example.org"}},
+		Subprotocols: []string{actioncable.Protocol},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ws.CloseNow() })
+	c := client{t, t.Context(), ws}
+	c.expect("welcome", "")
+	c.send("subscribe", id, "")
+	return c
+}
+
 func slowSubscriber(t *testing.T, mode string) {
 	var room replayRoom
 	srv := room.server(t)
 	const id = `{"channel":"Room"}`
-	connect := func(path string) client {
-		ws, _, err := websocket.Dial(t.Context(), "ws://example.org/"+path, &websocket.DialOptions{
-			HTTPClient:   &http.Client{Transport: pipeTransport{srv}},
-			HTTPHeader:   http.Header{"Origin": {"http://example.org"}},
-			Subprotocols: []string{actioncable.Protocol},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { ws.CloseNow() })
-		c := client{t, t.Context(), ws}
-		c.expect("welcome", "")
-		c.send("subscribe", id, "")
-		return c
-	}
+	connect := func(path string) client { return pipeClient(t, srv, path, id) }
 	read := func(c client, values ...string) {
 		for i, want := range values {
 			if got := c.expect("", id).Message; !reflect.DeepEqual(got, []any{float64(i + 1), want}) {
@@ -193,5 +196,76 @@ func TestRailsWriteRecovery(t *testing.T) {
 	}
 	if room.connected.Load() != 2 {
 		t.Fatal(room.connected.Load())
+	}
+}
+
+// Observe serialization independently of what makes it onto the wire.
+type countedReply struct{ calls *atomic.Int32 }
+
+func (r countedReply) MarshalJSON() ([]byte, error) {
+	return json.Marshal(r.calls.Add(1))
+}
+
+func TestReplyPressure(t *testing.T) {
+	run := testcases.Expect(t, 3)
+	for _, mode := range []string{"resume", "shutdown", "timeout"} {
+		run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls atomic.Int32
+				value := countedReply{&calls}
+				srv := replyServer(map[string]actioncable.Action{
+					"receive": func(context.Context, json.RawMessage) (any, error) {
+						return actioncable.Replies{value, value, value}, nil
+					},
+				})
+				c := pipeClient(t, srv, "history", roomA)
+				c.expect("confirm_subscription", roomA)
+				c.send("message", roomA, `{}`)
+				synctest.Wait()
+				if calls.Load() != 1 {
+					t.Fatal("read ahead of first write", calls.Load())
+				}
+				if got := c.expect("", roomA).Message; got != float64(1) {
+					t.Fatal(got)
+				}
+				synctest.Wait()
+				if calls.Load() != 2 {
+					t.Fatal("second write not blocked", calls.Load())
+				}
+				switch mode {
+				case "timeout":
+					time.Sleep(5 * time.Second)
+					synctest.Wait()
+					if _, _, err := c.ws.Read(t.Context()); err == nil {
+						t.Fatal("late frame")
+					}
+				case "shutdown":
+					done := make(chan error, 1)
+					go func() { done <- srv.Shutdown(t.Context()) }()
+					synctest.Wait()
+					// A write already handed to the transport can still complete.
+					if got := c.expect("", roomA).Message; got != float64(2) {
+						t.Fatal(got)
+					}
+					if f := c.expect("disconnect", ""); f.Reason != "server_restart" {
+						t.Fatal(f)
+					}
+					c.ws.CloseNow()
+					if err := <-done; err != nil {
+						t.Fatal(err)
+					}
+				case "resume":
+					for _, n := range []float64{2, 3} {
+						if got := c.expect("", roomA).Message; got != n {
+							t.Fatal(got)
+						}
+					}
+					return
+				}
+				if calls.Load() != 2 {
+					t.Fatal("serialized after stop", calls.Load())
+				}
+			})
+		})
 	}
 }

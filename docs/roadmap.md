@@ -190,9 +190,11 @@ handlers for streaming and other paths where they are simpler.
   compare decoded text and file bytes with Ruby Mail through Action
   Mailbox. [Receipt sweeps](../COVERAGE.md#locked-receipt-backlogs)
   pass locked rows once, preserve operator retries and restart without
-  a durable checkpoint. Next compare multiple replies from one Action
-  Cable command with Rails. Check ordering, cancellation, rejection,
-  slow readers and isolation between subscriptions.
+  a durable checkpoint. [Ordered action replies](../COVERAGE.md#ordered-action-replies)
+  cover multiple messages, isolation, cancellation and backpressure.
+  Next compare switching streams on an active subscription with Rails.
+  Exercise source replacement, revocation during a switch, cleanup of
+  the old source and delivery to unaffected subscriptions.
 
 ## 4. Release readiness
 

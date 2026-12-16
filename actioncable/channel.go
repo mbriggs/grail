@@ -19,6 +19,11 @@ type Subscribe func(context.Context, json.RawMessage) (Channel, error)
 // A non-nil result is sent to this subscription only.
 type Action func(context.Context, json.RawMessage) (any, error)
 
+// Replies is a finite sequence of messages returned by a successful Action.
+// Each element is sent in order to the invoking subscription. Ordinary
+// slices remain one JSON message. Use Stream for long-running producers.
+type Replies []any
+
 // Transmit waits for the serial writer to write one JSON value.
 // Success does not confirm receipt by the client.
 // Pass the producer context so revocation interrupts a waiting send.
@@ -148,11 +153,28 @@ func (c *session) execute(conn Connection, cmd command) error {
 		if err != nil {
 			return c.failed(sub, err)
 		}
-		if reply != nil {
-			return c.message(sub, reply)
-		}
+		return c.respond(sub, reply)
 	default:
 		return errInvalid
+	}
+	return nil
+}
+
+func (c *session) respond(sub *subscription, reply any) error {
+	if reply == nil {
+		return nil
+	}
+	replies, ok := reply.(Replies)
+	if !ok {
+		return c.message(sub, reply)
+	}
+	for _, value := range replies {
+		if cause := context.Cause(sub.ctx); cause != nil {
+			return cause
+		}
+		if err := c.message(sub, value); err != nil {
+			return err
+		}
 	}
 	return nil
 }

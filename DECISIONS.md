@@ -2539,6 +2539,23 @@ measures the gain and guards the query plan. The cost is a wider partial
 index, an index rebuild on upgrade and a bounded sort of deleted keys.
 Keep the database clock, cleanup cadence and retention interval explicit.
 
+### D89. How can one Action Cable command send several messages?
+
+Return `actioncable.Replies{rows, cursor}` to send two messages to the
+invoking subscription. A normal slice remains one array. Only the outer
+result has this meaning. Keep the existing action signature and the
+single socket writer. This avoids passing a writer through every action
+and prevents a retained callback from writing after the action returns.
+
+[Rails transmits during the action](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/channel/base.rb#L245-L256).
+Grail starts sending only on successful return. An error rejects the
+whole result before encoding. After writing starts, failure can leave a
+prefix visible. Bound the result in application code because the entire
+series stays in memory and shares the command loop with heartbeats.
+Use Stream for incremental production and changing permissions.
+[Socket checks](COVERAGE.md#ordered-action-replies) exercise both the
+Rails channel and the receiving JavaScript client.
+
 ## Pending
 
 None.

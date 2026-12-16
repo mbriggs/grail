@@ -3980,6 +3980,25 @@ checks revocation while a producer waits for a writer. The
 [upstream comparison](#solid-cable-drain) also delays a listener through
 a partial flush. These are separate schedules.
 
+### Ordered action replies
+
+[The channel comparison](actioncable/replies_test.go) passes identical
+commands to [Rails perform_action](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/channel/base.rb#L189-L200)
+and a live Grail socket. A [Ruby connection recorder](actioncable/testdata/replies.rb)
+captures five transmissions across two identifiers. Compare order,
+identifier and JSON values, including an array, null, false and Unicode.
+A resubscription confirmation bounds the trace. The [Rails JavaScript client](actioncable/testdata/client.mjs)
+receives both history frames before the next command's echo. Go tests
+also cover empty replies, ordinary slices, rejecting one subscription
+while the other remains active and a second frame that fails to encode.
+
+[Pipe tests](actioncable/pressure_test.go) count marshaler calls at
+blocked writes. Virtual time covers resume, timeout and shutdown.
+Removing the cancellation check with a Go overlay serialized a third
+frame after shutdown while the second was in flight. The wire comparison
+covers successful commands. [D89](DECISIONS.md#d89-how-can-one-action-cable-command-send-several-messages)
+describes partial delivery and the difference in action error handling.
+
 ### Slow socket delivery
 
 [TestSlowSubscriber](actioncable/pressure_test.go) connects two WebSocket

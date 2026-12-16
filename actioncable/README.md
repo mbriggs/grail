@@ -41,6 +41,27 @@ const echo = consumer.subscriptions.create({channel: "Echo", room_id: 7}, {
 
 The [client integration test](client_test.go) runs the sibling Rails checkout’s JavaScript bundle under Node with a real WebSocket. It skips when the bundle or Node WebSocket is unavailable. The [socket tests](server_test.go) run with Go alone.
 
+## Several replies to one command
+
+Return `actioncable.Replies` from a successful action for a short,
+ordered series. For example, a history action can deliver a page of
+messages followed by the position for the next page.
+
+```go
+return actioncable.Replies{messages, map[string]int64{"after": lastID}}, nil
+```
+
+The client receives two calls to `received` on the invoking subscription.
+Returning `messages` alone sends a single JSON array. An empty
+`Replies` sends nothing. A nil element sends JSON null. An action error
+discards its result, including any replies.
+
+Keep the series short. The socket finishes these writes before handling
+other commands, including unsubscribe and heartbeat checks. A later
+encoding or write failure cannot retract earlier frames. For live updates,
+per-message authorization or a producer that needs to wait on the client,
+use [Stream](#application-connections-and-channels) and its send callback.
+
 ## Application connections and channels
 
 For an authenticated application, keep identity on one object per socket.

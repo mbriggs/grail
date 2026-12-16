@@ -48,7 +48,10 @@ func TestRailsClient(t *testing.T) {
 				if err := json.Unmarshal(raw, &id); err != nil || id.Room != 7 {
 					return actioncable.Channel{}, actioncable.ErrReject
 				}
-				return actioncable.Channel{Actions: map[string]actioncable.Action{"say": func(_ context.Context, data json.RawMessage) (any, error) { return data, nil }}, Close: func() { close(closed) }}, nil
+				return actioncable.Channel{Actions: map[string]actioncable.Action{
+					"say":     func(_ context.Context, data json.RawMessage) (any, error) { return data, nil },
+					"history": history,
+				}, Close: func() { close(closed) }}, nil
 			},
 		}}, nil
 	}})
