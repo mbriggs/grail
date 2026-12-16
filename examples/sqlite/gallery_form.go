@@ -21,11 +21,17 @@ var galleryForm = template.Must(template.New("gallery").Parse(`<!doctype html>
 <title>Edit gallery for {{.Name}}</title>
 <link rel="stylesheet" href="/assets/trix.css">
 <script defer src="/assets/trix.js"></script>
+{{if .Uploads}}
+<meta name="csrf-token" content="{{.Token}}">
+<script defer src="/assets/activestorage.js"></script>
+<script defer src="/assets/gallery.js"></script>
+{{end}}
 <form method="post">
 <input type="hidden" name="authenticity_token" value="{{.Token}}">
 <input type="hidden" name="version" value="{{.Version}}">
 <input type="hidden" id="body" name="gallery" value="{{.Editor}}">
-<trix-editor class="trix-content" input="body" aria-label="Gallery"></trix-editor>
+<trix-editor class="trix-content" input="body" {{if .Uploads}}data-direct-upload-url="/products/{{.ID}}/gallery/{{.Version}}/uploads"{{end}} aria-label="Gallery"></trix-editor>
+<output role="status"></output>
 <button type="submit">Save gallery</button>
 </form>
 <a href="?preview=1">View gallery</a>`))
@@ -71,8 +77,9 @@ func (g Gallery) showForm(w http.ResponseWriter, r *http.Request, id int64) erro
 		}
 		return galleryForm.Execute(out, struct {
 			Name, Token, Editor string
-			Version             int64
-		}{row.Name, web.Token(r), editor, row.LockVersion})
+			Version, ID         int64
+			Uploads             bool
+		}{row.Name, web.Token(r), editor, row.LockVersion, id, g.pending != nil})
 	})
 }
 

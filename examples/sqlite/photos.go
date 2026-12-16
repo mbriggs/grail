@@ -156,8 +156,9 @@ func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 			continue
 		}
 		removed, err := sqlite.Transaction(ctx, p.DB, func(tx *sqlite.Tx) (bool, error) {
-			f := inventory.ProductPhotos
-			used, err := f.Where(f.BlobKey.Eq(key)).Exists(ctx, tx)
+			var used bool
+			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM product_photos WHERE blob_key=?1)
+ OR EXISTS(SELECT 1 FROM gallery_photos WHERE blob_key=?1)`, key).Scan(&used)
 			if err != nil || used {
 				return false, err
 			}
@@ -217,12 +218,17 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f := inventory.ProductPhotos
-	key, err := sqlite.Pick(r.Context(), p.DB, f.BlobKey.SelectFrom(f.Where(f.AccessToken.Eq(token))))
+	var key string
+	err = p.DB.QueryRowContext(r.Context(), `SELECT blob_key FROM product_photos WHERE access_token=?1
+ UNION ALL SELECT blob_key FROM gallery_photos WHERE access_token=?1`, token).Scan(&key)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
+	p.servePreview(w, r, key)
+}
+
+func (p Photos) servePreview(w http.ResponseWriter, r *http.Request, key string) {
 	if !photoDir.MatchString(key) {
 		http.NotFound(w, r)
 		return

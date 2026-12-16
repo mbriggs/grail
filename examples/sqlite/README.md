@@ -943,7 +943,7 @@ directories. Keep the sweep grace period longer than both grants.
 [Gallery](gallery.go) stores ordered groups of Trix figures in a product.
 Each occurrence has its own caption. A quote follows the specific attachment
 and disappears when that attachment is removed or replaced. The source
-product owns the file. A gallery never extends the file's lifetime.
+product owns the file. A quote never extends the source file's lifetime.
 
 Authorize the destination product first. Supply a source visibility check
 using the current user's permissions. Keep it local since it also runs
@@ -999,8 +999,42 @@ still apply to the decoded and stored documents.
 A successful save redirects to the editor. Follow **View gallery** to
 see the reader markup. A stale product or a removed source returns
 409. Reopen the editor to see current figures before retrying. Invalid
-gallery content returns 422. Upload new files through the separate
-[photo form](#direct-browser-uploads) before quoting them.
+gallery content returns 422.
+
+### Upload directly from Trix
+
+Use [Gallery.UploadForm](gallery_upload.go) to let staff insert new
+photos without replacing the product's primary photo. Use the Trix
+assets above and mount Rails' `activestorage.js` at
+`/assets/activestorage.js`. The handler serves the [upload script](gallery.js),
+gallery form, signed PUT, temporary previews and thumbnail links.
+
+```go
+editor, err := gallery.UploadForm(secret, authorize)
+if err != nil {
+    return err
+}
+mux.Handle("/", editor)
+```
+
+Use a dedicated mux for the editor. The handler owns `/products/`.
+Return a stable staff ID from `authorize(r, productID)` on every permitted
+request and an empty string on denial. As with the form above, construct
+the gallery with the current viewer's source permissions. A shared
+handler is suitable only when those permissions are shared.
+
+The file picker accepts an image for upload. The server checks PNG or
+JPEG bytes and the SHA-256 digest before publishing. The save button stays
+disabled during uploads. A failed upload removes the pending figure.
+The temporary preview and attachment grant are bound to the editor,
+product and revision. Refresh after a conflict and upload again.
+
+Saving replaces the grant with a durable signed reference. Repeated
+figures share one attachment. Removing the last occurrence from its
+owning gallery or deleting the product revokes that attachment. Run
+`Photos.Sweep` with the same grace period as for primary uploads to
+reclaim unreferenced files. The migration refuses rollback with attached
+gallery photos. Move or remove those attachments before downgrading.
 
 ## Edit stock and warehouse aisles together
 

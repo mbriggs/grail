@@ -134,6 +134,13 @@ CREATE TABLE original_uploads (
     reserved_at INTEGER NOT NULL DEFAULT (unixepoch())
 ) STRICT, WITHOUT ROWID
 ;
+CREATE TABLE gallery_photos (
+    access_token TEXT PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES products ON DELETE CASCADE,
+    blob_key TEXT NOT NULL UNIQUE,
+    filename TEXT NOT NULL
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -176,6 +183,8 @@ CREATE INDEX grail_jobs_finished ON grail_jobs_batches(finished_at) WHERE failed
 CREATE INDEX grail_jobs_members ON grail_jobs_pending(batch_id) WHERE batch_id IS NOT NULL
 ;
 CREATE INDEX grail_jobs_expiring_processes ON grail_jobs_processes(expires_at)
+;
+CREATE INDEX gallery_by_product ON gallery_photos(product_id)
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -291,3 +300,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216022434);
 INSERT INTO schema_migrations(version) VALUES (20261216030000);
 INSERT INTO schema_migrations(version) VALUES (20261216031000);
 INSERT INTO schema_migrations(version) VALUES (20261216053000);
+INSERT INTO schema_migrations(version) VALUES (20261216060000);

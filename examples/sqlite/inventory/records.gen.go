@@ -209,6 +209,188 @@ func (opsCategory) writePlan(row Category, collect bool) ([]any, record.Row[Cate
 	return []any{before.ID}, fields, nil
 }
 
+type GalleryPhoto struct {
+	revision    *GalleryPhoto `db:"-" json:"-"`
+	AccessToken string        `db:"access_token"`
+	ProductID   int64         `db:"product_id"`
+	BlobKey     string        `db:"blob_key"`
+	Filename    string        `db:"filename"`
+	Product     *Product      `db:"-" json:"-"`
+}
+
+func snapshotGalleryPhoto(row *GalleryPhoto) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsGalleryPhoto) Original(row GalleryPhoto) (GalleryPhoto, bool) {
+	if row.revision == nil {
+		return GalleryPhoto{}, false
+	}
+	baseline := *row.revision
+	snapshotGalleryPhoto(&baseline)
+	return *baseline.revision, true
+}
+
+type opsGalleryPhoto struct{}
+
+var batchesGalleryPhoto = record.BatchSchema[GalleryPhoto]{Keys: []record.BatchKey{
+	{Columns: []string{"access_token"}, Primary: true, Collations: []string{"BINARY"}},
+	{Columns: []string{"blob_key"}, Collations: []string{"BINARY"}},
+}, Columns: map[string]func(*GalleryPhoto) any{
+	"access_token": func(row *GalleryPhoto) any { return row.AccessToken },
+	"product_id":   func(row *GalleryPhoto) any { return row.ProductID },
+	"blob_key":     func(row *GalleryPhoto) any { return row.BlobKey },
+	"filename":     func(row *GalleryPhoto) any { return row.Filename },
+}}
+
+func relationGalleryPhoto() sqlite.Relation[GalleryPhoto] {
+	return sqlite.From[GalleryPhoto]("", "gallery_photos", []string{"access_token", "product_id", "blob_key", "filename"}, func(row *GalleryPhoto) []any {
+		return []any{&row.AccessToken, &row.ProductID, &row.BlobKey, &row.Filename}
+	}).WithBatchSchema(&batchesGalleryPhoto).WithSnapshot(snapshotGalleryPhoto)
+}
+
+type tableGalleryPhoto struct {
+	sqlite.Relation[GalleryPhoto]
+	opsGalleryPhoto
+	AccessToken arel.SQLiteText[*GalleryPhoto]
+	ProductID   arel.Number[*GalleryPhoto, int64, int64, float64]
+	BlobKey     arel.SQLiteText[*GalleryPhoto]
+	Filename    arel.SQLiteText[*GalleryPhoto]
+	Product     sqlite.Association[GalleryPhoto, Product]
+}
+
+var GalleryPhotos = tableGalleryPhoto{
+	Relation:    relationGalleryPhoto(),
+	AccessToken: arel.SQLiteTextColumn[*GalleryPhoto]("access_token"),
+	ProductID:   arel.NumericColumn[*GalleryPhoto, int64, int64, float64]("product_id"),
+	BlobKey:     arel.SQLiteTextColumn[*GalleryPhoto]("blob_key"),
+	Filename:    arel.SQLiteTextColumn[*GalleryPhoto]("filename"),
+	Product: sqlite.NewAssociation("GalleryPhoto.Product", relationProduct(), []string{"id"}, func(row *GalleryPhoto) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
+	}, func(row *GalleryPhoto, items []Product) {
+		row.Product = nil
+		if len(items) > 0 {
+			row.Product = &items[0]
+		}
+	}).WithForeignKeys([]string{"product_id"}),
+}
+
+func (opsGalleryPhoto) Diff(before, after *GalleryPhoto) record.Diff[GalleryPhoto] {
+	var d record.Diff[GalleryPhoto]
+	record.Compare(&d, &GalleryPhotos.AccessToken, before.AccessToken, after.AccessToken)
+	record.Compare(&d, &GalleryPhotos.ProductID, before.ProductID, after.ProductID)
+	record.Compare(&d, &GalleryPhotos.BlobKey, before.BlobKey, after.BlobKey)
+	record.Compare(&d, &GalleryPhotos.Filename, before.Filename, after.Filename)
+	return d
+}
+func defaultsGalleryPhoto() GalleryPhoto {
+	return GalleryPhoto{}
+}
+
+var storeGalleryPhoto = sqlite.NewStore[GalleryPhoto]("", "gallery_photos", []string{"access_token"}, []string{"access_token", "product_id", "blob_key", "filename"}, []string(nil), relationGalleryPhoto()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_gallery_photos_1", Columns: []string{"access_token"}, Dialect: arel.SQLite, TargetSQL: "(\"access_token\" COLLATE \"BINARY\")"},
+	record.UniqueIndex{Name: "sqlite_autoindex_gallery_photos_2", Columns: []string{"blob_key"}, Dialect: arel.SQLite, TargetSQL: "(\"blob_key\" COLLATE \"BINARY\")"},
+)
+
+func (opsGalleryPhoto) BuildInsert(rows []record.Row[GalleryPhoto], opts record.InsertOptions[GalleryPhoto]) (arel.Mutation[*GalleryPhoto], error) {
+	return storeGalleryPhoto.BuildInsert(rows, opts)
+}
+
+func (opsGalleryPhoto) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[GalleryPhoto], opts record.InsertOptions[GalleryPhoto]) ([]GalleryPhoto, error) {
+	return storeGalleryPhoto.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsGalleryPhoto) BuildUpsert(rows []record.Row[GalleryPhoto], opts record.UpsertOptions[GalleryPhoto]) (arel.Mutation[*GalleryPhoto], error) {
+	return storeGalleryPhoto.BuildUpsert(rows, opts)
+}
+
+func (opsGalleryPhoto) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[GalleryPhoto], opts record.UpsertOptions[GalleryPhoto]) ([]GalleryPhoto, error) {
+	return storeGalleryPhoto.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsGalleryPhoto) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[GalleryPhoto]) (GalleryPhoto, bool, error) {
+	return storeGalleryPhoto.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsGalleryPhoto) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[GalleryPhoto]) (GalleryPhoto, bool, error) {
+	return storeGalleryPhoto.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsGalleryPhoto) Key(keyAccessToken string) record.Key[GalleryPhoto] {
+	return record.NewKey[GalleryPhoto](arel.Arg("", "TEXT", keyAccessToken))
+}
+
+func (opsGalleryPhoto) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[GalleryPhoto]) (GalleryPhoto, error) {
+	return storeGalleryPhoto.Create(ctx, db, fields...)
+}
+
+func (opsGalleryPhoto) Find(ctx context.Context, db sqlite.DB, keyAccessToken string) (GalleryPhoto, error) {
+	return storeGalleryPhoto.Find(ctx, db, keyAccessToken)
+}
+
+func (opsGalleryPhoto) Update(ctx context.Context, db sqlite.DB, keyAccessToken string, fields ...record.Assignment[GalleryPhoto]) (GalleryPhoto, error) {
+	return storeGalleryPhoto.Update(ctx, db, []any{keyAccessToken}, fields...)
+}
+
+func (opsGalleryPhoto) Destroy(ctx context.Context, db sqlite.DB, keyAccessToken string) (GalleryPhoto, error) {
+	return storeGalleryPhoto.Destroy(ctx, db, keyAccessToken)
+}
+
+var draftGalleryPhoto = defaultsGalleryPhoto()
+
+func (opsGalleryPhoto) New() GalleryPhoto {
+	row := defaultsGalleryPhoto()
+	row.revision = &draftGalleryPhoto
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsGalleryPhoto) Changes(row GalleryPhoto) record.Diff[GalleryPhoto] {
+	if row.revision == nil {
+		return record.Diff[GalleryPhoto]{}
+	}
+	before := row.revision
+	if row.revision != &draftGalleryPhoto {
+		row.AccessToken = before.AccessToken
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsGalleryPhoto) Save(ctx context.Context, db sqlite.DB, row GalleryPhoto) (GalleryPhoto, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return GalleryPhoto{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeGalleryPhoto.Update(ctx, db, keys, fields...)
+}
+
+func (opsGalleryPhoto) writePlan(row GalleryPhoto, collect bool) ([]any, record.Row[GalleryPhoto], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked GalleryPhoto: use New or load a full record")
+	}
+	insert := before == &draftGalleryPhoto
+	var fields record.Row[GalleryPhoto]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &GalleryPhotos.AccessToken, before.AccessToken, row.AccessToken, insert)
+		}
+		record.AppendChange(&fields, &GalleryPhotos.ProductID, before.ProductID, row.ProductID, insert)
+		record.AppendChange(&fields, &GalleryPhotos.BlobKey, before.BlobKey, row.BlobKey, insert)
+		record.AppendChange(&fields, &GalleryPhotos.Filename, before.Filename, row.Filename, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.AccessToken}, fields, nil
+}
+
 type OriginalUpload struct {
 	revision   *OriginalUpload `db:"-" json:"-"`
 	BlobKey    string          `db:"blob_key"`
@@ -759,19 +941,20 @@ func (opsProductPhoto) writePlan(row ProductPhoto, collect bool) ([]any, record.
 }
 
 type Product struct {
-	revision                    *Product      `db:"-" json:"-"`
-	ID                          int64         `db:"id"`
-	Name                        string        `db:"name"`
-	InventoryCount              int64         `db:"inventory_count"`
-	CreatedAt                   time.Time     `db:"created_at"`
-	UpdatedAt                   time.Time     `db:"updated_at"`
-	LockVersion                 int64         `db:"lock_version"`
-	CategoryID                  *int64        `db:"category_id"`
-	Gallery                     string        `db:"gallery"`
-	Placements                  []Placement   `db:"-" json:"-"`
-	ProductPhoto                *ProductPhoto `db:"-" json:"-"`
-	Category                    *Category     `db:"-" json:"-"`
-	WarehousesThroughPlacements []Warehouse   `db:"-" json:"-"`
+	revision                    *Product       `db:"-" json:"-"`
+	ID                          int64          `db:"id"`
+	Name                        string         `db:"name"`
+	InventoryCount              int64          `db:"inventory_count"`
+	CreatedAt                   time.Time      `db:"created_at"`
+	UpdatedAt                   time.Time      `db:"updated_at"`
+	LockVersion                 int64          `db:"lock_version"`
+	CategoryID                  *int64         `db:"category_id"`
+	Gallery                     string         `db:"gallery"`
+	GalleryPhotos               []GalleryPhoto `db:"-" json:"-"`
+	Placements                  []Placement    `db:"-" json:"-"`
+	ProductPhoto                *ProductPhoto  `db:"-" json:"-"`
+	Category                    *Category      `db:"-" json:"-"`
+	WarehousesThroughPlacements []Warehouse    `db:"-" json:"-"`
 }
 
 func snapshotProduct(row *Product) {
@@ -822,6 +1005,7 @@ type tableProduct struct {
 	LockVersion                 arel.Number[*Product, int64, int64, float64]
 	CategoryID                  arel.Number[*Product, int64, int64, float64]
 	Gallery                     arel.SQLiteText[*Product]
+	GalleryPhotos               childAssociation[Product, GalleryPhoto]
 	Placements                  childAssociation[Product, Placement]
 	ProductPhoto                childAssociation[Product, ProductPhoto]
 	Category                    sqlite.Association[Product, Category]
@@ -838,6 +1022,14 @@ var Products = tableProduct{
 	LockVersion:    arel.NumericColumn[*Product, int64, int64, float64]("lock_version"),
 	CategoryID:     arel.NumericColumn[*Product, int64, int64, float64]("category_id"),
 	Gallery:        arel.SQLiteTextColumn[*Product]("gallery"),
+	GalleryPhotos: childAssociation[Product, GalleryPhoto]{sqlite.NewAssociation("Product.GalleryPhotos", relationGalleryPhoto(), []string{"product_id"}, func(row *Product) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Product, items []GalleryPhoto) {
+		if items == nil {
+			items = []GalleryPhoto{}
+		}
+		row.GalleryPhotos = items
+	}).WithParent("products", []string{"id"}).WithInverse("GalleryPhoto.Product", func(child *GalleryPhoto, owner *Product) { child.Product = owner }), &storeGalleryPhoto, childPlanner[GalleryPhoto](opsGalleryPhoto{}).writePlan},
 	Placements: childAssociation[Product, Placement]{sqlite.NewAssociation("Product.Placements", relationPlacement(), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Product, items []Placement) {

@@ -14,7 +14,7 @@ var referenceMinimum = map[string]int{
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
 	"GRAIL_SOLID_QUEUE_ROOT":   5,
-	"GRAIL_PLAYWRIGHT":         37,
+	"GRAIL_PLAYWRIGHT":         38,
 }
 
 // These browser tests also use the Rails checkout. Excluding browser
@@ -24,6 +24,7 @@ var railsBrowsers = []testKey{
 	{"github.com/mbriggs/grail/examples/campfire", "TestBrowserRevocationDuringRender"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserDirectPhoto"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryForm"},
+	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryUpload"},
 }
 
 func referenceCounts(browser bool) map[string]int {

@@ -135,9 +135,12 @@ handlers for streaming and other paths where they are simpler.
   [Catalog revalidation](../COVERAGE.md#conditional-catalog-responses)
   covers dates and ETags, GET and HEAD, public and private cards and
   filter cookies in buffered responses.
-  Next insert a new figure through the SQLite gallery editor. Compare
-  Action Text and Trix upload handling, then exercise failed uploads,
-  authorization changes, save and redisplay through Chromium.
+  [Trix uploads](../COVERAGE.md#gallery-uploads) cover new photos,
+  failed uploads, authorization changes, redisplay and cleanup.
+  Next compare Solid Queue's `bin/jobs check` with Grail's worker
+  startup validation. Exercise configuration checks from a generated
+  application on both engines. Verify errors before claiming any jobs
+  or writing registrations and schedules.
 
 ## 4. Release readiness
 

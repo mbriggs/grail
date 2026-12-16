@@ -1,0 +1,130 @@
+package sqlite
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"errors"
+	"io/fs"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/web"
+)
+
+//go:embed gallery.js
+var galleryScript []byte
+
+// UploadForm adds direct uploads to Form. Mount Trix and activestorage.js
+// separately. authorize checks destination access and returns an editor ID.
+// Visible governs source photos, including this product's inline photos.
+func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) string) (http.Handler, error) {
+	e, err := g.Photos.newEditor(secret, authorize, "catalog.gallery.attach")
+	if err != nil {
+		return nil, err
+	}
+	browser := http.NewServeMux()
+	browser.HandleFunc("/products/{id}/gallery", func(w http.ResponseWriter, r *http.Request) {
+		_, user := e.editor(w, r)
+		if user == "" {
+			return
+		}
+		request := g
+		request.pending, request.editor = e.edits, user
+		request.Form(w, r)
+	})
+	browser.HandleFunc("POST /products/{id}/gallery/{version}/uploads", e.reserveUpload)
+	browser.HandleFunc("GET /products/{id}/gallery/preview/{token}", func(w http.ResponseWriter, r *http.Request) {
+		id, user := e.editor(w, r)
+		if user == "" {
+			return
+		}
+		edit, err := e.edits.Verify(r.PathValue("token"))
+		if err != nil || edit.Product != id || edit.Editor != sha256.Sum256([]byte(user)) || g.Visible == nil || !g.Visible(id) {
+			http.NotFound(w, r)
+			return
+		}
+		if err := galleryRevision(r.Context(), e.DB, id, edit.Version); err != nil {
+			if errors.Is(err, record.ErrStale) {
+				http.NotFound(w, r)
+			} else {
+				web.Failure(w, r, err)
+			}
+			return
+		}
+		e.servePreview(w, r, edit.Key)
+	})
+	mux := http.NewServeMux()
+	mux.Handle("/products/", web.FormsWithLimit(browser, GalleryFormLimit))
+	mux.HandleFunc("PUT /uploads/{token}", e.put)
+	mux.Handle("GET /photos/{token}", g.Photos)
+	mux.HandleFunc("GET /assets/gallery.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Write(galleryScript)
+	})
+	return mux, nil
+}
+
+// Replace temporary, editor-bound grants with permanent attachment
+// references inside the same writer transaction as the version check.
+func (g Gallery) claim(ctx context.Context, tx *sqlite.Tx, id, version int64, items []galleryItem) error {
+	claimed := map[string]string{}
+	for i, item := range items {
+		grant, ok := strings.CutPrefix(item.Token, "upload:")
+		if !ok {
+			continue
+		}
+		token, ok := claimed[grant]
+		if !ok {
+			if len(claimed) == 0 {
+				if err := galleryRevision(ctx, tx, id, version); err != nil {
+					return err
+				}
+			}
+			var err error
+			token, err = g.attachUpload(ctx, tx, id, version, grant)
+			if err != nil {
+				return err
+			}
+			claimed[grant] = token
+		}
+		items[i].Token = token
+	}
+	return nil
+}
+
+func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version int64, grant string) (string, error) {
+	if g.pending == nil || g.editor == "" {
+		return "", errGallery
+	}
+	edit, err := g.pending.Verify(grant)
+	if err != nil || edit.Product != id || edit.Version != version || edit.Editor != sha256.Sum256([]byte(g.editor)) || !photoDir.MatchString(edit.Key) {
+		return "", errGallery
+	}
+	if _, err := g.Files.Stat(edit.Key + "/original"); errors.Is(err, fs.ErrNotExist) {
+		return "", errGallery
+	} else if err != nil {
+		return "", err
+	}
+	f := inventory.GalleryPhotos
+	key := "gallery-" + rand.Text()
+	_, err = f.Create(ctx, tx, f.AccessToken.Set(key), f.ProductID.Set(id), f.BlobKey.Set(edit.Key), f.Filename.Set(edit.Filename))
+	if err != nil {
+		return "", err
+	}
+	return g.References.SignURL(key, time.Time{})
+}
+
+func galleryRevision(ctx context.Context, db sqlite.DB, id, version int64) error {
+	p := inventory.Products
+	current, err := p.Where(p.ID.Eq(id), p.LockVersion.Eq(version)).Exists(ctx, db)
+	if err == nil && !current {
+		return record.ErrStale
+	}
+	return err
+}

@@ -3761,6 +3761,30 @@ code and compare an embedded partial with a standalone render of the same
 product after further scaffolding. The fixture uses a small substitution
 language. It establishes no compatibility with third-party engines.
 
+## Gallery uploads
+
+[Chromium](examples/sqlite/testdata/gallery_upload.mjs) follows the Rails
+[Trix system test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/test/system/trix_editor_test.rb)
+through the attachment picker, upload, caption, save and reopened editor.
+An invalid PNG fails the PUT. A paused valid PUT keeps save disabled.
+A denied submission leaves the revision available for a permitted save.
+The [browser harness](examples/sqlite/gallery_upload_test.go) loads the
+Rails Active Storage client and compares Action Text's canonical figures
+and plain text with the saved document. The application supplies the
+Trix event listener to choose SHA-256 and temporary upload grants.
+
+Two SQLite handles check rejection before publication, editor, product,
+purpose and revision isolation, rollback on lost visibility, repeated
+figures, primary photo survival, stale replay, preview expiry on save,
+last-reference revocation and sweeping. Temporary Go overlays omitting
+the editor check or excluding gallery rows from the sweeper caused a
+wrong-editor save and a missing live thumbnail respectively. Both failed
+the local regression. A separate migration check
+refuses downgrade while photos exist and reopens the schema after a
+cascading delete and downgrade. These checks cover the local file store.
+The browser comparison supplies attachables to Rails directly and does
+not exercise GlobalID lookup or a remote object service.
+
 ## Gallery form submissions
 
 [Chromium](examples/sqlite/testdata/gallery_form.mjs) drags the second

@@ -2414,6 +2414,24 @@ checks cannot identify personalized bytes or control outer middleware.
 The [shop and Action Pack checks](COVERAGE.md#conditional-catalog-responses)
 exercise the distinction.
 
+### D83. Who owns a photo inserted through Trix?
+
+SQLite inventory gives each new upload a [gallery attachment](examples/sqlite/db/migrate/20261216060000_gallery_photos.sql)
+owned by its destination product. Inserting a second photo leaves the
+product's primary image and existing quotes intact. Repeating an image
+can give it a second caption without storing its bytes again. The owner
+can revoke all quotes by removing its last occurrence.
+
+Rails' [attachment uploader](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actiontext/app/javascript/actiontext/attachment_upload.js)
+returns an attachable SGID and blob URL after a direct upload. Inventory
+uses Rails' Active Storage client with SHA-256 and gives Trix a temporary
+grant and preview URL. Only a successful versioned save issues the
+durable reference. This costs a second attachment lookup in the same
+SQL statement and requires periodic file cleanup. It keeps abandoned
+uploads out of the catalog and allows the application to recheck the
+editor and product at save time. The ownership rules live in the
+[shop](examples/sqlite/README.md#upload-directly-from-trix).
+
 ## Pending
 
 None.

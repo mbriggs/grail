@@ -152,6 +152,8 @@ github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorRecovery
 github.com/mbriggs/grail/examples/sqlite.TestSharedProductPhoto
 github.com/mbriggs/grail/examples/sqlite.TestPhotoCaptions
 github.com/mbriggs/grail/examples/sqlite.TestGalleryForm
+github.com/mbriggs/grail/examples/sqlite.TestGalleryUpload
+github.com/mbriggs/grail/examples/sqlite.TestGalleryMigration
 github.com/mbriggs/grail/examples/sqlite.TestGalleryProseBoundary
 github.com/mbriggs/grail/examples/sqlite.TestProductGallery
 github.com/mbriggs/grail/examples/sqlite.TestPhotoPurgeDuringDetach

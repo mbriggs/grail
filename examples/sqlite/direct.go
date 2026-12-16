@@ -38,15 +38,10 @@ type photoEditor struct {
 // links. Mount /assets/activestorage.js separately. authorize returns a
 // stable editor ID for a permitted product, or an empty string to deny.
 func (p Photos) Editor(secret []byte, authorize func(*http.Request, int64) string) (http.Handler, error) {
-	uploads, err := signed.New[photoUpload]("catalog.photo.put", secret)
+	e, err := p.newEditor(secret, authorize, "catalog.photo.attach")
 	if err != nil {
 		return nil, err
 	}
-	edits, err := signed.New[photoEdit]("catalog.photo.attach", secret)
-	if err != nil {
-		return nil, err
-	}
-	e := photoEditor{p, uploads, edits, authorize}
 	browser := http.NewServeMux()
 	browser.HandleFunc("GET /products/{id}/photo", e.form)
 	browser.HandleFunc("POST /products/{id}/photo/{version}/uploads", e.reserveUpload)
@@ -267,4 +262,13 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 	default:
 		web.Failure(w, r, err)
 	}
+}
+
+func (p Photos) newEditor(secret []byte, authorize func(*http.Request, int64) string, purpose string) (photoEditor, error) {
+	uploads, err := signed.New[photoUpload]("catalog.photo.put", secret)
+	if err != nil {
+		return photoEditor{}, err
+	}
+	edits, err := signed.New[photoEdit](purpose, secret)
+	return photoEditor{p, uploads, edits, authorize}, err
 }

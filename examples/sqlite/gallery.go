@@ -28,6 +28,8 @@ type Gallery struct {
 	Photos
 	References *signed.Verifier[string]
 	Visible    func(productID int64) bool
+	pending    *signed.Verifier[photoEdit]
+	editor     string
 }
 
 type galleryItem struct {
@@ -240,20 +242,33 @@ func (g Gallery) resolve(ctx context.Context, db sqlite.DB, items []galleryItem)
 		}
 		keys[i] = token
 	}
-	f := inventory.ProductPhotos
-	rows, err := f.Where(f.AccessToken.In(keys...)).All(ctx, db)
+	bind, err := json.Marshal(keys)
 	if err != nil {
 		return nil, err
 	}
-	byKey := make(map[string]inventory.ProductPhoto, len(rows))
-	for _, row := range rows {
-		if g.Visible != nil && g.Visible(row.ProductID) {
-			byKey[row.AccessToken] = row
+	rows, err := db.QueryContext(ctx, `WITH wanted AS (SELECT value FROM json_each(?1))
+ SELECT access_token,product_id,filename FROM product_photos WHERE access_token IN wanted
+ UNION ALL SELECT access_token,product_id,filename FROM gallery_photos WHERE access_token IN wanted`, string(bind))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	byKey := make(map[string]inventory.ProductPhoto, len(keys))
+	for rows.Next() {
+		var row inventory.ProductPhoto
+		if err := rows.Scan(&row.AccessToken, &row.ProductID, &row.Filename); err != nil {
+			return nil, err
 		}
+		byKey[row.AccessToken] = row
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	ordered := make([]inventory.ProductPhoto, len(keys))
 	for i, key := range keys {
-		ordered[i] = byKey[key]
+		if row, ok := byKey[key]; ok && g.Visible != nil && g.Visible(row.ProductID) {
+			ordered[i] = row
+		}
 	}
 	return ordered, nil
 }
@@ -310,22 +325,31 @@ func (g Gallery) Save(ctx context.Context, id, version int64, source string) err
 	if err != nil {
 		return err
 	}
-	markup, err := doc.markup()
-	if err != nil {
-		return err
-	}
-	if len(markup) > galleryStorageLimit {
-		return errGallery
-	}
 	_, err = sqlite.Transaction(ctx, g.DB, func(tx *sqlite.Tx) (inventory.Product, error) {
+		if err := g.claim(ctx, tx, id, version, doc.items); err != nil {
+			return inventory.Product{}, err
+		}
+		markup, err := doc.markup()
+		if err != nil {
+			return inventory.Product{}, err
+		}
+		if len(markup) > galleryStorageLimit {
+			return inventory.Product{}, errGallery
+		}
 		rows, err := g.resolve(ctx, tx, doc.items)
 		if err != nil {
 			return inventory.Product{}, err
 		}
+		keep := make([]string, 0, len(rows))
 		for _, row := range rows {
 			if row.AccessToken == "" {
 				return inventory.Product{}, record.ErrStale
 			}
+			keep = append(keep, row.AccessToken)
+		}
+		f := inventory.GalleryPhotos
+		if _, err := f.Where(f.ProductID.Eq(id), f.AccessToken.NotIn(keep...)).DeleteAll(ctx, tx); err != nil {
+			return inventory.Product{}, err
 		}
 		p := inventory.Products
 		return p.Update(ctx, tx, id, version, p.Gallery.Set(markup))
