@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"image"
 	"image/png"
 	"net/http"
@@ -135,15 +136,25 @@ func deskMessage(t *testing.T, width int) []byte {
 	}
 	msg := receiptMessage("Delivery", nil)
 	msg.Recipient = "tickets@example.org"
-	msg.HTML = `<base href="https://tracker.invalid/"><style>@import "/track";</style><p>Tea &amp; 茶 &lt;img src=/track&gt;</p><a href="/track"><img src="cid:photo@shop.test" srcset="/track 1x" onload="fetch('/track')"></a><img src="https://tracker.invalid/pixel"><img src="/track"><img src="cid:absent@shop.test"><img src="cid:download@shop.test"><svg><image href="/track"/></svg><script>fetch('/track')</script>`
+	const markup = `<base href="https://tracker.invalid/"><style>@import "/track";</style><p>Tea &amp; 茶 &lt;img src=/track&gt;</p><a href="/track"><img src="cid:photo@shop.test" srcset="/track 1x" onload="fetch('/track')"></a><img src="https://tracker.invalid/pixel"><img src="/track"><img src="cid:absent@shop.test"><img src="cid:download@shop.test"><svg><image href="/track"/></svg><script>fetch('/track')</script>`
+	msg.HTML = markup
 	msg.Attachments = []mailer.Attachment{
 		{Name: "photo.png", Type: "image/png", ContentID: "photo@shop.test", Data: photo.Bytes()},
 		{Name: "download.bin", Type: "application/octet-stream", ContentID: "download@shop.test", Data: photo.Bytes()},
 		{Name: "bad.png", Type: "image/png", ContentID: "bad@shop.test", Data: []byte("<svg/>")},
 	}
+	// The second ticket has a Shift_JIS HTML alternative alongside
+	// a UTF-8 text body. Keep a short placeholder clear of soft line breaks.
+	if width == 2 {
+		msg.HTML = template.HTML(strings.Replace(markup, "茶", "X", 1))
+	}
 	raw, err := msg.Encode(time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if width == 2 {
+		raw = bytes.Replace(raw, []byte("text/html; charset=utf-8"), []byte("text/html; charset=Shift_JIS"), 1)
+		raw = bytes.Replace(raw, []byte("&amp; X"), []byte("&amp; =92=83"), 1)
 	}
 	return raw
 }

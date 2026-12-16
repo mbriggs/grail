@@ -4678,7 +4678,29 @@ Ruby Mail recovers both Czech bodies. The ticket handler bounces the
 truncated source. With that delimiter restored and CRLF framing, both
 bodies match Ruby on both versions of the fixture. Latin-1 and Latin-2
 conversion precedes the shared limit. 32,768 Latin-2 ž characters fit
-exactly and one more ASCII byte bounces. Other legacy charsets bounce.
+exactly and one more ASCII byte bounces.
+
+#### Ticket character sets
+
+[The desk handler](mailbox/tickets_test.go) also accepts Windows-1251,
+Windows-1252, Shift_JIS, EUC-JP, GBK, Big5 and EUC-KR. All seven valid
+samples bounced before the change. [The comparison](mailbox/mime_test.go)
+checks fixed wire bytes against the expected Unicode text and live
+[Action Mailbox](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/mail_ext/from_source.rb)
+with Ruby Mail. Identical Shift_JIS input becomes UTF-8 茶 in a body
+and remains bytes 92 83 (hex) in a text attachment. After conversion,
+21,845 Windows-1252 euro signs and one ASCII byte exactly fill the
+64 KiB budget. A second ASCII byte bounces.
+
+Ruby Mail substitutes U+FFFD for an undefined Windows-1252 byte or a
+truncated Shift_JIS or GBK sequence. The desk rejects legacy decoder
+substitution to avoid saving altered text. A literal UTF-8 U+FFFD survives.
+A malformed second alternative rolls back the ticket and its already
+inserted first part on PostgreSQL. [Chromium](mailbox/testdata/tickets.mjs)
+reads the stored Shift_JIS HTML alternative after reassignment and sees
+the same prose as the UTF-8 version. The sample set does not establish
+full code page or alias equivalence. Unknown labels bounce. Charset
+policy belongs to the application handler under [D51](DECISIONS.md#d51-where-does-inbound-delivery-commit).
 
 [Inline files](mailbox/mime_test.go) match Mail on the HTML, filename,
 content ID and bytes. A malformed or repeated ID header, an inline part

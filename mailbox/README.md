@@ -44,7 +44,11 @@ inside that branch for a fresh receiver per attempt. See the
 
 The worker parses headers with net/mail and rejects malformed top-level
 content types, including multipart without a boundary. The handler owns
-part decoding and any stricter body validation. Treat the sender and
+part decoding and any stricter body validation. The [ticket handler](tickets_test.go)
+shows how to decode transfer encoding first, convert body text to UTF-8
+and enforce one byte limit across all parts after conversion. Attachments
+keep their original bytes after transfer decoding, even for text files.
+See the [tested character sets and limits](../COVERAGE.md#ticket-character-sets). Treat the sender and
 recipient headers as untrusted. [Stockroom](../examples/store/inventory/inbound.go)
 requires one To address and a live subscription token.
 

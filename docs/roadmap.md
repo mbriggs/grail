@@ -186,9 +186,11 @@ handlers for streaming and other paths where they are simpler.
   additions, removal, redisplay and rollback. [Indexed field grouping](../COVERAGE.md#indexed-field-grouping)
   bounds discarded rows and removes repeated scans in the shop. [Singular photo edits](../COVERAGE.md#singular-photo-edits)
   compare Rails `update_only` across creation, conflicting IDs, edits and
-  removal. Next compare inbound ticket decoding for additional character
-  sets with Action Mailbox and Ruby Mail. Check malformed bytes, decoded
-  size limits and the stored message shown to the recipient.
+  removal. [Ticket character sets](../COVERAGE.md#ticket-character-sets)
+  compare decoded text and file bytes with Ruby Mail through Action
+  Mailbox. Next exercise sustained receipt cleanup contention in
+  Stockroom. Check progress past locked rows, retry during a sweep,
+  worker restart and the cost of scanning a locked backlog.
 
 ## 4. Release readiness
 

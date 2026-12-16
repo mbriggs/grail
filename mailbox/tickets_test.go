@@ -1,6 +1,7 @@
 package mailbox
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"io"
@@ -13,7 +14,12 @@ import (
 
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record"
+	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/korean"
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/encoding/traditionalchinese"
 )
 
 const ticketLimit = 64 << 10
@@ -88,28 +94,54 @@ func (b *ticketBody) read(h mail.Header, src io.Reader, related bool, save func(
 	}
 	// Transcode body text after transfer decoding and before charging the
 	// shared byte budget. Preserve attachments byte for byte, even text.
-	charset := strings.ToLower(params["charset"])
+	charset := ""
 	if p.Name == "" {
-		switch charset {
-		case "", "utf-8", "us-ascii":
-		case "iso-8859-1":
-			src = charmap.ISO8859_1.NewDecoder().Reader(src)
-		case "iso-8859-2":
-			src = charmap.ISO8859_2.NewDecoder().Reader(src)
-		default:
-			return ErrBounce
+		charset = strings.ToLower(params["charset"])
+		if charset == "" {
+			charset = "utf-8"
 		}
 	}
-	data, err := io.ReadAll(io.LimitReader(src, int64(b.remaining)+1))
-	if err != nil || len(data) > b.remaining {
-		return ErrBounce
-	}
-	if p.Name == "" && (!utf8.Valid(data) || charset == "us-ascii" && len(data) != utf8.RuneCount(data)) {
-		return ErrBounce
+	data, err := ticketBytes(src, charset, b.remaining)
+	if err != nil {
+		return err
 	}
 	b.remaining -= len(data)
 	p.Data = data
 	return save(p)
+}
+
+var ticketEncodings = map[string]encoding.Encoding{
+	"iso-8859-1":   charmap.ISO8859_1,
+	"iso-8859-2":   charmap.ISO8859_2,
+	"windows-1251": charmap.Windows1251,
+	"windows-1252": charmap.Windows1252,
+	"shift_jis":    japanese.ShiftJIS,
+	"euc-jp":       japanese.EUCJP,
+	"gbk":          simplifiedchinese.GBK,
+	"big5":         traditionalchinese.Big5,
+	"euc-kr":       korean.EUCKR,
+}
+
+func ticketBytes(src io.Reader, charset string, remaining int) ([]byte, error) {
+	legacy := ticketEncodings[charset]
+	if legacy != nil {
+		src = legacy.NewDecoder().Reader(src)
+	} else if charset != "" && charset != "utf-8" && charset != "us-ascii" {
+		return nil, ErrBounce
+	}
+	data, err := io.ReadAll(io.LimitReader(src, int64(remaining)+1))
+	if err != nil || len(data) > remaining {
+		return nil, ErrBounce
+	}
+	// Legacy decoders signal bad input with U+FFFD. Literal U+FFFD is
+	// valid in UTF-8 and file bytes never undergo character conversion.
+	if legacy != nil && bytes.ContainsRune(data, utf8.RuneError) {
+		return nil, ErrBounce
+	}
+	if charset != "" && (!utf8.Valid(data) || charset == "us-ascii" && len(data) != utf8.RuneCount(data)) {
+		return nil, ErrBounce
+	}
+	return data, nil
 }
 
 func (b *ticketBody) disposition(h mail.Header, related bool, p *ticketPart) error {

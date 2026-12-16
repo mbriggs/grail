@@ -288,7 +288,9 @@ func TestTicketDelivery(t *testing.T) {
 	unrelated := bytes.Replace(inline, []byte("multipart/related"), []byte("multipart/mixed"), 1)
 	two := relatedMessage(t, "first", mailer.Attachment{Name: "second.png", Type: "image/png", Data: []byte("second"), ContentID: "other@shop.test"})
 	duplicatePart := bytes.Replace(two, []byte("<other@shop.test>"), []byte("<photo@shop.test>"), 1)
-	rejected := [][]byte{truncated, many, badName, badID, duplicateHeader, unrelated, duplicatePart}
+	// Fail the second body after the first has already been stored.
+	badText := bytes.Replace(deskMessage(t, 2), []byte("=92=83"), []byte("=82=20"), 1)
+	rejected := [][]byte{truncated, many, badName, badID, duplicateHeader, unrelated, duplicatePart, badText}
 	for _, bad := range rejected {
 		post(bad)
 		if worked, err := router.ProcessOne(ctx, db, routeMessage); !worked || err != nil {
@@ -370,13 +372,35 @@ func TestRailsTicketParts(t *testing.T) {
 	// Ruby Mail recovers both bodies even from the original.
 	sources = append(sources, complete, fixture)
 	want = append(want, bodies, bodies)
-	inline := deskMessage(t, 1)
+	inline := deskMessage(t, 2)
 	parts, err := readTicket(inline)
 	if err != nil || len(parts) != 5 || parts[2].CID != "photo@shop.test" {
 		t.Fatal(parts, err)
 	}
 	sources = append(sources, inline)
 	want = append(want, parts)
+	// Identical transfer encoding and charset, different disposition.
+	mixed := []byte("Content-Type: multipart/mixed; boundary=split\r\n\r\n--split\r\n")
+	mixed = append(mixed, ticketText("Shift_JIS", "base64", "koM=")...)
+	mixed = append(mixed, "\r\n--split\r\nContent-Disposition: attachment; filename=tea.txt\r\n"...)
+	mixed = append(mixed, ticketText("Shift_JIS", "base64", "koM=")...)
+	mixed = append(mixed, "\r\n--split--\r\n"...)
+	leaves, err := readTicket(mixed)
+	if err != nil || len(leaves) != 2 || string(leaves[0].Data) != "茶" || !bytes.Equal(leaves[1].Data, []byte{0x92, 0x83}) {
+		t.Fatal(leaves, err)
+	}
+	sources = append(sources, mixed)
+	want = append(want, leaves)
+	for _, tc := range ticketCharsets {
+		raw := ticketText(tc.header, tc.encoding, tc.body)
+		decoded := tc.want
+		if decoded == "" {
+			// Ruby Mail substitutes a replacement character. The desk bounces instead.
+			decoded = "�"
+		}
+		sources = append(sources, raw)
+		want = append(want, []ticketPart{{Kind: "text/plain", Data: []byte(decoded)}})
+	}
 	in, err := json.Marshal(sources)
 	if err != nil {
 		t.Fatal(err)
@@ -390,8 +414,29 @@ func TestRailsTicketParts(t *testing.T) {
 	}
 }
 
+// Encoded wire samples are independent of the Go decoders.
+type ticketCharset struct{ header, encoding, body, want string }
+
+var ticketCharsets = []ticketCharset{
+	{"windows-1251", "quoted-printable", "=D7=E0=E9", "Чай"},
+	{"Windows-1252", "quoted-printable", "=80", "€"},
+	{"Shift_JIS", "base64", "koM=", "茶"},
+	{"EUC-JP", "quoted-printable", "=C3=E3", "茶"},
+	{"GBK", "quoted-printable", "=B2=E8", "茶"},
+	{"Big5", "quoted-printable", "=AF=F9", "茶"},
+	{"EUC-KR", "quoted-printable", "=C2=F7", "차"},
+	{"windows-1252", "quoted-printable", "=81", ""},
+	{"shift_jis", "quoted-printable", "=82", ""},
+	{"GBK", "quoted-printable", "=A1", ""},
+	{"utf-8", "quoted-printable", "=EF=BF=BD", "�"},
+}
+
+func ticketText(header, encoding, body string) []byte {
+	return []byte("Content-Type: text/plain; charset=" + header + "\r\nContent-Transfer-Encoding: " + encoding + "\r\n\r\n" + body)
+}
+
 func TestTicketCharset(t *testing.T) {
-	for _, tc := range []struct{ header, encoding, body, want string }{
+	cases := []ticketCharset{
 		{"iso-8859-2", "quoted-printable", "V=E1=BEen=FD", "Vážený"},
 		{"ISO-8859-1", "quoted-printable", "caf=E9", "café"},
 		{"iso-8859-2", "8bit", strings.Repeat("\xbe", ticketLimit/2), strings.Repeat("ž", ticketLimit/2)},
@@ -399,9 +444,11 @@ func TestTicketCharset(t *testing.T) {
 		{"utf-8", "quoted-printable", "=FF", ""},
 		{"us-ascii", "quoted-printable", "=C3=A9", ""},
 		{"unknown", "quoted-printable", "hi", ""},
-	} {
-		raw := "Content-Type: text/plain; charset=" + tc.header + "\r\nContent-Transfer-Encoding: " + tc.encoding + "\r\n\r\n" + tc.body
-		parts, err := readTicket([]byte(raw))
+		{"windows-1252", "8bit", strings.Repeat("\x80", ticketLimit/3) + "!", strings.Repeat("€", ticketLimit/3) + "!"},
+		{"windows-1252", "8bit", strings.Repeat("\x80", ticketLimit/3) + "!!", ""},
+	}
+	for _, tc := range append(cases, ticketCharsets...) {
+		parts, err := readTicket(ticketText(tc.header, tc.encoding, tc.body))
 		if tc.want == "" {
 			if err != ErrBounce || len(parts) != 0 {
 				t.Errorf("accepted %s body (%d bytes)", tc.header, len(tc.body))
