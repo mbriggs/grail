@@ -2454,6 +2454,53 @@ Campfire rejects these shapes with 400 before selecting a body or format.
 The test compares the saved message and file with their original values
 and checks job and broadcast counts.
 
+## Large room memberships
+
+[Bind tests](arel/any_test.go) send 65,536 distinct IDs through pgx.
+An expanded list hits the extended protocol limit of 65,535 parameters.
+One array succeeds. Tests cover nil, empty and repeated values, NULL
+under negation, input mutation, alias qualification, placeholder reuse,
+missing columns and SQLite rejection.
+
+[Campfire](examples/campfire/membership_test.go) saves a closed room
+with 65,536 distinct members, checks every ID and reduces it to two
+using 65,536 entries. The second user loses this membership but keeps
+one in a different room. Removing the room condition with a Go overlay
+deleted that second membership and failed the test.
+
+An open room keeps its original name, sole membership and preference when a
+proposed closed room has no members, a missing user or an inactive user.
+The last two cases also include a valid new user whose grant must roll back.
+
+[Active Record](examples/campfire/testdata/membership.rb) compares
+inclusion and exclusion of 65,536 IDs against three stored users. It
+checks a rejected association replacement and a successful replacement
+after deduplication. The raw duplicate list violates the same unique
+index. Rails can clear the association. Campfire requires a nonempty
+closed room. The large write runs through the Go domain operation,
+outside the HTTP form limits.
+
+[BenchmarkMembershipBinds](arel/any_test.go) constructs a predicate
+and compiles one SELECT with 4,096 int32 IDs. Three 300 ms samples
+on Go 1.27.3, Apple M5 Pro, gave median 430 µs, 844,228 bytes and
+16,118 allocations for expanded binds versus 2.67 µs, 16,960 bytes
+and 16 allocations for one array. This compares two Go query builders.
+Campfire already bound an array in handwritten SQL. It still sends one
+grant and one removal statement. Its chat archive grew from 211,875,196
+to 211,883,600 bytes with the same generated models (`go list -export`,
+previous sources from `89a624e` via overlay). Both builds hit the cache,
+so these numbers say nothing about rebuild time.
+
+On PostgreSQL 18.7 with JIT off, two alternating runs of the validation
+query took 1,790 and 1,792 ms for array containment versus 11.9 and
+11.6 ms for set difference. Each run tested three arrays of consecutive
+bigints starting at one, with 4,096, 16,384 and 65,536 elements. A
+temporary table held IDs 1 through 65,536. For each array compare
+`ids <@ ARRAY(SELECT id FROM selected WHERE id <= n)` with
+`NOT EXISTS (SELECT unnest(ids) EXCEPT SELECT id FROM selected WHERE id <= n)`.
+These timings exclude grants, triggers, network payloads and concurrent
+writers. They explain the change, without imposing a timing threshold.
+
 ## Targeted row locks
 
 [Active Record and Grail](record/lock_rails_test.go) lock the left,

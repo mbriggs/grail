@@ -7,7 +7,6 @@ arel/aggregate.go:(Number).SubExpr
 arel/aggregate.go:(Window).Entire
 arel/aggregate.go:DenseRank
 arel/aggregate.go:Rank
-arel/column.go:(Array).Contains
 arel/column.go:(Expr).InQuery
 arel/column.go:(Expr).NotInQuery
 arel/column.go:(Ordered).GtColumn
@@ -15,8 +14,6 @@ arel/column.go:(Ordered).GteColumn
 arel/column.go:(Ordered).LtColumn
 arel/column.go:(Ordered).LteColumn
 arel/column.go:ColumnEqualKey
-arel/column.go:arrayContainsPred
-arel/column.go:arrayContainsPred.func1@1155520f3c7663aa
 arel/expression.go:(Column).IsNotDistinctFrom
 arel/expression.go:(Expr).Div
 arel/expression.go:(Expr).DivExpr

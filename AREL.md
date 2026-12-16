@@ -562,6 +562,30 @@ This example assumes explicit IDs are allowed and omitted columns have defaults 
 - Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
 - Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[*T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
 
+### Large PostgreSQL ID lists
+
+Use `arel.EqAny` to bind one array of values for a scalar column.
+[Campfire](examples/campfire/chat/administration.go) removes memberships
+outside a validated list while retaining the room filter.
+
+```go
+keep := arel.EqAny(Memberships.UserID, userIDs)
+removed := Memberships.Where(Memberships.RoomID.Eq(roomID), keep.Not())
+count, err := removed.DeleteAll(ctx, tx)
+```
+
+**An empty or nil list matches nothing.** Negating that predicate selects
+every membership in this room. Reject an empty list before this write
+if the room must retain a member. A NULL element has PostgreSQL’s usual
+three-valued comparison behavior. A nonmatch can become unknown, which
+also fails a negated filter.
+
+The column determines the array type. Use values pgx can encode as its
+elements. Grail copies the slice when building the predicate. Keep any
+mutable elements unchanged until execution. For a portable list use
+`Memberships.UserID.In(userIDs...)` within the driver's bind limit.
+For a single value inside an array column use `column.Contains(value)`.
+
 ### Locking one side of a join
 
 [Campfire](examples/campfire/chat/direct.go) checks the current user's

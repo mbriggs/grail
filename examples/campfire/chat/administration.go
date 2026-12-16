@@ -112,7 +112,8 @@ func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64
 		if err = grant(ctx, tx, room.ID, s.Members, "mentions"); err != nil {
 			return Room{}, err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM memberships WHERE room_id=$1 AND NOT (user_id=ANY($2::bigint[]))`, room.ID, s.Members)
+		removed := Memberships.Where(Memberships.RoomID.Eq(room.ID), arel.EqAny(Memberships.UserID, s.Members).Not())
+		_, err = removed.DeleteAll(ctx, tx)
 		return room, err
 	})
 }
@@ -122,7 +123,8 @@ func grant(ctx context.Context, tx pgx.Tx, id int64, ids []int64, involvement st
 		return ErrRoom
 	}
 	// Check the requested set against active users in the same snapshot.
-	// An existing membership keeps its involvement preference.
+	// EXCEPT ignores duplicate IDs and avoids scanning the selected array
+	// once per member. Existing memberships keep their preferences.
 	var valid bool
 	err := tx.QueryRow(ctx, `WITH selected AS (
     SELECT id FROM users WHERE status='active' AND id=ANY($2::bigint[])
@@ -130,7 +132,7 @@ func grant(ctx context.Context, tx pgx.Tx, id int64, ids []int64, involvement st
     INSERT INTO memberships(room_id,user_id,involvement)
     SELECT $1,id,$3 FROM selected ON CONFLICT (room_id,user_id) DO NOTHING
 )
-SELECT $2::bigint[] <@ ARRAY(SELECT id FROM selected)`, id, ids, involvement).Scan(&valid)
+SELECT NOT EXISTS (SELECT unnest($2::bigint[]) EXCEPT SELECT id FROM selected)`, id, ids, involvement).Scan(&valid)
 	if err == nil && !valid {
 		return ErrRoom
 	}

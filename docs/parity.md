@@ -88,6 +88,14 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Large ID lists.** Rails [recompiles without prepared statements](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/connection_adapters/abstract/database_statements.rb#L42-L46)
+  past the [bind limit](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/bind_parameter_test.rb).
+  [Ecto SQL](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/lib/ecto/adapters/postgres/connection.ex#L950-L969)
+  uses one array for interpolated lists. Grail makes that choice
+  [explicit](../AREL.md#large-postgresql-id-lists). [Campfire](../COVERAGE.md#large-room-memberships)
+  rejects a missing member like Rails’ [ID writer](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/collection_association.rb#L65-L81).
+  Its unique membership pairs collapse repeated IDs. Rails also supports
+  [through associations with duplicates](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_many_through_associations_test.rb#L755-L763).
 * **Row locks.** Active Record accepts a [custom clause](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/select_manager.rb)
   and tests [wait policies](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/locking_test.rb).
   [Targeted locks](../COVERAGE.md#targeted-row-locks) match which rows

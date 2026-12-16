@@ -236,19 +236,18 @@ func (col Text[T]) ILike(pattern string) Predicate[T] { return col.compare(" ILI
 type Array[T, V any] struct{ Column[T, []V] }
 
 //go:noinline
-func arrayContainsPred(col string, v any) predCore {
-	param := value(v)
+func anyPred(left, right node) predCore {
 	return predCore{write: func(c *compiler, s string) {
 		c.postgresOnly("ANY")
-		param(c, s)
+		left.render(c, s)
 		c.WriteString(" = ANY (")
-		c.qualified(s, col)
+		right.render(c, s)
 		c.WriteByte(')')
 	}}
 }
 
 func (col Array[T, V]) Contains(v V) Predicate[T] {
-	return Predicate[T]{core: arrayContainsPred(string(col.Column), v)}
+	return Predicate[T]{core: anyPred(value(v), columnNode(string(col.Column)))}
 }
 
 type orderCore struct {

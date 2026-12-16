@@ -1,5 +1,14 @@
 package arel
 
+// EqAny compares a scalar column to a single PostgreSQL array parameter.
+// Nil and empty slices match no rows. The driver must support the array
+// type inferred from the column. The slice is copied, its elements are not.
+func EqAny[T, V any](col Field[T, V], values []V) Predicate[T] {
+	p := anyPred(field(col), value(append([]V{}, values...)))
+	p.local = true
+	return Predicate[T]{core: p}
+}
+
 // ArrayFrom builds a PostgreSQL array from a one-column query in result
 // order. An empty result produces an empty array.
 func ArrayFrom[T, V any](p Projection[V]) Expr[T, []V] {

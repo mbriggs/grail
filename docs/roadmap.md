@@ -110,10 +110,12 @@ handlers for streaming and other paths where they are simpler.
   cover replica startup, maintenance after replacement and shutdown behind a writer.
   [Targeted PostgreSQL locks](../COVERAGE.md#targeted-row-locks)
   leave joined memberships writable during a direct-room lookup.
-  Next check large membership changes against Active Record and
-  [Campfire’s grant and removal queries](../examples/campfire/chat/administration.go).
-  Compare bound arrays with expanded lists, including empty sets,
-  duplicates, missing users and rollback after a rejected grant.
+  [Large room memberships](../COVERAGE.md#large-room-memberships)
+  cover PostgreSQL bind limits, duplicate IDs and rejected grants.
+  Next compare moving window frames with Rails Arel. Exercise a rolling
+  inventory report on PostgreSQL and SQLite. Check tied timestamps,
+  partition edges, missing observations and frame bounds against an
+  independent calculation.
 
 ## 4. Release readiness
 

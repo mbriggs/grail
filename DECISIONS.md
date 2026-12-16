@@ -2305,6 +2305,22 @@ tasks in the shared table. This avoids duplicating mutable task lists
 at heartbeat time. It cannot tell an operator which keys an individual
 scheduler last observed. See the [restart checks](COVERAGE.md#sqlite-scheduler-and-dispatcher-supervision).
 
+### D79. How should PostgreSQL handle a large list of IDs?
+
+Choose `arel.EqAny(Users.ID, ids)` for a scalar column and one bound
+PostgreSQL array. Keep `Users.ID.In(ids...)` for an expanded list on
+either engine. Ecto SQL distinguishes an interpolated list from literals.
+Go’s variadic argument loses that distinction. An automatic cutoff also
+depends on other parameters in the statement and whether pgx can encode
+the array. The caller chooses explicitly. A package function avoids
+adding a method to every generated column.
+
+[Campfire](examples/campfire/chat/administration.go) uses the predicate
+for a room-scoped delete. Its grant still uses a native writable CTE so
+the active-user check and insertion share a snapshot. A set difference
+checks for missing IDs without requiring unique input. Empty input is a
+domain error before deletion. See the [measurements and limits](COVERAGE.md#large-room-memberships).
+
 ## Pending
 
 None.
