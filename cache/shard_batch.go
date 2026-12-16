@@ -141,7 +141,3 @@ func (s Sharded) Prune(ctx context.Context, limits Limits, batch int) (affected 
 	defer op.removed(&affected, &failure)
 	return s.all(ctx, func(p backendStore) (int64, error) { return p.Prune(ctx, limits, batch) })
 }
-
-func (s Sharded) Maintain(ctx context.Context, limits Limits, batch int, interval time.Duration) error {
-	return maintain(ctx, limits, batch, interval, s.Prune)
-}

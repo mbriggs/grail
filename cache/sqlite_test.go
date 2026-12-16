@@ -300,7 +300,8 @@ func TestMaintainSQLite(t *testing.T) {
 		set("first")
 		set("second")
 		done := make(chan error, 1)
-		go func() { done <- store.Maintain(ctx, cache.Limits{MaxEntries: 1}, 1, time.Hour) }()
+		sweep := cache.Maintenance{Limits: cache.Limits{MaxEntries: 1}, Batch: 1, Interval: time.Hour}
+		go func() { done <- sweep.Run(ctx, store.Prune) }()
 		synctest.Wait()
 		expect("first", false)
 		set("third")

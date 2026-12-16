@@ -69,7 +69,7 @@ func (p *labelPrinter) print(ctx context.Context, product inventory.Product) (st
 	html, err := p.store.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{TTL: time.Hour}, render)
 	// This renderer is pure and the product is already loaded. A failed
 	// cache write may follow a successful render, so only repeat safe work.
-	if dbErr, ok := errors.AsType[*sqlite.Error](err); ok && report.Single(err) && dbErr.Code()&255 == sqlite3.SQLITE_BUSY {
+	if labelBusy(err) {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
@@ -78,4 +78,22 @@ func (p *labelPrinter) print(ctx context.Context, product inventory.Product) (st
 		return render(ctx)
 	}
 	return html, err
+}
+
+func labelBusy(err error) bool {
+	dbErr, ok := errors.AsType[*sqlite.Error](err)
+	return ok && report.Single(err) && dbErr.Code()&255 == sqlite3.SQLITE_BUSY
+}
+
+// MaintainLabels clears expired labels between print runs. Cancel ctx
+// and wait for it to return before closing the store.
+func MaintainLabels(ctx context.Context, store cache.SQLite, batch int) error {
+	sweep := cache.Maintenance{Batch: batch, MaxBatches: 4, Interval: time.Second, Retry: func(err error) bool {
+		if !labelBusy(err) {
+			return false
+		}
+		report.Send(ctx, err, report.Options{Source: "inventory.labels.maintenance"})
+		return true
+	}}
+	return sweep.Run(ctx, store.Prune)
 }

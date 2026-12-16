@@ -21,3 +21,26 @@ ActiveRecord::Base.with_connection do |db|
     puts SolidCache::Entry.order(:id).pluck(:id).join(",")
   end
 end
+
+require "solid_cache/store/expiry"
+
+# Run scheduled work synchronously so only the choice of victims varies.
+class LabelStore < ActiveSupport::Cache::Store
+  include SolidCache::Store::Expiry
+
+  def expire_later
+    SolidCache::Entry.expire(expiry_batch_size, max_age: max_age, max_entries: nil, max_size: nil)
+  end
+end
+
+ActiveRecord::Base.with_connection do |db|
+  db.execute("TRUNCATE expiry_trace")
+  db.execute("INSERT INTO expiry_trace SELECT n, now()-interval '2 hours' FROM generate_series(1,24)n")
+  store = LabelStore.new(expiry_batch_size: 4, max_age: 3600)
+  3.times do |i|
+    start = 25 + 4*i
+    db.execute("INSERT INTO expiry_trace SELECT n, now() FROM generate_series(#{start},#{start+3})n")
+    store.track_writes(4)
+    puts [SolidCache::Entry.where("id <= 24").count, SolidCache::Entry.where("id > 24").count].join(",")
+  end
+end

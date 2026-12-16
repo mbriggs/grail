@@ -51,13 +51,25 @@ func freshSQLite(t testing.TB) SQLite {
 // A periodic maintenance pass through a warm cache should have little work.
 func BenchmarkPruneFresh(b *testing.B) {
 	run := func(b *testing.B, prune func(context.Context, Limits, int) (int64, error)) {
-		ctx := b.Context()
-		b.ReportAllocs()
-		for b.Loop() {
-			n, err := prune(ctx, Limits{MaxAge: time.Hour}, 100)
-			if n != 0 || err != nil {
-				b.Fatal(n, err)
-			}
+		for _, tc := range []struct {
+			name   string
+			limits Limits
+		}{
+			{"age", Limits{MaxAge: time.Hour}},
+			{"entries", Limits{MaxEntries: 20000}},
+			{"bytes", Limits{MaxBytes: 1 << 20}},
+		} {
+			b.Run(tc.name, func(b *testing.B) {
+				limits := tc.limits
+				ctx := b.Context()
+				b.ReportAllocs()
+				for b.Loop() {
+					n, err := prune(ctx, limits, 100)
+					if n != 0 || err != nil {
+						b.Fatal(n, err)
+					}
+				}
+			})
 		}
 	}
 	b.Run("postgres", func(b *testing.B) { run(b, Postgres{DB: freshPostgres(b), Namespace: "labels"}.Prune) })

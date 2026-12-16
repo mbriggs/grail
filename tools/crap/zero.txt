@@ -47,9 +47,7 @@ arel/postgres.go:(Range).Overlaps
 arel/postgres.go:(TSVector).Search
 arel/select.go:(Select).ForKeyShare
 arel/sqlite.go:ForeignKeyEqual
-cache/expiry.go:(Postgres).Maintain
 cache/shard_batch.go:(Sharded).GetVersions
-cache/shard_batch.go:(Sharded).Maintain
 cache/sharded.go:(*ShardError).Error
 cache/sharded.go:(*ShardError).Unwrap
 cache/values.go:(Values).Delete

@@ -189,7 +189,7 @@ Grail uses Solid Cache's Maglev algorithm. It sorts the shard names, generates a
 
 - Bulk operations group keys by shard and visit the affected databases in name order. FetchMulti still visits distinct misses in input order. A read error discards partial hits and stops fetch before loaders run.
 - Writes commit independently per database. A failed shard produces a `*cache.ShardError` with its name and underlying error. Unless the context is canceled, other shards still run. Multiple errors are joined. Delete and maintenance counts include completed work. Retrying a failed batch can repeat successful writes.
-- Clear reaches every shard in the namespace. Prune and Maintain apply the limits and batch size **per shard**. For example, a batch of 100 over four shards can delete up to 400 entries.
+- Clear reaches every shard in the namespace. Prune and Maintenance apply the limits and batch size **per shard**. For example, a batch of 100 over four shards can delete up to 400 entries.
 - Keep the same names and membership across processes. Adding, removing or renaming a shard can move keys. There is no replication, automatic failover or data migration. A moved key can miss or expose a previous value if it returns to an old shard. Plan for cold starts and expiry when changing membership. Keep a stable topology for rate limits because moving a key can reset a counter or split a window.
 
 See the [routing fixtures](maglev_test.go), [database tests](sharded_test.go) and [two-file SQLite example](../examples/sqlite/sheet_test.go).
@@ -239,15 +239,29 @@ When MaxAge is the only limit, Prune checks both TTL and age and takes eligible 
 
 Cache migration 4 for PostgreSQL and 2 for SQLite add an index on namespace and creation time. The queries work without this index, but a sweep can scan fresh entries. Allow for an index build that blocks writes during migration. PostgreSQL probes up to 1,025 deadline matches across the two indexes. If the probe fills, Prune walks FIFO directly. A large backlog near the tail or many leased entries can still require a long scan. Run `go test ./cache -run "Test(PruneAge|SQLitePruneAge)" -bench BenchmarkPruneFresh` with `GRAIL_TEST_URL` set to inspect the indexed paths and measure a sweep of 20,000 fresh entries.
 
-Prune removes at most one batch of expired and excess entries per call. Maintain runs Prune immediately and then on each tick until cancellation or an error. The application owns its goroutine and should handle failures and shutdown.
+Prune removes at most one batch of expired and excess entries per shard.
+For periodic cleanup, pass a pool-backed store's Prune method to
+Maintenance.Run. This replaces the three store.Maintain methods.
 
 ```go
-err := store.Maintain(ctx, cache.Limits{
-    MaxAge: 14 * 24 * time.Hour,
-    MaxEntries: 100_000,
-    MaxBytes: 64 << 20,
-}, 100, time.Second)
+sweep := cache.Maintenance{
+    Limits: cache.Limits{MaxAge: 14 * 24 * time.Hour, MaxEntries: 100_000, MaxBytes: 64 << 20},
+    Batch: 100, MaxBatches: 2, Interval: time.Second,
+}
+err := sweep.Run(ctx, store.Prune)
 ```
+
+Run starts immediately. This example tries a second batch if the first
+removed at least 100 entries across all shards. It waits a full second
+after each run, including slow runs. Leave MaxBatches at zero for one
+batch. A larger budget increases the time spent competing with writers.
+
+By default the first failure returns to the caller. Set Retry to report
+and classify transient errors as in the [label printer](../examples/sqlite/labels.go).
+Returning true ends the current run and retries after the interval.
+Each attempt selects victims afresh. A failed sharded call can have
+already committed deletions on other shards. Cancel the context and wait
+for Run to return before closing the database.
 
 Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks rank the eligible namespace by insertion order and account for key, version and payload lengths. This requires scanning the namespace. Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
 
@@ -328,7 +342,7 @@ Use a custom `func(context.Context, cache.Event)` to collect metrics. Observers 
 
 Call `store.Stats(ctx)` periodically for diagnostics. Each responding shard scans its namespace once. A single store uses the name `default`. Shards take independent snapshots and return successful results alongside any errors. Versions share a namespace. Counters and request-local copies are excluded.
 
-Entries counts stored values, including Expired. Refreshing counts active leases even for cold loads. OldestAge is nil without stored values. Bytes measures encoded keys, revisions and payloads including lease rows. Database overhead is excluded. Compare these measurements against the limits passed to Prune or Maintain. Grail computes exact counts instead of estimating from the ID range as Solid Cache does.
+Entries counts stored values, including Expired. Refreshing counts active leases even for cold loads. OldestAge is nil without stored values. Bytes measures encoded keys, revisions and payloads including lease rows. Database overhead is excluded. Compare these measurements against the limits passed to Prune or Maintenance. Grail computes exact counts instead of estimating from the ID range as Solid Cache does.
 
 ## Request-local caching
 

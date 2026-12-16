@@ -3589,6 +3589,39 @@ gave a median 10.90 µs, 45,346 bytes and 163 allocations for six leaves
 including collection in memory. This measures ordinary UTF-8 mail and
 downloads, excluding transcoding, inline lookup and SQL.
 
+## Cache maintenance under load
+
+[Solid Cache expiry](cache/testdata/expiry.rb) runs the upstream
+track_writes and expire methods against PostgreSQL. The fixture executes
+scheduled work inline. Four writes at a batch size of four schedule two
+sweeps with no fractional probability. Three rounds leave 16, 8 and 0
+old entries alongside 4, 8 and 12 fresh entries. Random victim identity
+can vary. This checks scheduling volume and age selection, excluding Ruby
+executor and job delivery timing.
+
+[Both Grail stores](cache/maintenance_test.go) repeat those bursts with
+one additional leased entry and an exact twelve-entry target. A fourth
+burst evicts the four oldest eligible labels. Cancellation between full
+pages stops further work and the protected loader publishes successfully.
+PostgreSQL table contention produces a real lock timeout, first returned
+to the caller and then retried after releasing the lock. The [SQLite
+printer](examples/sqlite/maintenance_test.go) originally exited with
+SQLITE_BUSY. A second connection holds the writer while virtual time
+checks reporting, recovery, the four-batch bound and shutdown during rest.
+
+[BenchmarkPruneFresh](cache/expiry_plan_test.go) measured one idle sweep
+at 20,000 fresh rows with no concurrent writers. Medians of three 500 ms
+runs on Apple M5 Pro, Go 1.27.3, in milliseconds per sweep.
+
+| Store | Age only | 20,000 entry limit | 1 MiB limit |
+| --- | ---: | ---: | ---: |
+| PostgreSQL | 0.107 | 10.17 | 10.20 |
+| SQLite | 0.043 | 32.84 | 33.02 |
+
+Exact capacity checks rank the namespace even when nothing expires.
+These timings include statement execution and exclude the rest interval.
+They cannot predict writer tail latency under continuous load.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

@@ -75,30 +75,44 @@ func (p Postgres) Prune(ctx context.Context, limits Limits, batch int) (affected
  DELETE FROM grail_cache.entries USING victims WHERE entries.id=victims.id`, p.Namespace, batch, limits.MaxAge, limits.MaxEntries, limits.MaxBytes)
 }
 
-// Maintain runs one bounded sweep immediately and on each tick until canceled.
-// Run it in a caller-owned goroutine with a pool.
-func (p Postgres) Maintain(ctx context.Context, limits Limits, batch int, interval time.Duration) error {
-	return maintain(ctx, limits, batch, interval, p.Prune)
+// Maintenance schedules bounded runs of Prune. Each run starts immediately
+// after the previous interval of rest, even when the cache is still full.
+type Maintenance struct {
+	Limits     Limits
+	Batch      int           // Maximum deletions per statement per shard.
+	MaxBatches int           // Maximum statements per shard per run. Zero means one.
+	Interval   time.Duration // Rest between runs.
+	// Retry may report a failure and return true to try again after Interval.
+	// By default any failure stops maintenance.
+	Retry func(error) bool
 }
 
-func (p SQLite) Maintain(ctx context.Context, limits Limits, batch int, interval time.Duration) error {
-	return maintain(ctx, limits, batch, interval, p.Prune)
-}
-
-func maintain(ctx context.Context, limits Limits, batch int, interval time.Duration, prune func(context.Context, Limits, int) (int64, error)) error {
-	if interval <= 0 {
-		return errors.New("cache: maintenance interval must be positive")
+// Run starts immediately. Pass a pool-backed store's Prune method and
+// cancel ctx to stop. Each batch releases the writer before the next.
+func (m Maintenance) Run(ctx context.Context, prune func(context.Context, Limits, int) (int64, error)) error {
+	if m.Interval <= 0 || m.MaxBatches < 0 || !m.Limits.valid(m.Batch) || prune == nil {
+		return errors.New("cache: invalid maintenance configuration")
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
 	for {
-		if _, err := prune(ctx, limits, batch); err != nil {
-			return err
+		for range max(1, m.MaxBatches) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			n, err := prune(ctx, m.Limits, m.Batch)
+			if err != nil {
+				if ctx.Err() != nil || m.Retry == nil || !m.Retry(err) {
+					return err
+				}
+				break
+			}
+			if n < int64(m.Batch) {
+				break
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-ticker.C:
+		case <-time.After(m.Interval):
 		}
 	}
 }

@@ -2170,6 +2170,22 @@ reference check on PostgreSQL. Carry the tenant once in each job and
 include it in every lookup, ownership check and delete. A foreign key
 alone cannot choose the retention policy.
 
+### D75. Who schedules cache expiry?
+
+Use [Maintenance.Run](cache/expiry.go) with a pool-backed Prune method.
+For example, four new labels per interval and two batches of four can
+clear eight old labels per interval. Solid Cache schedules expiry from
+write counts and samples candidates. A timer also cleans up quiet
+namespaces and leaves request latency independent of scheduling work.
+
+Keep a one-batch default and return failures unless the application
+explicitly chooses to retry. The [printer](examples/sqlite/labels.go)
+reports SQLite writer contention and tries again after a full rest.
+A fixed rest costs throughput during a backlog but prevents a slow
+capacity scan or recurring lock failure from starting a tight loop.
+One scheduler replaces the PostgreSQL, SQLite and sharded Maintain
+methods. Call Prune directly for an application-owned write trigger.
+
 ## Pending
 
 None.

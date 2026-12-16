@@ -150,12 +150,12 @@ func TestSolidCacheAgeExpiry(t *testing.T) {
  SELECT 'labels',n::text::bytea,'v',CASE WHEN n IN (1,2,7) THEN now()-interval '2 hours' ELSE now() END,'infinity'
  FROM generate_series(1,7)n ORDER BY n`)
 	check(t, err)
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(solid, "app/models"),
+	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(solid, "app/models"), "-I"+filepath.Join(solid, "lib"),
 		"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
 		"-I"+filepath.Join(rails, "activerecord/lib"), "testdata/expiry.rb")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "3,4,5,6,7\n3,4,5,6,7" {
+	if err != nil || strings.TrimSpace(string(out)) != "3,4,5,6,7\n3,4,5,6,7\n16,4\n8,8\n0,12" {
 		t.Fatalf("Solid Cache expiry: %v %s", err, out)
 	}
 	store := cache.Postgres{DB: db, Namespace: "labels"}

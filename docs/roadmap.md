@@ -85,10 +85,12 @@ handlers for streaming and other paths where they are simpler.
   does not establish parity.
   [SQLite reservation transfers](../COVERAGE.md#sqlite-automatic-promotions)
   now cover worker polls, retries, acknowledgements and managed clears.
-  Next exercise cache maintenance on a busy label printer. Compare Solid
-  Cache expiry with both database engines under sustained writes, an
-  expiry backlog, active refreshes and transient writer failures. Check
-  recovery, shutdown, and the cost of keeping capacity within bounds.
+  [Cache maintenance](../COVERAGE.md#cache-maintenance-under-load)
+  recovers from printer contention and bounds each run. Next reduce
+  the cost of exact capacity checks. Compare idle and over-limit sweeps
+  under sustained writes on both engines, including writer latency,
+  active leases, uneven payload sizes and sparse expiry. Preserve exact
+  FIFO victims and the per-statement deletion limit.
 
 ## 4. Release readiness
 
