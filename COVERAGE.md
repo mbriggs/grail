@@ -5610,7 +5610,10 @@ inserts. Changing the unique conflict to an overwrite gave four winners
 instead of one. Chromium caught a lost preview after Turbo replaced the
 form. It now checks a second submission, duplicate-name recovery and
 removal. The Once model, controller and autocomplete tests passed 89
-assertions in 19 cases.
+assertions in 19 cases. The live Once model and Grail in Chromium returned
+the same two-frame WebP unchanged. Before [frame validation](storage/webp.go),
+Go read its dimensions but rejected the image. [Storage tests](storage/file_test.go)
+cover truncation, corrupt later frames, alpha and the frame limit.
 
 [Signed emoji](examples/once/domain/mentions_test.go) shares one lookup
 with mentions per page. Swapping the emoji verifier for the user verifier

@@ -556,6 +556,7 @@ github.com/mbriggs/grail/storage.TestDiskNames
 github.com/mbriggs/grail/storage.TestDownload
 github.com/mbriggs/grail/storage.TestInterruptedDownload
 github.com/mbriggs/grail/storage.TestImageLimits
+github.com/mbriggs/grail/storage.TestAnimatedWebP
 github.com/mbriggs/grail/storage.TestThumbnailFit
 github.com/mbriggs/grail/storage.TestPhoneOrientation
 github.com/mbriggs/grail/tools/crap.TestClosureAttribution

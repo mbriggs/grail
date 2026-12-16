@@ -13,7 +13,6 @@ import (
 	"unicode"
 
 	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
 )
 
 // Filename is for display and Content-Disposition only. Never use it as a path.
@@ -26,6 +25,10 @@ func Filename(raw string) string {
 	}, strings.TrimSpace(raw))
 }
 
+const maxImagePixels = 16_000_000
+
+// DecodeImage returns the first frame of GIF and animated WebP images.
+// For WebP it checks up to 512 frames with a combined 16 million pixels.
 // DecodeImage preserves stored pixel order. Thumbnail applies JPEG orientation.
 // DecodeImage accepts up to 16 million pixels and 16,384 per axis.
 // A 16-bit PNG may use eight bytes per pixel, so allow half as many.
@@ -34,6 +37,9 @@ func DecodeImage(data []byte) (image.Image, error) {
 	c, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || !validDimensions(c, format) {
 		return nil, errors.New("invalid image dimensions")
+	}
+	if format == "webp" && len(data) >= 30 && string(data[12:16]) == "VP8X" && data[20]&2 != 0 {
+		return webpAnimation(data, c)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -51,7 +57,7 @@ func validDimensions(c image.Config, format string) bool {
 	if c.Width < 1 || c.Height < 1 || c.Width > maxAxis || c.Height > maxAxis {
 		return false
 	}
-	pixels := 16_000_000
+	pixels := maxImagePixels
 	if format == "png" {
 		// A transparency chunk can expand even 16-bit grayscale into NRGBA64.
 		switch c.ColorModel {

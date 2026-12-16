@@ -117,8 +117,9 @@ when relying on this setting.
 Open **Custom emoji** from account settings to add or remove images.
 Names accept up to 14 letters, digits, underscores, plus signs or hyphens.
 The server strips colons and lowercases the name. PNG and JPEG previews
-fit within 128 pixels. GIF and decodable WebP files keep their original
-bytes. Uploads are limited to 128 KiB. Administrators can restrict new
+fit within 128 pixels. GIF and WebP keep their original bytes and animation.
+WebP accepts up to 512 frames totaling 16 million pixels. Uploads are
+limited to 128 KiB. Administrators can restrict new
 uploads and remove anyone’s emoji. Other members can remove their own.
 In a room, type `:` and part of a name, then press Tab to insert the
 first match. Names beginning with your search come first. A deleted

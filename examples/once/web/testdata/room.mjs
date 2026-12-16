@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -262,10 +263,17 @@ try {
   await shortcode.fill("wave")
   await add.click()
   await invite.getByText("Use an image smaller than 128 KB").waitFor()
-  await pick.setInputFiles(picture)
+  const animation = readFileSync("../../../storage/testdata/two.webp")
+  await pick.setInputFiles({name:"wave.webp",mimeType:"image/webp",buffer:animation})
   await add.click()
   await invite.getByAltText(":wave:").waitFor()
   assert.equal(uploads,1)
+  const wave = await invite.getByAltText(":wave:").evaluate(async img => {
+    await img.decode()
+    const response = await fetch(img.src)
+    return [response.headers.get("Content-Type"), ...new Uint8Array(await response.arrayBuffer())]
+  })
+  assert.deepEqual(wave, ["image/webp", ...animation])
   await pick.setInputFiles(picture)
   await shortcode.fill(":Wave:")
   await add.click()

@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/gif"
 	"image/png"
+	"os"
 	"testing"
 )
 
@@ -77,6 +78,7 @@ func FuzzPreview(f *testing.F) {
 	}
 	f.Add(buf.Bytes())
 	f.Add([]byte("GIF89a"))
+	f.Add(animatedWebP(f))
 	f.Add(phoneJPEG(f, binary.LittleEndian, 6))
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -133,5 +135,60 @@ func TestThumbnailFit(t *testing.T) {
 		if err != nil || cfg.Width != tc.x || cfg.Height != tc.y {
 			t.Errorf("%dx%d within %dx%d: got %dx%d, %v, want %dx%d", tc.w, tc.h, tc.width, tc.height, cfg.Width, cfg.Height, err, tc.x, tc.y)
 		}
+	}
+}
+
+func animatedWebP(t testing.TB) []byte {
+	t.Helper()
+	data, err := os.ReadFile("testdata/two.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestAnimatedWebP(t *testing.T) {
+	data := animatedWebP(t)
+	img, err := DecodeImage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Bounds() != image.Rect(0, 0, 2, 2) || color.RGBAModel.Convert(img.At(0, 0)) != (color.RGBA{255, 0, 0, 255}) {
+		t.Fatal("expected the red first frame")
+	}
+	// Many tiny frames consume decoder setup work even within the pixel cap.
+	for _, n := range []int{512, 513} {
+		b := append(bytes.Clone(data[:44]), bytes.Repeat(data[44:92], n)...)
+		binary.LittleEndian.PutUint32(b[4:], uint32(len(b)-8))
+		if _, err := DecodeImage(b); (err == nil) != (n == 512) {
+			t.Errorf("%d frames: %v", n, err)
+		}
+	}
+	for i := range data {
+		if _, err := DecodeImage(data[:i]); err == nil {
+			t.Errorf("accepted truncation at %d", i)
+		}
+	}
+	for _, i := range []int{30, 44, 52, 58, 68, 76, 92, 100, 106, 116, 124} {
+		b := bytes.Clone(data)
+		b[i] ^= 1
+		if _, err := DecodeImage(b); err == nil {
+			t.Errorf("accepted bad chunk or dimensions at %d", i)
+		}
+	}
+}
+
+func TestAnimatedWebPAlpha(t *testing.T) {
+	data, err := os.ReadFile("testdata/alpha.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := DecodeImage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, g, b, a := img.At(0, 0).RGBA()
+	if a>>8 != 128 || r <= g || r <= b {
+		t.Fatal(r, g, b, a)
 	}
 }
