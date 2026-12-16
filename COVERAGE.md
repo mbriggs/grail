@@ -2027,6 +2027,35 @@ composite keys, through associations or generated lifecycle callbacks.
 [Campfire room tests](examples/campfire/rooms_test.go) separately race
 a rejoin against the cleanup lock and inject dependent failure.
 
+## Delayed through deletion
+
+[The Rails probe](record/testdata/destroy_through.rb) runs Active Record
+with the Active Job test adapter on PostgreSQL. Both tenants have posts
+7 and 8 and tags 1 and 2. Tenant 2 has an additional tag on post 7.
+The probe checks the composite owner, target key columns and captured
+key pairs. It records posts, tags and links after deletion, a new link,
+a retry and recreation of the owner. The database cascades link removal
+from either endpoint. Rails deletes shared targets as well.
+
+[The Go trial](record/through_async_test.go) runs each history with both
+target deletion and orphan-only cleanup on PostgreSQL and SQLite. It
+checks that a fault on tag 2 restores tag 1 before retrying the same job.
+Rails commits the first deletion independently. Both policies preserve
+tenant 2. With a live PostgreSQL writer adding a link, `pg_blocking_pids`
+confirms cleanup waits on the target lock. A fresh Read Committed
+statement sees a committed link and preserves the tag. Rolling back the
+link allows removal. SQLite uses its queue transaction's writer lock.
+The concurrent insert barrier runs on PostgreSQL only. Replacing the
+tenant predicate on the target delete with an always-true check for
+positive tenant IDs in a Go overlay lost tags 1 and 2 in tenant 2.
+Both engines failed the shared-target regression.
+
+These are explicit application policies over public queues. The
+fixture captures one bounded set of tags, assumes stable target keys
+and tests owner recreation before the worker starts. It does not cover
+reusing a target key, simultaneous owner recreation or distributed
+transactions across tenant databases.
+
 ## Stockroom edits
 
 [Stockroom subscriptions](examples/store/store_test.go) previously

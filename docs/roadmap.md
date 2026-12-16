@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  Follow the [delayed deletion trial](../COVERAGE.md#delayed-dependent-destruction)
-  with a composite-key owner and shared targets through a join table.
-  Compare the keys Rails captures and the rows each deletion affects.
-  Exercise reassignment and retries with overlapping local IDs in two
-  tenants. Verify that one tenant's cleanup cannot cross that boundary.
+  Close the [Action Mailer format gap](parity.md#work-outside-the-request)
+  using a real single-format notification. Compare plain, HTML and
+  multipart selection with Rails. Preserve the required pair for existing
+  mailers, exercise layout and partial failures across reloads and inspect
+  the resulting MIME tree and captured message.
 
 ## 4. Release readiness
 

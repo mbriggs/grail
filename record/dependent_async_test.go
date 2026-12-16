@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
@@ -24,18 +25,19 @@ import (
 )
 
 type destruction struct {
-	Owner int
-	IDs   []int
+	Tenant, Owner int
+	IDs           []int
 }
 
-// A private order application. Keys are never reused for different lines.
-// The fixture deliberately has no immediate FK from lines to orders.
+// Both fixtures use the same transaction and queue adapters.
 type destructionTx struct {
-	exec    func(string, ...any) error
-	ids     func(string, ...any) ([]int, error)
-	enqueue func(destruction) error
+	forUpdate string
+	exec      func(string, ...any) error
+	ids       func(string, ...any) ([]int, error)
+	enqueue   func(destruction) error
 }
 
+// Line IDs are never reused. There is no immediate FK to the retired order.
 func (tx destructionTx) retire(owner int, soft bool) error {
 	statement := "DELETE FROM orders WHERE id=$1"
 	if soft {
@@ -50,7 +52,7 @@ func (tx destructionTx) retire(owner int, soft bool) error {
 		if err != nil || len(ids) == 0 {
 			return err
 		}
-		if err := tx.enqueue(destruction{owner, ids}); err != nil {
+		if err := tx.enqueue(destruction{Owner: owner, IDs: ids}); err != nil {
 			return err
 		}
 		after = ids[len(ids)-1]
@@ -83,14 +85,18 @@ type destructionRun struct {
 }
 
 func TestPostgresAsyncDestroy(t *testing.T) {
+	checkDestruction(t, postgresDestruction(t, testdb.Postgres(t, job.Migrations()), "order.lines"))
+}
+
+func postgresDestruction(t *testing.T, db *pgxpool.Pool, name job.Queue[destruction]) destructionRun {
 	ctx := t.Context()
-	db := testdb.Postgres(t, job.Migrations())
-	runner := job.Runner[destruction]{Queue: "order.lines", Rules: []job.Rule[destruction]{
+	runner := job.Runner[destruction]{Queue: name, Rules: []job.Rule[destruction]{
 		{Name: "fault", Match: isLineFault, Wait: job.Fixed(0, 0)},
 	}}
 	adapt := func(tx pgx.Tx) destructionTx {
 		return destructionTx{
-			exec: func(q string, args ...any) error { _, err := tx.Exec(ctx, q, args...); return err },
+			forUpdate: " FOR UPDATE",
+			exec:      func(q string, args ...any) error { _, err := tx.Exec(ctx, q, args...); return err },
 			ids: func(q string, args ...any) ([]int, error) {
 				rows, err := tx.Query(ctx, q, args...)
 				if err != nil {
@@ -101,7 +107,7 @@ func TestPostgresAsyncDestroy(t *testing.T) {
 			enqueue: func(batch destruction) error { return runner.Queue.Enqueue(ctx, tx, batch) },
 		}
 	}
-	checkDestruction(t, destructionRun{
+	return destructionRun{
 		begin: func(fn func(destructionTx) error) error {
 			return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return fn(adapt(tx)) })
 		},
@@ -110,10 +116,14 @@ func TestPostgresAsyncDestroy(t *testing.T) {
 				return fn(adapt(tx), jobID, batch)
 			})
 		},
-	})
+	}
 }
 
 func TestSQLiteAsyncDestroy(t *testing.T) {
+	checkDestruction(t, sqliteDestruction(t, "order.lines"))
+}
+
+func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destructionRun {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "shop.db")
 	migrations := migrate.Runner{SQLitePath: path, Sources: []fs.FS{sqlitejob.Migrations()}}
@@ -124,8 +134,12 @@ func TestSQLiteAsyncDestroy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	runner := sqlitejob.Runner[destruction]{Queue: "order.lines", Rules: []sqlitejob.Rule[destruction]{
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys=ON"); err != nil {
+		t.Fatal(err)
+	}
+	runner := sqlitejob.Runner[destruction]{Queue: name, Rules: []sqlitejob.Rule[destruction]{
 		{Name: "fault", Match: isLineFault, Wait: job.Fixed(0, 0)},
 	}}
 	adapt := func(tx *sqlite.Tx) destructionTx {
@@ -150,7 +164,7 @@ func TestSQLiteAsyncDestroy(t *testing.T) {
 			enqueue: func(batch destruction) error { return runner.Queue.Enqueue(ctx, tx, batch) },
 		}
 	}
-	checkDestruction(t, destructionRun{
+	return destructionRun{
 		begin: func(fn func(destructionTx) error) error {
 			_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) { return 0, fn(adapt(tx)) })
 			return err
@@ -160,7 +174,7 @@ func TestSQLiteAsyncDestroy(t *testing.T) {
 				return fn(adapt(tx), jobID, batch)
 			})(ctx)
 		},
-	})
+	}
 }
 
 type destroyTrace struct {

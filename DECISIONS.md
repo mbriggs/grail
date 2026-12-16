@@ -2151,6 +2151,15 @@ room and checks for new members before deleting it. A generated callback
 could not infer whether to preserve a rejoined room or remove a fixed
 set of lines. Neither case requires a new public association API.
 
+For [shared tags](COVERAGE.md#delayed-through-deletion), decide who owns
+the target. Deleting post (1, 7) cascades to its links. Rails also queues
+the tag keys (1, 1) and (1, 2). Use that policy when deleting a tag should
+remove it from every post in tenant 1. When other posts own their uses,
+delete only unreferenced tags. This costs a target lock and a fresh
+reference check on PostgreSQL. Carry the tenant once in each job and
+include it in every lookup, ownership check and delete. A foreign key
+alone cannot choose the retention policy.
+
 ## Pending
 
 None.
