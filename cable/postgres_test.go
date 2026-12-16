@@ -1,6 +1,9 @@
 package cable
 
-import "testing"
+import (
+	"testing"
+	"testing/synctest"
+)
 
 func TestCoalescingAndReconnect(t *testing.T) {
 	var h Hub
@@ -23,4 +26,25 @@ func TestCoalescingAndReconnect(t *testing.T) {
 	if len(first) != 0 {
 		t.Fatal("sent after unsubscribe")
 	}
+}
+
+// A waiting receiver accepts the first send directly, leaving room in
+// its channel for an erroneous second refresh from another topic.
+func TestWaitingReconnect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var h Hub
+		notices, stop := h.Subscribe("a", "b")
+		defer stop()
+		go func() { <-notices }()
+		synctest.Wait()
+		h.connected()
+		synctest.Wait()
+		if len(notices) != 0 {
+			t.Fatal("duplicate refresh for one subscription")
+		}
+		h.signal("b")
+		if len(notices) != 1 {
+			t.Fatal("missed next publication")
+		}
+	})
 }

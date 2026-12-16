@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -103,9 +104,13 @@ func (h *Hub) signal(topic string) {
 	if topic != "" {
 		wake(h.topics[topic])
 	} else {
+		// A waiting receiver can consume a refresh between two sends.
+		// Visit each subscription once even when it spans several topics.
+		all := make(map[hubTarget]struct{})
 		for _, subs := range h.topics {
-			wake(subs)
+			maps.Copy(all, subs)
 		}
+		wake(all)
 	}
 	h.mu.Unlock()
 

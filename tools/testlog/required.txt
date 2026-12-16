@@ -54,6 +54,7 @@ github.com/mbriggs/grail/record.TestUpsertTouchHistories
 github.com/mbriggs/grail/record.TestAssociationWrites
 github.com/mbriggs/grail/record.TestRevisionWrites
 github.com/mbriggs/grail/record.TestCreationDefaults
+github.com/mbriggs/grail/cable.TestWaitingReconnect
 github.com/mbriggs/grail/cable.TestEncryptedLog
 github.com/mbriggs/grail/arel.TestWriteCTE
 github.com/mbriggs/grail/arel.TestWriteCTEBounds

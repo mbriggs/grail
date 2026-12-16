@@ -1440,6 +1440,14 @@ its own clock. SQLite and the local cache use the virtual Go clock.
 after the transaction barriers and checks that the backend PID has not
 changed. The context deadline bounds a missing probe.
 
+[A waiting subscriber](cable/postgres_test.go) exposed duplicate reconnect
+signals. A direct handoff left the one-slot buffer free for a second send
+to the same subscription through another topic. The deterministic test
+failed three times before the fix. Reconnect now collects unique targets
+under the hub lock. Ordinary publications still visit just their topic.
+The waiting receiver, coalescing and live PostgreSQL listener checks
+passed 20 race repetitions with shuffle seed 1797411646827367000.
+
 All three tests passed 20 shuffled race repetitions. A Go overlay
 disabling local expiry returned the old value at the deadline on both
 engines. Replacing the idle ping with a successful no-op timed out
