@@ -285,6 +285,8 @@ async function refreshRooms() {
   const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"] a`)
   if (!active) {
     timeline.replaceChildren()
+    // A sidebar update can beat the response to a send. Keep the author's copy.
+    if (document.querySelector("[data-pending-message]")) return
     location.replace("/")
     return
   }

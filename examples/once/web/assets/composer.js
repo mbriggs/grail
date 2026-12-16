@@ -145,6 +145,12 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
           signal: AbortSignal.timeout(10000)
         })
         if (response.redirected) return location.assign(response.url)
+        if (response.status === 404) {
+          item.classList.add("message--failed")
+          status.textContent = "This room was deleted or you no longer have access."
+          form.replaceWith(status)
+          return
+        }
         if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
           throw new Error("Message rejected")
         }

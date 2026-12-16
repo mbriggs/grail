@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
+const {chromium, request} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada, pat] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
@@ -252,6 +252,37 @@ try {
   await mobile.locator("article [dir=auto]").getByText("reply",{exact:true}).waitFor()
   assert.equal(await mobile.locator("article").count(),1)
   await touch.close()
+
+  // Leave the open tab's cookies intact, including the stale session token.
+  const elsewhere = await request.newContext({storageState:await context.storageState()})
+  const remove = async path => {
+    const token = await tab.locator("form:has(#composer) [name=authenticity_token]").inputValue()
+    const response = await elsewhere.delete(url + path, {
+      headers:{"X-CSRF-Token":token, Accept:"text/html"}, maxRedirects:0
+    })
+    assert.ok([302,303].includes(response.status()), path + " " + response.status())
+  }
+  await room(2)
+  const activeRoom = tab.locator('#rooms [data-room="2"]')
+  await activeRoom.waitFor({state:"attached"})
+  await tab.route("**/rooms/2/messages", async route => {
+    await remove("/rooms/2")
+    await activeRoom.waitFor({state:"detached"})
+    await route.continue()
+  }, {times:1})
+  await field.pressSequentially("Anyone here?")
+  await field.press("Enter")
+  await tab.locator(".message--failed").getByText("Anyone here?").waitFor()
+  await tab.getByRole("status").filter({hasText:"This room was deleted"}).waitFor()
+  assert.equal(new URL(tab.url()).pathname,"/rooms/2")
+  assert.equal(await tab.locator("article").count(),0)
+  assert.equal(await tab.locator("form:has(#composer)").count(),0)
+  await room(1)
+  await remove("/session")
+  await field.pressSequentially("Still there?")
+  await field.press("Enter")
+  await tab.waitForURL(target => target.pathname === "/session/new")
+  await elsewhere.dispose()
 } finally {
   await browser.close()
 }

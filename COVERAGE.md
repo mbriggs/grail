@@ -5578,6 +5578,11 @@ Five upstream sending and ID collision cases passed (61 assertions).
 The existing header query now supplies the viewer name. The queue is
 tab-local and times out a request after ten seconds. Delivery after a
 timeout remains ambiguous. No automatic retry or exactly-once guarantee.
+Three more upstream cases passed (23 assertions) for ordering, room
+deletion and expired sessions. Chromium forces sidebar removal before
+the POST reaches the server. Removing the navigation guard lost the
+failed message. Grail gives deletion and revoked membership the same
+notice because the membership check cannot distinguish them.
 
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
