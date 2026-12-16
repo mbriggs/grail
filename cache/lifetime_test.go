@@ -5,6 +5,10 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,6 +134,40 @@ func TestAgePruneHistories(t *testing.T) {
 					break
 				}
 			}
+		}
+	}
+}
+
+// Solid Cache samples from the first three batches of IDs. Make the
+// first sweep deterministic and leave one old entry outside that prefix.
+func TestSolidCacheAgeExpiry(t *testing.T) {
+	t.Parallel()
+	solid := testcases.Reference(t, "GRAIL_SOLID_CACHE_ROOT")
+	rails := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	db := testdb.Postgres(t, cache.Migrations())
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `INSERT INTO grail_cache.entries(namespace,key,value,created_at,expires_at)
+ SELECT 'labels',n::text::bytea,'v',CASE WHEN n IN (1,2,7) THEN now()-interval '2 hours' ELSE now() END,'infinity'
+ FROM generate_series(1,7)n ORDER BY n`)
+	check(t, err)
+	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(solid, "app/models"),
+		"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
+		"-I"+filepath.Join(rails, "activerecord/lib"), "testdata/expiry.rb")
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "3,4,5,6,7\n3,4,5,6,7" {
+		t.Fatalf("Solid Cache expiry: %v %s", err, out)
+	}
+	store := cache.Postgres{DB: db, Namespace: "labels"}
+	for _, batch := range []int{2, 1} {
+		n, err := store.Prune(ctx, cache.Limits{MaxAge: time.Hour}, batch)
+		if err != nil || n != int64(batch) {
+			t.Fatal(n, err)
+		}
+		var ids string
+		check(t, db.QueryRow(ctx, "SELECT string_agg(id::text,',' ORDER BY id) FROM grail_cache.entries").Scan(&ids))
+		if (batch == 2 && ids != "3,4,5,6,7") || (batch == 1 && ids != "3,4,5,6") {
+			t.Fatal(batch, ids)
 		}
 	}
 }

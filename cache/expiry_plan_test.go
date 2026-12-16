@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
@@ -77,19 +76,77 @@ func TestPruneAgePlans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE, TIMING OFF,COSTS OFF) EXECUTE age('labels',100,'1 hour')")
+	for _, scenario := range []struct {
+		name, setup string
+		survivors   int
+	}{
+		{"fresh", "", 20000},
+		{"tail", "UPDATE grail_cache.entries SET expires_at=now() WHERE id=20000", 19999},
+		{"leased", "UPDATE grail_cache.entries SET expires_at=now(),refresh_token='busy',refresh_until=now()+interval '1 hour' WHERE id=1", 19999},
+		{"age", "UPDATE grail_cache.entries SET created_at=now()-interval '2 hours' WHERE id=19999", 19998},
+	} {
+		if scenario.setup != "" {
+			tag, err := tx.Exec(ctx, scenario.setup)
+			if err != nil || tag.RowsAffected() != 1 {
+				t.Fatal(tag, err)
+			}
+		}
+		var plan []struct {
+			Plan struct {
+				Hits  int `json:"Shared Hit Blocks"`
+				Reads int `json:"Shared Read Blocks"`
+			}
+		}
+		err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE age('labels',100,'1 hour')").Scan(&plan)
+		if err != nil || len(plan) != 1 {
+			t.Fatal(plan, err)
+		}
+		// Include the DELETE itself. A hash join can scan the table a
+		// second time even if candidate selection uses the right indexes.
+		blocks := plan[0].Plan.Hits + plan[0].Plan.Reads
+		t.Logf("%s: %d shared blocks", scenario.name, blocks)
+		if blocks == 0 || blocks > 100 {
+			t.Errorf("%s: expected indexed expiry, touched %d blocks", scenario.name, blocks)
+		}
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM grail_cache.entries").Scan(&n); err != nil || n != scenario.survivors {
+			t.Fatal(scenario.name, n, err)
+		}
+	}
+}
+
+func TestPruneAgeOverflow(t *testing.T) {
+	ctx := t.Context()
+	p := freshPostgres(t)
+	// Fill the TTL probe before it reaches the oldest (age-only)
+	// candidates. One is locked, one is leased, and the third must win.
+	_, err := p.Exec(ctx, `UPDATE grail_cache.entries SET expires_at=now() WHERE id>10000;
+ UPDATE grail_cache.entries SET created_at=now()-interval '2 hours' WHERE id<=3;
+ UPDATE grail_cache.entries SET refresh_token='busy', refresh_until=now()+interval '1 hour' WHERE id=2`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	tx, err := p.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pg := strings.Join(lines, "\n")
-	if !strings.Contains(pg, "entries_age") || !strings.Contains(pg, "entries_expiration") || strings.Contains(pg, "Rows Removed by Filter: 20000") || strings.Contains(pg, "WindowAgg") {
-		t.Fatalf("expected indexed age and TTL checks on a warm namespace:\n%s", pg)
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(ctx, "SELECT id FROM grail_cache.entries WHERE id=1 FOR UPDATE"); err != nil {
+		t.Fatal(err)
 	}
-	lines = nil
+	store := Postgres{DB: p, Namespace: "labels"}
+	if n, err := store.Prune(ctx, Limits{MaxAge: time.Hour}, 1); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	var exists bool
+	if err := p.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM grail_cache.entries WHERE id=3)").Scan(&exists); err != nil || exists {
+		t.Fatal("skipped oldest eligible entry", err)
+	}
+}
+
+func TestSQLitePruneAgePlan(t *testing.T) {
+	ctx := t.Context()
+	var lines []string
 	s := freshSQLite(t)
 	plan, err := s.DB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+sqlitePruneAge, s.Namespace, sqliteNow{}, time.Hour.Microseconds(), 100)
 	if err != nil {

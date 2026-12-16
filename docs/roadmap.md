@@ -83,10 +83,10 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite dispatch](../COVERAGE.md#sqlite-job-dispatch), compare
-  cache expiry with Solid Cache. Exercise sparse expired entries, mixed
-  TTLs and active refresh leases on both engines. Check deletion order
-  and measure query plans before changing the FIFO policy.
+  After [cache expiry](../COVERAGE.md#cache-expiration-and-listener-probes),
+  compare Action Cable client behavior across browser origins, reverse
+  proxies and native clients. Exercise rejection, authentication and
+  reconnect with the Rails client. Preserve strict defaults.
 
 ## 4. Release readiness
 
@@ -97,8 +97,8 @@ handlers for streaming and other paths where they are simpler.
 - [ ] **Measure scale and packaging.** Compare tool dependencies, compiled
   imports and linked binaries for single-engine apps. Repeat the
   [connected schema trial](record.md#connected-roster-at-scale) with
-  cross-package keys and query counts. Resolve the [sparse expiry scan](../COVERAGE.md#cache-expiration-and-listener-probes)
-  while preserving FIFO and lease checks. Measure idle worker statements and shutdown under backlog before changing
+  cross-package keys and query counts. Measure [expiry probe overflow](../COVERAGE.md#cache-expiration-and-listener-probes)
+  on large backlogs with refresh leases. Measure idle worker statements and shutdown under backlog before changing
   eviction or polling semantics.
 - [ ] **Release checks.** Confirm the first native Windows CI result
   for the non-Unix supervisor and SQLite transactions on the latest Go

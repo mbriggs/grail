@@ -910,7 +910,28 @@ evidence only. Taking the first batch by each deadline can lose the
 [oldest eligible IDs](cache/lifetime_test.go) when age order and insertion
 order differ. Solid Cache samples from an ID prefix. Grail promises FIFO
 among eligible rows, including when a sweeper skips locked rows. The
-PostgreSQL scan remains open for the scale pass.
+PostgreSQL [regression](cache/expiry_plan_test.go) now measures shared
+blocks across selection **and deletion** under a forced generic plan.
+A hash join used to scan all 20,000 rows a second time for a single
+victim. On the same fixture, shared block accesses fell from 475 to 13
+for the expired tail and from 270 to 9 for the leased head. A fresh
+namespace touched four and an age victim behind the lease touched 17.
+The test allows 100 to accommodate plan and page differences.
+
+PostgreSQL probes up to 1,025 deadline matches, counting an entry twice
+if it matches both indexes. A complete probe of at most 1,024 uses
+primary key lookups, then rechecks both deadlines and the lease under
+row locks. On overflow, a FIFO scan skips a locked head and a leased
+second entry to find the third, even with 10,000 later TTL candidates.
+This bounds the probe only. Overflow can still scan every live entry.
+SQLite retains its indexed OR query. Both engines run the same
+[mixed expiry histories](cache/lifetime_test.go).
+
+The [live Solid Cache comparison](cache/testdata/expiry.rb) copies seven
+creation times into a PostgreSQL temporary table. Both implementations
+remove IDs 1 and 2 in a batch of two. With a batch of one, Solid Cache
+looks only at IDs 3 through 5. Grail also reaches the old entry at ID 7.
+The fixture avoids random ties and checks age eviction alone.
 
 ## PostgreSQL test isolation
 

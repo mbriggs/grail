@@ -88,6 +88,11 @@ github.com/mbriggs/grail/cache.TestPostgresRenewalFailure
 github.com/mbriggs/grail/cache.TestSQLiteRenewalFailure
 github.com/mbriggs/grail/cache.TestLateLeaseRelease
 github.com/mbriggs/grail/cache.TestLeaseCleanupFailure
+github.com/mbriggs/grail/cache.TestPruneAgePlans
+github.com/mbriggs/grail/cache.TestPruneAgeOverflow
+github.com/mbriggs/grail/cache.TestSQLitePruneAgePlan
+github.com/mbriggs/grail/cache.TestAgePruneHistories
+github.com/mbriggs/grail/cache.TestPrune
 github.com/mbriggs/grail/cache.TestCacheLifetime
 github.com/mbriggs/grail/cache.TestMaintainSQLite
 github.com/mbriggs/grail/cable.TestSQLiteBatchTimestamp
