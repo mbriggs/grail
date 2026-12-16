@@ -132,6 +132,10 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
+- [ ] Match [Journey's room route precedence](../examples/once/testdata/grail_room_routes_test.rb)
+  in one route file. Verify path values, HEAD, 404 and the combined 405
+  Allow header. Test open and closed room conversions and prove neither
+  can expose a direct conversation, even to its creator or an administrator.
 - [ ] Port rooms, messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread
