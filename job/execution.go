@@ -315,15 +315,6 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T
 	})
 }
 
-// Retry resets the current terminal failure by job ID.
-// Deprecated: use q.Admin().Retry with the failure ID to avoid retrying a
-// newer failure of the same job after a concurrent operator action.
-func (q Queue[T]) Retry(ctx context.Context, db record.Execer, id int64) (bool, error) {
-	tag, err := promotionExec(ctx, db, `UPDATE grail_jobs.pending SET attempts=0,last_error=NULL,
- failed_at=NULL,available_at=clock_timestamp() WHERE id=$1 AND queue=$2 AND failed_at IS NOT NULL`, id, string(q))
-	return tag.RowsAffected() == 1, err
-}
-
 // WorkOneTx is for short, database-only work. Handler writes commit with the
 // acknowledgement. Failures roll back to a savepoint before recording retry.
 func (q Queue[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
@@ -396,12 +387,6 @@ func (r Runner[T]) executeTx(attempt *attemptResult, tx pgx.Tx, c claim, handle 
 		return storage
 	}
 	return r.finalize(ctx, tx, c, decoded, failure, attempt)
-}
-
-// WorkOne runs a transactional handler.
-// Deprecated: use WorkOneTx for short database jobs or PerformOne for external work.
-func (q Queue[T]) WorkOne(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
-	return q.WorkOneTx(ctx, db, handle)
 }
 
 // PerformOne executes outside a transaction. Delivery is at least once.

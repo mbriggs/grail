@@ -298,21 +298,28 @@ func TestPolicyUpgradeAndRollback(t *testing.T) {
 	if len(failures) != 1 || failures[0].Attempts != 5 {
 		t.Fatal(failures)
 	}
-	id := failures[0].JobID
-	ok, err := q.Retry(ctx, db, id)
-	if !ok || err != nil {
-		t.Fatal(ok, err)
+	first := failures[0]
+	retry := func(id FailureID, want int64) {
+		t.Helper()
+		n, err := q.Admin().Retry(ctx, db, id)
+		if err != nil || n != want {
+			t.Fatalf("retry %d affected %d, want %d: %v", id, n, want, err)
+		}
 	}
+	retry(first.ID, 1)
 	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "temporary", Match: func(error) bool { return true }, Attempts: 1}}}
 	worked, err = runner.PerformOne(ctx, db, fail)
 	if !worked || !errors.Is(err, transient) {
 		t.Fatal(worked, err)
 	}
 	refuseUninstall(t, db)
-	ok, err = q.Retry(ctx, db, id)
-	if !ok || err != nil {
-		t.Fatal(ok, err)
+	retry(first.ID, 0)
+	failures, err = q.Admin().Failures(ctx, db, first.ID, 1)
+	check(t, err)
+	if len(failures) != 1 || failures[0].JobID != first.JobID || failures[0].ID == first.ID {
+		t.Fatal(failures)
 	}
+	retry(failures[0].ID, 1)
 	var reset bool
 	check(t, db.QueryRow(ctx, "SELECT attempts=0 AND retry_counts='{}' FROM grail_jobs.pending").Scan(&reset))
 	if !reset {

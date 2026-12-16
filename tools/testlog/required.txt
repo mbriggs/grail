@@ -138,6 +138,7 @@ github.com/mbriggs/grail/job.TestLeaseHandoff
 github.com/mbriggs/grail/job.TestHeartbeatLossDuringStop
 github.com/mbriggs/grail/job.TestContinuationRetries
 github.com/mbriggs/grail/job.TestFailures
+github.com/mbriggs/grail/job.TestPolicyUpgradeAndRollback
 github.com/mbriggs/grail/job.TestDispatcherFailure
 github.com/mbriggs/grail/job/sqlite.TestServiceFailureOrder
 github.com/mbriggs/grail/job/sqlite.TestParkedDiagnostics

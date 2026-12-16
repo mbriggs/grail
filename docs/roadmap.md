@@ -28,8 +28,6 @@ when changing startup or the worker boundary.
 Before the first onboarding pass, give new apps one current path for
 each workflow. Remove superseded APIs and their callers together.
 
-- [ ] **Jobs.** Remove `Queue.WorkOne` and job-ID `Queue.Retry`. Prove
-  a stale failure ID cannot retry a newer failure of the same job.
 - [ ] **Views.** Port Campfire's emojis, invite, involvement, people and
   session pages and SQLite inventory's locations form to `.html.grail`.
   Remove `web.Templates` and duplicate rendering paths. Preserve escaping,

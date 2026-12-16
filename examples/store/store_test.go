@@ -498,7 +498,7 @@ func TestRetry(t *testing.T) {
 		}
 		return errors.New("temporary failure")
 	}
-	if _, err := q.WorkOne(ctx, db, run); err == nil {
+	if _, err := q.WorkOneTx(ctx, db, run); err == nil {
 		t.Fatal("worker swallowed error")
 	}
 	letters, err := mailer.All(ctx, db)
@@ -511,7 +511,7 @@ func TestRetry(t *testing.T) {
 	if attempts != 1 {
 		t.Fatal(attempts)
 	}
-	worked, err := q.WorkOne(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
+	worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
 		return mailer.Capture(ctx, tx, id, mailer.Message{Recipient: "demo@example.org", Subject: payload})
 	})
 	check(t, err)
@@ -589,7 +589,7 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 		return nil
 	}
 	for range 3 {
-		_, err := q.WorkOne(ctx, db, work)
+		_, err := q.WorkOneTx(ctx, db, work)
 		check(t, err)
 	}
 	if strings.Join(seen, ",") != "one,two" {
@@ -597,7 +597,7 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	_, err = q.WorkOne(ctx, db, work)
+	_, err = q.WorkOneTx(ctx, db, work)
 	check(t, err)
 	if strings.Join(seen, ",") != "one,two,later" {
 		t.Fatalf("due jobs %v", seen)

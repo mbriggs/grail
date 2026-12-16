@@ -1288,7 +1288,7 @@ return err
 
 Use `Admin.Discard` for selected failed executions and `Admin.ClearReady` to delete all due, unclaimed jobs in one statement. ClearReady preserves scheduled jobs, blocked jobs, failures and all leases. Both clear methods lock jobs in admission order. They wait for concurrent claims to resolve and preserve any new admission of the same job. The single-statement clear also preserves rows updated during a lock wait. A job promoted by clearing its predecessor survives this call. For a large queue this can hold many row locks until commit. For large queues, `Admin.ClearReadyInBatches(ctx, pool, 100)` and `grail jobs:clear-ready reports 100` **permanently delete** eligible work in groups of at most 100. The CLI defaults to 500. Each call fixes a time cutoff and an upper admission ID at the start. A retry or promotion receives a new admission ID even when the job ID stays the same. This protects newly eligible work from later batches. The CLI and pool commit each batch separately and report the completed count on failure. Use an explicit transaction when the whole operation needs to roll back together.
 
-The older `Queue.Retry` takes a job ID and can target a later failure. Prefer `Admin.Retry` with the specific failure ID.
+Pass the failure ID to `Admin.Retry`. If the job fails again, retrying the earlier failure ID leaves the new failure untouched.
 
 ## Primary sources and differences
 

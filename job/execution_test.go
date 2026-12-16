@@ -140,10 +140,15 @@ func TestFailures(t *testing.T) {
 	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	for _, want := range []bool{true, false} {
-		ok, err := q.Retry(ctx, db, id)
-		if err != nil || ok != want {
-			t.Fatal(ok, err)
+	failures, err := q.Admin().Failures(ctx, db, 0, 1)
+	check(t, err)
+	if len(failures) != 1 || failures[0].JobID != id {
+		t.Fatal(failures)
+	}
+	for _, want := range []int64{1, 0} {
+		n, err := q.Admin().Retry(ctx, db, failures[0].ID)
+		if err != nil || n != want {
+			t.Fatal(n, err)
 		}
 	}
 	worked, err := q.PerformOne(ctx, db, func(_ context.Context, key int64, v string) error {

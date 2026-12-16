@@ -317,7 +317,8 @@ and [deletes selected jobs on discard](https://github.com/rails/solid_queue/blob
 Compare the [retry tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/failed_execution_test.rb)
 and [bulk discard tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/job_test.rb).
 Both Grail engines expose inspection, retry and discard through the CLI.
-PostgreSQL names a failed execution. SQLite keeps one row per job, so
+PostgreSQL requires a failure ID. [Retrying the first failure](../job/policy_test.go)
+after the same job fails again updates zero rows. SQLite keeps one row per job, so
 [the operator selects a job and generation](../examples/sqlite/README.md#recover-failed-labels).
 This preserves the worker's deduplication key without letting a stale
 command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
