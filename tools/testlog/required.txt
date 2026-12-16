@@ -61,6 +61,10 @@ github.com/mbriggs/grail/record.TestAssociationWrites
 github.com/mbriggs/grail/record.TestRevisionWrites
 github.com/mbriggs/grail/record.TestCreationDefaults
 github.com/mbriggs/grail/arel.TestCreationScope
+github.com/mbriggs/grail/arel.TestEmptyGroup
+github.com/mbriggs/grail/arel.TestMissingTable
+github.com/mbriggs/grail/arel.TestDiscardedOrder
+github.com/mbriggs/grail/arel.TestPriorityWrite
 github.com/mbriggs/grail/cable.TestWaitingReconnect
 github.com/mbriggs/grail/cable.TestEncryptedLog
 github.com/mbriggs/grail/arel.TestWriteCTE

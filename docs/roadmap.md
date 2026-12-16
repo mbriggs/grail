@@ -15,11 +15,6 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 1. Check the review against current code
 
-- [ ] **Protect query results and writes first.** Reproduce the review of
-  `dc6d5c1` against HEAD. Start with `None()` and ungrouped aggregate
-  `HAVING` in direct and nested queries, discarded order expressions,
-  empty SQLite queries and grouped write rechecks. Compare actual rows
-  and affected IDs on PostgreSQL and SQLite. Include concurrent changes.
 - [ ] **Check request and rendering failures.** Exercise the pinned WebSocket
   handshake and shutdown, inherited filters on partial controllers, canceled
   writes, asset cache headers and HTML5 repair around signed rich-text slots.

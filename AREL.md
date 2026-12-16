@@ -870,7 +870,8 @@ still checks `product_id` after a transfer. The row drops out of the
 write and its page slot stays empty.
 
 Use direct column comparisons such as `Eq`, `IsNull`, `Lt`, `Between`
-and `In` for these checks. For example, `s.ProductID.In(a.ID, b.ID)`
+and `In` for these checks. An `InOrderOf` filter on a direct column also
+qualifies. `KeepOthers` only ranks rows. For example, `s.ProductID.In(a.ID, b.ID)`
 still permits a transfer from A to B but excludes a transfer to C.
 An `And` keeps each independent row check. For `Or` and `Not` the whole
 operand must be a row check. Converting a column to an expression keeps

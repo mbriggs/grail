@@ -155,7 +155,7 @@ func calculationCore(q selectCore, expr, zero node) projectedQuery {
 	if err := calculationError(q); err != nil {
 		return failedProjected(err)
 	}
-	q.order = nil
+	q.omitOrder = true
 	q.distinct = false
 	wrap := q.limit != nil || q.offset != nil || len(q.having) > 0
 	if wrap {

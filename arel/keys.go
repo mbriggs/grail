@@ -354,7 +354,7 @@ func inKeyQueryPred(fields []node, q selectCore) predCore {
 		return invalidPredCore(fmt.Errorf("arel: negative key query bound"))
 	}
 	if q.limit == nil && q.offset == nil && len(q.distinctOn) == 0 {
-		q.order = nil
+		q.omitOrder = true
 	}
 	inner := selectCore{alias: "_grail_excluded", derived: q.appendSQL}
 	for _, field := range fields {

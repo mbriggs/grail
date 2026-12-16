@@ -34,7 +34,7 @@ type selectCore struct {
 	filters              []predCore
 	createWith           []assignCore
 	incompleteKey        bool
-	none                 bool
+	none, omitOrder      bool
 	order                []orderCore
 	limit, offset        *int
 }
@@ -43,7 +43,7 @@ type selectCore struct {
 type Select[T any] struct{ core selectCore }
 
 func From[T any](schema, name string) Select[T] {
-	return Select[T]{core: selectCore{from: source{schema: schema, name: name}}}
+	return Select[T]{core: selectCore{from: tableSource(schema, name)}}
 }
 
 func Function[T any](schema, name string, args ...Argument) Select[T] {
@@ -139,18 +139,13 @@ func (q selectCore) grouped() bool { return len(q.group) > 0 || len(q.having) > 
 // CountOf has separate rules because NULLs on the page affect its result.
 func (q selectCore) appendCardinalityRows(c *compiler) {
 	if q.lock == "" && len(q.distinctOn) == 0 {
-		q.order = nil
+		q.omitOrder = true
 		if q.grouped() && (q.fullRecord || len(q.projects) == 0) {
 			// HAVING alone forms one group, even over zero input rows.
 			// Group sizes can repeat, so keep duplicates.
 			q.projects = []node{countStarNode}
 			q.distinct = false
 		}
-	}
-	if q.none && len(q.group) == 0 && len(q.having) > 0 {
-		// WHERE FALSE alone would still satisfy HAVING COUNT(*) = 0
-		// when None is nested inside an EXISTS predicate.
-		q.having = append(slices.Clip(q.having), predCore{write: falseNode})
 	}
 	q.appendSQL(c)
 }
@@ -221,11 +216,13 @@ func (q selectCore) appendSQL(c *compiler) {
 			term.write.render(c, s)
 		}
 	}
-	conditions(c, s, " HAVING ", q.having)
-	if len(q.order) > 0 {
-		c.WriteString(" ORDER BY ")
-		orders(c, s, q.order)
+	if q.none && q.grouped() {
+		// Ungrouped HAVING and ROLLUP grand totals can produce a group
+		// even after WHERE FALSE.
+		q.having = append(slices.Clip(q.having), predCore{write: falseNode})
 	}
+	conditions(c, s, " HAVING ", q.having)
+	q.appendOrder(c, s)
 	if q.limit != nil {
 		c.WriteString(" LIMIT ")
 		c.bind(*q.limit)
@@ -258,6 +255,21 @@ func conditions(c *compiler, s, prefix string, parts []predCore) {
 		}
 		p.write(c, s)
 	}
+}
+
+func (q selectCore) appendOrder(c *compiler, s string) {
+	if len(q.order) == 0 || c.err != nil {
+		return
+	}
+	if q.omitOrder {
+		// Validate discarded expressions without allocating slots in the statement.
+		probe := compiler{dialect: c.dialect}
+		orders(&probe, s, q.order)
+		c.err = probe.err
+		return
+	}
+	c.WriteString(" ORDER BY ")
+	orders(c, s, q.order)
 }
 
 func orders(c *compiler, s string, items []orderCore) {

@@ -83,7 +83,7 @@ func (q selectCore) joinParent(table, src string, keys, foreign []string) (selec
 	for i, col := range keys {
 		conds[i] = fkEqualPred(keyNode(alias, col), keyNode(src, foreign[i]))
 	}
-	j := joinOnCore(selectCore{from: source{name: table}}, alias, conds)
+	j := joinOnCore(selectCore{from: tableSource("", table)}, alias, conds)
 	j.parent = true
 	q.joins = append(q.joins[:len(q.joins):len(q.joins)], j)
 	return q, alias

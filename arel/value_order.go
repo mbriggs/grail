@@ -113,7 +113,7 @@ func rankLiteral(rank int) node {
 	return func(c *compiler, _ string) { c.WriteString(text) }
 }
 
-func priorityClauses(expr node, groups []priorityGroup, keep bool) ([]predCore, []orderCore) {
+func priorityClauses(expr node, groups []priorityGroup, keep, local bool) ([]predCore, []orderCore) {
 	if len(groups) > 0 && expr == nil {
 		return []predCore{{write: invalidOrderNode}}, nil
 	}
@@ -125,7 +125,9 @@ func priorityClauses(expr node, groups []priorityGroup, keep bool) ([]predCore, 
 			all.params = append(all.params, group.params...)
 			all.null = all.null || group.null
 		}
-		filters = []predCore{matchPriorityGroup(expr, all)}
+		match := matchPriorityGroup(expr, all)
+		match.local = local
+		filters = []predCore{match}
 	}
 	if len(groups) == 0 {
 		return filters, nil
@@ -142,6 +144,6 @@ func priorityClauses(expr node, groups []priorityGroup, keep bool) ([]predCore, 
 }
 
 func (p Priorities[T, V]) clauses() ([]Predicate[T], []Order[T]) {
-	filters, orders := priorityClauses(p.expr.write, p.groups, p.keep)
+	filters, orders := priorityClauses(p.expr.write, p.groups, p.keep, p.expr.local)
 	return wrapPreds[T](filters), wrapOrders[T](orders)
 }

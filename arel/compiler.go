@@ -131,12 +131,21 @@ func Arg(schema, name string, value any) Argument {
 }
 
 type source struct {
-	schema, name string
-	function     bool
-	arguments    []Argument
+	schema, name            string
+	function, explicitEmpty bool
+	arguments               []Argument
+}
+
+func tableSource(schema, name string) source {
+	return source{schema: schema, name: name, explicitEmpty: name == ""}
 }
 
 func (s source) appendSQL(c *compiler) {
+	// SQLite permits From("", ""), but a zero Select has no source.
+	if s.name == "" && !s.explicitEmpty && !s.function {
+		missingSource(c)
+		return
+	}
 	c.qualified(s.schema, s.name)
 	if !s.function {
 		return

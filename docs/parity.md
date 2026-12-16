@@ -715,7 +715,9 @@ separately from earlier verification runs.
 | Cross-package associations are missing | [Deliberate boundary](../DECISIONS.md#d100-where-do-generated-associations-stop). Verify foreign keys and consumer-owned views in a split shop. |
 | A split build needs 1.6 GB | The [serial trial](record.md#package-boundary-trial) reports one compiler process. Measure the entire build as well. |
 | Extended CONNECT can reach a nil connection | The pinned WebSocket accept path requires hijacking. Verify error and shutdown paths before changing the transport. |
-| Empty scopes can yield aggregate rows | Compare direct and nested queries with [cardinality compilation](../arel/select.go) on both engines. Reproduction pending. |
+| Empty scopes can yield aggregate rows | Fixed. [Direct and nested counts](../arel/empty_group_test.go) reproduced an extra row on both engines and a PostgreSQL ROLLUP grand total. Ordinary empty input still produces totals. |
+| Missing sources and invalid sort expressions can compile | Fixed. [Compiler regressions](../arel/omission_test.go) distinguish an explicit SQLite empty name from a missing source and validate omitted orders without adding binds. |
+| Priority filters can miss ownership changes | [Grouped updates](../arel/priority_write_test.go) now recheck direct columns after a PostgreSQL lock wait. Joined priorities stay inside the key query. [Rails and Grail](../record/value_order_rails_test.go) both retain all rows for an empty list with filtering off. |
 | Zero durations can survive JSON omission | Check empty parts separately from [calendar parts that cancel only nominally](../calendar/conversion_test.go). |
 | Submitted versions can be ignored | A regenerated delete requires an explicit version. Compare scaffold updates, no-op edits and deletes with [Stockroom](../examples/store/web/products.go). |
 

@@ -273,7 +273,7 @@ func (q selectCore) groupedWriteScope(primary, collations []string) (selectCore,
 			filters = append(filters, predCore{write: match})
 		}
 	}
-	out := selectCore{from: source{schema: q.from.schema, name: q.from.name}, filters: filters}
+	out := selectCore{from: q.from, filters: filters}
 	return out, nil
 }
 
