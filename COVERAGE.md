@@ -1185,6 +1185,34 @@ header checks, removes 13 net production lines from the shop and adds
 93 net test lines. SQL and generated records stay unchanged. Build size,
 compile time and allocations were unmeasured.
 
+## Remote photo mirrors
+
+[The Ruby comparison](examples/sqlite/testdata/mirror.rb) runs Rails'
+[MirrorService](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/lib/active_storage/service/mirror_service.rb)
+on two temporary disk roots without blob metadata. It checks the
+[upstream cases](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/test/service/mirror_service_test.rb)
+for reading from the primary and preserving an existing copy. Pausing a
+copy after reading and deleting through a separate service instance
+leaves a mirror with no primary when the copy resumes. Repeating delete
+removes it.
+
+[SQLite Inventory](examples/sqlite/mirror_test.go) pauses an HTTP PUT,
+detaches through another connection and sweeps while the transfer is
+pending. An acknowledged late write is removed immediately. Removing
+the post-upload check with a Go overlay failed that trace. With a canceled
+request, the server finishes after the caller returns. Another pass finds
+and removes the abandoned key. A separate trace covers refused writes,
+lost acknowledgements, stale thumbnail links, shared references and a
+failed delete. Concurrent passes race conditional creation. Pagination
+checks include an opaque token, a loop and unrelated keys.
+
+A local Moto 5.1.17 S3 rehearsal used a temporary Go overlay and a
+loopback bucket. Three passes issued one PUT, skipped the existing key,
+then deleted it after sweep. An independent boto3 listing found no keys.
+The regular tests inject HTTP faults and run the Ruby comparison in
+external mode. They leave hosted credentials, multipart uploads,
+versioned buckets and restoration from a remote primary unverified.
+
 ## Interrupted photo publication
 
 Rails' `activestorage/test/models/blob_test.rb` checks that purge preserves

@@ -100,9 +100,11 @@ handlers for streaming and other paths where they are simpler.
   atomic enqueue, operator recovery and reply suppression.
   [Product galleries](../COVERAGE.md#product-galleries) cover repeated
   photos, quoted groups and revocation through Action Text and Trix.
-  Next compare remote storage recovery with Active Storage. Exercise an
-  interrupted upload, a lost acknowledgement and deletion during a retry.
-  Verify which bytes remain accessible and how abandoned objects are reclaimed.
+  [Remote photo mirrors](../COVERAGE.md#remote-photo-mirrors) cover lost
+  acknowledgements and deletion during transfer with a local primary.
+  Next compare singular and polymorphic [delayed dependent destruction](parity.md#durable-data-and-input)
+  against Active Record. Exercise a replaced owner, reassignment before
+  execution and a retry after the first deletion on both engines.
 
 ## 4. Release readiness
 

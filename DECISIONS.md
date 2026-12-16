@@ -1965,8 +1965,18 @@ to its editor and expected revision.
 PostgreSQL revokes access between chunks by checking membership and row
 identity. Local files need atomic publication and a sweep synchronized
 with attachment. Putting those operations behind one provider interface
-would conceal which writes can roll back. Revisit the boundary with a
-remote service where publication and cleanup fail independently.
+would conceal which writes can roll back.
+
+[Remote mirroring](examples/sqlite/README.md#mirror-originals-to-a-private-bucket)
+stays in the shop. When two products share an original, the first detach
+revokes one link and leaves one private copy. Only local sweep makes
+the key impossible to reattach. Use that fact to authorize remote deletion
+without holding the SQLite writer during network calls. A lost PUT reply
+can outlive a delete. Reconcile periodically from a fresh listing even
+after a successful cleanup. This costs a full key scan and delays physical
+removal. It preserves local reads through outages and keeps provider
+authentication outside Grail. A remote primary would need its own proof
+of publication before attaching.
 
 ### D66. Which SQLite jobs can a batched clear remove?
 

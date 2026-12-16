@@ -725,6 +725,31 @@ Concurrent misses can duplicate decoding. Only a complete PNG wins
 publication. Cleanup takes the SQLite writer lock during local removal,
 so this design would stall writes with a slow remote provider.
 
+### Mirror originals to a private bucket
+
+Run [Photos.Mirror](mirror.go) periodically and after local cleanup. Give
+each shop its own private, unversioned S3-compatible bucket. Reserve
+`inventory/` for this process. **It deletes photo keys whose local
+directories have been swept.** Check the database, mounted root and
+bucket together before starting maintenance. Pause it during restores.
+
+```go
+ctx, cancel := context.WithTimeout(parent, time.Minute)
+defer cancel()
+return photos.Mirror(ctx, signingTransport, bucketURL)
+```
+
+Supply a trusted HTTPS bucket URL without a query string. The application's
+`http.RoundTripper` signs each request for the configured endpoint.
+Allow ListObjectsV2 under the prefix, conditional PutObject with SHA-256
+and DeleteObject. Keep reads and access checks on the local primary.
+
+The shop lists all remote keys and reads distinct attached originals
+before copying missing files. It trusts existing objects. Memory grows
+with the key count plus one original. An interrupted pass can leave work
+for the next run. Alert on persistent errors, including timeouts.
+A mirror follows deletions and cannot replace a backup.
+
 ### Direct browser uploads
 
 [Photos.Editor](direct.go) runs a photo edit with the Rails Active Storage
