@@ -1,37 +1,97 @@
 # Rails application parity audit
 
-Initial comparison at `850c6af`, Go 1.27.3 on darwin/arm64. The unit of comparison
-is a behavior an application can keep when ported. A green test for an
-internal package proves a mechanism. A generated app must also be able
-to use it, observe failures and recover. There is no meaningful percentage
-that weights a working lease protocol against a missing mailer.
+The [release walkthrough](../COVERAGE.md#release-walkthrough) uses
+generated PostgreSQL and SQLite shops. A developer can edit a versioned
+record, recover from conflicts, sign in, reset a password through a queued
+message and attach a private file using the public guides. The
+[upgrade rehearsal](../COVERAGE.md#public-imports) checks existing data,
+customized files, captured mail and pending work.
 
-**The main gap is delivery to application developers.** A new shop can
-save a typed record, detect a stale edit and enqueue a PostgreSQL or SQLite job. It
-can now use public controller actions, typed HTML pages and rollback-safe
-error matching. All three examples now use public packages in production.
-[Campfire replay](../COVERAGE.md#message-replay-after-edits) now checks
-attachment removal and revoked access together. A revocation can still
-race a socket write after the final membership check.
+## v0.1 capability map
 
-## How to read the audit
+Classify the behavior a port can use. The detailed comparisons below give
+the reference, test and limits for each group. A regression can verify a
+trial without making it a supported feature. A review finding inherits
+the status of its workflow. Negative findings record the limits of that
+status.
 
-For each workflow, record where the behavior lives and what evidence
-supports it. These descriptions can overlap. A deliberate application
-solution can satisfy the port when the guide and regression show how.
+### Productized
 
-| Description | Evidence required |
-| --- | --- |
-| Verified | A reproducible comparison or test with its limits. Internal trials can qualify here. |
-| Application-owned | Link the caller and identify the policy or code the application maintains. |
-| Framework-supported | Link the documented public API and a test through that API. |
-| Productized | Show a scaffold or external application exercising the workflow and recovering from failure using public interfaces. |
+* [Shop setup and upgrades](#application-startup) cover scaffolding,
+  migrations, generation, server and worker startup, development template
+  reload and the offline module path.
+* [Request handling](#request-to-response) covers resource routes, filters,
+  typed HTML, forms and errors, versioned CRUD, sessions, email identity,
+  revision-bound reset links and request protection. [Request tests](#application-request-tests)
+  use real sessions and isolated databases.
+* [Background delivery](#request-tracing-and-shutdown) covers enqueue,
+  request correlation, retry and local file delivery. The [portrait](../docs/guides/portrait.md)
+  uses authorized storage and download. Its controller and database
+  reference belong to the app.
 
-For example, [order preferences](../COVERAGE.md#order-preferences) are
-verified application code in a generated shop. The record revision and
-locking APIs are public. The shop's JSON accessors are fixture code.
-Likewise, [remote publication](../COVERAGE.md#remote-publication) demonstrates
-an application protocol. It does not establish a public object storage service.
+### Framework-supported
+
+* [Web](../web/README.md) supplies nested routes, staged responses,
+  negotiation, flash, validators, layout and capture, helpers, partials,
+  template handlers, variants, fragment keys and local asset URLs.
+  [Params](../params/README.md) and [model](../model/README.md) support
+  permitted fields, typed issues and ordered or grouped responses.
+* [Records](../record/README.md), [queries](../arel/README.md),
+  [inspection](../schema/README.md), [generation](../recordgen/README.md)
+  and [migration](../migrate/README.md) cover the operations and engine
+  limits in [durable data](#durable-data-and-input). These include local
+  preloads and through reads, scoped and bulk writes, locking, native CTEs,
+  windows, large ID sets, transactions, explicit hooks and read-only views.
+* [Job](../job/README.md) supports the documented arguments, references,
+  deferred enqueue, bulk and batch outcomes, continuations, notifications,
+  recovery, scheduling, priorities, concurrency and supervision in
+  [the worker comparisons](#failed-job-recovery). [Calendar](../calendar/README.md)
+  covers civil arithmetic, zone names, boundaries and queued instants.
+  [Signed](../signed/README.md) and [report](../report/README.md)
+  cover the stated wire formats, rotation and error reporting.
+* [Cache](../cache/README.md), [Cable](../cable/README.md) and
+  [Action Cable](../actioncable/README.md) support the documented stores,
+  leases, expiry, invalidation, retained streams and socket lifecycle.
+  [Replay](../COVERAGE.md#message-replay-after-edits) rechecks permissions.
+  Revocation can still race the final socket write.
+* [Mailer](../mailer/README.md) covers message composition, views,
+  preview, SMTP and transactional capture. [Mailbox](../mailbox/README.md)
+  covers relay, routing, receipts, retry, bounce and retention.
+  [Storage](../storage/README.md) covers disk publication, sweep, images,
+  direct upload metadata and download. [Rich text](../richtext/README.md)
+  covers filtering and signed references.
+
+### Application-owned
+
+* [Shop preferences](../ACTIVE_RECORD.md#structured-preferences) and
+  [state labels](../ACTIVE_RECORD.md#integer-and-string-enums) use
+  record revisions and predicates. [Domain owners](../recordgen/README.md#read-across-domains-with-a-view)
+  maintain cross-package SQL. [Inventory](../examples/sqlite/README.md#signed-warehouse-and-product-selectors)
+  owns signed lookup scope, placement drafts and
+  [nested edits](../examples/sqlite/README.md#edit-stock-and-warehouse-aisles-together).
+* [Stockroom](../examples/store/README.md#try-a-failed-save) owns message
+  translations, [subscription tokens](../examples/store/README.md#try-back-in-stock-mail),
+  transaction policy, [standby reads](../examples/store/README.md#reading-from-a-standby)
+  and [provider integration](../examples/store/README.md#preview-and-delivery).
+  [Campfire](../examples/campfire/README.md#try-messaging) owns membership,
+  room policies, routing precedence and editor behavior. See its
+  [controller checks](#campfire-session-and-profile-controllers).
+* Inventory owns [remote publication](../examples/sqlite/README.md#shared-product-photos),
+  [multipart archives](../examples/sqlite/README.md#archive-an-inventory-snapshot)
+  and [gallery editing](../examples/sqlite/README.md#edit-a-gallery-in-the-browser).
+  Recovery tests use controlled endpoints. Production service behavior
+  and reusable adapters remain deferred.
+
+### Excluded or deferred
+
+[D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
+excludes automatic attribution of arbitrary SQL failures because triggers
+can return indistinguishable diagnostics. [D100](../DECISIONS.md#d100-where-do-generated-associations-stop)
+excludes generated cross-domain navigation to keep dependencies explicit.
+[D101](../DECISIONS.md#d101-is-windows-a-supported-platform) excludes Windows.
+The [follow-up criteria](roadmap.md#6-after-v01) apply to the remaining
+trial-only behaviors and extensions below. In particular the delayed
+destruction and encryption trials establish no automatic lifecycle API.
 
 ## What was compared
 

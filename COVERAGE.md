@@ -569,6 +569,38 @@ after forwarding BeginTx, and golangci-lint 2.16.0 reported no issues.
 
 ## Release checks
 
+### v0.1 release audit
+
+On macOS arm64, `bin/verify minimum` (Go 1.27.0) and `bin/verify full`
+(Go 1.27.5) passed with PostgreSQL 18.7 and SQLite. Both runs enforced
+the required tests and CRAP ceiling of 30 with no exemptions. The
+zero-coverage report still lists 67 functions. `golangci-lint run ./...`
+reported no issues. On Go 1.27.5, `bin/verify fuzz` passed every
+discovered target. `bundle exec bin/verify external` passed without skips
+with Chromium and the [pinned Rails and Solid checkouts](docs/parity.md#what-was-compared).
+
+The [independent shop](#release-walkthrough) and [upgrade rehearsal](#public-imports)
+cover both engines. The [capability map](docs/parity.md#v01-capability-map)
+separates public contracts from app policies. The release checks include
+`TestSelectionBoundary` for invalid form policies, `TestTracedTransaction`
+for wrapped connections and `TestFilterReports` and `TestWrappedFilterReports`
+for reporting through filters.
+
+The examples use public imports. Campfire and SQLite render typed views.
+Dispatch regressions now run in web. Jobs expose explicit execution modes
+and retry by failure ID. Mail uses `net/mail.Address` throughout composition
+and capture. [Numeric links](web/README.md#resource-routes) reuse an
+escaped collection URL, while route helpers validate raw segments.
+
+Large domains still cost substantial [compiler and parallel build memory](docs/research/builds.md).
+SQLite builds retain some PostgreSQL dependencies under
+[D103](DECISIONS.md#d103-should-build-costs-change-the-query-or-driver-apis).
+The local checks do not establish hosted CI results, live provider
+delivery or public checksum resolution. [Follow-up work](docs/roadmap.md#6-after-v01)
+includes retention and cache costs under sustained load.
+
+### Earlier platform checks
+
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
 macOS. Go 1.27.0 passed the race suite including the SQLite example. Grail and freshly generated
 PostgreSQL and SQLite apps rejected a forced Go 1.26.11 toolchain.

@@ -39,29 +39,15 @@ and account for parallel memory on a cold build.
 
 ## 5. v0.1 release checklist
 
-- [ ] **Clean public surface.** Audit exports, generators, examples and
-  guides for deprecated methods, compatibility shims, duplicate APIs and
-  pre-release migration prose. Document current usage. Keep upgrade
-  evidence in tests and engineering notes.
-- [ ] **External shop.** Repeat the guide on PostgreSQL and SQLite from
-  clean modules. Require CRUD with stale edit and delete rejection, sign-in
-  and password reset, authorized upload and download, queued mail and
-  retry without duplicate capture. Run application tests and Chromium
-  without private imports or source-only instructions. Resolve the
-  form error, transaction wrapper and request reporting cases in Sections
-  2–3. Repeat the independent walkthrough after fixes.
-- [ ] **Upgrade and compatibility.** Settle the package ownership items,
-  document supported engines, exported APIs and generated signatures.
-  Rehearse an upgrade with edited files, existing data, captured mail and
-  queued jobs on both engines. Verify [offline distribution](../COVERAGE.md#public-imports).
-- [ ] **Evidence.** Close release-path correctness failures. Run
-  `bin/verify full`, `fuzz` and `external` with pinned references. Verify
-  the latest Go 1.27 patch on a supported platform. [Windows is outside
-  the release scope](../DECISIONS.md#d101-is-windows-a-supported-platform).
-  Record the scale decision, known limits and follow-ups.
-  Once these checks pass, v0.1 is ready for review. Publishing requires
-  explicit authorization. After publication, verify normal module checksum
-  resolution and installation under D57.
+Use the [capability map](parity.md#v01-capability-map),
+[second independent shop](../COVERAGE.md#release-walkthrough) and
+[offline upgrade](../COVERAGE.md#public-imports) for sign-off.
+
+The [release audit](../COVERAGE.md#v01-release-audit) records the passing
+local checks and known limits. v0.1 is ready for review.
+[Windows is outside the release scope](../DECISIONS.md#d101-is-windows-a-supported-platform).
+Publishing requires explicit authorization. After publication, verify
+normal module checksum resolution and installation under D57.
 
 ## 6. After v0.1
 
@@ -70,19 +56,35 @@ and account for parallel memory on a cold build.
   and tests in `../rails`, `../solid_queue`, `../solid_cache` and `../solid_cable`.
   Include workflows absent from examples. Use Ecto and Ecto SQL to
   challenge persistence choices. Explain intentional differences.
-- [ ] **Expand application capabilities.** Cover association lifecycles,
-  encryption, validation, localization, formatting, middleware, generators
-  and tooling. Exercise nested forms, Trix galleries, mirror and multipart
-  recovery, inbound MIME and charset limits, recipients and outbound
-  headers. Test real services where available.
-- [ ] **Database operations.** Before offering configurable migration waits,
-  test lock contention, cancellation and recovery on both engines. Require
-  real deferred constraint and lost-commit tests for each additional SQLite
-  driver before promising rollback callbacks. The v0.1 shop uses modernc.
-- [ ] **Close operational gaps.** Compare job administration, scheduling,
-  retries and supervision across engines. Address idle polling, cache
-  capacity, expiry and batching, retained topics, replay, revocation and
-  shutdown under load. Compare hosted reference costs with the [local run](../COVERAGE.md#release-checks).
+- [ ] **Association lifecycles and data protection.** Current deletion,
+  cutover and replica trials depend on every writer following app rules.
+  Before sharing them, replay bulk and native writes, reassignment, owner
+  recreation and lost commits. Demonstrate recovery during key rotation
+  and standby lag without losing edits. Cover composite and through keys.
+- [ ] **Web and support.** The shop uses scalar forms, one asset root,
+  explicit messages and request-time template checks. Use a second port
+  to test nested edits, validator options, translations, formatting,
+  fiscal calendars, host controls, asset trees and broader reload or CLI
+  tooling. Require a public guide and a browser or process regression for
+  each promoted workflow, including malformed input and failed reloads.
+- [ ] **Files, rich text and mail.** The local shop needs no cloud account
+  or mail provider. Require real-service replay of interrupted multipart
+  uploads, mirroring, orphan cleanup and lost provider acknowledgements
+  before promising those integrations. Test Trix gallery and offline push
+  retries after revocation. Bound MIME and charset decoding and compare
+  recipients and outbound headers with upstream before promoting helpers.
+- [ ] **Database operations.** Immediate lock failure and one SQLite driver
+  bound the current contract. Test contention, timeouts and cancellation
+  on both engines before offering configurable waits. Require deferred
+  constraint and lost-commit tests for each additional driver. Compare
+  SQLite startup sizes and pending migration checks under [D103](../DECISIONS.md#d103-should-build-costs-change-the-query-or-driver-apis).
+- [ ] **Operations under load.** Correct small-shop behavior leaves costs
+  at scale open. Compare administration, retries, idle polling and
+  supervision across engines. Measure mixed expiry, capacity scans and
+  multi-key cache writes against growing backlogs. Bound topic growth
+  without reusing replay positions or weakening revocation. Require
+  query counts, deadline and recovery checks under contention. Compare
+  hosted reference costs with the [local run](../COVERAGE.md#release-checks).
 - [ ] **Audit completion.** Trace each claimed capability to a primary
   source, usable Go path, regression and remaining limits. Reopen gaps
   supported only by a prototype. Repeat independent onboarding and upgrade
