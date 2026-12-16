@@ -5584,6 +5584,13 @@ the POST reaches the server. Removing the navigation guard lost the
 failed message. Grail gives deletion and revoked membership the same
 notice because the membership check cannot distinguish them.
 
+[Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
+change event, one-second throttle and five-second expiry. The upstream
+send-to-stop case passed eight assertions. Two Chromium contexts check
+literal names and stop before expiry. Removing membership checks in an
+overlay let a nonmember subscribe and failed TestTypingIdentity.
+The same test revokes a member between publication and delivery.
+
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
 `WithoutLayout` method adds seven framework lines. Campfire’s

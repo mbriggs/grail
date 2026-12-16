@@ -297,3 +297,49 @@ consumer.subscriptions.create("SidebarChannel", {
   received: refreshRooms,
   disconnected() { revision++ }
 })
+
+// Typing is transient. Stop on send or clearing the editor and expire
+// authors independently when a tab closes without sending a stop.
+if (timeline) {
+  const indicator = document.getElementById("typing")
+  const authors = new Map()
+  function remove(id) {
+    authors.delete(id)
+    render()
+  }
+  function render() {
+    indicator.textContent = [...authors.values()].map(author => author.name).sort().join(", ")
+  }
+  let last = -Infinity
+  const channel = consumer.subscriptions.create({
+    channel:"TypingNotificationsChannel", room_id:Number(timeline.dataset.room)
+  }, {
+    connected() { indicator.dataset.ready = "" },
+    disconnected() {
+      delete indicator.dataset.ready
+      for (const author of authors.values()) clearTimeout(author.timer)
+      authors.clear()
+      render()
+      last = -Infinity
+    },
+    received({action,user}) {
+      if (String(user.id) === timeline.dataset.viewer) return
+      clearTimeout(authors.get(user.id)?.timer)
+      if (action === "stop") return remove(user.id)
+      authors.set(user.id, {name:user.name, timer:setTimeout(() => remove(user.id), 5000)})
+      render()
+    }
+  })
+  const form = indicator.closest("form")
+  function stop() {
+    if (last !== -Infinity) channel.perform("stop")
+    last = -Infinity
+  }
+  form.addEventListener("lexxy:change", event => {
+    if (!indicator.hasAttribute("data-ready")) return
+    if (event.target.isBlank) return stop()
+    const now = performance.now()
+    if (now - last >= 1000 && channel.perform("start")) last = now
+  })
+  form.addEventListener("submit", stop)
+}

@@ -41,5 +41,6 @@
 	<button type="button" aria-pressed="false" aria-label="Formatting" hidden>A</button>
 	<button type="submit" aria-label="Send">↑</button>
 	<div role="status"></div>
+	<div id="typing" aria-live="polite"></div>
 {% end %}
 <script type="module" src="/assets/room.js"></script>

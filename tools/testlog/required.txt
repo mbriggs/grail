@@ -640,6 +640,7 @@ github.com/mbriggs/grail/examples/once/web.TestRoomManagement
 github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
 github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
 github.com/mbriggs/grail/examples/once/web.TestSidebarIdentity
+github.com/mbriggs/grail/examples/once/web.TestTypingIdentity
 github.com/mbriggs/grail/examples/once/domain.TestRoomCleanup
 github.com/mbriggs/grail/examples/once/domain.TestRoomMatrix
 github.com/mbriggs/grail/examples/once/domain.TestPermalinkPlan

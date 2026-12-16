@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -38,8 +39,9 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 		return actioncable.Connection{}, err
 	}
 	return actioncable.Connection{Remote: remote, Check: connection.check, Channels: map[string]actioncable.Subscribe{
-		"RoomMessagesChannel": connection.subscribeRoom,
-		"SidebarChannel":      connection.subscribeSidebar,
+		"RoomMessagesChannel":        connection.subscribeRoom,
+		"TypingNotificationsChannel": connection.subscribeTyping,
+		"SidebarChannel":             connection.subscribeSidebar,
 	}}, nil
 }
 
@@ -68,24 +70,51 @@ func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return actioncable.Channel{}, actioncable.ErrReject
 	}
-	return c.streamFrom(ctx, domain.Topic(room), func(ctx context.Context) error {
-		ok, err := domain.Member(ctx, c.db, c.user, room)
-		if err == nil && !ok {
-			return actioncable.ErrReject
-		}
-		return err
-	})
+	return c.streamFrom(ctx, domain.Topic(room), room, textMessage)
 }
+
+func (c applicationConnection) subscribeTyping(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
+	var params struct {
+		Room int64 `json:"room_id"`
+	}
+	if json.Unmarshal(raw, &params) != nil || params.Room <= 0 {
+		return actioncable.Channel{}, actioncable.ErrReject
+	}
+	ch, err := c.streamFrom(ctx, domain.TypingTopic(params.Room), params.Room, func(b []byte) any { return json.RawMessage(b) })
+	if err != nil {
+		return actioncable.Channel{}, err
+	}
+	notify := func(typing bool) actioncable.Action {
+		return func(ctx context.Context, _ json.RawMessage) (any, error) {
+			err := domain.NotifyTyping(ctx, c.db, c.token, params.Room, typing)
+			if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+				return nil, actioncable.ErrUnauthorized
+			}
+			if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+				return nil, actioncable.ErrReject
+			}
+			return nil, err
+		}
+	}
+	ch.Actions = map[string]actioncable.Action{"start": notify(true), "stop": notify(false)}
+	return ch, nil
+}
+
+func textMessage(b []byte) any { return string(b) }
 
 // streamFrom subscribes before confirmation. Recheck access on delivery
 // because a committed event may outlive the session or room membership.
-func (c applicationConnection) streamFrom(ctx context.Context, topic string, allowed func(context.Context) error) (actioncable.Channel, error) {
+func (c applicationConnection) streamFrom(ctx context.Context, topic string, room int64, decode func([]byte) any) (actioncable.Channel, error) {
 	authorize := func(ctx context.Context) error {
 		if err := c.check(ctx); err != nil {
 			return err
 		}
-		if allowed != nil {
-			return allowed(ctx)
+		if room != 0 {
+			ok, err := domain.Member(ctx, c.db, c.user, room)
+			if err == nil && !ok {
+				return actioncable.ErrReject
+			}
+			return err
 		}
 		return nil
 	}
@@ -96,11 +125,11 @@ func (c applicationConnection) streamFrom(ctx context.Context, topic string, all
 		if err := authorize(ctx); err != nil {
 			return nil, err
 		}
-		return string(payload), nil
+		return decode(payload), nil
 	})
 }
 
 // The client never selects the user whose room list it observes.
 func (c applicationConnection) subscribeSidebar(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
-	return c.streamFrom(ctx, domain.DirectoryTopic(c.user), nil)
+	return c.streamFrom(ctx, domain.DirectoryTopic(c.user), 0, textMessage)
 }

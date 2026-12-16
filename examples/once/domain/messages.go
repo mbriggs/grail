@@ -22,6 +22,13 @@ type Post struct {
 
 func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":messages" }
 
+func memberName(ctx context.Context, tx *sqlite.Tx, room, user int64) (string, error) {
+	var name string
+	err := tx.QueryRowContext(ctx, `SELECT u.name FROM memberships m JOIN users u ON u.id=m.user_id
+ WHERE m.room_id=? AND m.user_id=?`, room, user).Scan(&name)
+	return name, err
+}
+
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
 func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, clientID string, render func(Post) ([]byte, error)) ([]byte, error) {
@@ -29,9 +36,7 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, cl
 		clientID = rand.Text()
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		var author string
-		err := tx.QueryRowContext(ctx, `SELECT u.name FROM memberships m JOIN users u ON u.id=m.user_id
- WHERE m.room_id=? AND m.user_id=?`, room, user).Scan(&author)
+		author, err := memberName(ctx, tx, room, user)
 		if err != nil {
 			return nil, err
 		}

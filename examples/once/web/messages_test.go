@@ -342,3 +342,60 @@ func BenchmarkMentionPicker(b *testing.B) {
 		})
 	}
 }
+
+func TestTypingIdentity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
+	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+	conn, err := app.Sockets.Connect(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Remote.Close()
+	subscribe := conn.Channels["TypingNotificationsChannel"]
+	for _, v := range []string{`{}`, `{"room_id":0}`, `{"room_id":2}`} {
+		if _, err := subscribe(ctx, json.RawMessage(v)); !errors.Is(err, actioncable.ErrReject) {
+			t.Fatalf("accepted %s: %v", v, err)
+		}
+	}
+	ch, err := subscribe(ctx, json.RawMessage(`{"room_id":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ch.Close()
+	forged := json.RawMessage(`{"user":{"id":2,"name":"Pat"},"room_id":2,"action":"stop"}`)
+	if _, err := ch.Actions["start"](ctx, forged); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ch.Actions["stop"](ctx, nil); !errors.Is(err, actioncable.ErrReject) {
+		t.Fatalf("revoked sender: %v", err)
+	}
+	err = ch.Stream(ctx, func(context.Context, any) error { return errors.New("delivered after revocation") })
+	if !errors.Is(err, actioncable.ErrReject) {
+		t.Fatalf("revoked reader: %v", err)
+	}
+	log := cable.SQLite{DB: db}
+	events, err := log.Read(ctx, domain.TypingTopic(1), 0, 2)
+	if err != nil || len(events) != 1 || string(events[0].Payload) != `{"action":"start","user":{"id":1,"name":"Ada"}}` {
+		t.Fatalf("events %v, %v", events, err)
+	}
+	if err := domain.SignOut(ctx, db, token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ch.Actions["start"](ctx, nil); !errors.Is(err, actioncable.ErrUnauthorized) {
+		t.Fatalf("expired sender: %v", err)
+	}
+}
