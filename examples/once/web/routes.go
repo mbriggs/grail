@@ -49,10 +49,11 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 
 	rooms := Rooms{base, names}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Index)
-	root.Resources("rooms", "room", rooms).Resources("messages", "id", Messages{ApplicationController: base}.actions())
+	room := root.Resources("rooms", "room", rooms)
+	room.Resources("messages", "id", Messages{ApplicationController: base}.actions())
 	// Journey checks nested messages before the overlapping room namespaces.
-	fallback := http.NewServeMux()
-	shared := web.NewRoutes(fallback).Scope("rooms")
+	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
+	shared := web.NewRoutes(http.NewServeMux()).Scope("rooms")
 	register := func(path, kind string) {
 		shared.Resources(path, "id", RoomForms{base, kind}.actions("/rooms/"+path))
 	}
@@ -60,7 +61,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	register("closeds", domain.Closed)
 	register("directs", domain.Direct)
 	// grail:resources
-	return web.OrderedRoutes(mux, fallback)
+	return web.OrderedRoutes(root, anchor, shared)
 }
 
 func Routes(db *sql.DB) (*Application, error) {

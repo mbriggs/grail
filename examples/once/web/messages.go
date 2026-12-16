@@ -75,17 +75,16 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	h := domain.History{Room: c.ref.Room, Viewer: c.UserID}
 	q := c.Request.URL.Query()
-	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After} {
+	selected := false
+	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After, "around": &h.Around} {
 		if q.Has(name) {
 			id, err := params.Scalar[int64](q[name])
-			if err != nil || id <= 0 {
+			if err != nil || id <= 0 || selected {
 				return status(400), nil
 			}
 			*dest = id
+			selected = true
 		}
-	}
-	if h.Before != 0 && h.After != 0 {
-		return status(400), nil
 	}
 	posts, err := h.Page(ctx, c.DB)
 	if err != nil {

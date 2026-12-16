@@ -53,19 +53,47 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, body richtext.Co
 // A missing anchor is distinct from an empty page. Include the ID in the
 // cursor so posts with the same creation timestamp remain reachable.
 type History struct {
-	Room, Viewer  int64
-	Before, After int64
+	Room, Viewer          int64
+	Before, After, Around int64
 }
 
-func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
-	const source = `SELECT m.id,m.body,m.client_message_id,u.name
- FROM messages m JOIN users u ON u.id=m.creator_id
+const historyFields = `SELECT m.id,m.body,m.client_message_id,u.name
+ FROM messages m`
+const historyAccess = ` JOIN users u ON u.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
  WHERE m.room_id=?`
+
+// Include the anchor on the forward side. Each side reads a bounded
+// range of messages_room in the same snapshot. NOT INDEXED forces
+// outer primary-key lookups rather than walking the room in sort order.
+const around = historyFields + " NOT INDEXED" + historyAccess + ` AND m.id IN (
+ SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
+ AND (created_at,id)<(SELECT created_at,id FROM messages WHERE room_id=?2 AND id=?3)
+ ORDER BY created_at DESC,id DESC LIMIT 40)
+ UNION ALL
+ SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
+ AND (created_at,id)>=(SELECT created_at,id FROM messages WHERE room_id=?2 AND id=?3)
+ ORDER BY created_at,id LIMIT 41)
+) ORDER BY m.created_at,m.id`
+
+func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
+	posts, err := h.page(ctx, db)
+	if err == nil && len(posts) == 0 && h.Around != 0 {
+		// A stale permalink opens the latest page, as in RoomsController.
+		h.Around = 0
+		return h.page(ctx, db)
+	}
+	return posts, err
+}
+
+func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	args := []any{h.Viewer, h.Room}
-	query := source
+	query := historyFields + historyAccess
 	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT 40"
-	if h.Before != 0 || h.After != 0 {
+	if h.Around != 0 {
+		query, order = around, ""
+		args = append(args, h.Around)
+	} else if h.Before != 0 || h.After != 0 {
 		cursor, op := h.Before, "<"
 		if h.After != 0 {
 			cursor, op = h.After, ">"
@@ -111,7 +139,7 @@ func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
 			return nil, sql.ErrNoRows
 		}
 	}
-	if h.After == 0 {
+	if h.After == 0 && h.Around == 0 {
 		slices.Reverse(posts)
 	}
 	return posts, nil

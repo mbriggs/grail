@@ -5,6 +5,23 @@ const consumer = createConsumer("/cable")
 const parser = new DOMParser()
 let generation = 0
 let pending = []
+const earlier = document.getElementById("earlier")
+const later = document.getElementById("later")
+const latest = document.getElementById("latest")
+const pageSize = 40
+const windowSize = 300
+
+function trim(edge) {
+  while (timeline.childElementCount > windowSize) {
+    if (edge === "before") {
+      timeline.lastElementChild.remove()
+      later.hidden = latest.hidden = false
+    } else {
+      timeline.firstElementChild.remove()
+      earlier.hidden = false
+    }
+  }
+}
 
 function apply(stream) {
   const target = document.getElementById(stream.getAttribute("target"))
@@ -12,8 +29,15 @@ function apply(stream) {
   const node = stream.querySelector("template")?.content.firstElementChild
   switch (stream.getAttribute("action")) {
     case "append":
-      if (target === timeline && node && !document.getElementById(node.id)) timeline.append(node)
-      if (timeline.childElementCount > windowSize) timeline.firstElementChild.remove()
+      if (target !== timeline || !node || document.getElementById(node.id)) return
+      // An older window has a gap. Read arrivals in database order when
+      // paging forward, including any edits and deletes made in the meantime.
+      if (!later.hidden) return
+      const nearEnd = timeline.getBoundingClientRect().bottom <= innerHeight + 100
+      timeline.append(node)
+      trim("after")
+      if (nearEnd) node.scrollIntoView({block:"nearest"})
+      else latest.hidden = false
       break
     case "replace":
       if (node?.id === target.id && target !== timeline) target.replaceWith(node)
@@ -23,25 +47,85 @@ function apply(stream) {
   }
 }
 
-// Work back from the newest page until we overlap the old window.
-// Rebuild from server HTML so edits and removals during the gap win.
-const windowSize = 300
-
-async function historySince(anchor, current) {
+async function page(direction, cursor) {
   const url = new URL(timeline.dataset.history, location.href)
+  if (cursor) url.searchParams.set(direction, cursor)
+  const response = await fetch(url, {cache:"no-cache"})
+  if (response.redirected || !response.ok) return null
+  if (response.status === 204) return []
+  return [...parser.parseFromString(await response.text(), "text/html").body.children]
+}
+
+// Reconnect from the newest page until we overlap the old window.
+// On a permalink, refresh the selected window instead of jumping to now.
+async function historySince(current) {
+  const anchor = timeline.dataset.anchor
+  if (anchor !== "0") return page("around", anchor)
+  const first = timeline.firstElementChild?.id
   const articles = []
-  while (articles.length < windowSize) {
-    const response = await fetch(url, {cache: "no-cache"})
-    if (generation !== current || response.redirected || !response.ok) return null
-    if (response.status === 204) break
-    const page = parser.parseFromString(await response.text(), "text/html").body
-    const first = page.firstElementChild
-    if (!first) return null
-    articles.unshift(...page.children)
-    if (articles.some(article => article.id === anchor)) break
-    url.searchParams.set("before", first.dataset.messageId)
+  while (articles.length < windowSize && current === generation) {
+    const batch = await page("before", articles[0]?.dataset.messageId)
+    if (!batch) return null
+    articles.unshift(...batch)
+    if (batch.length < pageSize || batch.some(article => article.id === first)) break
   }
   return articles.slice(-windowSize)
+}
+
+function showHistory(history) {
+  timeline.replaceChildren(...history)
+  const at = history.findIndex(article => article.dataset.messageId === timeline.dataset.anchor)
+  earlier.hidden = (at < 0 ? history.length : at) < pageSize
+  later.hidden = latest.hidden = at < 0 || history.length - at <= pageSize
+  if (at >= 0) {
+    history[at].classList.add("search-highlight")
+    history[at].scrollIntoView({block:"center"})
+  } else {
+    timeline.dataset.anchor = "0"
+    timeline.lastElementChild?.scrollIntoView({block:"end"})
+  }
+}
+
+async function extend(direction) {
+  if (pending || !timeline.dataset.connected) return
+  const before = direction === "before"
+  const edge = before ? timeline.firstElementChild : timeline.lastElementChild
+  if (!edge) return location.reload()
+  const current = generation
+  pending = []
+  try {
+    const batch = await page(direction, edge.dataset.messageId)
+    if (current !== generation) return
+    if (!batch) return location.reload()
+    const top = edge.getBoundingClientRect().top
+    if (before) {
+      earlier.hidden = batch.length < pageSize
+      timeline.prepend(...batch)
+    } else {
+      later.hidden = latest.hidden = batch.length < pageSize
+      timeline.append(...batch)
+    }
+    trim(direction)
+    window.scrollBy(0, edge.getBoundingClientRect().top - top)
+    pending.forEach(apply)
+    pending = null
+  } catch {
+    if (current === generation) consumer.connection.reopen()
+  }
+}
+
+if (timeline) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting && !entry.target.hidden) {
+        extend(entry.target === earlier ? "before" : "after")
+      }
+    }
+  })
+  for (const button of [earlier, later]) {
+    observer.observe(button)
+    button.onclick = () => extend(button === earlier ? "before" : "after")
+  }
 }
 
 if (timeline) consumer.subscriptions.create({
@@ -54,10 +138,10 @@ if (timeline) consumer.subscriptions.create({
     const current = ++generation
     pending = []
     try {
-      const history = await historySince(timeline.firstElementChild?.id, current)
+      const history = await historySince(current)
       if (generation !== current) return
       if (!history) return location.reload()
-      timeline.replaceChildren(...history)
+      showHistory(history)
       pending.forEach(apply)
       pending = null
       timeline.dataset.connected = "true"

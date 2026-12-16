@@ -3,9 +3,12 @@
 <a href="/rooms/closeds/new">New closed room</a>
 <a href="/rooms/directs/new">New direct conversation</a>
 <h2>{{ data.Name }}</h2>
-<section id="messages_room_{{ data.ID }}" aria-label="Messages" data-room="{{ data.ID }}" data-history="{{ data.Action }}" data-stream="{{ data.Stream }}">
+<button id="earlier" hidden>Earlier messages</button>
+<section data-anchor="{{ data.Anchor }}" id="messages_room_{{ data.ID }}" aria-label="Messages" data-room="{{ data.ID }}" data-history="{{ data.Action }}" data-stream="{{ data.Stream }}">
 	{% for post in data.Posts %}{% render "messages/message", post %}{% end %}
 </section>
+<button id="later" hidden>Later messages</button>
+<a id="latest" href="/rooms/{{ data.ID }}" hidden>Jump to latest</a>
 {% render "shared/form", view.Forms().Submission(data.Action, "POST") do %}
 	<label>Message <textarea name="message[body]" required></textarea></label>
 	<button>Send</button>

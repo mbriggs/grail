@@ -59,13 +59,28 @@ func TestMessageHistory(t *testing.T) {
 		}
 		return tag
 	}
+	for _, tc := range []struct{ anchor, start, end int }{
+		{1, 1, 41}, {42, 2, 82}, {84, 44, 84}, {85, 45, 84},
+	} {
+		for _, url := range []string{fmt.Sprintf("/rooms/1/@%d", tc.anchor), fmt.Sprintf("%s?around=%d", path, tc.anchor)} {
+			found := ids.FindAllStringSubmatch(client.Get(url, 200).Body.String(), -1)
+			if len(found) != tc.end-tc.start+1 {
+				t.Fatalf("%s: got %d posts", url, len(found))
+			}
+			for i, m := range found {
+				if m[1] != fmt.Sprint(tc.start+i) {
+					t.Fatalf("%s at %d: %s", url, i, m[1])
+				}
+			}
+		}
+	}
 	tag := check("", 45)
 	check("?before=44", 4)
 	check("?after=41", 42)
 	client.Get(path+"?before=1", 204)
 	client.Get(path+"?after=84", 204)
 	client.Get(path+"?before=100", 404)
-	for _, q := range []string{"?before=-1", "?before=1&before=2", "?after=3&before=4"} {
+	for _, q := range []string{"?around=42&before=1", "?around=1&after=2", "?around=0", "?before=-1", "?before=1&before=2", "?after=3&before=4"} {
 		client.Get(path+q, 400)
 	}
 	conditional := func(want int) {
@@ -78,5 +93,7 @@ func TestMessageHistory(t *testing.T) {
 	exec("UPDATE users SET name='Changed'")
 	conditional(200)
 	exec("DELETE FROM memberships")
+	client.Get("/rooms/1/@42", 404)
+	client.Get(path+"?around=42", 404)
 	conditional(404)
 }

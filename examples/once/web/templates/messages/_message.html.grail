@@ -3,5 +3,6 @@
 		<strong class="message__author">{{ data.Author }}</strong>
 		{% render "messages/presentation", data %}
 		<a href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
+		<a href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
 	</div>
 </article>

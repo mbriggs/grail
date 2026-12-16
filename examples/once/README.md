@@ -116,11 +116,14 @@ client is the upstream Rails bundle from Campfire's lockfile at
 delete your post. Administrators can also change another member's post.
 Edits and removals appear in the other browser without a reload.
 
-After subscription, the room fetches 40-message pages until it reaches
-the old window or 300 posts. It applies concurrent changes in delivery
-order. Longer gaps require paging through the history endpoint. For
-example, `/rooms/1/messages?before=83` returns up to 40 earlier posts
-as HTML. There is no scroll control for earlier pages yet.
+Choose **Permalink** to open a message with up to 40 posts on either
+side. A missing message opens the latest page. Scroll in either direction
+to load more or choose **Jump to latest**. While there’s a gap, new posts
+appear in order as you page forward. The browser keeps up to 300 posts.
+
+After subscribing, the room reloads the permalink window or fetches
+40-message pages from the latest post back to the old window. It then
+applies concurrent changes in delivery order.
 
 [The delivery test](web/messages_test.go) checks identical HTTP and
 retained Turbo Stream payloads, rollback on broadcast failure, and loss

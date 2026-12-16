@@ -5563,6 +5563,13 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+[Permalinks](examples/once/web/history_test.go) cover tied timestamps,
+missing anchors and both ends of a room. The upstream catching-up browser
+cases at lines 8 and 54 passed locally. Separate Go overlays removing
+`NOT INDEXED`, reducing the forward limit to 40 or appending across a
+gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserCampfire
+respectively. The browser observes the socket frame before checking the DOM.
+
 [OrderedRoutes](web/routes_test.go) removes Campfire’s verb list and
 catch-all. Four GETs matched live Journey recognition. Reversing the
 groups via Go overlay failed both TestOrderedRoutes and TestRoomPrecedence.

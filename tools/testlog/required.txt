@@ -640,3 +640,4 @@ github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
 github.com/mbriggs/grail/examples/once/web.TestSidebarIdentity
 github.com/mbriggs/grail/examples/once/domain.TestRoomCleanup
 github.com/mbriggs/grail/examples/once/domain.TestRoomMatrix
+github.com/mbriggs/grail/examples/once/domain.TestPermalinkPlan

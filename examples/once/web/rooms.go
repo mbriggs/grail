@@ -76,7 +76,7 @@ func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 }
 
 type timeline struct {
-	ID                   int64
+	ID, Anchor           int64
 	Name, Action, Stream string
 	Posts                []domain.Post
 }
@@ -96,8 +96,12 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	posts, err := (domain.History{Room: id, Viewer: c.UserID}).Page(ctx, c.DB)
-	return timeline{Stream: stream, ID: id, Name: name, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
+	anchor, err := strconv.ParseInt(c.Request.PathValue("message"), 10, 64)
+	if err != nil || anchor < 1 {
+		anchor = 0
+	}
+	posts, err := (domain.History{Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
+	return timeline{Stream: stream, ID: id, Anchor: anchor, Name: name, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }
 
 type Sidebars struct{ ApplicationController }
