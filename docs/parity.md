@@ -669,7 +669,11 @@ and attempt. [Bulk submission](../COVERAGE.md#bulk-label-runs) on both
 engines reports the submitted count without returning provider IDs.
 Active Job groups by adapter. Grail callers group typed values by queue
 and pass a batch ID explicitly. SQLite protects multiple inserts with a
-savepoint. A PostgreSQL COPY error can abort the caller's transaction. Both engines carry request IDs into attempt reports. [SQLite
+savepoint. A PostgreSQL COPY error can abort the caller's transaction.
+Both engines carry request IDs into attempt reports. In generated shops,
+[TestPasswordReset](../cmd/grail/testdata/passwords.go) fails delivery once,
+checks request and message IDs across retry, checks worker event logs for
+reset data and verifies the next request gets a fresh ID. [SQLite
 job events](../COVERAGE.md#sqlite-job-events) trace a rolled-back label
 and a committed edit through retry and completion. A retry updates
 the same job in place, so it emits no second enqueue.

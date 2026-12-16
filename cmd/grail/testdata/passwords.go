@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/mail"
@@ -48,10 +49,25 @@ func TestPasswordReset(t *testing.T) {
 	}
 	defer outbox.Close()
 	delivery := domain.PasswordMailer{Passwords: links, From: "support@example.org", Origin: "https://shop.example", Deliver: mailer.FileDelivery(outbox)}
+	// Fail once before local capture. The worker never receives the HTTP context.
+	var attempts []string
+	var logs bytes.Buffer
+	var sending []string
+	provider := delivery.Deliver
+	temporary := errors.New("provider rejected reset@example.org")
+	delivery.Deliver = func(ctx context.Context, m mailer.Message) error {
+		attempts = append(attempts, job.CurrentEnvironment(ctx).RequestID)
+		sending = append(sending, m.ID)
+		if len(attempts) == 1 {
+			return temporary
+		}
+		return provider(ctx, m)
+	}
 	poll, err := delivery.Poll(db)
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx = job.WithObserver(ctx, job.LogEvents(slog.New(slog.NewJSONHandler(&logs, nil))))
 	worker := job.Worker{Queues: []job.Poll{poll}}
 	receive := func(ctx context.Context) (string, error) {
 		if err := worker.Drain(ctx); err != nil {
@@ -73,8 +89,11 @@ func TestPasswordReset(t *testing.T) {
 	}
 	client := webtest.New(t, handler, "https://other.example")
 	csrf := webtest.Token(t, client.Get("/passwords/new", 200))
+	var requestID string
 	send := func(address string, status int) string {
-		return client.Post("/passwords", url.Values{"email_address": {address}, "authenticity_token": {csrf}}, status).Header().Get("Location")
+		response := client.Post("/passwords", url.Values{"email_address": {address}, "authenticity_token": {csrf}}, status)
+		requestID = response.Header().Get("X-Request-ID")
+		return response.Header().Get("Location")
 	}
 	if send("missing@example.org", 303) != send("RESET@example.org", 303) {
 		t.Fatal("account disclosure")
@@ -101,9 +120,26 @@ func TestPasswordReset(t *testing.T) {
 		sessions = append(sessions, token)
 	}
 	send(email, 303)
+	if err := worker.Drain(ctx); !errors.Is(err, temporary) {
+		t.Fatal("expected failed delivery", err)
+	}
+	if len(attempts) != 1 || requestID == "" || attempts[0] != requestID {
+		t.Fatal("missing request ID on first delivery")
+	}
+	// release retry
 	path := drain()
+	if len(attempts) != 2 || attempts[1] != requestID || sending[0] != sending[1] {
+		t.Fatal("lost request or message identity during retry")
+	}
+	if !strings.Contains(logs.String(), requestID) || strings.Contains(logs.String(), email) || strings.Contains(logs.String(), csrf) || strings.Contains(logs.String(), path) {
+		t.Fatal("missing correlation or leaked reset data")
+	}
+	firstID := requestID
 	send(email, 303)
 	alternate := drain()
+	if len(attempts) != 3 || requestID == "" || requestID == firstID || attempts[2] != requestID || job.CurrentEnvironment(ctx).RequestID != "" {
+		t.Fatal("another reset inherited a previous request ID")
+	}
 	for range 6 {
 		send("missing@example.org", 303)
 	}

@@ -55,7 +55,7 @@ func TestAuthenticationPreflight(t *testing.T) {
 	reject("--sqlite")
 	reject("unknown")
 	legacy := strings.Replace(string(original), "(http.Handler, error)", "http.Handler", 1)
-	legacy = strings.Replace(legacy, "web.Forms(web.ReportErrors(mux)), nil", "web.Forms(web.ReportErrors(mux))", 1)
+	legacy = strings.Replace(legacy, "web.Forms(web.RequestIDs(web.ReportErrors(mux))), nil", "web.Forms(web.RequestIDs(web.ReportErrors(mux)))", 1)
 	if err := os.WriteFile(path, []byte(legacy), 0644); err != nil {
 		t.Fatal(err)
 	}

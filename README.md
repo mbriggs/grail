@@ -246,6 +246,11 @@ a different Host. Visit `/passwords/new` and enter the first account's
 email. Read the resulting multipart `.eml` in the private outbox. Keep
 that directory outside the web root and remove test messages after use.
 
+To trace a reset, match the POST response's `X-Request-ID` to
+`request_id` in the password worker log. Retries keep the same ID.
+For apps generated before request tracing, wrap `web.ReportErrors(mux)`
+in `web.RequestIDs` in `web/routes.go` before generating authentication.
+
 For production replace the [local file callback](mailer/README.md#local-file-delivery) in `cmd/passwords/main.go`
 with your mail provider. Use `message.ID` for retry deduplication. Keep
 reset URLs out of access logs. Edit the two templates in

@@ -663,8 +663,12 @@ func checkResetWait(backend string, edit func(string, string, string)) {
  waiting:=func()bool{return db.Stats().InUse==2}`
 	}
 	if backend == "sqlite" {
+		edit("web/passwords_test.go", "// release retry", `var retryID int64
+ if err:=db.QueryRowContext(ctx,"UPDATE grail_jobs_pending SET available_at=1 WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
 		edit("web/passwords_test.go", "// open shop", `db:=testdb.SQLite(t,os.DirFS("../db/migrate"))`)
 	} else {
+		edit("web/passwords_test.go", "// release retry", `var retryID int64
+ if err:=db.QueryRow(ctx,"UPDATE grail_jobs.pending SET available_at=now() WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
 		edit("web/passwords_test.go", "// open shop", `db:=testdb.Postgres(t,os.Getenv("GRAIL_TEST_URL"),os.DirFS("../db/migrate"))`)
 	}
 	if backend == "postgres" {
