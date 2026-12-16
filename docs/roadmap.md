@@ -90,10 +90,11 @@ handlers for streaming and other paths where they are simpler.
   checks](../COVERAGE.md#exact-capacity-under-writes) reduce writer delays
   while preserving FIFO eviction. [Campfire delivery](../COVERAGE.md#revocation-during-a-broadcast)
   now covers fan-out and revocation during a shared render. [Slow readers](../COVERAGE.md#slow-socket-delivery)
-  cover write deadlines, revocation and replay. Next compare Stockroom
-  report windows with Active Support where local midnight is missing
-  or repeated. Verify which records belong to each adjacent business
-  day when a worker runs in another zone.
+  cover write deadlines, revocation and replay. [Queued business days](../COVERAGE.md#adjacent-business-days)
+  cover missing and repeated midnights. Next exercise a shared ticket
+  reply with visible and blind recipients against Action Mailer. Verify
+  the delivery envelope, MIME headers, capture and retry separately.
+  Keep Stockroom's individually authorized notifications independent.
 
 ## 4. Release readiness
 

@@ -311,6 +311,13 @@ locale through validation, retries and the staff callback. The
 uses a French parent for the subject and Canadian French for the body.
 [Active Job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution_state.rb)
 scopes the locale around execution. Grail passes it in the job context.
+[Stockroom reporting](../COVERAGE.md#adjacent-business-days) resolves
+[each date separately](../calendar/README.md#reporting-by-date) in the
+enqueued zone. Rails [Date#beginning_of_day](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/lib/active_support/core_ext/date/calculations.rb#L67-L69)
+uses the [active zone](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/test/core_ext/date_ext_test.rb#L300-L305).
+Grail takes an explicit location and uses the following date as an
+exclusive end so query precision stays with the database.
+
 [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/error.rb#L69-L108)
 can override model-level translations with an explicit message. Stockroom
 keeps the issue text as a final fallback. [Failure reports](../COVERAGE.md#stockroom-reporting)

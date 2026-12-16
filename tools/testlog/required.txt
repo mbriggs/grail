@@ -139,6 +139,7 @@ github.com/mbriggs/grail/examples/sqlite.TestSQLiteSchemaSnapshot
 
 github.com/mbriggs/grail/actioncable.TestSubscriptionLifetimes
 github.com/mbriggs/grail/calendar.TestCalendarArithmetic
+github.com/mbriggs/grail/calendar.TestStartOfDay
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationWebAlias
 github.com/mbriggs/grail/cmd/grail.TestSQLiteJobRecovery
 github.com/mbriggs/grail/cmd/grail.TestSQLiteAddReference
@@ -286,6 +287,7 @@ github.com/mbriggs/grail/job.TestExecSupervisor
 github.com/mbriggs/grail/job.TestFailureLockHandoff
 github.com/mbriggs/grail/job.TestSavepointFailure
 github.com/mbriggs/grail/examples/store.TestDailyProductReport
+github.com/mbriggs/grail/examples/store.TestAdjacentReports
 github.com/mbriggs/grail/examples/store.TestRetrospectiveReport
 github.com/mbriggs/grail/examples/store.TestReportWindows
 github.com/mbriggs/grail/job/sqlite.TestClearAdmissions

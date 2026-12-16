@@ -6,10 +6,21 @@ func wall(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.UTC)
 }
 
+// StartOfDay resolves local midnight for a civil date. Missing midnights
+// advance by the gap. Repeated midnights prefer daylight time, then the
+// later occurrence. Resolve the next date separately for an exclusive end.
+// As with time.Date, month and day may overflow and loc must be non-nil.
+func StartOfDay(year int, month time.Month, day int, loc *time.Location) time.Time {
+	return resolveLocal(time.Date(year, month, day, 0, 0, 0, 0, time.UTC), loc, nil)
+}
+
 // resolve maps wall-clock fields to a real instant in the starting zone.
 // time.Date can choose either side of an offset transition.
 func resolve(target, origin time.Time) time.Time {
-	loc := origin.Location()
+	return resolveLocal(target, origin.Location(), &origin)
+}
+
+func resolveLocal(target time.Time, loc *time.Location, origin *time.Time) time.Time {
 	if loc == time.UTC {
 		return target
 	}
@@ -26,7 +37,7 @@ func resolve(target, origin time.Time) time.Time {
 	// In a repeated hour prefer the original period, then daylight time,
 	// then the later occurrence. Only adjacent periods can overlap here.
 	start, end := guess.ZoneBounds()
-	if (start.IsZero() || !origin.Before(start)) && (end.IsZero() || origin.Before(end)) {
+	if origin != nil && (start.IsZero() || !origin.Before(start)) && (end.IsZero() || origin.Before(end)) {
 		return guess
 	}
 	for _, adjacent := range []time.Time{start.Add(-1), end} {
@@ -38,10 +49,10 @@ func resolve(target, origin time.Time) time.Time {
 		if other.Equal(guess) || !wall(other).Equal(target) {
 			continue
 		}
-		if samePeriod(origin, guess) {
+		if origin != nil && samePeriod(*origin, guess) {
 			return guess
 		}
-		if samePeriod(origin, other) || (other.IsDST() && !guess.IsDST()) || (other.IsDST() == guess.IsDST() && other.After(guess)) {
+		if (origin != nil && samePeriod(*origin, other)) || (other.IsDST() && !guess.IsDST()) || (other.IsDST() == guess.IsDST() && other.After(guess)) {
 			return other
 		}
 	}

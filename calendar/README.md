@@ -17,6 +17,31 @@ if err != nil {
 
 Years and months clamp to the last valid day of the destination month. Weeks and days retain local clock fields. A time in a gap advances by the actual length of the gap. In a repeated hour the original time zone period wins when possible, followed by daylight time and then the later occurrence. For example, subtracting two months from January 1, 2049 at 01:30 in Toronto lands at the second 01:30 on November 1, 2048. Both instants belong to the same winter even when Go reports a zone boundary on January 1 UTC. [A 400-year simulation](duration_test.go) checks that another winter with the same UTC offset gets no such preference.
 
+## Reporting by date
+
+Resolve both ends from the dates supplied by the report. For example,
+São Paulo skipped midnight on November 4, 2018. Its reporting day started
+at 01:00 and the next day started at 00:00. Adding a calendar day to the
+first boundary would include an extra hour.
+
+```go
+zone, err := time.LoadLocation("America/Sao_Paulo")
+if err != nil {
+    return err
+}
+start := calendar.StartOfDay(2018, time.November, 4, zone)
+end := calendar.StartOfDay(2018, time.November, 5, zone)
+// Query created_at >= start AND created_at < end.
+```
+
+`StartOfDay` follows Active Support's `Date#beginning_of_day`. A gap moves
+midnight forward by the size of the gap. A skipped date can have equal
+bounds. A repeated midnight favors daylight time, then the later instant.
+Historical offset changes can move the clock back across the date line
+after midnight. If you need every timestamp bearing a particular local
+date in that case, check its local date directly. A single interval can
+miss some of them.
+
 ## Combining units
 
 `Add` returns a new duration. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.

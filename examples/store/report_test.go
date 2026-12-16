@@ -176,3 +176,61 @@ func TestRetrospectiveReport(t *testing.T) {
 		t.Fatalf("processed=%t, counted %d products, want 1", worked, count)
 	}
 }
+
+// Resolve each date independently. Starting the next report a day after
+// a missing midnight would count its first hour twice.
+func TestAdjacentReports(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	worker, err := job.WithEnvironment(ctx, job.Environment{TimeZone: "Asia/Tokyo"})
+	check(t, err)
+	const reports job.Queue[string] = "stockroom.business_day"
+	for _, tc := range []struct{ zone, date, first, next string }{
+		{"America/Sao_Paulo", "2018-11-04", "2018-11-04T03:00:00Z", "2018-11-05T02:00:00Z"},
+		{"America/Havana", "2020-11-01", "2020-11-01T04:00:00Z", "2020-11-02T05:00:00Z"},
+		{"Pacific/Apia", "2011-12-30", "2011-12-30T10:00:00Z", "2011-12-30T10:00:00Z"},
+	} {
+		t.Run(tc.zone, func(t *testing.T) {
+			local, err := job.WithEnvironment(ctx, job.Environment{TimeZone: tc.zone})
+			check(t, err)
+			date, err := time.Parse(time.DateOnly, tc.date)
+			check(t, err)
+			first, err := time.Parse(time.RFC3339, tc.first)
+			check(t, err)
+			next, err := time.Parse(time.RFC3339, tc.next)
+			check(t, err)
+			p := inv.Products
+			// The oracle labels each instant independently using its local date.
+			want := map[string][]int64{}
+			for _, at := range []time.Time{first.Add(-time.Microsecond), first, first.Add(time.Hour), next.Add(-time.Microsecond), next, next.Add(time.Microsecond)} {
+				row, err := p.Create(ctx, db, p.Name.Set("Tea"), p.CreatedAt.Set(at))
+				check(t, err)
+				key := at.In(job.Location(local)).Format(time.DateOnly)
+				want[key] = append(want[key], row.ID)
+			}
+			dates := []string{date.AddDate(0, 0, -1).Format(time.DateOnly), tc.date, date.AddDate(0, 0, 1).Format(time.DateOnly)}
+			check(t, pgx.BeginFunc(local, db, func(tx pgx.Tx) error { return reports.EnqueueAll(local, tx, dates) }))
+			for _, key := range dates {
+				var got []int64
+				worked, err := reports.WorkOneTx(worker, db, func(ctx context.Context, tx pgx.Tx, _ int64, s string) error {
+					d, err := time.Parse(time.DateOnly, s)
+					if err != nil {
+						return err
+					}
+					y, m, day := d.Date()
+					start := calendar.StartOfDay(y, m, day, job.Location(ctx))
+					end := calendar.StartOfDay(y, m, day+1, job.Location(ctx))
+					rows, err := p.Where(p.CreatedAt.Gte(start), p.CreatedAt.Lt(end)).Order(p.ID.Asc()).All(ctx, tx)
+					for _, row := range rows {
+						got = append(got, row.ID)
+					}
+					return err
+				})
+				check(t, err)
+				if !worked || !slices.Equal(got, want[key]) {
+					t.Fatalf("%s: worked %v, got %v, want %v", key, worked, got, want[key])
+				}
+			}
+		})
+	}
+}

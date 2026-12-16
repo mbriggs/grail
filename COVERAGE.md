@@ -3070,6 +3070,23 @@ the PostgreSQL inventory query. These checks compare outcomes across
 different payload formats. They added only tests and documentation.
 Build and runtime costs were unmeasured.
 
+## Adjacent business days
+
+[StartOfDay](calendar/day_test.go) pins UTC instants independently and
+compares the dates around each transition with live Active Support.
+São Paulo and Apia failed with plain Go midnight construction. The
+comparison includes Kathmandu's 15-minute gap and Casey's repeated
+midnight with standard time on both sides.
+
+[Stockroom](examples/store/report_test.go) enqueues three adjacent dates
+per zone through PostgreSQL COPY and runs the jobs from Tokyo. For
+São Paulo, Havana and Apia the product IDs in each half-open query match
+the dates obtained by converting individual instants into the store zone.
+Rows include microsecond neighbors of both boundaries. Apia's skipped
+date selects nothing. The test exercises a queued report, with no
+reporting UI or SQLite product query. It does not establish that every
+historical local date forms one continuous interval.
+
 ## Application Cable
 
 [Campfire](examples/campfire/web/cable.go) keeps session identity on one
