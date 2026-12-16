@@ -45,6 +45,7 @@ func TestRetentionPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer db.Close()
+		trimTies(t, db)
 		retentionPages(t, SQLite{DB: db}, func() {
 			_, err := db.ExecContext(ctx, `UPDATE grail_cable_messages SET created_at=0 WHERE (topic & (1 << (position-1))) = 0`)
 			if err != nil {
@@ -103,6 +104,35 @@ func retentionPages(t *testing.T, db testLog, prepare func()) {
 				check("direct", got, err)
 				check("shared", page[i].messages, page[i].err)
 			}
+		}
+	}
+}
+
+// A covering index can visit newer messages first within one batch.
+// Trimming a single tied row must leave the rest of the topic readable.
+func trimTies(t *testing.T, db *sql.DB) {
+	t.Helper()
+	ctx := t.Context()
+	_, err := db.ExecContext(ctx, `CREATE INDEX recent ON grail_cable_messages(created_at,topic DESC,position DESC);
+ INSERT INTO grail_cable_messages(topic,position,payload,created_at)
+ VALUES ('b',1,x'01',0),('a',1,x'01',0),('a',2,x'02',0),('b',2,x'02',0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := SQLite{DB: db}
+	for i, topic := range []string{"a", "a", "b", "b"} {
+		if n, err := log.Trim(ctx, time.Unix(1, 0), 1); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		var remaining int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM grail_cable_messages WHERE topic=?`, topic).Scan(&remaining); err != nil {
+			t.Fatal(err)
+		}
+		if remaining != 1-i%2 {
+			t.Fatalf("expected trim of %s before later topics", topic)
+		}
+		if _, err := log.Read(ctx, topic, int64(2-remaining), 2); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

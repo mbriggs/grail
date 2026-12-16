@@ -82,7 +82,7 @@ func (p SQLite) trim(ctx context.Context, before *float64, age time.Duration, li
 	result, err := p.DB.ExecContext(ctx, `DELETE FROM grail_cable_messages WHERE (topic,position) IN (
  SELECT topic,position FROM grail_cable_messages
  WHERE created_at < coalesce(?,(round(unixepoch('subsec')*1000)-?)/1000.0)
- ORDER BY created_at LIMIT ?)`, before, age.Milliseconds(), limit)
+ ORDER BY created_at,topic,position LIMIT ?)`, before, age.Milliseconds(), limit)
 	if err != nil {
 		return 0, err
 	}
