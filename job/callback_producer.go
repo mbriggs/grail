@@ -20,8 +20,11 @@ type CallbackProducer struct {
 func (BatchResult) hasArguments() bool          { return false }
 func (BatchNotification[T]) hasArguments() bool { return true }
 
+// CallbackPayload restricts producer registration to BatchResult and BatchNotification[T].
+type CallbackPayload interface{ hasArguments() bool }
+
 // ForCallbacks registers a producer for plain or argument-bearing batch results.
-func ForCallbacks[T interface{ hasArguments() bool }](p Producer[T]) CallbackProducer {
+func ForCallbacks[T CallbackPayload](p Producer[T]) CallbackProducer {
 	return CallbackProducer{queue: string(p.Queue), run: func(ctx context.Context, tx pgx.Tx, spec callbackSpec, result BatchResult) error {
 		ctx, err := WithEnvironment(ctx, spec.Environment)
 		if err != nil {

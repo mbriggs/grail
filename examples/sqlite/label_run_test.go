@@ -114,3 +114,53 @@ func TestRecurringShelfLabels(t *testing.T) {
 		t.Fatal(printed, worked, err)
 	}
 }
+
+func TestLabelReport(t *testing.T) {
+	ctx, shop := catalog(t)
+	db := shop.DB
+	finish := sqlitejob.BatchCallback{Queue: LabelReports, RequireProducer: true}
+	callbacks := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+	offline := errors.New("printer offline")
+	printLabel := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 1}.Poll(db, func(_ context.Context, _ int64, v StockChange) error {
+		if v.ProductID == 2 {
+			return offline
+		}
+		return nil
+	})
+	var ids []job.BatchID
+	for _, selected := range [][]int64{nil, {1}, {1, 2}} {
+		id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: finish}, func(tx *sqlite.Tx, id job.BatchID) error {
+			return ReprintLabels(ctx, tx, selected, sqlitejob.Options{Batch: id})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+		for _, product := range selected {
+			ok, err := printLabel(ctx)
+			if !ok || product == 2 && !errors.Is(err, offline) || product != 2 && err != nil {
+				t.Fatal(ok, err)
+			}
+		}
+		if ok, err := callbacks(ctx); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	var reports []job.BatchResult
+	poll := LabelReports.Poll(db, func(_ context.Context, _ int64, r job.BatchResult) error {
+		reports = append(reports, r)
+		return nil
+	})
+	for range 3 {
+		ok, err := poll(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+	}
+	if len(reports) != 2 || reports[0].ID != ids[2] || reports[0].Failed != 1 || reports[0].Completed != 1 || reports[1].ID != ids[1] || reports[1].Failed != 0 {
+		t.Fatal(reports)
+	}
+}

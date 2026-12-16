@@ -152,9 +152,11 @@ handlers for streaming and other paths where they are simpler.
   Active Job and Solid Queue, including admission and late rollback.
   [Recurring enqueue callbacks](../COVERAGE.md#recurring-enqueue-callbacks)
   cover sold-out shelves, restarts, duplicate markers and failed hooks.
-  Next compare SQLite batch completion with Solid Queue and PostgreSQL
-  callback producers. Exercise a required producer missing on one replica,
-  veto, paired callback failure, repair and concurrent recovery.
+  [SQLite callback producers](../COVERAGE.md#sqlite-callback-producers)
+  cover missing registrations, veto, pair rollback and concurrent recovery.
+  Next compare individual SQLite enqueue and perform hooks with Active
+  Job and PostgreSQL. Exercise a rejected print request, retry after a
+  failed hook and a transactional handler whose effects must roll back.
 
 ## 4. Release readiness
 

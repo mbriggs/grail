@@ -152,3 +152,20 @@ func ShelfLabels() sqlitejob.ScheduledProducer {
 		return next(ctx)
 	})
 }
+
+// LabelReports carries a summary for staff after a print run.
+const LabelReports sqlitejob.Queue[job.BatchResult] = "inventory.label_reports"
+
+// LabelReportProducer skips empty runs and puts printer failures ahead of
+// routine confirmations.
+func LabelReportProducer() sqlitejob.CallbackProducer {
+	return sqlitejob.ForCallbacks(LabelReports, func(ctx context.Context, _ *sqlite.Tx, e *sqlitejob.Entry[job.BatchResult], next job.Next) error {
+		if e.Value.Total == 0 {
+			return nil
+		}
+		if e.Value.Failed > 0 {
+			e.Options.Priority = -5
+		}
+		return next(ctx)
+	})
+}

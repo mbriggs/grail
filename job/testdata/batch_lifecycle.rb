@@ -56,3 +56,41 @@ ActiveSupport::Notifications.subscribed(capture, "sweep_stalled_batches.solid_qu
 end
 raise unless sweeps == [1, 0] && batch.reload.finished? && batch.completed_jobs == 3
 batch.destroy!
+
+class LabelCallback < ReportCallback
+  before_enqueue { self.priority = -3 }
+end
+
+class SkipLabel < LabelCallback
+  before_enqueue { throw :abort }
+end
+
+class FinishLabel < LabelCallback
+  class_attribute :reject_finish, default: false
+  after_enqueue { raise "offline" if reject_finish }
+end
+
+[true, false].each do |veto|
+  FinishLabel.reject_finish = !veto
+  batch = SolidQueue::Batch.enqueue(
+    on_success: veto ? SkipLabel.new("skip") : LabelCallback.new("success"),
+    on_finish: FinishLabel.new("finish")
+  ) do |b|
+    SolidQueue::Job.create!(batch_id: b.id, active_job_id: SecureRandom.uuid,
+      queue_name: "reports", class_name: "Label", arguments: {}, scheduled_at: Time.current)
+  end
+  batch.jobs.sole.destroy!
+  unless veto
+    raise if batch.reload.finished? || SolidQueue::Job.exists?
+    raise unless batch.pending_jobs == 0
+    FinishLabel.reject_finish = false
+    batch.finish
+  end
+  raise unless batch.reload.finished?
+  jobs = SolidQueue::Job.order(:id).to_a
+  expected = veto ? ["finish"] : ["success", "finish"]
+  raise unless jobs.map { |j| j.arguments.fetch("arguments").sole } == expected
+  raise unless jobs.all? { |j| j.batch_id.nil? && j.priority == -3 }
+  SolidQueue::Job.delete_all
+  batch.destroy!
+end

@@ -364,6 +364,35 @@ maintenance can try the callbacks. Wait for `finish_batch` to confirm
 that enqueue committed. A `batch_progress_error` with `enqueue failed`
 means both callback inserts rolled back. Delivery has its own job events.
 
+### Apply a policy to a batch report
+
+[Inventory](stock.go) skips empty print runs and moves reports of failed
+labels ahead of routine confirmations. Supply the callback when starting
+the batch and register the poller alongside ordinary maintenance and the
+report delivery handler.
+
+```go
+opts := sqlitejob.BatchOptions{
+    OnFinish: sqlitejob.BatchCallback{Queue: LabelReports, RequireProducer: true},
+}
+poll := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+```
+
+Upgrade every worker and maintenance CLI before writing
+`RequireProducer`. Older binaries ignore this flag. Register the same
+producers on every callback poller. If the selected outcome or finish
+requires a producer, even an empty batch waits for this poller.
+`grail jobs:batches` shows `AwaitingProducer`. Ordinary maintenance and
+`grail jobs:sweep-batches` skip the pair.
+
+Use `sqlitejob.ForCallbacks(queue, hook)` with a plain `job.BatchResult`
+or a `job.BatchNotification[T]` carrying custom arguments. Call
+`next(ctx)` once to enqueue. Only arguments and scheduling options can
+change. Returning nil without calling next rolls back that hook's writes
+and omits just its delivery. A missing producer, panic or error rolls
+back both deliveries and the poller returns an error. Fix the registration
+or hook and let the poller retry after three seconds.
+
 ## Schedule recurring work
 
 Use a separate scheduler to enqueue work. Workers still own delivery,

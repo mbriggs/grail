@@ -275,6 +275,12 @@ tracks stale executions and abandoned starts separately. SQLite starts
 batches atomically and counts members with triggers. Its [sweep events](../COVERAGE.md#sqlite-batch-notifications)
 report attempts and committed finishes. A failed callback pair retains
 a fixed diagnostic to keep arguments and SQL errors out of logs.
+[Callback producers](../COVERAGE.md#sqlite-callback-producers) apply
+enqueue hooks on both engines. Solid Queue runs Active Job callbacks
+during finalization. Grail defers marked pairs to a registered poller
+and decodes typed arguments before the hook. It checks the selected
+outcome and finish together. Ordinary maintenance cannot bypass a
+required producer on an upgraded deployment.
 
 ### Retry and discard rules
 

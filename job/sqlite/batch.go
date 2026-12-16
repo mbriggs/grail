@@ -21,7 +21,9 @@ type BatchCallback struct {
 	Priority    int32
 	At          time.Time
 	Concurrency job.Concurrency
-	arguments   *json.RawMessage
+	// RequireProducer defers the selected pair to BatchCallbacks.
+	RequireProducer bool
+	arguments       *json.RawMessage
 }
 
 // Callback snapshots additional arguments for a typed notification.
@@ -44,12 +46,13 @@ type BatchOptions struct {
 }
 
 type callback struct {
-	Queue    string
-	Priority int32
-	Due      int64
+	RequireProducer bool `json:",omitempty"`
+	Queue           string
+	Priority        int32
+	Due             int64
 	// Earlier callback specifications used Due=0 for immediate delivery.
-	Epoch              bool `json:",omitempty"`
-	Arguments          json.RawMessage
+	Epoch              bool            `json:",omitempty"`
+	Arguments          json.RawMessage `json:",omitempty"`
 	Digest             []byte
 	Capacity, Duration int64
 	Discard            bool
@@ -64,6 +67,7 @@ func (cb BatchCallback) spec() (callback, error) {
 	if !utf8.ValidString(c.Queue) || strings.TrimSpace(c.Queue) == "" || strings.ContainsRune(c.Queue, 0) || cb.At.Year() < 1 || cb.At.Year() > 9999 {
 		return c, engine.ErrSchedule
 	}
+	c.RequireProducer = cb.RequireProducer
 	c.Priority = cb.Priority
 	if cb.arguments != nil {
 		c.Arguments = *cb.arguments
@@ -140,43 +144,66 @@ func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqli
 	return id, err
 }
 
-const drained = "started_at IS NOT NULL AND finished_at IS NULL AND pending=0 AND retry_at<=" + engine.NowSQL
+// The selected outcome can change when a late member joins. Check it again
+// under the writer lock, even when the page reader saw a drained batch.
+const (
+	resolved      = "started_at IS NOT NULL AND finished_at IS NULL AND pending=0"
+	needsProducer = `(coalesce(json_extract(CAST(callbacks AS TEXT),'$[2].RequireProducer'),0) OR
+ coalesce(json_extract(CAST(callbacks AS TEXT),CASE WHEN failed>0 THEN '$[1].RequireProducer' ELSE '$[0].RequireProducer' END),0))`
+	awaitingProducer = resolved + " AND " + needsProducer
+	dueBatch         = resolved + " AND retry_at<=" + engine.NowSQL
+	drained          = dueBatch + " AND NOT " + needsProducer
+)
 
 func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
+	result, err := finishBatch(ctx, tx, id, nil)
+	return result.finished, err
+}
+
+// A rejected callback pair commits the retry time. Keep its failure
+// separate from transaction errors that must abort the whole attempt.
+type completion struct {
+	finished bool
+	failure  error
+}
+
+func finishBatch(ctx context.Context, tx *sqlite.Tx, id job.BatchID, producers map[string]CallbackProducer) (completion, error) {
+	filter := drained
+	if producers != nil {
+		filter = dueBatch + " AND " + needsProducer
+	}
 	var b job.BatchResult
 	var data, env []byte
 	var stamp int64
-	err := tx.QueryRowContext(ctx, "UPDATE grail_jobs_batches SET finished_at="+engine.NowSQL+",callback_error='' WHERE id=? AND "+drained+" RETURNING id,description,metadata,total,total-failed,failed,finished_at,callbacks,environment", id).Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Completed, &b.Failed, &stamp, &data, &env)
+	err := tx.QueryRowContext(ctx, "UPDATE grail_jobs_batches SET finished_at="+engine.NowSQL+",callback_error='' WHERE id=? AND "+filter+" RETURNING id,description,metadata,total,total-failed,failed,finished_at,callbacks,environment", id).Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Completed, &b.Failed, &stamp, &data, &env)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return completion{}, nil
 	}
 	if err != nil {
-		return false, err
+		return completion{}, err
 	}
 	b.FinishedAt = time.UnixMilli(stamp).UTC()
 	var specs [3]callback
 	if err := json.Unmarshal(data, &specs); err != nil {
-		return false, err
+		return completion{}, err
 	}
 	outcome := specs[0]
 	if b.Failed > 0 {
 		outcome = specs[1]
 	}
 	_, err = sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (bool, error) {
-		if err := outcome.enqueue(ctx, child, b, env); err != nil {
-			return false, err
-		}
-		return true, specs[2].enqueue(ctx, child, b, env)
+		return true, enqueuePair(ctx, child, b, env, producers, outcome, specs[2])
 	})
 	if err == nil {
-		return true, observeBatchFinish(ctx, tx, b, "")
+		return completion{finished: true}, observeBatchFinish(ctx, tx, b, "")
 	}
+	result := completion{failure: err}
 	// Do not retain potentially sensitive SQL diagnostics or serialized arguments.
 	_, err = tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET finished_at=NULL,callback_error='enqueue failed',retry_at="+engine.NowSQL+"+3000 WHERE id=?", id)
 	if err != nil {
-		return false, err
+		return completion{}, err
 	}
-	return false, observeBatchFinish(ctx, tx, b, "enqueue failed")
+	return result, observeBatchFinish(ctx, tx, b, "enqueue failed")
 }
 
 func observeBatchFinish(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, failure string) error {
@@ -195,11 +222,7 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult,
 	if c.Queue == "" {
 		return nil
 	}
-	var value any = b
-	if c.Arguments != nil {
-		value = job.BatchNotification[json.RawMessage]{BatchResult: b, Arguments: c.Arguments}
-	}
-	payload, err := jobrun.Encode(value)
+	payload, err := c.payload(b)
 	if err != nil {
 		return err
 	}
@@ -210,6 +233,14 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult,
 	_, err = tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,environment)
  VALUES(?,?,coalesce(?,`+engine.NowSQL+`),?,?,?,?,?,?)`, c.Queue, payload, due, c.Priority, c.Digest, c.Capacity, c.Duration, c.Discard, env)
 	return err
+}
+
+func (c callback) payload(b job.BatchResult) ([]byte, error) {
+	var value any = b
+	if c.Arguments != nil {
+		value = job.BatchNotification[json.RawMessage]{BatchResult: b, Arguments: c.Arguments}
+	}
+	return jobrun.Encode(value)
 }
 
 // SweepBatches attempts a bounded page of drained batches, one transaction
@@ -272,7 +303,7 @@ func BatchMaintenance(db *sql.DB) job.Poll {
 // BatchStatus reads the logical counts, including resolved discards.
 func BatchStatus(ctx context.Context, db sqlite.DB, id job.BatchID) (job.BatchStatus, error) {
 	var b job.BatchStatus
-	rows, err := db.QueryContext(ctx, "SELECT id,description,metadata,total,pending,total-pending-failed,failed,started_at,finished_at,callback_error FROM grail_jobs_batches WHERE id=?", id)
+	rows, err := db.QueryContext(ctx, "SELECT id,description,metadata,total,pending,total-pending-failed,failed,started_at,finished_at,callback_error,"+awaitingProducer+" FROM grail_jobs_batches WHERE id=?", id)
 	if err != nil {
 		return b, err
 	}
@@ -284,7 +315,7 @@ func BatchStatus(ctx context.Context, db sqlite.DB, id job.BatchID) (job.BatchSt
 		return b, sql.ErrNoRows
 	}
 	var start, end *int64
-	err = rows.Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Pending, &b.Completed, &b.Failed, &start, &end, &b.CallbackError)
+	err = rows.Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Pending, &b.Completed, &b.Failed, &start, &end, &b.CallbackError, &b.AwaitingProducer)
 	b.StartedAt, b.FinishedAt = batchTime(start), batchTime(end)
 	return b, err
 }
@@ -315,7 +346,7 @@ func Batches(ctx context.Context, db sqlite.DB, before job.BatchID, size int) ([
 	if before < 0 || size <= 0 {
 		return nil, engine.ErrSchedule
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id,total,pending,total-pending-failed,failed,finished_at,callback_error
+	rows, err := db.QueryContext(ctx, `SELECT id,total,pending,total-pending-failed,failed,finished_at,callback_error,`+awaitingProducer+`
  FROM grail_jobs_batches WHERE id<=coalesce(nullif(?,0)-1,9223372036854775807) ORDER BY id DESC LIMIT ?`, before, size)
 	if err != nil {
 		return nil, err
@@ -325,7 +356,7 @@ func Batches(ctx context.Context, db sqlite.DB, before job.BatchID, size int) ([
 	for rows.Next() {
 		var b job.BatchSummary
 		var end *int64
-		if err := rows.Scan(&b.ID, &b.Total, &b.Pending, &b.Completed, &b.Failed, &end, &b.CallbackError); err != nil {
+		if err := rows.Scan(&b.ID, &b.Total, &b.Pending, &b.Completed, &b.Failed, &end, &b.CallbackError, &b.AwaitingProducer); err != nil {
 			return nil, err
 		}
 		b.FinishedAt = batchTime(end)

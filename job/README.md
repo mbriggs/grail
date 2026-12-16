@@ -487,6 +487,9 @@ Both the SQL sweeper and the application callback poller take the oldest eligibl
 
 ### Callback enqueue hooks
 
+SQLite workers use [sqlitejob.BatchCallbacks](../examples/sqlite/README.md#apply-a-policy-to-a-batch-report).
+The PostgreSQL example below uses a producer with a pgx transaction.
+
 Deploy the callback poller before setting `RequireProducer`. For example, a worker can prioritize notifications when all deliveries fail.
 
 ```go

@@ -592,6 +592,30 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite callback producers
+
+[SQLite](job/sqlite/callback_producer_test.go) and
+[PostgreSQL](job/callback_producer_test.go) check a missing producer,
+failure after the second insert, immutable completion data, edits to
+custom arguments, inherited reservations and rollback of hook writes.
+Inspect the batch and queue from a second SQLite connection. A Go
+overlay removing the pair savepoint leaked the success job when the
+finish producer was missing. The regression caught it. Advance
+the retry deadline in SQL and race two pollers after a panic. Check one
+committed delivery and a cleared diagnostic. Verify a veto rolls back
+its audit write and leaves the finish callback intact. Distinguish a
+plain result from a notification carrying JSON null. The tests cover
+separate WAL connections in one process and explicitly reset retry time.
+
+[The live Solid Queue probe](job/testdata/batch_lifecycle.rb) uses
+separate Active Job classes to veto success and raise after enqueuing
+finish. In the failure case no callback survives. Repair the hook and
+retry completion, then read both independent jobs in insertion order.
+Compare [upstream callback tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/batch_test.rb#L164).
+[Inventory](examples/sqlite/label_run_test.go) runs empty, successful
+and partially failed print batches through the public worker API.
+The empty batch emits nothing and the failed run's report arrives first.
+
 ## Recurring enqueue callbacks
 
 [SQLite](job/sqlite/scheduled_test.go) and [PostgreSQL](job/scheduled_producer_test.go)

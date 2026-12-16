@@ -2106,6 +2106,15 @@ savepoint. On insertion failure, keep the member results and delay the
 pair three seconds. A transaction failure leaves the batch eligible
 again. Delivery can retry independently of the batch.
 
+When a selected callback needs application code, defer the whole pair
+to [BatchCallbacks](job/sqlite/callback_producer.go), including for empty
+batches. For example, a printer failure raises the report priority.
+Persist the producer requirement with the callback. This costs a JSON
+check on drained rows and requires upgrading sweepers first. It keeps
+a replica without the rule from silently delivering a routine report
+once all binaries understand the flag. A separate savepoint per hook
+allows a veto to skip one delivery without canceling its partner.
+
 ### D70. What does a SQLite checkpoint commit?
 
 Keep the same job ID and batch membership until the last page. For
