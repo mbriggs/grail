@@ -1,8 +1,9 @@
 package main
 
 import (
-	"github.com/mbriggs/grail/internal/testcases"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestControllerSQL(t *testing.T) { testcases.CheckControllers(t, "../../examples") }

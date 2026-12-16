@@ -24,9 +24,16 @@ func directSQL(n ast.Node) bool {
 			return sqlText.MatchString(s)
 		}
 	case *ast.CallExpr:
-		if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+		fn := ast.Unparen(x.Fun)
+		switch indexed := fn.(type) {
+		case *ast.IndexExpr:
+			fn = indexed.X
+		case *ast.IndexListExpr:
+			fn = indexed.X
+		}
+		if sel, ok := fn.(*ast.SelectorExpr); ok {
 			switch sel.Sel.Name {
-			case "Query", "QueryContext", "QueryRow", "QueryRowContext", "Exec", "ExecContext", "Prepare", "PrepareContext", "Raw", "SendBatch", "CopyFrom":
+			case "Query", "QueryContext", "QueryRow", "QueryRowContext", "Exec", "ExecContext", "Prepare", "PrepareContext", "Raw", "OnConflictSQL", "SendBatch", "CopyFrom":
 				return len(x.Args) > 0 // URL.Query(), Relation.Query() and Tokenizer.Raw() take no arguments.
 			}
 		}
