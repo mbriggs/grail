@@ -46,7 +46,7 @@ func(c *<%.Controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
 
 var <%.Scope%>Fields = params.Permit(
  <%range .Fields%>domain.<%$.Relation%>.<%.Query%>,
- <%end%>).WithRoot("<%.Scope%>")
+ <%end%>).WithRoot("<%.Scope%>").Must()
 
 func(c <%.Controller%>) form(row domain.<%.Model%>,values url.Values)(web.Form[domain.<%.Model%>],domain.<%.Model%>Input){
  f:=web.Bind(<%.Scope%>Fields,c.Paths,row.ID,values)

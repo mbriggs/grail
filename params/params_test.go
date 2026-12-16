@@ -213,6 +213,24 @@ type inputBox[T any] struct {
 }
 
 func TestSelectionBoundary(t *testing.T) {
+	for _, broken := range []Selection[request]{{}, Permit(name, name), Permit(name, nil), Permit(name).WithRoot("")} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("invalid selection reached request handling")
+				}
+			}()
+			broken.Must()
+		}()
+	}
+	good := Permit(name).WithRoot("edit").Must()
+	if key, ok := good.Key(name); !ok || key != "edit[name]" {
+		t.Fatal(key, ok)
+	}
+	if _, err := good.Apply(request{}, url.Values{"edit[name]": {"one", "two"}}); err == nil {
+		t.Fatal("accepted repeated scalar")
+	}
+
 	type unnamed = struct {
 		Value string `db:"value"`
 	}

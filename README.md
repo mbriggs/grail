@@ -344,7 +344,7 @@ Declare the editable fields in the controller using `github.com/mbriggs/grail/pa
 After parsing the request, pass the body values and a starting record.
 
 ```go
-var productParams = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+var productParams = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
 
 // Inside a create handler
 product, err := productParams.Apply(inventory.Products.New(), r.PostForm)
@@ -358,7 +358,7 @@ version checks and domain validation in the operation.
 
 The default keys are `product[name]` and `product[inventory_count]`.
 Use `WithRoot("restock")` to change the prefix. `ApplyJSON` takes an
-already decoded object with unprefixed keys. The [scalar decoder](params/params.go)
+already decoded object with unprefixed keys. The [scalar decoder](params/README.md)
 supports strings, booleans, int16, int32, int64, calendar dates (`time.Time`) and nullable pointers to them.
 
 ## Migration files

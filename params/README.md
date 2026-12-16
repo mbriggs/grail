@@ -1,0 +1,62 @@
+# Permitted input
+
+Pick the fields for one operation. Load and authorize the record first.
+Use [web.Bind](../web/README.md#scalar-form-fields) for a complete HTML
+form, or a selection's Apply methods for a partial edit.
+
+## Partial edits
+
+Save this as `input/listing.go` or use generated columns such as
+`domain.Products.Name` in place of the typed fields.
+
+```go
+package input
+
+import (
+    "github.com/mbriggs/grail/model"
+    "github.com/mbriggs/grail/params"
+)
+
+type Listing struct {
+    Name string    `db:"name"`
+    Quantity *int64 `db:"quantity"`
+    Featured bool  `db:"featured"`
+    OwnerID int64   `db:"owner_id"`
+}
+
+var Edit = params.Permit(
+    model.Field[Listing, string]("name"),
+    model.Field[Listing, int64]("quantity"),
+    model.Field[Listing, bool]("featured"),
+).Must()
+```
+
+`Must` panics during package initialization for duplicate, unknown or
+mistyped fields. For a dynamically configured selection, check `Err()`
+during setup and return that error to the operator. Apply `WithRoot("item")`
+before either check to override the default form prefix. Anonymous and
+generic types need an explicit prefix.
+
+- For URL-encoded forms, call `next, err := input.Edit.Apply(old, r.PostForm)`
+  after parsing. Use body values so the query string cannot override the edit.
+- For multipart forms, call `input.Edit.ApplyMultipart(old, r.MultipartForm)`.
+  A file under a scalar key rejects the edit even if a text value is present.
+- For a bounded JSON body, decode into `map[string]json.RawMessage` with
+  `jsonv2.Unmarshal` from `encoding/json/v2` and `json.RawMessage` from
+  `encoding/json`. Reject a decoding error or nil map with 400 before
+  calling `input.Edit.ApplyJSON(old, object)`. This checks duplicate names,
+  UTF-8 and trailing input. JSON uses bare field names.
+
+| Submission | Effect |
+| --- | --- |
+| `listing[name]=Tea` | Keep the previous quantity and featured flag |
+| `listing[featured]=0&listing[featured]=1` | Check the box |
+| `{"quantity":null}` | Clear the nullable quantity |
+| `listing[quantity]=` | Reject the empty integer |
+| `{"owner_id":1}` | Ignore the unpermitted key and reject the empty edit |
+
+Supported types are string, bool, int16, int32, int64, a calendar date
+(`time.Time` in YYYY-MM-DD form) and pointers to those types. Only a
+boolean accepts the ordered hidden and checked pair. On any failure
+the original value is returned intact. Validate and check the edit
+version before saving. See [validation responses](../model/README.md#shared-responses).

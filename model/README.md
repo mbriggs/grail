@@ -44,3 +44,65 @@ copies a label error to `packs[1].label` and an object error to
 `packs[1].base`. The original issues and their codes are preserved.
 Use an empty path to copy root issues. Build paths from known associations
 and validated positions. See the [inventory example](../examples/sqlite/README.md#locate-a-rejected-child).
+
+## Shared responses
+
+A handler can use a local interface to process any model's issues. This
+example returns ordered issues with codes in JSON, or an escaped HTML
+summary. Use `web.Send` for the response and pass any remaining error to
+`web.Failure`. A joined rollback failure must reach the error reporter.
+
+```go
+package input
+
+import (
+    "encoding/json"
+    "errors"
+    "fmt"
+    "html"
+    "iter"
+    "net/http"
+    "slices"
+
+    "github.com/mbriggs/grail/model"
+    "github.com/mbriggs/grail/report"
+    "github.com/mbriggs/grail/web"
+)
+
+type validation interface {
+    error
+    All() iter.Seq[model.Issue]
+}
+
+func Invalid(r *http.Request, err error) (web.Response, error) {
+    var issues validation
+    if !report.Single(err) || !errors.As(err, &issues) {
+        return nil, err
+    }
+    return func(w http.ResponseWriter) error {
+        w.Header().Add("Vary", "Accept")
+        switch web.Negotiate(r, web.HTML, web.JSON) {
+        case web.JSON:
+            w.Header().Set("Content-Type", web.JSON)
+            w.WriteHeader(422)
+            return json.NewEncoder(w).Encode(slices.Collect(issues.All()))
+        case web.HTML:
+            w.Header().Set("Content-Type", "text/html; charset=utf-8")
+            w.WriteHeader(422)
+            for issue := range issues.All() {
+                if _, err := fmt.Fprintf(w, "<p>%s</p>", html.EscapeString(issue.String())); err != nil {
+                    return err
+                }
+            }
+        default:
+            w.WriteHeader(406)
+        }
+        return nil
+    }, nil
+}
+```
+
+Use this only for public validation messages. Call it after handling
+configuration errors at startup. In the ordered JSON response, an empty
+`Field` denotes an object error. Clients can translate `Code` independently
+of the default `Message`.

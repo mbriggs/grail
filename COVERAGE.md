@@ -438,6 +438,13 @@ filesystem. See [costs](docs/view-study.md#campfire-document-head).
 
 ## Validation messages
 
+[Generated shops](cmd/grail/testdata/input.go) compile the [partial edit](params/README.md)
+and [shared response](model/README.md) guides on both engines. They check
+omission, JSON null, checkbox pairs, repeated fields and file collisions.
+One handler preserves ordered issues across two models, escapes HTML and
+propagates joined rollback failures. Removing the setup panic from
+`Selection.Must` failed all four invalid definitions in `TestSelectionBoundary`.
+
 [Active Model](model/testdata/errors.rb) and [Go](model/rails_test.go)
 compare six successive snapshots of field and base errors. Each checks
 the grouped JSON object, presence and three exact codes for each of three

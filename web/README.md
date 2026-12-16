@@ -51,7 +51,7 @@ errors before saving. For example, [Stockroom](../examples/store/web/products.go
 uses the following shape.
 
 ```go
-var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
 
 func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.Form[inventory.Product], inventory.ProductInput) {
     f := web.Bind(productFields, paths, p.ID, values)
@@ -81,9 +81,10 @@ after validation. Use the field and code to choose a message. Return an empty
 string for the default. Each call rebuilds inline errors and the summary
 without changing issues or submitted values. See [Stockroom](../examples/store/web/product_page.go).
 
-Check `selection.Err()` at startup to catch invalid field definitions.
+Use [`Must()`](../params/README.md) for fixed selections at startup.
+Check `selection.Err()` when reporting configuration errors to the caller.
 Anonymous and generic record types require a root, for example
-`params.Permit(title, active).WithRoot("product")`. Invalid selections
+`params.Permit(title, active).WithRoot("product").Must()`. Invalid selections
 expose no form keys and reject assignment.
 
 Use `web.TextArea(&f, Notes.Body, "Body", note.Body)` for multiline text.

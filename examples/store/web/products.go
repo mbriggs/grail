@@ -88,7 +88,7 @@ func (c *productsController) Index(ctx context.Context) (web.Response, error) {
 	return page(c, index, &p, http.StatusOK), nil
 }
 
-var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
 
 func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.Form[inventory.Product], inventory.ProductInput) {
 	f := web.Bind(productFields, paths, p.ID, values)

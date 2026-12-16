@@ -40,7 +40,7 @@ func (p *roomSettings) Required(id int64) bool {
 }
 func (p *roomSettings) Selected(id int64) bool { return p.selected[id] }
 
-var roomFields = params.Permit(chat.Rooms.Name)
+var roomFields = params.Permit(chat.Rooms.Name).Must()
 var roomNameKey = func() string {
 	if err := roomFields.Err(); err != nil {
 		panic(err)

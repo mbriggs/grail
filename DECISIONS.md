@@ -287,7 +287,7 @@ as in [Campfire profiles](examples/campfire/chat/profile.go).
 ### D12. Declare permitted fields in the controller
 
 ```go
-var edit = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+var edit = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
 
 // Start a draft
 draft, err := edit.Apply(inventory.Products.New(), r.PostForm)
@@ -997,10 +997,15 @@ type check alone loses diagnostics on uncommon branches.
 
 [Stockroom and generated controllers](docs/view-study.md#scalar-form-binding)
 use the same selection for permitted field names and the same scalar
-conversion as a partial edit. Choose the target according to the request.
+conversion as a partial edit. Finish static selections with `.Must()` so a
+misspelled field fails at setup. Check `.Err()` for dynamic selections.
+A shared [response handler](model/README.md#shared-responses) can define
+its own interface around `All`. This keeps the choice between grouped
+messages and ordered issues with the application and avoids a second
+public validation type. Choose the target according to the request.
 
 ```go
-var edit = params.Permit(Products.Name, Products.InventoryCount)
+var edit = params.Permit(Products.Name, Products.InventoryCount).Must()
 
 // Complete HTML input
 form := web.Bind(edit, paths, product.ID, r.PostForm)

@@ -35,7 +35,8 @@ var word = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 var acronym = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 
 // Permit resolves only explicitly selected, exported fields with matching db
-// tags and scalar types. Apply reports invalid definitions before assignment.
+// tags and scalar types. Call Must at setup for fixed selections or check
+// Err before handling input for a dynamic definition.
 func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 	t := reflect.TypeFor[T]()
 	root := strings.ToLower(word.ReplaceAllString(acronym.ReplaceAllString(t.Name(), "${1}_$2"), "${1}_$2"))
@@ -151,6 +152,15 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	return s.cast(old, func(f field[T]) value {
 		return value{form: form.Value[f.key], file: len(form.File[f.key]) != 0}
 	})
+}
+
+// Must checks a static selection during application setup. It panics
+// if the definition is invalid. For dynamic definitions use Err instead.
+func (s Selection[T]) Must() Selection[T] {
+	if err := s.Err(); err != nil {
+		panic(err)
+	}
+	return s
 }
 
 // Err reports a definition error before a selection is used. Anonymous

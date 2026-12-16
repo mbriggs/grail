@@ -25,14 +25,6 @@ when changing startup or the worker boundary.
 
 ## 3. Deliver reusable workflows
 
-- [ ] **Form errors.** Submit nullable fields, repeated values, JSON and
-  file collisions. Make a broken `params.Permit` definition fail at setup
-  instead of returning a client 422. Exercise one HTML and JSON error
-  handler across models. Decide whether a non-generic `ValidationError`
-  interface is needed to preserve codes, base errors and field messages.
-- [ ] **Prove each promotion externally.** Apply the [delivery categories](parity.md#how-to-read-the-audit).
-  Document the public imports, application policy and failure handling.
-
 ### First independent onboarding pass
 
 - [ ] **Prepare the public path.** Shorten the root quickstart and link

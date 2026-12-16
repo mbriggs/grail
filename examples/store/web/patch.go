@@ -1,15 +1,14 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
@@ -93,28 +92,9 @@ func patchFailure(format string, status int, issues model.Errors[inventory.Produ
 	}
 }
 
-// Decode one flat object before taking the row lock. Unmarshaling directly
-// into a map would silently accept repeated fields, including version.
+// Require a single object. JSON v2 rejects duplicate names and malformed UTF-8.
 func patchObject(body []byte) (map[string]json.RawMessage, bool) {
-	if !utf8.Valid(body) || !json.Valid(body) {
-		return nil, false
-	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
-		return nil, false
-	}
-	object := make(map[string]json.RawMessage)
-	for dec.More() {
-		key, err := dec.Token()
-		name, ok := key.(string)
-		if err != nil || !ok || object[name] != nil {
-			return nil, false
-		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return nil, false
-		}
-		object[name] = value
-	}
-	return object, true
+	var object map[string]json.RawMessage
+	err := jsonv2.Unmarshal(body, &object)
+	return object, err == nil && object != nil
 }

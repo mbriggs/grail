@@ -62,7 +62,7 @@ var locationViews = func() *web.ViewSet {
 	return views
 }()
 
-var stockFields = params.Permit(inventory.Products.InventoryCount)
+var stockFields = params.Permit(inventory.Products.InventoryCount).Must()
 
 // A file-only key disappears from PostForm and could look like omission.
 func hasLocationFile(r *http.Request) bool {

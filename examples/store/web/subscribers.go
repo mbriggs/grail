@@ -14,7 +14,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-var subscriptionFields = params.Permit(inventory.Subscribers.Email)
+var subscriptionFields = params.Permit(inventory.Subscribers.Email).Must()
 
 func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[inventory.Subscriber], string) {
 	f := web.Bind(subscriptionFields, web.Paths(paths.Show(id)+"/subscribers"), 0, values)
