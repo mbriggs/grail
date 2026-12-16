@@ -134,7 +134,7 @@ its required regressions until the replacement passes equivalent checks.
   administration in both browsers and persisted state.
 - [ ] Check [custom emoji](../examples/once/web/emoji_test.go) in quotes,
   cached responses and replay after deletion. Compare animated WebP,
-  boost author previews, mobile focus and deletion controls with Once.
+  boost author previews and mobile focus during deletion with Once.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions

@@ -13,9 +13,8 @@
 <link rel="stylesheet" href="/assets/lexxy-editor.css">
 <link rel="stylesheet" href="/assets/lexxy-content.css">
 <link rel="stylesheet" href="/assets/room.css">
-<meta name="csrf-token" content="{{ view.Forms().Token }}">
+{% render "boosts/controls", view.Reactions() %}
 <style>
-	[data-stream] [data-booster="{{ view.UserID }}"] .boost-delete { display: inline }
 	[data-stream] [data-creator="{{ view.UserID }}"] { margin-left: auto }
 	{% if data.Admin %}
 		[data-stream] .edit-message { display: inline }
@@ -32,13 +31,6 @@
 <a id="latest" href="/rooms/{{ data.ID }}" hidden>Jump to latest</a>
 <div id="outbox" aria-live="polite"></div>
 <div id="offline" role="alert" hidden>Offline. Sending is paused.</div>
-<template id="quick-boosts">
-	<form method="post" class="quick-boosts">
-		{% for reaction in view.Reactions() %}
-			<button type="submit" name="boost[content]" value="{{ reaction.Emoji }}" title="{{ reaction.Name }}">{{ reaction.Emoji }}</button>
-		{% end %}
-	</form>
-</template>
 <template id="pending-message">
 	<div class="message" data-pending-message>
 		<strong class="message__author">{{ data.ViewerName }}</strong>

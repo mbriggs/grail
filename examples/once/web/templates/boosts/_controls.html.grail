@@ -1,0 +1,9 @@
+<link rel="stylesheet" href="/assets/boosts.css">
+<meta name="csrf-token" content="{{ view.Forms().Token }}">
+<template id="quick-boosts">
+	<form method="post" class="quick-boosts">
+		{% for reaction in data %}
+			<button type="submit" name="boost[content]" value="{{ reaction.Emoji }}" title="{{ reaction.Name }}">{{ reaction.Emoji }}</button>
+		{% end %}
+	</form>
+</template>

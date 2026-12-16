@@ -5641,6 +5641,8 @@ from message detail lookup.
 [Boost frames](examples/once/web/boosts_test.go) cover forged authors,
 CSRF, hidden messages, redirects and removal. Chromium checks selection,
 Escape, quick reactions and append and removal in a second session.
+Only the author can reveal deletion. Enter focuses the button, clicking
+again collapses it and deleting from a standalone page updates the room.
 The Once controller and two picker system tests passed 102 assertions.
 Both ports use a per-room stream. Grail commits the event with its boost.
 [Permalinks](examples/once/domain/history_test.go) read the anchor and

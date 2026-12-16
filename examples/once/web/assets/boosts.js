@@ -1,3 +1,21 @@
+import "./frames.js"
+
+// The same markup reaches every viewer through history and the live stream.
+customElements.define("message-boost", class extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.booster !== this.closest("[data-viewer]")?.dataset.viewer) return
+    const content = this.querySelector(".boost-content")
+    const form = this.querySelector(".boost-delete")
+    content.disabled = false
+    content.setAttribute("aria-expanded", String(!form.hidden))
+    content.onclick = () => {
+      form.hidden = !form.hidden
+      content.setAttribute("aria-expanded", String(!form.hidden))
+      if (!form.hidden) form.querySelector("button").focus()
+    }
+  }
+})
+
 // Materialize the shared reaction menu only when opened.
 document.addEventListener("toggle", event => {
   const menu = event.target
@@ -69,6 +87,8 @@ document.addEventListener("turbo:frame-load", event => {
       }
     } catch (err) {
       if (!signal.aborted) console.error("Emoji lookup failed", err)
+    } finally {
+      if (pending?.signal === signal) pending = null
     }
   })
   input.addEventListener("blur", close)

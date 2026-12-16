@@ -72,7 +72,7 @@ func (c *Boosts) Destroy(ctx context.Context) (web.Response, error) {
 
 type reaction struct{ Emoji, Name string }
 
-func (*Rooms) Reactions() []reaction {
+func (ApplicationHelper) Reactions() []reaction {
 	return []reaction{
 		{"👍", "Thumbs up"}, {"👏", "Clapping"}, {"👋", "Waving hand"}, {"💪", "Muscle"},
 		{"❤️", "Red heart"}, {"😂", "Face with tears of joy"}, {"🎉", "Party popper"}, {"🔥", "Fire"},

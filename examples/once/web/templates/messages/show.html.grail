@@ -1,4 +1,8 @@
-{% render "messages/message", data.Post %}
+{% render "boosts/controls", view.Reactions() %}
+<div data-viewer="{{ view.UserID }}">
+	{% render "messages/message", data.Post %}
+</div>
+<script type="module" src="/assets/boosts.js"></script>
 {% if data.CanAdminister %}
 	<a href="{{ view.MessagePath() }}/edit">Edit message</a>
 	{{ view.Forms().ButtonTo("Delete message", view.MessagePath(), "DELETE") }}
