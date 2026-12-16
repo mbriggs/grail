@@ -628,3 +628,4 @@ github.com/mbriggs/grail/examples/once/cmd/passwords.TestWorkerCheck
 github.com/mbriggs/grail/examples/once/web.TestResetAccess
 github.com/mbriggs/grail/examples/once/web.TestInvitation
 github.com/mbriggs/grail/examples/once.TestServerLifecycle
+github.com/mbriggs/grail/examples/once/web.TestVerifiedSignup

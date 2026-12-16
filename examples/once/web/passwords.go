@@ -16,18 +16,18 @@ import (
 
 type PasswordResets struct {
 	ApplicationController
-	Limits web.Counter
-	Links  domain.Passwords
+
+	Links domain.Passwords
 }
 
 func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
-	return web.Filters[*PasswordResets]{{Skip: "session", Only: []string{"New", "Create", "Edit", "Update"}},
+	return web.Filters[*PasswordResets]{{Skip: "session"},
 		{Before: (*PasswordResets).ensureUser, Only: []string{"New"}},
 		{Before: (*PasswordResets).throttle, Only: []string{"Create", "Update"}},
 	}
 }
 
-func (c PasswordResets) actions() *web.Actions {
+func (c PasswordResets) actions() web.Actions {
 	c.Heading = "Reset password"
 	c.Paths = web.Paths("/session/new")
 	start := web.Page("passwords/new", (*PasswordResets).alert)
@@ -51,7 +51,7 @@ func (c PasswordResets) actions() *web.Actions {
 	}, htmlOnly)
 	actions.Edit = noReferrer(actions.Edit)
 	actions.Update = noReferrer(actions.Update)
-	return &actions
+	return actions
 }
 
 func noReferrer(next http.HandlerFunc) http.HandlerFunc {

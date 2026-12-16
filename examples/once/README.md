@@ -28,6 +28,10 @@ the same [registration form and permitted fields](web/registration.go).
 [ApplicationController](web/application_controller.go) handles sign-in,
 session changes and one-use alerts.
 
+[Invited](web/users.go) shares the guest and invitation checks between
+signup and verification. The [mail worker](cmd/passwords/main.go) polls
+both password resets and invitations.
+
 Keep SQL in the domain. [Rooms](web/rooms.go) passes the signed-in user
 to [membership-scoped lookups](domain/rooms.go). The
 [connection](web/channel.go) checks the session and the room channel
@@ -66,7 +70,13 @@ From All Talk, choose **Invite people** and copy the link into a private
 browser window. Sign up with a second address. Send a message as the
 administrator and watch it appear in the other window. Members join open
 rooms only. Administrators can rotate the invitation link. Anyone with
-the link can register. Email verification on join remains to be ported.
+the link can register. With the local mail worker configured, an administrator can enable
+**Verify email addresses on signup**. Open the link in the captured
+email within one day. The link fixes the email address and invitation
+code. Existing members receive a sign-in link instead. Rotating the code
+invalidates outstanding signup links. As in Once, verification is off
+when mail is disabled. Keep RESET_KEY configured on every web process
+when relying on this setting.
 
 The other browser receives the sanitized article over Action Cable. The JavaScript
 client is the upstream Rails bundle from Campfire's lockfile at

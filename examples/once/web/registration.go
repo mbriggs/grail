@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/model"
@@ -15,14 +16,22 @@ import (
 
 type Registration struct {
 	ApplicationController
-	input domain.Registration
+	input         domain.Registration
+	VerifiedEmail string
+	token         string
 }
 
 type userField = model.Field[domain.Registration, string]
 
 var userFields = params.Permit(userField("name"), userField("email_address"), userField("password")).WithRoot("user").Must()
 
-func (c *Registration) FormPath() string { return c.Request.URL.EscapedPath() }
+func (c *Registration) FormPath() string {
+	path := c.Request.URL.EscapedPath()
+	if c.token != "" {
+		path += "?verification_token=" + url.QueryEscape(c.token)
+	}
+	return path
+}
 
 func (c *Registration) userParams(context.Context) (web.Response, error) {
 	r := c.Request
@@ -36,6 +45,9 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 		return c.redirectAlert(c.FormPath(), domain.ErrRegistration.Error())
 	}
 
+	if c.VerifiedEmail != "" {
+		c.input.Email = c.VerifiedEmail
+	}
 	const invalid = "Avatar is too large or can't be read"
 	file, ok := web.SingleFile(r, "user[avatar]", 1<<20)
 	if !ok {

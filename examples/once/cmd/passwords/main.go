@@ -53,7 +53,15 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	worker := job.Worker{Queues: []job.Poll{poll}}
+	invites, err := domain.NewInvitationsByMail(os.Getenv("RESET_KEY"))
+	if err != nil {
+		return err
+	}
+	verify, err := delivery.VerificationPoll(db, invites)
+	if err != nil {
+		return err
+	}
+	worker := job.Worker{Queues: []job.Poll{poll, verify}}
 	if check {
 		if err := worker.Check(); err != nil {
 			return err

@@ -11,10 +11,11 @@ import (
 )
 
 type Account struct {
-	revision   *Account    `db:"-" json:"-"`
-	ID         int64       `db:"id"`
-	Name       string      `db:"name"`
-	Invitation *Invitation `db:"-" json:"-"`
+	revision             *Account    `db:"-" json:"-"`
+	ID                   int64       `db:"id"`
+	Name                 string      `db:"name"`
+	VerifyEmailAddresses bool        `db:"verify_email_addresses"`
+	Invitation           *Invitation `db:"-" json:"-"`
 }
 
 func snapshotAccount(row *Account) {
@@ -42,21 +43,23 @@ var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
 }}
 
 func relationAccount() sqlite.Relation[Account] {
-	return sqlite.From[Account]("", "accounts", []string{"id", "name"}, func(row *Account) []any { return []any{&row.ID, &row.Name} }).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount)
+	return sqlite.From[Account]("", "accounts", []string{"id", "name", "verify_email_addresses"}, func(row *Account) []any { return []any{&row.ID, &row.Name, &row.VerifyEmailAddresses} }).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount)
 }
 
 type tableAccount struct {
 	sqlite.Relation[Account]
 	opsAccount
-	ID         arel.Number[*Account, int64, int64, float64]
-	Name       arel.SQLiteText[*Account]
-	Invitation childAssociation[Account, Invitation]
+	ID                   arel.Number[*Account, int64, int64, float64]
+	Name                 arel.SQLiteText[*Account]
+	VerifyEmailAddresses arel.Column[*Account, bool]
+	Invitation           childAssociation[Account, Invitation]
 }
 
 var Accounts = tableAccount{
-	Relation: relationAccount(),
-	ID:       arel.NumericColumn[*Account, int64, int64, float64]("id"),
-	Name:     arel.SQLiteTextColumn[*Account]("name"),
+	Relation:             relationAccount(),
+	ID:                   arel.NumericColumn[*Account, int64, int64, float64]("id"),
+	Name:                 arel.SQLiteTextColumn[*Account]("name"),
+	VerifyEmailAddresses: "verify_email_addresses",
 	Invitation: childAssociation[Account, Invitation]{sqlite.NewAssociation("Account.Invitation", relationInvitation(), []string{"account_id"}, func(row *Account) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Account, items []Invitation) {
@@ -71,13 +74,14 @@ func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	var d record.Diff[Account]
 	record.Compare(&d, &Accounts.ID, before.ID, after.ID)
 	record.Compare(&d, &Accounts.Name, before.Name, after.Name)
+	record.Compare(&d, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
 	return d
 }
 func defaultsAccount() Account {
-	return Account{}
+	return Account{VerifyEmailAddresses: false}
 }
 
-var storeAccount = sqlite.NewStore[Account]("", "accounts", []string{"id"}, []string{"id", "name"}, []string(nil), relationAccount())
+var storeAccount = sqlite.NewStore[Account]("", "accounts", []string{"id"}, []string{"id", "name", "verify_email_addresses"}, []string(nil), relationAccount())
 
 func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[*Account], error) {
 	return storeAccount.BuildInsert(rows, opts)
@@ -167,6 +171,7 @@ func (opsAccount) writePlan(row Account, collect bool) ([]any, record.Row[Accoun
 			record.AppendChange(&fields, &Accounts.ID, before.ID, row.ID, false)
 		}
 		record.AppendChange(&fields, &Accounts.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
 	}
 	if insert {
 		return nil, fields, nil

@@ -25,6 +25,8 @@ type ApplicationController struct {
 	DB      *sql.DB
 	UserID  int64
 	Alerts  *web.FlashStore[string]
+	Invites domain.InvitationsByMail
+	Limits  web.Counter
 	Heading string
 }
 

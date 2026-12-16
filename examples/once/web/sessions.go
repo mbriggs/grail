@@ -4,35 +4,18 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
-type Sessions struct {
-	ApplicationController
-	Limits       web.Counter
-	ResetEnabled bool
-}
+type Sessions struct{ ApplicationController }
 
-func authenticationActions(base ApplicationController) (web.Actions, *web.Actions, error) {
-	c := Sessions{ApplicationController: base, Limits: cache.NewMemoryCounters(1 << 20)}
-	c.Heading = "Account"
-	c.Paths = web.Paths("/session")
-	var resets *web.Actions
-	if key := os.Getenv("RESET_KEY"); key != "" {
-		passwords, err := domain.NewPasswords(key)
-		if err != nil {
-			return web.Actions{}, nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
-		}
-		c.ResetEnabled = true
-		resets = PasswordResets{ApplicationController: base, Links: passwords, Limits: c.Limits}.actions()
-	}
+func (c Sessions) actions() web.Actions {
+	c.Heading, c.Paths = "Account", "/session"
 	login := web.Page("session/new", (*Sessions).New)
 	account := web.Page("session/show", (*Sessions).Show)
 	c.Views = loadViews(login, account)
@@ -41,21 +24,21 @@ func authenticationActions(base ApplicationController) (web.Actions, *web.Action
 		Create:  (*Sessions).Create,
 		Destroy: (*Sessions).Destroy,
 		Show:    account.Run,
-	}, htmlOnly), resets, nil
+	}, htmlOnly)
 }
 
 func (*Sessions) Filters() web.Filters[*Sessions] {
 	return web.Filters[*Sessions]{{Skip: "session", Only: []string{"New", "Create"}}, {Before: (*Sessions).ensureUser, Only: []string{"New"}}}
 }
 
-type loginForm struct{ ReturnTo, Error string }
+type loginForm struct{ ReturnTo, Email, Error string }
 
 func (c *Sessions) New(context.Context) (loginForm, error) {
 	target := c.Request.URL.Query().Get("return_to")
 	if !web.LocalPath(target) {
 		target = "/"
 	}
-	return loginForm{ReturnTo: target}, nil
+	return loginForm{ReturnTo: target, Email: c.Request.URL.Query().Get("email_address")}, nil
 }
 
 func (c *Sessions) Show(ctx context.Context) (string, error) {
@@ -79,7 +62,7 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if !web.LocalPath(target) {
 		target = "/"
 	}
-	form := loginForm{ReturnTo: target, Error: "Check your email address and password."}
+	form := loginForm{ReturnTo: target, Email: email, Error: "Check your email address and password."}
 	if emailErr != nil || passwordErr != nil || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
 		return web.Render(c, "session/new", form, http.StatusBadRequest), nil
 	}

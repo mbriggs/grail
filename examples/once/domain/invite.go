@@ -38,7 +38,7 @@ func RotateInvite(ctx context.Context, db *sql.DB, user int64) (bool, error) {
 	return n == 1, err
 }
 
-func Join(ctx context.Context, db *sql.DB, code string, input Registration) (string, error) {
+func (m InvitationsByMail) Join(ctx context.Context, db *sql.DB, code, token string, input Registration) (string, error) {
 	address, digest, err := input.credentials()
 	if err != nil {
 		return "", err
@@ -48,6 +48,13 @@ func Join(ctx context.Context, db *sql.DB, code string, input Registration) (str
 		// creation of open rooms with these checks and membership grants.
 		if _, err := Invitations.Where(Invitations.Code.Eq(code)).First(ctx, tx); err != nil {
 			return "", err
+		}
+		account, err := Accounts.Find(ctx, tx, 1)
+		if err != nil {
+			return "", err
+		}
+		if account.VerifyEmailAddresses && m.Enabled() && m.Address(code, token) != address {
+			return "", ErrRegistration
 		}
 		exists, err := Users.Where(Users.EmailAddress.Eq(address)).Exists(ctx, tx)
 		if err != nil {

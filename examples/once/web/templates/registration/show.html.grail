@@ -52,7 +52,11 @@
           </dl></div>
         </details>
         <label class="flex align-center gap flex-item-grow txt-large input input--actor">
+          {% if view.VerifiedEmail != "" %}
+          <span aria-label="Verified email">{{ view.VerifiedEmail }}</span>
+          {% else %}
           <input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required>
+          {% end %}
           <img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
         </label>
       </div>

@@ -26,13 +26,24 @@ type PasswordMailer struct {
 	Deliver      func(context.Context, mailer.Message) error
 }
 
-func (m PasswordMailer) Poll(db *sql.DB) (job.Poll, error) {
+func (m PasswordMailer) origin() (string, error) {
 	base, err := url.Parse(m.Origin)
 	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil || base.RequestURI() != "/" || base.Fragment != "" {
-		return nil, errors.New("set an HTTPS origin for password links")
+		return "", errors.New("set an HTTPS origin for password links")
 	}
-	if m.Passwords.links == nil || m.Deliver == nil || !mailer.ValidAddress(m.From) {
-		return nil, errors.New("invalid password mailer configuration")
+	if m.Deliver == nil || !mailer.ValidAddress(m.From) {
+		return "", errors.New("invalid password mailer configuration")
+	}
+	return "https://" + base.Host, nil
+}
+
+func (m PasswordMailer) Poll(db *sql.DB) (job.Poll, error) {
+	origin, err := m.origin()
+	if err != nil {
+		return nil, err
+	}
+	if m.Passwords.links == nil {
+		return nil, errors.New("missing password key")
 	}
 	views, err := mailer.LoadViews[struct{}, string](passwordFiles, "password_mailer/reset")
 	if err != nil {
@@ -51,7 +62,7 @@ func (m PasswordMailer) Poll(db *sql.DB) (job.Poll, error) {
 		if err != nil {
 			return err
 		}
-		link := "https://" + base.Host + "/session/password_resets/" + token
+		link := origin + "/session/password_resets/" + token
 		message, err := views.Render(struct{}{}, link, mailer.Message{
 			ID: fmt.Sprintf("reset-%d@%s", id, host), From: mail.Address{Address: m.From}, To: []mail.Address{{Address: user.EmailAddress}}, Subject: "Reset your password",
 		})

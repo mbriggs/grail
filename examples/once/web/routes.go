@@ -5,10 +5,13 @@ import (
 	"database/sql"
 	"embed"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -21,9 +24,35 @@ type Application struct {
 	Sockets *actioncable.Server
 }
 
-func Routes(db *sql.DB) (*Application, error) {
-	mux := http.NewServeMux()
+func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords) {
+	root := web.NewRoutes(mux)
+	registration := Registration{ApplicationController: base}
+	invited := Invited{registration}
+	root.Resource("first_run", FirstRuns{registration}.actions())
+	join := root.Resource("join/{code}", Users{invited}.actions())
+	join.Resource("email_verification", EmailVerifications{invited}.actions())
 
+	session := root.Resource("session", Sessions{base}.actions())
+	if base.Invites.Enabled() {
+		resets := PasswordResets{base, passwords}.actions()
+		links := session.Scope("password_resets")
+		links.Collection("GET", "new", resets.New)
+		session.Member("POST", "password_resets", resets.Create)
+		links.Member("GET", "{token}", resets.Edit)
+		links.Member("PATCH", "{token}", resets.Update)
+	}
+
+	account := Account{base}.actions()
+	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
+	settings.Resource("join_code", web.Actions{Create: account.Create})
+
+	rooms := Rooms{base, names}.actions()
+	mux.HandleFunc("GET /{$}", rooms.Index)
+	root.Resources("rooms", "room", rooms).Resources("messages", "id", Messages{base}.actions())
+	// grail:resources
+}
+
+func Routes(db *sql.DB) (*Application, error) {
 	var key [32]byte
 	rand.Read(key[:])
 	alerts, err := web.NewFlashStore[string]("alerts", 5*time.Minute, key[:])
@@ -42,33 +71,21 @@ func Routes(db *sql.DB) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	base := ApplicationController{DB: db, Alerts: alerts}
-	sessions, resets, err := authenticationActions(base)
+	secret := os.Getenv("RESET_KEY")
+	invites, err := domain.NewInvitationsByMail(secret)
 	if err != nil {
 		return nil, err
 	}
-
-	root := web.NewRoutes(mux)
-	registration := Registration{ApplicationController: base}
-	root.Resource("first_run", FirstRuns{registration}.actions())
-	root.Resource("join/{code}", Users{registration}.actions())
-
-	account := Account{base}.actions()
-	mux.HandleFunc("GET /account/edit", account.Edit)
-	mux.HandleFunc("POST /account/join_code", account.Create)
-
-	rooms := Rooms{base, names}.actions()
-	mux.HandleFunc("GET /{$}", rooms.Index)
-	root.Resources("rooms", "room", rooms).Resources("messages", "id", Messages{base}.actions())
-
-	root.Resource("session", sessions)
-	if resets != nil {
-		mux.HandleFunc("GET /session/password_resets/new", resets.New)
-		mux.HandleFunc("POST /session/password_resets", resets.Create)
-		mux.HandleFunc("GET /session/password_resets/{token}", resets.Edit)
-		mux.HandleFunc("PATCH /session/password_resets/{token}", resets.Update)
+	base := ApplicationController{DB: db, Alerts: alerts, Invites: invites, Limits: cache.NewMemoryCounters(1 << 20)}
+	mux := http.NewServeMux()
+	var passwords domain.Passwords
+	if invites.Enabled() {
+		passwords, err = domain.NewPasswords(secret)
+		if err != nil {
+			return nil, err
+		}
 	}
-	// grail:resources
+	routes(mux, base, names, passwords)
 	public := http.NewServeMux()
 	public.Handle("GET /assets/{name}", static)
 	public.Handle("GET /cable", sockets)

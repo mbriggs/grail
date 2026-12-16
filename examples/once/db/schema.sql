@@ -121,7 +121,7 @@ CREATE TABLE grail_jobs_deliveries (
 CREATE TABLE accounts (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     name TEXT NOT NULL
-)
+, verify_email_addresses BOOLEAN NOT NULL DEFAULT FALSE)
 ;
 CREATE TABLE rooms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -324,3 +324,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216161905);
 INSERT INTO schema_migrations(version) VALUES (20261216170000);
 INSERT INTO schema_migrations(version) VALUES (20261216170100);
 INSERT INTO schema_migrations(version) VALUES (20261216170200);
+INSERT INTO schema_migrations(version) VALUES (20261216173000);
