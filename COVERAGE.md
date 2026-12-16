@@ -3757,6 +3757,23 @@ on January 31, 2024 and distinguishes March 31 after one two-month step
 from March 29 after two monthly steps. The integer oracle covers
 products outside the shared range, including the minimum int64 times −1.
 
+## Calendar product reports
+
+[Calendar checks](calendar/day_test.go) walk a 400-year Gregorian cycle
+in UTC, identifying month changes a day at a time. The live Rails check
+compares the month, quarter and year containing each sample, including
+every month end in Toronto in 2024. Computing the month end with
+`start.AddDate(0, 1, 0)` in a temporary overlay failed eight comparisons.
+In Kathmandu that included the first 15 minutes of February 1986.
+
+[Stockroom](examples/store/week_test.go) labels each product by its local
+year and month independently of the SQL bounds. Both generated adapters
+select IDs for every month, quarter and year across three adjacent years
+per zone. Fixtures bracket leap day, quarter changes and New Year by one
+microsecond. The application uses one bounds call and two comparisons
+per query. No generator changes were needed. Build cost, allocations and
+throughput for these helpers remain unmeasured.
+
 ## Weekly product reports
 
 [WeekBounds](calendar/day_test.go) compares all seven week starts with

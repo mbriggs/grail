@@ -14,10 +14,8 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-// Query the generated timestamp columns on each engine. Use fixed UTC
-// fixtures so the code computing the week cannot also label its rows.
-func TestWeeklyProductReports(t *testing.T) {
-	t.Parallel()
+func productReports(t *testing.T, run func(*testing.T, func(time.Time) int64, func(time.Time, time.Time) []int64)) {
+	t.Helper()
 	ctx := t.Context()
 	for _, engine := range []string{"PostgreSQL", "SQLite"} {
 		t.Run(engine, func(t *testing.T) {
@@ -54,37 +52,108 @@ func TestWeeklyProductReports(t *testing.T) {
 					return ids
 				}
 			}
-			for _, tc := range []struct {
-				zone, date string
-				first      time.Weekday
-				start, end string
-			}{
-				{"America/Sao_Paulo", "2018-11-07", time.Sunday, "2018-11-04T03:00:00Z", "2018-11-11T02:00:00Z"},
-				{"America/Havana", "2020-11-04", time.Sunday, "2020-11-01T04:00:00Z", "2020-11-08T05:00:00Z"},
-				{"Pacific/Apia", "2011-12-30", time.Friday, "2011-12-30T10:00:00Z", "2012-01-05T10:00:00Z"},
-				{"Europe/Paris", "2025-01-01", time.Monday, "2024-12-29T23:00:00Z", "2025-01-05T23:00:00Z"},
-			} {
-				zone, err := time.LoadLocation(tc.zone)
-				check(t, err)
-				d, err := time.Parse(time.DateOnly, tc.date)
-				check(t, err)
-				a, err := time.Parse(time.RFC3339, tc.start)
-				check(t, err)
-				b, err := time.Parse(time.RFC3339, tc.end)
-				check(t, err)
-				want := [][]int64{
-					{insert(a.Add(-time.Microsecond))},
-					{insert(a), insert(a.Add(time.Hour)), insert(b.Add(-time.Microsecond))},
-					{insert(b), insert(b.Add(time.Microsecond))},
-				}
-				for i, ids := range want {
-					start, end, err := calendar.WeekBounds(d.Year(), d.Month(), d.Day()+7*(i-1), tc.first, zone)
-					check(t, err)
-					if got := query(start, end); !slices.Equal(got, ids) {
-						t.Errorf("%s [%v, %v): got %v, want %v", tc.zone, start, end, got, ids)
-					}
-				}
-			}
+			run(t, insert, query)
 		})
 	}
+}
+
+// Fixed UTC fixtures label rows independently of the calendar code.
+func TestWeeklyProductReports(t *testing.T) {
+	t.Parallel()
+	productReports(t, func(t *testing.T, insert func(time.Time) int64, query func(time.Time, time.Time) []int64) {
+		for _, tc := range []struct {
+			zone, date string
+			first      time.Weekday
+			start, end string
+		}{
+			{"America/Sao_Paulo", "2018-11-07", time.Sunday, "2018-11-04T03:00:00Z", "2018-11-11T02:00:00Z"},
+			{"America/Havana", "2020-11-04", time.Sunday, "2020-11-01T04:00:00Z", "2020-11-08T05:00:00Z"},
+			{"Pacific/Apia", "2011-12-30", time.Friday, "2011-12-30T10:00:00Z", "2012-01-05T10:00:00Z"},
+			{"Europe/Paris", "2025-01-01", time.Monday, "2024-12-29T23:00:00Z", "2025-01-05T23:00:00Z"},
+		} {
+			zone, err := time.LoadLocation(tc.zone)
+			check(t, err)
+			d, err := time.Parse(time.DateOnly, tc.date)
+			check(t, err)
+			a, err := time.Parse(time.RFC3339, tc.start)
+			check(t, err)
+			b, err := time.Parse(time.RFC3339, tc.end)
+			check(t, err)
+			want := [][]int64{
+				{insert(a.Add(-time.Microsecond))},
+				{insert(a), insert(a.Add(time.Hour)), insert(b.Add(-time.Microsecond))},
+				{insert(b), insert(b.Add(time.Microsecond))},
+			}
+			for i, ids := range want {
+				start, end, err := calendar.WeekBounds(d.Year(), d.Month(), d.Day()+7*(i-1), tc.first, zone)
+				check(t, err)
+				if got := query(start, end); !slices.Equal(got, ids) {
+					t.Errorf("%s [%v, %v): got %v, want %v", tc.zone, start, end, got, ids)
+				}
+			}
+		}
+	})
+}
+
+func TestCalendarProductReports(t *testing.T) {
+	t.Parallel()
+	productReports(t, func(t *testing.T, insert func(time.Time) int64, query func(time.Time, time.Time) []int64) {
+		for _, tc := range []struct {
+			zone  string
+			year  int
+			edges []string
+		}{
+			{"America/Toronto", 2024, []string{
+				"2024-01-01T05:00:00Z", "2024-02-01T05:00:00Z", "2024-02-29T05:00:00Z",
+				"2024-03-01T05:00:00Z", "2024-04-01T04:00:00Z", "2024-07-01T04:00:00Z",
+				"2024-10-01T04:00:00Z", "2025-01-01T05:00:00Z",
+			}},
+			{"Asia/Kathmandu", 1986, []string{
+				"1985-12-31T18:30:00Z", "1986-01-31T18:15:00Z", "1986-03-31T18:15:00Z", "1986-12-31T18:15:00Z",
+			}},
+		} {
+			loc, err := time.LoadLocation(tc.zone)
+			check(t, err)
+			// Assign each instant by its local year and month, without computing bounds.
+			type product struct {
+				id    int64
+				year  int
+				month time.Month
+			}
+			var products []product
+			for _, stamp := range tc.edges {
+				edge, err := time.Parse(time.RFC3339, stamp)
+				check(t, err)
+				for _, at := range []time.Time{edge.Add(-time.Microsecond), edge, edge.Add(time.Microsecond)} {
+					id := insert(at)
+					y, m, _ := at.In(loc).Date()
+					products = append(products, product{id, y, m})
+				}
+			}
+			for y := tc.year - 1; y <= tc.year+1; y++ {
+				verify := func(first, last time.Month, start, end time.Time) {
+					t.Helper()
+					var want []int64
+					for _, row := range products {
+						if row.year == y && first <= row.month && row.month <= last {
+							want = append(want, row.id)
+						}
+					}
+					if got := query(start, end); !slices.Equal(got, want) {
+						t.Errorf("%s [%v, %v): got %v, want %v", tc.zone, start, end, got, want)
+					}
+				}
+				start, end := calendar.YearBounds(y, loc)
+				verify(time.January, time.December, start, end)
+				for m := time.January; m <= time.December; m++ {
+					start, end := calendar.MonthBounds(y, m, loc)
+					verify(m, m, start, end)
+				}
+				for m := time.March; m <= time.December; m += 3 {
+					start, end := calendar.QuarterBounds(y, m, loc)
+					verify(m-2, m, start, end)
+				}
+			}
+		}
+	})
 }

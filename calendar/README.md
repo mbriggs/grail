@@ -58,6 +58,20 @@ This selects December 30 through January 5 in the reporting zone.
 to a start shifted to 01:00 can include an hour from the following week.
 An invalid weekday returns an error.
 
+For larger periods, pass the year and the month of interest. Quarters
+begin in January, April, July and October. All three helpers return an
+exclusive end in the supplied zone.
+
+```go
+febStart, marchStart := calendar.MonthBounds(2024, time.February, zone)
+q1Start, q2Start := calendar.QuarterBounds(2024, time.February, zone)
+yearStart, nextYear := calendar.YearBounds(2024, zone)
+```
+
+Use the returned end directly in a less-than predicate. In Kathmandu,
+January 1986 started at 00:15 and February started at 00:00. Adding one
+month to the January start would include 15 minutes of February.
+
 ## Combining units
 
 `Add`, `Sub` and `Neg` return new durations. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.

@@ -31,6 +31,25 @@ func WeekBounds(year int, month time.Month, day int, first time.Weekday, loc *ti
 	return resolveLocal(begin, loc, nil), resolveLocal(begin.AddDate(0, 0, 7), loc, nil), nil
 }
 
+// MonthBounds returns the start and exclusive end of a local month.
+// Month and loc follow StartOfDay.
+func MonthBounds(year int, month time.Month, loc *time.Location) (start, end time.Time) {
+	return StartOfDay(year, month, 1, loc), StartOfDay(year, month+1, 1, loc)
+}
+
+// QuarterBounds returns the start and exclusive end of the calendar
+// quarter containing month. January starts the first quarter.
+func QuarterBounds(year int, month time.Month, loc *time.Location) (start, end time.Time) {
+	date := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+	first := date.Month() - (date.Month()-1)%3
+	return StartOfDay(date.Year(), first, 1, loc), StartOfDay(date.Year(), first+3, 1, loc)
+}
+
+// YearBounds returns the start and exclusive end of a local calendar year.
+func YearBounds(year int, loc *time.Location) (start, end time.Time) {
+	return StartOfDay(year, time.January, 1, loc), StartOfDay(year+1, time.January, 1, loc)
+}
+
 // resolve maps wall-clock fields to a real instant in the starting zone.
 // time.Date can choose either side of an offset transition.
 func resolve(target, origin time.Time) time.Time {

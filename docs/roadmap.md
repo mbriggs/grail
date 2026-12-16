@@ -175,8 +175,11 @@ handlers for streaming and other paths where they are simpler.
   engines, including month-end clamping and fractional components.
   [Weekly product reports](../COVERAGE.md#weekly-product-reports) cover
   all seven week starts, year changes and midnight transitions.
-  Next check month, quarter and year reports against Active Support,
-  including leap days and adjacent queries on both engines.
+  [Calendar product reports](../COVERAGE.md#calendar-product-reports)
+  compare month, quarter and year boundaries with Active Support and
+  query adjacent periods on both engines. Next check exact decimal
+  prices and open date ranges through SQLite jobs, including retry,
+  against the PostgreSQL and Active Job argument checks.
 
 ## 4. Release readiness
 

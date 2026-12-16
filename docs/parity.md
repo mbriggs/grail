@@ -496,6 +496,13 @@ cover the default Monday and an explicit Sunday.
 weekday and location at the call site. [Weekly product reports](../COVERAGE.md#weekly-product-reports)
 use midnight on the day after the final date as the exclusive upper bound.
 
+The same convention applies to [months, quarters and years](../COVERAGE.md#calendar-product-reports).
+Rails [builds ranges from calendar dates](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/lib/active_support/core_ext/date_and_time/calculations.rb#L366-L379).
+Its [June example](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/test/core_ext/date_ext_test.rb#L346-L356)
+selects April through June for the quarter. Grail takes the month directly
+and resolves both endpoints before the database query. Fiscal periods
+remain application-defined.
+
 [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/error.rb#L69-L108)
 can override model-level translations with an explicit message. Stockroom
 keeps the issue text as a final fallback. [Failure reports](../COVERAGE.md#stockroom-reporting)
