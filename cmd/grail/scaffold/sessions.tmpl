@@ -11,7 +11,6 @@ import(
  domain "<%.Module%>/<%.Domain%>"
  <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/cache"
- "github.com/mbriggs/grail/params"
  "github.com/mbriggs/grail/report"
  "github.com/mbriggs/grail/web"
 )
@@ -106,12 +105,12 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  allowed,err:=limit.Allow(ctx,c.Limits,web.RemoteIP(r))
  if err!=nil{return nil,err}
  if !allowed{return web.Render(c,"session/new",loginForm{Error:"Try again later."},http.StatusTooManyRequests),nil}
- email,emailErr:=params.Scalar[string](r.PostForm["email_address"])
- password,passwordErr:=params.Scalar[string](r.PostForm["password"])
- target,_:=params.Scalar[string](r.PostForm["return_to"])
+ email,emailErr:=web.FormText(r, "email_address")
+ password,passwordErr:=web.FormText(r, "password")
+ target,_:=web.FormText(r, "return_to")
  if !web.LocalPath(target){target="/session"}
  form:=loginForm{ReturnTo:target,Error:"Check your email address and password."}
- if emailErr!=nil||passwordErr!=nil||r.MultipartForm!=nil&&len(r.MultipartForm.File)>0{return web.Render(c,"session/new",form,http.StatusBadRequest),nil}
+ if emailErr!=nil||passwordErr!=nil{return web.Render(c,"session/new",form,http.StatusBadRequest),nil}
  token,err:=domain.SignIn(ctx,c.DB,email,password,sessionToken(r))
  if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return web.Render(c,"session/new",form,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}

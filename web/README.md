@@ -155,6 +155,11 @@ query parameters, and reject files under permitted scalar names. See
 [Campfire settings](../examples/once/web/account.go) and
 [Stockroom updates](../examples/store/web/patch.go).
 
+For a form that accepts no files, `email, err := web.FormText(r, "email")`
+requires one text value in the parsed body. It ignores the query string
+and rejects any file part. An empty string is a value. Validate required
+content in the application.
+
 Inside `web.Forms`, `header, ok := web.SingleFile(r, "draft", 4096)`
 accepts at most one file up to 4096 bytes. Check `ok` first. A nil
 header with `ok == true` means omitted or unselected. A named empty

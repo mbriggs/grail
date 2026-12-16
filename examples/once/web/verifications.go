@@ -7,7 +7,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -45,9 +44,9 @@ func (c *EmailVerifications) ensureEnabled(ctx context.Context) (web.Response, e
 func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	target := r.URL.EscapedPath()
-	raw, err := params.Scalar[string](r.PostForm["email_address"])
+	raw, err := web.FormText(r, "email_address")
 	address, normalizeErr := domain.NormalizeEmail(raw)
-	if err != nil || normalizeErr != nil || !mailer.ValidAddress(address) || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+	if err != nil || normalizeErr != nil || !mailer.ValidAddress(address) {
 		return c.redirectAlert(target, "Enter an email address like name@example.com.")
 	}
 	for _, limit := range []struct {

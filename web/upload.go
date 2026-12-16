@@ -1,11 +1,22 @@
 package web
 
 import (
+	"errors"
 	"mime/multipart"
 	"net/http"
 
 	"github.com/mbriggs/grail/params"
 )
+
+// FormText reads one text field from a parsed, file-free form body.
+// It ignores the query string and rejects missing, repeated, invalid UTF-8
+// or NUL-containing values. An explicitly empty string is valid.
+func FormText(r *http.Request, name string) (string, error) {
+	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+		return "", errors.New("web: unexpected file in text form")
+	}
+	return params.Scalar[string](r.PostForm[name])
+}
 
 // Permitted reads a new input from a parsed form body. Fields omitted by
 // the client keep their zero values. Use pointer fields to track omission.

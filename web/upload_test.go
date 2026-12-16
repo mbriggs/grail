@@ -236,3 +236,31 @@ func TestUploadSlots(t *testing.T) {
 		t.Errorf("retry: %d", code)
 	}
 }
+
+func TestFormText(t *testing.T) {
+	for _, tc := range []struct {
+		values []string
+		file   string
+		want   string
+		valid  bool
+	}{
+		{nil, "", "", false},
+		{[]string{""}, "", "", true},
+		{[]string{"☀"}, "", "☀", true},
+		{[]string{"a", "a"}, "", "", false},
+		{[]string{"x\x00"}, "", "", false},
+		{[]string{"\xff"}, "", "", false},
+		{[]string{"a"}, "name", "", false},
+		{[]string{"a"}, "other", "", false},
+	} {
+		r := httptest.NewRequest("POST", "/?name=query", nil)
+		r.PostForm = url.Values{"name": tc.values}
+		if tc.file != "" {
+			r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{tc.file: {{Filename: "photo"}}}}
+		}
+		got, err := web.FormText(r, "name")
+		if got != tc.want || (err == nil) != tc.valid {
+			t.Errorf("%+v: %q, %v", tc, got, err)
+		}
+	}
+}

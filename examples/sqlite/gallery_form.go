@@ -85,8 +85,8 @@ func (g Gallery) showForm(w http.ResponseWriter, r *http.Request, id int64) erro
 
 func (g Gallery) submit(w http.ResponseWriter, r *http.Request, id int64) error {
 	version, vErr := params.Scalar[int64](r.PostForm["version"])
-	body, bErr := params.Scalar[string](r.PostForm["gallery"])
-	if vErr != nil || version < 0 || bErr != nil || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+	body, bErr := web.FormText(r, "gallery")
+	if vErr != nil || version < 0 || bErr != nil {
 		http.Error(w, "Invalid gallery submission.", 400)
 		return nil
 	}

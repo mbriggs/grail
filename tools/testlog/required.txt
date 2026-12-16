@@ -1,5 +1,6 @@
 github.com/mbriggs/grail/internal/view.TestMissingRenderInputs
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
+github.com/mbriggs/grail/web.TestFormText
 github.com/mbriggs/grail/web.TestPageSnapshot
 github.com/mbriggs/grail/web.TestPageWithoutLayout
 github.com/mbriggs/grail/web.TestAssetSnapshot

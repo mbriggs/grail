@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -56,14 +55,14 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if !allowed {
 		return web.Render(c, "session/new", loginForm{Error: "Try again later."}, http.StatusTooManyRequests), nil
 	}
-	email, emailErr := params.Scalar[string](r.PostForm["email_address"])
-	password, passwordErr := params.Scalar[string](r.PostForm["password"])
-	target, _ := params.Scalar[string](r.PostForm["return_to"])
+	email, emailErr := web.FormText(r, "email_address")
+	password, passwordErr := web.FormText(r, "password")
+	target, _ := web.FormText(r, "return_to")
 	if !web.LocalPath(target) {
 		target = "/"
 	}
 	form := loginForm{ReturnTo: target, Email: email, Error: "Check your email address and password."}
-	if emailErr != nil || passwordErr != nil || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+	if emailErr != nil || passwordErr != nil {
 		return web.Render(c, "session/new", form, http.StatusBadRequest), nil
 	}
 	token, err := domain.SignIn(ctx, c.DB, email, password, sessionToken(r))

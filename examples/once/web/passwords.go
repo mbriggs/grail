@@ -8,7 +8,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
@@ -76,8 +75,8 @@ func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 
 func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	email, err := params.Scalar[string](r.PostForm["email_address"])
-	if err != nil || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+	email, err := web.FormText(r, "email_address")
+	if err != nil {
 		return web.Render(c, "passwords/new", "Check your email address.", http.StatusBadRequest), nil
 	}
 	address, err := domain.NormalizeEmail(email)
@@ -114,10 +113,10 @@ func (c *PasswordResets) Show(ctx context.Context) (resetForm, error) {
 
 func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	password, a := params.Scalar[string](r.PostForm["password"])
+	password, a := web.FormText(r, "password")
 
 	message := "Enter a password."
-	if a == nil && (r.MultipartForm == nil || len(r.MultipartForm.File) == 0) {
+	if a == nil {
 		session, err := c.Links.Reset(ctx, c.DB, r.PathValue("token"), password)
 		if err == nil {
 			return c.transition(session, "/"), nil
