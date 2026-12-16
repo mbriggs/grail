@@ -11,7 +11,7 @@ import (
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/storage/webp"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -61,7 +61,10 @@ func (c *ApplicationController) avatar(dst *[]byte, target string) (web.Response
 	if err != nil {
 		return nil, err
 	}
-	*dst = storage.Thumbnail(data, 512, 512)
+	*dst, err = webp.Thumbnail(r.Context(), data, 512, 512)
+	if err != nil {
+		return nil, err
+	}
 	if *dst == nil {
 		return c.redirectAlert(target, invalid)
 	}

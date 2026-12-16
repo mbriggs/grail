@@ -289,6 +289,7 @@ try {
   await other.getByLabel("Avatar").setInputFiles({name:"portrait.png", mimeType:"image/png", buffer:Buffer.from(avatar,"base64")})
   await other.getByRole("button",{name:"Save profile"}).click()
   await other.getByAltText("Your avatar").evaluate(image => image.decode())
+  assert.equal(await other.getByAltText("Your avatar").evaluate(async img => (await fetch(img.src)).headers.get("Content-Type")), "image/webp")
   assert.equal(await other.getByLabel("Bio").inputValue(),"Hello <friends>")
   await other.getByRole("button",{name:"Remove avatar"}).click()
   await other.getByAltText("Your avatar").waitFor({state:"detached"})

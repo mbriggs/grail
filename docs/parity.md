@@ -57,7 +57,7 @@ status.
 * [Mailer](../mailer/README.md) covers message composition, views,
   preview, SMTP and transactional capture. [Mailbox](../mailbox/README.md)
   covers relay, routing, receipts, retry, bounce and retention.
-  [Storage](../storage/README.md) covers disk publication, sweep, images,
+  [Storage](../storage/README.md) covers disk publication, sweep, PNG and WebP previews,
   direct upload metadata and download. [Rich text](../richtext/README.md)
   covers filtering and signed references.
 

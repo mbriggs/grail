@@ -1,7 +1,9 @@
 package storage
 
 import (
+	"bytes"
 	"errors"
+	"image"
 	"io"
 	"mime"
 	"net/http"
@@ -27,6 +29,19 @@ func ServeDownload(w http.ResponseWriter, r *http.Request, name string, src io.R
 // use it for arbitrary uploads based on their filename or declared type.
 func ServePNG(w http.ResponseWriter, r *http.Request, src io.ReadSeeker) {
 	serve(w, r, "image/png", src)
+}
+
+// Preview serves an application-generated PNG or WebP from memory.
+// It returns nil for an unrecognized or unreadable header. The caller must
+// authorize access, keep data immutable and never pass arbitrary uploads.
+func Preview(data []byte) http.HandlerFunc {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "png" && format != "webp") || !validDimensions(cfg, format) {
+		return nil
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		serve(w, r, "image/"+format, bytes.NewReader(data))
+	}
 }
 
 // Reject multipart and empty ranges before ServeContent can ignore them

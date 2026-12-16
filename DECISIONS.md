@@ -2904,6 +2904,24 @@ Require identical pending, missing-file and error handling before changing
 it. No production, generated or application code changes follow from this
 trial. The existing database and allocation costs stand.
 
+### D104. Where should WebP encoding live?
+
+Use `storage/webp` for applications choosing lossy thumbnails. Share
+orientation and scaling through `storage.Fit`. Campfire selects a 512px
+limit at upload and keeps its existing transaction, signed links and
+fallbacks. `storage.Preview` serves generated PNG and WebP bytes without
+a format switch in either controller. Existing PNG callers keep their API.
+
+On [three Once fixtures](COVERAGE.md), mayahiro/go-webp at quality 75
+produced 14,014 bytes in total, versus 16,412 with gen2brain/vpx and
+19,084 with KarpelesLab/gowebp. The latter two encoded faster but also
+register global image decoders. Prefer the smaller encoder-only dependency
+and cancellable writes. On darwin/arm64 the stripped Once build grew
+723,152 bytes. The largest observed allocation total per thumbnail was
+13.2 MiB including source decode, across three runs per fixture. This is
+neither peak memory nor a bound on concurrent uploads. The base storage
+package does not compile the encoder.
+
 ## Pending
 
 None.

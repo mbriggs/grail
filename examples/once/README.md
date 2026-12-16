@@ -57,7 +57,7 @@ SQLite reserves the singleton account and inserts the user, optional
 avatar, room, membership and session in one transaction. A failure at the
 session insert leaves setup open. An encrypted, process-local flash cookie
 carries errors across redirects. The avatar limit is 1 MiB and the stored
-preview is PNG. The first-run screen uses the upstream styles and icons
+preview is WebP, fitted within 512×512 pixels. The first-run screen uses the upstream styles and icons
 ([license](MIT-LICENSE)). Chat and administration are in progress.
 
 ## Recover a password locally

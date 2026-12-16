@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"hash/crc32"
-	"image/png"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,10 +18,10 @@ import (
 
 func (c *Avatars) portrait(p domain.Portrait) (web.Response, error) {
 	data := p.Data
-	_, err := png.DecodeConfig(bytes.NewReader(data))
-	photo := err == nil
-	if !photo {
+	photo := storage.Preview(data)
+	if photo == nil {
 		if p.Bot {
+			var err error
 			data, err = assets.ReadFile("assets/default-bot-avatar.svg")
 			if err != nil {
 				return nil, err
@@ -34,8 +33,8 @@ func (c *Avatars) portrait(p domain.Portrait) (web.Response, error) {
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Cache-Control", "public, max-age=1800, stale-while-revalidate=604800")
 		w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(data)))
-		if photo {
-			storage.ServePNG(w, c.Request, bytes.NewReader(data))
+		if photo != nil {
+			photo(w, c.Request)
 		} else {
 			w.Header().Set("Content-Type", "image/svg+xml")
 			w.Header().Set("X-Content-Type-Options", "nosniff")

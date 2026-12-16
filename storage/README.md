@@ -16,11 +16,41 @@ application generated, for example with `storage.Thumbnail(data, 256, 256)`.
 Check for a nil result before serving. A filename or a client-provided
 media type cannot establish that a file is safe to display.
 
-Both helpers allow a single byte range and default to private, no-store
+For smaller previews, import `github.com/mbriggs/grail/storage/webp`.
+Generate the bytes once during upload and store them with the record.
+
+```go
+data, err := webp.Thumbnail(ctx, upload, 512, 512)
+if err != nil {
+    return err
+}
+if data == nil {
+    return errors.New("unreadable image")
+}
+```
+
+After authorization, serve the stored bytes from a GET handler.
+
+```go
+preview := storage.Preview(data)
+if preview == nil {
+    http.NotFound(w, r)
+    return
+}
+preview(w, r)
+```
+
+`Preview` recognizes generated PNG and WebP headers. Only use it with
+trusted output. Both thumbnail encoders apply JPEG orientation, preserve
+aspect ratio and transparency, and use the first frame for animations.
+WebP compresses colors with some loss. Choose PNG for exact colors.
+To preserve an animation, serve the validated original separately.
+
+The serving helpers allow a single byte range and default to private, no-store
 caching. Set a different cache policy before calling them if appropriate.
 They abort a committed transfer on a reader error or premature EOF.
 A seek failure returns a generic error to the client. Report backend
-diagnostics at the reader if needed. Neither helper holds a database
+diagnostics at the reader if needed. No helper holds a database
 connection or owns authorization.
 
 [Campfire](../examples/campfire/chat/attachment.go) checks membership

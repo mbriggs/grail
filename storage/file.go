@@ -71,6 +71,20 @@ func validDimensions(c image.Config, format string) bool {
 // Thumbnail applies JPEG Exif orientation before fitting the bounds.
 // It returns a re-encoded PNG or nil for a download-only file.
 func Thumbnail(data []byte, width, height int) []byte {
+	img := Fit(data, width, height)
+	if img == nil {
+		return nil
+	}
+	var out bytes.Buffer
+	if png.Encode(&out, img) != nil {
+		return nil
+	}
+	return out.Bytes()
+}
+
+// Fit returns the oriented pixels of a thumbnail for a custom encoder.
+// It preserves aspect ratio, never enlarges and returns nil on invalid input.
+func Fit(data []byte, width, height int) image.Image {
 	if width < 1 || height < 1 {
 		return nil
 	}
@@ -98,9 +112,5 @@ func Thumbnail(data []byte, width, height int) []byte {
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 		img = dst
 	}
-	var out bytes.Buffer
-	if png.Encode(&out, img) != nil {
-		return nil
-	}
-	return out.Bytes()
+	return img
 }

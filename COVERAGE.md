@@ -5677,8 +5677,13 @@ the version change failed the second upload. Chromium decodes the live
 portrait in a second session. The four Once avatar tests passed 12
 assertions. On Once’s moon.jpg, black_hole.jpg and campfire.png fixtures,
 dimensions matched at 512×512, 512×288 and 128×128. Once served 3,364,
-9,452 and 2,076 bytes of WebP. Grail produced 67,767, 213,546 and 22,347
-bytes of PNG. These compare transfer sizes only, without a quality match.
+9,452 and 2,076 bytes of WebP. Grail’s PNG sizes were 67,767, 213,546
+and 22,347. [WebP](storage/webp/thumbnail.go) produced 2,620, 9,590 and
+1,804 bytes. ImageMagick PSNR against the fitted PNG was 44.1, 35.8 and
+29.9 dB. The small icon loses edge detail. A white-background overlay
+failed the [alpha regression](storage/webp/thumbnail_test.go). Chromium
+decoded a profile upload and checked its MIME type. A fresh SQLite shop
+served a 40×50 preview from an 80×100 PNG through public imports.
 Both ports use a per-room stream. Grail commits the event with its boost.
 [Permalinks](examples/once/domain/history_test.go) read the anchor and
 boosts in two queries on one WAL snapshot. Bypassing sqlite.Snapshot

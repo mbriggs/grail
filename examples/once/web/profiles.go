@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -108,8 +107,12 @@ func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	photo := storage.Preview(avatar.Data)
+	if photo == nil {
+		return status(404), nil
+	}
 	return func(w http.ResponseWriter) error {
-		storage.ServePNG(w, c.Request, bytes.NewReader(avatar.Data))
+		photo(w, c.Request)
 		return nil
 	}, nil
 }
