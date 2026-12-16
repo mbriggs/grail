@@ -71,6 +71,10 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal("missing referrer policy")
 	}
 	values := url.Values{"password": {"new passphrase"}, "_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, edit)}}
+	invalid := url.Values{"password": {"   "}, "_method": {"PUT"}, "authenticity_token": {webtest.Token(t, edit)}}
+	if w := client.Post(path, invalid, 422); w.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("missing referrer policy on invalid password")
+	}
 	if got := client.Post(path, values, 302).Header().Get("Location"); got != "/" {
 		t.Fatal(got)
 	}

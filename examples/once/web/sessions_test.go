@@ -110,6 +110,10 @@ func TestSessions(t *testing.T) {
 	client.SetCookie(first)
 	client.Get("/session", 302)
 	client.SetCookie(current)
+	// A failed remote disconnect must not restore access to this session.
+	if _, err := db.Exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
+		t.Fatal(err)
+	}
 	logout.Set("authenticity_token", csrf())
 	if cookie(client.Post("/session", logout, 302), name).MaxAge >= 0 {
 		t.Fatal("session cookie survived sign out")

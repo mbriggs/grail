@@ -111,7 +111,14 @@ func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
 }
 
 func SignOut(ctx context.Context, db *sql.DB, token string) error {
-	_, err := Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).DeleteAll(ctx, db)
+	var user int64
+	err := db.QueryRowContext(ctx, "DELETE FROM sessions WHERE token_digest=? RETURNING user_id", tokenDigest(token)).Scan(&user)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		disconnect(ctx, db, user)
+	}
 	return err
 }
 
@@ -123,14 +130,18 @@ func replaceSessions(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user User) 
 	if _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {
 		return "", err
 	}
-	if err := sqlite.AfterCommit(tx, func() {
-		delivery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		if err := RemoteUser(user.ID).Disconnect(delivery, cable.SQLite{DB: db}, true); err != nil {
-			report.Send(delivery, err, report.Options{Source: "session.disconnect"})
-		}
-	}); err != nil {
+	if err := sqlite.AfterCommit(tx, func() { disconnect(ctx, db, user.ID) }); err != nil {
 		return "", err
 	}
 	return issueSession(ctx, tx, user, "")
+}
+
+// Session revocation is durable even if the realtime service is down.
+// Open sockets also check the session on heartbeats and before delivery.
+func disconnect(ctx context.Context, db *sql.DB, user int64) {
+	delivery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := RemoteUser(user).Disconnect(delivery, cable.SQLite{DB: db}, true); err != nil {
+		report.Send(delivery, err, report.Options{Source: "session.disconnect"})
+	}
 }

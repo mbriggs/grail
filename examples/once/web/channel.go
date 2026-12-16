@@ -56,12 +56,6 @@ func (c applicationConnection) check(ctx context.Context) error {
 	return err
 }
 
-type roomMessagesChannel struct {
-	applicationConnection
-	room int64
-	sub  *cable.Subscription
-}
-
 func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
 	var params struct {
 		Name string `json:"signed_stream_name"`
@@ -73,39 +67,44 @@ func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return actioncable.Channel{}, actioncable.ErrReject
 	}
-	ch := roomMessagesChannel{applicationConnection: c, room: room}
-	if err := ch.authorize(ctx); err != nil {
+	return c.streamFrom(ctx, domain.Topic(room), func(ctx context.Context) error {
+		ok, err := domain.Member(ctx, c.db, c.user, room)
+		if err == nil && !ok {
+			return actioncable.ErrReject
+		}
+		return err
+	})
+}
+
+// streamFrom subscribes before confirmation. Recheck access on delivery
+// because a committed event may outlive the session or room membership.
+func (c applicationConnection) streamFrom(ctx context.Context, topic string, allowed func(context.Context) error) (actioncable.Channel, error) {
+	authorize := func(ctx context.Context) error {
+		if err := c.check(ctx); err != nil {
+			return err
+		}
+		return allowed(ctx)
+	}
+	if err := authorize(ctx); err != nil {
 		return actioncable.Channel{}, err
 	}
-	ch.sub, err = c.listener.Subscribe(ctx, domain.Topic(room))
+	sub, err := c.listener.Subscribe(ctx, topic)
 	if err != nil {
 		return actioncable.Channel{}, err
 	}
-	return actioncable.Channel{Close: ch.sub.Close, Stream: ch.stream}, nil
-}
-
-func (ch roomMessagesChannel) authorize(ctx context.Context) error {
-	if err := ch.check(ctx); err != nil {
-		return err
-	}
-	ok, err := domain.Member(ctx, ch.db, ch.user, ch.room)
-	if err == nil && !ok {
-		return actioncable.ErrReject
-	}
-	return err
-}
-
-func (ch roomMessagesChannel) stream(ctx context.Context, send actioncable.Transmit) error {
-	for {
-		msg, err := ch.sub.Next(ctx)
-		if err != nil {
-			return err
-		}
-		if err := ch.authorize(ctx); err != nil {
-			return err
-		}
-		if err := send(ctx, string(msg.Payload)); err != nil {
-			return err
+	stream := func(ctx context.Context, send actioncable.Transmit) error {
+		for {
+			msg, err := sub.Next(ctx)
+			if err != nil {
+				return err
+			}
+			if err := authorize(ctx); err != nil {
+				return err
+			}
+			if err := send(ctx, string(msg.Payload)); err != nil {
+				return err
+			}
 		}
 	}
+	return actioncable.Channel{Close: sub.Close, Stream: stream}, nil
 }

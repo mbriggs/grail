@@ -34,12 +34,7 @@ func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifi
 
 	session := root.Resource("session", Sessions{base}.actions())
 	if base.Invites.Enabled() {
-		resets := PasswordResets{base, passwords}.actions()
-		links := session.Scope("password_resets")
-		links.Collection("GET", "new", resets.New)
-		session.Member("POST", "password_resets", resets.Create)
-		links.Member("GET", "{token}", resets.Edit)
-		links.Member("PATCH", "{token}", resets.Update)
+		session.Resources("password_resets", "token", PasswordResets{base, passwords}.actions())
 	}
 
 	me := root.Scope("users/me")

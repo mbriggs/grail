@@ -31,8 +31,8 @@ func (c PasswordResets) actions() web.Actions {
 	c.Heading = "Reset password"
 	c.Paths = web.Paths("/session/new")
 	start := web.Page("passwords/new", (*PasswordResets).alert)
-	edit := web.Page("passwords/edit", (*PasswordResets).Edit)
-	c.Views = loadViews(start, edit)
+	show := web.Page("passwords/show", (*PasswordResets).Show)
+	c.Views = loadViews(start, show)
 	type action = func(*PasswordResets, context.Context) (web.Response, error)
 	protected := func(run action) action {
 		return func(p *PasswordResets, ctx context.Context) (web.Response, error) {
@@ -46,10 +46,10 @@ func (c PasswordResets) actions() web.Actions {
 	actions := web.BindActions(c, web.Methods[*PasswordResets]{
 		New:    start.Run,
 		Create: (*PasswordResets).Create,
-		Edit:   protected(edit.Run),
+		Show:   protected(show.Run),
 		Update: protected((*PasswordResets).Update),
 	}, htmlOnly)
-	actions.Edit = noReferrer(actions.Edit)
+	actions.Show = noReferrer(actions.Show)
 	actions.Update = noReferrer(actions.Update)
 	return actions
 }
@@ -104,7 +104,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 
 type resetForm struct{ Action, Error string }
 
-func (c *PasswordResets) Edit(ctx context.Context) (resetForm, error) {
+func (c *PasswordResets) Show(ctx context.Context) (resetForm, error) {
 	token := c.Request.PathValue("token")
 	if err := c.Links.Check(ctx, c.DB, token); err != nil {
 		return resetForm{}, err
@@ -127,10 +127,10 @@ func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 		}
 		message = err.Error()
 	}
-	form, err := c.Edit(ctx)
+	form, err := c.Show(ctx)
 	if err != nil {
 		return nil, err
 	}
 	form.Error = message
-	return web.Render(c, "passwords/edit", form, http.StatusUnprocessableEntity), nil
+	return web.Render(c, "passwords/show", form, http.StatusUnprocessableEntity), nil
 }

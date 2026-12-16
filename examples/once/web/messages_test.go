@@ -121,6 +121,9 @@ func TestMessageDelivery(t *testing.T) {
 	if err := domain.SignOut(ctx, db, token); err != nil {
 		t.Fatal(err)
 	}
+	if msg, err := conn.Remote.Next(ctx); err != nil || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
+		t.Fatalf("logout command = %s, %v", msg.Payload, err)
+	}
 	if err := second.Stream(ctx, func(context.Context, any) error { return errors.New("delivered after logout") }); !errors.Is(err, actioncable.ErrUnauthorized) {
 		t.Fatal(err)
 	}
