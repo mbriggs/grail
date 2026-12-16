@@ -1076,7 +1076,33 @@ rendered the article and checked the subscriber. This adds per-viewer
 work. The trial did not measure concurrent fan-out, serialization cost
 or changes between lookup and transmission.
 
-The shipped renderer shares the in-flight message load and resolves
-slots separately for each delivery.
-Consider retaining the unresolved card only if repeated reads justify
-the extra cache representation.
+### Concurrent mention delivery
+
+The [renderer](web/message_stream.go) lets overlapping deliveries share
+the initial message read. When a message has slots it removes that
+room and position from the pending map before resolving them. Only
+callers already waiting can share the result. Even a replay during
+that lookup reads membership again. This works because inline labels
+depend on the room. Any viewer-specific controls must stay outside the
+shared article. Every delivery still checks the recipient's session,
+user and original membership after rendering.
+
+[BenchmarkMessageDelivery](web/message_stream_test.go) counted the
+visits passed to PostgreSQL as well as statements. One broadcast to
+128 viewers still checks 128 visits, grouped into queries of up to 64.
+The table shows independent medians per event before and after closing
+the group at lookup time. Go 1.27.3, six Go processors, M5 Pro,
+PostgreSQL 18.7, three paired runs of 200 events alternating order
+with the old renderer from `7180b39` via Go overlay.
+
+| Mention viewers | Visibility queries | Visit queries | Total queries | µs | Bytes | Allocations |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 → 1 | 1 → 1 | 5 → 5 | 200 → 195 | 44,594 → 43,728 | 511 → 504 |
+| 32 | 32 → 1 | 24.70 → 18.86 | 59.70 → 22.86 | 642 → 434 | 943,198 → 87,933 | 10,848 → 1,316 |
+| 128 | 128 → 1.03 | 99.98 → 31.75 | 231.3 → 35.87 | 2,176 → 501 | 3,749,079 → 168,458 | 43,198 → 2,181 |
+
+Plain messages at 128 viewers took 433 → 451 µs and 36.63 → 35.83
+queries. Arrival timing affects sharing. These runs exclude log reads,
+WebSocket I/O, compilation and browser rendering. A late arrival can
+start a second lookup. The three-second shared deadline now covers the
+load and the slot lookup together. No article survives for a later replay.

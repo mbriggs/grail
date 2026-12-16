@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -380,28 +381,117 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 	group.Wait()
 }
 
+type deliveryQueries struct {
+	*countedQueries
+	checks, viewers, lookups atomic.Int64
+}
+
+func (q *deliveryQueries) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	switch {
+	case strings.Contains(sql, "WITH ORDINALITY v(session_id"):
+		q.checks.Add(1)
+		q.viewers.Add(int64(len(args[0].([]int64))))
+	case strings.Contains(sql, "'gid://campfire/User/'"):
+		q.lookups.Add(1)
+	}
+	return q.countedQueries.Query(ctx, sql, args...)
+}
+
 func BenchmarkMessageDelivery(b *testing.B) {
 	db, visits := roomViewers(b, 128)
 	ctx := b.Context()
-	for _, n := range []int{1, 32, 128} {
-		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			q := &countedQueries{DB: db}
-			r := messageRenderer{db: q}
-			event := cable.Message{Payload: []byte(`{"action":"append","id":1}`)}
-			for b.Loop() {
-				event.Position++
-				var group sync.WaitGroup
-				for _, v := range visits[:n] {
-					group.Go(func() {
-						html, err := r.delivery(ctx, 1, event, v)
-						if err != nil || html == "" {
-							b.Error("delivery failed", err)
-						}
-					})
+	links := linkVerifier(nil)
+	token, err := links.SignURL("gid://campfire/User/1", time.Time{})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, body := range []struct{ name, html, want string }{
+		{"plain", "", "broadcast"},
+		{"mention", `<p>broadcast <action-text-attachment sgid="` + token + `"></action-text-attachment></p>`, "@viewer"},
+	} {
+		if _, err := db.Exec(ctx, "UPDATE messages SET body_html=$1 WHERE id=1", body.html); err != nil {
+			b.Fatal(err)
+		}
+		for _, n := range []int{1, 32, 128} {
+			b.Run(body.name+"/"+fmt.Sprint(n), func(b *testing.B) {
+				q := &deliveryQueries{countedQueries: &countedQueries{DB: db}}
+				r := messageRenderer{db: q, links: links}
+				event := cable.Message{Payload: []byte(`{"action":"append","id":1}`)}
+				b.ReportAllocs()
+				for b.Loop() {
+					event.Position++
+					var group sync.WaitGroup
+					for _, v := range visits[:n] {
+						group.Go(func() {
+							html, err := r.delivery(ctx, 1, event, v)
+							if err != nil || !strings.Contains(html, body.want) {
+								b.Error("delivery failed", err)
+							}
+						})
+					}
+					group.Wait()
 				}
-				group.Wait()
-			}
-			b.ReportMetric(float64(q.calls.Load())/float64(b.N), "queries/broadcast")
-		})
+				if q.viewers.Load() != int64(n*b.N) || (q.lookups.Load() > 0) != (body.name == "mention") {
+					b.Fatal("incomplete query accounting")
+				}
+				b.ReportMetric(float64(q.calls.Load())/float64(b.N), "queries/broadcast")
+				b.ReportMetric(float64(q.checks.Load())/float64(b.N), "checks/broadcast")
+				b.ReportMetric(float64(q.lookups.Load())/float64(b.N), "lookups/broadcast")
+			})
+		}
+	}
+}
+
+// Pause the first inline lookup after PostgreSQL took its snapshot.
+// A replay of this same retained event must resolve the new roster.
+type heldVisibility struct{ *heldQuery }
+
+func (q heldVisibility) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "'gid://campfire/User/'") {
+		return q.heldQuery.Query(ctx, sql, args...)
+	}
+	return q.DB.Query(ctx, sql, args...)
+}
+
+func TestReplayDuringVisibilityLookup(t *testing.T) {
+	t.Parallel()
+	db, visits := roomViewers(t, 2)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	links := linkVerifier(nil)
+	token, err := links.SignURL("gid://campfire/User/1", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, "UPDATE messages SET body_html=$1 WHERE id=1", `<p><action-text-attachment sgid="`+token+`"></action-text-attachment></p>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := heldVisibility{&heldQuery{DB: db, started: make(chan struct{}), release: make(chan struct{})}}
+	r := messageRenderer{db: q, links: links}
+	event := cable.Message{Position: 2, Payload: []byte(`{"action":"replace","id":1}`)}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		html, err := r.delivery(ctx, 1, event, visits[1])
+		if err != nil || !strings.Contains(html, "@viewer") {
+			t.Errorf("initial delivery lost its snapshot: %v", err)
+		}
+	}()
+	defer func() { close(q.release); <-done }()
+	select {
+	case <-q.started:
+	case <-done:
+		t.Fatal("missing inline query")
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	_, err = db.Exec(ctx, "DELETE FROM memberships WHERE user_id=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html, err := r.delivery(ctx, 1, event, visits[1])
+	if err != nil || !strings.Contains(html, chat.Unavailable) || strings.Contains(html, "@viewer") {
+		t.Fatal("replay inherited earlier visibility", err)
 	}
 }

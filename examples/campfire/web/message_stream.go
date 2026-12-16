@@ -37,27 +37,15 @@ func (r *messageRenderer) render(room int64, event cable.Message) (string, error
 		// One socket leaving cannot cancel a render needed by its peers.
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		return r.fragment(ctx, room, event.Payload)
+		return r.fragment(ctx, key, room, event.Payload)
 	})
 	if err != nil {
 		return "", err
 	}
-	if pending, ok := value.(inlineChange); ok {
-		// Share the raw message load only. Each recipient resolves current
-		// membership after leaving the shared render, including on replay.
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		return renderChange(ctx, messageViews.Snapshot(), r.db, r.links, pending.action, pending.message.ID, pending.message)
-	}
 	return value.(string), nil
 }
 
-type inlineChange struct {
-	action  string
-	message chat.Message
-}
-
-func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []byte) (any, error) {
+func (r *messageRenderer) fragment(ctx context.Context, key string, room int64, payload []byte) (string, error) {
 	var change struct {
 		Action string
 		ID     int64
@@ -84,7 +72,10 @@ func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []by
 			return "", err
 		}
 		if hasSlots(m) {
-			return inlineChange{change.Action, m}, nil
+			// Close this group before reading room visibility. Only callers
+			// already waiting can share that snapshot. A replay starts a new
+			// load even if this group is still rendering its article.
+			r.pending.Forget(key)
 		}
 		message = m
 	default:

@@ -88,11 +88,12 @@ handlers for streaming and other paths where they are simpler.
   [Cache maintenance](../COVERAGE.md#cache-maintenance-under-load)
   recovers from printer contention and bounds each run. [Exact capacity
   checks](../COVERAGE.md#exact-capacity-under-writes) reduce writer delays
-  while preserving FIFO eviction. Next trace one Campfire message to a
-  busy room. Compare Rails channel delivery and Solid Cable polling with
-  Grail under fan-out, replay, membership revocation and slow readers.
-  Measure per-viewer authorization queries and check what reaches the
-  browser when membership changes during a shared render.
+  while preserving FIFO eviction. [Campfire delivery](../COVERAGE.md#revocation-during-a-broadcast)
+  now covers fan-out and revocation during a shared render. Next hold
+  one subscriber's socket write while another reads the same stream.
+  Check progress, ordering, timeout and reconnect against Rails and
+  Solid Cable. Distinguish messages already authorized for transmission
+  from pending deliveries when access changes.
 
 ## 4. Release readiness
 

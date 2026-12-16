@@ -3115,6 +3115,34 @@ or prevent revocation between the final check and a socket write.
 [Fan-out measurements](examples/campfire/PORT.md#replaying-a-changed-message)
 separate overlapping work from later replays.
 
+### Revocation during a broadcast
+
+[Two Chromium sessions](examples/campfire/testdata/revocation.mjs)
+sign up through Campfire and subscribe with their cookies, signed
+room names and the Rails Action Cable client. The test opens a separate
+same-origin page for each client to exclude the application's HTTP
+refresh and EventSource fallback. [A PostgreSQL lock](examples/campfire/application_cable_test.go)
+blocks the boost preload. Once PostgreSQL confirms a blocked reader, the
+test deletes and recreates the second viewer's membership with the roster
+notification disabled for that change. The first client receives the
+article. The second receives only its initial refresh and a rejection.
+Ignoring the delivery check via Go overlay sent the article to both.
+
+[A second barrier](examples/campfire/web/message_stream_test.go) holds
+the mention visibility query after PostgreSQL has selected its result.
+After removing the mentioned member, a concurrent replay must show the
+fallback while the original completes with the previous label. An overlay
+omitting Forget failed with the stale label. [Measurements](examples/campfire/PORT.md#concurrent-mention-delivery)
+count every visit across up to 128 viewers. The browser test establishes
+ordering around a blocked load, without assuming how many sockets joined
+one load. Neither test retracts frames already authorized for transmission.
+
+[Slow readers](cable/fanout_test.go) pause after one retained message
+while other consumers cross a page boundary. [Stream cancellation](actioncable/disconnect_test.go)
+checks revocation while a producer waits for a writer. The
+[upstream comparison](#solid-cable-drain) also delays a listener through
+a partial flush. These are separate schedules.
+
 ## Verified slices
 
 | Area | Reference | Evidence |
@@ -3668,7 +3696,7 @@ orders the next acceptance tests.
 | --- | --- |
 | solid_queue and rails/activejob | Process administration and non-Unix service integration, remaining Fugit expressions and zone formats, remaining Active Job serialization semantics, remaining lifecycle semantics |
 | solid_cache and rails/activesupport | Additional message serializers, date and time helpers, remaining duration arithmetic and other support facilities |
-| solid_cable and rails/actioncable | Per-viewer authorization cost, delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
+| solid_cable and rails/actioncable | [Per-viewer checks](#revocation-during-a-broadcast) now cover shared rendering. Outstanding work includes delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
 | rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, other charsets, rendering inline files safely and sustained cleanup contention |

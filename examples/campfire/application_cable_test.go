@@ -143,3 +143,57 @@ func TestRailsRoomSubscriptions(t *testing.T) {
 		t.Fatal(steps.Text(), steps.Err())
 	}
 }
+
+// Lose the roster notification while both browsers are subscribed.
+// The message producer must recheck the original membership itself.
+func TestBrowserRevocationDuringRender(t *testing.T) {
+	t.Parallel()
+	db := browserDatabase(t)
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	url := liveServer(t, db, "")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	bundle := filepath.Join(root, "actioncable/app/assets/javascripts/actioncable.esm.js")
+	cmd := exec.CommandContext(ctx, "node", "testdata/revocation.mjs", url, bundle)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	check(t, err)
+	check(t, cmd.Start())
+	defer func() {
+		if t.Failed() {
+			cancel()
+		}
+		if err := cmd.Wait(); err != nil {
+			t.Errorf("browser revocation: %v: %.1500s", err, stderr.String())
+		}
+	}()
+	steps := bufio.NewScanner(out)
+	if !steps.Scan() || steps.Text() != "ready" {
+		t.Fatalf("browser readiness: %q %v", steps.Text(), steps.Err())
+	}
+	hold, err := db.Begin(ctx)
+	check(t, err)
+	defer hold.Rollback(context.Background())
+	_, err = hold.Exec(ctx, "LOCK TABLE boosts IN ACCESS EXCLUSIVE MODE")
+	check(t, err)
+	_, err = db.Exec(ctx, "INSERT INTO messages(room_id,creator_id,body) VALUES(1,1,'render barrier')")
+	check(t, err)
+	// Wait for the actual preload, after the shared message read.
+	for {
+		var blocked bool
+		check(t, hold.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_locks WHERE relation='boosts'::regclass
+ AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+ AND NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))`).Scan(&blocked))
+		if blocked {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	_, err = db.Exec(ctx, `ALTER TABLE memberships DISABLE TRIGGER notify_room_list;
+ DELETE FROM memberships WHERE user_id=2 AND room_id=1;
+ INSERT INTO memberships(user_id,room_id) VALUES(2,1);
+ ALTER TABLE memberships ENABLE TRIGGER notify_room_list`)
+	check(t, err)
+	check(t, hold.Rollback(ctx))
+}

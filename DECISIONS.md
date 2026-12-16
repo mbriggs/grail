@@ -1183,8 +1183,12 @@ again inside the write transaction. Its index uses # because a space
 fails the standalone message constraint and U+FFFC joined adjacent words
 under PostgreSQL's C locale. This sacrifices name searches to avoid
 stale labels in snippets. [Replay](examples/campfire/PORT.md#replaying-a-mention)
-shares the raw message load and checks visibility after leaving the shared
-render. Notification eligibility remains a separate application decision.
+shares the raw message load. [Concurrent delivery](examples/campfire/PORT.md#concurrent-mention-delivery)
+closes the group before reading room visibility. Already waiting callers
+share that lookup. A replay during lookup starts again, so a revoked
+mention cannot inherit the earlier snapshot. Each recipient still needs
+a final visit check. Notification eligibility remains a separate application
+decision.
 
 ### D50. What should an outbound message own?
 
