@@ -149,6 +149,13 @@ func TestMultipartEdit(t *testing.T) {
 		flag := web.Checkbox(&f, active, "Active", old.Active)
 		f.CheckMultipart(r.MultipartForm)
 		got, err := selection.ApplyMultipart(old, r.MultipartForm)
+		if edited, editErr := web.FormEdit(r, selection)(old); edited != got || (editErr == nil) != (err == nil) {
+			t.Fatalf("form edit = %+v, %v, want %+v, %v", edited, editErr, got, err)
+		}
+		input, inputErr := web.Permitted(r, selection)
+		if (inputErr == nil) != tc.partial || tc.partial && (input.Name != "new" || input.Active != (tc.on && tc.flags != nil)) || !tc.partial && input != (item{}) {
+			t.Fatalf("permitted %+v = %+v, %v", tc, input, inputErr)
+		}
 		want := old
 		if tc.partial {
 			want = item{"new", tc.on}

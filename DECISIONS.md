@@ -305,8 +305,11 @@ keep the submitted version separate and check presence for explicit zero
 over a computed insert default. A failed Apply returns the original value.
 Check the error before saving.
 
-[Stockroom](examples/store/web/patch.go) keeps `Apply`, `ApplyMultipart`
-and `ApplyJSON` for a partial update. Each uses the same permitted fields.
+[Stockroom](examples/store/web/patch.go) uses `web.FormEdit` and `ApplyJSON`
+with the same permitted fields. `web.FormEdit` picks `ApplyMultipart` or
+`Apply` from the parsed request. [Campfire](examples/once/web/account.go)
+uses `web.Permitted` to apply that same edit to a zero value. This keeps
+HTTP out of params and removes the transport choice from five actions.
 Read the bounded body and reject duplicate JSON keys before taking the
 lock. Apply the parsed values to the version-checked row inside the
 transaction. This holds the lock during scalar conversion but avoids a

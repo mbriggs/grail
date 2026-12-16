@@ -47,14 +47,8 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		edit = func(row inventory.Product) (inventory.Product, error) {
 			return productFields.ApplyJSON(row, object)
 		}
-	case "application/x-www-form-urlencoded":
-		edit = func(row inventory.Product) (inventory.Product, error) {
-			return productFields.Apply(row, r.PostForm)
-		}
-	case "multipart/form-data":
-		edit = func(row inventory.Product) (inventory.Product, error) {
-			return productFields.ApplyMultipart(row, r.MultipartForm)
-		}
+	case "application/x-www-form-urlencoded", "multipart/form-data":
+		edit = web.FormEdit(r, productFields)
 	default:
 		return rejectPatch(415, "Expected JSON or form data."), nil
 	}

@@ -57,7 +57,7 @@ func (ApplicationHelper) AccountUserPath(id int64) string {
 var roleFields = params.Permit(domain.Users.Role).Must()
 
 func (c *People) Update(ctx context.Context) (web.Response, error) {
-	user, err := permitted(c.Request, roleFields)
+	user, err := web.Permitted(c.Request, roleFields)
 	if err != nil {
 		return status(400), nil
 	}

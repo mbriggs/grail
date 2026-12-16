@@ -3,7 +3,28 @@ package web
 import (
 	"mime/multipart"
 	"net/http"
+
+	"github.com/mbriggs/grail/params"
 )
+
+// Permitted reads a new input from a parsed form body. Fields omitted by
+// the client keep their zero values. Use pointer fields to track omission.
+func Permitted[T any](r *http.Request, fields params.Selection[T]) (T, error) {
+	var zero T
+	return FormEdit(r, fields)(zero)
+}
+
+// FormEdit returns a partial edit to apply to an authorized record during
+// this request. Call after Forms has parsed the body. Query parameters
+// never participate. A file under a selected scalar key rejects the edit.
+func FormEdit[T any](r *http.Request, fields params.Selection[T]) func(T) (T, error) {
+	return func(old T) (T, error) {
+		if r.MultipartForm != nil {
+			return fields.ApplyMultipart(old, r.MultipartForm)
+		}
+		return fields.Apply(old, r.PostForm)
+	}
+}
 
 // CheckMultipart rejects files submitted under bound scalar names, including
 // when a text part with the same name is also present. Call after binding

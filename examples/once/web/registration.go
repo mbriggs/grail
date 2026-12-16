@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -36,7 +35,7 @@ func (c *Registration) FormPath() string {
 
 func (c *Registration) userParams(context.Context) (web.Response, error) {
 	var err error
-	c.input, err = permitted(c.Request, userFields)
+	c.input, err = web.Permitted(c.Request, userFields)
 	if err != nil {
 		return c.redirectAlert(c.FormPath(), domain.ErrRegistration.Error())
 	}
@@ -45,14 +44,6 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 		c.input.Email = c.VerifiedEmail
 	}
 	return c.avatar(&c.input.Avatar, c.FormPath())
-}
-
-func permitted[T any](r *http.Request, fields params.Selection[T]) (T, error) {
-	var zero T
-	if r.MultipartForm != nil {
-		return fields.ApplyMultipart(zero, r.MultipartForm)
-	}
-	return fields.Apply(zero, r.PostForm)
 }
 
 func (c *ApplicationController) avatar(dst *[]byte, target string) (web.Response, error) {

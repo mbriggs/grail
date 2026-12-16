@@ -140,7 +140,7 @@ func (c *Messages) input() (string, string, int) {
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 || !messageFields.Supplied(r.PostForm, domain.Messages.Body) {
 		return "", "", 400
 	}
-	input, err := permitted(r, messageFields)
+	input, err := web.Permitted(r, messageFields)
 	if err != nil || len(input.Body) > 64<<10 || len(input.ClientMessageID) > 128 {
 		return "", "", 400
 	}

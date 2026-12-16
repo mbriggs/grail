@@ -28,14 +28,9 @@ func joinCode() string {
 	return string(code)
 }
 
-func RotateInvite(ctx context.Context, db *sql.DB, user int64) (bool, error) {
-	result, err := db.ExecContext(ctx, `UPDATE invitations SET code=? WHERE account_id=1
- AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='active' AND role='administrator')`, joinCode(), user)
-	if err != nil {
-		return false, err
-	}
-	n, err := result.RowsAffected()
-	return n == 1, err
+func RotateInvite(ctx context.Context, db *sql.DB, user int64) error {
+	return accountChange(db.ExecContext(ctx, `UPDATE invitations SET code=? WHERE account_id=1
+ AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='active' AND role='administrator')`, joinCode(), user))
 }
 
 func (m InvitationsByMail) Join(ctx context.Context, db *sql.DB, code, token string, input Registration) (string, error) {

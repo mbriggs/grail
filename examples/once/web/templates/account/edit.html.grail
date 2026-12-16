@@ -1,15 +1,25 @@
+{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
 <p>Share to invite more people</p>
 <a id="invite_url" href="{{ data.Path }}">{{ data.Path }}</a>
-{% if data.Admin %}{{ view.Forms().ButtonTo("Regenerate join link", "/account/join_code", "POST") }}{% end %}
 {% if data.Admin %}
+	{{ view.Forms().ButtonTo("Regenerate join link", "/account/join_code", "POST") }}
 	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
-		{% if view.Invites.Enabled() %}
-			<input type="hidden" name="account[verify_email_addresses]" value="0">
-			<label><input type="checkbox" name="account[verify_email_addresses]" value="1" {% if data.Verification %}checked{% end %}>Verify email addresses on signup</label>
-		{% end %}
-		<input type="hidden" name="account[restrict_room_creation]" value="0">
-		<label><input type="checkbox" name="account[restrict_room_creation]" value="1" {% if data.Restricted %}checked{% end %}>Only administrators can create shared rooms</label>
-		<button>Save settings</button>
+		<label>Account name<input name="account[name]" required value="{{ data.Account.Name }}"></label>
+		<button>Save name</button>
 	{% end %}
+	{% if view.Invites.Enabled() %}
+		{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+			<input type="hidden" name="account[verify_email_addresses]" value="0">
+			<label><input type="checkbox" name="account[verify_email_addresses]" value="1" {% if data.Account.VerifyEmailAddresses %}checked{% end %}>Verify email addresses on signup</label>
+			<button>Save settings</button>
+		{% end %}
+	{% end %}
+	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+		<input type="hidden" name="account[restrict_room_creation]" value="0">
+		<label><input type="checkbox" name="account[restrict_room_creation]" value="1" {% if data.Account.RestrictRoomCreation %}checked{% end %}>Only administrators can create shared rooms</label>
+		<button>Save room permissions</button>
+	{% end %}
+{% else %}
+	<h2>{{ data.Account.Name }}</h2>
 {% end %}
 {% render "people/directory", data.People %}

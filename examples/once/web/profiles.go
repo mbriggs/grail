@@ -48,7 +48,7 @@ type profileField = model.Field[domain.ProfileEdit, string]
 var profileFields = params.Permit(profileField("name"), profileField("email_address"), profileField("bio"), profileField("password"), profileField("password_challenge")).WithRoot("user").Must()
 
 func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
-	edit, err := permitted(c.Request, profileFields)
+	edit, err := web.Permitted(c.Request, profileFields)
 	if err != nil {
 		return status(400), nil
 	}

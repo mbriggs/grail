@@ -5604,10 +5604,18 @@ client and advances its clock across the five-second grace period.
 The default retry missed the early recovery check. The message
 subscription now drives the timer, including duplicate disconnects.
 
+[Account settings](examples/once/web/verification_test.go) checks rename
+validation and the resulting verification subject. Chromium saves a name
+from a stale tab after enabling verification in another. Stockroom’s
+PostgreSQL patch test and Campfire’s SQLite forms share the same parsed
+body selection. [Multipart tests](web/upload_test.go) compare both web
+entry points with the lower-level selection. Dropping multipart file
+information in an overlay accepted a colliding name and failed the test.
+
 [Account membership](examples/once/web/moderation_test.go) checks role
 changes, rollback on losing the last administrator, session revocation,
-direct history and reuse of a removed member’s email. Seven Once tests
-passed 41 assertions. Grail also rejects unknown roles and protects the
+direct history and reuse of a removed member’s email. Twelve Once tests
+passed 60 assertions across membership and account settings. Grail also rejects unknown roles and protects the
 last administrator even on direct requests. Chromium checks that one
 administrator and 1,001 distinct members appear across three lazy frames
 and that the next page works without JavaScript. Once replaces a stream

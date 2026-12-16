@@ -41,6 +41,21 @@ func TestVerifiedSignup(t *testing.T) {
 	guest.Get(verify, 302)
 	settings := url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[verify_email_addresses]": {"0", "1"}}
 	admin.Post("/account", settings, 302)
+	rename := url.Values{"_method": {"PUT"}, "authenticity_token": settings["authenticity_token"], "account[name]": {"Team & Co"}}
+	admin.Post("/account?account[verify_email_addresses]=0", rename, 302)
+	for _, invalid := range []string{" ", "a\rb", "a\tb", strings.Repeat("é", 101)} {
+		rename.Set("account[name]", invalid)
+		admin.Post("/account", rename, 302)
+		if !strings.Contains(admin.Get("/account/edit", 200).Body.String(), domain.ErrAccountName.Error()) {
+			t.Fatal("missing validation error")
+		}
+	}
+	rename["account[name]"] = []string{"first", "second"}
+	admin.Post("/account", rename, 400)
+	account, err := domain.Accounts.Find(ctx, db, 1)
+	if err != nil || !account.VerifyEmailAddresses || account.Name != "Team & Co" {
+		t.Fatal(account, err)
+	}
 	if got := guest.Get(path, 302).Header().Get("Location"); got != verify {
 		t.Fatal(got)
 	}
@@ -83,6 +98,9 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	request(" Grace@example.org ", "Check your email")
 	drain(true)
+	if message.Subject != "Finish joining Team & Co" {
+		t.Fatal(message.Subject)
+	}
 	if len(message.To) != 1 || message.To[0].Address != "grace@example.org" {
 		t.Fatal("wrong recipient")
 	}

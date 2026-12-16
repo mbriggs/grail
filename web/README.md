@@ -138,9 +138,16 @@ Use plain controls for a password and an optional file. Omit their
 Go separates text and file parts. After binding the scalar controls,
 call `f.CheckMultipart(r.MultipartForm)` before `f.Valid(errs)`. The
 scaffold includes this check. A file colliding with a bound field
-invalidates it even when the field also contains valid text. For a
-partial multipart edit, use `productFields.ApplyMultipart(original, r.MultipartForm)`
-after parsing the body. Passing only `r.PostForm` loses all file information.
+invalidates it even when the field also contains valid text.
+
+Inside `web.Forms`, use `input, err := web.Permitted(r, fields)` for a new
+input. Declare optional fields as pointers to distinguish omitted values
+from explicit zeroes. For a partial update, call
+`edit := web.FormEdit(r, productFields)` and apply `next, err := edit(original)`
+after loading and authorizing the row. Both use the parsed body, ignore
+query parameters, and reject files under permitted scalar names. See
+[Campfire settings](../examples/once/web/account.go) and
+[Stockroom updates](../examples/store/web/patch.go).
 
 Inside `web.Forms`, `header, ok := web.SingleFile(r, "draft", 4096)`
 accepts at most one file up to 4096 bytes. Check `ok` first. A nil
