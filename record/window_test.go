@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -18,10 +19,12 @@ import (
 
 // Each observation has a unique bit. The sum identifies every row in
 // the frame, including readings where the stock change is unknown.
-const stockSetup = `CREATE TEMP TABLE readings(id integer PRIMARY KEY,sku integer,day integer,units integer,bit_value integer);
+const stockSetup = `CREATE TEMP TABLE readings(id integer PRIMARY KEY,sku integer,day integer,units integer,bit_value integer, observed_at timestamp);
  INSERT INTO readings VALUES
- (1,1,1,5,1),(2,1,1,-1,2),(3,1,2,NULL,4),(4,1,4,7,8),
- (5,1,8,2,16),(6,1,8,-3,32),(7,2,2,NULL,64),(8,2,5,9,128)`
+ (1,1,1,5,1,'2025-01-01 09:00:00'),(2,1,1,-1,2,'2025-01-01 09:00:00'),
+ (3,1,2,NULL,4,'2025-01-02 09:00:00'),(4,1,4,7,8,'2025-01-04 09:00:00'),
+ (5,1,8,2,16,'2025-01-08 09:00:00'),(6,1,8,-3,32,'2025-01-08 08:00:00'),
+ (7,2,2,NULL,64,'2025-01-02 09:00:00'),(8,2,5,9,128,'2025-01-05 09:00:00')`
 
 type reading struct{}
 
@@ -34,7 +37,12 @@ var (
 	bits         = arel.NumericColumn[reading, int32, int64, float64]("bit_value")
 )
 
+type neighbors struct {
+	Previous, Next, Current, Earlier *int32
+}
+
 type movement struct {
+	neighbors
 	LastThree, LastThreeDays *int64
 	Known, ThroughDay, Total int64
 }
@@ -44,7 +52,13 @@ func inventoryReport() arel.RowProjection[movement] {
 	each := daily.Order(readingID.Asc())
 	rows := each.RowsBetween(arel.Preceding(2), arel.CurrentRow())
 	days := daily.RangeBetween(arel.Preceding(2), arel.CurrentRow())
+	at := arel.Column[reading, time.Time]("observed_at")
+	sequence := arel.PartitionBy[reading](sku).Order(at.Asc(), readingID.Asc())
 	return arel.SelectInto(observations.Order(readingID.Asc()),
+		arel.IntoNull(arel.Lag(units, 2, -99).Over(sequence), func(r *movement) **int32 { return &r.Previous }),
+		arel.IntoNull(arel.Lead(units, 2, 99).Over(sequence), func(r *movement) **int32 { return &r.Next }),
+		arel.IntoNull(arel.Lead(units, 0, 99).Over(sequence), func(r *movement) **int32 { return &r.Current }),
+		arel.IntoNull(arel.Lag(units, 2).Over(sequence), func(r *movement) **int32 { return &r.Earlier }),
 		arel.IntoNull(units.Sum().Over(rows), func(r *movement) **int64 { return &r.LastThree }),
 		arel.IntoNull(units.Sum().Over(days), func(r *movement) **int64 { return &r.LastThreeDays }),
 		arel.Into(units.Count().Over(rows), func(r *movement) *int64 { return &r.Known }),
@@ -65,9 +79,13 @@ days = by_day.dup
   window.frame(Arel::Nodes::Between.new(window.public_send(mode), ends))
 end
 all = Arel::Nodes::Window.new.partition(r[:sku])
-result = Reading.order(:id).pluck(r[:units].sum.over(rows), r[:units].sum.over(days),
+sequence = Arel::Nodes::Window.new.partition(r[:sku]).order(r[:observed_at], r[:id])
+neighbors = [["lag", 2, -99], ["lead", 2, 99], ["lead", 0, 99], ["lag", 2]].map do |name, *args|
+  Arel::Nodes::NamedFunction.new(name, [r[:units], *args]).over(sequence)
+end
+result = Reading.order(:id).pluck(*neighbors, r[:units].sum.over(rows), r[:units].sum.over(days),
  r[:units].count.over(rows), r[:id].count.over(by_day), r[:id].count.over(all))
-puts JSON.generate(result.map { |row| %w[LastThree LastThreeDays Known ThroughDay Total].zip(row).to_h })
+puts JSON.generate(result.map { |row| %w[Previous Next Current Earlier LastThree LastThreeDays Known ThroughDay Total].zip(row).to_h })
 `)
 	var want []movement
 	if err := json.Unmarshal(out, &want); err != nil || len(want) != 8 {
@@ -117,10 +135,17 @@ func TestInventoryWindows(t *testing.T) {
 func checkInventory(t *testing.T, got []movement, err error) {
 	t.Helper()
 	value := func(v int64) *int64 { return &v }
+	// Chronological order differs from ID order for readings 5 and 6.
+	n := func(v int32) *int32 { return &v }
 	want := []movement{
-		{value(5), value(4), 1, 2, 6}, {value(4), value(4), 2, 2, 6}, {value(4), value(4), 2, 3, 6},
-		{value(6), value(7), 2, 4, 6}, {value(9), value(-1), 2, 6, 6}, {value(6), value(-1), 3, 6, 6},
-		{nil, nil, 0, 1, 2}, {value(9), value(9), 1, 2, 2},
+		{neighbors{n(-99), nil, n(5), nil}, value(5), value(4), 1, 2, 6},
+		{neighbors{n(-99), n(7), n(-1), nil}, value(4), value(4), 2, 2, 6},
+		{neighbors{n(5), n(-3), nil, n(5)}, value(4), value(4), 2, 3, 6},
+		{neighbors{n(-1), n(2), n(7), n(-1)}, value(6), value(7), 2, 4, 6},
+		{neighbors{n(7), n(99), n(2), n(7)}, value(9), value(-1), 2, 6, 6},
+		{neighbors{nil, n(99), n(-3), nil}, value(6), value(-1), 3, 6, 6},
+		{neighbors{n(-99), n(99), nil, nil}, nil, nil, 0, 1, 2},
+		{neighbors{n(-99), n(99), n(9), nil}, value(9), value(9), 1, 2, 2},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		data, _ := json.Marshal(got)

@@ -114,9 +114,11 @@ handlers for streaming and other paths where they are simpler.
   cover PostgreSQL bind limits, duplicate IDs and rejected grants.
   [Inventory windows](../COVERAGE.md#inventory-window-frames) distinguish
   individual readings, elapsed days and observed days on both engines.
-  Next compare LAG and LEAD offsets and defaults with Rails Arel. Check
-  tied timestamps, zero offsets and partition edges. Preserve the difference
-  between a missing reading and a present reading with a NULL value.
+  [Neighboring readings](../AREL.md#neighboring-readings) preserve NULL
+  values and apply defaults only beyond a partition edge.
+  Next compare CTE materialization hints with Rails Arel on a report
+  that references the same filtered readings twice. Check results on both
+  engines and inspect plans separately from SQL generation.
 
 ## 4. Release readiness
 

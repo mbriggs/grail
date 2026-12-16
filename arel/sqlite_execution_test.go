@@ -291,14 +291,15 @@ func TestSQLiteCalendarDate(t *testing.T) {
 func checkDateWindow(t *testing.T, db *sql.DB, q arel.Select[post], id arel.Column[post, int], d arel.SQLiteDate[post], at time.Time) {
 	t.Helper()
 	w := arel.Window[post]{}.Order(id.Asc())
-	query := q.Project(id, d.Lag().Over(w).Eq(at).As("after_day"), d.Lead().Over(w).Eq(at).As("before_day"))
+	query := q.Project(id, d.Lag().Over(w).Eq(at).As("after_day"), d.Lead().Over(w).Eq(at).As("before_day"),
+		arel.Lag(d, 3, at).Over(w).Eq(at).As("fallback"))
 	stmt, args, err := query.BuildFor(arel.SQLite)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var before, after int
-	if err := db.QueryRow("SELECT max(id) FILTER (WHERE before_day), min(id) FILTER (WHERE after_day) FROM ("+stmt+")", args...).Scan(&before, &after); err != nil || before != 1 || after != 3 {
-		t.Fatal(before, after, err)
+	var before, after, matches int
+	if err := db.QueryRow("SELECT max(id) FILTER (WHERE before_day), min(id) FILTER (WHERE after_day), sum(fallback) FROM ("+stmt+")", args...).Scan(&before, &after, &matches); err != nil || before != 1 || after != 3 || matches != 3 {
+		t.Fatal(before, after, matches, err)
 	}
 }
 

@@ -348,6 +348,25 @@ gives a legal empty frame. Groups require an order. For range offsets,
 Grail checks for exactly one ordering term. Use a numeric term because
 the database determines how to measure distance.
 
+### Neighboring readings
+
+Use `units.Lag().Over(each)` and `units.Lead().Over(each)` to look one
+row back or ahead. For a different distance or a default, use the typed
+functions. An order with a unique tie breaker makes the result repeatable.
+
+```go
+earlier := arel.Lag(units, 2).Over(each)
+upcoming := arel.Lead(units, 2, 0).Over(each)
+```
+
+At the end of a SKU's partition, `upcoming` returns zero if there is no
+reading two rows ahead. It still returns NULL if that reading exists
+but its units are unknown. Scan with `IntoNull` to keep that distinction.
+Without a default, both cases return NULL. Offsets count rows in the
+partition regardless of the aggregate frame. Zero selects the current
+row. Use a nonnegative offset through 2,147,483,647 and choose the
+direction with `Lag` or `Lead`.
+
 ## Joining and nesting
 
 To find a user's most recent direct conversation, filter the rooms by

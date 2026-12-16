@@ -59,3 +59,19 @@ func TestFrameParameters(t *testing.T) {
 		}
 	}
 }
+
+func TestOffsetArguments(t *testing.T) {
+	q := arel.From[item]("", "items")
+	w := arel.Window[item]{}.Order(id.Asc())
+	var missing arel.Value[item, int32]
+	for _, expr := range []arel.Expr[item, int32]{
+		arel.Lag(id, -1), arel.Lead(id, 0, 1, 2), arel.Lag(missing, 1),
+	} {
+		for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+			sql, args, err := q.Project(expr.Over(w)).BuildFor(d)
+			if err == nil || sql != "" || args != nil {
+				t.Fatal(sql, args, err)
+			}
+		}
+	}
+}

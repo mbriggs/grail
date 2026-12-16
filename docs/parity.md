@@ -95,6 +95,12 @@ independent of the renderer's measured value.
   and adds GROUPS to count distinct observation days across gaps.
   The [inventory comparison](../COVERAGE.md#inventory-window-frames)
   checks ROWS and RANGE against Active Record and all three on both engines.
+* **Neighboring readings.** Rails uses [named functions](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/nodes/named_function.rb)
+  with [argument lists](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/arel/visitors/to_sql_test.rb#L192-L195).
+  Like [Ecto](https://github.com/elixir-ecto/ecto/blob/fdf5a7cc3aa72bc67a68aea75268a028ca0eaba3/lib/ecto/query/window_api.ex#L186-L227),
+  Grail offers [LAG and LEAD](../AREL.md#neighboring-readings) directly.
+  The portable API uses explicit direction and a nonnegative PostgreSQL
+  integer distance. Use `Call` for engine-specific argument expressions.
 
 * **Large ID lists.** Rails [recompiles without prepared statements](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/connection_adapters/abstract/database_statements.rb#L42-L46)
   past the [bind limit](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/bind_parameter_test.rb).

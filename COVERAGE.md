@@ -2461,6 +2461,17 @@ counts, running counts with ties and partition totals against hand
 calculations on PostgreSQL and SQLite. A separate comparison runs the
 same report through Active Record and Arel on PostgreSQL.
 
+The report orders neighboring readings by timestamp and ID. Two readings
+tie and another pair arrives out of chronological order. LAG and LEAD
+look two rows away across known and NULL values, including a partition
+with only two readings. A zero offset returns the current value even
+when it is NULL. [SQLite date tests](arel/sqlite_execution_test.go)
+use defaults that cross a date boundary when converted to UTC.
+[Invalid arguments](arel/frame_test.go) fail before execution.
+A Go overlay replaced the LAG default with COALESCE around the full
+window expression. Both engines returned −99 for reading 6 and failed
+the check because reading 3 exists and its units are NULL.
+
 Each database also checks 168 frames across ROWS, RANGE and GROUPS,
 ascending and descending order and 28 pairs of endpoints. Each reading
 has a distinct bit. Summing those bits in SQL identifies which readings
