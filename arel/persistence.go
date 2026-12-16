@@ -179,7 +179,7 @@ func (q selectCore) batchTarget(ranges bool) (selectCore, error) {
 		return selectCore{}, errors.New("arel: use exact batch keys with row locks")
 	}
 	q.limit, q.offset, q.order = nil, nil, nil
-	q.lock, q.wait = "", ""
+	q.lock, q.wait, q.lockOf = "", "", nil
 	return q, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -23,11 +24,12 @@ func (u User) Direct(ctx context.Context, db record.DB, others ...int64) (Room, 
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(($1::bigint[])::text,0))`, ids); err != nil {
 			return Room{}, err
 		}
-		var id int64
-		err := tx.QueryRow(ctx, `SELECT r.id FROM rooms r JOIN memberships m ON m.room_id=r.id
-   WHERE m.user_id=$1 AND r.kind='direct'
-   AND ARRAY(SELECT user_id FROM memberships WHERE room_id=r.id ORDER BY user_id)=$2::bigint[]
-   FOR UPDATE OF r`, u.ID, ids).Scan(&id)
+		members := Memberships.Where(Memberships.RoomID.Expr().EqExpr(arel.Ref[*Membership]("r", Rooms.ID))).Order(Memberships.UserID.Asc())
+		participants := arel.ArrayFrom[*Room](Memberships.UserID.SelectFrom(members))
+		rooms := Rooms.As("r").Join(Rooms.Memberships.Join("m")).
+			Where(arel.Ref[*Room]("m", Memberships.UserID).Eq(u.ID), Rooms.Kind.Eq("direct"), participants.Eq(ids)).
+			ForUpdate().LockOf("r")
+		id, err := record.Pick(ctx, tx, Rooms.ID.SelectFrom(rooms))
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Room{}, err
 		}

@@ -562,6 +562,30 @@ This example assumes explicit IDs are allowed and omitted columns have defaults 
 - Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
 - Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[*T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
 
+### Locking one side of a join
+
+[Campfire](examples/campfire/chat/direct.go) checks the current user's
+membership while locking only the matching room. Inside a transaction,
+the following query leaves other sessions free to edit memberships.
+
+```go
+rooms := Rooms.As("r").Join(Rooms.Memberships.Join("m")).
+    Where(Rooms.ID.Eq(roomID), arel.Ref[*Room]("m", Memberships.UserID).Eq(userID)).
+    ForUpdate().LockOf("r").NoWait()
+room, err := rooms.Take(ctx, tx)
+```
+
+Choose the strength first. Like `NoWait`, `LockOf` panics without one.
+Omit `LockOf` for the normal PostgreSQL lock on all lockable sources.
+Use `LockOf("r", "m")` for both aliases. The last list wins. Each name
+must be visible in the current SELECT when built. PostgreSQL rejects
+locking the nullable side of an outer join. SQLite rejects row locks.
+
+For an exact set of participants Campfire orders the membership IDs
+and compares `arel.ArrayFrom[*Room](Memberships.UserID.SelectFrom(members))`
+to the sorted, deduplicated input. The PostgreSQL subquery preserves
+order and duplicates and yields an empty array for zero rows.
+
 ### Range and multirange queries
 
 Regenerate PostgreSQL models to get typed range predicates on built-in
@@ -595,7 +619,7 @@ The reference cases come from [Rails Arel tests](https://github.com/rails/rails/
 | Arel CASE and SQL literals, Squirrel expressions | TestExpressions, TestReusableExpressions |
 | Arel joins, EXISTS, set operations, PostgreSQL lateral, Squirrel FromSelect | TestRelationalQueries |
 | PostgreSQL visitor DISTINCT ON, CUBE, ROLLUP and GROUPING SETS, Arel windows, Squirrel grouping and having | TestReports, TestGroupingSets |
-| Arel locking and PostgreSQL contention | TestLocks |
+| Arel locking and PostgreSQL contention | TestLocks, TestLockTargets, TestOuterJoinLock, TestRailsLockTargets, TestDirectRoomLock |
 | Arel mutation managers, Squirrel batches, insert-select, update-from and delete | TestMutations, TestExec, TestMutationValidation |
 | Grail generated types, write policy and rejected Go programs | TestRecordScan, TestStoreRequiresCompleteKey, TestQueryTypeErrors |
 
@@ -603,7 +627,7 @@ Run `go test -race -count=1 ./...` with GRAIL_TEST_URL pointing to a disposable 
 
 ### Scoped execution
 
-`relation.Exists(ctx, db)` respects pagination and skips preload work. `Reorder` replaces the order list, and `Reorder()` clears it. Choose a row lock before `SkipLocked` or `NoWait`. Calling either without a lock panics at construction.
+`relation.Exists(ctx, db)` respects pagination and skips preload work. `Reorder` replaces the order list, and `Reorder()` clears it. Choose a row lock before `LockOf`, `SkipLocked` or `NoWait`. Calling any of them without a lock panics at construction.
 
 `relation.Where(...).UpdateAll(ctx, db, assignments...)` and `DeleteAll(ctx, db)` return the affected row count. Ungrouped writes require a plain table with WHERE filters. They reject joins, limits and orderings. The caller owns timestamps, lock versions and validation.
 

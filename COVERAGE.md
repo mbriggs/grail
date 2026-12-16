@@ -2454,6 +2454,26 @@ Campfire rejects these shapes with 400 before selecting a body or format.
 The test compares the saved message and file with their original values
 and checks job and broadcast counts.
 
+## Targeted row locks
+
+[Active Record and Grail](record/lock_rails_test.go) lock the left,
+right or both aliases of a PostgreSQL self-join. A second connection
+selects unlocked rows with `FOR UPDATE SKIP LOCKED` during each
+transaction. [Arel tests](arel/lock_test.go) check all four lock
+strengths, quoted targets, alias scope, immutable branches, batch
+reuse and SQLite rejection. PostgreSQL permits the preserved side of
+a left join and rejects a lock on its nullable side.
+
+[Campfire](examples/campfire/rooms_test.go) races twelve creators,
+distinguishes a group from a pair and checks repeated participant IDs.
+A second session updates the membership while the original transaction
+holds its room, skips that room and acquires it after rollback.
+Removing `LockOf("r")` with a Go overlay made that membership update
+time out with SQLSTATE 55P03. The array check covers ordered and empty
+scalar projections.
+The live Rails comparison covers one lock strength and two aliases.
+It does not cover lock escalation or mixed strengths.
+
 ## Room selections
 
 [Notification requests](examples/campfire/involvement_test.go) cover

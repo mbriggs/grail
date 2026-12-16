@@ -45,7 +45,6 @@ arel/postgres.go:(Range).ContainedBy
 arel/postgres.go:(Range).ContainsRange
 arel/postgres.go:(Range).Overlaps
 arel/postgres.go:(TSVector).Search
-arel/select.go:(Select).ForKeyShare
 arel/sqlite.go:ForeignKeyEqual
 cache/shard_batch.go:(Sharded).GetVersions
 cache/sharded.go:(*ShardError).Error

@@ -233,6 +233,43 @@ func TestDirectConcurrency(t *testing.T) {
 	}
 }
 
+// Keep the caller's transaction open after Direct releases its savepoint.
+// A separate writer must be able to update the membership, but not the room.
+func TestDirectRoomLock(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := database(t)
+	installed(t, db)
+	user := chat.User{ID: 1}
+	room, err := user.Direct(ctx, db)
+	check(t, err)
+	owner, err := db.Begin(ctx)
+	check(t, err)
+	defer owner.Rollback(ctx)
+	found, err := user.Direct(ctx, owner)
+	check(t, err)
+	if found.ID != room.ID {
+		t.Fatal(found.ID, room.ID)
+	}
+	other, err := db.Begin(ctx)
+	check(t, err)
+	defer other.Rollback(ctx)
+	_, err = other.Exec(ctx, "SET LOCAL lock_timeout='1s'")
+	check(t, err)
+	tag, err := other.Exec(ctx, "UPDATE memberships SET updated_at=now() WHERE room_id=$1 AND user_id=$2", room.ID, user.ID)
+	check(t, err)
+	if tag.RowsAffected() != 1 {
+		t.Fatal(tag)
+	}
+	_, err = chat.Rooms.Where(chat.Rooms.ID.Eq(room.ID)).ForUpdate().SkipLocked().Take(ctx, other)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("room was not locked", err)
+	}
+	check(t, owner.Rollback(ctx))
+	_, err = chat.Rooms.Where(chat.Rooms.ID.Eq(room.ID)).ForUpdate().NoWait().Take(ctx, other)
+	check(t, err)
+}
+
 func TestRoomRollback(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

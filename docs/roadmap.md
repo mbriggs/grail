@@ -108,10 +108,12 @@ handlers for streaming and other paths where they are simpler.
   covers registration, drain, replacement and pruning after a crash.
   [Supervised SQLite scheduling and dispatch](../COVERAGE.md#sqlite-scheduler-and-dispatcher-supervision)
   cover replica startup, maintenance after replacement and shutdown behind a writer.
-  Next compare targeted PostgreSQL locks with Active Record’s custom
-  lock clauses. Use [Campfire direct rooms](../examples/campfire/chat/direct.go)
-  to verify that locking a room leaves joined memberships writable.
-  Check alias handling, wait policies and rejection on SQLite.
+  [Targeted PostgreSQL locks](../COVERAGE.md#targeted-row-locks)
+  leave joined memberships writable during a direct-room lookup.
+  Next check large membership changes against Active Record and
+  [Campfire’s grant and removal queries](../examples/campfire/chat/administration.go).
+  Compare bound arrays with expanded lists, including empty sets,
+  duplicates, missing users and rollback after a rejected grant.
 
 ## 4. Release readiness
 

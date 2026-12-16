@@ -1,5 +1,16 @@
 package arel
 
+// ArrayFrom builds a PostgreSQL array from a one-column query in result
+// order. An empty result produces an empty array.
+func ArrayFrom[T, V any](p Projection[V]) Expr[T, []V] {
+	return Expr[T, []V]{write: func(c *compiler, _ string) {
+		c.postgresOnly("ARRAY subquery")
+		c.WriteString("ARRAY(")
+		p.write(c)
+		c.WriteByte(')')
+	}}
+}
+
 func (a Array[T, V]) ContainsAll(values []V) Predicate[T] { return a.compare(" @> ", value(values)) }
 func (a Array[T, V]) ContainedBy(values []V) Predicate[T] { return a.compare(" <@ ", value(values)) }
 func (a Array[T, V]) Overlaps(values []V) Predicate[T]    { return a.compare(" && ", value(values)) }

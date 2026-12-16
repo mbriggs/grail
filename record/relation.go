@@ -176,6 +176,12 @@ func (q Relation[T]) SkipLocked() Relation[T] { q.query = q.query.SkipLocked(); 
 func (q Relation[T]) ForKeyShare() Relation[T]    { q.query = q.query.ForKeyShare(); return q }
 func (q Relation[T]) ForNoKeyUpdate() Relation[T] { q.query = q.query.ForNoKeyUpdate(); return q }
 
+// LockOf restricts a row lock to the given table names or aliases.
+func (q Relation[T]) LockOf(name string, more ...string) Relation[T] {
+	q.query = q.query.LockOf(name, more...)
+	return q
+}
+
 // Exists checks for at least one result without loading records or associations.
 func (q Relation[T]) Exists(ctx context.Context, db DB) (bool, error) {
 	sql, args, err := q.query.BuildExists()

@@ -88,6 +88,12 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Row locks.** Active Record accepts a [custom clause](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/select_manager.rb)
+  and tests [wait policies](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/locking_test.rb).
+  [Targeted locks](../COVERAGE.md#targeted-row-locks) match which rows
+  another PostgreSQL session can acquire on either side of a self-join.
+  Grail quotes each target and exposes one strength and wait policy per
+  SELECT. Mixed strengths still require native SQL. SQLite rejects locks.
 * **Queries and associations.** [The record inventory](record.md#what-belongs-where)
   maps Rails query entry points to typed primitives, compositions and
   native SQL. Rails' preloader groups compatible branches. Grail verifies

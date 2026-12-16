@@ -2,6 +2,7 @@ package arel
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 )
 
@@ -27,6 +28,7 @@ type selectCore struct {
 	ctes                 []CTE
 	recursive            bool
 	lock, wait           string
+	lockOf               []string
 	alias                string
 	joins                []joinCore
 	filters              []predCore
@@ -227,6 +229,7 @@ func (q selectCore) appendSQL(c *compiler) {
 	if q.lock != "" {
 		c.postgresOnly("row locks")
 		c.WriteString(q.lock)
+		q.appendLockTargets(c, s)
 		c.WriteString(q.wait)
 	}
 }
@@ -307,8 +310,37 @@ func (q Select[T]) ForUpdate() Select[T]      { q.core.lock = " FOR UPDATE"; ret
 func (q Select[T]) ForShare() Select[T]       { q.core.lock = " FOR SHARE"; return q }
 func (q Select[T]) ForKeyShare() Select[T]    { q.core.lock = " FOR KEY SHARE"; return q }
 func (q Select[T]) ForNoKeyUpdate() Select[T] { q.core.lock = " FOR NO KEY UPDATE"; return q }
-func (q Select[T]) NoWait() Select[T]         { q.core = q.core.waitForLock(" NOWAIT"); return q }
-func (q Select[T]) SkipLocked() Select[T]     { q.core = q.core.waitForLock(" SKIP LOCKED"); return q }
+
+// LockOf restricts the chosen row lock to named sources in this SELECT.
+// Use the alias for an aliased table. A later call replaces the list.
+func (q Select[T]) LockOf(name string, more ...string) Select[T] {
+	if q.core.lock == "" {
+		panic("arel: choose a row lock before LockOf")
+	}
+	q.core.lockOf = append([]string{name}, more...)
+	return q
+}
+
+func (q selectCore) appendLockTargets(c *compiler, base string) {
+	for i, name := range q.lockOf {
+		if c.err != nil {
+			return
+		}
+		if name != base && !q.joinsAlias(c.dialect, name) {
+			c.err = fmt.Errorf("arel: unknown row lock target %q", name)
+			return
+		}
+		if i == 0 {
+			c.WriteString(" OF ")
+		} else {
+			c.WriteString(", ")
+		}
+		c.ident(name)
+	}
+}
+
+func (q Select[T]) NoWait() Select[T]     { q.core = q.core.waitForLock(" NOWAIT"); return q }
+func (q Select[T]) SkipLocked() Select[T] { q.core = q.core.waitForLock(" SKIP LOCKED"); return q }
 
 //go:noinline
 func (q selectCore) waitForLock(wait string) selectCore {

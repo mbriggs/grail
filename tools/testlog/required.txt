@@ -51,6 +51,13 @@ github.com/mbriggs/grail/record.TestAssociationWrites
 github.com/mbriggs/grail/record.TestRevisionWrites
 github.com/mbriggs/grail/record.TestCreationDefaults
 github.com/mbriggs/grail/cable.TestEncryptedLog
+github.com/mbriggs/grail/arel.TestLocks
+github.com/mbriggs/grail/arel.TestOuterJoinLock
+github.com/mbriggs/grail/recordgen.TestReservedRelationMethods
+github.com/mbriggs/grail/arel.TestLockTargets
+github.com/mbriggs/grail/arel.TestArrayFrom
+github.com/mbriggs/grail/examples/campfire.TestDirectRoomLock
+github.com/mbriggs/grail/examples/campfire.TestDirectConcurrency
 github.com/mbriggs/grail/arel.TestMissingOperands
 github.com/mbriggs/grail/arel.TestInvalidCast
 github.com/mbriggs/grail/arel.TestRangeSubtype
