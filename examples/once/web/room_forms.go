@@ -22,11 +22,10 @@ func (c RoomForms) actions(path string) web.Actions {
 	c.Heading = "Room"
 	form := web.Page("rooms/form", (*RoomForms).New)
 	edit := web.Page("rooms/form", (*RoomForms).Edit)
-	methods := web.Methods[*RoomForms]{New: form.Run, Create: (*RoomForms).Create}
+	methods := web.Methods[*RoomForms]{New: form.Run, Create: (*RoomForms).Create, Edit: edit.Run, Destroy: (*RoomForms).Destroy}
 	if c.Kind != domain.Direct {
 		methods.Show = (*RoomForms).Show
 		methods.Update = (*RoomForms).Update
-		methods.Edit = edit.Run
 	}
 	c.Views = loadViews(form)
 	return web.BindActions(c, methods, htmlOnly)
@@ -48,9 +47,10 @@ func (c *RoomForms) allowCreation(ctx context.Context) (web.Response, error) {
 }
 
 type roomForm struct {
-	Name, Action, Method string
-	Direct               bool
-	People               []person
+	Name, Action, Method        string
+	Direct, Editable, Deletable bool
+	DeletePath                  string
+	People                      []person
 }
 
 type person struct {
@@ -72,11 +72,29 @@ func (c *RoomForms) shared(ctx context.Context) (domain.Room, error) {
 }
 
 func (c *RoomForms) Edit(ctx context.Context) (roomForm, error) {
-	room, err := c.shared(ctx)
+	id, err := web.ID(c.Request)
 	if err != nil {
 		return roomForm{}, err
 	}
-	return c.form(ctx, room)
+	room, allowed, err := domain.RoomForEdit(ctx, c.DB, c.UserID, id, c.Kind)
+	if err != nil {
+		return roomForm{}, err
+	}
+	form, err := c.form(ctx, room)
+	form.Deletable = allowed
+	form.DeletePath = web.Paths("/rooms").Show(id)
+	if form.Direct {
+		form.DeletePath = c.Paths.Show(id)
+	}
+	return form, err
+}
+
+func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	if err != nil {
+		return nil, err
+	}
+	return c.destroyRoom(ctx, id, c.Kind)
 }
 
 func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
@@ -88,7 +106,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error) {
-	form := roomForm{Name: room.Name, Direct: c.Kind == domain.Direct, Action: string(c.Paths), Method: "POST"}
+	form := roomForm{Editable: room.ID == 0 || c.Kind != domain.Direct, Name: room.Name, Direct: c.Kind == domain.Direct, Action: string(c.Paths), Method: "POST"}
 	if room.ID != 0 {
 		form.Action = c.Paths.Show(room.ID)
 		form.Method = "PATCH"
@@ -108,7 +126,10 @@ func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error
 	}
 	users, err := domain.Users.Where(domain.Users.Status.Eq("active")).Order(domain.Users.Name.Asc()).All(ctx, c.DB)
 	for _, user := range users {
-		if form.Direct && user.ID == c.UserID {
+		if form.Direct && room.ID != 0 && !selected[user.ID] {
+			continue
+		}
+		if form.Direct && user.ID == c.UserID && (room.ID == 0 || len(selected) > 1) {
 			continue
 		}
 		form.People = append(form.People, person{user.ID, user.Name, selected[user.ID]})

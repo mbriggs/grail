@@ -29,8 +29,11 @@ the same [registration form and permitted fields](web/registration.go).
 session changes and one-use alerts.
 
 [Invited](web/users.go) shares the guest and invitation checks between
-signup and verification. The [mail worker](cmd/passwords/main.go) polls
-both password resets and invitations.
+signup and verification. Run the [worker](cmd/worker/main.go) with
+`go run ./cmd/worker` in a second terminal. Deleting a room revokes
+access immediately. The worker resets former members’ connections and
+removes messages one at a time. With mail configured it also delivers
+password resets and invitations.
 
 Edit your [profile](web/profiles.go) at `/users/me/profile`. Changing
 email or password requires the current password. A password change
@@ -58,14 +61,14 @@ preview is PNG. The first-run screen uses the upstream styles and icons
 Set the same random 32-byte hex `RESET_KEY` for the server and worker.
 Set `RESET_FROM` to a plain address, `RESET_ORIGIN` to the public HTTPS
 origin and `RESET_OUTBOX` to a private directory outside the checkout.
-From this directory run `go run ./cmd/passwords check`, then
-`go run ./cmd/passwords`. Restart the server with the key and request
+From this directory run `go run ./cmd/worker check`, then
+`go run ./cmd/worker`. Restart the server with the key and request
 a link at `/session/password_resets/new`. The worker writes local email
 files. On loopback, open the path from the email on the local server.
 
 [Recovery](web/passwords_test.go) exercises the queue, link, password
 replacement, revocation of prior sessions and immediate sign-in. The
-[configuration test](cmd/passwords/main_test.go) opens the same schema
+[configuration test](cmd/worker/main_test.go) opens the same schema
 through the worker boot path. Rate limits and flash keys are local to
 one server process.
 
@@ -80,8 +83,12 @@ room creation under **Invite people**.
 
 Choose **New direct conversation** to talk to a fixed set of people.
 Selecting the same people again opens the same conversation. A direct
-conversation cannot become an open or closed room. Room deletion and
-the full Once sidebar, including unread indicators, are still pending.
+conversation cannot become an open or closed room. Choose **Edit conversation**
+to delete it for everyone. Any participant can do this. Only the creator
+or an administrator who belongs to a shared room can delete it from its
+edit page. [Deletion](domain/destroy_room.go) closes an open room before
+removing memberships so new signups cannot join while cleanup is pending.
+Unread indicators are still pending.
 
 [Room forms](web/room_forms.go) take their room type from the route.
 [The domain](domain/shared_rooms.go) checks access, changes membership
@@ -133,7 +140,7 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
-  test/models/first_run_test.rb test/models/rooms/{direct,direct_concurrency,open}_test.rb \
+  test/models/{first_run,room}_test.rb test/models/rooms/{direct,direct_concurrency,open}_test.rb \
   test/channels/{room_messages_channel,application_cable/connection}_test.rb \
   test/controllers/{first_runs,welcome,sessions,sessions/password_resets,users,accounts/join_codes}_controller_test.rb \
   test/controllers/{users/email_verifications,accounts,users/profiles,users/avatars}_controller_test.rb \

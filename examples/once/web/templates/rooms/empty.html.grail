@@ -1,0 +1,7 @@
+<nav aria-label="Rooms" id="rooms"></nav>
+<a href="/rooms/opens/new">New open room</a>
+<a href="/rooms/closeds/new">New closed room</a>
+<a href="/rooms/directs/new">New direct conversation</a>
+<h2>No rooms yet</h2>
+<a href="/session">Account</a>
+<script type="module" src="/assets/room.js"></script>

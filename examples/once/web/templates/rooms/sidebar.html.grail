@@ -4,6 +4,8 @@
     {% if room.Shared() %}
       <a href="/rooms/opens/{{ room.ID }}/edit">Edit as open</a>
       <a href="/rooms/closeds/{{ room.ID }}/edit">Edit as closed</a>
+    {% else %}
+      <a href="/rooms/directs/{{ room.ID }}/edit">Edit conversation</a>
     {% end %}
   </div>
 {% end %}

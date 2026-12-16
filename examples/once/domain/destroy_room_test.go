@@ -1,0 +1,113 @@
+package domain_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/testdb"
+)
+
+func TestRoomCleanup(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := func(table string, want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != want {
+			t.Fatalf("%s: %d want %d: %v", table, n, want, err)
+		}
+	}
+	exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ VALUES(1,1,'a','a',1),(1,1,'b','b',2),(1,1,'c','c',3)`)
+	exec("CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'offline'); END")
+	if err := domain.DestroyRoom(ctx, db, 1, 1, ""); err == nil {
+		t.Fatal("accepted failed enqueue")
+	}
+	if room, err := domain.Rooms.Find(ctx, db, 1); err != nil || room.Type != domain.Open {
+		t.Fatal(room, err)
+	}
+	rows("memberships", 1)
+	rows("grail_cable_messages", 0)
+	exec("DROP TRIGGER offline")
+
+	invite, err := domain.Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var links domain.InvitationsByMail
+	join := func(name string) error {
+		_, err := links.Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"})
+		return err
+	}
+	if err := join("before"); err != nil {
+		t.Fatal(err)
+	}
+	listener := cable.Stream{Source: cable.SQLite{DB: db}}.Shared()
+	subs := map[int64]*cable.Subscription{}
+	for _, id := range []int64{1, 2} {
+		sub, err := domain.RemoteUser(id).Subscribe(ctx, listener)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(sub.Close)
+		subs[id] = sub
+	}
+	db.SetMaxOpenConns(4)
+	joined := make(chan error, 1)
+	go func() { joined <- join("concurrent") }()
+	err = domain.DestroyRoom(ctx, db, 1, 1, "")
+	if joinErr := <-joined; err != nil || joinErr != nil {
+		t.Fatal(err, joinErr)
+	}
+	if err := join("after"); err != nil {
+		t.Fatal(err)
+	}
+	rows("memberships", 0)
+	rows("messages", 3)
+	rows("rooms", 1)
+	rows("grail_jobs_pending", 1)
+	if err := domain.DestroyRoom(ctx, db, 1, 1, ""); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+
+	// Abort the second delete. A single transaction or a cascading room
+	// delete would have rolled back the first message as well.
+	exec("CREATE TRIGGER interrupt BEFORE DELETE ON messages WHEN OLD.id=2 BEGIN SELECT RAISE(ABORT,'interrupt'); END")
+	poll := domain.RoomCleanup(db)
+	if ok, err := poll(ctx); !ok || err == nil {
+		t.Fatalf("interruption: %v %v", ok, err)
+	}
+	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for id, sub := range subs {
+		msg, err := sub.Next(deadline)
+		if err != nil || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
+			t.Errorf("user %d: %q %v", id, msg.Payload, err)
+		}
+	}
+	rows("messages", 2)
+	rows("rooms", 1)
+	exec("DROP TRIGGER interrupt")
+	exec("UPDATE grail_jobs_pending SET available_at=0")
+	if ok, err := poll(ctx); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	rows("rooms", 0)
+	rows("messages", 0)
+	rows("grail_jobs_pending", 0)
+}

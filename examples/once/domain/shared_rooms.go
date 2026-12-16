@@ -128,15 +128,11 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 		}
 		return Rooms.Create(ctx, tx, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name), Rooms.CreatorID.Set(user))
 	}
-	room, err := SharedRoom(ctx, tx, user, id)
+	room, allowed, err := RoomForEdit(ctx, tx, user, id, change.Type)
 	if err != nil {
 		return Room{}, err
 	}
-	actor, err := activePeople().Where(Users.ID.Eq(user)).First(ctx, tx)
-	if err != nil {
-		return Room{}, err
-	}
-	if actor.Role != "administrator" && room.CreatorID != user {
+	if !allowed {
 		return Room{}, ErrForbidden
 	}
 	room.Name, room.Type = change.Name, change.Type
@@ -181,6 +177,10 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) er
 			return ErrRoomInput
 		}
 	}
+	return refreshDirectories(ctx, tx, before, after)
+}
+
+func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []Membership) error {
 	// Only notify former and current members. The payload carries no room data.
 	users := map[int64]bool{}
 	for _, m := range before {

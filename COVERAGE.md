@@ -5575,3 +5575,24 @@ function and 42 framework lines. No SQL or generated code changed.
 Go 1.27.5 arm64, two 100-request samples with the same SQLite harness,
 showed one more allocation per room GET (419–421 to 420–422) and
 unchanged setup allocations. The executable grew by 48 bytes.
+
+### Room deletion in the SQLite Campfire port
+
+The upstream room model, room controllers and welcome controller passed
+51 tests with 235 assertions. [Room management](examples/once/web/shared_rooms_test.go)
+checks the direct-only permission exception and the empty welcome page.
+[Chromium](examples/once/web/testdata/room.mjs) cancels a deletion, accepts
+it, then checks both the sender and a connected reader leave the room.
+
+[Cleanup](examples/once/domain/destroy_room_test.go) injects failed enqueue
+and second-message delete errors. With the writer released between deletes,
+the retry has two messages left. Three temporary Go overlays broke the
+tests as expected. Keeping the room open admitted later signups, treating
+a shared room as direct removed a protected room, and batching the deletes
+left all three messages after interruption. Search, file and boost cleanup
+remain unverified in the new port.
+
+The domain owns room policy and per-message cleanup. SQLite now shares
+PostgreSQL’s error-only TransactionFunc convention. Three callers across
+the two SQLite apps drop dummy callback results. The helper delegates to
+Transaction with an empty struct and adds no SQL or generated code.

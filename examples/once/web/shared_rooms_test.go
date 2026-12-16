@@ -98,9 +98,39 @@ func TestRoomManagement(t *testing.T) {
 	post(creator, "POST", closed, 403, "2")
 	post(creator, "POST", direct, 302, "3")
 	admin.Get(open+"/new", 200)
+	// Direct participants may delete only their own conversation via
+	// the directs route. The ordinary route retains creator/admin checks.
+	post(guest, "DELETE", direct+"/3", 302)
+	post(guest, "DELETE", "/rooms/4", 403)
+	post(guest, "DELETE", direct+"/4", 302)
+	creator.Get("/rooms/4", 404)
+	post(guest, "DELETE", direct+"/1", 302)
+	post(creator, "DELETE", direct+"/2", 302)
+	post(admin, "DELETE", open+"/3", 302)
+	post(creator, "DELETE", "/rooms/1", 403)
+	admin.Get("/rooms/3", 200)
+	creator.Get("/rooms/2", 200)
+	if !strings.Contains(creator.Get(direct+"/3/edit", 200).Body.String(), "Delete room") {
+		t.Fatal("no direct delete form")
+	}
+	if got := post(admin, "DELETE", direct+"/3", 302); got != "/" {
+		t.Fatal(got)
+	}
+	creator.Get("/rooms/3", 404)
+
 	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
 	post(admin, "PATCH", open+"/2", 500)
 	guest.Get("/rooms/2", 404)
+	post(admin, "DELETE", "/rooms/2", 500)
+	creator.Get("/rooms/2", 200)
+	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
+		t.Fatal(err)
+	}
+	post(creator, "DELETE", "/rooms/2", 302)
+	post(admin, "DELETE", "/rooms/1", 302)
+	if !strings.Contains(admin.Get("/", 200).Body.String(), "No rooms yet") {
+		t.Fatal("missing empty state")
+	}
 }

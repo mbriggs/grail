@@ -132,8 +132,8 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Finish room deletion, delayed cleanup and scroll navigation. Check
-  removal during an active subscription and a concurrent signup.
+- [ ] Finish scroll navigation. Extend the [room cleanup regression](../examples/once/domain/destroy_room_test.go)
+  as search, attachments and boosts land. Check their removal after a retry.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread

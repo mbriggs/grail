@@ -131,6 +131,22 @@ try {
   await other.waitForURL("**/rooms/1")
   await sidebar.getByText("All Talk").waitFor()
   assert.equal(await sidebar.getByText("Library").count(),0)
+
+  await page.locator('[data-room="2"]').filter({hasText:"Library"}).getByText("Edit as open").click()
+  await page.getByRole("button",{name:"Save room"}).click()
+  await sidebar.getByText("Library").click()
+  await other.locator('[data-stream][data-connected][data-room="2"]').waitFor({state:'attached'})
+  await page.locator('[data-room="2"]').filter({hasText:"Library"}).getByText("Edit as open").click()
+  const remove = page.getByRole("button",{name:"Delete room"})
+  page.once("dialog", dialog => dialog.dismiss())
+  await remove.click()
+  await remove.waitFor()
+  page.once("dialog", dialog => dialog.accept())
+  await remove.click()
+  await page.waitForURL("**/rooms/1")
+  await other.waitForURL("**/rooms/1")
+  await sidebar.getByText("All Talk").waitFor()
+  assert.equal(await sidebar.getByText("Library").count(),0)
 } finally {
   await browser.close()
 }

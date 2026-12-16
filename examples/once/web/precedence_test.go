@@ -30,7 +30,7 @@ func TestRoomPrecedence(t *testing.T) {
 	}
 	client.Get("/nowhere", 404)
 	r := httptest.NewRequest("OPTIONS", "/rooms/opens/messages", nil)
-	if got := client.Do(r, 405).Header().Get("Allow"); got != "GET, HEAD, PATCH, POST, PUT" {
+	if got := client.Do(r, 405).Header().Get("Allow"); got != "DELETE, GET, HEAD, PATCH, POST, PUT" {
 		t.Fatal(got)
 	}
 }

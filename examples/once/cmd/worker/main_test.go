@@ -18,6 +18,10 @@ func TestWorkerCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GRAIL_SQLITE_PATH", path)
+	t.Setenv("RESET_KEY", "")
+	if err := run([]string{"check"}); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("RESET_KEY", strings.Repeat("ad", 32))
 	t.Setenv("RESET_OUTBOX", t.TempDir())
 	t.Setenv("RESET_FROM", "campfire@example.org")

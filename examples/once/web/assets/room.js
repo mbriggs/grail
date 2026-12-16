@@ -44,7 +44,7 @@ async function historySince(anchor, current) {
   return articles.slice(-windowSize)
 }
 
-consumer.subscriptions.create({
+if (timeline) consumer.subscriptions.create({
   channel: "RoomMessagesChannel",
   signed_stream_name: timeline.dataset.stream
 }, {
@@ -102,6 +102,7 @@ async function refreshRooms() {
   }
   if (current !== revision) return
   rooms.replaceChildren(...list.children)
+  if (!timeline) return
   const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"] a`)
   if (!active) {
     timeline.replaceChildren()

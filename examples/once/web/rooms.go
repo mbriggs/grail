@@ -3,11 +3,13 @@ package web
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -20,8 +22,8 @@ type Rooms struct {
 func (c Rooms) actions() web.Actions {
 	c.Heading, c.Paths = "Campfire", "/rooms"
 	show := web.Page("rooms/show", (*Rooms).Show)
-	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run}, htmlOnly)
+	c.Views = loadViews(show, emptyRooms)
+	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run, Destroy: (*Rooms).Destroy}, htmlOnly)
 }
 
 func (c *ApplicationController) roomID() (int64, error) {
@@ -32,12 +34,41 @@ func (c *ApplicationController) roomID() (int64, error) {
 	return id, nil
 }
 
+func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
+	id, err := c.roomID()
+	if err != nil {
+		return nil, err
+	}
+	return c.destroyRoom(ctx, id, "")
+}
+
+func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
+	err := domain.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
+	if report.Single(err) {
+		switch {
+		case errors.Is(err, domain.ErrForbidden):
+			return status(403), nil
+		case errors.Is(err, sql.ErrNoRows):
+			return c.redirectAlert("/", "Room not found or inaccessible")
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.found("/"), nil
+}
+
+var emptyRooms = web.Page("rooms/empty", (*Rooms).alert)
+
 func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	var id int64
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
 	id, err := domain.LastRoom(ctx, c.DB, c.UserID, id)
+	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		return emptyRooms.Run(c, ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
