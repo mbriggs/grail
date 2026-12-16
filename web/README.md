@@ -368,6 +368,37 @@ controller as receiver. Include underscore files in embed patterns.
 Dispatch pins the current snapshot before the action starts.
 `views.Reload(files)` publishes a complete replacement only on success.
 
+### Template handlers
+
+To use a trusted source format such as `products/_card.html.card`, add
+its embed pattern to `web/application_controller.go` and append a handler
+at the start of `loadViews`. This covers embedded and development views.
+
+```go
+//go:embed templates/*/*.html.grail templates/*/*.html.card
+var files embed.FS
+
+// Inside loadViews, before selecting the filesystem
+entries = append(entries, web.ViewHandler{
+    Suffix: ".html.card",
+    Translate: func(path, source string) (string, error) {
+        return strings.ReplaceAll(source, "[[stock]]", "{{ view.Stock(data) }}"), nil
+    },
+})
+```
+
+The partial can now contain `<strong>[[stock]]</strong>`. Render it with
+`{% render "card", data %}`. A standalone `web.View` keeps the key
+`products/_card.html.grail`. Grail tries that file first, then registered
+handlers for the same format in order. Only a missing file permits
+fallback. Pages, partials and layouts share this lookup in one set.
+
+Generate Grail source from trusted files only. Pass user values through
+`data` or helpers so contextual escaping applies. Keep the translation
+deterministic and preserve line breaks for diagnostics. Reload watches
+template files and cannot detect dependencies read inside a translator.
+Changes to Go code require a rebuild.
+
 ### Development reloads
 
 From the root of a generated app, run `bin/grail server` with `GRAIL_ENV`

@@ -220,6 +220,12 @@ views, err := mailer.LoadViews[UserMailer, User](files, "user_mailer/welcome.tex
 ```
 
 Use `user_mailer/welcome.html.grail` for an HTML-only action.
+
+Pass [template handlers](../web/README.md#template-handlers) to
+`mailer.LoadViews` after the name. Register a separate `mailer.ViewHandler`
+for each suffix, such as `.text.card` and `.html.card`. The text part
+preserves literal characters and the HTML part applies contextual escaping.
+A translation error in either part or its layout rejects the whole set.
 Adding a sibling template later leaves this selection unchanged.
 [Campfire](../examples/campfire/chat/verification.go) uses one text
 template for existing members and new invitations.

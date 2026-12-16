@@ -106,7 +106,7 @@ func digestField(h hash.Hash, field string) {
 	h.Write([]byte(field))
 }
 
-func (t *renderTree) dependencies(k key, revision string, read func(string) (string, error)) (func(string) (string, error), error) {
+func (t *renderTree) dependencies(k key, revision string, read readView) (readView, error) {
 	h := sha256.New()
 	digestField(h, "grail/view/fragment/v1")
 	digestField(h, revision)
@@ -118,11 +118,11 @@ func (t *renderTree) dependencies(k key, revision string, read func(string) (str
 		digestField(h, name)
 	}
 	t.revision = revision
-	return func(name string) (string, error) {
-		src, err := read(name)
+	return func(name string) (string, string, error) {
+		name, src, err := read(name)
 		digestField(h, name)
 		digestField(h, src)
 		t.digest = string(h.Sum(nil))
-		return src, err
+		return name, src, err
 	}, nil
 }

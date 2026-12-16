@@ -130,10 +130,12 @@ handlers for streaming and other paths where they are simpler.
   cover interrupted parts, uncertain completion, aborts and restoration.
   [Trix form submissions](../COVERAGE.md#gallery-form-submissions)
   cover drag ordering, caption edits, revocation and stale writes.
-  Next exercise D34 and D48 from an external shop. Compare a custom
-  template handler with Action View registration and lookup. Verify
-  format selection, escaping, failure diagnostics, nested partials
-  and reload before committing to the extension API.
+  [Template handlers](../COVERAGE.md#template-handlers) cover Action
+  View lookup, a generated shop, mail formats and reload failures.
+  Next compare Action Controller conditional GET against an external
+  shop. Exercise modification dates alongside ETags, GET and HEAD,
+  public and private cache policy, and prove a fresh request skips
+  rendering without sharing cookies or viewer-specific output.
 
 ## 4. Release readiness
 

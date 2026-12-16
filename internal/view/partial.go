@@ -21,18 +21,18 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 		dir = path.Dir(c.name)
 	}
 	name = path.Join(dir, "_"+file+suffix(c.plain))
-	for parent := c; parent != nil; parent = parent.parent {
-		if parent.name == name {
-			reject("recursive partial %s", name)
-		}
-	}
 	if c.read == nil {
 		reject("render requires a view set")
 	}
 	v := caller.expr(expression(strings.TrimSpace(input)))
-	src, err := c.read(name)
+	name, src, err := c.read(name)
 	if err != nil {
 		return fmt.Errorf("%s: %w", c.location(), err)
+	}
+	for parent := c; parent != nil; parent = parent.parent {
+		if parent.name == name {
+			reject("recursive partial %s", name)
+		}
 	}
 	child := compiler{name: name, src: src, read: c.read, parent: c, plain: c.plain}
 	// Bind once even for zero values. The partial cannot name caller locals.

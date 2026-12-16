@@ -11,8 +11,7 @@ import (
 	"sync/atomic"
 )
 
-// Entries, literal partials and conventional layouts use the same
-// format and handler. Never interpret another handler's source as Grail.
+// Entry keys use the native suffix. Resolution always preserves the format.
 const htmlSuffix = ".html.grail"
 const textSuffix = ".text.grail"
 
@@ -52,14 +51,15 @@ func (e Text[C, D]) Render(s *Snapshot, c C, data D) (string, error) {
 	return b.String(), nil
 }
 
-type Binding interface{ key() key }
+type Binding interface{ binding() }
 
 // Set only publishes complete snapshots. Pin one snapshot per render tree.
 type Set struct {
-	entries []Binding
-	mu      sync.Mutex
-	current atomic.Pointer[Snapshot]
-	watch   *watch
+	entries  []entryBinding
+	handlers []Handler
+	mu       sync.Mutex
+	current  atomic.Pointer[Snapshot]
+	watch    *watch
 }
 
 type Snapshot struct{ templates map[key]renderTree }
@@ -74,7 +74,17 @@ func Load(files fs.FS, entries ...Binding) (*Set, error) {
 
 func load(files fs.FS, dev *watch, entries []Binding) (*Set, error) {
 	s := &Set{watch: dev}
-	for _, entry := range entries {
+	for _, binding := range entries {
+		if h, ok := binding.(Handler); ok {
+			if err := s.register(h); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		entry, ok := binding.(entryBinding)
+		if !ok {
+			return nil, fmt.Errorf("invalid view binding %T", binding)
+		}
 		k := entry.key()
 		if !fs.ValidPath(k.name) || !strings.HasSuffix(k.name, suffix(k.plain)) {
 			return nil, fmt.Errorf("%q: expected a view path ending in %s", k.name, suffix(k.plain))
@@ -119,21 +129,13 @@ func (s *Set) Reload(files fs.FS) error {
 
 func (s *Set) compile(files fs.FS, sources map[string]source) error {
 	next := &Snapshot{templates: make(map[key]renderTree, len(s.entries))}
-	read := func(name string) (string, error) {
-		if src, ok := sources[name]; ok {
-			return src.text, src.err
-		}
-		b, err := fs.ReadFile(files, name)
-		src := source{string(b), err}
-		sources[name] = src
-		return src.text, src.err
-	}
-	compile := func(k key, read func(string) (string, error)) (executable, error) {
-		src, err := read(k.name)
+	read := s.reader(files, sources)
+	compile := func(k key, read readView) (executable, error) {
+		name, src, err := read(k.name)
 		if err != nil {
 			return nil, err
 		}
-		c := compiler{name: k.name, src: src, read: read}
+		c := compiler{name: name, src: src, read: read}
 		if k.plain {
 			return c.compileText(k.data, k.receiver)
 		}
@@ -166,7 +168,7 @@ func (s *Set) compile(files fs.FS, sources map[string]source) error {
 		}
 		tree.body = body
 		if p, ok := entry.(interface {
-			layout(func(string) (string, error)) (string, error)
+			layout(readView) (string, error)
 		}); ok {
 			name, err := p.layout(read)
 			if err != nil {

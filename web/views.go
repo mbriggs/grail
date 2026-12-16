@@ -16,6 +16,11 @@ type ViewSet = view.Set
 type ViewSnapshot = view.Snapshot
 type ViewBinding = view.Binding
 
+// ViewHandler translates a registered suffix such as ".html.card" into
+// Grail source before type checking and escaping. Pass a value to LoadViews
+// or LoadDevelopmentViews. Native files win, followed by registration order.
+type ViewHandler = view.Handler
+
 // LoadDevelopmentViews checks the files used by this set on each Snapshot,
 // including missing layout candidates. A failed edit calls report and keeps
 // the last valid snapshot. Startup errors are returned directly.

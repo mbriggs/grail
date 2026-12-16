@@ -3,6 +3,7 @@ package mailer_test
 import (
 	"errors"
 	"html/template"
+	"io/fs"
 	"reflect"
 	"strings"
 	"testing"
@@ -219,5 +220,34 @@ func BenchmarkMailFormats(b *testing.B) {
 				b.Fatal("wrong parts", got)
 			}
 		})
+	}
+}
+
+func TestMailViewHandlers(t *testing.T) {
+	files := fstest.MapFS{
+		"welcome.text.card": {Data: []byte("text [[name]]")},
+		"welcome.html.card": {Data: []byte("<b>[[name]]</b>")},
+	}
+	translate := func(path, src string) (string, error) { return strings.ReplaceAll(src, "[[name]]", "{{ data }}"), nil }
+	htmlHandler := mailer.ViewHandler{Suffix: ".html.card", Translate: translate}
+	if _, err := mailer.LoadViews[struct{}, string](files, "welcome", htmlHandler); err == nil {
+		t.Fatal("HTML registration accepted text")
+	}
+	views, err := mailer.LoadViews[struct{}, string](files, "welcome", htmlHandler, mailer.ViewHandler{Suffix: ".text.card", Translate: translate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["layouts/mailer.html.card"] = &fstest.MapFile{}
+	if _, err := mailer.LoadViews[struct{}, string](files, "welcome.html.grail", mailer.ViewHandler{Suffix: ".html.card", Translate: func(path, src string) (string, error) {
+		if strings.HasPrefix(path, "layouts/") {
+			return "", fs.ErrNotExist
+		}
+		return translate(path, src)
+	}}); err == nil || !strings.Contains(err.Error(), "layouts/mailer.html.card") {
+		t.Fatal(err)
+	}
+	got, err := views.Render(struct{}{}, "A & <B>", mailer.Message{})
+	if err != nil || got.Body != "text A & <B>" || got.HTML != "<b>A &amp; &lt;B&gt;</b>" {
+		t.Fatal(got, err)
 	}
 }

@@ -15,10 +15,13 @@ type Views[C, D any] struct {
 	html  view.Entry[C, D]
 }
 
+// ViewHandler translates trusted .text or .html template sources to Grail.
+type ViewHandler = view.Handler
+
 // LoadViews requires both alternatives for an action such as "user_mailer/welcome".
 // Pass the complete .text.grail or .html.grail filename for a single part.
 // Each format validates its own partials and optional layouts/mailer wrapper.
-func LoadViews[C, D any](files fs.FS, name string) (*Views[C, D], error) {
+func LoadViews[C, D any](files fs.FS, name string, handlers ...ViewHandler) (*Views[C, D], error) {
 	v := new(Views[C, D])
 	switch {
 	case strings.HasSuffix(name, ".text.grail"):
@@ -38,6 +41,9 @@ func LoadViews[C, D any](files fs.FS, name string) (*Views[C, D], error) {
 		return file, err
 	}
 	var entries []view.Binding
+	for _, h := range handlers {
+		entries = append(entries, h)
+	}
 	if v.plain != "" {
 		entries = append(entries, view.WithLayout(v.plain, ".", layout))
 	}

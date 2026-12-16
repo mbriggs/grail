@@ -3724,6 +3724,24 @@ classifies groups of two or more as galleries. The Go parser caps the
 whole document at 32 figures, discards submitted previews and rejects
 mixed groups and foreign containers after HTML parsing.
 
+## Template handlers
+
+[Handler tests](internal/view/handler_test.go) compare a translated
+page, native and translated nested partials, and a translated layout
+with registered Action View handlers. Same-format priority and escaping
+in text and quoted attributes must agree. A separate URL fixture checks
+Go's contextual filtering, snapshot retention after a line-two type
+error, digest changes, native file creation and removal, and rendering
+from every pinned snapshot after reload. [Mail tests](mailer/views_test.go)
+separate HTML and plain text and reject a broken optional layout.
+Temporary Go overlays that exposed a translator's missing dependency as
+a missing layout or bypassed translation reuse failed those checks.
+
+[Generated shops](cmd/grail/new_test.go) register a handler in application
+code and compare an embedded partial with a standalone render of the same
+product after further scaffolding. The fixture uses a small substitution
+language. It establishes no compatibility with third-party engines.
+
 ## Gallery form submissions
 
 [Chromium](examples/sqlite/testdata/gallery_form.mjs) drags the second

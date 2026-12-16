@@ -525,7 +525,14 @@ func addStockCard(t *testing.T, app string, edit func(string, string, string)) {
 	t.Helper()
 	edit("web/application_controller.go", `"embed"`, `"embed"
  "fmt"
+ "strings"
  "example.com/shop/domain"`)
+	edit("web/application_controller.go", "//go:embed templates/*/*.html.grail", "//go:embed templates/*/*.html.grail templates/*/*.html.card")
+	const start = "func loadViews(entries ...web.ViewBinding) *web.ViewSet {"
+	edit("web/application_controller.go", start, start+`
+ entries = append(entries, web.ViewHandler{Suffix: ".html.card", Translate: func(path,source string)(string,error){
+ return strings.ReplaceAll(source,"[[stock]]","{{ view.Stock(data) }}"),nil
+ }})`)
 	edit("web/application_controller.go", "type ApplicationHelper struct{}", `type ApplicationHelper struct{}
 
 func (ApplicationHelper) Stock(p domain.Product) string {
@@ -538,7 +545,7 @@ func StockCard(p domain.Product)(string,error){
  html,err:=card.Render(cards.Snapshot(),ApplicationHelper{},p)
  return string(html),err
 }`)
-	if err := os.WriteFile(filepath.Join(app, "web/templates/products/_card.html.grail"), []byte(`<strong>{{ view.Stock(data) }}</strong>`), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(app, "web/templates/products/_card.html.card"), []byte(`<strong>[[stock]]</strong>`), 0644); err != nil {
 		t.Fatal(err)
 	}
 	edit("web/templates/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)

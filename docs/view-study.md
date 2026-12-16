@@ -1698,3 +1698,22 @@ rendering, network, database and Go compilation. Larger sets and slower
 filesystems will increase the cost. Checks serialize within each development
 set. Other controllers can proceed independently. [Live shop checks](../COVERAGE.md#development-reloads)
 cover edit recovery through the CLI.
+
+## Template handlers
+
+Action View [registers handlers](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionview/lib/action_view/template/handlers.rb)
+and [ranks format before handler](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionview/lib/action_view/template_details.rb).
+Its [render tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionview/test/template/render_test.rb)
+supply a callable that emits Ruby. The [live comparison](../internal/view/handler_test.go)
+delegates the translated source to ERB. Both resolvers select the HTML
+page over a native text alternative, the native row over a custom row,
+and the first registered custom card over the second.
+
+The shop adds an embed pattern and a registration in its existing loader.
+Its stock helper returns a string. Both Go and template callers see the
+escaped product name once. Translation runs before the normal compiler
+and the digest includes the selected path and translated source. The
+development watcher compares original bytes and remembers higher-priority
+misses. A translator receives no request data. Its output is trusted template
+source, so interpolating untrusted content into that source would bypass
+the protection provided by escaping dynamic values.

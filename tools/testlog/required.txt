@@ -324,6 +324,9 @@ github.com/mbriggs/grail/internal/testdb.TestEphemeralNonTableSeeds
 github.com/mbriggs/grail/internal/view.TestBlockContext
 github.com/mbriggs/grail/internal/view.TestConditionalEvaluation
 github.com/mbriggs/grail/internal/view.TestLoopScope
+github.com/mbriggs/grail/internal/view.TestViewHandler
+github.com/mbriggs/grail/internal/view.TestHandlerReload
+github.com/mbriggs/grail/internal/view.TestHandlerRegistration
 github.com/mbriggs/grail/job.TestExecSupervisor
 github.com/mbriggs/grail/job.TestFailureLockHandoff
 github.com/mbriggs/grail/job.TestSavepointFailure
@@ -362,6 +365,7 @@ github.com/mbriggs/grail/mailer.TestSMTP
 github.com/mbriggs/grail/mailer.TestTicketReply
 github.com/mbriggs/grail/mailer.TestRecipientMigration
 github.com/mbriggs/grail/mailer.TestMailViews
+github.com/mbriggs/grail/mailer.TestMailViewHandlers
 github.com/mbriggs/grail/mailer.TestMailFormatBoundary
 github.com/mbriggs/grail/mailer.TestSingleMailView
 github.com/mbriggs/grail/mailer.TestEmptyMailAlternative

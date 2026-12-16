@@ -19,7 +19,7 @@ type compiler struct {
 	name, src  string
 	plain      bool
 	pos, start int
-	read       func(string) (string, error)
+	read       readView
 	parent     *compiler
 	yield      func(*program) error
 }

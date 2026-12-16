@@ -2377,6 +2377,24 @@ The [grant comparison](COVERAGE.md#data-changing-ctes) favored this
 over repeating the previous set difference in the query builder.
 It spends more Go memory on distinct IDs and avoids sending duplicates.
 
+### D81. Register template handlers per view set
+
+Pass a `web.ViewHandler` value alongside the typed entries at load time.
+In the [generated shop](cmd/grail/new_test.go), `_card.html.card` expands
+`[[stock]]` to a call to the existing Go helper. Changing the file format
+requires no edit to a controller, partial call or standalone entry.
+The original `.html.grail` key still identifies the checked contract.
+A native file wins, then registration order breaks ties within a format.
+
+Rails registers handlers globally and lets them generate Ruby. Grail
+translates trusted files into Grail source once per file per snapshot.
+This keeps registration local to the app or mailer, preserves Go type
+checks and contextual escaping, and adds no handler dispatch to rendering.
+It limits extensions to what the compiler can express. A translator that
+changes line counts owns the resulting diagnostic mismatch. Reserve
+`.jinja` for an implementation that supports its semantics.
+See the [handler comparison](docs/view-study.md#template-handlers).
+
 ## Pending
 
 None.
