@@ -1,9 +1,6 @@
 package web_test
 
 import (
-	"bytes"
-	"mime/multipart"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -29,25 +26,7 @@ func TestFirstRun(t *testing.T) {
 	}
 	fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ADA@example.org"}, "user[password]": {"secret123456"}, "account[name]": {"Other"}, "user[role]": {"bot"}}
 	fields.Set("authenticity_token", webtest.Token(t, s.Get("/first_run", 200)))
-	var body bytes.Buffer
-	m := multipart.NewWriter(&body)
-	for k := range fields {
-		if err := m.WriteField(k, fields.Get(k)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	file, err := m.CreateFormFile("user[avatar]", "bad.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = file.Write([]byte("not a picture")); err != nil {
-		t.Fatal(err)
-	}
-	if err = m.Close(); err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest("POST", "/first_run", &body)
-	req.Header.Set("Content-Type", m.FormDataContentType())
+	req := webtest.Multipart(t, "/first_run", fields, webtest.File{Field: "user[avatar]", Name: "bad.png", Data: []byte("not a picture")})
 	if got := s.Do(req, 302).Header().Get("Location"); got != "/first_run" {
 		t.Fatal(got)
 	}
@@ -91,21 +70,7 @@ func TestRegistrationFields(t *testing.T) {
 	for _, key := range []string{"user[name]", "user[email_address]", "user[password]"} {
 		fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ada@example.org"}, "user[password]": {"secret123456"}}
 		fields.Set("authenticity_token", webtest.Token(t, client.Get("/first_run", 200)))
-		var body bytes.Buffer
-		m := multipart.NewWriter(&body)
-		for k := range fields {
-			if err := m.WriteField(k, fields.Get(k)); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := m.CreateFormFile(key, "extra"); err != nil {
-			t.Fatal(err)
-		}
-		if err := m.Close(); err != nil {
-			t.Fatal(err)
-		}
-		req := httptest.NewRequest("POST", "/first_run", &body)
-		req.Header.Set("Content-Type", m.FormDataContentType())
+		req := webtest.Multipart(t, "/first_run", fields, webtest.File{Field: key, Name: "extra"})
 		if got := client.Do(req, 302).Header().Get("Location"); got != "/first_run" {
 			t.Fatalf("file under %s accepted: %s", key, got)
 		}

@@ -28,10 +28,23 @@ guest.Get("/session", 302)
 Each session has its own Go cookie jar. Use paths starting with a slash.
 The status argument checks the immediate response. Inspect the returned
 `*httptest.ResponseRecorder` for the body, headers or cookie attributes.
-To exercise other methods, headers or multipart uploads, pass an
+To exercise other methods or headers, pass an
 `httptest.NewRequestWithContext` request with a relative path to
 `customer.Do(req, status)`. The session supplies the host and TLS state.
 Use `SetCookie` to replay a saved cookie in a test.
+
+Use `Multipart` to send files along with the form’s hidden fields. Repeat
+a file field to check how the application handles ambiguous uploads.
+
+```go
+fields := url.Values{
+    "_method": {"PATCH"},
+    "authenticity_token": {webtest.Token(t, customer.Get("/account/edit", 200))},
+}
+req := webtest.Multipart(t, "/account", fields,
+    webtest.File{Field: "account[logo]", Name: "logo.png", Data: pngBytes})
+customer.Do(req, 302)
+```
 
 `Token` reads hidden inputs inside forms, ignoring disabled inputs and
 inert template content. It fails the test on missing, empty or conflicting

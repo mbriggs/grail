@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/net/html"
 )
 
@@ -147,23 +147,7 @@ func TestLocationFileCollisions(t *testing.T) {
 		v := c.get()
 		v.Set("product[inventory_count]", "10")
 		v.Set(placementKey(0, "aisle"), "new")
-		var body strings.Builder
-		form := multipart.NewWriter(&body)
-		for name, values := range v {
-			for _, value := range values {
-				if err := form.WriteField(name, value); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-		if _, err := form.CreateFormFile(key, "other.txt"); err != nil {
-			t.Fatal(err)
-		}
-		if err := form.Close(); err != nil {
-			t.Fatal(err)
-		}
-		r := httptest.NewRequestWithContext(t.Context(), "POST", locationPath, strings.NewReader(body.String()))
-		r.Header.Set("Content-Type", form.FormDataContentType())
+		r := webtest.Multipart(t, locationPath, v, webtest.File{Field: key, Name: "other.txt"})
 		r.AddCookie(c.cookie)
 		w := httptest.NewRecorder()
 		c.h.ServeHTTP(w, r)

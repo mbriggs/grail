@@ -27,6 +27,12 @@ func TestSessions(t *testing.T) {
 		if r.Method != "PATCH" || !slices.Equal(r.PostForm["active"], []string{"0", "1"}) {
 			t.Fatal("lost method or repeated fields")
 		}
+		if form := r.MultipartForm; form != nil {
+			files := form.File["photos"]
+			if len(files) != 2 || files[0].Filename != "one.png" || files[1].Filename != "two.png" || files[1].Size != 2 {
+				t.Fatal("lost repeated file parts")
+			}
+		}
 		web.ResetCSRF(w, r)
 		http.Redirect(w, r, "/done", 303)
 	}))
@@ -47,6 +53,12 @@ func TestSessions(t *testing.T) {
 		t.Fatal("lost redirect")
 	}
 	alice.Post(path, values, 403)
+	values.Set("authenticity_token", webtest.Token(t, alice.Get(path, 200)))
+	req := webtest.Multipart(t, path, values, webtest.File{Field: "photos", Name: "one.png"}, webtest.File{Field: "photos", Name: "two.png", Data: []byte{0, 255}})
+	alice.Do(req, 303)
+	if req.MultipartForm == nil {
+		t.Fatal("missing multipart form")
+	}
 }
 
 func TestCookieScope(t *testing.T) {
