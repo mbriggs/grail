@@ -2886,13 +2886,13 @@ on installed time zone data.
 ### D103. Should build costs change the query or driver APIs?
 
 Keep the current column methods and native transaction types. The
-[paired builds](docs/record.md#parallel-application-builds) failed the
+[paired builds](docs/research/builds.md) failed the
 40-table adoption test. Making callers write `arel.Add(score, 1)` saved
 about 1% of archive bytes. The 100-table edit still compiled over a GB.
 Organize around D100 and budget for concurrent compilers on a cold build.
 
 A PostgreSQL shop compiles the SQLite driver for the CLI alone. SQLite
-applications do compile pgx. The [startup experiment](docs/record.md#application-and-tool-dependencies)
+applications do compile pgx. The [startup experiment](docs/research/builds.md#application-and-tool-dependencies)
 isolated most linked pgx code to migration checking. Moving record, job
 and cache adapters would change imports and generated signatures while
 leaving that path live. Keep one Runner.Check for either engine in v0.1.

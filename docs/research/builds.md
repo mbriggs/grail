@@ -1,0 +1,78 @@
+# Parallel application builds
+
+Go 1.27.3 darwin/arm64 on 18 cores, GOMAXPROCS=6, `go build -trimpath`
+through link. Campfire uses its real chat package. The PostgreSQL roster
+has three tables plus 37 or 97 empty tables and one view. Each extra
+table has a primary key, name, timestamp, seven integer or text fields
+selected by index bits and a parent FK. Put users in slot ten, after
+rooms, memberships and eight extras. Connect each chain to rooms or
+users. In the split layouts each package owns ten tables. The first
+also owns the view. Import every package. The same main queries memberships
+and batches users in two statements, then reads the view in one. All
+builds returned the same three ordered rows. SQL and EXPLAIN JSON matched
+between variants per layout. The tiny result leaves
+database throughput unmeasured.
+
+The smaller variant moves eight Number arithmetic methods to typed
+functions and routes the two column window shortcuts through Expr.
+For example `score.Add(1)` becomes `arel.Add(score, 1)`. Generated
+files, application lines and database statements stayed the same.
+The overlay removes six framework lines and rewrites the arithmetic
+calls in tests. Arel and recordgen tests passed including negative builds.
+Compose, compose and build, and grouped writes stayed at 22/648, 34/1552
+and 37/2664 allocations/bytes in BenchmarkQuery. Failure allocations
+were unmeasured.
+
+The first build invalidates each measured domain package once with dependencies
+available. Then warm once and alternate the order of five pairs. Change
+one private function in chat or the package owning users. Sample the
+build process group every 80 ms plus ps overhead. RSS can miss brief peaks
+and count shared pages twice. Each pair of GB figures gives peak single
+compiler and peak summed process group RSS. MB and GB are decimal.
+Archives sum domain packages. Linked size includes the application.
+The host was shared, with initial one-minute load 43.14. Use ranges for
+variation and treat single cold observations as descriptive.
+
+| Layout | Methods | Cold s | Cold GB | Edit median s (range) | Edit GB | Edit whole GB range | Archives MB | Linked MB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 single | Current | 22.29 | 6.35 / 6.36 | 18.89 (17.43–19.61) | 6.81 / 6.83 | 6.65–6.86 | 514.2 | 27.2 |
+| 40 single | Smaller | 22.49 | 6.05 / 6.07 | 19.60 (16.84–20.42) | 6.71 / 6.73 | 6.44–7.12 | 509.3 | 27.1 |
+| 40 split | Current | 7.46 | 1.79 / 7.15 | 4.91 (4.90–4.98) | 1.76 / 1.80 | 1.78–1.83 | 517.7 | 25.9 |
+| 40 split | Smaller | 7.38 | 1.79 / 7.02 | 4.88 (4.80–4.90) | 1.73 / 1.77 | 1.75–1.85 | 512.4 | 25.8 |
+| Chat | Current | 12.06 | 2.70 / 2.75 | 12.02 (11.80–12.11) | 2.72 / 2.76 | 2.71–2.86 | 212.6 | 55.1 |
+| Chat | Smaller | 11.82 | 2.67 / 2.72 | 11.98 (11.85–12.03) | 2.70 / 2.75 | 2.72–2.83 | 210.7 | 54.7 |
+| 100 split | Current | 15.78 | 1.83 / 10.52 | 5.15 (5.13–5.22) | 1.77 / 1.81 | 1.80–1.83 | 1288.1 | 42.7 |
+| 100 split | Smaller | 16.62 | 1.87 / 10.48 | 5.08 (5.06–5.18) | 1.73 / 1.77 | 1.72–1.83 | 1274.7 | 42.6 |
+| 100 single | Current | 80.57 | 11.89 / 11.90 | 59.69 (55.97–90.32) | 12.26 / 12.28 | 11.30–13.41 | 1266.5 | 47.2 |
+| 100 single | Smaller | 63.79 | 11.92 / 11.94 | 65.14 (57.38–78.17) | 12.59 / 12.61 | 11.64–13.44 | 1254.3 | 47.1 |
+
+Keep the methods. On 40 tables, median warm time rose 3.8% and summed
+RSS fell 1.5%, inside the ranges. The trial required a gain of 10%
+outside variation and no regression over 5% on any layout. The single
+100-table median time also rose 9.1%. These cutoffs apply only to this
+trial. Timing pairs alternate within layouts. Host load changed between
+layouts, so use the [earlier domain tests](../record.md#connected-roster-at-scale)
+as a separate check. Splitting reuses unchanged archives on edits. The
+parallel cold peak remains substantial. A cohesive large domain remains
+expensive even with the smaller API.
+
+## Application and tool dependencies
+
+For the same checkout and toolchain, build the first onboarding shops
+and CLI separately. Count packages with `go list -deps`. Use
+`go tool nm -size` on each executable and sum symbol sizes whose names
+contain the pgx/v5 path. This is a reachability indicator. Shared code,
+metadata and linker effects prevent attributing exact savings by symbol.
+
+| Target | Packages | pgx | modernc.org/sqlite | Linked MB | pgx symbols MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CLI | 347 | 12 | 3 | 26.52 | 1.34 |
+| PostgreSQL web | 292 | 12 | 0 | 25.03 | 1.56 |
+| PostgreSQL worker | 266 | 12 | 0 | 22.91 | 1.56 |
+| SQLite web | 331 | 12 | 3 | 30.56 | 1.33 |
+| SQLite worker | 305 | 12 | 3 | 28.48 | 1.33 |
+
+A diagnostic overlay hardwired Runner.Check to sqliteStatus. The SQLite
+web and worker executables fell to 25.64 and 22.62 MB with 0.11 MB of
+pgx symbols each. The overlay breaks PostgreSQL and leaves the compile
+graph intact. It isolates the startup branch for a future experiment.

@@ -294,7 +294,7 @@ independent of the renderer's measured value.
   a users-only edit reused nine packages and cut edit-to-test time
   about sixfold on both engines. The batched roster kept three queries
   at the cost of an explicit composite-key lookup in application code.
-  [Full application builds](record.md#parallel-application-builds)
+  [Full application builds](research/builds.md)
   separate compiler peaks from the memory of all concurrent processes.
 
 ## Work outside the request
