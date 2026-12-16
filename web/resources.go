@@ -13,13 +13,6 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
-// Paths builds links from a collection path and a numeric member ID.
-type Paths string
-
-func (p Paths) New() string          { return string(p) + "/new" }
-func (p Paths) Show(id int64) string { return string(p) + "/" + strconv.FormatInt(id, 10) }
-func (p Paths) Edit(id int64) string { return p.Show(id) + "/edit" }
-
 // ID reads a positive int64 from the id route parameter. Missing or invalid
 // IDs return sql.ErrNoRows so Failure can respond with 404.
 func ID(r *http.Request) (int64, error) {

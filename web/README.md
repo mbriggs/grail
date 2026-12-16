@@ -214,6 +214,19 @@ Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("4
 
 Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree) to migrate a seven-handler controller.
 
+Use `Routes` for raw segments. It checks wildcard counts and escapes each
+value. Once you have a collection URL, `Paths` lets forms, redirects and
+views use an int64 ID directly, without a mux or another escaping pass.
+
+```go
+collection, err := messages.CollectionPath("a/b")
+if err != nil {
+    return err
+}
+links := web.Paths(collection)
+edit := links.Edit(42) // /rooms/a%2Fb/messages/42/edit
+```
+
 ## Controller actions
 
 Use a method expression to bind a route. Embed `web.Controller` by value,

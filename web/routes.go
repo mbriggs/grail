@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -14,6 +15,17 @@ type Actions struct {
 	Index, New, Create, Show, Edit, Update, Destroy http.HandlerFunc
 	custom                                          map[string]http.HandlerFunc
 }
+
+// Paths builds links for forms and redirects from a resolved collection
+// path and an int64 ID. Use Routes to expand and escape wildcard values.
+type Paths string
+
+func (p Paths) New() string          { return newPath(string(p)) }
+func (p Paths) Show(id int64) string { return string(p) + "/" + strconv.FormatInt(id, 10) }
+func (p Paths) Edit(id int64) string { return editPath(p.Show(id)) }
+
+func newPath(collection string) string { return collection + "/new" }
+func editPath(member string) string    { return member + "/edit" }
 
 // Routes registers ordinary ServeMux patterns. Nesting starts at the
 // member path. Each child keeps the parameter names of its ancestors.
@@ -79,10 +91,10 @@ func (r Routes) register(a Actions) {
 		}
 	}
 	add("GET", r.collection, a.Index)
-	add("GET", r.collection+"/new", a.New)
+	add("GET", newPath(r.collection), a.New)
 	add("POST", r.collection, a.Create)
 	add("GET", r.member, a.Show)
-	add("GET", r.member+"/edit", a.Edit)
+	add("GET", editPath(r.member), a.Edit)
 	add("PATCH", r.member, a.Update)
 	add("PUT", r.member, a.Update)
 	add("DELETE", r.member, a.Destroy)
@@ -112,12 +124,12 @@ func (r Routes) CollectionPath(values ...string) (string, error) {
 
 // NewPath builds the path for the new form.
 func (r Routes) NewPath(values ...string) (string, error) {
-	return expandPath(r.collection+"/new", values)
+	return expandPath(newPath(r.collection), values)
 }
 
 // EditPath builds the path for the edit form.
 func (r Routes) EditPath(values ...string) (string, error) {
-	return expandPath(r.member+"/edit", values)
+	return expandPath(editPath(r.member), values)
 }
 
 func expandPath(pattern string, values []string) (string, error) {

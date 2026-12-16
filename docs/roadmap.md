@@ -28,16 +28,9 @@ when changing startup or the worker boundary.
 Before the first onboarding pass, give new apps one current path for
 each workflow. Remove superseded APIs and their callers together.
 
-- [ ] **Views.** Port Campfire's emojis, invite, involvement, people and
-  session pages and SQLite inventory's locations form to `.html.grail`.
-  Remove `web.Templates` and duplicate rendering paths. Preserve escaping,
-  form submission, CSRF, CSP, layout and browser regressions.
 - [ ] **Addresses.** Give `mailer.Message` one representation for each
   address role. Exercise single and multiple recipients, display names,
   reply routing, Bcc privacy, capture and queued delivery on both engines.
-- [ ] **Paths.** Compare numeric form and redirect callers of `web.Paths`
-  with `web.Routes` helpers for nested and named segments. Remove overlap.
-  Keep distinct helpers only for demonstrated differences in caller needs.
 
 ## 3. Deliver reusable workflows
 

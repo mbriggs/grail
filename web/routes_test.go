@@ -177,6 +177,17 @@ func TestResourceHelpers(t *testing.T) {
 	check("/rooms/2/messages")(messages.CollectionPath("2"))
 	check("/rooms/2/messages/new")(messages.NewPath("2"))
 	check("/rooms/2/messages/3/edit")(messages.EditPath("2", "3"))
+	collection, err := messages.CollectionPath("a/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := web.Paths(collection)
+	check(links.New())(messages.NewPath("a/b"))
+	check(links.Show(42))(messages.Path("a/b", "42"))
+	check(links.Edit(42))(messages.EditPath("a/b", "42"))
+	if form := web.NewForm[struct{}]("message", links, 42, nil); form.Action != "/rooms/a%2Fb/messages/42" {
+		t.Fatal(form.Action)
+	}
 	messages.Member("GET", "preview", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	w := httptest.NewRecorder()
 	m.ServeHTTP(w, httptest.NewRequest("HEAD", "/rooms/2/messages/3/preview", nil))
