@@ -592,6 +592,31 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite worker registration
+
+[Two WAL connections](job/sqlite/supervisor_test.go) observe a busy
+printer and an idle sibling. The worker ID matches claim and start
+events. After cancellation the sibling leaves, the blocked printer
+renews, and releasing its handler lets it acknowledge and deregister.
+The test checks hook order, process metadata and the empty queue.
+A trigger aborting the second insert leaves no registrations. The
+[migration](job/sqlite/migrations/012_register_sqlite_jobs.sql) refuses
+downgrade until the last registration is gone.
+
+Expiring one worker and rejecting its deregistration originally blocked
+restart on a unique group and name constraint. The regression observes
+the stale ID, the new ID and the unchanged sibling before pruning.
+[CLI tests](cmd/grail/jobs_test.go) inspect and prune a stale registration
+through the shop file path.
+
+[Inventory](examples/sqlite/queue_test.go) exits a supervised subprocess
+inside a claimed label. Moving the registration deadline into the past
+and pruning it still leaves the leased job unavailable. Advancing the
+job deadline separately lets another process take it. This checks abrupt
+exit and recovery with real transactions. It does not simulate power loss.
+[Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
+comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
+
 ## SQLite job dispatch
 
 [Solid Queue](job/testdata/process_loss.rb) drains three due jobs in

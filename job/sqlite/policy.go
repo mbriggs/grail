@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -89,6 +90,10 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 	callbacks := r.OnStop != nil || slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil })
 	shared := build(false)
 	return Handler{engine.Handler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c engine.Claim, polled time.Time) error {
+		if active, _ := ctx.Value(jobrun.ActiveKey{}).(*atomic.Int32); active != nil {
+			active.Add(1)
+			defer active.Add(-1)
+		}
 		h := shared
 		if callbacks {
 			h = build(true)

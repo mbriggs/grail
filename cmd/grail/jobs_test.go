@@ -232,6 +232,16 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		}
 		return strings.TrimSpace(out.String())
 	}
+	exec("INSERT INTO grail_jobs_processes(supervisor,name,kind,hostname,pid,concurrency,started_at,heartbeat_at,expires_at) VALUES('group','printer','worker','localhost',42,2,1,1,2)")
+	if got := run("jobs:processes"); !strings.Contains(got, `"Name":"printer"`) || !strings.Contains(got, `"Expired":true`) {
+		t.Fatal(got)
+	}
+	if got := run("jobs:prune-processes"); got != "1" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:processes"); got != "[]" {
+		t.Fatal(got)
+	}
 	if _, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{Description: "sensitive"}, nil); err != nil {
 		t.Fatal(err)
 	}

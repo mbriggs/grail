@@ -34,13 +34,13 @@ func TestStockJobCrash(t *testing.T) {
 		crash := func() { os.Exit(23) }
 		point := os.Getenv("GRAIL_TEST_CRASH_POINT")
 		switch point {
-		case "claimed", "before commit":
+		case "claimed":
+			worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, func(context.Context, int64, StockChange) error { crash(); return nil })}}
+			err = (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("printer"))
+		case "before commit":
 			claim, err := sqlitejob.Take(ctx, db, string(Labels))
 			if err != nil {
 				t.Fatal(err)
-			}
-			if point == "claimed" {
-				crash()
 			}
 			var change StockChange
 			if err := json.Unmarshal(claim.Payload, &change); err != nil {
@@ -86,6 +86,21 @@ func TestStockJobCrash(t *testing.T) {
 	var attempts, printed int
 	for i, point := range []string{"claimed", "during handler", "before commit"} {
 		crashStockWorker(t, path, point)
+		if point == "claimed" {
+			rows, err := job.SQLiteProcesses(ctx, db)
+			if err != nil || len(rows) != 1 || rows[0].Name != "printer" || rows[0].PID == os.Getpid() {
+				t.Fatal(rows, err)
+			}
+			if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0"); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := job.PruneSQLiteProcesses(ctx, db, 1); n != 1 || err != nil {
+				t.Fatal(n, err)
+			}
+			if _, err := sqlitejob.Take(ctx, db, string(Labels)); !errors.Is(err, sql.ErrNoRows) {
+				t.Fatal("prune released live job", err)
+			}
+		}
 		err = db.QueryRowContext(ctx, `SELECT attempts, (SELECT count(*) FROM printed)
         FROM grail_jobs_pending WHERE token IS NOT NULL`).Scan(&attempts, &printed)
 		if err != nil || attempts != i+1 || printed != 0 {
@@ -106,7 +121,9 @@ func TestStockJobCrash(t *testing.T) {
 
 func crashStockWorker(t *testing.T, path, point string) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStockJobCrash$")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStockJobCrash$")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_CRASH_SHOP="+path, "GRAIL_TEST_CRASH_POINT="+point)
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError

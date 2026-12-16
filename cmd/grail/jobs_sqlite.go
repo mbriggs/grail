@@ -9,11 +9,13 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 )
 
 const sqliteJobsUsage = `SQLite jobs (GRAIL_SQLITE_PATH)
 grail jobs:queues|jobs:recurring|jobs:sweep-batches
+grail jobs:processes|jobs:prune-processes
 grail jobs:batches [BEFORE_ID]
 grail jobs:status|jobs:pause|jobs:resume QUEUE
 grail jobs:release-blocked|jobs:dispatch-all [BATCH_SIZE]
@@ -31,10 +33,10 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	op := args[0]
 	enc := json.NewEncoder(out)
 	switch op {
-	case "jobs:batches", "jobs:sweep-batches", "jobs:dispatch", "jobs:dispatch-all", "jobs:release-blocked":
+	case "jobs:prune-processes", "jobs:batches", "jobs:sweep-batches", "jobs:dispatch", "jobs:dispatch-all", "jobs:release-blocked":
 		return sqliteMaintenance(ctx, path, args, enc)
 	}
-	if (op == "jobs:queues" || op == "jobs:recurring") && len(args) == 1 {
+	if (op == "jobs:processes" || op == "jobs:queues" || op == "jobs:recurring") && len(args) == 1 {
 		return listSQLiteJobs(ctx, path, op, enc)
 	}
 	if len(args) < 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[1], "-") {
@@ -178,6 +180,13 @@ func listSQLiteJobs(ctx context.Context, path, op string, enc *json.Encoder) err
 		return err
 	}
 	defer db.Close()
+	if op == "jobs:processes" {
+		rows, err := job.SQLiteProcesses(ctx, db)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(rows)
+	}
 	if op == "jobs:recurring" {
 		tasks, err := sqlitejob.RecurringTasks(ctx, db)
 		if err != nil {
@@ -216,6 +225,8 @@ func sqliteMaintenance(ctx context.Context, path string, args []string, enc *jso
 	defer db.Close()
 	var n int64
 	switch args[0] {
+	case "jobs:prune-processes":
+		n, err = job.PruneSQLiteProcesses(ctx, db, 50)
 	case "jobs:dispatch":
 		var count int
 		count, err = sqlitejob.Queue[any](opts.queue).DispatchNext(ctx, db, opts.size)

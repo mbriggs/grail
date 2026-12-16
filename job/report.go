@@ -34,6 +34,7 @@ func threadError(ctx context.Context, operation string, e Event) {
 func processContext(ctx context.Context, p Process, r *registration) context.Context {
 	if r != nil {
 		ctx = context.WithValue(ctx, registrationKey{}, r)
+		ctx = context.WithValue(ctx, jobrun.ActiveKey{}, &r.active)
 	}
 	if !report.Enabled(ctx) {
 		return ctx

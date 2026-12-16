@@ -28,7 +28,7 @@ const childEnv = "GRAIL_JOB_CHILD"
 func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	scheduler, err := s.configure(db, children)
+	scheduler, err := s.configure(processStore{pg: db}, children)
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...P
 		}
 		wg.Go(func() { s.watch(ctx, quit.Done(), db, path, group, p) })
 	}
-	s.maintain(ctx, db)
+	s.maintain(ctx, processStore{pg: db})
 	life.stop(ctx)
 	wg.Wait()
 	return nil
@@ -145,7 +145,7 @@ func (s ExecSupervisor) child(ctx context.Context, db *pgxpool.Pool, p Process, 
 		case <-ctx.Done():
 		}
 	})
-	return s.runOnce(ctx, db, p, r)
+	return s.runOnce(ctx, processStore{pg: db}, p, r)
 }
 
 func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db *pgxpool.Pool, path, group string, p Process) {

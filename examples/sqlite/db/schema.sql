@@ -114,6 +114,20 @@ CREATE TABLE grail_jobs_batches (
 , environment BLOB
  CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object')) STRICT
 ;
+CREATE TABLE grail_jobs_processes (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ supervisor TEXT NOT NULL,
+ name TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ hostname TEXT NOT NULL,
+ pid INTEGER NOT NULL,
+ concurrency INTEGER NOT NULL CHECK (concurrency > 0),
+ active INTEGER NOT NULL DEFAULT 0 CHECK (active >= 0),
+ started_at INTEGER NOT NULL,
+ heartbeat_at INTEGER NOT NULL,
+ expires_at INTEGER NOT NULL
+) STRICT
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -154,6 +168,8 @@ CREATE INDEX grail_jobs_drained ON grail_jobs_batches(retry_at,id)
 CREATE INDEX grail_jobs_finished ON grail_jobs_batches(finished_at) WHERE failed=0 AND finished_at IS NOT NULL
 ;
 CREATE INDEX grail_jobs_members ON grail_jobs_pending(batch_id) WHERE batch_id IS NOT NULL
+;
+CREATE INDEX grail_jobs_expiring_processes ON grail_jobs_processes(expires_at)
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -266,3 +282,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216003000);
 INSERT INTO schema_migrations(version) VALUES (20261216004000);
 INSERT INTO schema_migrations(version) VALUES (20261216021711);
 INSERT INTO schema_migrations(version) VALUES (20261216022434);
+INSERT INTO schema_migrations(version) VALUES (20261216030000);

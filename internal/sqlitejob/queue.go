@@ -83,7 +83,7 @@ type Claim struct {
 func (c Claim) Resumptions() int { return c.counts[""] }
 
 const (
-	NowSQL   = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
+	NowSQL   = jobrun.SQLiteNow
 	now      = NowSQL
 	deadline = now + "+?"
 	owned    = " WHERE id=? AND token=? AND available_at>" + now

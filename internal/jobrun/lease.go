@@ -89,3 +89,6 @@ func minTime(a, b time.Time) time.Time {
 	}
 	return b
 }
+
+// SQLiteNow samples the database clock in milliseconds during the write.
+const SQLiteNow = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"

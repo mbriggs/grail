@@ -60,3 +60,6 @@ func Finish(ctx context.Context, cause, storage error, parked bool) error {
 	}
 	return &AttemptError{error: errors.Join(cause, storage), Recorded: storage == nil}
 }
+
+// ActiveKey holds the supervised worker's *atomic.Int32 attempt counter.
+type ActiveKey struct{}

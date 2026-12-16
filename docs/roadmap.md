@@ -104,9 +104,11 @@ handlers for streaming and other paths where they are simpler.
   acknowledgements and deletion during transfer with a local primary.
   [Delayed singular deletion](../COVERAGE.md#delayed-singular-deletion)
   compares owner replacement, reassignment and retry on both engines.
-  Next compare SQLite worker registration and lifecycle with Solid Queue.
-  Exercise startup, heartbeat, graceful exit and recovery after abrupt
-  termination. Verify that process cleanup cannot invalidate a live lease.
+  [SQLite worker supervision](../COVERAGE.md#sqlite-worker-registration)
+  covers registration, drain, replacement and pruning after a crash.
+  Next compare SQLite dispatch and scheduling under supervision with
+  Solid Queue. Verify startup ordering, concurrent schedulers, maintenance
+  after a restart and graceful shutdown during writer contention.
 
 ## 4. Release readiness
 

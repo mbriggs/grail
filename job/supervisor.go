@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -89,6 +90,7 @@ func PruneProcesses(ctx context.Context, db record.Execer, size int) (int64, err
 
 type registration struct {
 	name   string
+	group  string
 	id     int64
 	last   time.Time
 	active atomic.Int32
@@ -111,7 +113,12 @@ func (s Supervisor) register(ctx context.Context, db queryRow, p Process, group,
 	return r, err
 }
 
-func (s *Supervisor) configure(db *pgxpool.Pool, children []Process) (*Scheduler, error) {
+type processStore struct {
+	pg   *pgxpool.Pool
+	lite *sql.DB
+}
+
+func (s *Supervisor) configure(db processStore, children []Process) (*Scheduler, error) {
 	if s.Heartbeat == 0 {
 		s.Heartbeat = time.Minute
 	}
@@ -121,7 +128,7 @@ func (s *Supervisor) configure(db *pgxpool.Pool, children []Process) (*Scheduler
 	if s.RestartDelay == 0 {
 		s.RestartDelay = time.Second
 	}
-	if db == nil || len(children) == 0 || s.Heartbeat < time.Millisecond || s.Timeout <= s.Heartbeat || s.RestartDelay < 0 {
+	if db.pg == nil && db.lite == nil || len(children) == 0 || s.Heartbeat < time.Millisecond || s.Timeout <= s.Heartbeat || s.RestartDelay < 0 {
 		return nil, errors.New("job: invalid supervisor configuration")
 	}
 	s.OnError = errorHandler("supervisor", s.OnError)
@@ -130,6 +137,9 @@ func (s *Supervisor) configure(db *pgxpool.Pool, children []Process) (*Scheduler
 	for _, p := range children {
 		if strings.TrimSpace(p.name) == "" || strings.ContainsRune(p.name, 0) || names[p.name] {
 			return nil, fmt.Errorf("job: missing or duplicate process name %q", p.name)
+		}
+		if db.lite != nil && p.kind != "worker" {
+			return nil, errors.New("job: SQLite supervision requires worker processes")
 		}
 		names[p.name] = true
 		if err := p.validate(); err != nil {
@@ -148,6 +158,10 @@ func (s *Supervisor) configure(db *pgxpool.Pool, children []Process) (*Scheduler
 // Run validates and registers the entire group before launching any child.
 // Cancellation stops new work and waits for all children to drain.
 func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
+	return s.run(ctx, processStore{pg: db}, children)
+}
+
+func (s Supervisor) run(ctx context.Context, db processStore, children []Process) error {
 	scheduler, err := s.configure(db, children)
 	if err != nil {
 		return err
@@ -159,21 +173,25 @@ func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Proce
 	group := rand.Text()
 	registrations := make([]*registration, len(children))
 	startup := operationContext(ctx)
-	err = pgx.BeginFunc(startup, db, func(tx pgx.Tx) error {
-		if scheduler != nil {
-			if err := scheduler.Sync(startup, tx); err != nil {
-				return err
+	if db.lite != nil {
+		err = s.registerSQLiteGroup(startup, db.lite, children, group, host, registrations)
+	} else {
+		err = pgx.BeginFunc(startup, db.pg, func(tx pgx.Tx) error {
+			if scheduler != nil {
+				if err := scheduler.Sync(startup, tx); err != nil {
+					return err
+				}
 			}
-		}
-		for i, p := range children {
-			r, err := s.register(startup, tx, p, group, host)
-			if err != nil {
-				return err
+			for i, p := range children {
+				r, err := s.register(startup, tx, p, group, host)
+				if err != nil {
+					return err
+				}
+				registrations[i] = r
 			}
-			registrations[i] = r
-		}
-		return nil
-	})
+			return nil
+		})
+	}
 	if err != nil {
 		threadError(startup, "startup", Event{Err: err})
 		return err
@@ -190,12 +208,18 @@ func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Proce
 	return nil
 }
 
-func (s Supervisor) maintain(ctx context.Context, db *pgxpool.Pool) {
+func (s Supervisor) maintain(ctx context.Context, db processStore) {
 	ticker := time.NewTicker(s.Timeout)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		prune, cancel := context.WithTimeout(ctx, min(s.Heartbeat, 5*time.Second))
-		n, err := PruneProcesses(prune, db, 50)
+		var n int64
+		var err error
+		if db.lite != nil {
+			n, err = PruneSQLiteProcesses(prune, db.lite, 50)
+		} else {
+			n, err = PruneProcesses(prune, db.pg, 50)
+		}
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			threadError(operationContext(ctx), "prune", Event{Err: err})
@@ -211,7 +235,7 @@ func (s Supervisor) maintain(ctx context.Context, db *pgxpool.Pool) {
 	}
 }
 
-func (s Supervisor) supervise(ctx context.Context, db *pgxpool.Pool, p Process, group, host string, r *registration) {
+func (s Supervisor) supervise(ctx context.Context, db processStore, p Process, group, host string, r *registration) {
 	for {
 		if r != nil {
 			err := s.runOnce(ctx, db, p, r)
@@ -228,7 +252,13 @@ func (s Supervisor) supervise(ctx context.Context, db *pgxpool.Pool, p Process, 
 			return
 		}
 		register, cancel := context.WithTimeout(ctx, min(s.Timeout, 5*time.Second))
-		next, err := s.register(register, db, p, group, host)
+		var next *registration
+		var err error
+		if db.lite != nil {
+			next, err = s.registerSQLite(register, db.lite, p, group, host)
+		} else {
+			next, err = s.register(register, db.pg, p, group, host)
+		}
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			threadError(operationContext(processContext(ctx, p, nil)), "register", Event{ProcessName: p.name, Err: err})
@@ -241,7 +271,7 @@ func (s Supervisor) supervise(ctx context.Context, db *pgxpool.Pool, p Process, 
 	}
 }
 
-func (s Supervisor) runOnce(ctx context.Context, db *pgxpool.Pool, p Process, r *registration) error {
+func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *registration) error {
 	ctx = processContext(ctx, p, r)
 	child, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
@@ -257,7 +287,7 @@ func (s Supervisor) runOnce(ctx context.Context, db *pgxpool.Pool, p Process, r 
 		stopped <- err
 	}()
 	observer(ctx).emit(ctx, Event{Kind: ProcessRegistered, ProcessID: r.id, ProcessName: p.name})
-	err := p.run(child, db)
+	err := p.run(child, db.pg)
 	done()
 	heartbeatErr := <-stopped
 	if child.Err() != nil && wrappedOnly(err, child.Err()) {
@@ -269,7 +299,12 @@ func (s Supervisor) runOnce(ctx context.Context, db *pgxpool.Pool, p Process, r 
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(5*time.Second, s.Timeout))
 	defer cancel()
-	_, removeErr := db.Exec(cleanup, "DELETE FROM grail_jobs.processes WHERE id=$1", r.id)
+	var removeErr error
+	if db.lite != nil {
+		_, removeErr = db.lite.ExecContext(cleanup, "DELETE FROM grail_jobs_processes WHERE id=? AND supervisor=?", r.id, r.group)
+	} else {
+		_, removeErr = db.pg.Exec(cleanup, "DELETE FROM grail_jobs.processes WHERE id=$1", r.id)
+	}
 	if removeErr != nil {
 		threadError(operationContext(context.WithoutCancel(ctx)), "deregister", Event{ProcessName: p.name, Err: removeErr})
 		s.OnError(removeErr)
@@ -291,7 +326,7 @@ func (p Process) run(ctx context.Context, db *pgxpool.Pool) (err error) {
 	return p.serve(ctx, db)
 }
 
-func (s Supervisor) monitor(ctx context.Context, db *pgxpool.Pool, r *registration) error {
+func (s Supervisor) monitor(ctx context.Context, db processStore, r *registration) error {
 	ticker := time.NewTicker(s.Heartbeat)
 	defer ticker.Stop()
 	for {
@@ -308,7 +343,12 @@ func (s Supervisor) monitor(ctx context.Context, db *pgxpool.Pool, r *registrati
 			return ErrRegistrationLost
 		}
 		beat, cancel := context.WithTimeout(ctx, min(s.Heartbeat, time.Until(deadline)))
-		err := r.renew(beat, db, s.Timeout)
+		var err error
+		if db.lite != nil {
+			err = r.renewSQLite(beat, db.lite, s.Timeout)
+		} else {
+			err = r.renew(beat, db.pg, s.Timeout)
+		}
 		cancel()
 		if errors.Is(err, ErrRegistrationLost) {
 			return err

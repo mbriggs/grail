@@ -178,7 +178,7 @@ func TestSQLiteCLI(t *testing.T) {
 	}
 	env["GRAIL_SQLITE_PATH"] = file
 	grail("g", "model", "Product", "name:string:uniq", "photo:binary")
-	if err := app.run(ctx, []string{"jobs:processes"}); err == nil || !strings.Contains(err.Error(), "SQLite jobs") {
+	if err := app.run(ctx, []string{"jobs:processes", "extra"}); err == nil || !strings.Contains(err.Error(), "SQLite jobs") {
 		t.Fatal(err)
 	}
 	env["GRAIL_SQLITE_PATH"] = ""

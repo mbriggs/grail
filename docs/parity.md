@@ -288,8 +288,17 @@ check dispatch sizes and released IDs. Solid Queue also
 when destroying a ready job. SQLite reports [committed transfers](../COVERAGE.md#sqlite-automatic-promotions)
 during dispatch, sweeps, worker polls, acknowledgements and managed
 clears. Observers receive the digest of the concurrency key. Raw
-SQLite transactions expose no commit hook. Process registration
-and lifecycle hooks still have broader coverage on PostgreSQL.
+SQLite transactions expose no commit hook.
+
+### Worker lifecycle
+
+Solid Queue [registers and heartbeats](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/process.rb)
+each process. Its [pruning tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/process_test.rb)
+expect claimed jobs to fail when a process expires. Grail keeps process
+and job deadlines independent. Both engines share worker hooks, drain,
+restart and CLI inspection. [SQLite](../COVERAGE.md#sqlite-worker-registration)
+checks replacement after failed cleanup and live leases after pruning.
+Supervised dispatchers, schedulers and Unix child processes still require PostgreSQL.
 
 ### Job priority
 

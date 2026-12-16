@@ -2273,6 +2273,27 @@ Keep 4xx and 5xx codes while discarding potentially private reply text.
 The caller sets deadlines and closes a failed connection. After success
 it can reuse the client or quit without changing the submission result.
 
+### D78. What does a SQLite worker registration own?
+
+Use the same goroutine supervisor on both engines. The application
+selects the pool explicitly and gives each worker its polls. For example,
+`supervisor.RunSQLite(ctx, db, printer.Process("labels"))` registers the
+printer and runs its start, stop and exit hooks. A plain `printer.Run(ctx)`
+still needs no registration. The extra writes and writer contention buy
+operator visibility, lease-independent recovery and service replacement.
+
+Keep each registration ID unique. Validate names when starting the
+group. A unique constraint on group and name prevented a replacement
+from starting when the expired row survived a failed delete. The old
+service must finish draining before replacement. Its row can wait for
+the next successful prune.
+
+Solid Queue fails claims when pruning a dead process. In Grail a
+registration samples activity. The job token and deadline determine
+who may finish the attempt. An operator pruning a stale printer cannot
+release its live label to a second printer. This delays redelivery after
+a crash until the job lease expires. See the [worker checks](COVERAGE.md#sqlite-worker-registration).
+
 ## Pending
 
 None.

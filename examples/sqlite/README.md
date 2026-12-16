@@ -142,8 +142,16 @@ if err := Labels.Enqueue(ctx, tx, change); err != nil {
 
 // In a worker process
 worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, printLabel)}}
-return worker.Run(ctx)
+return (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("labels"))
 ```
+
+With the [registration migration](db/migrate/20261216030000_register_sqlite_jobs.job.sql)
+installed, set `GRAIL_SQLITE_PATH` to the shop file and run
+`grail jobs:processes` during printing. Heartbeats continue while a
+stopping printer finishes its current job. After a crash,
+`grail jobs:prune-processes` removes expired registrations. The job
+becomes eligible when its own lease expires. Use `worker.Run(ctx)`
+to poll without registering.
 
 Set `stock := Stock{DB: db, LabelAt: &due}` to schedule printing on each
 change. Nil disables printing. Zero time means immediate. The shop uses

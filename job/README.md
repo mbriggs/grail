@@ -762,13 +762,28 @@ return (job.Supervisor{}).Run(ctx, pool,
 )
 ```
 
+For SQLite, install the [registration migration](sqlite/migrations/012_register_sqlite_jobs.sql)
+and pass worker processes to `RunSQLite`. Use the same SQLite file for
+the supervisor and the queues. Keep transactions short so heartbeats
+can acquire the writer. A busy timeout shorter than the heartbeat
+interval leaves time to report contention and retry.
+
+```go
+return (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("delivery"))
+```
+
+Inspect registrations with `job.SQLiteProcesses(ctx, db)` or point the
+CLI at the file with `GRAIL_SQLITE_PATH`. Run SQLite scheduling and
+dispatch separately. The PostgreSQL supervisor also accepts scheduler
+and dispatcher processes.
+
 A supervisor runs one or more named services in goroutines. Names must be unique within a group. At most one scheduler owns the group's static list. The supervisor validates configuration, synchronizes that list and registers the group in one startup transaction. Startup errors return to the caller. Each replacement gets a fresh process ID and retains the group identifier. Multiple replicas can use the same service names.
 
 - `grail jobs:processes` lists the host, OS PID, supervisor identifier, service name, concurrency, heartbeat and expiry. Active is a sample of running job attempts at the last heartbeat. Short attempts can fall between samples.
 - A registration renews every minute and expires after five minutes by default. Configure `Heartbeat` and `Timeout` on the supervisor. Allow pool capacity for heartbeats while handlers are using connections. A failed heartbeat leaves the previous deadline unchanged. PostgreSQL checks the previous expiry under the row lock, so a heartbeat queued before expiry can still arrive too late. A registration that has expired cannot be renewed.
 - A lost registration or a panicking poller stops that service. Its worker drains using the configured grace period. After it exits, the supervisor waits `RestartDelay` (one second by default) and registers a replacement. Siblings continue. Normal handler panics use job retry rules. An application error handler supplied via `Supervisor.OnError` must be concurrency-safe and return promptly.
 - On cancellation, heartbeats continue through the drain. The supervisor waits for the services to exit and attempts to deregister each one. Handlers must cooperate with cancellation. Use a service manager to restart the Go executable if the OS process dies.
-- Pruning runs on startup and every timeout interval in pages of 50. `grail jobs:prune-processes` prunes one page of expired registrations, skipping locked rows. Unlike Solid Queue's process-owned claims, Grail uses independent renewable job leases. Pruning cannot cancel or reclaim a live lease. After a crash, jobs become eligible when their own leases expire.
+- Pruning runs on startup and every timeout interval in pages of 50. `grail jobs:prune-processes` prunes one page of expired registrations. PostgreSQL skips locked rows. SQLite uses one writer turn. Grail uses independent renewable job leases. Pruning cannot cancel or reclaim a live lease. After a crash, jobs become eligible when their own leases expire.
 
 ### Separate worker processes
 

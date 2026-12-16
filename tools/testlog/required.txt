@@ -226,6 +226,9 @@ github.com/mbriggs/grail/job.TestConcurrencyScheduledPriority
 github.com/mbriggs/grail/job.TestNamedRetryBudgets
 github.com/mbriggs/grail/job.TestStopRollbackAndFencing
 github.com/mbriggs/grail/job.TestPolicyDecisions
+github.com/mbriggs/grail/job/sqlite.TestSQLiteWorkerLifecycle
+github.com/mbriggs/grail/job/sqlite.TestSQLiteWorkerRegistration
+github.com/mbriggs/grail/job/sqlite.TestSQLiteWorkerReplacement
 github.com/mbriggs/grail/job/sqlite.TestAttemptEvents
 github.com/mbriggs/grail/job/sqlite.TestQueueObservation
 github.com/mbriggs/grail/job/sqlite.TestCheckpointFencing
