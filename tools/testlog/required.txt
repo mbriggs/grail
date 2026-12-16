@@ -127,6 +127,7 @@ github.com/mbriggs/grail/job.TestGraceReleasesClaim
 github.com/mbriggs/grail/job.TestGraceClassification
 github.com/mbriggs/grail/job.TestAdmissionHistories
 github.com/mbriggs/grail/job.TestConcurrencyMigration
+github.com/mbriggs/grail/job.TestJobBaseline
 github.com/mbriggs/grail/job.TestClearContention
 github.com/mbriggs/grail/job.TestCallbackUsesReleasedSlot
 github.com/mbriggs/grail/job.TestCallbackSerialization

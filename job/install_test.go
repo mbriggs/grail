@@ -107,7 +107,9 @@ func TestJobBaseline(t *testing.T) {
 	check(t, r.Migrate(ctx))
 	var legacy []string
 	check(t, db.QueryRow(ctx, `SELECT array_agg(proname::text) FROM pg_proc
- WHERE pronamespace='grail_jobs'::regnamespace AND proname ~ '_v[0-9]+$'`).Scan(&legacy))
+ WHERE pronamespace='grail_jobs'::regnamespace AND
+ (proname ~ '_v[0-9]+$' OR (prorettype='trigger'::regtype AND
+ NOT EXISTS (SELECT FROM pg_trigger WHERE tgfoid=pg_proc.oid)))`).Scan(&legacy))
 	if len(legacy) != 0 {
 		t.Fatal(legacy)
 	}

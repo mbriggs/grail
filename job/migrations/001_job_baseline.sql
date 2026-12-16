@@ -196,42 +196,6 @@ ALTER TABLE ONLY grail_jobs.pending
     ADD CONSTRAINT pending_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES grail_jobs.batches(id);
 
 -- Queue operations and trigger functions.
-CREATE FUNCTION grail_jobs.add_batch_jobs() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE g record; k bytea;
-BEGIN
-    -- Dispatch and release take key locks before they can resolve a batch.
-    -- Follow that order here too, including mixed COPY input.
-    IF NOT EXISTS (SELECT FROM inserted WHERE batch_id IS NOT NULL) THEN RETURN NULL; END IF;
-    FOR k IN SELECT DISTINCT concurrency_key FROM inserted WHERE concurrency_key IS NOT NULL ORDER BY concurrency_key LOOP
-        PERFORM pg_advisory_xact_lock(hashtextextended(encode(k,'hex'),1729));
-    END LOOP;
-    FOR g IN SELECT batch_id,count(*) AS n FROM inserted WHERE batch_id IS NOT NULL
-             GROUP BY batch_id ORDER BY batch_id
-    LOOP
-        UPDATE grail_jobs.batches SET total=total+g.n,pending=pending+g.n
-        WHERE id=g.batch_id AND finished_at IS NULL;
-        IF NOT FOUND THEN RAISE EXCEPTION 'batch % already finished',g.batch_id USING ERRCODE='GB001'; END IF;
-    END LOOP;
-    RETURN NULL;
-END
-$$;
-
-CREATE FUNCTION grail_jobs.admit_inserted() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE k bytea;
-BEGIN
-    FOR k IN SELECT DISTINCT concurrency_key FROM inserted WHERE concurrency_key IS NOT NULL
-        ORDER BY concurrency_key
-    LOOP
-        PERFORM grail_jobs.dispatch(k);
-    END LOOP;
-    RETURN NULL;
-END
-$$;
-
 CREATE FUNCTION grail_jobs.admit_ready() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -243,22 +207,6 @@ BEGIN
         PERFORM grail_jobs.dispatch(k);
     END LOOP;
     RETURN NULL;
-END
-$$;
-
-CREATE FUNCTION grail_jobs.batch_failure() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    IF OLD.failed_at IS NULL AND NEW.failed_at IS NOT NULL THEN
-        IF OLD.concurrency_key IS NOT NULL THEN
-            PERFORM pg_advisory_xact_lock(hashtextextended(encode(OLD.concurrency_key,'hex'),1729));
-        END IF;
-        PERFORM grail_jobs.resolve_batch(OLD.batch_id,1,1);
-    ELSIF OLD.failed_at IS NOT NULL AND NEW.failed_at IS NULL THEN
-        NEW.batch_id := NULL;
-    END IF;
-    RETURN NEW;
 END
 $$;
 
@@ -334,32 +282,6 @@ BEGIN
         NEW.batch_id := NULL;
     END IF;
     RETURN NEW;
-END
-$$;
-
-CREATE FUNCTION grail_jobs.count_batch_insert() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE k bytea; g record;
-BEGIN
-    IF NOT EXISTS (SELECT FROM inserted WHERE batch_id IS NOT NULL) THEN RETURN NULL; END IF;
-    FOR k IN SELECT DISTINCT concurrency_key FROM inserted WHERE concurrency_key IS NOT NULL ORDER BY concurrency_key LOOP
-        PERFORM pg_advisory_xact_lock(hashtextextended(encode(k,'hex'),1729));
-    END LOOP;
-    PERFORM FROM grail_jobs.batch_counts c WHERE c.batch_id IN (SELECT batch_id FROM inserted)
-        ORDER BY c.batch_id,c.bucket FOR UPDATE;
-    INSERT INTO grail_jobs.batch_counts AS c(batch_id,bucket,remaining)
-    SELECT batch_id,id%16,count(*) FROM inserted WHERE batch_id IS NOT NULL
-        GROUP BY batch_id,id%16 ORDER BY batch_id,id%16
-    ON CONFLICT(batch_id,bucket) DO UPDATE SET remaining=c.remaining+excluded.remaining;
-    FOR g IN SELECT batch_id,count(*) AS n FROM inserted WHERE batch_id IS NOT NULL
-             GROUP BY batch_id ORDER BY batch_id
-    LOOP
-        UPDATE grail_jobs.batches SET total=total+g.n,pending=pending+g.n
-        WHERE id=g.batch_id AND finished_at IS NULL;
-        IF NOT FOUND THEN RAISE EXCEPTION 'batch % already finished',g.batch_id USING ERRCODE='GB001'; END IF;
-    END LOOP;
-    RETURN NULL;
 END
 $$;
 
@@ -825,20 +747,6 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION grail_jobs.remove_batch_jobs() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE g record;
-BEGIN
-    FOR g IN SELECT batch_id,count(*) AS n FROM deleted WHERE batch_id IS NOT NULL AND failed_at IS NULL
-             GROUP BY batch_id ORDER BY batch_id
-    LOOP
-        PERFORM grail_jobs.resolve_batch(g.batch_id,g.n,0);
-    END LOOP;
-    RETURN NULL;
-END
-$$;
-
 CREATE FUNCTION grail_jobs.reserve_callback_key(k bytea, n integer) RETURNS void
     LANGUAGE plpgsql
     SET lock_timeout TO '1ms'
@@ -962,15 +870,17 @@ DROP TABLE grail_jobs.pending,
     grail_jobs.processes,
     grail_jobs.recurring_executions,
     grail_jobs.recurring_tasks;
-DROP FUNCTION grail_jobs.add_batch_jobs(),
+-- Earlier copies of this baseline installed five unattached trigger functions.
+DROP FUNCTION IF EXISTS grail_jobs.add_batch_jobs(),
     grail_jobs.admit_inserted(),
-    grail_jobs.admit_ready(),
     grail_jobs.batch_failure(),
+    grail_jobs.count_batch_insert(),
+    grail_jobs.remove_batch_jobs();
+DROP FUNCTION grail_jobs.admit_ready(),
     grail_jobs.check_inserted_limits(),
     grail_jobs.claim(q text, token text, lease interval),
     grail_jobs.count_batch_delete(),
     grail_jobs.count_batch_failure(),
-    grail_jobs.count_batch_insert(),
     grail_jobs.count_inserted(),
     grail_jobs.dispatch(k bytea),
     grail_jobs.dispatch_batch(q text, batch_size integer),
@@ -993,7 +903,6 @@ DROP FUNCTION grail_jobs.add_batch_jobs(),
     grail_jobs.release_deleted(),
     grail_jobs.release_limits(),
     grail_jobs.release_retry(),
-    grail_jobs.remove_batch_jobs(),
     grail_jobs.reserve_callback_key(k bytea, n integer),
     grail_jobs.reset_retry_counts(),
     grail_jobs.resolve_batch(bid bigint, n bigint, failures bigint),
