@@ -81,10 +81,39 @@ Campfire instead reconnects and reconciles its visible page with an
 authorized HTTP read. Never advance past a gap without recovering the
 missing application state.
 
+## Browser origins and native clients
+
+By default the browser must send one Origin matching the request scheme
+and Host. Behind a TLS terminator that preserves Host, use
+[`web.TrustProxies`](../web/proxy.go) to verify the public scheme.
+Action Cable ignores X-Forwarded-Host. If the proxy rewrites Host,
+set `Server.Origin` to the exact public origin, such as
+`https://shop.example`.
+
+For several frontends, use `AllowOrigin` alone. This replaces the
+same-origin rule. Include the socket host explicitly if it also serves
+a frontend. Configuring both origin options returns HTTP 503.
+
+```go
+sockets := &actioncable.Server{
+    AllowOrigin: func(origin string) bool {
+        return origin == "https://shop.example" || origin == "https://staff.example:8443"
+    },
+    Connect: connectSession,
+    ConnectNative: connectDevice,
+}
+```
+
+Leave `ConnectNative` unset for browser-only applications. When set, it
+receives requests without Origin or Cookie. Authenticate the device on
+each connection using a separate credential such as a bearer token
+over TLS. Missing Origin alone establishes no identity. Empty, duplicate
+and `null` origins fail before either callback. Both paths require
+`actioncable-v1-json`.
+
 ## Lifecycle and access control
 
-- A single Origin header must match the HTTP or HTTPS origin of the request. Set Server.Origin to the exact public origin behind a TLS terminator. Requests without a browser origin and clients without the JSON subprotocol are refused.
-- Connect runs after the upgrade and before welcome. Return ErrUnauthorized to deny access without reconnecting. Check runs before each three-second heartbeat by default. Applications can use it to periodically revalidate a session.
+- The selected connection callback runs after the upgrade and before welcome. Return ErrUnauthorized to deny access without reconnecting. Check runs before each three-second heartbeat by default. Applications can use it to periodically revalidate a session.
 - Subscribe receives the complete identifier object as JSON. Validate all parameters, authorize the channel and register any sources before returning. The server confirms only after setup succeeds. The exact identifier string distinguishes subscriptions. Duplicate subscribe commands are ignored. Unknown channels and subscriptions over the limit receive a rejection.
 - Each socket serializes commands. Actions receive the JSON inside the command’s data string. The default action is receive. Only names in Actions are callable. A non-nil return value goes to that subscription. Unknown actions and messages to absent subscriptions are ignored.
 - Stream starts after confirmation and can run concurrently with actions. Call `send(ctx, value)` with the context passed to the producer. Transmit marshals before handing off to the serial writer. It can block until the connection is ready. It provides no delivery acknowledgement. Returning nil ends the producer and leaves the subscription active. ErrReject removes the subscription. Other errors close the connection, with reconnect enabled unless the error is ErrUnauthorized.

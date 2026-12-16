@@ -1,18 +1,13 @@
 package web
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/netip"
 	"strings"
-)
 
-type forwarding struct {
-	ip    netip.Addr
-	https bool
-}
-type forwardingKey struct{}
+	"github.com/mbriggs/grail/internal/forwarded"
+)
 
 func peer(r *http.Request) netip.Addr {
 	if addr, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
@@ -25,8 +20,8 @@ func peer(r *http.Request) netip.Addr {
 // RemoteIP returns the client IP after explicitly configured proxy processing.
 // Direct requests never interpret forwarding headers.
 func RemoteIP(r *http.Request) string {
-	if f, ok := r.Context().Value(forwardingKey{}).(forwarding); ok {
-		return f.ip.String()
+	if ip := forwarded.IP(r); ip.IsValid() {
+		return ip.String()
 	}
 	if ip := peer(r); ip.IsValid() {
 		return ip.String()
@@ -36,10 +31,7 @@ func RemoteIP(r *http.Request) string {
 
 // IsHTTPS reports the browser-facing scheme without modifying r.TLS.
 func IsHTTPS(r *http.Request) bool {
-	if f, ok := r.Context().Value(forwardingKey{}).(forwarding); ok {
-		return f.https
-	}
-	return r.TLS != nil
+	return forwarded.IsHTTPS(r)
 }
 
 // TrustProxies accepts a comma-separated list of proxy CIDRs. The last proxy
@@ -85,8 +77,7 @@ func TrustProxies(next http.Handler, cidrs string) (http.Handler, error) {
 			}
 			ip = addr.Unmap()
 		}
-		info := forwarding{ip, proto[0] == "https"}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), forwardingKey{}, info)))
+		next.ServeHTTP(w, forwarded.With(r, ip, proto[0] == "https"))
 	}), nil
 }
 

@@ -818,6 +818,25 @@ under continuous load. The changes affect verification only. Production
 code, API, generated output and query counts are unchanged. Build and
 allocation costs were not measured.
 
+## Action Cable origins
+
+[Real socket handshakes](actioncable/origin_test.go) reproduced an HTTP
+origin accepted behind a trusted HTTPS terminator. The verified scheme
+now controls the default. An untrusted peer supplying identical headers
+gets the direct HTTP policy. Neither peer can change Host by forwarding
+one. A separate native callback accepts a test device credential without
+Origin, rejects missing credentials, and never receives cookies or
+malformed browser origins.
+
+[Action Cable's server predicate](actioncable/testdata/origins.rb) supplies
+the decisions for six origins with two approved frontends. In
+[Chromium](actioncable/testdata/origins.mjs), two ports share a cookie.
+Only the approved page can connect. The Rails monitor reopens twice
+after transient action errors. The second connection sees a rotated
+identity and the third stops on revocation. This accelerates the stale
+threshold to one second. It checks the retry decision and resubscription
+on loopback, excluding production backoff timing and mobile transports.
+
 ## Action Cable termination
 
 [Callback faults](actioncable/interruption_test.go) cover connect, heartbeat

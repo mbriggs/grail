@@ -10,11 +10,11 @@ import (
 // comparison can need multiple dependencies or consult one several times.
 var referenceMinimum = map[string]int{
 	"GRAIL_ACTIVE_SUPPORT_LIB": 9,
-	"GRAIL_RAILS_ROOT":         73,
+	"GRAIL_RAILS_ROOT":         92,
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
 	"GRAIL_SOLID_QUEUE_ROOT":   5,
-	"GRAIL_PLAYWRIGHT":         32,
+	"GRAIL_PLAYWRIGHT":         33,
 }
 
 type referenceUse struct {

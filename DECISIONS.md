@@ -2043,6 +2043,33 @@ An external handler may advance after an error. External effects can
 repeat if the worker loses its lease before saving progress. Use the
 job ID and page position together as an idempotency key.
 
+### D71. How do browser and native sockets authenticate?
+
+Keep the same-origin browser default. A shop and a staff console can
+share a socket endpoint by listing both origins in one [predicate](actioncable/README.md#browser-origins-and-native-clients).
+It replaces the default so the backend Host never grants additional
+access. Keep the exact Origin setting for a single public frontend.
+Use the scheme verified by TrustProxies. Ignore forwarded hosts because
+the proxy contract does not validate them.
+
+Give a scanner without Origin its own `ConnectNative` callback. It must
+authenticate the device. Reject cookies on that path. This costs one
+extra callback in a mixed application and prevents a missing header
+from reaching the browser session handler. Rails allows disabling the
+origin check globally. Grail keeps the check on every browser request.
+Both callbacks return the same connection type and run on every reconnect.
+
+Campfire keeps its single origin and session handler unchanged. The
+mixed endpoint adds one origin predicate and a device authenticator.
+No scaffold output or database work changed. The [handshake and
+reconnect checks](COVERAGE.md#action-cable-origins) add 267 test and
+fixture lines against 57 net framework lines. Under the same local Go
+build, a source overlay measured the web and actioncable archives at
+3,255,970 bytes before and 3,263,014 after. The shared forwarding
+package adds 118,428 bytes. This keeps web and its view compiler out
+of actioncable's import graph. Build time, linked size and handshake
+allocations remain unmeasured. Origin parsing runs once per upgrade.
+
 ## Pending
 
 None.

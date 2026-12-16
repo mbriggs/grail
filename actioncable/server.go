@@ -8,6 +8,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/forwarded"
 )
 
 const Protocol = "actioncable-v1-json"
@@ -28,11 +31,17 @@ var (
 	errInvalid = errors.New("actioncable: invalid request")
 )
 
-// Server is an HTTP handler. Configure it before serving. Connect is
-// required and runs once per accepted socket, before the welcome frame.
+// Server is an HTTP handler. Configure it before serving. Each accepted
+// socket authenticates once before the welcome frame, including reconnects.
 type Server struct {
-	Origin           string // Exact public HTTP(S) origin. Defaults to the request origin.
-	Connect          func(*http.Request) (Connection, error)
+	Origin string // Exact public HTTP(S) origin. Defaults to the request origin.
+	// AllowOrigin replaces the default same-origin check. Leave Origin unset
+	// when using this predicate. It receives a single HTTP(S) origin.
+	AllowOrigin func(string) bool
+	Connect     func(*http.Request) (Connection, error) // Browser authentication.
+	// ConnectNative opts in to requests with neither Origin nor Cookie.
+	// Authenticate these clients independently, e.g. with bearer credentials.
+	ConnectNative    func(*http.Request) (Connection, error)
 	Heartbeat        time.Duration // Defaults to three seconds.
 	MaxSubscriptions int           // Defaults to 64 per connection.
 	ReadLimit        int64         // Maximum bytes per command. Defaults to 32 KiB.
@@ -71,20 +80,46 @@ const closeGrace = 250 * time.Millisecond
 // glob operators after the exact public origin has been checked.
 var quoteOrigin = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `*`, `\*`, `?`, `\?`)
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	origin := s.Origin
-	if origin == "" {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		origin = scheme + "://" + r.Host
+func (s *Server) allows(origin string, r *http.Request) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
 	}
-	if origins := r.Header.Values("Origin"); len(origins) != 1 || origins[0] != origin || !(strings.HasPrefix(origin, "http://") || strings.HasPrefix(origin, "https://")) {
+	// Compare the whole field to exclude userinfo, paths and empty delimiters.
+	if origin != u.Scheme+"://"+u.Host || strings.ContainsAny(u.Host, ",*") || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return false
+		}
+	}
+	if s.AllowOrigin != nil {
+		return s.AllowOrigin(origin)
+	}
+	if s.Origin != "" {
+		return origin == s.Origin
+	}
+	return u.Host == r.Host && (u.Scheme == "https") == forwarded.IsHTTPS(r)
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.Origin != "" && s.AllowOrigin != nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 {
+		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	connect := s.Connect
+	var origin string
+	switch origins := r.Header.Values("Origin"); {
+	case len(origins) == 1 && s.allows(origins[0], r):
+		origin = origins[0]
+	case len(origins) == 0 && s.ConnectNative != nil && len(r.Header.Values("Cookie")) == 0:
+		connect = s.ConnectNative
+	default:
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	if s.Connect == nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 {
+	if connect == nil {
 		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -141,7 +176,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	commands := make(chan command)
 	reader.Go(func() { c.read(commands) })
-	err = c.serve(r.WithContext(ctx), s.Connect, period, commands)
+	err = c.serve(r.WithContext(ctx), connect, period, commands)
 	if err == nil || c.writeFailed || websocket.CloseStatus(err) != -1 {
 		return
 	}

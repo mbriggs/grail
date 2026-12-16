@@ -83,10 +83,10 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [cache expiry](../COVERAGE.md#cache-expiration-and-listener-probes),
-  compare Action Cable client behavior across browser origins, reverse
-  proxies and native clients. Exercise rejection, authentication and
-  reconnect with the Rails client. Preserve strict defaults.
+  After [Action Cable origins and reconnect](../COVERAGE.md#action-cable-origins),
+  follow a localized validation error and a pluralized delivery from
+  Stockroom through a background job. Compare locale fallback, missing
+  translations and interpolation with Rails, including concurrent users.
 
 ## 4. Release readiness
 
