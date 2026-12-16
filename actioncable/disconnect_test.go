@@ -67,3 +67,47 @@ func TestStreamTerminationPriority(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Replay Switch.tla at the writer boundary. An unbuffered send releases
+// the producer before the writer inspects the event.
+func TestRetiredSourceEvents(t *testing.T) {
+	t.Run("denial", func(t *testing.T) {
+		s := &subscription{id: "chat", ctx: t.Context()}
+		c := session{subs: map[string]*subscription{s.id: s}, events: make(chan event)}
+		s.start("room", func(context.Context, Transmit) error { return ErrUnauthorized }, c.events)
+		e := <-c.events
+		<-e.source.Done()
+		if err := c.deliver(e); !errors.Is(err, ErrUnauthorized) {
+			t.Fatalf("lost denial after producer exit: %v", err)
+		}
+		if err := s.stop("room"); !errors.Is(err, ErrUnauthorized) {
+			t.Fatalf("lost denial at join: %v", err)
+		}
+	})
+	t.Run("payload", func(t *testing.T) {
+		s := &subscription{id: "chat", ctx: t.Context()}
+		c := session{subs: map[string]*subscription{s.id: s}, events: make(chan event)}
+		old := make(chan context.Context)
+		s.start("room", func(ctx context.Context, _ Transmit) error {
+			old <- ctx
+			<-ctx.Done()
+			return ctx.Err()
+		}, c.events)
+		source := <-old
+		next := func(ctx context.Context, _ Transmit) error { <-ctx.Done(); return ctx.Err() }
+		if err := c.respond(s, StreamChange{Name: "room", Stream: next}); err != nil {
+			t.Fatal(err)
+		}
+		defer s.stop("room")
+		// Force the select branch where a detached send finishes encoding
+		// after replacement and wins the rendezvous despite cancellation.
+		// A canceled writer makes any attempted write return an error.
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		c.ctx = ctx
+		e := event{sub: s, source: source, data: []byte("1"), written: make(chan error, 1)}
+		if err := c.deliver(e); err != nil || len(e.written) != 0 {
+			t.Fatalf("retired payload reached writer: %v", err)
+		}
+	})
+}

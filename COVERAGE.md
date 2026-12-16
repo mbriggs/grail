@@ -4013,8 +4013,10 @@ A separate socket test holds an old send during replacement and checks
 cleanup before startup. A Go overlay discarding the retiring producer's
 result sent a false success on rejection, unauthorized disconnect and a
 cleanup failure joined with cancellation. All three cases failed as
-expected. The [socket model](docs/formal.md) covers subscription lifetimes
-and does not establish ordering between successive named producers.
+expected. The [replacement model](docs/formal.md#replacing-a-live-source)
+also found two distinct schedules after cancellation. [Go replays](actioncable/disconnect_test.go)
+check that a retired payload cannot reach the replacement and that the
+writer still observes an error handed off before producer exit.
 
 ### Slow socket delivery
 

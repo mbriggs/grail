@@ -186,6 +186,66 @@ outside this bound. Maintaining the model and its
 configurations requires revisiting the mapping whenever those ordering
 assumptions change.
 
+## Replacing a live source
+
+[Switch.tla](../actioncable/testdata/formal/Switch.tla) starts after
+confirmation with one occupied slot. The writer can take a change
+command or receive an event. An old producer can exit normally or deny
+access. A separate send has passed both context checks and may still be
+encoding. The Go select may choose the writer even when cancellation is
+ready. Rails [stops a named stream](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/channel/streams.rb#L124-L151)
+by removing its callback. Grail also waits for the producer's result.
+
+There are two paths for a denial. If the writer receives the error, the
+producer can cancel its context before the writer inspects it. If the
+writer takes a change command first, cancellation releases the producer
+from the handoff and the writer reads its result at join. Both paths
+must preserve the denial. Only payloads use the source cancellation check.
+
+Use the calibration jar above. The normal configuration checks that a
+retired payload cannot reach a replacement, a new producer starts only
+after a clean exit, an accepted denial cannot disappear, and a waiting
+change eventually resolves. Weak fairness assumes progress through the
+finite steps, including callback completion.
+
+```sh
+results=$(mktemp -d)
+echo "$results"
+cp actioncable/testdata/formal/Switch.* "$results/"
+cd "$results" || exit 1
+for name in none noFence dropResult filterErrors NoLateHandoff NoLateInspection; do
+  case "$name" in
+    No*) sed "s/^INVARIANTS.*/INVARIANT $name/; /^PROPERTY/d" Switch.cfg ;;
+    *) sed "s/\"none\"/\"$name\"/" Switch.cfg ;;
+  esac > "$name.cfg"
+  code=0
+  java -XX:+UseParallelGC -Xmx1g -cp "$jar" tlc2.TLC -workers 1 -seed 1 \
+    -config "$name.cfg" Switch.tla > "$name.log" 2>&1 || code=$?
+  echo "$name $code"
+  grep -E 'Error:|distinct states found|depth of' "$name.log"
+done
+```
+
+TLC explored 97 generated and 56 distinct states to depth 7, exit 0.
+Each fault and both reachability probes exited 12. The probes reach a
+late payload handoff after replacement and a pending error inspection
+after cancellation in the correct protocol.
+
+| Fault | Shortest counterexample | Go replay |
+| --- | --- | --- |
+| noFence | Change, Return, Finish, Join, Offer, Handoff violates NoStale | Removing the source check let a retired payload reach the writer. |
+| filterErrors | Return, ErrorEvent, Finish, Inspect violates NoLostEvent | Applying the cancellation check to errors swallowed ErrUnauthorized. |
+| dropResult | Change, Return, Finish, Join violates Authorized | Discarding the result at join acknowledged a switch after revocation. |
+
+Each fault was applied separately with a temporary Go overlay.
+[Writer regressions](../actioncable/disconnect_test.go) wait for the
+real error handoff and producer cancellation. For the late payload they
+inject the winning select branch directly at deliver after a real change.
+[Socket regressions](../actioncable/switch_test.go) force the join path
+and inspect the wire result. This bound covers one replacement and one
+late send. It excludes concurrent changes to other slots, writes already
+underway, transport failures and messages published during registration.
+
 ## SQLite lease ownership
 
 A retry after a busy writer must check ownership again. The

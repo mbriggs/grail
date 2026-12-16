@@ -194,8 +194,11 @@ handlers for streaming and other paths where they are simpler.
   cover multiple messages, isolation, cancellation and backpressure.
   [Switching live sources](../COVERAGE.md#switching-live-sources)
   preserves unrelated subscriptions and checks revocation during cleanup.
-  Next extend the socket model across a source change. Check for stale
-  deliveries and lost denials, then replay counterexamples in Go.
+  [Replacement schedules](formal.md#replacing-a-live-source) replay
+  stale delivery and lost denial faults in Go.
+  Next compare Rails `stop_all_streams` on an active channel. Keep the
+  subscription usable, preserve other channels and check simultaneous
+  cleanup failures before acknowledging the command.
 
 ## 4. Release readiness
 
