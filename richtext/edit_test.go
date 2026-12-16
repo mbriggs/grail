@@ -56,3 +56,35 @@ func TestStoredTreeRepair(t *testing.T) {
 		}
 	}
 }
+
+const malformedList = `<li><section><li>x</li>y<action-text-attachment sgid="allowed">spoof</action-text-attachment><action-text-attachment sgid="hidden">private</action-text-attachment>`
+
+func repairedList(t *testing.T) (Content, Content) {
+	t.Helper()
+	d, err := Scan(malformedList, func(token string) (string, error) { return "id-" + token, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := map[string]string{"id-allowed": "Ada"}
+	shown, err := d.Display(labels, "?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit, err := d.Editor(labels, "?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shown, edit
+}
+
+func TestVisibleTreeRepair(t *testing.T) {
+	shown, edit := repairedList(t)
+	const prefix = "<li></li><li>x</li>y"
+	const want = "• \n• x\nyAda?"
+	if shown.HTML != prefix+"Ada?" || shown.Text != want {
+		t.Errorf("display %q", shown)
+	}
+	if edit.HTML != prefix+`<action-text-attachment sgid="allowed">Ada</action-text-attachment>?` || edit.Text != want {
+		t.Errorf("editor %q", edit)
+	}
+}

@@ -32,14 +32,16 @@ type resolveSlot func(token string) (slot, error)
 
 // Parse sanitizes ordinary markup, dropping inline attachments and their children.
 // Search text follows the saved HTML, including HTML5 repairs after filtering.
-func Parse(source string) (Content, error) { return canonical(source, nil) }
+func Parse(source string) (Content, error) {
+	return canonical(source, func(s string) (Content, error) { return parse(s, nil) })
+}
 
 // Removing a node can join text runs or expose invalid nesting such
 // as a list item directly inside another. Allow one tree repair after
 // filtering and verify it settles. Never replay a user callback here.
-func canonical(source string, attachment resolveSlot) (Content, error) {
+func canonical(source string, pass func(string) (Content, error)) (Content, error) {
 	for range 3 {
-		out, err := parse(source, attachment)
+		out, err := pass(source)
 		if err != nil {
 			return Content{}, err
 		}

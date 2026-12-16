@@ -720,6 +720,7 @@ separately from earlier verification runs.
 | Empty scopes can yield aggregate rows | Fixed. [Direct and nested counts](../arel/empty_group_test.go) reproduced an extra row on both engines and a PostgreSQL ROLLUP grand total. Ordinary empty input still produces totals. |
 | Missing sources and invalid sort expressions can compile | Fixed. [Compiler regressions](../arel/omission_test.go) distinguish an explicit SQLite empty name from a missing source and validate omitted orders without adding binds. |
 | Priority filters can miss ownership changes | [Grouped updates](../arel/priority_write_test.go) now recheck direct columns after a PostgreSQL lock wait. Joined priorities stay inside the key query. [Rails and Grail](../record/value_order_rails_test.go) both retain all rows for an empty list with filtering off. |
+| Signed references bypass HTML5 repair | [Display and editor output](../richtext/edit_test.go) reproduced invalid list nesting. Scan now binds verified IDs after repair. [Chromium](../richtext/browser_test.go) checks the DOM, visible tokens and a second edit after revocation. |
 | Zero durations can survive JSON omission | Check empty parts separately from [calendar parts that cancel only nominally](../calendar/conversion_test.go). |
 | Submitted versions can be ignored | A regenerated delete requires an explicit version. Compare scaffold updates, no-op edits and deletes with [Stockroom](../examples/store/web/products.go). |
 

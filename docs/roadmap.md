@@ -15,10 +15,6 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 1. Check the review against current code
 
-- [ ] **Check request and rendering failures.** Exercise the pinned WebSocket
-  handshake and shutdown, inherited filters on partial controllers, canceled
-  writes, asset cache headers and HTML5 repair around signed rich-text slots.
-  Check the parsed DOM in a browser and verify authorization after repair.
 - [ ] **Check persistence and recovery.** Rehearse migration failures with
   useful diagnostics and no leaked secrets, duplicate reversions, catalog
   fidelity, transaction callback panics, database cleanup, worker retries,

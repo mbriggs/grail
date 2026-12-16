@@ -21,8 +21,8 @@ func (d Document) GoString() string { return d.String() }
 // sgid in data-trix-attachment. It discards submitted presentation details
 // and verifies attachment signatures without granting access to their
 // targets. Pass a local verifier. Any verification error rejects that slot.
-// Bound input size before scanning. The document retains the original
-// source when it contains references.
+// Bound input size before scanning. The document retains sanitized
+// markup when it contains references.
 func Scan(source string, verify func(string) (string, error)) (Document, error) {
 	docs, err := ScanMany([]string{source}, verify)
 	if err != nil {
@@ -41,32 +41,35 @@ func ScanMany(sources []string, verify func(string) (string, error)) ([]Document
 	docs := make([]Document, len(sources))
 	for i, source := range sources {
 		d := &docs[i]
-		out, err := parse(source, func(token string) (slot, error) {
+		// HTML5 repair can move slots. Bind identities in the final tree's
+		// order and never replay the verifier while repairing the markup.
+		var tokens []string
+		out, err := canonical(source, func(s string) (Content, error) {
+			tokens = tokens[:0]
+			return parse(s, func(token string) (slot, error) {
+				tokens = append(tokens, token)
+				return slot{retain: true}, nil
+			})
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(tokens) == 0 {
+			d.ordinary = out
+			continue
+		}
+		d.source = string(out.HTML)
+		d.ids = make([]string, len(tokens))
+		for j, token := range tokens {
 			id, ok := verified[token]
 			if !ok && token != "" {
-				var err error
 				id, err = verify(token)
 				if err != nil {
 					id = ""
 				}
 				verified[token] = id
 			}
-			d.ids = append(d.ids, id)
-			return slot{}, nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		if len(d.ids) == 0 {
-			d.ordinary = out
-			if source != string(out.HTML) {
-				d.ordinary, err = Parse(string(out.HTML))
-				if err != nil {
-					return nil, err
-				}
-			}
-		} else {
-			d.source = source
+			d.ids[j] = id
 		}
 	}
 	return docs, nil
@@ -116,8 +119,10 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 	if len(d.ids) == 0 {
 		return markup, out.Text, nil
 	}
-	index, err := canonical(markup, func(string) (slot, error) {
-		return slot{retain: true, index: placeholder}, nil
+	index, err := canonical(markup, func(s string) (Content, error) {
+		return parse(s, func(string) (slot, error) {
+			return slot{retain: true, index: placeholder}, nil
+		})
 	})
 	if err != nil {
 		return "", "", err
