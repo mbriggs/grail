@@ -1214,7 +1214,8 @@ submitted values and shows errors beside their fields.
 
 ### Edit pack sizes
 
-Apply the [packs migration](db/migrate/20261216080000_product_packs.sql).
+Apply the [packs](db/migrate/20261216080000_product_packs.sql) and
+[barcodes](db/migrate/20261216090000_pack_barcodes.sql) migrations.
 On the same page, choose **Add pack**, enter a label and units per pack,
 then save. For example, a carton of 12 and a tray of 6 can belong to the
 same product. Adding rows needs JavaScript. Existing rows can be edited
@@ -1228,6 +1229,18 @@ appear at most once. Omitting a saved row preserves it. Save removals
 before adding more packs at the 32-row limit. All pack writers must
 advance the product lock version. A pack-only edit advances it once
 without generating a stock label or broadcast.
+
+Choose **Add barcode** inside a pack to enter a code of 1 to 32 digits.
+Leading zeroes survive editing. You can add a pack and its codes together.
+Each pack has room for eight codes. Save removals before adding codes at
+the limit. Removing a pack also deletes its codes.
+
+The [barcode editor](barcodes.go) handles a second collection inside
+each pack. In `product[packs_attributes][73][barcodes_attributes][9][code]`,
+73 and 9 only group controls. The submitted pack ID must belong to the
+current product and the barcode ID must belong to that pack. Changing
+only a barcode advances the product version once. A rejected edit
+preserves the entered codes and pending removals for correction.
 
 The editor renders the whole warehouse list and uses the default form
 body limit. Large catalogs need a bounded selection of warehouses. Keep

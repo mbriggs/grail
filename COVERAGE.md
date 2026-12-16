@@ -2433,12 +2433,12 @@ Two tabs on the same screen may still see the same notice.
 checks the submitted limit before rejecting blank additions and resolves
 saved children through the association. Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/nested_attributes_test.rb)
 cover rejection, destruction and limits. [TestRailsPacks](examples/sqlite/packs_test.go)
-feeds the same six encoded requests through the shop and
+feeds the same encoded requests through the shop and
 [Rack with Active Record on PostgreSQL](examples/sqlite/testdata/packs.rb).
-Compare each outcome and every owner's labels and quantities after every
+Compare each outcome and every owner's labels, quantities and barcodes after every
 request. The Ruby adapter maps missing children and excess rows to 409.
 Grail also rejects duplicate IDs and caps the whole editable collection.
-The comparison uses numeric child indices and a flat collection.
+The comparison uses numeric child indices at both levels.
 
 [Chromium](examples/sqlite/testdata/locations.mjs) adds and discards
 rows, corrects an invalid integer and preserves escaped labels and a
@@ -2448,6 +2448,25 @@ edit, a label enqueue and a broadcast. The request test checks complete
 rollback, retry and stale replay. Separate Go overlays allowing an ID
 twice or bypassing the catalog limit by omitting saved rows both gave
 303 where the regressions required 409.
+
+### Barcodes within packs
+
+[Active Record's grandchild tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/nested_attributes_test.rb#L1139-L1155)
+cover changing, deleting and adding children through their parent.
+The [inventory editor](examples/sqlite/barcodes.go) preloads codes for
+all packs and validates ownership inside each pack. The comparison
+includes IDs from a sibling pack and another product, sparse additions,
+blank rows, per-pack limits and a new pack submitted with a code.
+Chromium checks removal across a rejected edit, leading zeroes and
+deletion with the parent. A trigger aborting a barcode insert rolls
+back earlier child edits, stock, version, enqueue and broadcast.
+An overlay allowing duplicate barcode IDs returned 303 instead of 409.
+
+The second level uses existing form and association APIs. It adds a shop
+table and generated records without changing the generator or framework.
+The shop owns field names, limits, validation and deletion rules. This
+checks two collection levels and a bounded catalog. Build and runtime
+costs for the additional table remain unmeasured.
 
 ## Nested writes
 

@@ -181,9 +181,12 @@ handlers for streaming and other paths where they are simpler.
   cover exact decimal prices, open date ranges and SQLite operator retry.
   [Pruning during a live claim](../COVERAGE.md#pruning-during-a-live-claim)
   distinguishes registration loss from lease expiry and checks stale
-  acknowledgements after slot transfer. Next compare nested collections
-  across two levels of an editable form with Rails. Check parent-scoped
-  IDs, sparse additions, deletion, rejected redisplay and rollback.
+  acknowledgements after slot transfer. [Barcodes within packs](../COVERAGE.md#barcodes-within-packs)
+  cover two editable collection levels, parent-scoped IDs, sparse
+  additions, removal, redisplay and rollback. Next evaluate sharing
+  indexed field parsing across placements, packs and barcodes. Compare
+  application code, malformed inputs and costs at the catalog limits
+  before promoting any common behavior.
 
 ## 4. Release readiness
 

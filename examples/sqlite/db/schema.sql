@@ -148,6 +148,12 @@ CREATE TABLE packs (
     units INTEGER NOT NULL CHECK (units BETWEEN 1 AND 2147483647)
 ) STRICT
 ;
+CREATE TABLE barcodes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pack_id INTEGER NOT NULL REFERENCES packs ON DELETE CASCADE,
+    code TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 32 AND code NOT GLOB '*[^0-9]*')
+) STRICT
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -194,6 +200,8 @@ CREATE INDEX grail_jobs_expiring_processes ON grail_jobs_processes(expires_at)
 CREATE INDEX gallery_by_product ON gallery_photos(product_id)
 ;
 CREATE INDEX packs_by_product ON packs(product_id)
+;
+CREATE INDEX barcodes_by_pack ON barcodes(pack_id)
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -312,3 +320,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216053000);
 INSERT INTO schema_migrations(version) VALUES (20261216060000);
 INSERT INTO schema_migrations(version) VALUES (20261216070000);
 INSERT INTO schema_migrations(version) VALUES (20261216080000);
+INSERT INTO schema_migrations(version) VALUES (20261216090000);

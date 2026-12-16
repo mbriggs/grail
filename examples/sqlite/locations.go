@@ -65,37 +65,70 @@ var locationsPage = template.Must(web.Templates().Parse(`{{define "locations"}}<
 </fieldset>
 {{end}}
 <section id="packs"><h2>Pack sizes</h2>
-{{range .Packs}}<fieldset><legend>Pack</legend>
+{{range .Packs}}<fieldset data-scope="{{.Scope}}"><legend>Pack</legend>
 {{if .ID}}<input type="hidden" name="{{.Scope}}[id]" value="{{.ID}}">{{end}}
 {{template "controls" .Form}}
+{{range .Barcodes}}<div data-barcode>
+{{if .ID}}<input type="hidden" name="{{.Scope}}[id]" value="{{.ID}}">{{end}}
+{{template "controls" .Form}}
+{{if not .ID}}<button type="button" data-drop-code>Discard barcode</button>{{end}}
+</div>{{end}}
+<button type="button" hidden data-add-code>Add barcode</button>
 {{if not .ID}}<button type="button" data-discard>Discard pack</button>{{end}}
 </fieldset>{{end}}
 <template id="new-pack"><fieldset><legend>Pack</legend>
 <label>Pack label <input data-field="label"></label>
 <label>Units per pack <input data-field="units" inputmode="numeric"></label>
+<button type="button" data-add-code>Add barcode</button>
 <button type="button" data-discard>Discard pack</button>
 </fieldset></template>
+<template id="new-code"><div data-barcode>
+<label>Barcode <input inputmode="numeric"></label>
+<button type="button" data-drop-code>Discard barcode</button>
+</div></template>
 <button type="button" hidden id="add-pack" data-limit="{{.PackLimit}}">Add pack</button></section>
 <button>Save</button></form>
 <script>
+const codeLimit = {{.BarcodeLimit}}
+function refreshCodes(row) {
+  const button = row.querySelector("[data-add-code]")
+  button.hidden = false
+  const count = row.querySelectorAll("[data-barcode]").length
+  button.disabled = count >= codeLimit
+  row.dataset.nextCode ??= count
+}
 const packs = document.querySelector("#packs")
 const addPack = document.querySelector("#add-pack")
 let packIndex = packs.querySelectorAll("fieldset").length
 function refreshPackLimit() {
   addPack.disabled = packs.querySelectorAll("fieldset").length >= Number(addPack.dataset.limit)
 }
+for (const row of packs.querySelectorAll("fieldset")) refreshCodes(row)
 addPack.hidden = false
 refreshPackLimit()
 addPack.onclick = () => {
   const row = document.querySelector("#new-pack").content.firstElementChild.cloneNode(true)
   const scope = "product[packs_attributes][" + packIndex++ + "]"
   for (const input of row.querySelectorAll("input")) input.name = scope + "[" + input.dataset.field + "]"
+  row.dataset.scope = scope
+  refreshCodes(row)
   addPack.before(row)
   refreshPackLimit()
   row.querySelector("input").focus()
 }
 packs.onclick = event => {
-  if (event.target.matches("[data-discard]")) {
+  const row = event.target.closest("fieldset")
+  if (event.target.matches("[data-add-code]")) {
+    const code = document.querySelector("#new-code").content.firstElementChild.cloneNode(true)
+    const input = code.querySelector("input")
+    input.name = row.dataset.scope + "[barcodes_attributes][" + row.dataset.nextCode++ + "][code]"
+    event.target.before(code)
+    refreshCodes(row)
+    input.focus()
+  } else if (event.target.matches("[data-drop-code]")) {
+    event.target.closest("[data-barcode]").remove()
+    refreshCodes(row)
+  } else if (event.target.matches("[data-discard]")) {
     event.target.closest("fieldset").remove()
     refreshPackLimit()
   }
@@ -198,7 +231,8 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 		return p, err
 	}
 	page.Name, page.Version = p.Name, p.LockVersion
-	p.Packs, err = inventory.Packs.Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).All(ctx, db)
+	p.Packs, err = inventory.Packs.Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).
+		Preload(inventory.Packs.Barcodes.Order(inventory.Barcodes.ID.Asc())).All(ctx, db)
 	if err != nil {
 		return p, err
 	}

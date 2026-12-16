@@ -473,6 +473,7 @@ github.com/mbriggs/grail/examples/sqlite.TestDirectPhoto
 github.com/mbriggs/grail/examples/sqlite.TestAbandonedPhoto
 github.com/mbriggs/grail/examples/sqlite.TestLocationEdits
 github.com/mbriggs/grail/examples/sqlite.TestPackEdits
+github.com/mbriggs/grail/examples/sqlite.TestBarcodeEdits
 github.com/mbriggs/grail/examples/sqlite.TestLocationFileCollisions
 github.com/mbriggs/grail/examples/sqlite.TestSparseLocations
 github.com/mbriggs/grail/examples/store.TestReplyWorker

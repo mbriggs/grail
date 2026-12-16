@@ -22,6 +22,8 @@ const maxPacks = 32
 
 func (locationPage) PackLimit() int { return maxPacks }
 
+var barcodeField = regexp.MustCompile(`^\[(0|[1-9][0-9]*)\]\[barcodes_attributes\]\[(0|[1-9][0-9]*)\]\[(id|code|_destroy)\]$`)
+
 var indexedField = regexp.MustCompile(`^\[(0|[1-9][0-9]*)\]\[([a-z_]+)\]$`)
 
 // Each index groups one row. Never use it as an ID or allocate by its value.
@@ -35,7 +37,12 @@ func indexedScopes(values url.Values, prefix string, limit int, fields ...string
 			continue
 		}
 		m := indexedField.FindStringSubmatch(tail)
-		if m == nil || !slices.Contains(fields, m[2]) {
+		if m == nil && prefix == packScope {
+			m = barcodeField.FindStringSubmatch(tail)
+			if m == nil {
+				return nil, record.ErrStale
+			}
+		} else if m == nil || !slices.Contains(fields, m[2]) {
 			return nil, record.ErrStale
 		}
 		if !seen[m[1]] {
@@ -57,6 +64,8 @@ func indexedScopes(values url.Values, prefix string, limit int, fields ...string
 
 type packRow struct {
 	Scope          string
+	source         string
+	Barcodes       []barcodeRow
 	ID             int64
 	Form           web.Form[inventory.Pack]
 	label          string
@@ -97,7 +106,7 @@ func (page *locationPage) bindPacks(product inventory.Product, v url.Values) (bo
 	}
 	valid := true
 	for _, scope := range scopes {
-		id, err := packID(v[scope+"[id]"])
+		id, err := childID(v[scope+"[id]"])
 		if err != nil {
 			return false, err
 		}
@@ -125,14 +134,26 @@ func (page *locationPage) bindPacks(product inventory.Product, v url.Values) (bo
 			}
 			page.Packs = append(page.Packs, packRow{})
 		}
+		page.Packs[i].source = scope
 		if !page.Packs[i].bind(i, old, values) {
 			valid = false
 		}
 	}
+	for i := range page.Packs {
+		var codes []inventory.Barcode
+		if i < len(product.Packs) {
+			codes = product.Packs[i].Barcodes
+		}
+		ok, err := page.Packs[i].bindBarcodes(codes, v)
+		if err != nil {
+			return false, err
+		}
+		valid = valid && ok
+	}
 	return valid, nil
 }
 
-func packID(raw []string) (int64, error) {
+func childID(raw []string) (int64, error) {
 	if len(raw) == 0 || len(raw) == 1 && raw[0] == "" {
 		return 0, nil
 	}
@@ -146,17 +167,9 @@ func packID(raw []string) (int64, error) {
 func packValues(v url.Values, scope string, i int, old inventory.Pack) (url.Values, bool, error) {
 	dest := fmt.Sprintf("%s[%d]", packScope, i)
 	out := url.Values{}
-	remove := false
-	if raw := v[scope+"[_destroy]"]; len(raw) != 0 {
-		var err error
-		if len(raw) == 1 {
-			remove, err = params.Scalar[bool](raw)
-		} else {
-			remove, err = params.Checkbox(raw)
-		}
-		if err != nil {
-			return nil, false, record.ErrStale
-		}
+	remove, err := destroyValue(v[scope+"[_destroy]"])
+	if err != nil {
+		return nil, false, err
 	}
 	out.Set(dest+"[_destroy]", "0")
 	if remove {
@@ -180,6 +193,14 @@ func packValues(v url.Values, scope string, i int, old inventory.Pack) (url.Valu
 		}
 		out[dest+name] = raw
 	}
+	if old.ID == 0 && blank && !remove {
+		for key := range v {
+			if strings.HasPrefix(key, scope+"[barcodes_attributes]") {
+				blank = false
+				break
+			}
+		}
+	}
 	return out, old.ID == 0 && (blank || remove), nil
 }
 
@@ -187,27 +208,35 @@ func (page locationPage) savePacks(ctx context.Context, tx *sqlite.Tx, product i
 	children := inventory.Products.Packs.For(product)
 	p := inventory.Packs
 	changed := false
-	for _, r := range page.Packs {
-		if !r.change {
-			continue
+	for i, r := range page.Packs {
+		var pack inventory.Pack
+		if r.ID != 0 {
+			pack = product.Packs[i]
 		}
 		var n int64
 		var err error
 		switch {
 		case r.ID == 0:
-			_, err = children.Create(ctx, tx, p.Label.Set(r.label), p.Units.Set(r.units))
+			pack, err = children.Create(ctx, tx, p.Label.Set(r.label), p.Units.Set(r.units))
 		case r.remove:
 			n, err = children.Where(p.ID.Eq(r.ID)).DeleteAll(ctx, tx)
-		default:
+		case r.change:
 			n, err = children.Where(p.ID.Eq(r.ID)).UpdateAll(ctx, tx, p.Label.Set(r.label), p.Units.Set(r.units))
 		}
 		if err != nil {
 			return false, err
 		}
-		if r.ID != 0 && n != 1 {
+		if r.ID != 0 && r.change && n != 1 {
 			return false, record.ErrStale
 		}
-		changed = true
+		changed = changed || r.change
+		if !r.remove {
+			saved, err := r.saveBarcodes(ctx, tx, pack)
+			if err != nil {
+				return false, err
+			}
+			changed = changed || saved
+		}
 	}
 	return changed, nil
 }

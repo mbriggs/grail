@@ -11,6 +11,176 @@ import (
 	"time"
 )
 
+type Barcode struct {
+	revision *Barcode `db:"-" json:"-"`
+	ID       int64    `db:"id"`
+	PackID   int64    `db:"pack_id"`
+	Code     string   `db:"code"`
+	Pack     *Pack    `db:"-" json:"-"`
+}
+
+func snapshotBarcode(row *Barcode) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsBarcode) Original(row Barcode) (Barcode, bool) {
+	if row.revision == nil {
+		return Barcode{}, false
+	}
+	baseline := *row.revision
+	snapshotBarcode(&baseline)
+	return *baseline.revision, true
+}
+
+type opsBarcode struct{}
+
+var batchesBarcode = record.BatchSchema[Barcode]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*Barcode) any{
+	"id":      func(row *Barcode) any { return row.ID },
+	"pack_id": func(row *Barcode) any { return row.PackID },
+	"code":    func(row *Barcode) any { return row.Code },
+}}
+
+func relationBarcode() sqlite.Relation[Barcode] {
+	return sqlite.From[Barcode]("", "barcodes", []string{"id", "pack_id", "code"}, func(row *Barcode) []any { return []any{&row.ID, &row.PackID, &row.Code} }).WithBatchSchema(&batchesBarcode).WithSnapshot(snapshotBarcode)
+}
+
+type tableBarcode struct {
+	sqlite.Relation[Barcode]
+	opsBarcode
+	ID     arel.Number[*Barcode, int64, int64, float64]
+	PackID arel.Number[*Barcode, int64, int64, float64]
+	Code   arel.SQLiteText[*Barcode]
+	Pack   sqlite.Association[Barcode, Pack]
+}
+
+var Barcodes = tableBarcode{
+	Relation: relationBarcode(),
+	ID:       arel.NumericColumn[*Barcode, int64, int64, float64]("id"),
+	PackID:   arel.NumericColumn[*Barcode, int64, int64, float64]("pack_id"),
+	Code:     arel.SQLiteTextColumn[*Barcode]("code"),
+	Pack: sqlite.NewAssociation("Barcode.Pack", relationPack(), []string{"id"}, func(row *Barcode) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.PackID)}
+	}, func(row *Barcode, items []Pack) {
+		row.Pack = nil
+		if len(items) > 0 {
+			row.Pack = &items[0]
+		}
+	}).WithForeignKeys([]string{"pack_id"}),
+}
+
+func (opsBarcode) Diff(before, after *Barcode) record.Diff[Barcode] {
+	var d record.Diff[Barcode]
+	record.Compare(&d, &Barcodes.ID, before.ID, after.ID)
+	record.Compare(&d, &Barcodes.PackID, before.PackID, after.PackID)
+	record.Compare(&d, &Barcodes.Code, before.Code, after.Code)
+	return d
+}
+func defaultsBarcode() Barcode {
+	return Barcode{}
+}
+
+var storeBarcode = sqlite.NewStore[Barcode]("", "barcodes", []string{"id"}, []string{"id", "pack_id", "code"}, []string(nil), relationBarcode())
+
+func (opsBarcode) BuildInsert(rows []record.Row[Barcode], opts record.InsertOptions[Barcode]) (arel.Mutation[*Barcode], error) {
+	return storeBarcode.BuildInsert(rows, opts)
+}
+
+func (opsBarcode) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Barcode], opts record.InsertOptions[Barcode]) ([]Barcode, error) {
+	return storeBarcode.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsBarcode) BuildUpsert(rows []record.Row[Barcode], opts record.UpsertOptions[Barcode]) (arel.Mutation[*Barcode], error) {
+	return storeBarcode.BuildUpsert(rows, opts)
+}
+
+func (opsBarcode) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Barcode], opts record.UpsertOptions[Barcode]) ([]Barcode, error) {
+	return storeBarcode.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsBarcode) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Barcode]) (Barcode, bool, error) {
+	return storeBarcode.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsBarcode) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Barcode]) (Barcode, bool, error) {
+	return storeBarcode.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsBarcode) Key(keyID int64) record.Key[Barcode] {
+	return record.NewKey[Barcode](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsBarcode) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Barcode]) (Barcode, error) {
+	return storeBarcode.Create(ctx, db, fields...)
+}
+
+func (opsBarcode) Find(ctx context.Context, db sqlite.DB, keyID int64) (Barcode, error) {
+	return storeBarcode.Find(ctx, db, keyID)
+}
+
+func (opsBarcode) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Barcode]) (Barcode, error) {
+	return storeBarcode.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsBarcode) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Barcode, error) {
+	return storeBarcode.Destroy(ctx, db, keyID)
+}
+
+var draftBarcode = defaultsBarcode()
+
+func (opsBarcode) New() Barcode {
+	row := defaultsBarcode()
+	row.revision = &draftBarcode
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsBarcode) Changes(row Barcode) record.Diff[Barcode] {
+	if row.revision == nil {
+		return record.Diff[Barcode]{}
+	}
+	before := row.revision
+	if row.revision != &draftBarcode {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsBarcode) Save(ctx context.Context, db sqlite.DB, row Barcode) (Barcode, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Barcode{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeBarcode.Update(ctx, db, keys, fields...)
+}
+
+func (opsBarcode) writePlan(row Barcode, collect bool) ([]any, record.Row[Barcode], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Barcode: use New or load a full record")
+	}
+	insert := before == &draftBarcode
+	var fields record.Row[Barcode]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Barcodes.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Barcodes.PackID, before.PackID, row.PackID, insert)
+		record.AppendChange(&fields, &Barcodes.Code, before.Code, row.Code, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
 type Category struct {
 	revision   *Category  `db:"-" json:"-"`
 	ID         int64      `db:"id"`
@@ -577,12 +747,13 @@ func (opsOriginalUpload) writePlan(row OriginalUpload, collect bool) ([]any, rec
 }
 
 type Pack struct {
-	revision  *Pack    `db:"-" json:"-"`
-	ID        int64    `db:"id"`
-	ProductID int64    `db:"product_id"`
-	Label     string   `db:"label"`
-	Units     int64    `db:"units"`
-	Product   *Product `db:"-" json:"-"`
+	revision  *Pack     `db:"-" json:"-"`
+	ID        int64     `db:"id"`
+	ProductID int64     `db:"product_id"`
+	Label     string    `db:"label"`
+	Units     int64     `db:"units"`
+	Barcodes  []Barcode `db:"-" json:"-"`
+	Product   *Product  `db:"-" json:"-"`
 }
 
 func snapshotPack(row *Pack) {
@@ -622,6 +793,7 @@ type tablePack struct {
 	ProductID arel.Number[*Pack, int64, int64, float64]
 	Label     arel.SQLiteText[*Pack]
 	Units     arel.Number[*Pack, int64, int64, float64]
+	Barcodes  childAssociation[Pack, Barcode]
 	Product   sqlite.Association[Pack, Product]
 }
 
@@ -631,6 +803,14 @@ var Packs = tablePack{
 	ProductID: arel.NumericColumn[*Pack, int64, int64, float64]("product_id"),
 	Label:     arel.SQLiteTextColumn[*Pack]("label"),
 	Units:     arel.NumericColumn[*Pack, int64, int64, float64]("units"),
+	Barcodes: childAssociation[Pack, Barcode]{sqlite.NewAssociation("Pack.Barcodes", relationBarcode(), []string{"pack_id"}, func(row *Pack) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Pack, items []Barcode) {
+		if items == nil {
+			items = []Barcode{}
+		}
+		row.Barcodes = items
+	}).WithParent("packs", []string{"id"}).WithInverse("Barcode.Pack", func(child *Barcode, owner *Pack) { child.Pack = owner }), &storeBarcode, childPlanner[Barcode](opsBarcode{}).writePlan},
 	Product: sqlite.NewAssociation("Pack.Product", relationProduct(), []string{"id"}, func(row *Pack) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
 	}, func(row *Pack, items []Product) {
