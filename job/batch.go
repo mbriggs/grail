@@ -11,13 +11,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
 
 // BatchID identifies a group of logical jobs. Zero selects independent work.
 type BatchID int64
 
-var ErrBatchFinished = errors.New("job: batch already finished")
+var ErrBatchFinished = jobrun.ErrBatchFinished
 
 func batchError(err error) error {
 	var pg *pgconn.PgError

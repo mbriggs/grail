@@ -7,6 +7,7 @@ import (
 )
 
 var (
+	ErrBatchFinished   = errors.New("job: batch already finished")
 	ErrSerialization   = errors.New("job: cannot serialize arguments")
 	ErrDeserialization = errors.New("job: cannot deserialize arguments")
 	ErrInvalidPayload  = errors.New("job: invalid payload")

@@ -2464,6 +2464,22 @@ previews without shared disk. A lost PUT response can leave an object
 until cleanup. Keep a single private primary per prefix and use the
 reservation-aware sweeper.
 
+### D86. What commits when a bulk submission fails?
+
+Pass a managed transaction to both queues. For example,
+`Labels.EnqueueAllWith(ctx, tx, changes, job.Options{Batch: id})`
+submits a set of snapshots. Batch membership remains explicit.
+Independent jobs can use the same operation without a batch ID.
+An observer receives one provisional event for the submission.
+
+Keep PostgreSQL COPY streaming. SQLite uses bounded multi-row inserts
+inside one savepoint. This adds a clock read and savepoint commands
+but caps the number of payloads held during encoding. If the last label
+fails to encode, a caller that handles the error and commits cannot
+publish a prefix of the run. Return the error to roll back the entire
+transaction on either engine. A deliberate discard on a full key
+counts toward batch completion, as in [Solid Queue](COVERAGE.md#bulk-label-runs).
+
 ## Pending
 
 None.

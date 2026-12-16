@@ -133,6 +133,16 @@ due times up to milliseconds. A row already present at upgrade has zero
 timestamps until a new submission. Its eligibility time may already be
 a lease deadline. Rolling back drops the timestamps.
 
+For a [SQLite label run](../examples/sqlite/README.md#finish-a-batch-of-labels),
+pass a managed `*sqlite.Tx` to `EnqueueAll(ctx, tx, values)`.
+Use `EnqueueAllWith` for shared options or `EnqueueBatch` for a slice
+of `job.Entry[T]` with individual priorities, schedules or keys.
+Immediate entries share a due time. Each insert records its own submission
+time. SQLite admits rows in input order, then uses priority to choose
+among eligible jobs. A conflict discard counts as completed batch work.
+A failed submission rolls back all its inserts to a savepoint. Return
+the error from the surrounding transaction to cancel its other work too.
+
 An automatic retry or cursor resumption submits a new schedule and may change the queue or priority. The previous attempt's events still describe that attempt. Manual replay of a parked failure resets the attempt counter and preserves the last submission. Blocking, promotion, heartbeat renewal and reclaim can change eligibility without changing either timestamp. A due time can precede submission, for example when importing past-due work.
 
 Worker events embed these fields in `Execution`. Code constructing a keyed `job.Event` literal should use `Execution: job.Execution{ScheduledAt: at}`. Readers can continue to use `event.ScheduledAt`. Producer events report requested options before commit. A mixed COPY has no single requested schedule or priority.

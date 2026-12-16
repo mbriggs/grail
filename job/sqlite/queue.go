@@ -5,9 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"errors"
 	"io/fs"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
@@ -44,17 +42,12 @@ func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at t
 // Options schedules work. Lower numbers run first among eligible jobs.
 // Equal priorities use ascending job ID. Concurrency reserves capacity
 // when work becomes ready. A full key blocks or discards the job.
-type Options struct {
-	Batch       job.BatchID
-	At          time.Time
-	Priority    int32
-	Concurrency job.Concurrency
-}
+type Options = job.Options
 
 // EnqueueWith stores scheduling and priority in the caller's transaction.
 func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, opts Options) (err error) {
 	if o := observer(ctx); o != nil {
-		defer observeEnqueue(ctx, o, string(q), tx, opts, time.Now(), &err)
+		defer observeEnqueue(ctx, o, string(q), tx, opts, 0, time.Now(), &err)
 	}
 	if q == "" {
 		return engine.ErrSchedule
@@ -67,11 +60,7 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, op
 	if err != nil {
 		return err
 	}
-	err = engine.EnqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
-	if err != nil && opts.Batch != 0 && strings.Contains(err.Error(), "batch already finished") {
-		return errors.Join(job.ErrBatchFinished, err)
-	}
-	return err
+	return engine.EnqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
 }
 
 // Runner sets the retry policy at the consumer. Zero selects five attempts

@@ -120,3 +120,21 @@ func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Pro
 	}
 	return updated, err
 }
+
+// ReprintLabels snapshots the selected products in staff selection order.
+// Duplicate IDs print once. A missing product rejects the whole run.
+func ReprintLabels(ctx context.Context, tx *sqlite.Tx, ids []int64, opts sqlitejob.Options) error {
+	keys := make([]record.Key[inventory.Product], len(ids))
+	for i, id := range ids {
+		keys[i] = inventory.Products.Key(id)
+	}
+	products, err := inventory.Products.FindMany(ctx, tx, keys...)
+	if err != nil {
+		return err
+	}
+	labels := make([]StockChange, len(products))
+	for i, p := range products {
+		labels[i] = StockChange{p.ID, p.InventoryCount, p.LockVersion}
+	}
+	return Labels.EnqueueAllWith(ctx, tx, labels, opts)
+}

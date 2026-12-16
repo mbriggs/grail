@@ -37,9 +37,11 @@ func publishPromotions(ctx context.Context, promotions []engine.Promotion) {
 	}
 }
 
-func observeEnqueue(ctx context.Context, o job.Observer, queue string, tx sqlite.Execer, opts Options, start time.Time, err *error) {
+func observeEnqueue(ctx context.Context, o job.Observer, queue string, tx sqlite.Execer, opts Options, bulk int, start time.Time, err *error) {
 	e := job.Event{Kind: job.Enqueue, Execution: job.Execution{Queue: queue, Priority: opts.Priority, ScheduledAt: opts.At}, BatchID: opts.Batch, Count: 1, Duration: time.Since(start), Err: *err}
-	if !opts.At.IsZero() {
+	if bulk > 0 {
+		e.Kind, e.Count = job.EnqueueAll, bulk
+	} else if !opts.At.IsZero() {
 		e.Kind = job.EnqueueAt
 	}
 	switch tx.(type) {

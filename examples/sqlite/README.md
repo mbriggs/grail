@@ -333,14 +333,15 @@ const audit sqlitejob.Queue[job.BatchResult] = "inventory.audit"
 id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{
     OnFinish: sqlitejob.BatchCallback{Queue: audit},
 }, func(tx *sqlite.Tx, id job.BatchID) error {
-    for _, change := range changes {
-        if err := Labels.EnqueueWith(ctx, tx, change, sqlitejob.Options{Batch: id}); err != nil {
-            return err
-        }
-    }
-    return nil
+    return Labels.EnqueueAllWith(ctx, tx, changes, sqlitejob.Options{Batch: id})
 })
 ```
+
+For a staff reprint, [ReprintLabels](stock.go) looks up all selected IDs
+in the same transaction. Repeated IDs print once. A missing product
+rejects the run. The [printer test](label_run_test.go) shows how a
+printer reservation, an urgent request and a future delivery interact.
+The printed count comes from the selected product revision.
 
 Use `StartBatchTx` inside a stock transaction. Register
 `sqlitejob.BatchMaintenance(db)` alongside `Labels.Poll(db, printLabel)`

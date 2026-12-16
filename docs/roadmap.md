@@ -148,9 +148,11 @@ handlers for streaming and other paths where they are simpler.
   isolation and rollback across the stock update and its durable effects.
   [Permitted label arguments](../COVERAGE.md#permitted-label-arguments)
   cover rejected edits, stored fields, retry snapshots and encoding errors.
-  Next compare SQLite bulk submission with Active Job, Solid Queue and
-  PostgreSQL COPY. Exercise a label run with scheduled jobs, priorities,
-  batch membership, admission limits and rollback on a late failure.
+  [Bulk label runs](../COVERAGE.md#bulk-label-runs) cover both queues,
+  Active Job and Solid Queue, including admission and late rollback.
+  Next compare recurring enqueue hooks on SQLite with PostgreSQL and
+  Solid Queue. Exercise a skipped label run, duplicate occurrence,
+  failed hook and restart. Check which effects survive each outcome.
 
 ## 4. Release readiness
 

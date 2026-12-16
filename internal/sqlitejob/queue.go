@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -22,11 +23,25 @@ func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error
 }
 
 func EnqueueWith(ctx context.Context, tx writer, queue string, payload, environment []byte, at time.Time, priority int32, limit jobrun.Concurrency, batch int64) error {
+	if batch != 0 || limit != (jobrun.Concurrency{}) {
+		return EnqueueMany(ctx, tx, queue, environment, 1, func(int) (Submission, error) {
+			return Submission{payload, at, priority, limit, batch}, nil
+		})
+	}
+	due, err := dueMillis(at)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,environment,available_at,priority) VALUES(?,?,?,coalesce(?,"+now+"),?)", queue, payload, environment, due, priority)
+	return err
+}
+
+func dueMillis(at time.Time) (any, error) {
 	// Round up so millisecond storage cannot make a future job eligible early.
 	var due any
 	if !at.IsZero() {
 		if at.Year() < 1 || at.Year() > 9999 {
-			return ErrSchedule
+			return nil, ErrSchedule
 		}
 		ms := at.UnixMilli()
 		if at.Nanosecond()%1_000_000 != 0 {
@@ -34,20 +49,54 @@ func EnqueueWith(ctx context.Context, tx writer, queue string, payload, environm
 		}
 		due = ms
 	}
-	if batch == 0 && limit == (jobrun.Concurrency{}) {
-		_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,environment,available_at,priority) VALUES(?,?,?,coalesce(?,"+now+"),?)", queue, payload, environment, due, priority)
-		return err
-	}
-	var cols [4]any
-	if limit != (jobrun.Concurrency{}) {
-		var err error
-		cols, err = LimitColumns(queue, limit)
-		if err != nil {
+	return due, nil
+}
+
+type Submission struct {
+	Payload  []byte
+	At       time.Time
+	Priority int32
+	Limit    jobrun.Concurrency
+	Batch    int64
+}
+
+// EnqueueMany requires the caller to roll back all pages on error.
+// Keep each INSERT below 999 variables, even on older SQLite builds.
+func EnqueueMany(ctx context.Context, tx writer, queue string, env []byte, n int, row func(int) (Submission, error)) error {
+	const insert = "INSERT INTO grail_jobs_pending(queue,environment,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,batch_id) VALUES"
+	const values = "(?1,?2,?,coalesce(?," + now + "),?,?,?,?,?,nullif(?,0)),"
+	const page = 120
+	args := make([]any, 2, 2+8*min(page, n))
+	args[0], args[1] = queue, env
+	for start := 0; start < n; start += page {
+		count := min(page, n-start)
+		args = args[:2]
+		batched := false
+		for i := range count {
+			s, err := row(start + i)
+			if err != nil {
+				return err
+			}
+			due, err := dueMillis(s.At)
+			if err != nil {
+				return err
+			}
+			cols, err := LimitColumns(queue, s.Limit)
+			if err != nil {
+				return err
+			}
+			batched = batched || s.Batch != 0
+			args = append(args, s.Payload, due, s.Priority, cols[0], cols[1], cols[2], cols[3], s.Batch)
+		}
+		stmt := insert + strings.TrimSuffix(strings.Repeat(values, count), ",")
+		if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
+			if batched && strings.Contains(err.Error(), "batch already finished") {
+				return errors.Join(jobrun.ErrBatchFinished, err)
+			}
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,environment,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,batch_id) VALUES(?,?,?,coalesce(?,"+now+"),?,?,?,?,?,nullif(?,0))", queue, payload, environment, due, priority, cols[0], cols[1], cols[2], cols[3], batch)
-	return err
+	return nil
 }
 
 // LimitColumns stores only the digest, including for recurring tasks.

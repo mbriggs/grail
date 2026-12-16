@@ -10,10 +10,10 @@ import (
 // comparison can need multiple dependencies or consult one several times.
 var referenceMinimum = map[string]int{
 	"GRAIL_ACTIVE_SUPPORT_LIB": 9,
-	"GRAIL_RAILS_ROOT":         119,
+	"GRAIL_RAILS_ROOT":         120,
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
-	"GRAIL_SOLID_QUEUE_ROOT":   6,
+	"GRAIL_SOLID_QUEUE_ROOT":   7,
 	"GRAIL_PLAYWRIGHT":         38,
 }
 

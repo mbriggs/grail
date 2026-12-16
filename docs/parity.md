@@ -420,8 +420,11 @@ IDs. [Grail generates its own](../web/README.md#request-ids). Active Job
 serializes job identity and emits enqueue and perform notifications.
 Solid Queue records provider IDs for bulk enqueues. [Stockroom](../COVERAGE.md#request-correlation)
 groups the batch by request, then distinguishes deliveries by job ID
-and attempt. Bulk COPY reports a count without returning each inserted
-ID. Both engines carry request IDs into attempt reports. [SQLite
+and attempt. [Bulk submission](../COVERAGE.md#bulk-label-runs) on both
+engines reports the submitted count without returning provider IDs.
+Active Job groups by adapter. Grail callers group typed values by queue
+and pass a batch ID explicitly. SQLite protects multiple inserts with a
+savepoint. A PostgreSQL COPY error can abort the caller's transaction. Both engines carry request IDs into attempt reports. [SQLite
 job events](../COVERAGE.md#sqlite-job-events) trace a rolled-back label
 and a committed edit through retry and completion. A retry updates
 the same job in place, so it emits no second enqueue.

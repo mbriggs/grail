@@ -592,6 +592,32 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Bulk label runs
+
+[Queue tests](job/sqlite/bulk_test.go) send 257 snapshots over three
+SQLite inserts. Check input order, locale, priority, one immediate due
+time, batch counts and a single observer event. Reject the last entry
+through JSON encoding, a database trigger and a finished batch. Commit
+the surrounding transaction and inspect the jobs and batch from a
+second connection. A Go overlay bypassing the savepoint left one extra
+ready job and 719 blocked jobs across those three attempts.
+
+[The Ruby comparison](job/testdata/bulk.rb) runs Active Job's
+`perform_all_later` through the Solid Queue adapter on PostgreSQL.
+A per-job enqueue callback raises if invoked. Compare the surviving
+priorities, admission counts and batch totals with PostgreSQL COPY
+and SQLite. Six entries leave three ready, one blocked and one scheduled.
+The discarded sixth member completes immediately. See upstream
+[enqueue tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/job_test.rb#L203)
+and [batch accounting](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/batch_test.rb#L545).
+The comparison covers one queue and one adapter. It does not establish
+atomicity across databases or compare generated job IDs.
+
+[Inventory](examples/sqlite/label_run_test.go) reprints selected
+products, rejects a missing key and deduplicates repeats. Change stock
+before polling and check the original snapshots. An urgent label takes
+the next free printer slot while a future member keeps the batch open.
+
 ## Permitted label arguments
 
 [TestPermittedLabelRetry](examples/sqlite/label_parameters_test.go)
