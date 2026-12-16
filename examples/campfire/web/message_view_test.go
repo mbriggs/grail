@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/view"
+	"github.com/mbriggs/grail/web"
 )
 
 func timelineFixture(n int) *page {
@@ -329,4 +331,12 @@ func TestTimelineTemplateValidators(t *testing.T) {
 	p.Messages[0].CreatedAt = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
 	changed := serve(original, tag, 200)
 	serve(original, changed, 304)
+}
+
+func (p *page) serveTimeline(w http.ResponseWriter, r *http.Request, s *web.ViewSnapshot) error {
+	response, err := p.timelineResponse(r, s)
+	if err != nil {
+		return err
+	}
+	return web.Send(r.Context(), w, response)
 }

@@ -24,11 +24,10 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 2. Make the application paths agree
 
-- [ ] **Use Campfire to test the web conventions.** Port rooms and
-  messages one flow at a time using the
-  [session baseline](parity.md#campfire-session-and-profile-controllers).
-  Exercise controller filters, staged
-  headers, flash, forms, layouts, partials, Turbo and route precedence.
+- [ ] **Use Campfire to test the web conventions.** Use the
+  [session, room and message results](parity.md#campfire-session-and-profile-controllers)
+  to evaluate shared flash, room forms and route precedence. Preserve the
+  filter, header, layout, partial and Turbo regressions.
   Measure application code, query count, allocations and reload time.
   Delete redundant templates and routing workarounds as their replacements
   pass. Keep streaming handlers explicit. Apply the [view checks](#evidence-required-for-the-view-layer).

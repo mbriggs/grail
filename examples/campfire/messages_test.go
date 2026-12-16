@@ -656,3 +656,41 @@ func TestRoomPublication(t *testing.T) {
 		t.Fatalf("failed room should discard navigation and content after eight queries, got %d queries", q.count)
 	}
 }
+
+func TestTimelineAccess(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	expect(t, b.request(path, url.Values{"message[body]": {"private message"}}, nil), 302, "/rooms/1")
+	q := traceRequest(t, db, b, 0, nil)
+	tag := b.timeline(t, path, "", 200).Header().Get("ETag")
+	if tag == "" {
+		t.Fatal("missing validator")
+	}
+	for _, step := range []struct {
+		path, tag       string
+		status, queries int
+	}{
+		{path, "", 200, 5},
+		{path, tag, 304, 5},
+		{path + "/1", "", 200, 4},
+		{path + "/1/edit", "", 200, 4},
+	} {
+		q.count = 0
+		b.timeline(t, step.path, step.tag, step.status)
+		if q.count != step.queries {
+			t.Errorf("%s status %d used %d queries, want %d", step.path, step.status, q.count, step.queries)
+		}
+	}
+	_, err := db.Exec(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=1")
+	check(t, err)
+	q.count = 0
+	denied := b.timeline(t, path, tag, 404)
+	if q.count != 2 {
+		t.Fatalf("expected only session and access checks, got %d queries", q.count)
+	}
+	if denied.Header().Get("ETag") != "" || strings.Contains(denied.Body.String(), "private message") {
+		t.Fatal("revoked viewer received message data")
+	}
+}

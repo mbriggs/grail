@@ -734,6 +734,18 @@ The controller change added 19 production lines across five files. The
 unchanged set of room and message views took 0.82–0.85 ms to load on the
 same machine in three 300 ms runs of `BenchmarkMessageViewLoad`.
 
+[Message actions](../examples/campfire/web/messages.go) use the inherited
+session filter and stage HTML, Turbo frames and streams once. Campfire’s
+Ruby `MessagesController#index` hashes rendered bytes. Grail validates the
+template and visible data before rendering. [Request counts](../examples/campfire/messages_test.go)
+stayed at five queries for 200 and 304, four for show and edit, and two
+for a revoked viewer with a matching validator. In 30 warm requests per
+case with one message, allocations moved from 512 to 514 for 200, 325 to
+327 for 304, 533 to 535 for show and 545 to 554 for edit. The port added
+30 production lines. Moving the snapshot past authentication in an overlay
+made [the reload test](../examples/campfire/web/reload_test.go) see two
+new revision markers on the first request instead of zero.
+
 ## Review of dc6d5c1
 
 This review predates the generated shop comparisons for email, enums

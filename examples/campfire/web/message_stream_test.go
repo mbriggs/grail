@@ -21,6 +21,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/web"
 )
 
 type countedQueries struct {
@@ -297,7 +298,7 @@ func TestMessageReplay(t *testing.T) {
 	replica := func() *messageRenderer { return &messageRenderer{db: db} }
 	warm := replica()
 	site := app{db: db}
-	room := roomRequest{user: &peer, roomID: 1, views: messageViews.Snapshot()}
+	views := messageViews.Snapshot()
 	check := func(want string) {
 		t.Helper()
 		current, err := replica().delivery(ctx, 1, event, visits[1])
@@ -309,7 +310,11 @@ func TestMessageReplay(t *testing.T) {
 			t.Errorf("warm replay %q, cold %q, error %v", got, current, err)
 		}
 		w := httptest.NewRecorder()
-		if err := site.timeline(w, httptest.NewRequestWithContext(ctx, "GET", "/rooms/1/messages", nil), room); err != nil {
+		response, err := site.timeline(httptest.NewRequestWithContext(ctx, "GET", "/rooms/1/messages", nil), views, &peer, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := web.Send(ctx, w, response); err != nil {
 			t.Fatal(err)
 		}
 		if want != "draft.txt" {

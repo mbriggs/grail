@@ -325,3 +325,9 @@ func (p *page) roomHTML(token string) (template.HTML, error) {
 	err := p.renderRoom(&out, messageViews.Snapshot(), token)
 	return template.HTML(out.String()), err
 }
+
+func editHTML(snapshot *web.ViewSnapshot, m chat.Message, rich template.HTML, token, alert string, frame bool) (template.HTML, error) {
+	var out strings.Builder
+	err := renderEdit(&out, snapshot, m, rich, token, alert, frame)
+	return template.HTML(out.String()), err
+}

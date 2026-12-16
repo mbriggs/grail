@@ -112,17 +112,11 @@ func (p *page) renderRoom(w io.Writer, s *web.ViewSnapshot, token string) error 
 	return roomView.Execute(w, s, &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "rooms"}, &data)
 }
 
-func editHTML(snapshot *web.ViewSnapshot, m chat.Message, rich template.HTML, token, alert string, frame bool) (template.HTML, error) {
+func renderEdit(w io.Writer, snapshot *web.ViewSnapshot, m chat.Message, rich template.HTML, token, alert string, frame bool) error {
 	entry := editView
 	if frame {
 		entry = frameView
 	}
 	d := &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "settings", Frame: frame}
-	return entry.Render(snapshot, d, editorData{messageFile(m), alert, m.Body, rich})
-}
-
-func writeDocument(w http.ResponseWriter, status int, body template.HTML) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	io.WriteString(w, string(body))
+	return entry.Execute(w, snapshot, d, editorData{messageFile(m), alert, m.Body, rich})
 }

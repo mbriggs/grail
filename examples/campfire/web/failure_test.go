@@ -110,7 +110,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	w.Header().Set("Vary", "Origin")
 	r := httptest.NewRequest("DELETE", "/rooms/1/messages/2", nil)
 	r.Header.Set("Accept", web.TurboStream)
-	err = (&app{}).writeChange(w, r, roomRequest{roomID: 1, views: views.Snapshot()}, "remove", 2, chat.Message{})
+	err = web.Send(r.Context(), w, (&app{}).change(r, views.Snapshot(), 1, "remove", 2, chat.Message{}))
 	if err == nil || w.Body.Len() != 0 || strings.Join(w.Header().Values("Vary"), ",") != "Origin" || w.Header().Get("Content-Type") != "" || w.Header().Get("Location") != "" {
 		t.Fatal(err, w.Header(), w.Body)
 	}

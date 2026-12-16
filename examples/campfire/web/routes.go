@@ -170,11 +170,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	mux.HandleFunc("GET /{$}", actions.Custom("Home"))
 	destroyDirect := actions.Custom("DestroyDirect")
 	rooms := routes.Resources("rooms", "id", actions)
-	messages := rooms.Resources("messages", "message", web.Actions{
-		Index: a.inRoom(a.timeline), Create: a.inRoom(a.createMessage),
-		Show: a.onMessage(a.showMessage), Edit: a.onMessage(a.editMessage),
-		Update: a.onMessage(a.updateMessage), Destroy: a.onMessage(a.destroyMessage),
-	})
+	messages := rooms.Resources("messages", "message", a.messageActions())
 	messages.Resources("boosts", "boost", web.Actions{
 		Create: a.onMessage(a.createBoost), Destroy: a.onMessage(a.destroyBoost),
 	})
