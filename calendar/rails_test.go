@@ -280,3 +280,32 @@ end)
 		}
 	}
 }
+
+func TestRailsDurationComparison(t *testing.T) {
+	t.Parallel()
+	out := railsResults(t, nil, `
+parts = [0.seconds, 1.minute, 60.seconds, 1.day, 24.hours, 1.day - 24.hours,
+         1.month, 30.days, 1.year, 12.months, 1000.years, 12000.months,
+         1000.years + Rational(1, 1_000_000_000).seconds, -1.week, -7.days]
+puts JSON.generate(parts.product(parts).map do |a,b|
+  order = a <=> b
+  raise "inconsistent equality" unless (a == b) == order.zero?
+  order
+end)
+`)
+	parts := []Duration{{}, Minutes(1), Elapsed(time.Minute), Days(1), Hours(24), Days(1).Sub(Hours(24)),
+		Months(1), Days(30), Years(1), Months(12), Years(1000), Months(12000),
+		Years(1000).Add(Elapsed(time.Nanosecond)), Weeks(-1), Days(-7)}
+	var want []int
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != len(parts)*len(parts) {
+		t.Fatal(err, string(out))
+	}
+	for i, a := range parts {
+		for j, b := range parts {
+			order := want[i*len(parts)+j]
+			if got, err := a.Compare(b); err != nil || got != order {
+				t.Errorf("%v vs %v got %d, %v want %d", a, b, got, err, order)
+			}
+		}
+	}
+}

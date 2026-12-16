@@ -4974,6 +4974,23 @@ number of entries and can retain replaced strings until the sweep ends.
 The comparison covers common patterns, with Go predicates determining
 the actual matching language.
 
+## Duration ordering
+
+[Live Active Support](calendar/rails_test.go) compares every ordered
+pair of fifteen durations by equality and ordering, including negative
+weeks, mixed units and a rational nanosecond added to a thousand years.
+[Boundary cases](calendar/conversion_test.go) perturb equal lengths in
+both directions, check invalid operands on both sides and preserve
+a nominally zero interval under JSON `omitzero`. A Go overlay comparing
+through `Approximate` failed at a thousand years because the elapsed
+total exceeded the timer range.
+
+[Stockroom workers](examples/store/report_window_test.go) check the
+decoded size and the actual closing time on PostgreSQL and SQLite. A
+calendar day minus 24 hours compares equal to zero but moves an autumn
+Toronto window forward one hour. This comparison uses Active Support's
+calendar averages. It cannot predict elapsed time for a specific start.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

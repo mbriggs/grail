@@ -31,23 +31,46 @@ func Decompose(elapsed time.Duration) Duration {
 // Approximate converts to elapsed time using the same averages as Decompose.
 // For an actual date, apply Since to the start and subtract the start.
 func (d Duration) Approximate() (time.Duration, error) {
-	if d.overflow {
-		return 0, errors.New("calendar: duration overflow")
-	}
-	// A year count can exceed 292 years before an opposing part cancels
-	// it. Accumulate exact nanoseconds and range check only the final sum.
-	var total, term big.Int
-	for _, p := range d.parts {
-		if err := p.validate(); err != nil {
-			return 0, err
-		}
-		term.Mul(big.NewInt(p.amount), big.NewInt(p.definition().seconds))
-		total.Add(&total, &term)
+	var total big.Int
+	if err := d.addNanoseconds(&total); err != nil {
+		return 0, err
 	}
 	if !total.IsInt64() {
 		return 0, errors.New("calendar: duration exceeds time.Duration range")
 	}
 	return time.Duration(total.Int64()), nil
+}
+
+// Compare returns -1, 0 or 1 according to the durations' average lengths,
+// using the same unit values as Approximate without its time.Duration limit.
+// Equal lengths can produce different deadlines. Compare the results of
+// Since instead when the starting date matters.
+func (d Duration) Compare(other Duration) (int, error) {
+	var left, right big.Int
+	if err := d.addNanoseconds(&left); err != nil {
+		return 0, err
+	}
+	if err := other.addNanoseconds(&right); err != nil {
+		return 0, err
+	}
+	return left.Cmp(&right), nil
+}
+
+func (d Duration) addNanoseconds(total *big.Int) error {
+	if d.overflow {
+		return errors.New("calendar: duration overflow")
+	}
+	// A year count can exceed 292 years before an opposing part cancels
+	// it. Accumulate exact nanoseconds and range check only the final sum.
+	var term big.Int
+	for _, p := range d.parts {
+		if err := p.validate(); err != nil {
+			return err
+		}
+		term.Mul(big.NewInt(p.amount), big.NewInt(p.definition().seconds))
+		total.Add(total, &term)
+	}
+	return nil
 }
 
 // String describes the original parts in descending unit order, as in

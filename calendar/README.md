@@ -112,6 +112,20 @@ Use `Years`, `Months`, `Weeks`, `Days`, `Hours` and `Minutes` with whole numbers
 
 For example, start at 01:30 in Toronto on March 8, 2025. With `d := calendar.Days(1).Add(calendar.Hours(2))`, `Since` lands at 04:30 the next day. The two elapsed hours cross the spring gap. `Shift` lands at 03:30 by adding both parts to the local clock before resolving the zone. A clock-only duration measures elapsed time in both cases. Subtracting a month after a month-end clamp may lose the original day.
 
+## Comparing durations
+
+Use `order, err := a.Compare(b)` to compare lengths without a starting
+date. Check the error before using the result. Negative means shorter,
+zero means equal and positive means longer. To compare with zero, pass
+`calendar.Duration{}`. The calculation uses the same calendar averages as
+`Approximate` and can compare valid intervals longer than a Go timer holds.
+
+For example, one calendar day compares equal to 24 hours. Starting at
+noon in Toronto on March 8, 2025, the day ends at noon tomorrow while
+24 hours ends at 13:00. To sort deadlines, apply each duration to the
+start with `Since` and compare the resulting times. Keep the units and
+order in a queued report even when their average lengths cancel.
+
 ## Describing elapsed time
 
 `calendar.Decompose(3661 * time.Second).String()` returns “1 hour, 1 minute, and 1 second”. The formatter lists parts from largest to smallest and keeps the units you supplied. For example, `Days(7).String()` returns “7 days”, while decomposing 168 hours gives “1 week”. The zero value prints as “0 seconds”.

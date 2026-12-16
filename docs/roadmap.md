@@ -208,10 +208,11 @@ handlers for streaming and other paths where they are simpler.
   per-key versions, delayed publication and takeover on both engines.
   [Memory invalidation](../COVERAGE.md#memory-cache-invalidation) covers
   matching across versions, concurrent replacement and LRU accounting.
-  Next compare Active Support duration equality and ordering across
-  units, including cancellation beyond Go timer range. Show how a day
-  and 24 hours can compare equal and still move a deadline differently
-  over a daylight saving transition.
+  [Duration ordering](../COVERAGE.md#duration-ordering) covers equality
+  across units, long intervals and queued windows over clock changes.
+  Next compare Active Support's previous and next occurrence of a named
+  weekday. Check same-day exclusion, leap years, missing dates and
+  repeated or skipped local hours in a reporting schedule.
 
 ## 4. Release readiness
 

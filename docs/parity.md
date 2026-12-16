@@ -271,6 +271,13 @@ an overflowing intermediate. Its JSON stores signed fixed-point parts
 and drops canceled units. A calendar day and 24 hours remain distinct
 even when the approximate total is zero.
 
+Rails [orders durations by scalar value](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/duration.rb#L273-L279)
+and [compares across units](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/core_ext/duration_test.rb#L90-L99).
+[Duration.Compare](../calendar/README.md#comparing-durations) uses fixed
+unit values and a wide sum. [Queued reports](../COVERAGE.md#duration-ordering)
+retain the original parts. Defining Go `IsZero` by the sum would let
+`encoding/json` omit a window that changes a deadline.
+
 Active Support multiplies each part by a numeric factor. Grail's
 `Scale` accepts signed integers, including zero, and retains fractional
 components to the billionth. It reports overflow on use or serialization.

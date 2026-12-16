@@ -23,7 +23,7 @@ func TestReportWindows(t *testing.T) {
 	}
 	type report struct {
 		Start  job.ZonedTime
-		Period calendar.Duration
+		Period calendar.Duration `json:",omitzero"`
 	}
 	start := func(y int, m time.Month, d, h, min, ns int) job.ZonedTime {
 		return job.ZonedTime{Time: time.Date(y, m, d, h, min, 0, ns, zone)}
@@ -65,6 +65,11 @@ func TestReportWindows(t *testing.T) {
 			ctx := t.Context()
 			var got []string
 			handle := func(_ context.Context, _ int64, r report) error {
+				// Two windows can have the same nominal size but different end times.
+				order, err := r.Period.Compare(cases[len(got)].period)
+				if err != nil || order != 0 {
+					t.Fatalf("window %d changed size: %v, %v", len(got), order, err)
+				}
 				end, err := r.Period.Since(r.Start.Time)
 				if err != nil {
 					return err

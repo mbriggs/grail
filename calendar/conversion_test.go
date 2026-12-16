@@ -78,3 +78,55 @@ func FuzzDecompose(f *testing.F) {
 		}
 	})
 }
+
+func TestCompareDurations(t *testing.T) {
+	t.Parallel()
+	huge := Years(1000)
+	tiny := Elapsed(time.Nanosecond)
+	zero := Duration{}
+	for _, pair := range [][2]Duration{
+		{zero, Days(1).Sub(Hours(24))},
+		{Months(12), Years(1)},
+		{huge, Months(12000)},
+		{huge.Sub(Months(12000)).Add(tiny), tiny},
+		{Months(1).Add(Days(1)), Days(1).Add(Months(1))},
+	} {
+		a, b := pair[0], pair[1]
+		for delta := -1; delta <= 1; delta++ {
+			shifted := a.Add(tiny.Scale(int64(delta)))
+			got, err := shifted.Compare(b)
+			if err != nil || got != delta {
+				t.Errorf("%v vs %v: got %d, %v want %d", shifted, b, got, err, delta)
+			}
+		}
+	}
+	for _, bad := range []Duration{Years(10000), Elapsed(math.MinInt64).Neg()} {
+		if _, err := zero.Compare(bad); err == nil {
+			t.Errorf("accepted right %v", bad)
+		}
+		if _, err := bad.Compare(zero); err == nil {
+			t.Errorf("accepted left %v", bad)
+		}
+	}
+	// Nominal equality cannot be used to drop parts from queued reports.
+	d := Days(1).Sub(Hours(24))
+	wire, err := json.Marshal(struct {
+		Window Duration `json:"window,omitzero"`
+	}{d})
+	if err != nil || string(wire) == "{}" {
+		t.Fatal(string(wire), err)
+	}
+	for _, tc := range []struct {
+		start string
+		delta time.Duration
+	}{
+		{"2025-03-08T12:00:00-05:00", -time.Hour},
+		{"2025-11-01T12:00:00-04:00", time.Hour},
+	} {
+		start := instant(t, "America/Toronto", tc.start)
+		end, err := d.Since(start)
+		if err != nil || end.Sub(start) != tc.delta {
+			t.Error(start, end, err)
+		}
+	}
+}
