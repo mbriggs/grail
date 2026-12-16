@@ -218,9 +218,9 @@ func TestRestockMail(t *testing.T) {
 	}
 	relay := httptest.NewTLSServer(mailbox.Relay{DB: db, Password: "local", MaxBytes: 4096})
 	defer relay.Close()
-	postReply := func() {
+	postReply := func(raw string) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay.URL, strings.NewReader(inbound(second)))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay.URL, strings.NewReader(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,9 +235,15 @@ func TestRestockMail(t *testing.T) {
 			t.Fatal(resp.Status)
 		}
 	}
-	postReply()
-	postReply()
-	routeReply(2, 0)
+	// A valid token in forwarding metadata alone must never cancel a subscription.
+	postReply(strings.Replace(inbound(second), "To: ", "X-Forwarded-To: ", 1))
+	routeReply(1, 1)
+	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, db); err != nil || !exists {
+		t.Fatal("forwarded reply changed subscription", err)
+	}
+	postReply(inbound(second))
+	postReply(inbound(second))
+	routeReply(2, 1)
 	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, db); err != nil || exists {
 		t.Fatal(exists, err)
 	}
@@ -250,11 +256,11 @@ func TestRestockMail(t *testing.T) {
 	if err := Subscribe(ctx, db, productID, recipient); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := mailbox.Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 2 {
+	if n, err := mailbox.Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
-	postReply()
-	postReply()
+	postReply(inbound(second))
+	postReply(inbound(second))
 	routeReply(0, 1)
 	if current, err := Subscribers.Sole(ctx, db); err != nil || current.ProductID != productID || current.Email != recipient || current.Token == second {
 		t.Fatal(current.ID, err)
@@ -614,7 +620,7 @@ func BenchmarkRestockPreview(b *testing.B) {
 func TestUnsubscribeAddress(t *testing.T) {
 	t.Parallel()
 	const stop = "stop+token@example.org"
-	for _, header := range []string{"To: " + stop + ", x@example.org", "To: " + stop + "\r\nTo: x@example.org", "To: stop+token@example.net", "To: stop+@example.org", "Cc: " + stop} {
+	for _, header := range []string{"To: " + stop + ", x@example.org", "To: " + stop + "\r\nTo: x@example.org", "To: stop+token@example.net", "To: stop+@example.org", "Cc: " + stop, "Bcc: " + stop, "X-Original-To: " + stop, "X-Forwarded-To: " + stop} {
 		msg, err := mail.ReadMessage(strings.NewReader(header + "\r\n\r\n"))
 		if err != nil {
 			t.Fatal(err)

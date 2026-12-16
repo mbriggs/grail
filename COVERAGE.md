@@ -5099,6 +5099,24 @@ removed. The ordinary handler used 4,776 bytes and ten allocations.
 Requesting one copy used about 1,061,560 bytes and eleven allocations.
 The benchmark excludes database I/O and archive storage.
 
+### Mailbox recipients
+
+[Ticket routing](mailbox/routes_test.go) compares parsed recipient order
+and first-match selection with [live Action Mailbox](mailbox/testdata/routes.rb).
+The PostgreSQL handler originally selected tickets for two To fields
+naming tickets then help. Rails selected help. Grail now bounces that
+input. The matrix records other differences explicitly, including
+malformed lists and named forwarding hops. A transient error in the
+first matching desk retries that desk without falling through.
+
+[Recipient fuzzing](mailbox/recipients_test.go) adds a valid field and
+repeats the original one to check rejection, order and decoded text.
+It bounds each input field at 4 KiB. [Stockroom](examples/store/inventory/mail_test.go)
+posts a valid unsubscribe token through the TLS relay in X-Forwarded-To
+alone, checks the subscription survives and then cancels through To.
+The checks cover canonical net/mail headers. They establish neither
+envelope recipients nor sender identity.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

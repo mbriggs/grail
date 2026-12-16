@@ -223,9 +223,12 @@ handlers for streaming and other paths where they are simpler.
   retention and a threaded reply after ticket reassignment.
   [Original receipt access](../COVERAGE.md#original-receipt-source)
   covers ticket archives, independent copies and the ordinary handler cost.
-  Next compare Action Mailbox recipient extraction and route selection
-  across repeated, forwarded, malformed and blind-recipient headers.
-  Preserve the distinction between choosing a route and authorizing it.
+  [Recipient selection](../COVERAGE.md#mailbox-recipients) compares
+  first-match routing, forwarding hops and blind recipients. Stockroom
+  separately requires one To address and an active subscription token.
+  Next compare Action Mailer inline image previews with a browser
+  rendering of a ticket reply. Check missing and repeated content IDs,
+  external image requests, blind recipients and unchanged delivery bytes.
 
 ## 4. Release readiness
 

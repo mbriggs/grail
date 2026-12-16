@@ -2701,6 +2701,26 @@ Copy only on explicit access. The caller can change the returned bytes
 without changing the parser input. Ordinary formatting redacts the
 receipt. Applications control any additional storage and its expiry.
 
+### D98. Which recipients select a mailbox?
+
+Use `mailbox.Recipients(msg.Header)` once per attempt and a Go switch
+in route priority order. This replaces repeated parsing for every
+candidate mailbox. It costs a full parse even when the first To address
+would match. That lets a malformed later field invalidate the whole list.
+
+[Action Mailbox comparisons](COVERAGE.md#mailbox-recipients) show that
+Ruby Mail retains the last repeated To, Cc or Bcc. The old ticket example
+considered every occurrence and could pick a different desk. Reject
+ambiguous headers with `ErrBounce`. Keep repeated forwarding hops, one
+address each. Compare parsed addresses for all fields, including a
+forwarded address with a display name. Rails string routes compare
+forwarding fields verbatim. Its address objects expose the mailbox.
+
+This helper is optional. The handler decides whether forwarding headers
+are meaningful. Stockroom deliberately accepts just one To field with a
+single token-bearing address. Neither the sender nor a matched route
+identifies an authorized user.
+
 ## Pending
 
 None.

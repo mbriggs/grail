@@ -12,6 +12,7 @@ router.add_routes("tickets@example.org" => :tickets, "help@example.org" => :help
 receipt = Struct.new(:mail)
 results = JSON.parse(STDIN.read).map do |headers|
   email = receipt.new(Mail.read_from_string(headers + "\r\n\r\nreply"))
-  router.mailbox_for(email)&.name&.delete_suffix("Mailbox")&.downcase || "bounced"
+  route = router.mailbox_for(email)&.name&.delete_suffix("Mailbox")&.downcase || "bounced"
+  {route: route, addresses: email.mail.recipients_addresses.map(&:address)}
 end
 puts JSON.generate(results)

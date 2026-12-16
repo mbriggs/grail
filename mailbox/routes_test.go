@@ -23,23 +23,6 @@ type applicationMailbox struct {
 	Tx   pgx.Tx
 }
 
-func (m applicationMailbox) matches(target string) bool {
-	for _, key := range []string{"To", "Cc", "Bcc", "X-Original-To", "X-Forwarded-To"} {
-		for _, raw := range m.Mail.Header[key] {
-			addresses, err := mail.ParseAddressList(raw)
-			if err != nil {
-				continue
-			}
-			for _, addr := range addresses {
-				if strings.EqualFold(addr.Address, target) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
 type ticketsMailbox struct{ applicationMailbox }
 
 func recordRoute(ctx context.Context, tx pgx.Tx, name string, msg *mail.Message) error {
@@ -54,27 +37,73 @@ func recordRoute(ctx context.Context, tx pgx.Tx, name string, msg *mail.Message)
 // Both branches match the first message. A failure in the selected
 // mailbox must never fall through to the ordinary function.
 func routeMessage(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
-	app := applicationMailbox{msg, tx}
+	recipients, err := Recipients(msg.Header)
+	if err != nil {
+		return err
+	}
 	switch {
-	case app.matches("tickets@example.org"):
-		return (ticketsMailbox{app}).Process(ctx)
-	case app.matches("help@example.org"):
+	case recipients.Contains("tickets@example.org"):
+		return (ticketsMailbox{applicationMailbox{msg, tx}}).Process(ctx)
+	case recipients.Contains("help@example.org"):
 		return recordRoute(ctx, tx, "help", msg)
 	default:
 		return ErrBounce
 	}
 }
 
-var headers = []string{
-	"To: help@example.org\r\nCc: TICKETS@example.org",
-	"To: Help Desk <help@example.org>",
-	"Bcc: tickets@example.org",
-	"X-Original-To: tickets@example.org",
-	"X-Forwarded-To: help@example.org",
-	"To: missing@example.org",
+type routeCase struct {
+	header    string
+	route     string
+	addresses []string // nil rejects the whole input
+	rails     string   // upstream route when it differs
 }
 
-var expected = []string{"tickets", "help", "tickets", "tickets", "help", "bounced"}
+var routeCases = []routeCase{
+	{header: "To: help@example.org\r\nCc: TICKETS@example.org", route: "tickets", addresses: []string{"help@example.org", "TICKETS@example.org"}},
+	{header: "To: Help Desk <help@example.org>", route: "help", addresses: []string{"help@example.org"}},
+	{header: "Bcc: tickets@example.org", route: "tickets", addresses: []string{"tickets@example.org"}},
+	{header: "X-Original-To: tickets@example.org", route: "tickets", addresses: []string{"tickets@example.org"}},
+	{header: "X-Forwarded-To: help@example.org", route: "help", addresses: []string{"help@example.org"}},
+	{header: "To: missing@example.org", route: "bounced", addresses: []string{"missing@example.org"}},
+	{header: "X-Forwarded-To: other@example.org\r\nBcc: tickets@example.org\r\nX-Original-To: help@example.org\r\nCc: copy@example.org\r\nTo: \"Doe, Jo\" <jo@example.org>,\r\n help@example.org", route: "tickets", addresses: []string{"jo@example.org", "help@example.org", "copy@example.org", "tickets@example.org", "help@example.org", "other@example.org"}},
+	{header: "X-Forwarded-To: help@example.org\r\nX-Forwarded-To: tickets@example.org", route: "tickets", addresses: []string{"help@example.org", "tickets@example.org"}},
+	{header: "X-Original-To: help@example.org\r\nX-Original-To: tickets@example.org", route: "tickets", addresses: []string{"help@example.org", "tickets@example.org"}},
+	{header: "To: undisclosed-recipients:;\r\nBcc: \r\nCc: help@example.org", route: "help", addresses: []string{"help@example.org"}},
+	{header: "To: Desk: help@example.org, tickets@example.org;", route: "tickets", addresses: []string{"help@example.org", "tickets@example.org"}},
+	{header: "From: tickets@example.org\r\nReply-To: help@example.org", route: "bounced", addresses: []string{}},
+	{header: "To: tickets@example.org\r\nTo: help@example.org", route: "bounced", rails: "help"},
+	{header: "Cc: tickets@example.org\r\nCc: help@example.org", route: "bounced", rails: "help"},
+	{header: "Bcc: tickets@example.org\r\nBcc: help@example.org", route: "bounced", rails: "help"},
+	{header: "To: broken <\r\nCc: help@example.org", route: "bounced", rails: "help"},
+	{header: "To: tickets@example.org\r\nX-Forwarded-To: help@example.org, other@example.org", route: "bounced", rails: "tickets"},
+	{header: "X-Original-To: Help Desk <help@example.org>", route: "help", addresses: []string{"help@example.org"}, rails: "bounced"},
+	{header: "To: help@example.org\r\nBcc: bad", route: "bounced", rails: "help"},
+}
+
+func TestRecipients(t *testing.T) {
+	for _, tc := range routeCases {
+		msg, err := mail.ReadMessage(strings.NewReader(tc.header + "\r\n\r\nreply"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Recipients(msg.Header)
+		if tc.addresses == nil {
+			if got != nil || err != ErrBounce {
+				t.Errorf("%q returned a partial or ambiguous route", tc.header)
+			}
+			continue
+		}
+		if err != nil || len(got) != len(tc.addresses) {
+			t.Errorf("%q: %v, %v", tc.header, got, err)
+			continue
+		}
+		for i, want := range tc.addresses {
+			if got[i].Address != want || !got.Contains(strings.ToUpper(want)) {
+				t.Errorf("%q: address %d = %q, want %q", tc.header, i, got[i].Address, want)
+			}
+		}
+	}
+}
 
 func TestMailboxHandlers(t *testing.T) {
 	ctx := t.Context()
@@ -83,7 +112,8 @@ func TestMailboxHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
-	for i, h := range headers {
+	for i, tc := range routeCases {
+		h := tc.header
 		raw := []byte(h + "\r\n\r\nreply")
 		if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
 			t.Fatal(fresh, err)
@@ -106,7 +136,7 @@ func TestMailboxHandlers(t *testing.T) {
 		var got string
 		err := db.QueryRow(ctx, `SELECT CASE WHEN status='delivered' THEN
  (SELECT route FROM effects WHERE body='reply' UNION ALL SELECT 'tickets' FROM ticket_parts WHERE data='reply') ELSE status END FROM grail_mailbox.inbound_emails WHERE source=$1`, raw).Scan(&got)
-		if err != nil || got != expected[i] {
+		if err != nil || got != tc.route {
 			t.Fatalf("%s got %q: %v", h, got, err)
 		}
 		if _, err := db.Exec(ctx, "DELETE FROM effects; DELETE FROM ticket_parts; DELETE FROM tickets"); err != nil {
@@ -118,14 +148,31 @@ func TestMailboxHandlers(t *testing.T) {
 func TestRailsMailboxRoutes(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "actionmailbox/lib"), "-I"+filepath.Join(root, "activesupport/lib"), "testdata/routes.rb")
+	var headers []string
+	for _, tc := range routeCases {
+		headers = append(headers, tc.header)
+	}
 	input, err := json.Marshal(headers)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.CombinedOutput()
-	var got []string
-	if err != nil || json.Unmarshal(out, &got) != nil || !slices.Equal(got, expected) {
+	var got []struct {
+		Route     string
+		Addresses []string
+	}
+	if err != nil || json.Unmarshal(out, &got) != nil || len(got) != len(routeCases) {
 		t.Fatal(err, string(out))
+	}
+
+	for i, tc := range routeCases {
+		want := tc.route
+		if tc.rails != "" {
+			want = tc.rails
+		}
+		if got[i].Route != want || tc.addresses != nil && !slices.Equal(got[i].Addresses, tc.addresses) {
+			t.Errorf("%q: Rails got %v, want %s %v", tc.header, got[i], want, tc.addresses)
+		}
 	}
 }

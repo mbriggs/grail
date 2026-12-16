@@ -103,6 +103,39 @@ Other errors retry, including a bounce joined with another failure.
 The attempt budget includes the first try. The zero router defaults to
 five attempts with three seconds between them.
 
+## Route by recipient
+
+Parse the recipients once and list the most specific route first.
+
+```go
+recipients, err := mailbox.Recipients(msg.Header)
+if err != nil {
+    return err
+}
+switch {
+case recipients.Contains("tickets@example.org"):
+    return acceptTicket(ctx, tx, msg)
+case recipients.Contains("help@example.org"):
+    return help(ctx, tx, msg)
+default:
+    return mailbox.ErrBounce
+}
+```
+
+`Contains` compares the entire address case-insensitively. To inspect
+names or match a pattern, range over the parsed `*mail.Address` values.
+The order is To, Cc, Bcc, X-Original-To, X-Forwarded-To. Duplicates across
+fields are retained. Each forwarding field can repeat and holds one
+address. An empty Bcc is allowed. A repeated To, Cc or Bcc field or a
+parse error returns `ErrBounce` and no addresses.
+
+Use these fields only to choose a handler. They can include private
+addresses and sender-supplied forwarding claims. Ordinary formatting
+redacts the list. Iteration and JSON encoding expose its contents.
+Keep reply recipients and authorization separate. For example,
+[Stockroom](../examples/store/inventory/inbound.go) reads To directly
+so a forwarded address cannot cancel a subscription.
+
 ## Read the original receipt
 
 Inside either routing handler, `mailbox.Current(ctx)` supplies the database
