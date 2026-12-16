@@ -360,6 +360,9 @@ func (m mutationCore) modify(c *compiler) error {
 	if m.source == nil {
 		return nil
 	}
+	if m.source.mutates {
+		return errors.New("data-changing CTE requires WITH")
+	}
 	if m.source.hint != "" {
 		return errors.New("materialization requires WITH, not a derived FROM source")
 	}
@@ -383,6 +386,11 @@ func (m Mutation[T]) BuildFor(d Dialect) (string, []any, error) { return m.core.
 
 func (m mutationCore) buildFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
+	m.appendMutation(&c)
+	return c.result()
+}
+
+func (m mutationCore) appendMutation(c *compiler) {
 	c.with(m.ctes, m.recursive)
 	c.WriteString(m.kind)
 	c.WriteByte(' ')
@@ -390,22 +398,23 @@ func (m mutationCore) buildFor(d Dialect) (string, []any, error) {
 	var err error
 	switch m.kind {
 	case "INSERT INTO":
-		err = m.insert(&c)
+		err = m.insert(c)
 	case "UPDATE", "DELETE FROM":
-		err = m.modify(&c)
+		err = m.modify(c)
 	default:
 		err = errors.New("uninitialized mutation")
 	}
 	if err != nil {
-		return "", nil, err
+		c.err = err
+		return
 	}
-	conditions(&c, m.table.name, " WHERE ", m.filters)
+	conditions(c, m.table.name, " WHERE ", m.filters)
 	if !m.returning {
-		return c.result()
+		return
 	}
 	c.WriteString(" RETURNING ")
 	source := m.table.name
-	if d == SQLite {
+	if c.dialect == SQLite {
 		source = ""
 	}
 	if len(m.output) > 0 {
@@ -413,7 +422,6 @@ func (m mutationCore) buildFor(d Dialect) (string, []any, error) {
 	} else {
 		c.allColumns(source)
 	}
-	return c.result()
 }
 
 // Statement is the common execution boundary for reads and writes.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -217,6 +218,41 @@ func checkFrames(t *testing.T, pluck func(arel.Projection[int64]) ([]int64, erro
 						}
 					})
 				}
+			}
+		}
+	}
+}
+
+// Compare the DELETE output and surviving IDs separately, including
+// a replay that must return no rows.
+func TestRailsRetireReadings(t *testing.T) {
+	db, out := railsComparison(t, `
+db = ActiveRecord::Base.connection
+db.execute("`+stockSetup+`")
+class Reading < ActiveRecord::Base; end
+history = []
+[2, 2, 4].each do |through|
+  removed = Arel.sql("DELETE FROM readings WHERE day <= ? RETURNING id", through)
+  ids = Reading.with(removed: removed).from("removed").order("removed.id").pluck("removed.id")
+  history << [ids, Reading.order(:id).ids]
+end
+puts JSON.generate(history)
+`)
+	var want [][2][]int32
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != 3 {
+		t.Fatal(err, string(out))
+	}
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, stockSetup); err != nil {
+		t.Fatal(err)
+	}
+	for i, through := range []int32{2, 2, 4} {
+		retire := arel.Delete[reading]("", "readings").Where(day.Expr().Lte(through)).Returning(readingID)
+		removed := arel.From[reading]("", "removed").With(arel.Write("removed", retire))
+		for j, src := range []arel.Select[reading]{removed, observations} {
+			got, err := record.Pluck(ctx, db, readingID.SelectFrom(src.Order(readingID.Asc())))
+			if err != nil || !slices.Equal(got, want[i][j]) {
+				t.Fatal(through, j, got, want[i][j], err)
 			}
 		}
 	}

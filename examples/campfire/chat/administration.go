@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -109,10 +110,13 @@ func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64
 			}
 			return room, err
 		}
-		if err = grant(ctx, tx, room.ID, s.Members, "mentions"); err != nil {
+		ids := slices.Clone(s.Members)
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+		if err = grant(ctx, tx, room.ID, ids, "mentions"); err != nil {
 			return Room{}, err
 		}
-		removed := Memberships.Where(Memberships.RoomID.Eq(room.ID), arel.EqAny(Memberships.UserID, s.Members).Not())
+		removed := Memberships.Where(Memberships.RoomID.Eq(room.ID), arel.EqAny(Memberships.UserID, ids).Not())
 		_, err = removed.DeleteAll(ctx, tx)
 		return room, err
 	})
@@ -122,18 +126,17 @@ func grant(ctx context.Context, tx pgx.Tx, id int64, ids []int64, involvement st
 	if len(ids) == 0 {
 		return ErrRoom
 	}
-	// Check the requested set against active users in the same snapshot.
-	// EXCEPT ignores duplicate IDs and avoids scanning the selected array
-	// once per member. Existing memberships keep their preferences.
-	var valid bool
-	err := tx.QueryRow(ctx, `WITH selected AS (
-    SELECT id FROM users WHERE status='active' AND id=ANY($2::bigint[])
-), granted AS (
-    INSERT INTO memberships(room_id,user_id,involvement)
-    SELECT $1,id,$3 FROM selected ON CONFLICT (room_id,user_id) DO NOTHING
-)
-SELECT NOT EXISTS (SELECT unnest($2::bigint[]) EXCEPT SELECT id FROM selected)`, id, ids, involvement).Scan(&valid)
-	if err == nil && !valid {
+	// Both callers pass distinct IDs. Count active users in the insert's
+	// snapshot, including conflicts that preserve existing preferences.
+	active := Users.Where(Users.Status.Eq("active"), arel.EqAny(Users.ID, ids)).Query().Project(Users.ID)
+	selected := arel.From[*User]("", "selected")
+	insert := arel.Insert[*Membership]("public", "memberships").
+		FromSelect(selected.Project(arel.Bind[*User](id), Users.ID, arel.Bind[*User](involvement)),
+			Memberships.RoomID, Memberships.UserID, Memberships.Involvement).
+		OnConflict(Memberships.RoomID, Memberships.UserID)
+	query := selected.With(arel.Named("selected", active), arel.Write("granted", insert))
+	n, err := record.Pick(ctx, tx, arel.Count[*User]().SelectFrom(query))
+	if err == nil && n != int64(len(ids)) {
 		return ErrRoom
 	}
 	return err

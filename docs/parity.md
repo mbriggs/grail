@@ -88,6 +88,13 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Data-changing CTEs.** Active Record [accepts bound SQL](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation/query_methods.rb#L2311-L2335)
+  in [WITH](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/relation/with_test.rb#L29-L34).
+  Ecto SQL [compiles delete and update operations](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/test/ecto/adapters/postgres_test.exs#L427-L456).
+  Grail [names a mutation](../AREL.md#writes-inside-with) in a top-level
+  PostgreSQL statement. [Campfire and the inventory report](../COVERAGE.md#data-changing-ctes)
+  cover writes with and without output. SQLite requires separate statements.
+
 * **CTE materialization.** Rails [CTE nodes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/nodes/cte.rb)
   distinguish [three SQL forms](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/arel/visitors/to_sql_test.rb#L981-L1003).
   [Ecto SQL](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/lib/ecto/adapters/postgres/connection.ex#L610-L616)

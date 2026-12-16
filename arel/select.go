@@ -100,7 +100,18 @@ func (q Select[T]) BuildCount() (string, []any, error) {
 	return q.core.buildCountFor(PostgreSQL)
 }
 
-func (q selectCore) emptyPage() bool { return q.none || q.limit != nil && *q.limit == 0 }
+// Even an empty page must reach PostgreSQL when its WITH clause writes.
+func (q selectCore) emptyPage() bool {
+	if !q.none && (q.limit == nil || *q.limit != 0) {
+		return false
+	}
+	for _, item := range q.ctes {
+		if item.mutates {
+			return false
+		}
+	}
+	return true
+}
 
 // LimitZero reports whether the query explicitly requests no rows.
 func (q Select[T]) LimitZero() bool { return q.core.limit != nil && *q.core.limit == 0 }

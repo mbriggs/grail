@@ -118,10 +118,11 @@ handlers for streaming and other paths where they are simpler.
   values and apply defaults only beyond a partition edge.
   [Reusing filtered readings](../COVERAGE.md#reusing-filtered-readings)
   compares CTE materialization hints and plans on both engines.
-  Next exercise PostgreSQL data-changing CTEs against Campfire's
-  membership grants. Check a rejected grant, conflicts, shared bind
-  numbering and rollback. Keep SQLite rejection explicit and compare
-  the typed query with the existing SQL for clarity and cost.
+  [Data-changing CTEs](../COVERAGE.md#data-changing-ctes) cover
+  Campfire membership grants, conflicts and atomic archive moves.
+  Next revisit delayed dependent deletion when a target ID is reused
+  or an owner is recreated during cleanup. Compare Rails and both
+  engines, including a retry after reassignment.
 
 ## 4. Release readiness
 

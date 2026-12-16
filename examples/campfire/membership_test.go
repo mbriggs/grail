@@ -44,8 +44,13 @@ func TestLargeRoomMembership(t *testing.T) {
 	for i := 1; i < size-1; i++ {
 		ids[i] = 1
 	}
+	ids[0], ids[size-1] = ids[size-1], ids[0]
+	original := slices.Clone(ids)
 	_, err = edit.Save(ctx, db, actor, room.ID)
 	check(t, err)
+	if !slices.Equal(ids, original) {
+		t.Fatal("grant modified the submitted IDs")
+	}
 	got, err = record.Pluck(ctx, db, chat.Memberships.UserID.SelectFrom(members.Order(chat.Memberships.UserID.Asc())))
 	check(t, err)
 	if !slices.Equal(got, []int64{1, size}) {

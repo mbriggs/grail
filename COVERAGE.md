@@ -2505,6 +2505,45 @@ requirements, zero offsets, parameter numbering and reuse of the base
 window. The report uses integer days. It does not establish support for
 timestamp ranges with interval offsets.
 
+## Data-changing CTEs
+
+[PostgreSQL checks](arel/write_test.go) exercise an insert with conflict
+suppression, simultaneous reads of the old table value and the updated
+RETURNING value, and a delete feeding an archive insert. A duplicate
+archive key raises 23505 and leaves the source intact. A retry moves
+the row. Restoring the old empty-page shortcut with a Go overlay left
+row 1 behind when the outer selection used None. The test also covers
+LIMIT 0. Compiler cases check shared and independent parameters, missing
+filters, invalid nesting, materialization hints and SQLite rejection.
+[Active Record](record/window_test.go) and Grail compare IDs returned
+and retained through two deletion cutoffs and a replay.
+
+[Campfire](examples/campfire/chat/administration.go) counts selected
+users while inserting missing memberships. [Room tests](examples/campfire/membership_test.go)
+check rejection, conflict handling and preservation of the caller's
+unsorted slice. The compacted list also drives removal.
+
+An in-place Go benchmark overlay compared repeated grants against
+the SQL from `e1e9814` on PostgreSQL 18.7, Go 1.27.3, Apple M5 Pro.
+One transaction held 65,536 active users and pre-existing memberships
+for the submitted IDs. Each case ran native, typed, typed, native for
+one second per sample. Timings include client work and the round trip.
+
+| Input | Native ANY and EXCEPT | Sorted, compacted IDs and active count |
+| --- | --- | --- |
+| 8 distinct | 23–24 µs | 24–25 µs |
+| 65,536 ordered | 44–46 ms | 38–39 ms |
+| 65,536 permuted | 52–56 ms | 40–41 ms |
+| 65,536 alternating between two users | 4.8–4.9 ms | 141–150 µs |
+
+The initial typed version joined a requested-ID query and used EXCEPT,
+taking 87 ms for ordered input. A Go map took 38 ms but used 8.34 MB
+per call. Sorting a copy used 6.50 MB versus 5.45 MB for native SQL.
+For eight IDs the typed version used 5,824 bytes versus 744 bytes.
+These trials exclude application triggers, first inserts, lock waits,
+removals and commit. They measure the query shapes and input handling
+together. They do not isolate the cost of the builder.
+
 ## Large room memberships
 
 [Bind tests](arel/any_test.go) send 65,536 distinct IDs through pgx.

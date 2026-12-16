@@ -117,6 +117,9 @@ rows, err := matches.Order(Messages.ID.Desc()).Limit(100).Preload(Messages.Creat
 
 With `Limit(0)`, model reads, finders, `Pick`, `Pluck` and scalar calculations compile the query and skip the database. Compiler errors still surface. A projection has no rows, while scalar calculations return one result. Counts and sums yield zero. Averages, minima and maxima yield nil. A nested projection still renders SQL for the database to evaluate.
 
+An explicit [write inside WITH](#writes-inside-with) still runs on
+PostgreSQL even when the outer projection has no rows.
+
 Applying another limit can replace `Limit(0)`. A `None()` scope stays empty across later limits and filters. Its SQL includes a false predicate so joins and subqueries work even when the outer statement executes.
 
 When an association has a `None()` scope or all owners lack a complete key, preloading clears that association without a database call. Grail first compiles the association scope, including any filters on the intermediate table. If compilation fails, the existing values on that edge stay intact. Earlier successful preloads still take effect.
@@ -641,6 +644,36 @@ This example assumes explicit IDs are allowed and omitted columns have defaults 
 - Call and CallIn quote function identifiers. For syntax the builder lacks, `arel.Raw[*Post, bool]([]string{"length(title) > ", ""}, minLength)` interleaves trusted SQL fragments with bound values. A mismatched fragment count panics. Keep user input in values. Raw SQL owns its own column qualification.
 - Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
 - Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[*T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
+
+### Writes inside WITH
+
+Use `arel.Write` to give a PostgreSQL mutation a name. For example, move
+old readings into an archive in one statement. The archive sees the
+deleted rows through `RETURNING`. If the insert fails, PostgreSQL rolls
+back the deletion.
+
+```go
+remove := arel.Delete[reading]("", "readings").
+    Where(day.Expr().Lte(through)).Returning(readingID, units)
+removed := arel.From[reading]("", "removed")
+archive := arel.Insert[reading]("", "archive").
+    With(arel.Write("removed", remove)).
+    FromSelect(removed.Project(readingID, units), readingID, units)
+_, err := record.Exec(ctx, db, archive)
+```
+
+**Executing the outer statement executes the write.** This includes
+`Pick` and `Pluck` with `None()` or `Limit(0)`. A write without
+`Returning` runs but supplies no rows to reference. The operations
+share a snapshot. Read the named output to see changes made by the
+write. A separate read of the base table within the statement still
+sees the old rows.
+
+Keep the write on the outermost statement. A derived table, a nested
+query (including a count wrapper), a materialization hint on the write
+or SQLite compilation returns a build error. To count matching rows in
+the same statement, [Campfire](examples/campfire/chat/administration.go)
+projects `arel.Count[*User]()` directly.
 
 ### Large PostgreSQL ID lists
 

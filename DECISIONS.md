@@ -2316,10 +2316,26 @@ the array. The caller chooses explicitly. A package function avoids
 adding a method to every generated column.
 
 [Campfire](examples/campfire/chat/administration.go) uses the predicate
-for a room-scoped delete. Its grant still uses a native writable CTE so
-the active-user check and insertion share a snapshot. A set difference
-checks for missing IDs without requiring unique input. Empty input is a
-domain error before deletion. See the [measurements and limits](COVERAGE.md#large-room-memberships).
+for a room-scoped delete and the [grant](#d80-how-should-a-query-expose-a-write).
+Empty input is a domain error before deletion. See the
+[measurements and limits](COVERAGE.md#large-room-memberships).
+
+### D80. How should a query expose a write?
+
+Choose `With(arel.Write("granted", insert))` for a PostgreSQL write.
+The caller supplies the same guarded mutation used by `record.Exec`.
+Only the top-level statement can own it. This keeps a reusable scope
+from carrying a mutation into a subquery. A known empty result cannot
+skip execution. Use `Returning` when another operation needs new values.
+
+Campfire sorts and compacts a copy of the requested IDs and compares
+the count of active matches with the distinct input length. Counting
+inserted rows would reject members already in the room. Checking before
+the insert in a separate statement would use a different snapshot.
+The enclosing transaction rolls back any grants on a mismatch.
+The [grant comparison](COVERAGE.md#data-changing-ctes) favored this
+over repeating the previous set difference in the query builder.
+It spends more Go memory on distinct IDs and avoids sending duplicates.
 
 ## Pending
 

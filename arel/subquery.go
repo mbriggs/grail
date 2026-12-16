@@ -1,16 +1,27 @@
 package arel
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 // CTE defines a named query for With or WithRecursive.
 type CTE struct {
-	hint  string
-	name  string
-	write func(*compiler)
+	mutates bool
+	hint    string
+	name    string
+	write   func(*compiler)
 }
 
 func Named[T any](name string, src Source[T]) CTE {
 	return CTE{name: name, write: requiredSource(src).core.appendSQL}
+}
+
+// Write names an INSERT, UPDATE or DELETE in a top-level PostgreSQL WITH.
+// It runs even when the outer query returns no rows. Use Returning on
+// the mutation to read its output from another part of the statement.
+func Write[T any](name string, m Mutation[T]) CTE {
+	return CTE{name: name, mutates: true, write: m.core.appendMutation}
 }
 
 // Materialized asks the planner to evaluate the CTE separately.
@@ -38,6 +49,7 @@ func (c *compiler) with(items []CTE, recursive bool) {
 	if len(items) == 0 {
 		return
 	}
+	top := c.Len() == 0
 	c.WriteString("WITH ")
 	if recursive {
 		c.WriteString("RECURSIVE ")
@@ -49,6 +61,13 @@ func (c *compiler) with(items []CTE, recursive bool) {
 		if item.write == nil {
 			missingSource(c)
 			return
+		}
+		if item.mutates {
+			c.postgresOnly("data-changing CTEs")
+			if !top || item.hint != "" {
+				c.err = errors.New("arel: data-changing CTE requires a top-level WITH without a materialization hint")
+				return
+			}
 		}
 		c.ident(item.name)
 		c.WriteString(" AS ")
