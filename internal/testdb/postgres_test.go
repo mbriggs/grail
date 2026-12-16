@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -332,10 +333,24 @@ func TestNonEphemeralDropsDatabase(t *testing.T) {
 		}
 		db := Postgres(t, migrations)
 		dbName = db.Config().ConnConfig.Database
-		var held int
-		if err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
-			WHERE application_name = current_setting('application_name') AND datname <> current_database()`).Scan(&held); err != nil || held != 0 {
-			t.Fatalf("idle admin connections %d: %v", held, err)
+		// pgx sends Terminate without waiting for the backend to exit.
+		// Observe fresh snapshots while the test pool is still open.
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		for {
+			var held int
+			if err := db.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+				WHERE application_name = current_setting('application_name') AND datname <> current_database()`).Scan(&held); err != nil {
+				t.Fatal(err)
+			}
+			if held == 0 {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("admin connections still present: %d (%v)", held, ctx.Err())
+			case <-time.After(time.Millisecond):
+			}
 		}
 	})
 	// Confirm database was dropped on cleanup.
