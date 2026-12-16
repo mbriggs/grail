@@ -2686,6 +2686,21 @@ remaining index entry. A concurrent relay may need to retry the whole
 request. The [writer checks](COVERAGE.md#sqlite-inbound-mail) cover
 both commit and rollback of a competing purge.
 
+### D97. How does a handler read original mail?
+
+Keep the parsed `*mail.Message` argument. Like `job.Current(ctx)`,
+`mailbox.Current(ctx)` exposes the identity of the current unit of work.
+The receipt ID survives retry even when an operator creates a new job.
+Use `receipt.Source()` for a byte-exact archive. Rebuilding headers loses
+line folding, duplicate field order and original whitespace.
+
+This keeps both handler signatures and avoids a second query. The cost
+is [two small allocations](COVERAGE.md#original-receipt-source) per
+parsed message and the lifetime of the source in the handler context.
+Copy only on explicit access. The caller can change the returned bytes
+without changing the parser input. Ordinary formatting redacts the
+receipt. Applications control any additional storage and its expiry.
+
 ## Pending
 
 None.

@@ -25,6 +25,7 @@ func TestTicketThread(t *testing.T) {
 		}
 	}
 	_, err := db.Exec(ctx, ticketSchema+`ALTER TABLE tickets ADD COLUMN owner text;
+ CREATE TABLE archive(receipt bigint PRIMARY KEY, source bytea);
  INSERT INTO tickets(id,owner) VALUES (74,'old@example.org'),(99,'other@example.org')`)
 	check(err)
 	raw := []byte("From: unknown@example.org\r\nTo: tickets@example.org\r\nReply-To: stranger@example.org\r\n" +
@@ -44,8 +45,15 @@ func TestTicketThread(t *testing.T) {
 	interrupt := errors.New("interrupted")
 	fail := interrupt
 	handle := func(ctx context.Context, tx pgx.Tx, in *mail.Message) error {
+		receipt, ok := Current(ctx)
+		if !ok {
+			t.Fatal("missing receipt")
+		}
 		desk := ticketsMailbox{applicationMailbox{Mail: in, Tx: tx}}
 		if err := desk.storeParts(ctx, 74); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO archive VALUES($1,$2)", receipt.ID, receipt.Source()); err != nil {
 			return err
 		}
 		m, err := (mailer.Message{}).WithParent(in.Header)
@@ -65,6 +73,10 @@ func TestTicketThread(t *testing.T) {
 	if n != 0 {
 		t.Fatal("reply survived rolled back route")
 	}
+	check(db.QueryRow(ctx, "SELECT count(*) FROM archive").Scan(&n))
+	if n != 0 {
+		t.Fatal("archive survived rollback")
+	}
 	fail = nil
 	if worked, err := router.ProcessOne(ctx, db, handle); err != nil || !worked {
 		t.Fatal(worked, err)
@@ -72,6 +84,10 @@ func TestTicketThread(t *testing.T) {
 	check(db.QueryRow(ctx, "SELECT count(*) FROM ticket_parts WHERE ticket=74 AND data='Please help'").Scan(&n))
 	if n != 1 {
 		t.Fatal("missing ticket body")
+	}
+	check(db.QueryRow(ctx, `SELECT count(*) FROM archive a JOIN grail_mailbox.inbound_emails r ON a.receipt=r.id WHERE a.source=r.source AND a.source=$1`, raw).Scan(&n))
+	if n != 1 {
+		t.Fatal("archive differs from original receipt")
 	}
 	_, err = db.Exec(ctx, "UPDATE tickets SET owner='owner@example.org' WHERE id=74")
 	check(err)

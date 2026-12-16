@@ -397,6 +397,7 @@ github.com/mbriggs/grail/job/sqlite.TestFailureGeneration
 github.com/mbriggs/grail/job/sqlite.TestInvalidPollers
 github.com/mbriggs/grail/job/sqlite.TestTransactionalDelivery
 github.com/mbriggs/grail/mailbox.TestReceiptLifecycle
+github.com/mbriggs/grail/mailbox.TestReceiptSource
 github.com/mbriggs/grail/mailbox.TestSQLiteReceiptLifecycle
 github.com/mbriggs/grail/mailbox.TestSQLiteReceiptMigration
 github.com/mbriggs/grail/mailbox.TestSQLiteBounceRecovery

@@ -19,7 +19,13 @@ jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
 abort "unexpected routing job" unless jobs.all? { |job| job[:job] == ActionMailbox::RoutingJob }
 targets = jobs.map { |job| job[:args].first.fetch("_aj_globalid") }
 abort "wrong routing targets" unless targets == receipts.map { |row| row.to_global_id.to_s }
-sources = receipts.map { |row| Base64.strict_encode64(row.raw_email) }
+# Let InboundEmail#source read the bytea fixture through its download API.
+receipts.each do |row|
+  blob = row.raw_email
+  blob.define_singleton_method(:download) { self }
+  row.define_singleton_method(:raw_email) { blob }
+end
+sources = receipts.map { |row| Base64.strict_encode64(row.source) }
 
 require "active_support/testing/time_helpers"
 include ActiveSupport::Testing::TimeHelpers

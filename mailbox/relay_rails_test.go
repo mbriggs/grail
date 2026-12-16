@@ -2,16 +2,20 @@ package mailbox
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http/httptest"
+	"net/mail"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRailsRelay(t *testing.T) {
@@ -111,6 +115,27 @@ func TestRailsRelay(t *testing.T) {
 		t.Fatal("SQLite source or job mismatch", len(sqliteSources), err)
 	}
 
+	router := Router{}
+	for i, want := range rails.Sources {
+		calls := 0
+		check := func(ctx context.Context) error {
+			calls++
+			receipt, ok := Current(ctx)
+			if !ok || receipt.ID <= 0 || !bytes.Equal(receipt.Source(), want) {
+				t.Errorf("source %d differs from Action Mailbox", i)
+			}
+			return nil
+		}
+		if worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, _ pgx.Tx, _ *mail.Message) error { return check(ctx) }); !worked || err != nil {
+			t.Fatal(i, worked, err)
+		}
+		if worked, err := router.ProcessOneSQLite(ctx, sqliteDB, func(ctx context.Context, _ *sqlite.Tx, _ *mail.Message) error { return check(ctx) }); !worked || err != nil {
+			t.Fatal(i, worked, err)
+		}
+		if calls != 2 {
+			t.Fatalf("source %d reached %d handlers", i, calls)
+		}
+	}
 }
 
 func railsMailboxArgs(root string) []string {

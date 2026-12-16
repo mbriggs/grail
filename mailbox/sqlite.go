@@ -114,7 +114,7 @@ func (r Router) ProcessOneSQLite(ctx context.Context, db *sql.DB, handle func(co
 		if err := tx.QueryRowContext(ctx, `UPDATE grail_mailbox_inbound_emails SET status='processing' WHERE id=? AND status='pending' RETURNING source`, id).Scan(&raw); err != nil {
 			return err
 		}
-		if err := routeSource(ctx, tx, raw, handle); err != nil {
+		if err := routeSource(ctx, tx, Receipt{ID: id, source: raw}, handle); err != nil {
 			return err
 		}
 		return finishSQLite(ctx, tx, id, "processing", "delivered")

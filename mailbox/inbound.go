@@ -198,19 +198,20 @@ func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(contex
 		if err := tx.QueryRow(ctx, `UPDATE grail_mailbox.inbound_emails SET status='processing' WHERE id=$1 AND status='pending' RETURNING source`, id).Scan(&raw); err != nil {
 			return err
 		}
-		if err := routeSource(ctx, tx, raw, handle); err != nil {
+		if err := routeSource(ctx, tx, Receipt{ID: id, source: raw}, handle); err != nil {
 			return err
 		}
 		return finish(ctx, tx, id, "processing", "delivered")
 	})
 }
 
-func routeSource[Tx any](ctx context.Context, tx Tx, raw []byte, handle func(context.Context, Tx, *mail.Message) error) error {
-	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+func routeSource[Tx any](ctx context.Context, tx Tx, receipt Receipt, handle func(context.Context, Tx, *mail.Message) error) error {
+	msg, err := mail.ReadMessage(bytes.NewReader(receipt.source))
 	if err != nil || !validContentType(msg.Header) {
 		return ErrBounce
 	}
 	suppress := suppressReply(msg.Header)
+	ctx = context.WithValue(ctx, receiptKey{}, receipt)
 	if err := handle(ctx, tx, msg); err != nil {
 		if suppress && bounceOnly(err) {
 			return ErrBounce

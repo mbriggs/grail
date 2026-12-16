@@ -5080,6 +5080,25 @@ An interrupted route loses the comment and reply job together. Retry
 preserves the thread and delivery follows reassignment. The test assumes
 an authorized ticket and ends at local capture.
 
+### Original receipt source
+
+[Live relay comparison](mailbox/relay_rails_test.go) calls Rails'
+`InboundEmail#source` with a database-backed download stand-in and
+requires both handlers to see each fixture byte for byte. This exercises
+the model method, leaving Active Storage service behavior outside the test.
+[PostgreSQL](mailbox/thread_test.go) and [SQLite](mailbox/sqlite_ticket_test.go)
+archive the source inside a ticket transaction. Retry after interruption
+must leave one copy under the correct receipt ID.
+
+[Source isolation](mailbox/receipt_test.go) clears a returned buffer
+and parsed headers before reading the body. Removing the clone in a Go
+overlay breaks the check. On an M5 Pro with Go 1.27.3, three 300 ms
+`BenchmarkReceiptSource` runs with a 1 MiB body used 4,696 bytes and
+eight allocations for parsing and header lookup with context insertion
+removed. The ordinary handler used 4,776 bytes and ten allocations.
+Requesting one copy used about 1,061,560 bytes and eleven allocations.
+The benchmark excludes database I/O and archive storage.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

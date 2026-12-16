@@ -221,10 +221,11 @@ handlers for streaming and other paths where they are simpler.
   [SQLite inbound mail](../COVERAGE.md#sqlite-inbound-mail) covers the
   Rails relay, transactional routing, bounce recovery, concurrent retry,
   retention and a threaded reply after ticket reassignment.
-  Next check how a mailbox can use the original receipt ID and bytes
-  during routing. Compare Rails source access and retry behavior with
-  a ticket archive on both engines. Keep routine handlers simple and
-  raw mail out of job payloads and diagnostics.
+  [Original receipt access](../COVERAGE.md#original-receipt-source)
+  covers ticket archives, independent copies and the ordinary handler cost.
+  Next compare Action Mailbox recipient extraction and route selection
+  across repeated, forwarded, malformed and blind-recipient headers.
+  Preserve the distinction between choosing a route and authorizing it.
 
 ## 4. Release readiness
 

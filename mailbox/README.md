@@ -103,6 +103,29 @@ Other errors retry, including a bounce joined with another failure.
 The attempt budget includes the first try. The zero router defaults to
 five attempts with three seconds between them.
 
+## Read the original receipt
+
+Inside either routing handler, `mailbox.Current(ctx)` supplies the database
+ID and original message. For example, after authorizing the ticket, the
+[SQLite desk](sqlite_ticket_test.go) can store the unmodified source
+alongside the parsed comment.
+
+```go
+receipt, ok := mailbox.Current(ctx)
+if !ok {
+    return errors.New("missing inbound receipt")
+}
+_, err := tx.ExecContext(ctx,
+    "INSERT INTO comments(ticket, body, receipt, source) VALUES(?,?,?,?)",
+    ticketID, body, receipt.ID, receipt.Source())
+return err
+```
+
+`Source()` copies the original bytes each time, even after reading the
+body or changing the parsed headers. Keep the context within the handler.
+Retaining it keeps the message in memory. Purging a receipt leaves any
+application archive intact. Give that copy its own retention policy.
+
 ## Reject with a notification
 
 After authorizing a ticket, return a typed notification request from
