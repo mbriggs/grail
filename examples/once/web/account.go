@@ -43,6 +43,7 @@ func (c *Account) Reset(ctx context.Context) (web.Response, error) {
 }
 
 var accountFields = params.Permit(
+	model.Field[domain.Settings, bool]("restrict_custom_emoji_to_administrators"),
 	model.Field[domain.Settings, string]("name"),
 	model.Field[domain.Settings, bool]("verify_email_addresses"),
 	model.Field[domain.Settings, bool]("restrict_room_creation"),

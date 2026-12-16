@@ -513,6 +513,7 @@ github.com/mbriggs/grail/model.TestImportIssues
 github.com/mbriggs/grail/params.TestSelectionBoundary
 github.com/mbriggs/grail/params.TestCheckboxEdit
 github.com/mbriggs/grail/params.TestNullableCheckbox
+github.com/mbriggs/grail/web.TestUploadSlots
 github.com/mbriggs/grail/web.TestMultipartEdit
 github.com/mbriggs/grail/params.TestRepeatedAndMalformedScalars
 github.com/mbriggs/grail/record.TestSavepointCleanup
@@ -638,6 +639,8 @@ github.com/mbriggs/grail/examples/once.TestServerLifecycle
 github.com/mbriggs/grail/examples/once/web.TestVerifiedSignup
 github.com/mbriggs/grail/examples/once/web.TestProfileCredentials
 github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
+github.com/mbriggs/grail/examples/once/web.TestCustomEmoji
+github.com/mbriggs/grail/examples/once/web.TestEmojiNameRace
 github.com/mbriggs/grail/examples/once/web.TestAccountLogo
 github.com/mbriggs/grail/examples/once/web.TestAccountMembers
 github.com/mbriggs/grail/examples/once/web.TestModeration

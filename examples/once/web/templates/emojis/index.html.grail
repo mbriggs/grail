@@ -1,0 +1,34 @@
+<a href="/account/edit">Account settings</a>
+{% if data.CanAdd %}
+	<form action="/account/custom_emojis" method="post" enctype="multipart/form-data" data-turbo="true" id="add-emoji">
+		{{ view.Forms().Submission("/account/custom_emojis", "POST").Hidden }}
+		<label class="custom-emoji__preview">
+			<img width="64" alt="" hidden>
+			Choose an image<input type="file" name="custom_emoji[image]" accept="image/png,image/jpeg,image/gif,image/webp" required>
+		</label>
+		<label>Name the emoji<input name="custom_emoji[name]" value="{{ data.Name }}" autocomplete="off" maxlength="16" required></label>
+		{% render "emojis/errors", data.Alert %}
+		<button>Add emoji</button>
+	</form>
+{% end %}
+{% if data.Empty %}
+	<div class="custom-emoji__empty">
+		<strong>No custom emoji yet</strong>
+		{% if data.CanAdd %}Add one above.{% else %}Only admins can add them.{% end %}
+	</div>
+{% else %}
+	<ul>
+		{% for emoji in data.Items %}
+			<li class="custom-emoji__sticker">
+				<img class="custom-emoji" width="48" src="/account/custom_emojis/{{ emoji.ID }}" alt="{{ emoji.Shortcode() }}" loading="lazy">
+				{{ emoji.Shortcode() }}
+				{% if emoji.Removable %}
+					{% render "shared/form", view.Forms().Submission(view.Paths.Show(emoji.ID), "DELETE") do %}
+						<button data-confirm="Remove {{ emoji.Shortcode() }}?">Remove {{ emoji.Shortcode() }}</button>
+					{% end %}
+				{% end %}
+			</li>
+		{% end %}
+	</ul>
+{% end %}
+<script type="module" src="/assets/emoji.js"></script>

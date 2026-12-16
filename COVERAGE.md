@@ -5604,6 +5604,14 @@ client and advances its clock across the five-second grace period.
 The default retry missed the early recovery check. The message
 subscription now drives the timer, including duplicate disconnects.
 
+[Custom emoji](examples/once/web/emoji_test.go) covers permissions,
+normalization, file bounds, GIF bytes, duplicate forms and concurrent
+inserts. Changing the unique conflict to an overwrite gave four winners
+instead of one. Chromium caught a lost preview after Turbo replaced the
+form. It now checks a second submission, duplicate-name recovery and
+removal. The Once model, controller and autocomplete tests passed 89
+assertions in 19 cases. Suggestion and message parity remain open.
+
 [Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
 without cookies, administrator writes and preservation on bad uploads,
 including Once’s 16,000-pixel-square fixture. Seven Once tests passed 27

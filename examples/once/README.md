@@ -114,6 +114,14 @@ invalidates outstanding signup links. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.
 
+Open **Custom emoji** from account settings to add or remove images.
+Names accept up to 14 letters, digits, underscores, plus signs or hyphens.
+The server strips colons and lowercases the name. PNG and JPEG previews
+fit within 128 pixels. GIF and decodable WebP files keep their original
+bytes. Uploads are limited to 128 KiB. Administrators can restrict new
+uploads and remove anyone’s emoji. Other members can remove their own.
+The editor and message display are still being connected to this list.
+
 Administrators can rename the account and change its public logo on
 `/account/edit`. Save each form separately. Names appear in email subjects
 and must fit on one line within 200 UTF-8 bytes. Upload one image up to

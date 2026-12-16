@@ -1,5 +1,6 @@
 {% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
 <img src="/account/logo?size=small&amp;v={{ data.LogoVersion }}" alt="Account logo" width="96">
+<a href="/account/custom_emojis">Custom emoji</a>
 <p>Share to invite more people</p>
 <a id="invite_url" href="/join/{{ data.JoinCode }}">/join/{{ data.JoinCode }}</a>
 {% if data.Admin %}
@@ -25,6 +26,11 @@
 		<input type="hidden" name="account[restrict_room_creation]" value="0">
 		<label><input type="checkbox" name="account[restrict_room_creation]" value="1" {% if data.RestrictRoomCreation %}checked{% end %}>Only administrators can create shared rooms</label>
 		<button>Save room permissions</button>
+	{% end %}
+	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+		<input type="hidden" name="account[restrict_custom_emoji_to_administrators]" value="0">
+		<label><input type="checkbox" name="account[restrict_custom_emoji_to_administrators]" value="1" {% if data.RestrictEmoji %}checked{% end %}>Only administrators can add custom emoji</label>
+		<button>Save emoji permissions</button>
 	{% end %}
 {% else %}
 	<h2>{{ data.Name }}</h2>

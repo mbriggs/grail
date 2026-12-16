@@ -121,7 +121,7 @@ CREATE TABLE grail_jobs_deliveries (
 CREATE TABLE accounts (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     name TEXT NOT NULL
-, verify_email_addresses BOOLEAN NOT NULL DEFAULT FALSE, restrict_room_creation BOOLEAN NOT NULL DEFAULT FALSE)
+, verify_email_addresses BOOLEAN NOT NULL DEFAULT FALSE, restrict_room_creation BOOLEAN NOT NULL DEFAULT FALSE, restrict_custom_emoji_to_administrators BOOLEAN NOT NULL DEFAULT FALSE)
 ;
 CREATE TABLE rooms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -185,6 +185,14 @@ CREATE TABLE logos (
     version TEXT NOT NULL,
     large BLOB NOT NULL,
     small BLOB NOT NULL
+)
+;
+CREATE TABLE custom_emojis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    creator_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    name TEXT NOT NULL UNIQUE,
+    image BLOB NOT NULL,
+    content_type TEXT NOT NULL CHECK(content_type IN ('image/png','image/gif','image/webp'))
 )
 ;
 CREATE INDEX sessions_user ON sessions(user_id)
@@ -353,3 +361,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173300);
 INSERT INTO schema_migrations(version) VALUES (20261216173400);
 INSERT INTO schema_migrations(version) VALUES (20261216173500);
 INSERT INTO schema_migrations(version) VALUES (20261216173600);
+INSERT INTO schema_migrations(version) VALUES (20261216173700);

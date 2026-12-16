@@ -132,6 +132,10 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
+- [ ] Connect [custom emoji](../examples/once/web/emoji_test.go) to Lexxy
+  suggestions, signed attachments, plain shortcodes, boosts and cached
+  responses. Test replacement, deletion, code blocks, animated WebP and
+  the keyboard and pointer interactions from Once.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions

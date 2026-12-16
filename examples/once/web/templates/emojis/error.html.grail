@@ -1,0 +1,3 @@
+<turbo-stream action="replace" target="custom_emoji_errors">
+	<template>{% render "emojis/errors", data %}</template>
+</turbo-stream>

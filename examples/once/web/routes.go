@@ -45,6 +45,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
+	settings.Resources("custom_emojis", "id", CustomEmojis{ApplicationController: base}.actions())
 	settings.Resource("join_code", web.Actions{Create: account.Create})
 	logos := Logos{base}.actions()
 	settings.Resource("logo", web.Actions{Destroy: logos.Destroy})
@@ -109,7 +110,7 @@ func Routes(db *sql.DB) (*Application, error) {
 	handler := routes(base, names, passwords, public)
 	public.Handle("GET /assets/{name}", static)
 	public.Handle("GET /cable", sockets)
-	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(handler))))
+	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxUploads: 2, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(handler))))
 	return &Application{public, sockets}, nil
 }
 

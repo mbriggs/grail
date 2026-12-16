@@ -11,14 +11,15 @@ import (
 )
 
 type Account struct {
-	revision             *Account    `db:"-" json:"-"`
-	ID                   int64       `db:"id"`
-	Name                 string      `db:"name"`
-	VerifyEmailAddresses bool        `db:"verify_email_addresses"`
-	RestrictRoomCreation bool        `db:"restrict_room_creation"`
-	Invitation           *Invitation `db:"-" json:"-"`
-	Logo                 *Logo       `db:"-" json:"-"`
-	MentionKey           *MentionKey `db:"-" json:"-"`
+	revision                            *Account    `db:"-" json:"-"`
+	ID                                  int64       `db:"id"`
+	Name                                string      `db:"name"`
+	VerifyEmailAddresses                bool        `db:"verify_email_addresses"`
+	RestrictRoomCreation                bool        `db:"restrict_room_creation"`
+	RestrictCustomEmojiToAdministrators bool        `db:"restrict_custom_emoji_to_administrators"`
+	Invitation                          *Invitation `db:"-" json:"-"`
+	Logo                                *Logo       `db:"-" json:"-"`
+	MentionKey                          *MentionKey `db:"-" json:"-"`
 }
 
 func snapshotAccount(row *Account) {
@@ -46,29 +47,31 @@ var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
 }}
 
 func relationAccount() sqlite.Relation[Account] {
-	return sqlite.From[Account]("", "accounts", []string{"id", "name", "verify_email_addresses", "restrict_room_creation"}, func(row *Account) []any {
-		return []any{&row.ID, &row.Name, &row.VerifyEmailAddresses, &row.RestrictRoomCreation}
+	return sqlite.From[Account]("", "accounts", []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators"}, func(row *Account) []any {
+		return []any{&row.ID, &row.Name, &row.VerifyEmailAddresses, &row.RestrictRoomCreation, &row.RestrictCustomEmojiToAdministrators}
 	}).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount)
 }
 
 type tableAccount struct {
 	sqlite.Relation[Account]
 	opsAccount
-	ID                   arel.Number[*Account, int64, int64, float64]
-	Name                 arel.SQLiteText[*Account]
-	VerifyEmailAddresses arel.Column[*Account, bool]
-	RestrictRoomCreation arel.Column[*Account, bool]
-	Invitation           childAssociation[Account, Invitation]
-	Logo                 childAssociation[Account, Logo]
-	MentionKey           childAssociation[Account, MentionKey]
+	ID                                  arel.Number[*Account, int64, int64, float64]
+	Name                                arel.SQLiteText[*Account]
+	VerifyEmailAddresses                arel.Column[*Account, bool]
+	RestrictRoomCreation                arel.Column[*Account, bool]
+	RestrictCustomEmojiToAdministrators arel.Column[*Account, bool]
+	Invitation                          childAssociation[Account, Invitation]
+	Logo                                childAssociation[Account, Logo]
+	MentionKey                          childAssociation[Account, MentionKey]
 }
 
 var Accounts = tableAccount{
-	Relation:             relationAccount(),
-	ID:                   arel.NumericColumn[*Account, int64, int64, float64]("id"),
-	Name:                 arel.SQLiteTextColumn[*Account]("name"),
-	VerifyEmailAddresses: "verify_email_addresses",
-	RestrictRoomCreation: "restrict_room_creation",
+	Relation:                            relationAccount(),
+	ID:                                  arel.NumericColumn[*Account, int64, int64, float64]("id"),
+	Name:                                arel.SQLiteTextColumn[*Account]("name"),
+	VerifyEmailAddresses:                "verify_email_addresses",
+	RestrictRoomCreation:                "restrict_room_creation",
+	RestrictCustomEmojiToAdministrators: "restrict_custom_emoji_to_administrators",
 	Invitation: childAssociation[Account, Invitation]{sqlite.NewAssociation("Account.Invitation", relationInvitation(), []string{"account_id"}, func(row *Account) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Account, items []Invitation) {
@@ -101,13 +104,14 @@ func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	record.Compare(&d, &Accounts.Name, before.Name, after.Name)
 	record.Compare(&d, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
 	record.Compare(&d, &Accounts.RestrictRoomCreation, before.RestrictRoomCreation, after.RestrictRoomCreation)
+	record.Compare(&d, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, after.RestrictCustomEmojiToAdministrators)
 	return d
 }
 func defaultsAccount() Account {
-	return Account{VerifyEmailAddresses: false, RestrictRoomCreation: false}
+	return Account{VerifyEmailAddresses: false, RestrictRoomCreation: false, RestrictCustomEmojiToAdministrators: false}
 }
 
-var storeAccount = sqlite.NewStore[Account]("", "accounts", []string{"id"}, []string{"id", "name", "verify_email_addresses", "restrict_room_creation"}, []string(nil), relationAccount())
+var storeAccount = sqlite.NewStore[Account]("", "accounts", []string{"id"}, []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators"}, []string(nil), relationAccount())
 
 func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[*Account], error) {
 	return storeAccount.BuildInsert(rows, opts)
@@ -199,6 +203,7 @@ func (opsAccount) writePlan(row Account, collect bool) ([]any, record.Row[Accoun
 		record.AppendChange(&fields, &Accounts.Name, before.Name, row.Name, insert)
 		record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
 		record.AppendChange(&fields, &Accounts.RestrictRoomCreation, before.RestrictRoomCreation, row.RestrictRoomCreation, false)
+		record.AppendChange(&fields, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -540,6 +545,200 @@ func (opsBan) writePlan(row Ban, collect bool) ([]any, record.Row[Ban], error) {
 		return nil, fields, nil
 	}
 	return []any{before.UserID, before.IPAddress}, fields, nil
+}
+
+type CustomEmoji struct {
+	revision    *CustomEmoji `db:"-" json:"-"`
+	ID          int64        `db:"id"`
+	CreatorID   *int64       `db:"creator_id"`
+	Name        string       `db:"name"`
+	Image       []byte       `db:"image"`
+	ContentType string       `db:"content_type"`
+	Creator     *User        `db:"-" json:"-"`
+}
+
+func snapshotCustomEmoji(row *CustomEmoji) {
+	original := *row
+	if original.CreatorID != nil {
+		v := *original.CreatorID
+		original.CreatorID = &v
+	}
+	original.Image = slices.Clone(original.Image)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsCustomEmoji) Original(row CustomEmoji) (CustomEmoji, bool) {
+	if row.revision == nil {
+		return CustomEmoji{}, false
+	}
+	baseline := *row.revision
+	snapshotCustomEmoji(&baseline)
+	return *baseline.revision, true
+}
+
+type opsCustomEmoji struct{}
+
+var batchesCustomEmoji = record.BatchSchema[CustomEmoji]{Keys: []record.BatchKey{
+	{Columns: []string{"name"}, Collations: []string{"BINARY"}},
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*CustomEmoji) any{
+	"id":           func(row *CustomEmoji) any { return row.ID },
+	"name":         func(row *CustomEmoji) any { return row.Name },
+	"image":        func(row *CustomEmoji) any { return row.Image },
+	"content_type": func(row *CustomEmoji) any { return row.ContentType },
+}}
+
+func relationCustomEmoji() sqlite.Relation[CustomEmoji] {
+	return sqlite.From[CustomEmoji]("", "custom_emojis", []string{"id", "creator_id", "name", "image", "content_type"}, func(row *CustomEmoji) []any {
+		return []any{&row.ID, &row.CreatorID, &row.Name, &row.Image, &row.ContentType}
+	}).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji)
+}
+
+type tableCustomEmoji struct {
+	sqlite.Relation[CustomEmoji]
+	opsCustomEmoji
+	ID          arel.Number[*CustomEmoji, int64, int64, float64]
+	CreatorID   arel.Number[*CustomEmoji, int64, int64, float64]
+	Name        arel.SQLiteText[*CustomEmoji]
+	Image       arel.Column[*CustomEmoji, []byte]
+	ContentType arel.SQLiteText[*CustomEmoji]
+	Creator     sqlite.Association[CustomEmoji, User]
+}
+
+var CustomEmojis = tableCustomEmoji{
+	Relation:    relationCustomEmoji(),
+	ID:          arel.NumericColumn[*CustomEmoji, int64, int64, float64]("id"),
+	CreatorID:   arel.NumericColumn[*CustomEmoji, int64, int64, float64]("creator_id"),
+	Name:        arel.SQLiteTextColumn[*CustomEmoji]("name"),
+	Image:       "image",
+	ContentType: arel.SQLiteTextColumn[*CustomEmoji]("content_type"),
+	Creator: sqlite.NewAssociation("CustomEmoji.Creator", relationUser(), []string{"id"}, func(row *CustomEmoji) []arel.Argument {
+		if row.CreatorID == nil {
+			return nil
+		}
+		return []arel.Argument{arel.Arg("", "INTEGER", *row.CreatorID)}
+	}, func(row *CustomEmoji, items []User) {
+		row.Creator = nil
+		if len(items) > 0 {
+			row.Creator = &items[0]
+		}
+	}).WithForeignKeys([]string{"creator_id"}),
+}
+
+func (opsCustomEmoji) Diff(before, after *CustomEmoji) record.Diff[CustomEmoji] {
+	var d record.Diff[CustomEmoji]
+	record.Compare(&d, &CustomEmojis.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &CustomEmojis.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &CustomEmojis.Name, before.Name, after.Name)
+	record.Compare(&d, &CustomEmojis.Image, before.Image, after.Image)
+	record.Compare(&d, &CustomEmojis.ContentType, before.ContentType, after.ContentType)
+	return d
+}
+func defaultsCustomEmoji() CustomEmoji {
+	return CustomEmoji{}
+}
+
+var storeCustomEmoji = sqlite.NewStore[CustomEmoji]("", "custom_emojis", []string{"id"}, []string{"id", "creator_id", "name", "image", "content_type"}, []string(nil), relationCustomEmoji()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_custom_emojis_1", Columns: []string{"name"}, Dialect: arel.SQLite, TargetSQL: "(\"name\" COLLATE \"BINARY\")"},
+)
+
+func (opsCustomEmoji) BuildInsert(rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
+	return storeCustomEmoji.BuildInsert(rows, opts)
+}
+
+func (opsCustomEmoji) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
+	return storeCustomEmoji.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsCustomEmoji) BuildUpsert(rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
+	return storeCustomEmoji.BuildUpsert(rows, opts)
+}
+
+func (opsCustomEmoji) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
+	return storeCustomEmoji.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsCustomEmoji) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
+	return storeCustomEmoji.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsCustomEmoji) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
+	return storeCustomEmoji.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsCustomEmoji) Key(keyID int64) record.Key[CustomEmoji] {
+	return record.NewKey[CustomEmoji](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsCustomEmoji) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
+	return storeCustomEmoji.Create(ctx, db, fields...)
+}
+
+func (opsCustomEmoji) Find(ctx context.Context, db sqlite.DB, keyID int64) (CustomEmoji, error) {
+	return storeCustomEmoji.Find(ctx, db, keyID)
+}
+
+func (opsCustomEmoji) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
+	return storeCustomEmoji.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsCustomEmoji) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (CustomEmoji, error) {
+	return storeCustomEmoji.Destroy(ctx, db, keyID)
+}
+
+var draftCustomEmoji = defaultsCustomEmoji()
+
+func (opsCustomEmoji) New() CustomEmoji {
+	row := defaultsCustomEmoji()
+	row.revision = &draftCustomEmoji
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsCustomEmoji) Changes(row CustomEmoji) record.Diff[CustomEmoji] {
+	if row.revision == nil {
+		return record.Diff[CustomEmoji]{}
+	}
+	before := row.revision
+	if row.revision != &draftCustomEmoji {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsCustomEmoji) Save(ctx context.Context, db sqlite.DB, row CustomEmoji) (CustomEmoji, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return CustomEmoji{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeCustomEmoji.Update(ctx, db, keys, fields...)
+}
+
+func (opsCustomEmoji) writePlan(row CustomEmoji, collect bool) ([]any, record.Row[CustomEmoji], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked CustomEmoji: use New or load a full record")
+	}
+	insert := before == &draftCustomEmoji
+	var fields record.Row[CustomEmoji]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &CustomEmojis.ID, before.ID, row.ID, false)
+		}
+		record.AppendNullableChange(&fields, &CustomEmojis.CreatorID, before.CreatorID, row.CreatorID)
+		record.AppendChange(&fields, &CustomEmojis.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &CustomEmojis.Image, before.Image, row.Image, insert)
+		record.AppendChange(&fields, &CustomEmojis.ContentType, before.ContentType, row.ContentType, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type Invitation struct {
@@ -1839,20 +2038,21 @@ func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Sessio
 }
 
 type User struct {
-	revision       *User        `db:"-" json:"-"`
-	Name           string       `db:"name"`
-	Role           string       `db:"role"`
-	ID             int64        `db:"id"`
-	EmailAddress   string       `db:"email_address"`
-	PasswordDigest string       `db:"password_digest"`
-	Status         string       `db:"status"`
-	Bio            string       `db:"bio"`
-	Avatar         *Avatar      `db:"-" json:"-"`
-	Bans           []Ban        `db:"-" json:"-"`
-	Memberships    []Membership `db:"-" json:"-"`
-	Messages       []Message    `db:"-" json:"-"`
-	Rooms          []Room       `db:"-" json:"-"`
-	Sessions       []Session    `db:"-" json:"-"`
+	revision       *User         `db:"-" json:"-"`
+	Name           string        `db:"name"`
+	Role           string        `db:"role"`
+	ID             int64         `db:"id"`
+	EmailAddress   string        `db:"email_address"`
+	PasswordDigest string        `db:"password_digest"`
+	Status         string        `db:"status"`
+	Bio            string        `db:"bio"`
+	Avatar         *Avatar       `db:"-" json:"-"`
+	Bans           []Ban         `db:"-" json:"-"`
+	CustomEmojis   []CustomEmoji `db:"-" json:"-"`
+	Memberships    []Membership  `db:"-" json:"-"`
+	Messages       []Message     `db:"-" json:"-"`
+	Rooms          []Room        `db:"-" json:"-"`
+	Sessions       []Session     `db:"-" json:"-"`
 }
 
 func snapshotUser(row *User) {
@@ -1903,6 +2103,7 @@ type tableUser struct {
 	Bio            arel.SQLiteText[*User]
 	Avatar         childAssociation[User, Avatar]
 	Bans           childAssociation[User, Ban]
+	CustomEmojis   childAssociation[User, CustomEmoji]
 	Memberships    childAssociation[User, Membership]
 	Messages       childAssociation[User, Message]
 	Rooms          childAssociation[User, Room]
@@ -1934,6 +2135,14 @@ var Users = tableUser{
 		}
 		row.Bans = items
 	}).WithParent("users", []string{"id"}).WithInverse("Ban.User", func(child *Ban, owner *User) { child.User = owner }), &storeBan, childPlanner[Ban](opsBan{}).writePlan},
+	CustomEmojis: childAssociation[User, CustomEmoji]{sqlite.NewAssociation("User.CustomEmojis", relationCustomEmoji(), []string{"creator_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []CustomEmoji) {
+		if items == nil {
+			items = []CustomEmoji{}
+		}
+		row.CustomEmojis = items
+	}).WithParent("users", []string{"id"}).WithInverse("CustomEmoji.Creator", func(child *CustomEmoji, owner *User) { child.Creator = owner }), &storeCustomEmoji, childPlanner[CustomEmoji](opsCustomEmoji{}).writePlan},
 	Memberships: childAssociation[User, Membership]{sqlite.NewAssociation("User.Memberships", relationMembership(), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Membership) {

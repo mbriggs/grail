@@ -1,0 +1,3 @@
+<div id="custom_emoji_errors">
+	{% if data != "" %}<p role="alert">{{ data }}</p>{% end %}
+</div>
