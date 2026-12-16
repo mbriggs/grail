@@ -280,3 +280,42 @@ end)
 		}
 	}
 }
+
+func TestOrderedRoutes(t *testing.T) {
+	first, second, third := http.NewServeMux(), http.NewServeMux(), http.NewServeMux()
+	var calls int
+	handle := func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Match", r.Pattern+" "+r.PathValue("id"))
+		w.WriteHeader(404)
+	}
+	first.HandleFunc("GET /{id}/edit", handle)
+	second.HandleFunc("GET /drafts/{id}", handle)
+	second.HandleFunc("PROPFIND /drafts/{id}", handle)
+	third.HandleFunc("DELETE /drafts/edit", handle)
+	app := web.OrderedRoutes(first, second, third)
+	for _, tc := range []struct {
+		method, path           string
+		status                 int
+		match, allow, location string
+	}{
+		{"GET", "/drafts/edit", 404, "GET /{id}/edit drafts", "", ""},
+		{"HEAD", "/drafts/edit", 404, "GET /{id}/edit drafts", "", ""},
+		{"GET", "/drafts/a%2Fb", 404, "GET /drafts/{id} a/b", "", ""},
+		{"PROPFIND", "/drafts/edit", 404, "PROPFIND /drafts/{id} edit", "", ""},
+		{"OPTIONS", "/drafts/edit", 405, "", "DELETE, GET, HEAD, PROPFIND", ""},
+		{"GET", "/missing", 404, "", "", ""},
+		{"GET", "/a/../missing?q=1", 307, "", "", "/missing?q=1"},
+	} {
+		calls = 0
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		wantCalls := 0
+		if tc.match != "" {
+			wantCalls = 1
+		}
+		if calls != wantCalls || w.Code != tc.status || w.Header().Get("Match") != tc.match || w.Header().Get("Allow") != tc.allow || w.Header().Get("Location") != tc.location {
+			t.Errorf("%s %s: %d calls, status %d, headers %v", tc.method, tc.path, calls, w.Code, w.Header())
+		}
+	}
+}

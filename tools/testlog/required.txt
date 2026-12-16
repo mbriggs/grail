@@ -20,6 +20,7 @@ github.com/mbriggs/grail/web.TestControllerHeaders
 github.com/mbriggs/grail/web.TestValidationSummary
 github.com/mbriggs/grail/web.TestWrappedDeliveryFailure
 github.com/mbriggs/grail/report.TestSubscribers
+github.com/mbriggs/grail/web.TestOrderedRoutes
 github.com/mbriggs/grail/web.TestResourceRoutes
 github.com/mbriggs/grail/web.TestResourcePaths
 github.com/mbriggs/grail/web.TestResourceHelpers

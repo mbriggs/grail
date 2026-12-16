@@ -5562,3 +5562,16 @@ large-room fanout costs remain unmeasured.
 types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
+
+[OrderedRoutes](web/routes_test.go) removes Campfire’s verb list and
+catch-all. Four GETs matched live Journey recognition. Reversing the
+groups via Go overlay failed both TestOrderedRoutes and TestRoomPrecedence.
+An external shop also selected nested product reviews before sale SKUs.
+Ordering applies between groups only. ServeMux still owns specificity
+within each group and supplies wildcard captures on dispatch.
+
+Against ad54c54, the route file shrank by 26 lines for one new public
+function and 42 framework lines. No SQL or generated code changed.
+Go 1.27.5 arm64, two 100-request samples with the same SQLite harness,
+showed one more allocation per room GET (419–421 to 420–422) and
+unchanged setup allocations. The executable grew by 48 bytes.

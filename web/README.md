@@ -213,7 +213,14 @@ rooms.Scope("bot").Resources("messages", "message", web.Actions{Create: botPost}
 
 Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("42", "7")` and `messages.EditPath("42", "7")` to build paths from raw segments. Each returns `(string, error)`. Empty values, dot segments and wrong argument counts fail. Helpers build paths independently of which actions are registered. Reserve literal names such as `new` when choosing slugs.
 
-Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree) to migrate a seven-handler controller.
+Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns like `GET /rooms/{room}/messages` and
+`GET /rooms/opens/{id}`, register each group on its own mux and serve
+`web.OrderedRoutes(messages, rooms)`. The first matching group wins.
+A handler returning 404 ends the request. If only the method misses,
+the 405 response lists allowed methods across all groups. Put any
+catch-all last. See [Campfire’s route declarations](../examples/once/web/routes.go).
+Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree)
+to migrate a seven-handler controller.
 
 Use `Routes` for raw segments. It checks wildcard counts and escapes each
 value. Once you have a collection URL, `Paths` lets forms, redirects and

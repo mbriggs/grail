@@ -1,7 +1,6 @@
 package web
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -10,8 +9,7 @@ import (
 )
 
 func TestRoomPrecedence(t *testing.T) {
-	app := http.NewServeMux()
-	routes(app, ApplicationController{}, nil, domain.Passwords{})
+	app := routes(ApplicationController{}, nil, domain.Passwords{})
 	client := webtest.New(t, app, "http://campfire.example")
 	for path, want := range map[string]string{
 		"/rooms/opens/messages":      "GET /rooms/{room}/messages",

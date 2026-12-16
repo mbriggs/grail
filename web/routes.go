@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -151,4 +152,45 @@ func expandPath(pattern string, values []string) (string, error) {
 		return "/", nil
 	}
 	return strings.Join(parts, "/"), nil
+}
+
+// OrderedRoutes tries ServeMux groups in order for crossing patterns that
+// cannot share a mux. The first matching group owns the response, even if
+// its handler returns 404. Within a group normal ServeMux precedence applies.
+func OrderedRoutes(first, second *http.ServeMux, rest ...*http.ServeMux) http.Handler {
+	groups := append([]*http.ServeMux{first, second}, rest...)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		misses := make([]http.Handler, 0, 2)
+		for _, group := range groups {
+			h, pattern := group.Handler(r)
+			if pattern != "" {
+				// Only ServeHTTP installs Pattern and wildcard captures.
+				group.ServeHTTP(w, r)
+				return
+			}
+			misses = append(misses, h)
+		}
+		routeMiss(w, r, misses)
+	})
+}
+
+func routeMiss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
+	// Only ServeMux-generated handlers remain. Ask them for Allow so
+	// custom methods and implicit HEAD work without a verb registry.
+	var allow []string
+	for _, h := range misses {
+		out := &buffer{header: make(http.Header)}
+		h.ServeHTTP(out, r)
+		if methods := out.header.Get("Allow"); methods != "" {
+			allow = append(allow, strings.Split(methods, ", ")...)
+		}
+	}
+	if len(allow) == 0 {
+		// Includes canonical redirects for otherwise unmatched paths.
+		misses[0].ServeHTTP(w, r)
+		return
+	}
+	slices.Sort(allow)
+	w.Header().Set("Allow", strings.Join(slices.Compact(allow), ", "))
+	http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 }

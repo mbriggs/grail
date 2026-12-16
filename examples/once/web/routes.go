@@ -6,7 +6,6 @@ import (
 	"embed"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
@@ -25,7 +24,8 @@ type Application struct {
 	Sockets *actioncable.Server
 }
 
-func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords) {
+func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords) http.Handler {
+	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	registration := Registration{ApplicationController: base}
 	invited := Invited{registration}
@@ -59,9 +59,8 @@ func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifi
 	register("opens", domain.Open)
 	register("closeds", domain.Closed)
 	register("directs", domain.Direct)
-	mux.Handle("/", fallback)
-	fallback.HandleFunc("/", miss(mux, fallback))
 	// grail:resources
+	return web.OrderedRoutes(mux, fallback)
 }
 
 func Routes(db *sql.DB) (*Application, error) {
@@ -89,7 +88,6 @@ func Routes(db *sql.DB) (*Application, error) {
 		return nil, err
 	}
 	base := ApplicationController{DB: db, Alerts: alerts, Invites: invites, Limits: cache.NewMemoryCounters(1 << 20)}
-	mux := http.NewServeMux()
 	var passwords domain.Passwords
 	if invites.Enabled() {
 		passwords, err = domain.NewPasswords(secret)
@@ -97,11 +95,11 @@ func Routes(db *sql.DB) (*Application, error) {
 			return nil, err
 		}
 	}
-	routes(mux, base, names, passwords)
+	handler := routes(base, names, passwords)
 	public := http.NewServeMux()
 	public.Handle("GET /assets/{name}", static)
 	public.Handle("GET /cable", sockets)
-	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(mux))))
+	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(handler))))
 	return &Application{public, sockets}, nil
 }
 
@@ -119,28 +117,4 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	root.HandleFunc("GET /up.json", web.Health)
 	root.Handle("/", handler)
 	return &Application{root, routes.Sockets}, nil
-}
-
-// The catch-all hides ServeMux's implicit 405. Check this application's
-// resource verbs only on a miss, preserving HEAD and both sets of routes.
-func miss(trees ...*http.ServeMux) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var allow []string
-		probe := *r
-		for _, method := range []string{"DELETE", "GET", "HEAD", "PATCH", "POST", "PUT"} {
-			probe.Method = method
-			for _, tree := range trees {
-				if _, pattern := tree.Handler(&probe); pattern != "" && pattern != "/" {
-					allow = append(allow, method)
-					break
-				}
-			}
-		}
-		if len(allow) == 0 {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Allow", strings.Join(allow, ", "))
-		http.Error(w, http.StatusText(405), 405)
-	}
 }
