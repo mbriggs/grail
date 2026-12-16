@@ -566,8 +566,8 @@ int passed to pgx. Both lock and unlock now pass the same int64.
 race detector on macOS. All Linux 386 packages and Windows amd64
 applications and test binaries cross-compiled locally. The non-Unix supervisor
 [regression](job/exec_other_test.go) passed locally by switching build
-constraints with a Go overlay. Native Windows execution of that branch
-and SQLite file-backed transactions still needs a Windows CI result.
+constraints with a Go overlay. These historical portability checks carry no
+[Windows support commitment](DECISIONS.md#d101-is-windows-a-supported-platform).
 
 With dependencies installed, the local live comparison and browser suite
 took 77 seconds. The one-iteration benchmark smoke run exercised 22 cases

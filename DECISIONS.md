@@ -2773,6 +2773,15 @@ The [connected build](docs/record.md#connected-roster-at-scale),
 The [view acceptance work](docs/roadmap.md#4-scale-across-domain-packages)
 remains open.
 
+### D101. Is Windows a supported platform?
+
+No. Grail does not promise Windows compatibility for development or
+deployment. The CLI uses POSIX shell scripts and process supervision
+relies on Unix facilities. Keep the platform scope explicit in the
+[setup guide](README.md#scaffold-a-web-app). Windows portability checks
+are informational for release planning. A Windows result is not required
+for release readiness.
+
 ## Pending
 
 None.

@@ -212,7 +212,8 @@ to run the same checks with your current Go toolchain. CI cross-builds all
 packages for Linux 386 and Windows amd64. It also compiles Windows test
 binaries. A separate Windows runner uses the latest Go 1.27 patch for
 SQLite schema, record and job tests and checks the supervisor's Unix
-requirement. Linux runs selected in-memory benchmarks for one iteration
+requirement. These checks do not imply [Windows support](DECISIONS.md#d101-is-windows-a-supported-platform).
+Linux runs selected in-memory benchmarks for one iteration
 to catch broken setup and result assertions. Timings have no pass threshold.
 CI runs
 [golangci-lint](.golangci.yml) for staticcheck SA diagnostics,

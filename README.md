@@ -29,9 +29,10 @@ Visit [the inventory](http://127.0.0.1:3000/products). Use a dedicated developme
 
 ## Scaffold a web app
 
-Use Go 1.27 or newer and a POSIX shell. Start at the root of the Grail
-checkout with the Go bin directory on PATH. Choose a new directory for
-the app. These commands create a sibling named `shop`.
+Use Go 1.27 or newer and a POSIX shell. **Windows is unsupported.**
+
+Start at the root of the Grail checkout with the Go bin directory on PATH.
+Choose a new directory for the app. These commands create a sibling named `shop`.
 
 ```sh
 go install ./cmd/grail

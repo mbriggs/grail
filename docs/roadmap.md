@@ -154,9 +154,10 @@ as the Section 3 shop works, even if unrelated investigations are open.
   Rehearse an upgrade with edited files, existing data, captured mail and
   queued jobs on both engines. Verify [offline distribution](../COVERAGE.md#public-imports).
 - [ ] **Evidence.** Close release-path correctness failures. Run
-  `bin/verify full`, `fuzz` and `external` with pinned references. Confirm
-  native Windows CI for non-Unix supervision and SQLite transactions on
-  the latest Go 1.27 patch. Record the scale decision, known limits and follow-ups.
+  `bin/verify full`, `fuzz` and `external` with pinned references. Verify
+  the latest Go 1.27 patch on a supported platform. [Windows is outside
+  the release scope](../DECISIONS.md#d101-is-windows-a-supported-platform).
+  Record the scale decision, known limits and follow-ups.
   Once these checks pass, v0.1 is ready for review. Publishing requires
   explicit authorization. After publication, verify normal module checksum
   resolution and installation under D57.
