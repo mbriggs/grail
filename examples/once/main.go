@@ -36,5 +36,5 @@ func run() error {
 	if addr == "" {
 		addr = "127.0.0.1:3000"
 	}
-	return platform.Serve(ctx, &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second})
+	return platform.ServeWithShutdown(ctx, &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}, handler.Sockets.Shutdown)
 }

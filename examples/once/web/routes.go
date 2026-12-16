@@ -2,14 +2,26 @@ package web
 
 import (
 	"crypto/rand"
+	"database/sql"
+	"embed"
 	"net/http"
 	"time"
 
-	"database/sql"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
 
-func Routes(db *sql.DB) (http.Handler, error) {
+//go:embed assets/*
+var assets embed.FS
+
+type Application struct {
+	http.Handler
+	Sockets *actioncable.Server
+}
+
+func Routes(db *sql.DB) (*Application, error) {
 	mux := http.NewServeMux()
 
 	var key [32]byte
@@ -18,16 +30,31 @@ func Routes(db *sql.DB) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	var streamKey [32]byte
+	rand.Read(streamKey[:])
+	names, err := signed.New[int64]("room/messages", streamKey[:])
+	if err != nil {
+		return nil, err
+	}
+	streams := roomStreams{db, names, cable.Stream{Source: cable.SQLite{DB: db}}.Shared()}
+	sockets := &actioncable.Server{Connect: streams.connect}
+	static, err := web.LoadAssets(assets, "assets")
+	if err != nil {
+		return nil, err
+	}
 	root := web.NewRoutes(mux)
 	setup := FirstRuns{ApplicationController: ApplicationController{DB: db, Heading: "Set up Campfire", Paths: "/first_run"}, Alerts: alerts}
 	first := web.Page("first_runs/show", (*FirstRuns).Show)
 	setup.Views = loadViews(first)
 	root.Resource("first_run", web.BindActions(setup, web.Methods[*FirstRuns]{Show: first.Run, Create: (*FirstRuns).Create}, htmlOnly))
-	rooms := Rooms{ApplicationController{DB: db, Heading: "Campfire", Paths: "/rooms"}}
+	rooms := Rooms{ApplicationController{DB: db, Heading: "Campfire", Paths: "/rooms"}, names}
 	room := web.Page("rooms/show", (*Rooms).Show)
 	rooms.Views = loadViews(room)
 	actions := web.BindActions(rooms, web.Methods[*Rooms]{Show: room.Run, Index: (*Rooms).Welcome}, htmlOnly)
-	root.Resources("rooms", "id", actions)
+	roomRoutes := root.Resources("rooms", "room", actions)
+	messages := Messages{ApplicationController{DB: db, Paths: "/rooms"}}
+	messages.Views = loadViews(appendPost)
+	roomRoutes.Resources("messages", "id", web.BindActions(messages, web.Methods[*Messages]{Create: (*Messages).Create}))
 	mux.HandleFunc("GET /{$}", actions.Index)
 
 	sessions, resets, authErr := authenticationActions(db)
@@ -42,10 +69,14 @@ func Routes(db *sql.DB) (http.Handler, error) {
 		mux.HandleFunc("PATCH /passwords/{token}", resets.Update)
 	}
 	// grail:resources
-	return web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(mux))), nil
+	public := http.NewServeMux()
+	public.Handle("GET /assets/{name}", static)
+	public.Handle("GET /cable", sockets)
+	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(mux))))
+	return &Application{public, sockets}, nil
 }
 
-func ServerHandler(db *sql.DB, trusted string) (http.Handler, error) {
+func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	routes, err := Routes(db)
 	if err != nil {
 		return nil, err
@@ -58,5 +89,5 @@ func ServerHandler(db *sql.DB, trusted string) (http.Handler, error) {
 	root.HandleFunc("GET /up", web.Health)
 	root.HandleFunc("GET /up.json", web.Health)
 	root.Handle("/", handler)
-	return root, nil
+	return &Application{root, routes.Sockets}, nil
 }

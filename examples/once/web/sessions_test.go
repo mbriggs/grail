@@ -9,13 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
-
 	domain "github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/crypto/bcrypt"
+	_ "modernc.org/sqlite"
 )
 
 func init() { resourceSession = signInForTest }

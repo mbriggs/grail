@@ -1,0 +1,1 @@
+<turbo-stream action="append" target="messages_room_{{ data.RoomID }}"><template>{% render "messages/message", data %}</template></turbo-stream>

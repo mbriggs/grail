@@ -1,0 +1,6 @@
+<article class="message" id="message_{{ data.ID }}" data-client-message-id="{{ data.ClientID }}">
+  <div class="message__body">
+    <strong class="message__author">{{ data.Author }}</strong>
+    <div dir="auto" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}</div>
+  </div>
+</article>

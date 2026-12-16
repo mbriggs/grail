@@ -516,6 +516,214 @@ func (opsMembership) writePlan(row Membership, collect bool) ([]any, record.Row[
 	return []any{before.RoomID, before.UserID}, fields, nil
 }
 
+type Message struct {
+	revision        *Message `db:"-" json:"-"`
+	ID              int64    `db:"id"`
+	RoomID          int64    `db:"room_id"`
+	CreatorID       int64    `db:"creator_id"`
+	Body            string   `db:"body"`
+	ClientMessageID string   `db:"client_message_id"`
+	CreatedAt       int64    `db:"created_at"`
+	Creator         *User    `db:"-" json:"-"`
+	Room            *Room    `db:"-" json:"-"`
+}
+
+func snapshotMessage(row *Message) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMessage) Original(row Message) (Message, bool) {
+	if row.revision == nil {
+		return Message{}, false
+	}
+	baseline := *row.revision
+	snapshotMessage(&baseline)
+	return *baseline.revision, true
+}
+
+type opsMessage struct{}
+
+var batchesMessage = record.BatchSchema[Message]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*Message) any{
+	"id":                func(row *Message) any { return row.ID },
+	"room_id":           func(row *Message) any { return row.RoomID },
+	"creator_id":        func(row *Message) any { return row.CreatorID },
+	"body":              func(row *Message) any { return row.Body },
+	"client_message_id": func(row *Message) any { return row.ClientMessageID },
+	"created_at":        func(row *Message) any { return row.CreatedAt },
+}}
+
+func relationMessage() sqlite.Relation[Message] {
+	return sqlite.From[Message]("", "messages", []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"}, func(row *Message) []any {
+		return []any{&row.ID, &row.RoomID, &row.CreatorID, &row.Body, &row.ClientMessageID, &row.CreatedAt}
+	}).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage)
+}
+
+type tableMessage struct {
+	sqlite.Relation[Message]
+	opsMessage
+	ID              arel.Number[*Message, int64, int64, float64]
+	RoomID          arel.Number[*Message, int64, int64, float64]
+	CreatorID       arel.Number[*Message, int64, int64, float64]
+	Body            arel.SQLiteText[*Message]
+	ClientMessageID arel.SQLiteText[*Message]
+	CreatedAt       arel.Number[*Message, int64, int64, float64]
+	Creator         sqlite.Association[Message, User]
+	Room            sqlite.Association[Message, Room]
+}
+
+var Messages = tableMessage{
+	Relation:        relationMessage(),
+	ID:              arel.NumericColumn[*Message, int64, int64, float64]("id"),
+	RoomID:          arel.NumericColumn[*Message, int64, int64, float64]("room_id"),
+	CreatorID:       arel.NumericColumn[*Message, int64, int64, float64]("creator_id"),
+	Body:            arel.SQLiteTextColumn[*Message]("body"),
+	ClientMessageID: arel.SQLiteTextColumn[*Message]("client_message_id"),
+	CreatedAt:       arel.NumericColumn[*Message, int64, int64, float64]("created_at"),
+	Creator: sqlite.NewAssociation("Message.Creator", relationUser(), []string{"id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.CreatorID)}
+	}, func(row *Message, items []User) {
+		row.Creator = nil
+		if len(items) > 0 {
+			row.Creator = &items[0]
+		}
+	}).WithForeignKeys([]string{"creator_id"}),
+	Room: sqlite.NewAssociation("Message.Room", relationRoom(), []string{"id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID)}
+	}, func(row *Message, items []Room) {
+		row.Room = nil
+		if len(items) > 0 {
+			row.Room = &items[0]
+		}
+	}).WithForeignKeys([]string{"room_id"}),
+}
+
+func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
+	var d record.Diff[Message]
+	record.Compare(&d, &Messages.ID, before.ID, after.ID)
+	record.Compare(&d, &Messages.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, &Messages.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &Messages.Body, before.Body, after.Body)
+	record.Compare(&d, &Messages.ClientMessageID, before.ClientMessageID, after.ClientMessageID)
+	record.Compare(&d, &Messages.CreatedAt, before.CreatedAt, after.CreatedAt)
+	return d
+}
+func defaultsMessage() Message {
+	return Message{}
+}
+
+var storeMessage = sqlite.NewStore[Message]("", "messages", []string{"id"}, []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"}, []string(nil), relationMessage()).WithCounterColumns([]string{"created_at"}...)
+
+func (opsMessage) BuildInsert(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[*Message], error) {
+	return storeMessage.BuildInsert(rows, opts)
+}
+
+func (opsMessage) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Message], opts record.InsertOptions[Message]) ([]Message, error) {
+	return storeMessage.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessage) BuildUpsert(rows []record.Row[Message], opts record.UpsertOptions[Message]) (arel.Mutation[*Message], error) {
+	return storeMessage.BuildUpsert(rows, opts)
+}
+
+func (opsMessage) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Message], opts record.UpsertOptions[Message]) ([]Message, error) {
+	return storeMessage.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessage) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Message]) (Message, bool, error) {
+	return storeMessage.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsMessage) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Message]) (Message, bool, error) {
+	return storeMessage.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsMessage) Key(keyID int64) record.Key[Message] {
+	return record.NewKey[Message](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsMessage) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Message]) (Message, error) {
+	return storeMessage.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsMessage) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
+	return storeMessage.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsMessage) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Message]) (Message, error) {
+	return storeMessage.Create(ctx, db, fields...)
+}
+
+func (opsMessage) Find(ctx context.Context, db sqlite.DB, keyID int64) (Message, error) {
+	return storeMessage.Find(ctx, db, keyID)
+}
+
+func (opsMessage) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Message]) (Message, error) {
+	return storeMessage.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsMessage) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Message, error) {
+	return storeMessage.Destroy(ctx, db, keyID)
+}
+
+var draftMessage = defaultsMessage()
+
+func (opsMessage) New() Message {
+	row := defaultsMessage()
+	row.revision = &draftMessage
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMessage) Changes(row Message) record.Diff[Message] {
+	if row.revision == nil {
+		return record.Diff[Message]{}
+	}
+	before := row.revision
+	if row.revision != &draftMessage {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsMessage) Save(ctx context.Context, db sqlite.DB, row Message) (Message, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Message{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMessage.Update(ctx, db, keys, fields...)
+}
+
+func (opsMessage) writePlan(row Message, collect bool) ([]any, record.Row[Message], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Message: use New or load a full record")
+	}
+	insert := before == &draftMessage
+	var fields record.Row[Message]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Messages.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Messages.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, &Messages.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, &Messages.Body, before.Body, row.Body, insert)
+		record.AppendChange(&fields, &Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, insert)
+		record.AppendChange(&fields, &Messages.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
 type Room struct {
 	revision    *Room        `db:"-" json:"-"`
 	ID          int64        `db:"id"`
@@ -523,6 +731,7 @@ type Room struct {
 	Type        string       `db:"type"`
 	CreatorID   int64        `db:"creator_id"`
 	Memberships []Membership `db:"-" json:"-"`
+	Messages    []Message    `db:"-" json:"-"`
 	Creator     *User        `db:"-" json:"-"`
 }
 
@@ -564,6 +773,7 @@ type tableRoom struct {
 	Type        arel.SQLiteText[*Room]
 	CreatorID   arel.Number[*Room, int64, int64, float64]
 	Memberships childAssociation[Room, Membership]
+	Messages    childAssociation[Room, Message]
 	Creator     sqlite.Association[Room, User]
 }
 
@@ -581,6 +791,14 @@ var Rooms = tableRoom{
 		}
 		row.Memberships = items
 	}).WithParent("rooms", []string{"id"}).WithInverse("Membership.Room", func(child *Membership, owner *Room) { child.Room = owner }), &storeMembership, childPlanner[Membership](opsMembership{}).writePlan},
+	Messages: childAssociation[Room, Message]{sqlite.NewAssociation("Room.Messages", relationMessage(), []string{"room_id"}, func(row *Room) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Room, items []Message) {
+		if items == nil {
+			items = []Message{}
+		}
+		row.Messages = items
+	}).WithParent("rooms", []string{"id"}).WithInverse("Message.Room", func(child *Message, owner *Room) { child.Room = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
 	Creator: sqlite.NewAssociation("Room.Creator", relationUser(), []string{"id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.CreatorID)}
 	}, func(row *Room, items []User) {
@@ -898,6 +1116,7 @@ type User struct {
 	PasswordDigest string       `db:"password_digest"`
 	Avatar         *Avatar      `db:"-" json:"-"`
 	Memberships    []Membership `db:"-" json:"-"`
+	Messages       []Message    `db:"-" json:"-"`
 	Rooms          []Room       `db:"-" json:"-"`
 	Sessions       []Session    `db:"-" json:"-"`
 }
@@ -946,6 +1165,7 @@ type tableUser struct {
 	PasswordDigest arel.SQLiteText[*User]
 	Avatar         childAssociation[User, Avatar]
 	Memberships    childAssociation[User, Membership]
+	Messages       childAssociation[User, Message]
 	Rooms          childAssociation[User, Room]
 	Sessions       childAssociation[User, Session]
 }
@@ -973,6 +1193,14 @@ var Users = tableUser{
 		}
 		row.Memberships = items
 	}).WithParent("users", []string{"id"}).WithInverse("Membership.User", func(child *Membership, owner *User) { child.User = owner }), &storeMembership, childPlanner[Membership](opsMembership{}).writePlan},
+	Messages: childAssociation[User, Message]{sqlite.NewAssociation("User.Messages", relationMessage(), []string{"creator_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []Message) {
+		if items == nil {
+			items = []Message{}
+		}
+		row.Messages = items
+	}).WithParent("users", []string{"id"}).WithInverse("Message.Creator", func(child *Message, owner *User) { child.Creator = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
 	Rooms: childAssociation[User, Room]{sqlite.NewAssociation("User.Rooms", relationRoom(), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Room) {

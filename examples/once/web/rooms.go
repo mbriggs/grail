@@ -2,13 +2,20 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
 
-type Rooms struct{ ApplicationController }
+type Rooms struct {
+	ApplicationController
+	Streams *signed.Verifier[int64]
+}
 
 func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	var id int64
@@ -22,17 +29,28 @@ func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	return c.Redirect(c.Paths.Show(id)), nil
 }
 
-func (c *Rooms) Show(ctx context.Context) (string, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return "", err
+type timeline struct {
+	ID                   int64
+	Name, Action, Stream string
+	Posts                []domain.Post
+}
+
+func (c *Rooms) Show(ctx context.Context) (timeline, error) {
+	id, err := strconv.ParseInt(c.Request.PathValue("room"), 10, 64)
+	if err != nil || id <= 0 {
+		return timeline{}, sql.ErrNoRows
 	}
 	var name string
 	err = c.DB.QueryRowContext(ctx, `SELECT name FROM rooms JOIN memberships ON rooms.id=room_id WHERE user_id=? AND room_id=?`, c.UserID, id).Scan(&name)
 	if err != nil {
-		return "", err
+		return timeline{}, err
 	}
 	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, MaxAge: 31536000}
 	c.Header().Add("Set-Cookie", cookie.String())
-	return name, nil
+	stream, err := c.Streams.SignURL(id, time.Time{})
+	if err != nil {
+		return timeline{}, err
+	}
+	posts, err := domain.History(ctx, c.DB, id, c.UserID)
+	return timeline{Stream: stream, ID: id, Name: name, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }

@@ -30,3 +30,17 @@ carries errors across redirects. The avatar limit is 1 MiB and the stored
 preview is PNG. The initial implementation uses generated sign-in and
 reset conventions. The complete chat and administration workflows are
 still in progress.
+
+## Try live chat
+
+Open the room in two tabs of the same browser. Send a message in one.
+The other receives the sanitized article over Action Cable. The JavaScript
+client is the upstream Rails bundle from Campfire's lockfile at
+`439aad5ac9b0` ([license](ACTIONCABLE-LICENSE)). The page reloads the
+latest 40 messages after subscription and merges concurrent appends by ID.
+
+[The delivery test](web/messages_test.go) checks identical HTTP and
+retained Turbo Stream payloads, rollback on broadcast failure, and loss
+of membership between enqueue and delivery. A final socket write can
+still race revocation. Stream names are scoped to one server process.
+Restarting requires refreshing the page. There is no retention sweep yet.

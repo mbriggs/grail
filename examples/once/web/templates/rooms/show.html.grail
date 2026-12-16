@@ -1,1 +1,10 @@
-<h2>{{ data }}</h2>
+<h2>{{ data.Name }}</h2>
+<section id="messages_room_{{ data.ID }}" aria-label="Messages" data-stream="{{ data.Stream }}">
+  {% for post in data.Posts %}{% render "messages/message", post %}{% end %}
+</section>
+{% render "shared/form", view.Forms().Submission(data.Action, "POST") do %}
+  <label>Message <textarea name="message[body]" required></textarea></label>
+  <button>Send</button>
+{% end %}
+<a href="/session">Account</a>
+<script type="module" src="/assets/room.js"></script>

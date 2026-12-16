@@ -1,13 +1,13 @@
 package web
 
 import (
+	"database/sql"
 	"embed"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
 
-	"database/sql"
 	"github.com/mbriggs/grail/web"
 )
 

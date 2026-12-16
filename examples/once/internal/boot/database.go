@@ -2,17 +2,16 @@ package boot
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
+	"path/filepath"
 	"time"
 
-	"database/sql"
-	_ "modernc.org/sqlite"
-	"net/url"
-	"path/filepath"
-
 	"github.com/mbriggs/grail/migrate"
+	_ "modernc.org/sqlite"
 )
 
 // Database checks the application schema at startup. The caller closes the pool.

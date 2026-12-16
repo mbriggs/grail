@@ -141,6 +141,28 @@ CREATE TABLE avatars (
     data BLOB NOT NULL
 )
 ;
+CREATE TABLE grail_cable_topics (
+    topic TEXT PRIMARY KEY,
+    position INTEGER NOT NULL
+) STRICT, WITHOUT ROWID
+;
+CREATE TABLE grail_cable_messages (
+    topic TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    payload BLOB NOT NULL,
+    created_at REAL NOT NULL DEFAULT (unixepoch('subsec')),
+    PRIMARY KEY (topic, position)
+) STRICT, WITHOUT ROWID
+;
+CREATE TABLE messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    creator_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    client_message_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -177,6 +199,10 @@ CREATE INDEX grail_jobs_members ON grail_jobs_pending(batch_id) WHERE batch_id I
 CREATE INDEX grail_jobs_expiring_processes ON grail_jobs_processes(expires_at)
 ;
 CREATE INDEX memberships_user ON memberships(user_id, room_id)
+;
+CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at)
+;
+CREATE INDEX messages_room ON messages(room_id,id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -266,6 +292,12 @@ CREATE TRIGGER grail_jobs_resubmit AFTER UPDATE OF retry_counts ON grail_jobs_pe
    scheduled_at=new.available_at WHERE id=new.id;
  END
 ;
+CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
+BEGIN
+    INSERT INTO grail_cable_topics(topic,position) VALUES(NEW.topic,NEW.position)
+    ON CONFLICT(topic) DO UPDATE SET position=excluded.position;
+END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -282,3 +314,5 @@ INSERT INTO schema_migrations(version) VALUES (20261216161443);
 INSERT INTO schema_migrations(version) VALUES (20261216161444);
 INSERT INTO schema_migrations(version) VALUES (20261216161445);
 INSERT INTO schema_migrations(version) VALUES (20261216161500);
+INSERT INTO schema_migrations(version) VALUES (20261216161905);
+INSERT INTO schema_migrations(version) VALUES (20261216170000);

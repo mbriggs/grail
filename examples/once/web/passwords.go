@@ -7,7 +7,6 @@ import (
 	"time"
 
 	domain "github.com/mbriggs/grail/examples/once/domain"
-
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
