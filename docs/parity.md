@@ -155,7 +155,7 @@ PostgreSQL names a failed execution. SQLite keeps one row per job, so
 This preserves the worker's deduplication key without letting a stale
 command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
 exhausts a named printer rule and recovers through the CLI. SQLite still
-lacks recurring tasks and batches.
+lacks batches and continuations.
 
 ### Retry and discard rules
 
@@ -169,6 +169,18 @@ can consume it. SQLite keeps its fixed delay for unmatched failures.
 PostgreSQL uses exponential backoff. Rails can run several after-discard
 callbacks even when one raises. Grail runs the rule handler and one
 stop hook in a single savepoint and rolls back on the first failure.
+
+### Recurring work
+
+Solid Queue [schedules timers](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/scheduler/recurring_schedule.rb)
+and [records occurrences](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/recurring_execution.rb).
+Compare its [static and dynamic tasks](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/recurring_task_test.rb).
+Both Grail engines persist the next instant across restarts, so downtime
+can produce catch-up work. [SQLite](../COVERAGE.md#sqlite-recurring-work)
+uses one writer per occurrence and supports static sync, transactional
+dynamic registration, marker cleanup and CLI inspection. PostgreSQL
+also offers concurrent dispatch, producer hooks and scheduler events.
+Grail enqueues typed payloads. Ruby command strings have no equivalent.
 
 ### Queue controls
 

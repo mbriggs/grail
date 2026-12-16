@@ -25,8 +25,20 @@ func TestUpgrade(t *testing.T) {
 	const q sqlitejob.Queue[string] = "shop.print"
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
-		if err := q.EnqueueWith(ctx, db, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit}); err != nil {
+		task, err := sqlitejob.Recurring("print.daily", "every day at 9am", q, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit})
+		if err != nil {
 			t.Fatal(err)
+		}
+		scheduler := sqlitejob.Scheduler{Static: []sqlitejob.Task{task}}
+		if err := scheduler.Sync(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		// Advance the fixture without sleeping until the next business day.
+		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET next_at=0"); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := scheduler.Tick(ctx, db); err != nil || n != 1 {
+			t.Fatal(n, err)
 		}
 		offline := errors.New("printer offline")
 		runner := sqlitejob.Runner[string]{Queue: q, Rules: []sqlitejob.Rule[string]{

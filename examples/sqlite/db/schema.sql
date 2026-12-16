@@ -75,6 +75,28 @@ CREATE TABLE grail_jobs_clears (
  generation INTEGER NOT NULL
 ) STRICT
 ;
+CREATE TABLE grail_jobs_recurring_tasks (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ task_key TEXT NOT NULL UNIQUE,
+ dynamic INTEGER NOT NULL CHECK (dynamic IN (0,1)),
+ schedule TEXT NOT NULL,
+ next_at INTEGER NOT NULL,
+ queue TEXT NOT NULL,
+ payload BLOB NOT NULL,
+ priority INTEGER NOT NULL,
+ key_digest BLOB,
+ capacity INTEGER,
+ duration_ms INTEGER,
+ discard_conflict INTEGER
+) STRICT
+;
+CREATE TABLE grail_jobs_recurring_executions (
+ task_key TEXT NOT NULL,
+ run_at INTEGER NOT NULL,
+ job_id INTEGER NOT NULL,
+ PRIMARY KEY(task_key,run_at)
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -104,6 +126,10 @@ CREATE INDEX grail_jobs_priority ON grail_jobs_pending(queue,priority,id,availab
 ;
 CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue,available_at,priority,id)
  WHERE failed_at IS NULL AND admission='ready'
+;
+CREATE INDEX grail_jobs_recurring_due ON grail_jobs_recurring_tasks(next_at)
+;
+CREATE INDEX grail_jobs_recurring_age ON grail_jobs_recurring_executions(run_at)
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -175,3 +201,4 @@ INSERT INTO schema_migrations(version) VALUES (20261215232507);
 INSERT INTO schema_migrations(version) VALUES (20261215232925);
 INSERT INTO schema_migrations(version) VALUES (20261215234258);
 INSERT INTO schema_migrations(version) VALUES (20261215235231);
+INSERT INTO schema_migrations(version) VALUES (20261215235835);

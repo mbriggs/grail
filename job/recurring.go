@@ -47,20 +47,44 @@ func nextRun(spec string, after time.Time) (time.Time, error) {
 	return next.UTC(), nil
 }
 
+// Schedule is a normalized recurring expression, independent of a database.
+type Schedule struct{ spec string }
+
+// ParseSchedule accepts cron expressions and recurring phrases. A zone in
+// the expression takes precedence over defaultZone. Empty means UTC.
+func ParseSchedule(expression, defaultZone string) (Schedule, error) {
+	spec, err := normalizeSchedule(expression)
+	if err != nil {
+		return Schedule{}, err
+	}
+	task, err := (Scheduler{TimeZone: defaultZone}).Resolve(Task{spec: spec})
+	if err != nil {
+		return Schedule{}, err
+	}
+	if _, err := task.Next(time.Now()); err != nil {
+		return Schedule{}, err
+	}
+	return Schedule{task.spec}, nil
+}
+
+// Expression returns the normalized schedule including its effective zone.
+func (s Schedule) Expression() string { return s.spec }
+
+// Next returns the first scheduled instant strictly after the argument.
+func (s Schedule) Next(after time.Time) (time.Time, error) { return nextRun(s.spec, after) }
+
 // Recurring binds a queue to a cron expression or a recurring phrase such
 // as "every day at 9am". Use CRON_TZ= or a trailing IANA name or UTC offset.
 // The default is UTC unless overridden by Scheduler.TimeZone.
 func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task, error) {
-	spec, err := normalizeSchedule(spec)
+	schedule, err := ParseSchedule(spec, "")
 	if err != nil {
 		return Task{}, err
 	}
 	if strings.TrimSpace(key) == "" || strings.TrimSpace(string(q)) == "" || opts.Batch != 0 || !opts.At.IsZero() {
 		return Task{}, errors.New("job: recurring tasks require a key, queue and no explicit At or Batch")
 	}
-	if _, err := nextRun(spec, time.Now()); err != nil {
-		return Task{}, err
-	}
+	spec = schedule.Expression()
 	payload, err := marshalPayload(value)
 	if err != nil {
 		return Task{}, err

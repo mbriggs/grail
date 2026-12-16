@@ -502,6 +502,11 @@ Use `grail jobs:batches` to see the latest 100 batches with counts and timestamp
 
 ## Recurring tasks
 
+[SQLite schedulers](../examples/sqlite/README.md#schedule-recurring-work)
+share the calendar and occurrence rules. To preview a schedule without
+registering a job, use `job.ParseSchedule(expression, defaultZone)` and
+call `Next(after)` on the result.
+
 Run the scheduler separately from the workers. It only enqueues jobs. Workers still control claims, pauses and retries.
 
 ```go

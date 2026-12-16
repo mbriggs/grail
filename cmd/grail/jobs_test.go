@@ -198,6 +198,9 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	file := "labels ?#.db"
 	app := cli{dir: dir, env: map[string]string{"GRAIL_SQLITE_PATH": file, "DATABASE_URL": "invalid"}}
 	path := app.path(file)
+	if err := app.run(ctx, []string{"jobs:recurring"}); err == nil {
+		t.Fatal("listed tasks on a missing database")
+	}
 	if err := app.run(ctx, []string{"jobs:discard", "labels", "failure-1-1"}); err == nil {
 		t.Fatal("missing database")
 	}
@@ -228,6 +231,22 @@ func TestSQLiteJobRecovery(t *testing.T) {
 			t.Fatal(args, err)
 		}
 		return strings.TrimSpace(out.String())
+	}
+	if got := run("jobs:recurring --help"); !strings.Contains(got, "jobs:recurring") {
+		t.Fatal(got)
+	}
+	if got := run("jobs:recurring"); got != "[]" {
+		t.Fatal(got)
+	}
+	task, err := sqlitejob.Recurring("daily", "@daily", sqlitejob.Queue[string]("labels"), "sensitive", sqlitejob.Options{Priority: -3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (sqlitejob.Scheduler{Static: []sqlitejob.Task{task}}).Sync(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("jobs:recurring"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"Key":"daily"`) || !strings.Contains(got, `"LastRun":null`) || !strings.Contains(got, `"Priority":-3`) {
+		t.Fatal(got)
 	}
 	for range 2 {
 		run("jobs:pause mail")

@@ -173,6 +173,9 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "db:migrate")
 	run("bin/grail", "db:generate", "--check")
 	if backend == "sqlite" {
+		if tasks := run("bin/grail", "jobs:recurring"); !strings.Contains(tasks, `"Key":"print.daily"`) || !strings.Contains(tasks, `"LastRun":"1970-01-01T00:00:00Z"`) || strings.Contains(tasks, "Tea") {
+			t.Fatal(tasks)
+		}
 		run("bin/grail", "jobs:pause", "shop.print")
 		if n := run("bin/grail", "jobs:clear-ready", "shop.print", "1"); n != "0" {
 			t.Fatal(n)

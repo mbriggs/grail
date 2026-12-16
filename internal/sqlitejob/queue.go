@@ -35,19 +35,29 @@ func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, a
 		due = ms
 	}
 	if limit != (jobrun.Concurrency{}) {
-		c, err := limit.Normalize()
+		cols, err := LimitColumns(queue, limit)
 		if err != nil {
 			return err
 		}
-		ms := c.Duration.Milliseconds()
-		if c.Duration%time.Millisecond != 0 {
-			ms++
-		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict) VALUES(?,?,coalesce(?,"+now+"),?,?,?,?,?)", queue, payload, due, priority, c.Digest(queue), c.Limit, ms, c.DiscardOnConflict)
+		args := []any{queue, payload, due, priority}
+		_, err = tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict) VALUES(?,?,coalesce(?,"+now+"),?,?,?,?,?)", append(args, cols[:]...)...)
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority) VALUES(?,?,coalesce(?,"+now+"),?)", queue, payload, due, priority)
 	return err
+}
+
+// LimitColumns stores only the digest, including for recurring tasks.
+func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
+	c, err := limit.Normalize()
+	if err != nil || c.Key == "" {
+		return [4]any{}, err
+	}
+	ms := c.Duration.Milliseconds()
+	if c.Duration%time.Millisecond != 0 {
+		ms++
+	}
+	return [4]any{c.Digest(queue), c.Limit, ms, c.DiscardOnConflict}, nil
 }
 
 type Claim struct {

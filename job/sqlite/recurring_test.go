@@ -1,0 +1,315 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+func scheduleTask(t *testing.T, key, spec string, v int, opts Options) Task {
+	t.Helper()
+	task, err := Recurring(key, spec, Queue[int]("reports"), v, opts)
+	mustOK(t, err)
+	return task
+}
+
+func setDue(t *testing.T, db *sql.DB, at time.Time) {
+	t.Helper()
+	_, err := db.ExecContext(t.Context(), "UPDATE grail_jobs_recurring_tasks SET next_at=?", at.UnixMilli())
+	mustOK(t, err)
+}
+
+func tick(t *testing.T, s Scheduler, db *sql.DB, want int) {
+	t.Helper()
+	if n, err := s.Tick(t.Context(), db); err != nil || n != want {
+		t.Fatal(n, err)
+	}
+}
+
+func TestRecurringClaims(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "every day at 9am", 1, Options{Priority: -3})}}
+	mustOK(t, s.Sync(ctx, db))
+	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
+	setDue(t, db, at)
+	mustOK(t, s.Sync(ctx, other))
+	rollback := errors.New("rollback")
+	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+		n, err := s.TickTx(ctx, tx)
+		if n != 1 || err != nil {
+			t.Fatal(n, err)
+		}
+		checkCounts(t, other, Queue[int]("reports"), job.Stats{})
+		return n, rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	// Both schedulers read exactly the same page before either writes.
+	a, err := s.page(ctx, db, 0, 0, 0, 1)
+	mustOK(t, err)
+	b, err := s.page(ctx, other, 0, 0, 0, 1)
+	mustOK(t, err)
+	if len(a.tasks) != 1 || len(b.tasks) != 1 || a.tasks[0] != b.tasks[0] {
+		t.Fatal(a, b)
+	}
+	commit := func(db *sql.DB) transaction {
+		return func(run func(*sqlite.Tx) (bool, error)) (bool, error) { return sqlite.Transaction(ctx, db, run) }
+	}
+	ok, err := a.tasks[0].enqueue(ctx, commit(db))
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	ok, err = b.tasks[0].enqueue(ctx, commit(other))
+	if ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	tasks, err := RecurringTasks(ctx, other)
+	mustOK(t, err)
+	if len(tasks) != 1 || tasks[0].LastRun == nil || !tasks[0].LastRun.Equal(at) || !tasks[0].NextRun.Equal(at.Add(24*time.Hour)) || tasks[0].Priority != -3 {
+		t.Fatal(tasks)
+	}
+	cutoff := at.Add(time.Millisecond)
+	if n, err := ClearRecurring(ctx, db, cutoff, 1); n != 0 || err != nil {
+		t.Fatal(n, err)
+	}
+	c, err := Queue[int]("reports").ClearReady(ctx, db)
+	if c != 1 || err != nil {
+		t.Fatal(c, err)
+	}
+	setDue(t, db, at)
+	tick(t, s, other, 0)
+	if n, err := ClearRecurring(ctx, db, at, 1); n != 0 || err != nil {
+		t.Fatal(n, err)
+	}
+	if n, err := ClearRecurring(ctx, db, cutoff, 1); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	setDue(t, db, at)
+	tick(t, s, other, 1)
+}
+
+func TestRecurringClockRestart(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	task := scheduleTask(t, "daily", "every day at 1:30am", 1, Options{})
+	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{task}}
+	mustOK(t, s.Sync(ctx, db))
+	first := time.Date(2025, 11, 2, 5, 30, 0, 0, time.UTC)
+	setDue(t, db, first)
+	for i, delta := range []time.Duration{time.Hour, 25 * time.Hour, 49 * time.Hour} {
+		s.Static[0] = scheduleTask(t, "daily", task.Expression(), i+2, Options{})
+		mustOK(t, s.Sync(ctx, other))
+		tick(t, s, other, 1)
+		tasks, err := RecurringTasks(ctx, db)
+		mustOK(t, err)
+		if len(tasks) != 1 || !tasks[0].NextRun.Equal(first.Add(delta)) {
+			t.Fatal(i, tasks)
+		}
+		db, other = other, db
+	}
+	var payloads string
+	mustOK(t, db.QueryRowContext(ctx, "SELECT group_concat(payload,',' ORDER BY id) FROM grail_jobs_pending").Scan(&payloads))
+	if payloads != "2,3,4" {
+		t.Fatal(payloads)
+	}
+}
+
+func TestDynamicSchedule(t *testing.T) {
+	ctx := t.Context()
+	db, _ := openQueue(t)
+	dynamic := scheduleTask(t, "dynamic", "@daily", 2, Options{})
+	create := func() error {
+		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (bool, error) { return true, dynamic.Schedule(ctx, tx) })
+		return err
+	}
+	mustOK(t, create())
+	if create() == nil {
+		t.Fatal("duplicate succeeded")
+	}
+	s := Scheduler{Static: []Task{scheduleTask(t, "first", "@hourly", 1, Options{}), dynamic}}
+	if s.Sync(ctx, db) == nil {
+		t.Fatal("static replaced dynamic")
+	}
+	tasks, err := RecurringTasks(ctx, db)
+	mustOK(t, err)
+	if len(tasks) != 1 || !tasks[0].Dynamic {
+		t.Fatal(tasks)
+	}
+	s.Static = []Task{}
+	mustOK(t, s.Sync(ctx, db))
+	setDue(t, db, time.Unix(0, 0))
+	tick(t, s, db, 0)
+	s.Dynamic = true
+	tick(t, s, db, 1)
+	mustOK(t, Unschedule(ctx, db, "dynamic"))
+	if !errors.Is(Unschedule(ctx, db, "dynamic"), sql.ErrNoRows) {
+		t.Fatal("unknown schedule")
+	}
+	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
+}
+
+func TestRecurringFailureIsolation(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	s := Scheduler{BatchSize: 1}
+	for i, key := range []string{"bad", "good", "later"} {
+		s.Static = append(s.Static, scheduleTask(t, key, "@daily", i, Options{}))
+	}
+	mustOK(t, s.Sync(ctx, db))
+	setDue(t, db, time.Unix(0, 0))
+	_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_marker BEFORE INSERT ON grail_jobs_recurring_executions WHEN new.task_key='bad'
+ BEGIN SELECT RAISE(ABORT,'marker error'); END;
+ CREATE TRIGGER add_late AFTER INSERT ON grail_jobs_recurring_executions WHEN new.task_key='good'
+ BEGIN INSERT INTO grail_jobs_recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority)
+ VALUES ('added',0,'@daily',0,'reports',x'31',0); END`)
+	mustOK(t, err)
+	n, err := s.Tick(ctx, db)
+	if n != 2 || err == nil || !strings.Contains(err.Error(), "marker error") {
+		t.Fatal(n, err)
+	}
+	checkCounts(t, other, Queue[int]("reports"), job.Stats{Ready: 2})
+	tasks, err := RecurringTasks(ctx, other)
+	mustOK(t, err)
+	if len(tasks) != 4 {
+		t.Fatal(tasks)
+	}
+	for _, task := range tasks {
+		due := task.Key == "bad" || task.Key == "added"
+		if (task.LastRun == nil) != due || task.NextRun.Equal(time.Unix(0, 0)) != due {
+			t.Fatal(task)
+		}
+	}
+	_, err = db.ExecContext(ctx, "DROP TRIGGER fail_marker; DROP TRIGGER add_late")
+	mustOK(t, err)
+	tick(t, s, other, 4)
+}
+
+func TestRecurringConflict(t *testing.T) {
+	ctx := t.Context()
+	db, _ := openQueue(t)
+	opts := Options{Concurrency: job.Concurrency{Group: "keys", Key: "one", DiscardOnConflict: true}}
+	mustOK(t, Queue[int]("other").EnqueueWith(ctx, db, 7, opts))
+	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 1, opts)}}
+	mustOK(t, s.Sync(ctx, db))
+	setDue(t, db, time.Unix(0, 0))
+	tick(t, s, db, 0)
+	tasks, err := RecurringTasks(ctx, db)
+	mustOK(t, err)
+	if len(tasks) != 1 || tasks[0].LastRun != nil || tasks[0].NextRun.Unix() != 86400 {
+		t.Fatal(tasks)
+	}
+	checkCounts(t, db, Queue[int]("reports"), job.Stats{})
+}
+
+func TestRecurringRun(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db, other := openQueue(t)
+	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 1, Options{})}, Interval: time.Millisecond}
+	mustOK(t, s.Sync(ctx, db))
+	setDue(t, db, time.Unix(0, 0))
+	_, err := db.ExecContext(ctx, `CREATE TRIGGER reject BEFORE INSERT ON grail_jobs_pending
+ WHEN EXISTS(SELECT 1 FROM grail_jobs_pending) BEGIN SELECT RAISE(ABORT,'full'); END`)
+	mustOK(t, err)
+	var caught error
+	s.OnError = func(err error) { caught = err; cancel() }
+	mustOK(t, s.Run(ctx, other))
+	if caught == nil || !strings.Contains(caught.Error(), "full") {
+		t.Fatal(caught)
+	}
+	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
+}
+
+func TestConcurrentSchedulers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, other := openQueue(t)
+	s := Scheduler{Static: []Task{scheduleTask(t, "reports", "@daily", 1, Options{})}}
+	mustOK(t, s.Sync(ctx, db))
+	setDue(t, db, time.Unix(0, 0))
+	// Both readers finish their page before either writer can advance it.
+	type result struct {
+		n   int
+		err error
+	}
+	ready := make(chan struct{}, 2)
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for _, pool := range []*sql.DB{db, other} {
+		_, err := pool.ExecContext(ctx, "PRAGMA busy_timeout=5000")
+		mustOK(t, err)
+		go func() {
+			n, err := s.tick(ctx, pool, func(run func(*sqlite.Tx) (bool, error)) (bool, error) {
+				ready <- struct{}{}
+				select {
+				case <-ctx.Done():
+					return false, ctx.Err()
+				case <-start:
+					return sqlite.Transaction(ctx, pool, run)
+				}
+			})
+			results <- result{n, err}
+		}()
+	}
+	for range 2 {
+		select {
+		case <-ready:
+		case r := <-results:
+			t.Fatal("reader stopped early", r)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	close(start)
+	var total int
+	for range 2 {
+		r := <-results
+		mustOK(t, r.err)
+		total += r.n
+	}
+	if total != 1 {
+		t.Fatal(total)
+	}
+	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
+}
+
+func TestRecurringValidation(t *testing.T) {
+	db, _ := openQueue(t)
+	ctx := t.Context()
+	const q Queue[int] = "reports"
+	for _, v := range []struct {
+		key, spec string
+		opts      Options
+	}{
+		{"", "@daily", Options{}}, {"bad\x00key", "@daily", Options{}}, {"x", "", Options{}}, {"x", "@daily", Options{At: time.Now()}}, {"x", "@daily", Options{Concurrency: job.Concurrency{Limit: 3}}},
+	} {
+		if _, err := Recurring(v.key, v.spec, q, 1, v.opts); err == nil {
+			t.Fatal(v)
+		}
+	}
+	task := scheduleTask(t, "daily", "@daily", 1, Options{})
+	for _, s := range []Scheduler{{Interval: -1}, {BatchSize: -1}, {Static: []Task{task, task}}, {Static: []Task{task}, TimeZone: "missing/zone"}} {
+		if err := s.Sync(ctx, db); err == nil {
+			t.Fatal(s)
+		}
+	}
+	s := Scheduler{Static: []Task{task}}
+	mustOK(t, s.Sync(ctx, db))
+	mustOK(t, (Scheduler{}).Sync(ctx, db))
+	tasks, err := RecurringTasks(ctx, db)
+	mustOK(t, err)
+	if len(tasks) != 1 {
+		t.Fatal(tasks)
+	}
+	if _, err := ClearRecurring(ctx, db, time.Time{}, 1); err == nil {
+		t.Fatal("missing cutoff")
+	}
+}

@@ -233,6 +233,54 @@ Drain old workers before installing the limit migration. Older readers
 cannot distinguish blocked jobs. Run `grail g install --sqlite job` and
 migrate before restarting workers. Rollback refuses outstanding keyed work.
 
+### Schedule recurring work
+
+Use a separate scheduler to enqueue work. Workers still own delivery,
+pauses and retries. For example, schedule a daily inventory check.
+
+```go
+checks := sqlitejob.Queue[int64]("inventory.check")
+daily, err := sqlitejob.Recurring("check.daily", "every day at 9am",
+    checks, productID, sqlitejob.Options{Priority: -2})
+if err != nil {
+    return err
+}
+scheduler := sqlitejob.Scheduler{
+    Static: []sqlitejob.Task{daily},
+    TimeZone: "America/Toronto",
+}
+return scheduler.Run(ctx, db)
+```
+
+Run `grail jobs:recurring` to inspect the schedule, next occurrence and
+latest retained enqueue time. Arguments and concurrency keys stay private.
+[Calendar syntax](../../job/README.md#recurring-tasks) is shared across
+engines. The scheduler default applies only to static tasks without an
+explicit zone. An empty default uses UTC.
+
+`Run` calls `Sync` once and polls every 250 milliseconds by default.
+Use the same static list on all replicas. Sync keeps overdue occurrences
+when the expression is unchanged. A nil list leaves the database alone.
+An empty non-nil list removes all static tasks. To register dynamic work,
+call `daily.Schedule(ctx, tx)` in a managed SQLite transaction and set
+`Dynamic: true` on the scheduler. Call `scheduler.Resolve(daily)` first
+to apply its zone. `sqlitejob.Unschedule(ctx, tx, key)` removes a dynamic
+registration and leaves jobs already queued intact.
+
+Each `Tick` attempts one due occurrence per task and advances from its
+scheduled time. A backlog catches up over successive ticks. Each task
+uses a separate writer transaction. `TickTx` uses savepoints inside an
+application transaction. Set a busy timeout appropriate for your other
+writers. A failed write leaves that occurrence due. `Run` reports tick
+errors and continues. Set `OnError` for application-specific handling.
+
+The database remembers each enqueued task key and UTC instant even
+after the job finishes. `sqlitejob.ClearRecurring(ctx, db, before, 500)`
+removes up to 500 markers older than the cutoff whose jobs are gone.
+Keep markers throughout any replay window. Removing them permits a
+replayed occurrence to enqueue again. Handlers still need to tolerate
+redelivery after a crash.
+
 ### Inspect and pause labels
 
 Set `GRAIL_SQLITE_PATH` to the inventory database file. A generated

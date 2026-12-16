@@ -1967,6 +1967,28 @@ An ordered subquery in a bulk update admitted ID 1 before urgent ID 3
 on SQLite. The [same regression](job/sqlite/concurrency_test.go) now
 agrees with [PostgreSQL](job/concurrency_test.go).
 
+### D68. What survives a SQLite scheduler restart?
+
+Persist the next UTC instant with the task. A daily check due Monday
+morning stays due after Tuesday's restart. Each tick advances one
+occurrence per task. A payload edit keeps Monday's deadline and uses the
+new payload. An expression change calculates a fresh deadline.
+
+[SQLite](job/sqlite/tick.go) reads a page without holding the writer.
+An occurrence updates its deadline only if the task ID, old deadline,
+schedule and queue still match. This makes a stale selection harmless
+even after deletion and re-creation under the same key. Serialize
+the deadline change, job insert and occurrence marker in one writer
+transaction. Keep the marker after completion to suppress replay. A
+discard on a full concurrency key advances the schedule without a marker.
+
+PostgreSQL can skip locked tasks and enqueue concurrently. SQLite
+serializes writes, so use short transactions and expose contention
+to the caller. A separate worker pool per scheduler would compete for
+the same writer. Bound reads by page and freeze the highest task ID and
+time at the first read. The [tests](job/sqlite/recurring_test.go)
+cover overlapping selections, rollback and new tasks between pages.
+
 ## Pending
 
 None.

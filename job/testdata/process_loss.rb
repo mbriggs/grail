@@ -25,6 +25,25 @@ if ARGV.fetch(0) == "claim"
   ActiveRecord::Migration.verbose = false
   load File.join(root, "lib/generators/solid_queue/install/templates/db/queue_schema.rb")
   worker = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "delivery")
+  # Two attempts to record one occurrence must leave exactly one job.
+  delivery = Struct.new(:provider_job_id) { def successfully_enqueued? = true }
+  instant = Time.utc(2025, 1, 1, 9)
+  2.times do |i|
+    begin
+      SolidQueue::RecurringExecution.record("daily", instant) do
+        row = SolidQueue::Job.create!(queue_name: "daily", class_name: "Label", arguments: {}, scheduled_at: instant)
+        delivery.new(row.id)
+      end
+      raise unless i.zero?
+    rescue SolidQueue::RecurringExecution::AlreadyRecorded
+      raise if i.zero?
+    end
+  end
+  SolidQueue::RecurringExecution.clear_in_batches
+  raise unless SolidQueue::RecurringExecution.sole.job_id == SolidQueue::Job.sole.id
+  SolidQueue::Job.sole.destroy!
+  SolidQueue::RecurringExecution.clear_in_batches
+  raise if SolidQueue::RecurringExecution.exists?
   # A shared key blocks across queues. Clearing its holder admits the
   # highest-priority waiter, even if it belongs to the queue being cleared.
   class LimitedLabel

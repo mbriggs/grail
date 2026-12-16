@@ -573,6 +573,26 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite recurring work
+
+The [Solid Queue probe](job/testdata/process_loss.rb) attempts the same
+task and instant twice. One job and one marker survive. Cleanup retains
+the marker until the job disappears. [SQLite tests](job/sqlite/recurring_test.go)
+hold two WAL readers at a barrier before competing for the writer.
+One advances the schedule. A replay after completion remains suppressed
+until explicit marker cleanup. An aborted marker insert rolls back both
+job and deadline. A later task still runs. A trigger adds an overdue task
+between pages and the new task waits for the next tick.
+
+Static sync preserves the deadline across changed arguments and both
+Toronto fall-back instants. A dynamic name conflict aborts static sync.
+A discarded enqueue leaves no marker. [Rollback guards](job/sqlite/transaction_test.go)
+preserve both registrations and execution history. The
+[external shop](cmd/grail/testdata/release_sqlite.go) schedules its
+printer, parks the failed job and checks the retained occurrence through
+the upgraded CLI. The fixture sets a past deadline directly. These
+checks do not measure sustained scheduler load or power loss.
+
 ## Retry budgets
 
 The [live Active Job probe](job/policy_test.go) exercises a network

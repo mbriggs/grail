@@ -2,10 +2,9 @@ package job
 
 import (
 	"context"
-	"fmt"
-	"log/slog"
 	"strconv"
 
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -46,18 +45,6 @@ func processContext(ctx context.Context, p Process, r *registration) context.Con
 	return report.WithFields(ctx, fields)
 }
 
-// A broken notification hook must not take down the heartbeat goroutine or
-// prevent cleanup of a process that the supervisor needs to replace.
 func errorHandler(service string, handle func(error)) func(error) {
-	if handle == nil {
-		return func(err error) { slog.Error("job "+service, "error_type", fmt.Sprintf("%T", err)) }
-	}
-	return func(err error) {
-		defer func() {
-			if recover() != nil {
-				slog.Error("job error handler panicked", "service", service)
-			}
-		}()
-		handle(err)
-	}
+	return jobrun.ErrorHandler(service, handle)
 }

@@ -13,7 +13,7 @@ import (
 )
 
 const sqliteJobsUsage = `SQLite jobs (GRAIL_SQLITE_PATH)
-grail jobs:queues
+grail jobs:queues|jobs:recurring
 grail jobs:status|jobs:pause|jobs:resume QUEUE
 grail jobs:clear-ready QUEUE [BATCH_SIZE]
 grail jobs:failures QUEUE [failure-JOB-GENERATION]
@@ -28,17 +28,8 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	}
 	op := args[0]
 	enc := json.NewEncoder(out)
-	if op == "jobs:queues" && len(args) == 1 {
-		db, err := sqlitefile.Open(path, true)
-		if err != nil {
-			return err
-		}
-		defer db.Close()
-		names, err := sqlitejob.Queues(ctx, db)
-		if err != nil {
-			return err
-		}
-		return enc.Encode(names)
+	if (op == "jobs:queues" || op == "jobs:recurring") && len(args) == 1 {
+		return listSQLiteJobs(ctx, path, op, enc)
 	}
 	if len(args) < 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[1], "-") {
 		return errors.New(sqliteJobsUsage)
@@ -173,4 +164,24 @@ func resolveSQLiteFailures(ctx context.Context, path string, q sqlitejob.Queue[a
 
 func sqliteFailureID(id sqlitejob.FailureID) string {
 	return fmt.Sprintf("failure-%d-%d", id.JobID, id.Generation)
+}
+
+func listSQLiteJobs(ctx context.Context, path, op string, enc *json.Encoder) error {
+	db, err := sqlitefile.Open(path, true)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if op == "jobs:recurring" {
+		tasks, err := sqlitejob.RecurringTasks(ctx, db)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(tasks)
+	}
+	names, err := sqlitejob.Queues(ctx, db)
+	if err != nil {
+		return err
+	}
+	return enc.Encode(names)
 }
