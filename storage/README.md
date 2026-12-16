@@ -12,7 +12,7 @@ Mount on GET. The caller owns the reader and must close it if necessary.
 The response uses an attachment disposition, a sanitized filename and
 a binary content type even for an HTML or SVG upload. Use
 `storage.ServePNG(w, r, bytes.NewReader(preview))` only for PNGs the
-application generated, for example with `storage.Thumbnail(data, 256)`.
+application generated, for example with `storage.Thumbnail(data, 256, 256)`.
 Check for a nil result before serving. A filename or a client-provided
 media type cannot establish that a file is safe to display.
 
@@ -27,6 +27,11 @@ connection or owns authorization.
 and file identity on every new database chunk. [SQLite inventory](../examples/sqlite/photos.go)
 verifies an expiring link and a live attachment before opening a cached
 variant. Removing a link cannot take back bytes already sent.
+
+For authenticated multipart uploads, register the action on the generated
+mux in `web/routes.go`. This keeps the form and upload under the same
+session-bound `web.FormProtection` policy. A separate `web.Forms` wrapper
+cannot verify a token bound to the session cookie.
 
 ## Direct browser uploads
 

@@ -20,6 +20,10 @@ bin/grail db:prepare
 go mod tidy
 ```
 
+In development, `db:prepare` refreshes generated records. If you run
+these commands with `GRAIL_ENV=test`, run `bin/grail db:generate` after
+`db:prepare` so the domain package includes `Users` and `Sessions`.
+
 Choose the database file below for your engine and add the same delivery
 test on either engine. The migration path is relative to the test package.
 
