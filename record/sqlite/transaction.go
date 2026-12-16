@@ -101,6 +101,12 @@ func Transaction[T any](ctx context.Context, db *sql.DB, run func(*Tx) (T, error
 	return TransactionTx(ctx, db, nil, run)
 }
 
+// TransactionFunc is Transaction for work that returns only an error.
+func TransactionFunc(ctx context.Context, db *sql.DB, run func(*Tx) error) error {
+	_, err := Transaction(ctx, db, func(tx *Tx) (struct{}, error) { return struct{}{}, run(tx) })
+	return err
+}
+
 // TransactionTx accepts the transaction options supported by the driver.
 func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, run func(*Tx) (T, error)) (result T, err error) {
 	var zero T

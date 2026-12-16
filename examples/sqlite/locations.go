@@ -97,15 +97,15 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Unexpected file in location edit.", http.StatusBadRequest)
 			return
 		}
-		_, err = sqlite.Transaction(ctx, s.DB, func(tx *sqlite.Tx) (bool, error) {
+		err = sqlite.TransactionFunc(ctx, s.DB, func(tx *sqlite.Tx) error {
 			product, err := page.load(ctx, tx, id)
 			if err != nil {
-				return false, err
+				return err
 			}
 			if err = page.bind(product, r.PostForm); err != nil {
-				return false, err
+				return err
 			}
-			return true, s.saveLocations(ctx, tx, product, page)
+			return s.saveLocations(ctx, tx, product, page)
 		})
 		var issues model.Errors[inventory.Product]
 		switch {

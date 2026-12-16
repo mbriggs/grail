@@ -133,16 +133,15 @@ func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Phot
 // the last reference check through removal excludes a concurrent Attach.
 func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 	return p.disk().Sweep(before, func(key string) error {
-		_, err := sqlite.Transaction(ctx, p.DB, func(tx *sqlite.Tx) (bool, error) {
+		return sqlite.TransactionFunc(ctx, p.DB, func(tx *sqlite.Tx) error {
 			var used bool
 			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM product_photos WHERE blob_key=?1)
  OR EXISTS(SELECT 1 FROM gallery_photos WHERE blob_key=?1)`, key).Scan(&used)
 			if err != nil || used {
-				return false, err
+				return err
 			}
-			return true, p.Files.RemoveAll(key)
+			return p.Files.RemoveAll(key)
 		})
-		return err
 	}, "256.png", "256-v2.png")
 }
 

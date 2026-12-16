@@ -259,3 +259,26 @@ func TestFailedSavepointCleanup(t *testing.T) {
 		t.Errorf("closed scope returned %v", err)
 	}
 }
+
+func TestTransactionFunc(t *testing.T) {
+	db := open(t)
+	ctx := t.Context()
+	stop := errors.New("stop")
+	for id, cause := range []error{nil, stop} {
+		err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+			_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES (?)", id)
+			if err != nil {
+				return err
+			}
+			return cause
+		})
+		if !errors.Is(err, cause) {
+			t.Fatal(err)
+		}
+	}
+	var count, id int
+	must(t, db.QueryRow("SELECT count(*), min(id) FROM items").Scan(&count, &id))
+	if count != 1 || id != 0 {
+		t.Fatal(count, id)
+	}
+}
