@@ -184,40 +184,63 @@ func emojiAttachment(number, label string) template.HTML {
 	return emojiImageTag(number, label) + template.HTML(`<span class="for-screen-reader" aria-hidden="true">`+template.HTMLEscapeString(label)+`</span>`)
 }
 
-func attachment(id, label string) (string, template.HTML, error) {
-	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
-		return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
-	}
-	return "application/vnd.campfire.mention", template.HTML(`<span class="mention">` + template.HTMLEscapeString(label) + `</span>`), nil
+func mention(label string) template.HTML {
+	return template.HTML(`<span class="mention">` + template.HTMLEscapeString(label) + `</span>`)
 }
 
 func editable(doc richtext.Document, labels map[string]string) (richtext.Content, error) {
-	return doc.EditorWith(labels, "@someone", attachment)
+	return doc.EditorWith(labels, "@someone", func(id, label string) (string, template.HTML, error) {
+		if number, ok := strings.CutPrefix(id, "emoji:"); ok {
+			return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
+		}
+		return "application/vnd.campfire.mention", mention(label), nil
+	})
 }
 
-func display(doc richtext.Document, labels map[string]string) (richtext.Content, error) {
-	return doc.DisplayWith(labels, "@someone", func(id, label string) (template.HTML, error) {
-		_, html, err := attachment(id, label)
-		return html, err
-	})
+func displayAttachment(id, label string) (template.HTML, error) {
+	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
+		return emojiImageTag(number, label), nil
+	}
+	return mention(label), nil
+}
+
+type messageBody struct {
+	doc     richtext.Document
+	labels  map[string]string
+	content richtext.Content
+}
+
+func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]messageBody, error) {
+	docs, labels, err := resolve(ctx, db, room, sources)
+	if err != nil {
+		return nil, err
+	}
+	bodies := make([]messageBody, len(docs))
+	for i, doc := range docs {
+		body, err := doc.DisplayWith(labels, "@someone", displayAttachment)
+		if err != nil {
+			return nil, err
+		}
+		bodies[i] = messageBody{doc, labels, body}
+	}
+	return bodies, expandShortcodes(ctx, db, bodies)
 }
 
 // Resolve and authorize submitted references inside the message transaction.
 func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (string, richtext.Content, error) {
-	docs, labels, err := resolve(ctx, tx, room, []string{input})
+	bodies, err := messageBodies(ctx, tx, room, []string{input})
 	if err != nil {
 		return "", richtext.Content{}, err
 	}
-	doc := docs[0]
-	for _, id := range doc.References() {
-		if labels[id] == "" {
+	body := bodies[0]
+	for _, id := range body.doc.References() {
+		if body.labels[id] == "" {
 			return "", richtext.Content{}, ErrBody
 		}
 	}
-	body, err := display(doc, labels)
-	if err != nil || strings.TrimSpace(body.Text) == "" {
+	if strings.TrimSpace(body.content.Text) == "" {
 		return "", richtext.Content{}, ErrBody
 	}
-	markup, _, err := doc.Stored(labels, "@someone", "@")
-	return markup, body, err
+	markup, _, err := body.doc.Stored(body.labels, "@someone", "@")
+	return markup, body.content, err
 }

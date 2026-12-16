@@ -9,8 +9,8 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
-	"golang.org/x/net/html"
 )
 
 var shortcode = regexp.MustCompile(`:[a-z0-9_+-]+:`)
@@ -82,22 +82,7 @@ func (images emojiImages) OnlyEmoji(text string) bool {
 }
 
 func (images emojiImages) Text(text string) template.HTML {
-	return template.HTML(images.replace(template.HTMLEscapeString(text)))
-}
-
-// Input is already escaped. The only inserted values are an integer ID
-// and a shortcode matched by the restricted ASCII pattern above.
-func (images emojiImages) replace(escaped string) string {
-	if len(images) == 0 {
-		return escaped
-	}
-	return shortcode.ReplaceAllStringFunc(escaped, func(code string) string {
-		id, ok := images[code]
-		if !ok {
-			return code
-		}
-		return `<img class="custom-emoji" loading="lazy" src="/account/custom_emojis/` + strconv.FormatInt(id, 10) + `" alt="` + code + `" title="` + code + `">`
-	})
+	return images.rich(template.HTML(template.HTMLEscapeString(text)))
 }
 
 func (images emojiImages) bodyMarkup(m chat.Message) template.HTML {
@@ -108,36 +93,15 @@ func (images emojiImages) bodyMarkup(m chat.Message) template.HTML {
 	return images.rich(markup)
 }
 
-// Preserve the sanitizer's output byte for byte outside replaced text.
-// Editing and the shared rich text cache retain the original shortcodes.
 func (images emojiImages) rich(markup template.HTML) template.HTML {
 	if len(images) == 0 {
 		return markup
 	}
-	tokens := html.NewTokenizer(strings.NewReader(string(markup)))
-	var out strings.Builder
-	depth := 0
-	for {
-		kind := tokens.Next()
-		if kind == html.ErrorToken {
-			return template.HTML(out.String())
+	return richtext.ReplaceText(markup, shortcode, func(code string) template.HTML {
+		id, ok := images[code]
+		if !ok {
+			return ""
 		}
-		raw := string(tokens.Raw())
-		switch kind {
-		case html.StartTagToken, html.EndTagToken:
-			name, _ := tokens.TagName()
-			if string(name) == "pre" || string(name) == "code" {
-				if kind == html.StartTagToken {
-					depth++
-				} else {
-					depth--
-				}
-			}
-		case html.TextToken:
-			if depth == 0 {
-				raw = images.replace(raw)
-			}
-		}
-		out.WriteString(raw)
-	}
+		return template.HTML(`<img class="custom-emoji" loading="lazy" src="/account/custom_emojis/` + strconv.FormatInt(id, 10) + `" alt="` + code + `" title="` + code + `">`)
+	})
 }

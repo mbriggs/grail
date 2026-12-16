@@ -146,15 +146,12 @@ func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
 			return nil, sql.ErrNoRows
 		}
 	}
-	docs, labels, err := resolve(ctx, db, h.Room, sources)
+	bodies, err := messageBodies(ctx, db, h.Room, sources)
 	if err != nil {
 		return nil, err
 	}
-	for i, doc := range docs {
-		posts[i].Body, err = display(doc, labels)
-		if err != nil {
-			return nil, err
-		}
+	for i := range posts {
+		posts[i].Body = bodies[i].content
 	}
 	if h.After == 0 && h.Around == 0 {
 		slices.Reverse(posts)
@@ -199,15 +196,15 @@ func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	if err := rows.Close(); err != nil {
 		return MessageDetail{}, err
 	}
-	docs, labels, err := resolve(ctx, db, ref.Room, []string{body})
+	bodies, err := messageBodies(ctx, db, ref.Room, []string{body})
 	if err != nil {
 		return MessageDetail{}, err
 	}
-	p.Body, err = display(docs[0], labels)
+	p.Body = bodies[0].content
 	detail := MessageDetail{Post: p, CanAdminister: allowed}
-	if err == nil && allowed {
+	if allowed {
 		var editor richtext.Content
-		editor, err = editable(docs[0], labels)
+		editor, err = editable(bodies[0].doc, bodies[0].labels)
 		detail.Editor = string(editor.HTML)
 	}
 	return detail, err

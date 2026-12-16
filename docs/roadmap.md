@@ -132,9 +132,9 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Expand plain [emoji shortcodes](../examples/once/web/emoji_test.go)
-  outside code blocks. Check boosts, quoted messages, cached responses,
-  replay after deletion, animated WebP and pointer selection against Once.
+- [ ] Check [custom emoji](../examples/once/web/emoji_test.go) in boosts,
+  quotes, cached responses and replay after deletion. Compare emoji-only
+  sizing, animated WebP and pointer selection against Once.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions

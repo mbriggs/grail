@@ -123,6 +123,8 @@ uploads and remove anyone’s emoji. Other members can remove their own.
 In a room, type `:` and part of a name, then press Tab to insert the
 first match. Names beginning with your search come first. A deleted
 emoji appears as ☒ in saved messages, even if someone reuses its name.
+A literal shortcode such as `:wave:` follows the current image for that
+name. Inside code blocks and inline code it stays text.
 
 Administrators can rename the account and change its public logo on
 `/account/edit`. Save each form separately. Names appear in email subjects

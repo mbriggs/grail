@@ -93,6 +93,14 @@ func TestCustomEmoji(t *testing.T) {
 	}
 	guest := webtest.New(t, app, origin)
 	guest.Get(path+"/1", 302)
+	const picker = "/autocompletable/custom_emojis?filter=WAVE"
+	guest.Get(picker, 302)
+	prompt := stdhtml.UnescapeString(member.Get(picker, 200).Body.String())
+	for _, part := range []string{`search="wave_+-"`, `sgid="emoji.`, `<template type="text">:wave_+-:</template>`, `alt=":wave_+-:"`, `class="for-screen-reader"`} {
+		if !strings.Contains(prompt, part) {
+			t.Fatalf("missing %s in %s", part, prompt)
+		}
+	}
 	w := admin.Get(path+"/1", 200)
 	cfg, err := png.DecodeConfig(w.Body)
 	if err != nil || cfg.Width > 128 || cfg.Height != 128 || w.Header().Get("Content-Type") != "image/png" {

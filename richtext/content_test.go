@@ -1,8 +1,10 @@
 package richtext
 
 import (
+	"html/template"
 	"io"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -96,6 +98,8 @@ func TestListsAndTables(t *testing.T) {
 }
 
 func FuzzDisplayMarkup(f *testing.F) {
+	wholeRun := regexp.MustCompile(`(?s).+`)
+	f.Add(`<p>&lt;script&gt; &#58;wave: &amp; &#39;</p><pre><code>:icon:</code></pre>`)
 	f.Add("<li><section><li>x</li>y")
 	f.Add("<a><table><a>x</a>y")
 	f.Add("Hel\n<script>ignored</script>lo")
@@ -114,6 +118,10 @@ func FuzzDisplayMarkup(f *testing.F) {
 		doc, err := Parse(source)
 		if err != nil {
 			return
+		}
+		// Decoding and escaping each replaceable text run must be lossless.
+		if got := ReplaceText(doc.HTML, wholeRun, func(text string) template.HTML { return template.HTML(html.EscapeString(text)) }); got != doc.HTML {
+			t.Fatalf("text round trip: %q became %q", doc.HTML, got)
 		}
 		again, err := Parse(string(doc.HTML))
 		if err != nil || again != doc {

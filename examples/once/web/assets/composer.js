@@ -213,6 +213,7 @@ function quote(message) {
   for (const mention of body.querySelectorAll(".mention")) {
     mention.replaceWith(mention.textContent.trim())
   }
+  for (const emoji of body.querySelectorAll("img.custom-emoji")) emoji.replaceWith(emoji.alt)
   const cite = document.createElement("cite")
   const link = document.createElement("a")
   link.href = message.querySelector(".permalink").href

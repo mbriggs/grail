@@ -5622,6 +5622,14 @@ checks prefix order, Tab selection, accessible image text, posting,
 reloading and editing. Without Once’s hidden shortcode Lexxy used the MIME
 type as the image description.
 
+[Literal shortcodes](examples/once/domain/shortcodes_test.go) follow the
+current name on reload. Both ports use [ReplaceText](richtext/replace.go)
+to keep attributes and code intact. Allowing replacement inside code
+failed both the framework and SQLite regressions. The display fuzzer now
+checks that decoding and re-escaping text preserves sanitized markup.
+Once’s helper and room controller passed 21 assertions in seven tests,
+including boost and sizing cases still open in the SQLite port.
+
 [Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
 without cookies, administrator writes and preservation on bad uploads,
 including Once’s 16,000-pixel-square fixture. Seven Once tests passed 27
