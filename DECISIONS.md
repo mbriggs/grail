@@ -1238,6 +1238,14 @@ duplicates used by Ruby Mail. The application owns list membership.
 Separating the envelope from encoded bytes means a MIME-only sender
 cannot deliver blind copies. Never make Bcc visible as a workaround.
 
+[WithParent](mailer/thread.go) copies only the thread identifiers.
+Ruby Mail's reply also chooses the sender, destination and subject.
+For a ticket update, let the worker load the current owner even if a
+message claims a different ticket or supplies a new Reply-To. Typed
+fields let both capture and encoding validate the same IDs. This costs
+two nullable columns and leaves unusual ID syntax to an application
+parser. The [retry example](mailbox/thread_test.go) shows the separation.
+
 Capture explicit parts for local tests. This lets an assertion read
 `messages[0].Attachments[0].Data` directly. Exact delivery bytes belong at
 the transport boundary, where tests can already intercept them. Revisit

@@ -16,22 +16,11 @@ func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
 	if _, err := m.Destinations(); err != nil {
 		return err
 	}
-	// Empty optional lists carry no data that should block a downgrade.
-	if len(m.To) == 0 {
-		m.To = nil
-	}
-	if len(m.Cc) == 0 {
-		m.Cc = nil
-	}
-	if len(m.Bcc) == 0 {
-		m.Bcc = nil
+	if err := m.checkThread(); err != nil {
+		return err
 	}
 	if _, err := m.inlineCount(); err != nil {
 		return err
-	}
-	// An empty JSON array would prevent rollback of the parts migration.
-	if len(m.Attachments) == 0 {
-		m.Attachments = nil
 	}
 	// JSON would silently replace invalid UTF-8 in attachment metadata.
 	for _, a := range m.Attachments {
@@ -40,19 +29,30 @@ func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
 		}
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(
- job_id,recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,sender,message_id,html,attachments,to_addresses,cc_addresses,bcc_addresses)
+ job_id,recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,sender,message_id,html,attachments,
+ to_addresses,cc_addresses,bcc_addresses,in_reply_to,reference_ids)
  VALUES ($1,$2,$3,$4,nullif($5,''),nullif($6,''),nullif($7,''),nullif($8,''),
- nullif($9,''),nullif($10,''),nullif($11,''),$12,$13,$14,$15)
+ nullif($9,''),nullif($10,''),nullif($11,''),$12,$13,$14,$15,nullif($16,''),$17)
  ON CONFLICT(job_id) DO NOTHING`, jobID, m.Recipient, m.Subject, m.Body,
-		m.RecipientName, m.FromName, m.ReplyTo, m.ReplyToName, m.From, m.ID, string(m.HTML), m.Attachments, m.To, m.Cc, m.Bcc)
+		m.RecipientName, m.FromName, m.ReplyTo, m.ReplyToName, m.From, m.ID, string(m.HTML), optionalList(m.Attachments),
+		optionalList(m.To), optionalList(m.Cc), optionalList(m.Bcc), m.InReplyTo, optionalList(m.References))
 	return err
+}
+
+// An empty optional list carries no data that should block a downgrade.
+func optionalList[T any](list []T) []T {
+	if len(list) == 0 {
+		return nil
+	}
+	return list
 }
 
 // All reads captured parts in job order, including private Bcc addresses and attachment bytes.
 func All(ctx context.Context, db record.DB) ([]Message, error) {
 	rows, err := db.Query(ctx, `SELECT recipient,subject,body,
  coalesce(recipient_name,''),coalesce(from_name,''),coalesce(reply_to,''),coalesce(reply_to_name,''),
- coalesce(sender,''),coalesce(message_id,''),coalesce(html,''),attachments,to_addresses,cc_addresses,bcc_addresses
+ coalesce(sender,''),coalesce(message_id,''),coalesce(html,''),attachments,to_addresses,cc_addresses,bcc_addresses,
+ coalesce(in_reply_to,''),reference_ids
  FROM grail_jobs.deliveries ORDER BY job_id`)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func All(ctx context.Context, db record.DB) ([]Message, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Message, error) {
 		var m Message
 		err := row.Scan(&m.Recipient, &m.Subject, &m.Body, &m.RecipientName, &m.FromName,
-			&m.ReplyTo, &m.ReplyToName, &m.From, &m.ID, &m.HTML, &m.Attachments, &m.To, &m.Cc, &m.Bcc)
+			&m.ReplyTo, &m.ReplyToName, &m.From, &m.ID, &m.HTML, &m.Attachments, &m.To, &m.Cc, &m.Bcc, &m.InReplyTo, &m.References)
 		return m, err
 	})
 }

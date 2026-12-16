@@ -30,6 +30,8 @@ type Message struct {
 	To, Cc, Bcc              []mail.Address
 	ReplyTo, ReplyToName     string
 	From, ID                 string
+	InReplyTo                string   // Bare parent message ID.
+	References               []string // Bare ancestor IDs, oldest first.
 	HTML                     template.HTML
 	Attachments              []Attachment
 }
@@ -78,8 +80,11 @@ func (l Message) encode(at time.Time, headers string) ([]byte, error) {
 	if !utf8.ValidString(l.Body) || !utf8.ValidString(string(l.HTML)) {
 		return nil, errors.New("invalid UTF-8 in mail body")
 	}
-	if !ValidAddress(l.ID) || strings.ContainsFunc(l.ID, func(r rune) bool { return r >= utf8.RuneSelf }) {
+	if !validID(l.ID) {
 		return nil, errors.New("invalid message ID")
+	}
+	if err := l.checkThread(); err != nil {
+		return nil, err
 	}
 	from, err := address(l.From, l.FromName)
 	if err != nil {
@@ -102,6 +107,12 @@ func (l Message) encode(at time.Time, headers string) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "From: %s\r\n%s%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, headers, reply, subject, at.Format(time.RFC1123Z), l.ID)
+	if l.InReplyTo != "" {
+		fmt.Fprintf(&out, "In-Reply-To: <%s>\r\n", l.InReplyTo)
+	}
+	if len(l.References) > 0 {
+		fmt.Fprintf(&out, "References: <%s>\r\n", strings.Join(l.References, ">\r\n <"))
+	}
 	if err := l.writeParts(&out); err != nil {
 		return nil, err
 	}
@@ -311,4 +322,8 @@ func (f Attachment) add(mixed *multipart.Writer) error {
 		}
 	}
 	return nil
+}
+
+func nonASCII(s string) bool {
+	return len(s) != utf8.RuneCountInString(s)
 }

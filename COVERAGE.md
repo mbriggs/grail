@@ -3555,6 +3555,31 @@ Stockroom build with VCS stamping disabled grew from 19,194,434 to
 19,228,706 bytes on Darwin arm64 with Go 1.27.3. Stockroom still uses
 HTTPS. No SQL or generated files changed. Build latency was unmeasured.
 
+### Threaded replies
+
+[Five examples](mailer/thread_test.go) compare Grail's encoded headers
+with [Ruby Mail reply construction and Action Mailer delivery bytes](mailer/testdata/thread.rb).
+They cover missing IDs, a first reply, single and multiple prior parents
+and folded References taking precedence. An overlay that copied the
+inbound Reply-To passed the first version of TestThread. Comparing the
+entire message after removing its thread fields caught that mutation.
+FuzzReplyThread checks folding,
+recipient isolation and ancestry after another generation. A 12-second
+run with three workers and 200 ms minimization completed 478,481 inputs.
+[Capture tests](mailer/capture_test.go) check legacy rows, conflicting
+retries, invalid IDs and refusal to downgrade with thread data.
+
+[The ticket trial](mailbox/thread_test.go) starts with authorization for
+ticket 74. The inbound message references ticket 99 and asks for replies
+at an unrelated address. A failure after enqueue leaves no response job.
+Retry stores the body and enqueues once. After ownership changes the
+worker captures for the new owner. Decoding that capture as MIME preserves
+the asserted ancestry without granting it routing authority. The trial
+assumes authorization and exercises PostgreSQL, with no external delivery.
+The [migration](job/migrations/004_delivery_thread.sql) adds text and
+text array columns. Capture still uses one INSERT. Generated Go is
+unchanged. Build and allocation costs were unmeasured.
+
 ### Shared ticket replies
 
 [Recipient tests](mailer/recipients_test.go) compare Action Mailer's

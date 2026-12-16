@@ -77,14 +77,14 @@ func TestCaptureUpgrade(t *testing.T) {
 	empty := plain
 	empty.Attachments = []mailer.Attachment{}
 	check(capture(3, empty))
-	check(r.Rollback(ctx, 1))
+	check(r.To(ctx, 2))
 	check(r.Migrate(ctx))
 	if err := capture(1, mailer.Message{Recipient: plain.Recipient, Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); err == nil {
 		t.Fatal("lossy attachment name")
 	}
 	check(capture(1, rich))
 	check(capture(1, plain))
-	check(r.Rollback(ctx, 1))
+	check(r.To(ctx, 2))
 	if err := r.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "rich deliveries") {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestRecipientMigration(t *testing.T) {
 	if err := store(1, mailer.Message{Recipient: "reader@example.org", Bcc: []mail.Address{}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Rollback(ctx, 1); err != nil {
+	if err := r.To(ctx, 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Migrate(ctx); err != nil {
@@ -257,11 +257,53 @@ func TestRecipientMigration(t *testing.T) {
 	if err := store(2, blind); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "recipient lists") {
+	if err := r.To(ctx, 2); err == nil || !strings.Contains(err.Error(), "recipient lists") {
+		t.Fatal(err)
+	}
+	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got, err := mailer.All(ctx, db)
 	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[1], blind) {
 		t.Fatal("lost private envelope", err)
+	}
+}
+
+func TestThreadMigration(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
+	store := func(id int64, m mailer.Message) error {
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, m) })
+	}
+	plain := ticketReply()
+	plain.References = []string{}
+	if err := store(1, plain); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reply := ticketReply()
+	reply.InReplyTo = "bad\r\nCc: other@example.org"
+	if err := store(2, reply); err == nil {
+		t.Fatal("invalid parent")
+	}
+	reply.InReplyTo = "parent@example.org"
+	reply.References = []string{"first@example.org", reply.InReplyTo}
+	if err := store(2, reply); err != nil {
+		t.Fatal(err)
+	}
+	if err := store(2, plain); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 3); err == nil || !strings.Contains(err.Error(), "threaded deliveries") {
+		t.Fatal(err)
+	}
+	got, err := mailer.All(ctx, db)
+	if err != nil || !reflect.DeepEqual(got, []mailer.Message{ticketReply(), reply}) {
+		t.Fatal(err, got)
 	}
 }

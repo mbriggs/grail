@@ -81,8 +81,14 @@ func TestJobBaseline(t *testing.T) {
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	files, err := r.Status(ctx)
 	check(t, err)
-	if len(files) != 3 || files[2].Name != "delivery_recipients" || !files[2].Applied || files[1].Name != "delivery_parts" || !files[1].Applied || files[0].Name != "job_baseline" || !files[0].Applied {
+	names := []string{"job_baseline", "delivery_parts", "delivery_recipients", "delivery_thread"}
+	if len(files) != len(names) {
 		t.Fatal(files)
+	}
+	for i, name := range names {
+		if files[i].Name != name || !files[i].Applied {
+			t.Fatal(files)
+		}
 	}
 	// An application object outside the package must never be dropped by cascade.
 	_, err = db.Exec(ctx, "CREATE VIEW public.work AS SELECT id FROM grail_jobs.pending")

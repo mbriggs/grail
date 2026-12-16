@@ -6,13 +6,16 @@ for the CLI commands and two-part failure IDs.
 
 Run `grail generate install job` and `grail db:migrate` on a fresh database.
 Commit the [job baseline](migrations/001_job_baseline.sql),
-[delivery parts](migrations/002_delivery_parts.sql) and
-[recipient lists](migrations/003_delivery_recipients.sql) copied into
+[delivery parts](migrations/002_delivery_parts.sql),
+[recipient lists](migrations/003_delivery_recipients.sql) and
+[thread identifiers](migrations/004_delivery_thread.sql) copied into
 `db/migrate`. Applications on the baseline can repeat both commands
 before deploying the [new mailer](../mailer/README.md). The second
 migration accepts existing text rows. Its rollback refuses to discard
 rich deliveries. The third adds nullable recipient lists. Archive and
-drain captures with address lists before rolling it back. Reinstalling preserves local edits to scoped migrations.
+drain captures with address lists before rolling it back. The fourth
+stores the parent ID and ordered reference IDs. Its rollback refuses
+to discard either. Reinstalling preserves local edits to scoped migrations.
 Add `cache` to the install command for the shared counter table.
 
 **Pre-release cutover.** Applications using the earlier 27 scripts need

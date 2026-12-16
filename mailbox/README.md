@@ -48,6 +48,12 @@ part decoding and any stricter body validation. Treat the sender and
 recipient headers as untrusted. [Stockroom](../examples/store/inventory/inbound.go)
 requires one To address and a live subscription token.
 
+For a [threaded reply](../mailer/README.md#threaded-replies), pass
+`msg.Header` to `WithParent` after choosing the authorized ticket.
+[The retry example](thread_test.go) enqueues the ticket ID and thread
+data in the receipt transaction. Its worker reads the current owner
+before capturing the response.
+
 A successful handler commits its changes and marks the receipt delivered.
 Return `mailbox.ErrBounce` for permanent rejection. The worker rolls
 back application changes and records a bounce without sending a message.

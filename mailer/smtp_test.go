@@ -12,14 +12,12 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 )
 
@@ -207,11 +205,7 @@ func TestSMTP(t *testing.T) {
 }
 
 func TestRailsSMTP(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	var args []string
-	for _, pkg := range []string{"actionmailer", "activesupport", "actionview", "actionpack", "activejob", "activemodel"} {
-		args = append(args, "-I"+filepath.Join(root, pkg, "lib"))
-	}
+	args := railsMailerArgs(t)
 	for _, fault := range smtpCases {
 		t.Run(fault, func(t *testing.T) {
 			observeSMTP(t, fault, func(port int) {

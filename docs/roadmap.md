@@ -94,10 +94,11 @@ handlers for streaming and other paths where they are simpler.
   cover missing and repeated midnights. [Shared ticket replies](../COVERAGE.md#shared-ticket-replies)
   cover visible and blind recipients through local capture and retry.
   [SMTP submission](../COVERAGE.md#smtp-acceptance) covers refusal and
-  ambiguous acceptance. Next thread a ticket reply through inbound mail,
-  capture and outbound MIME. Compare In-Reply-To and References with
-  Action Mailer. Keep untrusted headers separate from routing authority
-  and preserve the thread through retry.
+  ambiguous acceptance. [Threaded replies](../COVERAGE.md#threaded-replies)
+  preserve ancestry across inbound retry and a change of owner.
+  Next compare Action Mailbox bounce replies. Roll back rejected handler
+  effects and commit the bounce with one authorized notification. Check
+  enqueue failure, replay, mixed errors and suppression of reply loops.
 
 ## 4. Release readiness
 

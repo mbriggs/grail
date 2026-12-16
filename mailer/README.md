@@ -118,6 +118,39 @@ client for the next message.
 | `errors.AsType[*textproto.Error](err)` succeeds | The relay refused submission. Inspect Code for temporary 4xx or permanent 5xx failure. Grail discards reply text because it can echo blind addresses. |
 | Other error | Validation, connection or protocol failure before submission finished. |
 
+## Threaded replies
+
+Use `WithParent` with the parsed header from `net/mail.ReadMessage`.
+Choose the recipient from the authorized record. Treat message IDs as
+display metadata. Anyone can claim to be replying to another ticket.
+
+```go
+reply, err := (mailer.Message{
+    From:      "desk@example.org",
+    Recipient: ticket.OwnerEmail,
+    ID:        fmt.Sprintf("answer-%d@example.org", jobID),
+    Subject:   "Ticket update",
+    Body:      "Fixed",
+}).WithParent(incoming.Header)
+if err != nil {
+    return err
+}
+return mailer.Capture(ctx, tx, jobID, reply)
+```
+
+The copy replaces any previous thread. The parent's Message-ID becomes
+`InReplyTo` and goes at the end of `References`. If the parent has no
+References, a single In-Reply-To supplies the earlier ancestor. A missing
+Message-ID starts a new thread. The sender, recipients, Reply-To, subject
+and body stay as supplied by the application.
+
+Use canonical, unfolded header values. Each field read must occur once
+when present. The parser accepts angle-bracketed ASCII IDs in Grail's
+`local@domain` form separated by spaces or tabs. It rejects comments,
+malformed IDs and ambiguous parent IDs. To construct a reply directly,
+set `InReplyTo` and `References` with bare IDs. Encoding adds the brackets
+and folds between references.
+
 ## Shared messages
 
 For one ticket reply, use Go's `net/mail.Address` with bare addresses
@@ -207,7 +240,7 @@ committed capture wins. Empty attachment and address lists read back as nil. Old
 `mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives. HTML-only messages show `[HTML only]`.
 
 `All` returns the private Bcc list. The terminal preview omits it.
-Capture checks recipients and inline IDs. Encode checks transport fields. Call `Encode` in delivery
+Capture checks recipients, thread IDs and inline IDs. Encode checks transport fields. Call `Encode` in delivery
 tests to check headers, attachment metadata and MIME structure. Re-encoding
 can choose new boundaries and dates. Intercept the wire at the transport
 to compare exact bytes. Treat captured reset links and attachments as

@@ -32,6 +32,10 @@ func (m ticketsMailbox) Process(ctx context.Context) error {
 	if err := m.Tx.QueryRow(ctx, "INSERT INTO tickets DEFAULT VALUES RETURNING id").Scan(&id); err != nil {
 		return err
 	}
+	return m.storeParts(ctx, id)
+}
+
+func (m ticketsMailbox) storeParts(ctx context.Context, id int64) error {
 	b := ticketBody{remaining: ticketLimit}
 	return b.read(m.Mail.Header, m.Mail.Body, false, func(p ticketPart) error {
 		_, err := m.Tx.Exec(ctx, "INSERT INTO ticket_parts VALUES ($1,$2,$3,$4,$5,$6)", id, b.parts, p.Kind, p.Name, p.CID, p.Data)

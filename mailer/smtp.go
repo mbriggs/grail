@@ -6,7 +6,6 @@ import (
 	"net/textproto"
 	"slices"
 	"time"
-	"unicode/utf8"
 )
 
 // ErrDeliveryUnknown means the server may have accepted the message.
@@ -59,10 +58,6 @@ func (m Message) SendSMTP(c *smtp.Client, at time.Time) error {
 		return smtpFailure(err, true)
 	}
 	return nil
-}
-
-func nonASCII(s string) bool {
-	return len(s) != utf8.RuneCountInString(s)
 }
 
 func smtpFailure(err error, submitted bool) error {

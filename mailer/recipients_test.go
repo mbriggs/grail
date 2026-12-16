@@ -108,13 +108,18 @@ func TestRecipientErrors(t *testing.T) {
 	}
 }
 
-func TestRailsRecipients(t *testing.T) {
+func railsMailerArgs(t *testing.T) []string {
+	t.Helper()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	var args []string
 	for _, pkg := range []string{"actionmailer", "activesupport", "actionview", "actionpack", "activejob", "activemodel"} {
 		args = append(args, "-I"+filepath.Join(root, pkg, "lib"))
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", append(args, "-e", `
+	return args
+}
+
+func TestRailsRecipients(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "ruby", append(railsMailerArgs(t), "-e", `
 require "action_mailer"
 require "json"
 class DeskMailer < ActionMailer::Base

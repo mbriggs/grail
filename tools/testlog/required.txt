@@ -309,6 +309,10 @@ github.com/mbriggs/grail/mailbox.TestTicketImages
 github.com/mbriggs/grail/mailer.TestCaptureUpgrade
 github.com/mbriggs/grail/mailer.TestRecipientLists
 github.com/mbriggs/grail/mailer.TestRecipientErrors
+github.com/mbriggs/grail/mailbox.TestTicketThread
+github.com/mbriggs/grail/mailer.TestThread
+github.com/mbriggs/grail/mailer.TestInvalidThread
+github.com/mbriggs/grail/mailer.TestThreadMigration
 github.com/mbriggs/grail/mailer.TestSMTP
 github.com/mbriggs/grail/mailer.TestTicketReply
 github.com/mbriggs/grail/mailer.TestRecipientMigration

@@ -1,0 +1,108 @@
+package mailbox
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/mail"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+)
+
+// The desk has already authorized ticket 74. A message claiming to be
+// about ticket 99 cannot select that ticket or redirect the reply.
+func TestTicketThread(t *testing.T) {
+	ctx, db := t.Context(), database(t)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := db.Exec(ctx, ticketSchema+`ALTER TABLE tickets ADD COLUMN owner text;
+ INSERT INTO tickets(id,owner) VALUES (74,'old@example.org'),(99,'other@example.org')`)
+	check(err)
+	raw := []byte("From: unknown@example.org\r\nTo: tickets@example.org\r\nReply-To: stranger@example.org\r\n" +
+		"Message-ID: <incoming@example.org>\r\nReferences: <ticket-99@example.org>\r\n <question@example.org>\r\n\r\nPlease help")
+	fresh, err := Receive(ctx, db, raw)
+	check(err)
+	if !fresh {
+		t.Fatal("expected new receipt")
+	}
+	type response struct {
+		Ticket    int64
+		Parent    string
+		Ancestors []string
+	}
+	const replies job.Queue[response] = "desk.reply"
+	router := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
+	interrupt := errors.New("interrupted")
+	fail := interrupt
+	handle := func(ctx context.Context, tx pgx.Tx, in *mail.Message) error {
+		desk := ticketsMailbox{applicationMailbox{Mail: in, Tx: tx}}
+		if err := desk.storeParts(ctx, 74); err != nil {
+			return err
+		}
+		m, err := (mailer.Message{}).WithParent(in.Header)
+		if err != nil {
+			return ErrBounce
+		}
+		if err := replies.Enqueue(ctx, tx, response{74, m.InReplyTo, m.References}); err != nil {
+			return err
+		}
+		return fail
+	}
+	if worked, err := router.ProcessOne(ctx, db, handle); !worked || !errors.Is(err, interrupt) {
+		t.Fatal(worked, err)
+	}
+	var n int
+	check(db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue=$1", string(replies)).Scan(&n))
+	if n != 0 {
+		t.Fatal("reply survived rolled back route")
+	}
+	fail = nil
+	if worked, err := router.ProcessOne(ctx, db, handle); err != nil || !worked {
+		t.Fatal(worked, err)
+	}
+	check(db.QueryRow(ctx, "SELECT count(*) FROM ticket_parts WHERE ticket=74 AND data='Please help'").Scan(&n))
+	if n != 1 {
+		t.Fatal("missing ticket body")
+	}
+	_, err = db.Exec(ctx, "UPDATE tickets SET owner='owner@example.org' WHERE id=74")
+	check(err)
+	send := func(ctx context.Context, tx pgx.Tx, id int64, r response) error {
+		msg := mailer.Message{From: "desk@example.org", ID: "answer@example.org", Subject: "Ticket update", Body: "Fixed", InReplyTo: r.Parent, References: r.Ancestors}
+		if err := tx.QueryRow(ctx, "SELECT owner FROM tickets WHERE id=$1 FOR SHARE", r.Ticket).Scan(&msg.Recipient); err != nil {
+			return err
+		}
+		return mailer.Capture(ctx, tx, id, msg)
+	}
+	if worked, err := replies.WorkOneTx(ctx, db, send); err != nil || !worked {
+		t.Fatal(worked, err)
+	}
+	if worked, err := replies.WorkOneTx(ctx, db, send); err != nil || worked {
+		t.Fatal("extra reply", worked, err)
+	}
+	got, err := mailer.All(ctx, db)
+	check(err)
+	if len(got) != 1 {
+		t.Fatal(len(got))
+	}
+	dest, err := got[0].Destinations()
+	check(err)
+	if !slices.Equal(dest, []string{"owner@example.org"}) {
+		t.Fatal(dest)
+	}
+	wire, err := got[0].Encode(time.Now())
+	check(err)
+	msg, err := mail.ReadMessage(bytes.NewReader(wire))
+	check(err)
+	if msg.Header.Get("To") != "owner@example.org" || msg.Header.Get("Reply-To") != "" || msg.Header.Get("In-Reply-To") != "<incoming@example.org>" || msg.Header.Get("References") != "<ticket-99@example.org> <question@example.org> <incoming@example.org>" {
+		t.Fatal(msg.Header)
+	}
+}
