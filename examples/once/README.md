@@ -129,7 +129,12 @@ name. Inside code blocks and inline code it stays text.
 Choose **Quick boost** for a reaction or **New boost** for up to 16
 characters. In a boost, type `:` to find an emoji. Arrow keys change the
 selection, Enter or Tab inserts it, and Escape closes the list. Only the
-person who sent a boost can delete it.
+person who sent a boost can delete it. Select your reaction or press
+Enter to reveal its delete button. Select the portrait to visit the
+author’s profile. Signed avatar links require sign-in on the first
+fetch. Shared caches can reuse the image for 30 minutes and serve it
+stale for a week while revalidating. A new upload changes the URL in
+freshly rendered messages.
 
 Administrators can rename the account and change its public logo on
 `/account/edit`. Save each form separately. Names appear in email subjects

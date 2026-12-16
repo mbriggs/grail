@@ -83,7 +83,8 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 			return "", err
 		}
 		if edit.Avatar != nil {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data`, id, edit.Avatar); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data,version) VALUES(?,?,random())
+ ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,version=excluded.version`, id, edit.Avatar); err != nil {
 				return "", err
 			}
 		}

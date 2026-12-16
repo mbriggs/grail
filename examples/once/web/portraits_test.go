@@ -1,0 +1,111 @@
+package web_test
+
+import (
+	"bytes"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestPortrait(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada Lovelace", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1);
+ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'Bravo',1)`); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const origin = "http://campfire.example"
+	client := webtest.New(t, app, origin)
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	src := regexp.MustCompile(`src="(/users/[^"]+/avatar\?v=[^"]+)"`)
+	link := func() string {
+		t.Helper()
+		body := client.Get("/messages/1/boosts", 200).Body.String()
+		m := src.FindStringSubmatch(body)
+		if m == nil {
+			t.Fatal(body)
+		}
+		return html.UnescapeString(m[1])
+	}
+	old := link()
+	webtest.New(t, app, origin).Get(old, 302)
+	client.Get("/users/1/avatar", 404)
+	client.Get(strings.Replace(old, "/users/", "/users/x", 1), 404)
+	users, err := domain.Suggestions(ctx, db, 1, 1, "Ada")
+	if err != nil || len(users) != 1 {
+		t.Fatal(users, err)
+	}
+	client.Get("/users/"+users[0].Token+"/avatar", 404)
+	response := client.Get(old, 200)
+	h := response.Header()
+	if h.Get("Content-Type") != "image/svg+xml" || !strings.Contains(response.Body.String(), ">AL</text>") || !strings.Contains(response.Body.String(), `fill="#BF7C2A"`) || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" || h.Get("Cache-Control") != "public, max-age=1800, stale-while-revalidate=604800" {
+		t.Fatal(h, response.Body)
+	}
+	revalidate := func(status int) []byte {
+		t.Helper()
+		req := httptest.NewRequest("GET", old, nil)
+		req.Header.Set("If-None-Match", h.Get("ETag"))
+		return client.Do(req, status).Body.Bytes()
+	}
+	if len(revalidate(304)) != 0 {
+		t.Fatal("304 body")
+	}
+	update := func(edit domain.ProfileEdit) {
+		t.Helper()
+		if _, err := domain.UpdateProfile(ctx, db, 1, token, edit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := "Éda <Grace> O'Neil"
+	update(domain.ProfileEdit{Name: &name})
+	if link() == old || !bytes.Contains(revalidate(200), []byte(">GON</text>")) {
+		t.Fatal("stale initials")
+	}
+	var previous string
+	for _, file := range []string{"assets/campfire-icon.png", "assets/app-icon-192.png"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		update(domain.ProfileEdit{Avatar: data})
+		current := link()
+		if current == old || current == previous || !bytes.Equal(revalidate(200), data) {
+			t.Fatal("stale portrait")
+		}
+		photo := client.Get(current, 200)
+		if photo.Header().Get("Content-Type") != "image/png" || !bytes.Equal(photo.Body.Bytes(), data) {
+			t.Fatal(photo.Header())
+		}
+		previous = current
+	}
+	update(domain.ProfileEdit{Avatar: []byte("invalid")})
+	if !bytes.Contains(revalidate(200), []byte(">GON</text>")) {
+		t.Fatal("missing fallback")
+	}
+
+	if _, err := db.ExecContext(ctx, `INSERT INTO users(name,email_address,password_digest,role) VALUES('Bot','bot@example.org','x','bot');
+ UPDATE boosts SET booster_id=2`); err != nil {
+		t.Fatal(err)
+	}
+	bot, err := os.ReadFile("assets/default-bot-avatar.svg")
+	if err != nil || !bytes.Equal(client.Get(link(), 200).Body.Bytes(), bot) {
+		t.Fatal("bot fallback", err)
+	}
+}

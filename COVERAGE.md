@@ -5644,6 +5644,11 @@ Escape, quick reactions and append and removal in a second session.
 Only the author can reveal deletion. Enter focuses the button, clicking
 again collapses it and deleting from a standalone page updates the room.
 The Once controller and two picker system tests passed 102 assertions.
+[Portraits](examples/once/web/portraits_test.go) cover signed links,
+initials, bot fallback, PNG replacement and conditional reads. Omitting
+the version change failed the second upload. Chromium decodes the live
+portrait in a second session. The four Once avatar tests passed 12
+assertions. Once encodes photos as WebP. Grail serves its stored PNG.
 Both ports use a per-room stream. Grail commits the event with its boost.
 [Permalinks](examples/once/domain/history_test.go) read the anchor and
 boosts in two queries on one WAL snapshot. Bypassing sqlite.Snapshot

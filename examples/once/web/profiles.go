@@ -97,6 +97,13 @@ func (c Avatars) actions() web.Actions {
 }
 
 func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
+	if token := c.Request.PathValue("token"); token != "me" {
+		portrait, err := domain.PortraitFor(ctx, c.DB, token)
+		if err != nil {
+			return nil, err
+		}
+		return c.portrait(portrait)
+	}
 	avatar, err := domain.Avatars.Find(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err

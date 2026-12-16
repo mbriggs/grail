@@ -215,6 +215,7 @@ type Avatar struct {
 	revision *Avatar `db:"-" json:"-"`
 	UserID   int64   `db:"user_id"`
 	Data     []byte  `db:"data"`
+	Version  int64   `db:"version"`
 	User     *User   `db:"-" json:"-"`
 }
 
@@ -241,24 +242,27 @@ var batchesAvatar = record.BatchSchema[Avatar]{Keys: []record.BatchKey{
 }, Columns: map[string]func(*Avatar) any{
 	"user_id": func(row *Avatar) any { return row.UserID },
 	"data":    func(row *Avatar) any { return row.Data },
+	"version": func(row *Avatar) any { return row.Version },
 }}
 
 func relationAvatar() sqlite.Relation[Avatar] {
-	return sqlite.From[Avatar]("", "avatars", []string{"user_id", "data"}, func(row *Avatar) []any { return []any{&row.UserID, &row.Data} }).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar)
+	return sqlite.From[Avatar]("", "avatars", []string{"user_id", "data", "version"}, func(row *Avatar) []any { return []any{&row.UserID, &row.Data, &row.Version} }).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar)
 }
 
 type tableAvatar struct {
 	sqlite.Relation[Avatar]
 	opsAvatar
-	UserID arel.Number[*Avatar, int64, int64, float64]
-	Data   arel.Column[*Avatar, []byte]
-	User   sqlite.Association[Avatar, User]
+	UserID  arel.Number[*Avatar, int64, int64, float64]
+	Data    arel.Column[*Avatar, []byte]
+	Version arel.Number[*Avatar, int64, int64, float64]
+	User    sqlite.Association[Avatar, User]
 }
 
 var Avatars = tableAvatar{
 	Relation: relationAvatar(),
 	UserID:   arel.NumericColumn[*Avatar, int64, int64, float64]("user_id"),
 	Data:     "data",
+	Version:  arel.NumericColumn[*Avatar, int64, int64, float64]("version"),
 	User: sqlite.NewAssociation("Avatar.User", relationUser(), []string{"id"}, func(row *Avatar) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
 	}, func(row *Avatar, items []User) {
@@ -273,13 +277,14 @@ func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
 	var d record.Diff[Avatar]
 	record.Compare(&d, &Avatars.UserID, before.UserID, after.UserID)
 	record.Compare(&d, &Avatars.Data, before.Data, after.Data)
+	record.Compare(&d, &Avatars.Version, before.Version, after.Version)
 	return d
 }
 func defaultsAvatar() Avatar {
-	return Avatar{}
+	return Avatar{Version: 0}
 }
 
-var storeAvatar = sqlite.NewStore[Avatar]("", "avatars", []string{"user_id"}, []string{"user_id", "data"}, []string(nil), relationAvatar())
+var storeAvatar = sqlite.NewStore[Avatar]("", "avatars", []string{"user_id"}, []string{"user_id", "data", "version"}, []string(nil), relationAvatar()).WithCounterColumns([]string{"version"}...)
 
 func (opsAvatar) BuildInsert(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
 	return storeAvatar.BuildInsert(rows, opts)
@@ -307,6 +312,14 @@ func (opsAvatar) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.L
 
 func (opsAvatar) Key(keyUserID int64) record.Key[Avatar] {
 	return record.NewKey[Avatar](arel.Arg("", "INTEGER", keyUserID))
+}
+
+func (opsAvatar) UpdateCounters(ctx context.Context, db sqlite.DB, keyUserID int64, updates ...record.CounterUpdate[Avatar]) (Avatar, error) {
+	return storeAvatar.UpdateCounters(ctx, db, []any{keyUserID}, updates...)
+}
+
+func (opsAvatar) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Avatar], updates ...record.CounterUpdate[Avatar]) ([]Avatar, error) {
+	return storeAvatar.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsAvatar) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Avatar]) (Avatar, error) {
@@ -369,6 +382,7 @@ func (opsAvatar) writePlan(row Avatar, collect bool) ([]any, record.Row[Avatar],
 			record.AppendChange(&fields, &Avatars.UserID, before.UserID, row.UserID, false)
 		}
 		record.AppendChange(&fields, &Avatars.Data, before.Data, row.Data, insert)
+		record.AppendChange(&fields, &Avatars.Version, before.Version, row.Version, false)
 	}
 	if insert {
 		return nil, fields, nil

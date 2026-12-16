@@ -18,7 +18,7 @@ var ErrBoost = errors.New("enter a boost of up to 16 characters")
 
 type Reaction struct {
 	ID, MessageID, BoosterID int64
-	Name                     string
+	Name, Avatar             string
 	Body                     Body
 }
 
@@ -31,13 +31,17 @@ func (r *Reaction) setText(text string) {
 // again inside each write transaction.
 type BoostTarget struct{ MessageID, Viewer int64 }
 
-func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, string, error) {
+func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, error) {
 	var room int64
-	var name string
-	err := sqlite.ScanRow(ctx, db, `SELECT m.room_id,u.name FROM messages m
- JOIN memberships a ON a.room_id=m.room_id JOIN users u ON u.id=a.user_id
- WHERE m.id=? AND u.id=? AND u.status='active'`, []any{b.MessageID, b.Viewer}, &room, &name)
-	return room, name, err
+	var photo avatarLink
+	r := Reaction{MessageID: b.MessageID, BoosterID: b.Viewer}
+	err := sqlite.ScanRow(ctx, db, `SELECT m.room_id,u.name,`+avatarFields+` FROM messages m
+ JOIN memberships a ON a.room_id=m.room_id JOIN users u ON u.id=a.user_id`+avatarJoins+`
+ WHERE m.id=? AND u.id=? AND u.status='active'`, []any{b.MessageID, b.Viewer}, &room, &r.Name, &photo.secret, &photo.version)
+	if err == nil {
+		r.Avatar, err = photo.path(b.Viewer, r.Name)
+	}
+	return room, r, err
 }
 
 func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
@@ -52,7 +56,7 @@ func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
 	})
 }
 
-// Load the entire page in one join, including the authors but no credentials.
+// Load authors and avatar versions in the same query as the reactions.
 func loadBoosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post) error {
 	if len(posts) == 0 {
 		return nil
@@ -67,20 +71,30 @@ func loadBoosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post) e
 	if err != nil {
 		return err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT b.id,b.message_id,b.booster_id,u.name,b.content FROM boosts b
+	rows, err := db.QueryContext(ctx, `SELECT b.id,b.message_id,b.booster_id,u.name,b.content,`+avatarFields+` FROM boosts b
  JOIN messages m ON m.id=b.message_id JOIN memberships a ON a.room_id=m.room_id
- JOIN users u ON u.id=b.booster_id WHERE a.user_id=? AND b.message_id IN (SELECT value FROM json_each(?))
+ JOIN users u ON u.id=b.booster_id`+avatarJoins+`WHERE a.user_id=? AND b.message_id IN (SELECT value FROM json_each(?))
  ORDER BY b.message_id,b.created_at,b.id`, viewer, string(data))
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	portraits := make(map[int64]string)
 	var bodies []*Body
 	for rows.Next() {
 		r := new(Reaction)
 		var text string
-		if err := rows.Scan(&r.ID, &r.MessageID, &r.BoosterID, &r.Name, &text); err != nil {
+		var photo avatarLink
+		if err := rows.Scan(&r.ID, &r.MessageID, &r.BoosterID, &r.Name, &text, &photo.secret, &photo.version); err != nil {
 			return err
+		}
+		r.Avatar = portraits[r.BoosterID]
+		if r.Avatar == "" {
+			r.Avatar, err = photo.path(r.BoosterID, r.Name)
+			if err != nil {
+				return err
+			}
+			portraits[r.BoosterID] = r.Avatar
 		}
 		r.setText(text)
 		p := byID[r.MessageID]
@@ -121,11 +135,10 @@ func (b BoostTarget) Remove(ctx context.Context, db *sql.DB, id int64, render fu
 
 func (b BoostTarget) change(ctx context.Context, db *sql.DB, render func(Reaction) ([]byte, error), write func(*sqlite.Tx, *Reaction) error) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		room, name, err := b.room(ctx, tx)
+		room, r, err := b.room(ctx, tx)
 		if err != nil {
 			return err
 		}
-		r := Reaction{MessageID: b.MessageID, BoosterID: b.Viewer, Name: name}
 		if err := write(tx, &r); err != nil {
 			return err
 		}

@@ -140,7 +140,7 @@ CREATE TABLE memberships (
 CREATE TABLE avatars (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     data BLOB NOT NULL
-)
+, version INTEGER NOT NULL DEFAULT 0)
 ;
 CREATE TABLE grail_cable_topics (
     topic TEXT PRIMARY KEY,
@@ -375,3 +375,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173500);
 INSERT INTO schema_migrations(version) VALUES (20261216173600);
 INSERT INTO schema_migrations(version) VALUES (20261216173700);
 INSERT INTO schema_migrations(version) VALUES (20261216173800);
+INSERT INTO schema_migrations(version) VALUES (20261216180000);
