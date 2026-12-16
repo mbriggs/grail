@@ -3,6 +3,7 @@ package record_test
 import (
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
@@ -104,5 +105,41 @@ puts JSON.generate([Preference.new.values_at(:label, :enabled, :delta, :amount, 
 	var got json.RawMessage
 	if err := json.Unmarshal(output, &got); err != nil || string(got) != `[["O'Connor",true,-5,7,null],[10,null,null,false],[10,9,0],[0,9,0],[10,4,0],[0,0,0]]` {
 		t.Fatalf("Rails defaults: %s (%v)", output, err)
+	}
+}
+
+// Compare the distinct precedence rules exercised by TestCreationDefaults,
+// TestSubscriberLookup, TestScopedSubscribers and TestScopedPlacements.
+func TestRailsScopedCreation(t *testing.T) {
+	_, output := railsComparison(t, `
+db = ActiveRecord::Base.connection
+db.execute("CREATE TEMP TABLE owners(id bigserial PRIMARY KEY)")
+db.execute("CREATE TEMP TABLE items(id bigserial PRIMARY KEY, owner_id bigint REFERENCES owners, stock bigint DEFAULT 10, cost bigint)")
+class Owner < ActiveRecord::Base
+  has_many :items
+end
+class Item < ActiveRecord::Base
+  belongs_to :owner, optional: true
+end
+a, b = Owner.create!, Owner.create!
+scope = Item.where(stock: 1).create_with(stock: 2)
+draft_owner = a.items.new(owner_id: b.id).owner_id
+a.items.reset
+puts JSON.generate([Item.new.stock, scope.new.stock, scope.new(stock: 3).stock,
+  scope.create!(stock: 3).reload.stock, scope.create_with(nil).new.stock,
+  scope.insert_all!([{stock: 3}], returning: %w[stock]).rows.first.first,
+  scope.find_or_create_by!(stock: 1, cost: 4).reload.stock,
+  draft_owner,
+  *[a.items, a.items.where(owner_id: b.id), a.items.create_with(owner_id: b.id)].map do |q|
+    q.insert_all!([{owner_id: b.id}], returning: %w[owner_id]).rows.first.first
+  end])
+`)
+	var values []int
+	if err := json.Unmarshal(output, &values); err != nil || !slices.Equal(values, []int{
+		10, 2, 3, 3, 1, // default, scoped draft, explicit draft and create, reset
+		2, 1, // bulk takes the scope, lookup takes the explicit match
+		1, 1, 2, 2, // child draft, direct bulk, later equality, create_with
+	}) {
+		t.Fatalf("Rails scoped creation: %s (%v)", output, err)
 	}
 }

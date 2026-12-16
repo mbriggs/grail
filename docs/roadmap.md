@@ -228,9 +228,12 @@ handlers for streaming and other paths where they are simpler.
   separately requires one To address and an active subscription token.
   [Browser mail previews](../COVERAGE.md#inline-mail-previews) compare
   inline images with Action Mailer and check both alternatives in Chromium.
-  Next audit [scoped creation](record.md) against Rails. Separate defaults
-  for a draft from attributes used for lookup, direct inserts and bulk
-  operations. Compare overrides and owner boundaries on both engines.
+  [Scoped creation](../COVERAGE.md#scoped-creation) compares lookup and
+  bulk defaults on both engines with Active Record. Next exercise a
+  find-or-initialize workflow with generated drafts. Check that a hit
+  preserves stored values, a miss issues no write and an eventual insert
+  keeps the authorized owner. Compare explicit draft setup with relation
+  defaults before adding a new API.
 
 ## 4. Release readiness
 

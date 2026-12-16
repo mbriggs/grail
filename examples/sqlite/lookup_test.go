@@ -14,7 +14,7 @@ func TestPlacementLookup(t *testing.T) {
 	ctx, db := catalog(t)
 	p, w := inv.Placements, inv.Warehouses
 	match := w.Placements.For(inv.Warehouse{Region: "ca", Code: "A"}).Where(p.ProductID.Eq(3))
-	lookup := record.Lookup[inv.Placement]{Match: match.CreateWith(p.Aisle.Set("8")), UniqueIndex: "product_at_warehouse"}
+	lookup := record.Lookup[inv.Placement]{Match: match.CreateWith(p.Aisle.Set("8"), p.WarehouseCode.Set("B")), UniqueIndex: "product_at_warehouse"}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)

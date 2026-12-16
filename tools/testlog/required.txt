@@ -60,6 +60,7 @@ github.com/mbriggs/grail/record.TestUpsertTouchHistories
 github.com/mbriggs/grail/record.TestAssociationWrites
 github.com/mbriggs/grail/record.TestRevisionWrites
 github.com/mbriggs/grail/record.TestCreationDefaults
+github.com/mbriggs/grail/arel.TestCreationScope
 github.com/mbriggs/grail/cable.TestWaitingReconnect
 github.com/mbriggs/grail/cable.TestEncryptedLog
 github.com/mbriggs/grail/arel.TestWriteCTE
@@ -188,6 +189,8 @@ github.com/mbriggs/grail/examples/sqlite.TestPlacementImportAfterTransfer
 github.com/mbriggs/grail/examples/sqlite.TestDeferredCatalogTouch
 github.com/mbriggs/grail/examples/sqlite.TestCatalogTimestampBoundary
 github.com/mbriggs/grail/examples/sqlite.TestScopedDeferredTouches
+github.com/mbriggs/grail/examples/sqlite.TestPlacementLookup
+github.com/mbriggs/grail/examples/sqlite.TestScopedPlacements
 github.com/mbriggs/grail/examples/sqlite.TestDeferredCategoryHistories
 github.com/mbriggs/grail/examples/sqlite.TestStockJobCrash
 github.com/mbriggs/grail/examples/sqlite.TestGeneratedProduct
@@ -268,6 +271,8 @@ github.com/mbriggs/grail/examples/store.TestSchemaSnapshotRoundTrip
 github.com/mbriggs/grail/examples/store.TestScopedDeferredTouch
 github.com/mbriggs/grail/examples/store.TestSubscriberTransfer
 github.com/mbriggs/grail/examples/store.TestScopedSubscriberSave
+github.com/mbriggs/grail/examples/store.TestSubscriberLookup
+github.com/mbriggs/grail/examples/store.TestScopedSubscribers
 github.com/mbriggs/grail/examples/store.TestSubscriberImport
 github.com/mbriggs/grail/examples/store/inventory.TestProductEditInputHistories
 github.com/mbriggs/grail/examples/store/web.TestEditorBlock

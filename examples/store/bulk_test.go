@@ -186,6 +186,18 @@ func TestScopedSubscribers(t *testing.T) {
 	if len(changed) != 1 || changed[0].ProductID != a.ID || changed[0].Token != "from-create-with" {
 		t.Fatal(changed)
 	}
+	// As in Rails insert_all!, later scope values can replace the owner.
+	for name, source := range map[string]record.Relation[inv.Subscriber]{
+		"where":    scope.Where(s.ProductID.Eq(b.ID)),
+		"defaults": scope.CreateWith(s.ProductID.Set(b.ID)),
+	} {
+		input := []record.Row[inv.Subscriber]{{s.Email.Set(name + "@example.org"), s.ProductID.Set(a.ID)}}
+		inserted, err := s.InsertAll(ctx, db, input, record.InsertOptions[inv.Subscriber]{CreateFrom: source, Strict: true})
+		check(t, err)
+		if len(inserted) != 1 || inserted[0].ProductID != b.ID {
+			t.Fatal(name, inserted)
+		}
+	}
 	n, err := scope.Count(ctx, db)
 	check(t, err)
 	if n != 2 {

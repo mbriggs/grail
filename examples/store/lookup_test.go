@@ -22,10 +22,10 @@ func TestSubscriberLookup(t *testing.T) {
 	product, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
 	check(t, err)
 	match := p.Subscribers.For(product).Where(s.Email.Eq("a@example.org"))
-	lookup := record.Lookup[inv.Subscriber]{Match: match.CreateWith(s.Token.Set("first"), s.Email.Set("ignored")), UniqueIndex: "subscribers_product_id_email_key"}
+	lookup := record.Lookup[inv.Subscriber]{Match: match.CreateWith(s.Token.Set("first"), s.Email.Set("ignored"), s.ProductID.Set(-1)), UniqueIndex: "subscribers_product_id_email_key"}
 	a, created, err := inv.Subscribers.FindOrCreate(ctx, db, lookup)
 	check(t, err)
-	if !created || a.Token != "first" || a.Email != "a@example.org" || a.CreatedAt.IsZero() {
+	if !created || a.ProductID != product.ID || a.Token != "first" || a.Email != "a@example.org" || a.CreatedAt.IsZero() {
 		t.Fatal(a, created)
 	}
 	lookup.Match = match.CreateWith(s.Token.Set("second"))

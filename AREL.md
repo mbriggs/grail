@@ -1074,6 +1074,8 @@ The store merges each input row, then direct column equalities from the scope, t
 - `scope.CreateWith(s.Email.Set(address))` adds an explicit creation value without changing reads. Another call overrides matching fields. Calling `scope.CreateWith()` clears the explicit assignments and keeps the scope's equalities.
 - Use the destination table or a direct association. The builder rejects a mismatched schema or table, derived sources, functions, CTEs, through associations, ordinary joins and incomplete association keys. SQLite direct associations use the supplied owner values for the child's foreign key columns.
 
+**Keep the owner scope under application control.** Given `scope := inventory.Products.Subscribers.For(tea)`, either `scope.Where(s.ProductID.Eq(coffee.ID))` or `scope.CreateWith(s.ProductID.Set(coffee.ID))` inserts subscribers for coffee. The first relation reads no rows when the IDs differ. Its last equality still supplies the insert value. For a single child, `scope.Create` rejects a second owner assignment. For a batch, pass the authorized association unchanged and allowlist any extra defaults.
+
 **CreateFrom supplies values only.** It does not execute the relation, check authorization or add a WHERE clause to a conflict update. An upsert targeting a global ID can change the owner of an existing row. For tenant-local uniqueness use a database key that includes the tenant and select that key as the conflict target.
 
 When a trusted import uses a global token, restricting updates to email still lets a former owner edit the transferred subscriber. Check the stored product on conflict. Here the caller has authorized the product, accepts new subscriptions and supplies distinct tokens.

@@ -5134,6 +5134,24 @@ a Go overlay failed the browser check. This covers development previews
 of trusted messages. It does not establish how email clients render
 the wire format or protect arbitrary inbound HTML.
 
+### Scoped creation
+
+[Active Record on PostgreSQL](record/creation_test.go) starts at stock 10.
+An equality supplies 1, `create_with` replaces it with 2 and an explicit
+draft or single insert takes 3. Clearing defaults restores 1. Bulk insert
+takes 2 even with 3 in the row. An explicit lookup for 1 creates 1.
+
+[Stockroom](examples/store/lookup_test.go) and [SQLite Inventory](examples/sqlite/lookup_test.go)
+exercise conflicting owner defaults on exact lookups. Match keys win.
+[Direct child writes](record/children.go) capture the owner before query
+composition. For bulk creation, [subscriber](examples/store/bulk_test.go)
+and [placement](examples/sqlite/bulk_test.go) inserts follow Rails even
+when a later equality or creation default replaces the original owner.
+SQLite additionally checks that changing the warehouse code preserves
+the scoped region. [Builder checks](arel/creation_test.go) cover clearing
+defaults and skipping nonliteral predicates. Only Rails runs the implicit
+draft cases. These tests do not establish authorization for arbitrary scopes.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

@@ -88,6 +88,13 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Scoped creation.** Rails [computes defaults](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation.rb#L1293)
+  before assigning explicit draft attributes, while [bulk inserts](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/insert_all.rb)
+  merge the scope last. [Grail's comparisons](../COVERAGE.md#scoped-creation)
+  distinguish exact lookup keys, direct child writes and bulk defaults.
+  Grail drafts start at the generated table. The application assigns values
+  that come from a query, keeping SQL expressions out of draft fields.
+
 * **Data-changing CTEs.** Active Record [accepts bound SQL](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation/query_methods.rb#L2311-L2335)
   in [WITH](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/relation/with_test.rb#L29-L34).
   Ecto SQL [compiles delete and update operations](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/test/ecto/adapters/postgres_test.exs#L427-L456).

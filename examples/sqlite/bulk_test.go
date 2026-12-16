@@ -195,6 +195,24 @@ func TestScopedPlacements(t *testing.T) {
 	w, p := inv.Warehouses, inv.Placements
 	scope := w.Placements.For(wh)
 	input := []record.Row[inv.Placement]{{p.ProductID.Set(3), p.WarehouseCode.Set("B"), p.Region.Set("US")}}
+	// Change just one component of the composite owner. The untouched
+	// region still comes from the association, even with US/B in the row.
+	for name, source := range map[string]sqlite.Relation[inv.Placement]{
+		"where":    scope.Where(p.WarehouseCode.Eq("B")),
+		"defaults": scope.CreateWith(p.WarehouseCode.Set("B")),
+	} {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inserted, err := p.InsertAll(ctx, tx, input, record.InsertOptions[inv.Placement]{CreateFrom: source.Where(p.Aisle.Eq("6")), Strict: true})
+		if rollback := tx.Rollback(); rollback != nil {
+			t.Fatal(rollback)
+		}
+		if err != nil || len(inserted) != 1 || inserted[0].Region != "CA" || inserted[0].WarehouseCode != "B" {
+			t.Fatal(name, inserted, err)
+		}
+	}
 	got, err := inv.Placements.InsertAll(ctx, db, input, record.InsertOptions[inv.Placement]{
 		CreateFrom: scope.Where(p.Aisle.Eq("6")), Strict: true,
 	})
