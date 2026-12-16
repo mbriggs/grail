@@ -93,10 +93,11 @@ handlers for streaming and other paths where they are simpler.
   cover write deadlines, revocation and replay. [Queued business days](../COVERAGE.md#adjacent-business-days)
   cover missing and repeated midnights. [Shared ticket replies](../COVERAGE.md#shared-ticket-replies)
   cover visible and blind recipients through local capture and retry.
-  Next exercise a local SMTP peer with Action Mailer and Grail. Inspect
-  envelope commands and message bytes independently. Cover refusal of one
-  recipient and a lost final acknowledgement. Keep Stockroom's individually
-  authorized notifications independent.
+  [SMTP submission](../COVERAGE.md#smtp-acceptance) covers refusal and
+  ambiguous acceptance. Next thread a ticket reply through inbound mail,
+  capture and outbound MIME. Compare In-Reply-To and References with
+  Action Mailer. Keep untrusted headers separate from routing authority
+  and preserve the thread through retry.
 
 ## 4. Release readiness
 

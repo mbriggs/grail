@@ -2214,6 +2214,24 @@ independently. A successful write cannot establish what a client applied.
 Use replay positions and deduplicate on reconnect. The change requires
 no new public types, generated code or database state.
 
+### D77. When has SMTP accepted a message?
+
+Use [Message.SendSMTP](mailer/smtp.go) with an application-configured
+standard client. Keep the connection policy in Go and give the worker
+one submission result. This avoids duplicating envelope extraction,
+recipient checks and final reply handling across senders. Stockroom can
+keep its existing HTTPS provider.
+
+On the [loopback peer](mailer/smtp_test.go), Action Mailer and Go's
+`smtp.SendMail` both returned EOF when the server disappeared before
+acknowledging DATA and when it disconnected during QUIT after accepting
+the message. Retrying the second case can send a second copy.
+Finish submission at the positive DATA reply. Treat a lost reply as
+`ErrDeliveryUnknown` and leave the retry decision with the application.
+Keep 4xx and 5xx codes while discarding potentially private reply text.
+The caller sets deadlines and closes a failed connection. After success
+it can reuse the client or quit without changing the submission result.
+
 ## Pending
 
 None.

@@ -67,6 +67,14 @@ func address(raw, name string) (string, error) {
 // Encode prepares MIME bytes without contacting a transport.
 // The application selects a stable ID before handing bytes to a transport.
 func (l Message) Encode(at time.Time) ([]byte, error) {
+	headers, _, err := l.recipients()
+	if err != nil {
+		return nil, err
+	}
+	return l.encode(at, headers)
+}
+
+func (l Message) encode(at time.Time, headers string) ([]byte, error) {
 	if !utf8.ValidString(l.Body) || !utf8.ValidString(string(l.HTML)) {
 		return nil, errors.New("invalid UTF-8 in mail body")
 	}
@@ -74,10 +82,6 @@ func (l Message) Encode(at time.Time) ([]byte, error) {
 		return nil, errors.New("invalid message ID")
 	}
 	from, err := address(l.From, l.FromName)
-	if err != nil {
-		return nil, err
-	}
-	headers, _, err := l.recipients()
 	if err != nil {
 		return nil, err
 	}

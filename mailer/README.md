@@ -87,6 +87,37 @@ without HTML. The caller must include the referenced parts. Files can
 share names. The wire groups inline files with the body before downloads,
 preserving order within each group. Capture keeps the original order.
 
+## SMTP submission
+
+Give `SendSMTP` an open `*smtp.Client` from Go's `net/smtp`. The application
+owns the connection, including its deadline, TLS and authentication.
+For a dedicated client, keep the submission result separate from cleanup.
+
+```go
+func deliver(client *smtp.Client, msg mailer.Message) error {
+    defer client.Close()
+    if err := msg.SendSMTP(client, time.Now()); err != nil {
+        return err
+    }
+    // The relay has accepted the message. A failed Quit cannot undo that.
+    _ = client.Quit()
+    return nil
+}
+```
+
+The sender uses `From` for the envelope. It checks the message before
+issuing MAIL and requires SMTPUTF8 for non-ASCII mailbox addresses.
+One refused recipient stops submission before DATA. Close the client
+on any error. A successful submission also permits reuse of the same
+client for the next message.
+
+| Result | What the worker knows |
+| --- | --- |
+| nil | The relay accepted the message. Delivery to a mailbox can still fail later. |
+| `errors.Is(err, mailer.ErrDeliveryUnknown)` | The final reply was missing or unusable. A retry risks a duplicate. Reconcile against the provider using the stable message ID where possible. |
+| `errors.AsType[*textproto.Error](err)` succeeds | The relay refused submission. Inspect Code for temporary 4xx or permanent 5xx failure. Grail discards reply text because it can echo blind addresses. |
+| Other error | Validation, connection or protocol failure before submission finished. |
+
 ## Shared messages
 
 For one ticket reply, use Go's `net/mail.Address` with bare addresses

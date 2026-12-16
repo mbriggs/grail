@@ -3531,6 +3531,30 @@ CRLF bytes from Grail. [PostgreSQL capture](mailer/capture_test.go)
 previously stored an empty attachment slice as a non-null array, blocking
 rollback. Plain captures now allow rollback while a real file still blocks it.
 
+### SMTP acceptance
+
+[The loopback peer](mailer/smtp_test.go) records MAIL and each RCPT
+independently of DATA. Grail and [Action Mailer](mailer/testdata/smtp.rb)
+send the same six addresses in order and expose only four in To and Cc.
+The peer checks the ID and reads through a line containing a single dot.
+Refusing the fifth recipient stops both senders before DATA. A 451 after
+DATA reaches both callers. The peer also disconnects before the final
+reply and after acceptance during QUIT. [D77](DECISIONS.md#d77-when-has-smtp-accepted-a-message)
+records why Grail distinguishes these cases.
+
+Grail additionally exercises a malformed final response, invalid ID,
+and a Unicode blind address with and without SMTPUTF8. A Go overlay
+returning the raw error instead of ErrDeliveryUnknown failed the lost
+and malformed reply checks. These tests cover plain loopback SMTP with
+a controlled peer. They do not exercise relay credentials, TLS, mailbox
+delivery or deduplication at a provider.
+
+Replacing only smtp.go with an empty package file in a Go overlay removed
+one dependency, net/smtp, from both mailer and Stockroom. A stripped
+Stockroom build with VCS stamping disabled grew from 19,194,434 to
+19,228,706 bytes on Darwin arm64 with Go 1.27.3. Stockroom still uses
+HTTPS. No SQL or generated files changed. Build latency was unmeasured.
+
 ### Shared ticket replies
 
 [Recipient tests](mailer/recipients_test.go) compare Action Mailer's
