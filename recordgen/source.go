@@ -228,15 +228,9 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 	default:
 		return nil, fmt.Errorf("unknown generation target %q", target)
 	}
-	tables = slices.Clone(tables)
-	for i, t := range tables {
-		tables[i].Engine = schema.Engine(target)
-		if t.Engine != "" && Target(t.Engine) != target {
-			return nil, fmt.Errorf("recordgen: %s belongs to %s, cannot generate %s records", t.Name, t.Engine, target)
-		}
-		if target == SQLite && len(t.Functions) != 0 {
-			return nil, fmt.Errorf("recordgen: %s.%s: set-returning functions require PostgreSQL", t.Name, t.Functions[0].Name)
-		}
+	tables, err := target.bindTables(tables)
+	if err != nil {
+		return nil, err
 	}
 	g.associations = associations(tables)
 	extra := map[string]bool{}
@@ -300,6 +294,21 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 		src.WriteString(")\n\n")
 	}
 	return format.Source([]byte(src.String() + g.body.String()))
+}
+
+// Bind hand-built tables to the requested engine without modifying caller metadata.
+func (target Target) bindTables(tables []schema.Table) ([]schema.Table, error) {
+	tables = slices.Clone(tables)
+	for i, t := range tables {
+		tables[i].Engine = schema.Engine(target)
+		if t.Engine != "" && Target(t.Engine) != target {
+			return nil, fmt.Errorf("recordgen: %s belongs to %s, cannot generate %s records", t.Name, t.Engine, target)
+		}
+		if target == SQLite && len(t.Functions) != 0 {
+			return nil, fmt.Errorf("recordgen: %s.%s: set-returning functions require PostgreSQL", t.Name, t.Functions[0].Name)
+		}
+	}
+	return tables, nil
 }
 
 func needsRegistration(c schema.Column) bool {

@@ -14,6 +14,21 @@ import (
 	"github.com/mbriggs/grail/schema"
 )
 
+func TestSourceArguments(t *testing.T) {
+	for _, tc := range []struct {
+		target    recordgen.Target
+		pkg, want string
+	}{
+		{recordgen.SQLite, "_", "invalid package name"},
+		{recordgen.PostgreSQL, "type", "invalid package name"},
+		{recordgen.Target("unknown"), "models", "unknown generation target"},
+	} {
+		if src, err := tc.target.Source(tc.pkg, nil); len(src) != 0 || err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q package %q: expected %s, got %v", tc.target, tc.pkg, tc.want, err)
+		}
+	}
+}
+
 func TestCollisions(t *testing.T) {
 	c := schema.Column{Name: "user_id", TypeSchema: "pg_catalog", Type: "int8"}
 	second := c
