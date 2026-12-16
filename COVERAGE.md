@@ -2454,6 +2454,27 @@ Campfire rejects these shapes with 400 before selecting a body or format.
 The test compares the saved message and file with their original values
 and checks job and broadcast counts.
 
+## Inventory window frames
+
+The [inventory report](record/window_test.go) compares sums, non-NULL
+counts, running counts with ties and partition totals against hand
+calculations on PostgreSQL and SQLite. A separate comparison runs the
+same report through Active Record and Arel on PostgreSQL.
+
+Each database also checks 168 frames across ROWS, RANGE and GROUPS,
+ascending and descending order and 28 pairs of endpoints. Each reading
+has a distinct bit. Summing those bits in SQL identifies which readings
+contributed, even when units are NULL or the changes cancel out. The Go
+model instead compares distances between hand-assigned positions in
+each SKU and combines the matching bits with OR. A temporary Go overlay
+that emitted RANGE for GROUPS failed on both engines. For reading 4,
+the query included reading 3 when only readings 1 and 2 belonged.
+
+[Compiler checks](arel/frame_test.go) cover invalid endpoints, ordering
+requirements, zero offsets, parameter numbering and reuse of the base
+window. The report uses integer days. It does not establish support for
+timestamp ranges with interval offsets.
+
 ## Large room memberships
 
 [Bind tests](arel/any_test.go) send 65,536 distinct IDs through pgx.

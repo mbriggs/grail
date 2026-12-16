@@ -112,10 +112,11 @@ handlers for streaming and other paths where they are simpler.
   leave joined memberships writable during a direct-room lookup.
   [Large room memberships](../COVERAGE.md#large-room-memberships)
   cover PostgreSQL bind limits, duplicate IDs and rejected grants.
-  Next compare moving window frames with Rails Arel. Exercise a rolling
-  inventory report on PostgreSQL and SQLite. Check tied timestamps,
-  partition edges, missing observations and frame bounds against an
-  independent calculation.
+  [Inventory windows](../COVERAGE.md#inventory-window-frames) distinguish
+  individual readings, elapsed days and observed days on both engines.
+  Next compare LAG and LEAD offsets and defaults with Rails Arel. Check
+  tied timestamps, zero offsets and partition edges. Preserve the difference
+  between a missing reading and a present reading with a NULL value.
 
 ## 4. Release readiness
 

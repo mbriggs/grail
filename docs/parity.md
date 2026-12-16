@@ -88,6 +88,14 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Moving windows.** Rails [builds ROWS and RANGE frames](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/visitors/to_sql.rb#L239-L305)
+  from [window nodes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/nodes/window.rb).
+  [Ecto SQL](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/test/ecto/adapters/postgres_test.exs#L1658)
+  exercises a frame fragment. Grail [binds integer distances](../AREL.md#moving-window-frames)
+  and adds GROUPS to count distinct observation days across gaps.
+  The [inventory comparison](../COVERAGE.md#inventory-window-frames)
+  checks ROWS and RANGE against Active Record and all three on both engines.
+
 * **Large ID lists.** Rails [recompiles without prepared statements](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/connection_adapters/abstract/database_statements.rb#L42-L46)
   past the [bind limit](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/bind_parameter_test.rb).
   [Ecto SQL](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/lib/ecto/adapters/postgres/connection.ex#L950-L969)

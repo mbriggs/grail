@@ -106,7 +106,7 @@ func (e Expr[T, V]) Filter(p Predicate[T]) Expr[T, V] {
 type windowCore struct {
 	partition []node
 	order     []orderCore
-	frame     string
+	frame     windowFrame
 }
 
 // Window is a reusable inline OVER specification.
@@ -120,13 +120,12 @@ func (w Window[T]) Order(items ...Order[T]) Window[T] {
 	return w
 }
 func (w Window[T]) Running() Window[T] {
-	w.core.frame = "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
-	return w
+	return w.RowsBetween(UnboundedPreceding(), CurrentRow())
 }
 func (w Window[T]) Entire() Window[T] {
-	w.core.frame = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
-	return w
+	return w.RowsBetween(UnboundedPreceding(), UnboundedFollowing())
 }
+
 //go:noinline
 func overNode(expr node, w windowCore) node {
 	return func(c *compiler, s string) {
@@ -143,8 +142,9 @@ func overNode(expr node, w windowCore) node {
 			orders(c, s, w.order)
 			sep = " "
 		}
-		if w.frame != "" {
-			c.WriteString(sep + w.frame)
+		if w.frame.unit != "" {
+			c.WriteString(sep)
+			w.frame.appendSQL(c, len(w.order))
 		}
 		c.WriteByte(')')
 	}

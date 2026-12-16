@@ -1,0 +1,198 @@
+package record_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"math"
+	"reflect"
+	"testing"
+
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
+	_ "modernc.org/sqlite"
+)
+
+// Each observation has a unique bit. The sum identifies every row in
+// the frame, including readings where the stock change is unknown.
+const stockSetup = `CREATE TEMP TABLE readings(id integer PRIMARY KEY,sku integer,day integer,units integer,bit_value integer);
+ INSERT INTO readings VALUES
+ (1,1,1,5,1),(2,1,1,-1,2),(3,1,2,NULL,4),(4,1,4,7,8),
+ (5,1,8,2,16),(6,1,8,-3,32),(7,2,2,NULL,64),(8,2,5,9,128)`
+
+type reading struct{}
+
+var (
+	observations = arel.From[reading]("", "readings")
+	readingID    = arel.Column[reading, int32]("id")
+	sku          = arel.Column[reading, int32]("sku")
+	day          = arel.Column[reading, int32]("day")
+	units        = arel.NumericColumn[reading, int32, int64, float64]("units")
+	bits         = arel.NumericColumn[reading, int32, int64, float64]("bit_value")
+)
+
+type movement struct {
+	LastThree, LastThreeDays *int64
+	Known, ThroughDay, Total int64
+}
+
+func inventoryReport() arel.RowProjection[movement] {
+	daily := arel.PartitionBy[reading](sku).Order(day.Asc())
+	each := daily.Order(readingID.Asc())
+	rows := each.RowsBetween(arel.Preceding(2), arel.CurrentRow())
+	days := daily.RangeBetween(arel.Preceding(2), arel.CurrentRow())
+	return arel.SelectInto(observations.Order(readingID.Asc()),
+		arel.IntoNull(units.Sum().Over(rows), func(r *movement) **int64 { return &r.LastThree }),
+		arel.IntoNull(units.Sum().Over(days), func(r *movement) **int64 { return &r.LastThreeDays }),
+		arel.Into(units.Count().Over(rows), func(r *movement) *int64 { return &r.Known }),
+		arel.Into(arel.Count[reading]().Over(daily), func(r *movement) *int64 { return &r.ThroughDay }),
+		arel.Into(arel.Count[reading]().Over(rows.Entire()), func(r *movement) *int64 { return &r.Total }))
+}
+
+func TestRailsInventoryWindows(t *testing.T) {
+	db, out := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+stockSetup+`")
+class Reading < ActiveRecord::Base; end
+r = Reading.arel_table
+by_day = Arel::Nodes::Window.new.partition(r[:sku]).order(r[:day])
+rows = by_day.dup.order(r[:id])
+days = by_day.dup
+[rows, days].zip([:rows, :range]).each do |window, mode|
+  ends = Arel::Nodes::And.new([Arel::Nodes::Preceding.new(2), Arel::Nodes::CurrentRow.new])
+  window.frame(Arel::Nodes::Between.new(window.public_send(mode), ends))
+end
+all = Arel::Nodes::Window.new.partition(r[:sku])
+result = Reading.order(:id).pluck(r[:units].sum.over(rows), r[:units].sum.over(days),
+ r[:units].count.over(rows), r[:id].count.over(by_day), r[:id].count.over(all))
+puts JSON.generate(result.map { |row| %w[LastThree LastThreeDays Known ThroughDay Total].zip(row).to_h })
+`)
+	var want []movement
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != 8 {
+		t.Fatal(string(out), err)
+	}
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, stockSetup); err != nil {
+		t.Fatal(err)
+	}
+	got, err := record.Pluck(ctx, db, inventoryReport())
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal(got, err, string(out))
+	}
+}
+
+func TestInventoryWindows(t *testing.T) {
+	ctx := t.Context()
+	t.Run("postgres", func(t *testing.T) {
+		db, err := testdb.Postgres(t).Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Release()
+		if _, err := db.Exec(ctx, stockSetup); err != nil {
+			t.Fatal(err)
+		}
+		got, err := record.Pluck(ctx, db, inventoryReport())
+		checkInventory(t, got, err)
+		checkFrames(t, func(p arel.Projection[int64]) ([]int64, error) { return record.Pluck(ctx, db, p) })
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		db, err := sql.Open("sqlite", ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		if _, err := db.ExecContext(ctx, stockSetup); err != nil {
+			t.Fatal(err)
+		}
+		got, err := sqlite.Pluck(ctx, db, inventoryReport())
+		checkInventory(t, got, err)
+		checkFrames(t, func(p arel.Projection[int64]) ([]int64, error) { return sqlite.Pluck(ctx, db, p) })
+	})
+}
+
+func checkInventory(t *testing.T, got []movement, err error) {
+	t.Helper()
+	value := func(v int64) *int64 { return &v }
+	want := []movement{
+		{value(5), value(4), 1, 2, 6}, {value(4), value(4), 2, 2, 6}, {value(4), value(4), 2, 3, 6},
+		{value(6), value(7), 2, 4, 6}, {value(9), value(-1), 2, 6, 6}, {value(6), value(-1), 3, 6, 6},
+		{nil, nil, 0, 1, 2}, {value(9), value(9), 1, 2, 2},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		data, _ := json.Marshal(got)
+		t.Fatal(string(data), err)
+	}
+}
+
+// Positions are row numbers, day numbers or dense ranks within each SKU.
+// The first six readings belong to one SKU and the final two to another.
+func expectedMask(positions []int, row, dir, start, end int) int64 {
+	var mask int64
+	for j, pos := range positions {
+		delta := (pos - positions[row]) * dir
+		if (row < 6) == (j < 6) && start <= delta && delta <= end {
+			mask |= 1 << j
+		}
+	}
+	return mask
+}
+
+func checkFrames(t *testing.T, pluck func(arel.Projection[int64]) ([]int64, error)) {
+	run := testcases.Expect(t, 168)
+	// SQL restricts the ordering of endpoint categories. Within a category
+	// both orders are legal, even when the result is an empty frame.
+	bounds := []struct {
+		bound              arel.FrameBound
+		category, distance int
+	}{
+		{arel.UnboundedPreceding(), -2, math.MinInt},
+		{arel.Preceding(2), -1, -2},
+		{arel.Preceding(1), -1, -1},
+		{arel.CurrentRow(), 0, 0},
+		{arel.Following(1), 1, 1},
+		{arel.Following(2), 1, 2},
+		{arel.UnboundedFollowing(), 2, math.MaxInt},
+	}
+	for _, dir := range []int{1, -1} {
+		d, i := day.Asc(), readingID.Asc()
+		if dir < 0 {
+			d, i = day.Desc(), readingID.Desc()
+		}
+		base := arel.PartitionBy[reading](sku).Order(d)
+		for _, mode := range []struct {
+			name      string
+			between   func(arel.FrameBound, arel.FrameBound) arel.Window[reading]
+			positions []int
+		}{
+			{"rows", base.Order(i).RowsBetween, []int{1, 2, 3, 4, 5, 6, 1, 2}},
+			{"range", base.RangeBetween, []int{1, 1, 2, 4, 8, 8, 2, 5}},
+			{"groups", base.GroupsBetween, []int{1, 1, 2, 3, 4, 4, 1, 2}},
+		} {
+			for a, start := range bounds {
+				for b, end := range bounds {
+					if start.category == 2 || end.category == -2 || start.category > end.category {
+						continue
+					}
+					run(fmt.Sprintf("%s/%d/%d_%d", mode.name, dir, a, b), func(t *testing.T) {
+						window := mode.between(start.bound, end.bound)
+						mask := bits.Sum().Over(window).Coalesce(arel.Bind[reading](int64(0)))
+						got, err := pluck(mask.SelectFrom(observations.Order(readingID.Asc())))
+						if err != nil || len(got) != len(mode.positions) {
+							t.Fatal(got, err)
+						}
+						for i := range mode.positions {
+							want := expectedMask(mode.positions, i, dir, start.distance, end.distance)
+							if got[i] != want {
+								t.Fatalf("reading %d rows %08b, want %08b", i+1, got[i], want)
+							}
+						}
+					})
+				}
+			}
+		}
+	}
+}

@@ -312,7 +312,41 @@ published := total.Filter(Posts.Published.Eq(true)).Over(w)
 timeline := Posts.Query().Project(Posts.ID, published.As("published_so_far"))
 ```
 
-Running includes rows through the current row. Entire includes the whole partition. Omitting both uses PostgreSQL's default frame. Rank, DenseRank, RowNumber, Lag and Lead also support Over. For subtotals, pass Rollup, Cube or GroupingSets to GroupBy. A Dimension groups several columns, and an empty Dimension represents the grand total.
+`Running()` includes individual rows through the current row. `Entire()`
+includes the whole partition. With an order and no explicit frame,
+PostgreSQL and SQLite include all rows tied with the current row in a
+running total. Rank, DenseRank, RowNumber, Lag and Lead also support Over.
+For subtotals, pass Rollup, Cube or GroupingSets to GroupBy. A Dimension
+groups several columns, and an empty Dimension represents the grand total.
+
+### Moving window frames
+
+Suppose each inventory reading has an integer day number. To sum stock
+changes for each SKU, choose what “last three” means.
+
+```go
+daily := arel.PartitionBy[reading](sku).Order(day.Asc())
+each := daily.Order(readingID.Asc())
+start, end := arel.Preceding(2), arel.CurrentRow()
+
+lastThreeReadings := units.Sum().Over(each.RowsBetween(start, end))
+lastThreeDays := units.Sum().Over(daily.RangeBetween(start, end))
+lastThreeObservedDays := units.Sum().Over(daily.GroupsBetween(start, end))
+```
+
+On day 8 after readings on days 2 and 4, the calendar window includes
+only day 8. The group window includes days 2, 4 and 8. Both include
+every reading on day 8. The row window uses the ID to break ties.
+Use `IntoNull` for sums when a frame can be empty or contain only NULLs.
+
+Bounds are inclusive. Use `UnboundedPreceding()` or `UnboundedFollowing()`
+for a partition edge. Grail binds integer offsets and rejects negative
+offsets, missing bounds and invalid endpoint categories at build time.
+For example, starting at `Following(1)` and ending at `CurrentRow()`
+is invalid. Starting at `Following(2)` and ending at `Following(1)`
+gives a legal empty frame. Groups require an order. For range offsets,
+Grail checks for exactly one ordering term. Use a numeric term because
+the database determines how to measure distance.
 
 ## Joining and nesting
 

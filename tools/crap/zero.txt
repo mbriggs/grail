@@ -4,7 +4,6 @@ arel/aggregate.go:(Number).Div
 arel/aggregate.go:(Number).DivExpr
 arel/aggregate.go:(Number).MulExpr
 arel/aggregate.go:(Number).SubExpr
-arel/aggregate.go:(Window).Entire
 arel/aggregate.go:DenseRank
 arel/aggregate.go:Rank
 arel/column.go:(Expr).InQuery
