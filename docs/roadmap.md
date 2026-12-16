@@ -179,9 +179,11 @@ handlers for streaming and other paths where they are simpler.
   compare month, quarter and year boundaries with Active Support and
   query adjacent periods on both engines. [Report arguments](../COVERAGE.md#report-arguments-on-retry)
   cover exact decimal prices, open date ranges and SQLite operator retry.
-  Next check process pruning during live claims on both engines against
-  Solid Queue. Distinguish expired registrations from lost job leases
-  and verify what operators can observe during recovery.
+  [Pruning during a live claim](../COVERAGE.md#pruning-during-a-live-claim)
+  distinguishes registration loss from lease expiry and checks stale
+  acknowledgements after slot transfer. Next compare nested collections
+  across two levels of an editable form with Rails. Check parent-scoped
+  IDs, sparse additions, deletion, rejected redisplay and rollback.
 
 ## 4. Release readiness
 

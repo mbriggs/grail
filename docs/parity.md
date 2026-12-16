@@ -458,6 +458,14 @@ start draining when the parent disappears. A crashed worker's job
 remains leased until expiry. The live Ruby comparison covers process
 pruning. The Unix signal scenarios use Grail binaries.
 
+The [live handler comparison](../COVERAGE.md#pruning-during-a-live-claim)
+exercises Solid Queue's [claim finalization](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/claimed_execution.rb#L130-L150)
+and [stale performer case](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/claimed_execution_test.rb#L49-L70).
+Both prevent a stale return from releasing another concurrency slot.
+Grail waits for the job lease to expire before transferring capacity.
+That protects an active attempt from a missed process heartbeat and
+can delay recovery after an actual crash.
+
 ### Worker configuration
 
 Solid Queue's [check command](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/cli.rb#L38-L42)

@@ -351,6 +351,7 @@ github.com/mbriggs/grail/job/sqlite.TestInvalidSelection
 github.com/mbriggs/grail/internal/sqlitejob.TestClaimPlan
 github.com/mbriggs/grail/internal/sqlitejob.TestClaimPriority
 github.com/mbriggs/grail/job/sqlite.TestPriorityRetry
+github.com/mbriggs/grail/job/sqlite.TestPruneDuringClaim
 github.com/mbriggs/grail/job/sqlite.TestReportValueRetry
 github.com/mbriggs/grail/job/sqlite.TestInvalidStoredRangeParks
 github.com/mbriggs/grail/internal/sqlitejob.TestDelayedWrite

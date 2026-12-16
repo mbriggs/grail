@@ -5,6 +5,33 @@ if ARGV.fetch(0) == "claim"
   load File.join(ENV.fetch("GRAIL_SOLID_QUEUE_ROOT"), "lib/generators/solid_queue/install/templates/db/queue_schema.rb")
   require_relative "batch_lifecycle"
   worker = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "delivery")
+  # Lose a registration inside perform. After pruning admits B, the
+  # return of A must not also admit C. See claimed_execution_test.rb.
+  class PrunedLabel < ActiveJob::Base
+    def self.concurrency_limit = 1
+    def self.concurrency_duration = 3.minutes
+    def self.concurrency_on_conflict = :block
+    def perform
+      owner = SolidQueue::Process.find_by!(name: "stale")
+      owner.update!(last_heartbeat_at: 1.hour.ago)
+      SolidQueue::Process.prune
+      raise unless SolidQueue::FailedExecution.sole.job_id == provider_job_id
+      raise unless SolidQueue::ReadyExecution.count == 1 && SolidQueue::BlockedExecution.count == 1
+    end
+  end
+  stale = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "stale")
+  labels = 3.times.map do
+    SolidQueue::Job.create!(queue_name: "stale", class_name: "PrunedLabel", priority: 0,
+      concurrency_key: "single", arguments: PrunedLabel.new.serialize, scheduled_at: Time.current)
+  end
+  claim = SolidQueue::ReadyExecution.claim(["stale"], 1, stale.id).sole
+  raise unless claim.job_id == labels.first.id && SolidQueue::BlockedExecution.count == 2
+  claim.perform
+  raise unless SolidQueue::Process.sole.id == worker.id
+  raise unless labels[0].reload.failed? && labels[1].reload.ready? && labels[2].reload.blocked?
+  raise unless SolidQueue::Semaphore.find_by!(key: "single").value == 0
+  labels.each { |label| label.reload.destroy! }
+
   # Two attempts to record one occurrence must leave exactly one job.
   class DailyLabel < ReportCallback
     def self.queue_adapter_name = "solid_queue"

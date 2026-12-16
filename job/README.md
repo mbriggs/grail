@@ -896,6 +896,15 @@ A supervisor runs one or more named services in goroutines. Names must be unique
 - On cancellation, heartbeats continue through the drain. The supervisor waits for the services to exit and attempts to deregister each one. Handlers must cooperate with cancellation. Use a service manager to restart the Go executable if the OS process dies.
 - Pruning runs on startup and every timeout interval in pages of 50. `grail jobs:prune-processes` prunes one page of expired registrations. PostgreSQL skips locked rows. SQLite uses one writer turn. Grail uses independent renewable job leases. Pruning cannot cancel or reclaim a live lease. After a crash, jobs become eligible when their own leases expire.
 
+After pruning, check `grail jobs:status labels` alongside `grail jobs:processes`.
+A missing worker can still have a running handler. For example, three
+labels share one printer slot. While the first job's lease is live,
+one job stays claimed and two stay blocked. Once the lease expires,
+a poll can transfer the slot to the second label. The first label then
+competes again with its original ID. A late acknowledgement from its
+old handler returns `ErrClaimLost`. Deduplicate external effects by job
+ID even if the worker has disappeared from the process list.
+
 ### Separate worker processes
 
 For a standalone Unix command, use `ExecSupervisor` to isolate workers, dispatchers and schedulers. [Stockroom](../examples/store/main.go) runs its delivery and maintenance queues this way with the `workers` command. Keep `Supervisor.Run` for embedding services in an existing process.

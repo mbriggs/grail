@@ -809,6 +809,29 @@ exit and recovery with real transactions. It does not simulate power loss.
 [Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
 comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
 
+## Pruning during a live claim
+
+The [two-engine trace](job/sqlite/process_loss_test.go) starts a supervised
+worker with three labels sharing one slot. It waits for the startup sweep
+and entry into the first handler, then expires only the registration.
+The operator sees one expired process, prunes it and sees no registrations.
+Queue statistics still show one claim and two blocked jobs. Another poll
+cannot take work. With a live lease the original acknowledgement succeeds,
+then labels two and three run.
+
+Expiring the claim separately changes the count from claimed to expired.
+The first waiter takes the slot and finishes. The late acknowledgement
+returns ErrClaimLost without admitting another waiter. The first label
+runs again under its original ID before the third. Both traces end empty.
+The tests move database deadlines directly and finish before the normal
+heartbeat interval. They check ownership and admission, not exactly-once
+printing or a network partition.
+
+The [Solid Queue trace](job/testdata/process_loss.rb) prunes the owner
+inside an Active Job perform call. The first job fails and the second
+becomes ready. The stale return leaves the third blocked and the semaphore
+occupied. A separate healthy registration survives.
+
 ## Through a shared parent
 
 [Generated apps](cmd/grail/testdata/connected/roster.tmpl) on both engines
