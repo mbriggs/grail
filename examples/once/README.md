@@ -120,7 +120,9 @@ again on each write. **View message** works without JavaScript.
 The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
 On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
 to keep Enter for new lines and use Control/Command + Enter to send.
-On touch screens, tap **Send**. Without the editor, the native form
+On touch screens, tap **Send**. Choose **Reply** to quote a message
+with its author and permalink. The editor asks before replacing an
+unsent draft. Without the editor, the native form
 remains usable.
 
 Unsent messages stay in local storage by account and room when available.

@@ -5563,6 +5563,12 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+[Quoted replies](examples/once/web/testdata/composer.mjs) retain emphasis,
+author and permalink. Without Campfire’s Lexxy citation node, sending
+dropped the cite. Both upstream browser tests passed (15 assertions).
+Grail confirms before replacing a draft. The mention check supplies a
+rendered span to verify literal text. Mention lookup remains open.
+
 [Composer](examples/once/web/testdata/composer.mjs) covers per-account
 and per-room drafts, denied storage, touch and desktop Enter, formatted
 edits, failed sends and a late acknowledgement. An overlay clearing the

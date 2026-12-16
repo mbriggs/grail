@@ -4,6 +4,7 @@
 		{% render "messages/presentation", data %}
 		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
 		<a class="edit-message" hidden href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit message</a>
-		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
+		<a class="permalink" data-turbo="false" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
+		<button type="button" class="reply" hidden>Reply</button>
 	</turbo-frame>
 </article>

@@ -147,3 +147,15 @@ main > form > [role=status]:not(:empty) {
 #composer [data-dropdown-panel] { top: auto; bottom: 100% }
 form:not(.formatting) #composer lexxy-toolbar { display: none }
 #latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }
+
+[data-replies] .message .reply {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: #54534e;
+  font-size: .75rem;
+  background: transparent;
+  text-decoration: underline;
+  cursor: pointer;
+}

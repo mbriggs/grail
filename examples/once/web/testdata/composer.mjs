@@ -75,6 +75,38 @@ try {
   await formatted.locator("[dir=auto]").filter({hasText:"World!"}).waitFor()
   assert.equal(await formatted.locator("s").textContent(),"Claude")
 
+  const original = await formatted.locator(".permalink").evaluate(link => link.href)
+  await field.pressSequentially("Unsaved")
+  tab.once("dialog", dialog => dialog.dismiss())
+  await formatted.getByRole("button",{name:"Reply"}).click()
+  await restored("Unsaved")
+  tab.once("dialog", dialog => dialog.accept())
+  await formatted.getByRole("button",{name:"Reply"}).click()
+  await field.locator("blockquote").filter({hasText:"Claude"}).waitFor()
+  await field.pressSequentially("Agreed")
+  await field.press("Enter")
+  const reply = tab.locator("article").filter({hasText:"Agreed"})
+  await reply.locator("blockquote").filter({hasText:"World!"}).waitFor()
+  assert.equal(await reply.locator("blockquote s").textContent(),"Claude")
+  assert.equal(await reply.locator("cite").textContent(),"Ada #")
+  assert.equal(await reply.locator("cite a").getAttribute("href"),original)
+  await empty()
+
+  // Simulate a rendered mention until the room has a mention picker.
+  const source = tab.locator("article").first()
+  await source.locator("[dir=auto]").evaluate(body => {
+    const mention = document.createElement("span")
+    mention.className = "mention"
+    mention.textContent = "<em>Kevin</em>"
+    body.replaceChildren(mention, " says hi")
+  })
+  await source.getByRole("button",{name:"Reply"}).click()
+  await field.locator("blockquote").filter({hasText:"<em>Kevin</em> says hi"}).waitFor()
+  assert.equal(await field.locator("em,.mention").count(),0)
+  await field.press("ControlOrMeta+a")
+  await field.press("Backspace")
+  await empty()
+
   // A server error keeps the draft. A successful response must not
   // erase edits made while the submission was in flight.
   const path = "**/rooms/1/messages"
@@ -123,7 +155,7 @@ try {
   assert.equal(await mobile.locator("article").count(),0)
   await input.filter({hasText:"reply"}).waitFor()
   await mobile.getByRole("button",{name:"Send", exact:true}).click()
-  await mobile.locator("article").getByText("reply").waitFor()
+  await mobile.locator("article [dir=auto]").getByText("reply",{exact:true}).waitFor()
   assert.equal(await mobile.locator("article").count(),1)
   await touch.close()
 } finally {

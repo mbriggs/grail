@@ -1,4 +1,30 @@
-import "./lexxy.min.js"
+import {configure, Extension, Lexical} from "./lexxy.min.js"
+
+// Once Campfire's citation node keeps attribution through edits and reloads.
+class CiteNode extends Lexical.ElementNode {
+  static getType() { return "cite" }
+  static clone(node) { return new CiteNode(node.__key) }
+  static importJSON(data) { return new CiteNode().updateFromJSON(data) }
+  static importDOM() {
+    return {cite: () => ({conversion: () => ({node:new CiteNode()}), priority:1})}
+  }
+  exportJSON() { return {...super.exportJSON(), type:"cite"} }
+  createDOM() { return document.createElement("cite") }
+  updateDOM() { return false }
+  exportDOM() { return {element:this.createDOM()} }
+}
+
+class Citations extends Extension {
+  get allowedElements() { return ["cite"] }
+  get lexicalExtension() {
+    return this.defineExtension({name:"campfire/citations", nodes:[CiteNode]})
+  }
+}
+
+configure({
+  global: {extensions:[Citations]},
+  default: {toolbar:{attachments:false}, headings:["h1"]}
+})
 
 // Keep the native form usable until the editor module has loaded.
 export function compose(timeline, receive) {
@@ -37,6 +63,14 @@ export function compose(timeline, receive) {
   })
   field.replaceWith(editor)
   toggle.hidden = false
+  timeline.dataset.replies = ""
+  timeline.addEventListener("click", event => {
+    if (!event.target.matches(".reply")) return
+    if (!editor.isBlank && !confirm("Replace your unsent draft with this reply?")) return
+    editor.value = quote(event.target.closest("article"))
+    editor.focus()
+    editor.selection.placeCursorAtTheEnd()
+  })
 
   function toolbar(show) {
     toggle.setAttribute("aria-pressed", show)
@@ -110,4 +144,17 @@ function edit(frame) {
   const editor = editorFor(field)
   field.replaceWith(editor)
   editor.focus()
+}
+
+function quote(message) {
+  const body = message.querySelector("[dir=auto]").cloneNode(true)
+  for (const mention of body.querySelectorAll(".mention")) {
+    mention.replaceWith(mention.textContent.trim())
+  }
+  const cite = document.createElement("cite")
+  const link = document.createElement("a")
+  link.href = message.querySelector(".permalink").href
+  link.textContent = "#"
+  cite.append(message.querySelector(".message__author").textContent, " ", link)
+  return `<blockquote>${body.innerHTML}</blockquote>${cite.outerHTML}<p><br></p>`
 }
