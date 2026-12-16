@@ -174,6 +174,25 @@ Weigh the cost against simpler application code and stronger guarantees.
 
 ## Where to record the work
 
+Choose one home for new material. Update that page when the behavior
+changes and link to it from the other relevant documents.
+
+- **Public instructions** belong in the root quickstart, a package
+  `README.md` or `docs/guides/<workflow>.md` for a task spanning packages.
+  Show public imports, a runnable example, expected results and recovery.
+  A reader should be able to finish without opening a study or test file.
+- **Verification** belongs beside the implementation in executable tests.
+  Keep the claim, its limits and a link in `COVERAGE.md`. Keep test counts
+  in the runner. Use `CORRECTNESS.md` for reusable verification techniques.
+- **Research** goes in `docs/research/<topic>.md` when measurements,
+  fault experiments or rejected designs need a longer explanation. Link
+  the result from the existing study or decision. Preserve existing anchors
+  when extracting guidance from historical documents.
+- **Decisions and planning** stay short. Record consequential choices and
+  tradeoffs in `DECISIONS.md`, delivery status and upstream references in
+  `docs/parity.md`, and open acceptance work in `docs/roadmap.md`. Update
+  the affected entries only. Avoid copying the same narrative between them.
+
 | Document | Question it answers |
 |---|---|
 | [README](README.md) | How do I start an application? |
