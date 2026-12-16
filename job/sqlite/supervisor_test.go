@@ -119,7 +119,9 @@ func TestSQLiteWorkerReplacement(t *testing.T) {
 	var lost, failedCleanup atomic.Bool
 	_, err := db.ExecContext(ctx, "CREATE TRIGGER fail_cleanup BEFORE DELETE ON grail_jobs_processes WHEN old.expires_at=0 BEGIN SELECT RAISE(ABORT,'cleanup fault'); END")
 	mustOK(t, err)
-	s := job.Supervisor{Heartbeat: 25 * time.Millisecond, Timeout: 5 * time.Second, RestartDelay: time.Millisecond, OnError: func(err error) {
+	// Heartbeat also bounds each SQLite renewal and startup prune. Allow
+	// scheduling under race instrumentation while forcing loss via SQL.
+	s := job.Supervisor{Heartbeat: 500 * time.Millisecond, Timeout: 5 * time.Second, RestartDelay: time.Millisecond, OnError: func(err error) {
 		if errors.Is(err, job.ErrRegistrationLost) {
 			lost.Store(true)
 		} else if strings.Contains(err.Error(), "cleanup fault") {
