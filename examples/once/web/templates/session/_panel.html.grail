@@ -1,9 +1,4 @@
-{% if data != "" %}
-	<div class="flash">
-		<div class="flash__inner shadow" style="--flash-background: var(--color-negative)"><img src="/assets/alert.svg" alt="" width="24" height="24" class="colorize--white"></div>
-		<span class="for-screen-reader" role="alert" aria-atomic="true">{{ data }}</span>
-	</div>
-{% end %}
+{% render "shared/alert", data %}
 <section class="txt-align-center">
 	<div class="panel{% if data != "" %} shake{% end %}">
 		<figure class="account-logo avatar center margin-block-end txt-xx-large">

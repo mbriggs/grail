@@ -34,6 +34,7 @@
 }
 
 .flash {
+  pointer-events: none;
   display: flex;
   inset-block-start: var(--block-space);
   inset-inline-start: 50%;
@@ -80,5 +81,4 @@
 
 @media (prefers-reduced-motion: reduce) {
   .flash__inner { animation: none }
-  .flash { pointer-events: none }
 }

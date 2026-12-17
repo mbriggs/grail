@@ -107,14 +107,6 @@ type linkForm struct{ Action, Message, Error string }
 func (f linkForm) Prompt() string { return cmp.Or(f.Error, f.Message) }
 
 func (c *Access) linkForm(action, prompt string) (linkForm, error) {
-	flash := c.Alerts.Load(c.Request)
-	notice, _ := flash.Get("notice")
-	alert, _ := flash.Get("alert")
-	return linkForm{action, cmp.Or(notice, prompt), alert}, c.Alerts.Commit(c, c.Request, flash)
-}
-
-func (c *Access) redirectNotice(target, message string) (web.Response, error) {
-	flash := c.Alerts.Load(c.Request)
-	flash.Set("notice", message)
-	return c.found(target), c.Alerts.Commit(c, c.Request, flash)
+	messages, err := c.feedback()
+	return linkForm{action, cmp.Or(messages.Notice, prompt), messages.Alert}, err
 }

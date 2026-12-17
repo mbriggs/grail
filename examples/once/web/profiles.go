@@ -19,7 +19,8 @@ const profilePath = "/users/me/profile"
 type Profiles struct{ ApplicationController }
 type profilePage struct {
 	domain.Profile
-	Alert, Transfer string
+	feedback
+	Transfer string
 }
 
 func (c Profiles) actions() web.Actions {
@@ -39,8 +40,8 @@ func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
 	if err != nil {
 		return profilePage{}, err
 	}
-	alert, err := c.alert(ctx)
-	return profilePage{Profile: profile, Alert: alert, Transfer: link}, err
+	messages, err := c.feedback()
+	return profilePage{Profile: profile, feedback: messages, Transfer: link}, err
 }
 
 type profileField = model.Field[domain.ProfileEdit, string]
@@ -48,9 +49,14 @@ type profileField = model.Field[domain.ProfileEdit, string]
 var profileFields = params.Permit(profileField("name"), profileField("email_address"), profileField("bio"), profileField("password"), profileField("password_challenge")).WithRoot("user").Must()
 
 func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
-	edit, err := web.Permitted(c.Request, profileFields)
-	if err != nil {
-		return status(400), nil
+	edit, fieldsErr := web.Permitted(c.Request, profileFields)
+	// Avatar-only forms have no scalar fields. Reject malformed scalar
+	// values even when the request also carries a valid image.
+	if fieldsErr != nil {
+		issues, ok := errors.AsType[model.Errors[domain.ProfileEdit]](fieldsErr)
+		if !ok || !issues.HasCode(nil, "missing") {
+			return status(400), nil
+		}
 	}
 	if edit.Challenge != "" {
 		limit := web.RateLimit{Scope: "profile", Max: 10, Within: 3 * time.Minute}
@@ -65,14 +71,21 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 	if response, err := c.avatar(&edit.Avatar, profilePath); response != nil || err != nil {
 		return response, err
 	}
+	if fieldsErr != nil && edit.Avatar == nil {
+		return status(400), nil
+	}
 	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionToken(c.Request), edit)
 	if err != nil {
 		return c.rejected(edit, err)
 	}
-	if token != "" {
-		return c.transition(token, profilePath), nil
+	notice := "✓"
+	if edit.Avatar != nil {
+		notice = "It may take up to 30 minutes to change everywhere."
 	}
-	return c.found(profilePath), nil
+	if token != "" {
+		return c.transition(token, profilePath), c.setFlash("notice", notice)
+	}
+	return c.redirectNotice(profilePath, notice)
 }
 
 func (c *Profiles) rejected(edit domain.ProfileEdit, err error) (web.Response, error) {

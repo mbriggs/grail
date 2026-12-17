@@ -53,16 +53,32 @@ func (c *ApplicationController) found(target string) web.Response {
 	return func(w http.ResponseWriter) error { return web.Redirect(w, c.Request, target, http.StatusFound) }
 }
 
-func (c *ApplicationController) redirectAlert(target, message string) (web.Response, error) {
+type feedback struct{ Alert, Notice string }
+
+func (c *ApplicationController) feedback() (feedback, error) {
 	flash := c.Alerts.Load(c.Request)
-	flash.Set("alert", message)
-	return c.found(target), c.Alerts.Commit(c, c.Request, flash)
+	alert, _ := flash.Get("alert")
+	notice, _ := flash.Get("notice")
+	return feedback{alert, notice}, c.Alerts.Commit(c, c.Request, flash)
+}
+
+func (c *ApplicationController) setFlash(key, message string) error {
+	flash := c.Alerts.Load(c.Request)
+	flash.Set(key, message)
+	return c.Alerts.Commit(c, c.Request, flash)
+}
+
+func (c *ApplicationController) redirectAlert(target, message string) (web.Response, error) {
+	return c.found(target), c.setFlash("alert", message)
+}
+
+func (c *ApplicationController) redirectNotice(target, message string) (web.Response, error) {
+	return c.found(target), c.setFlash("notice", message)
 }
 
 func (c *ApplicationController) alert(context.Context) (string, error) {
-	flash := c.Alerts.Load(c.Request)
-	message, _ := flash.Get("alert")
-	return message, c.Alerts.Commit(c, c.Request, flash)
+	messages, err := c.feedback()
+	return messages.Alert, err
 }
 
 // All controllers inheriting ApplicationController require sign-in.

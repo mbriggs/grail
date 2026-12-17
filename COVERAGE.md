@@ -6116,6 +6116,16 @@ no generated code or SQL. The account table association and new style
 record add 180 net generated lines. Binary size and allocation changes
 remain unmeasured.
 
+### Campfire profile photos
+
+Once’s profile and avatar suites plus a live upload probe passed 29 tests
+and 143 assertions. Both apps save the photo independently. Once lost an
+unsaved bio on redirect. Grail refreshes only the avatar frame.
+TestBrowserCampfire checks an invalid replacement, a draft bio, save and
+removal. TestProfileCredentials checks malformed scalar fields alongside
+a file and single-use notices. At 390 and 1280 CSS pixels the camera and
+portrait match Once’s circular controls. The fixtures and themes differ.
+
 ### Campfire profile memberships
 
 Once’s involvement controller suite and a live profile probe passed six

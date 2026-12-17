@@ -11,16 +11,22 @@ import (
 )
 
 type Profile struct {
-	Name, Email, Bio string
-	Avatar           bool
-	Shared, Directs  []DirectoryEntry
+	Name, Email, Bio, AvatarPath string
+	Avatar                       bool
+	Shared, Directs              []DirectoryEntry
 }
 
 func ProfileFor(ctx context.Context, db *sql.DB, user int64) (Profile, error) {
 	var p Profile
-	err := sqlite.ScanRow(ctx, db, `SELECT name,coalesce(email_address,''),bio,
- EXISTS(SELECT 1 FROM avatars WHERE user_id=users.id) FROM users WHERE id=? AND status='active'`,
-		[]any{user}, &p.Name, &p.Email, &p.Bio, &p.Avatar)
+	var avatar avatarLink
+	err := sqlite.ScanRow(ctx, db, `SELECT u.name,coalesce(u.email_address,''),u.bio,`+avatarFields+
+		` FROM users u`+avatarJoins+` WHERE u.id=? AND u.status='active'`,
+		[]any{user}, &p.Name, &p.Email, &p.Bio, &avatar.secret, &avatar.version)
+	if err != nil {
+		return Profile{}, err
+	}
+	p.Avatar = avatar.version.Valid
+	p.AvatarPath, err = avatar.path(user, p.Name)
 	if err != nil {
 		return Profile{}, err
 	}

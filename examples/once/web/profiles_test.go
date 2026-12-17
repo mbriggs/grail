@@ -65,9 +65,25 @@ func TestProfileCredentials(t *testing.T) {
 		fields.Set("_method", "PATCH")
 		client.Post(path, fields, status)
 	}
+	update(url.Values{"user[role]": {"bot"}}, 400)
 	update(url.Values{"user[bio]": {"Hello <world>"}, "user[role]": {"bot"}}, 302)
-	if !strings.Contains(client.Get(path, 200).Body.String(), "Hello &lt;world&gt;") {
-		t.Fatal("missing bio")
+	page := client.Get(path, 200).Body.String()
+	if !strings.Contains(page, "Hello &lt;world&gt;") || !strings.Contains(page, "✓") || strings.Contains(client.Get(path, 200).Body.String(), "✓") {
+		t.Fatal("expected saved bio and one save notice")
+	}
+	upload := func(values url.Values, status int) {
+		t.Helper()
+		values.Set("authenticity_token", webtest.Token(t, client.Get(path, 200)))
+		values.Set("_method", "PATCH")
+		client.Do(webtest.Multipart(t, path, values, webtest.File{Field: "user[avatar]", Name: "avatar.png", Data: avatar.Bytes()}), status)
+	}
+	upload(url.Values{"user[bio]": {"one", "two"}}, 400)
+	client.Get(photo, 404)
+	upload(url.Values{}, 302)
+	client.Get(photo, 200)
+	page = client.Get(path, 200).Body.String()
+	if !strings.Contains(page, "Hello &lt;world&gt;") || !strings.Contains(page, "It may take up to 30 minutes") || strings.Contains(client.Get(path, 200).Body.String(), "It may take up to 30 minutes") {
+		t.Fatal("expected unchanged bio and one avatar notice")
 	}
 	update(url.Values{"user[email_address]": {"wrong@example.org"}, "user[name]": {"Bad"}}, 302)
 	update(url.Values{"user[password]": {"wrong"}, "user[password_challenge]": {"wrong"}}, 302)

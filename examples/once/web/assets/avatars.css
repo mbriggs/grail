@@ -91,6 +91,7 @@
 
 .avatar__form {
   display: grid;
+  inline-size: fit-content;
   grid-template-columns: 1fr auto 1fr;
 }
 

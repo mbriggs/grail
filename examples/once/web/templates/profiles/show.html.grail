@@ -1,19 +1,39 @@
 {% view.Append("head") do %}
 	<link rel="stylesheet" href="/assets/separators.css">
 	<script type="module" src="/assets/frames.js"></script>
+	<script type="module" src="/assets/avatar-preview.js"></script>
 {% end %}
 <nav id="nav"><a class="btn" href="{{ view.Paths }}"><img src="/assets/arrow-left.svg" alt="Back" width="20" height="20"></a>
 	{% render "shared/logout" do %}<img src="/assets/logout.svg" width="20" height="20" alt=""><span class="for-screen-reader">Log out</span>{% end %}
 </nav>
 <section class="panel flex flex-column gap">
-	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
-	{% if data.Avatar %}
-		<img src="/users/me/avatar" alt="Your avatar" width="96">
-		{{ view.ButtonTo("Remove avatar", "/users/me/avatar", "DELETE") }}
-	{% end %}
-	{% render "shared/upload", view.Submission("/users/me/profile", "PATCH") do %}
+	<turbo-frame id="profile-avatar">
+		{% render "shared/alert", data.Alert %}
+		{% if data.Notice != "" %}
+			<div class="flash">
+				<div class="flash__inner shadow"><img src="/assets/check.svg" alt="" width="24" height="24" class="colorize--white"></div>
+				<span class="for-screen-reader" role="status" aria-atomic="true">{{ data.Notice }}</span>
+			</div>
+		{% end %}
+		<div class="align-center center avatar__form gap">
+			{% render "shared/upload", view.Submission("/users/me/profile", "PATCH") do %}
+				<label class="btn btn--icon input--file"><img src="/assets/camera.svg" alt="" width="20" height="20">
+					<input id="avatar-file" name="user[avatar]" type="file" accept="image/*" aria-label="Avatar" data-auto-submit>
+				</label>
+				<noscript><button>Upload avatar</button></noscript>
+			{% end %}
+			<label for="avatar-file" class="btn btn--icon avatar input--file txt-xx-large">
+				<img id="preview" src="{{ data.AvatarPath }}" alt="{% if data.Avatar %}Your avatar{% else %}Initials{% end %}" width="300" height="300">
+			</label>
+			{% if data.Avatar %}
+				{% render "shared/form", view.Submission("/users/me/avatar", "DELETE") do %}
+					<button class="btn btn--negative txt-small avatar__delete-btn"><img src="/assets/minus.svg" alt="" width="20" height="20"><span class="for-screen-reader">Remove avatar</span></button>
+				{% end %}
+			{% end %}
+		</div>
+	</turbo-frame>
+	{% render "shared/form", view.Submission("/users/me/profile", "PATCH") do %}
 		<div class="flex flex-column gap">
-			<label>Avatar <input name="user[avatar]" type="file" accept="image/*"></label>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.NameHelp() %}
 				<label class="flex align-center gap flex-item-grow input input--actor">

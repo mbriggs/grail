@@ -162,7 +162,9 @@ password resets and invitations.
 Edit your [profile](web/profiles.go) at `/users/me/profile`. Changing
 email or password requires the current password. A password change
 replaces all sessions and signals connected clients after commit.
-Avatar downloads here serve the signed-in user's PNG preview.
+Choose a photo up to 1 MiB to update your avatar immediately. Uploading
+or removing a photo keeps unsaved edits in the form. Save the profile
+separately to apply them.
 
 Use the bells on your profile to change notifications without saving
 or losing other profile edits. Shared rooms cycle through mentions,

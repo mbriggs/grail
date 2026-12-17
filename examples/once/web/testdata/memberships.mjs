@@ -29,7 +29,12 @@ try {
   for (const width of [390,1280]) {
     await page.setViewportSize({width,height:844})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))
+    const camera = await page.locator(".avatar__form .btn").first().boundingBox()
+    assert.ok(Math.abs(camera.width-camera.height) < 1)
+    const portrait = await page.locator("#preview").boundingBox()
+    assert.ok(Math.abs(portrait.x+portrait.width/2-width/2) < 1)
     if (process.env.ONCE_CAPTURE) {
+      await page.locator(".avatar__form").screenshot({path:process.env.ONCE_CAPTURE+"avatar-"+width+".png"})
       await row("All Talk").screenshot({path:process.env.ONCE_CAPTURE+"membership-"+width+".png"})
     }
   }
