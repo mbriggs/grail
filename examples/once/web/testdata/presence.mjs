@@ -6,10 +6,13 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada, pat, probe] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
-  async function visit(value, room) {
+  async function visit(value, room, hidden = false) {
     const page = await browser.newPage()
     page.setDefaultTimeout(5000)
     await page.context().addCookies([{url, name:"session_token", value}])
+    if (hidden) await page.addInitScript(() => {
+      Object.defineProperty(document,"visibilityState",{value:"hidden",configurable:true})
+    })
     if (room === 2) await page.addInitScript(() => {
       navigator.setAppBadge = async n => { window.appBadge = n }
       navigator.clearAppBadge = async () => { window.appBadge = 0 }
@@ -19,14 +22,15 @@ try {
     await page.locator("[data-connected]").waitFor({state:"attached"})
     return page
   }
-  const tab = await visit(ada,1)
+  const tab = await visit(ada,1,true)
   const sidebar = await visit(ada,2)
   const sender = await visit(pat,1)
   const badge = sidebar.locator('#rooms [data-room="1"] .unread')
   const menu = sidebar.locator("#menu-toggle")
   const dot = () => menu.evaluate(button => getComputedStyle(button, "::after").content !== "none")
+  // The timeline can connect before the sidebar has applied its first snapshot.
+  await sidebar.waitForFunction(() => window.appBadge === 0)
   await sidebar.locator('#rooms [data-room="1"]').waitFor()
-  assert.equal(await sidebar.evaluate(() => window.appBadge), 0)
   async function count(expected) {
     const deadline = Date.now() + 5000
     for (;;) {
@@ -51,6 +55,12 @@ try {
     }
   }
   await count(1)
+  // A background tab receives no visibilitychange on initial connection.
+  await tab.clock.fastForward(5100)
+  await count(0)
+  await visibility("visible")
+  await tab.clock.fastForward(5100)
+  await count(1)
   await visibility("hidden")
   await tab.clock.fastForward(5100)
   await count(0)
@@ -73,21 +83,39 @@ try {
   assert.ok(await dot())
   // Once's ClosingNotificationsTest supplies a service worker registration.
   // Use the actual read event from another browser with the same account.
-  await sidebar.evaluate(() => {
+  function installNotifications(room) {
     window.closedNotifications = []
     const notification = (room_id, at) => ({
       data: {room_id, at}, close() { this.closed = true; window.closedNotifications.push([room_id, at]) }
     })
-    const notifications = [notification(1, 1), notification(1, 4102444800), notification(2, 1)]
-    window.notifyAgain = () => notifications.push(notification(1, 2))
+    const notifications = [notification(room, 1), notification(room, 4102444800), notification(2, 1)]
+    window.notifyAgain = () => notifications.push(notification(room, 2))
     navigator.serviceWorker.getRegistration = async () => ({ getNotifications: async () => notifications.filter(n => !n.closed) })
+  }
+  await sidebar.evaluate(installNotifications, 1)
+  // Delay an unread snapshot until after another tab reads the room.
+  // Await the subscription callback so the assertion runs after rendering.
+  const held = Promise.withResolvers()
+  await sidebar.route(url+"/users/me/sidebar", route => held.resolve(route), {times:1})
+  const rendered = sidebar.evaluate(async () => {
+    const {cable} = await import("/assets/turbo.min.js")
+    const consumer = await cable.getConsumer()
+    const list = consumer.subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === "SidebarChannel")
+    await list.received("refresh")
   })
+  const route = await held.promise
+  const snapshot = await route.fetch()
+  assert.ok(snapshot.ok())
+  assert.match(await snapshot.text(), /class="unread"/)
   await visibility("visible")
   await tab.clock.fastForward(5100)
   await count(1)
   await sidebar.waitForFunction(() => window.closedNotifications.length > 0)
   assert.deepEqual(await sidebar.evaluate(() => window.closedNotifications), [[1, 1]])
   await badge.waitFor({state:"detached"})
+  await route.fulfill({response:snapshot})
+  await rendered
+  assert.equal(await badge.count(), 0)
   assert.equal(await sidebar.evaluate(() => window.appBadge), 0)
   assert.ok(!await dot())
   assert.equal(await menu.getAttribute("aria-label"), "Room menu")
@@ -143,10 +171,13 @@ try {
   await tab.clock.fastForward(5100)
   await badge.waitFor({state:"detached"})
   assert.equal(await sidebar.evaluate(() => window.appBadge), 1)
+  await sidebar.evaluate(installNotifications, 3)
   await sidebar.locator('#rooms [data-room="3"] a').click()
   await sidebar.waitForURL("**/rooms/3")
   await sidebar.getByRole("heading",{name:"Ping with Pat Jones",exact:true}).waitFor()
   await sidebar.waitForFunction(() => window.appBadge === 0)
+  await sidebar.waitForFunction(() => window.closedNotifications.length > 0)
+  assert.deepEqual(await sidebar.evaluate(() => window.closedNotifications), [[3, 1]])
   await sidebar.locator('#rooms [data-room="3"] a').waitFor()
   await newest.waitFor({state:"detached"})
 } finally {

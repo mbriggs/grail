@@ -607,6 +607,7 @@ bin/rails test test/controllers/accounts/custom_styles_controller_test.rb test/s
 bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
 bin/rails test test/controllers/searches_controller_test.rb test/models/message/searchable_test.rb test/models/message_test.rb:102
 bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
+bin/rails test test/system/{presence,unread_rooms,closing_notifications}_test.rb
 bin/rails test test/system/{message_id_spoofing,reconnecting,catching_up_after_a_dropped_connection,messages_removed_while_away}_test.rb
 bin/rails test test/system/sending_messages_test.rb:68:88
 bin/rails test test/system/sharing_files_test.rb test/controllers/messages_controller_test.rb:86

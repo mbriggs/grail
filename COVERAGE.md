@@ -5646,7 +5646,7 @@ preference. Browser push delivery remains open.
 transitions across room types, notification modes, senders, prior state
 and the microseconds around expiry. Expiring at equality broke the
 boundary cases. [Chromium](examples/once/web/testdata/presence.mjs)
-checks reconnects, overlapping tabs and sidebar updates. The
+checks hidden startup, reconnects, overlapping tabs and sidebar updates. The
 [Once badge probe](examples/once/testdata/grail_badge_test.rb) passed
 nine assertions. Grail initially left the badge untouched on load.
 Both apps now count unread rooms and clear the badge on the last
@@ -5660,13 +5660,20 @@ change. The header query reads the logo version without fetching image
 bytes. Chromium checks long names and custom logos at 320, 390 and
 1280 px. A live Once system test used its moon fixture at the same widths.
 
-Once passed 33 model/channel cases, four presence system tests and six
-sidebar cases. TestSidebarOrder checks direct recency through repeat
+Once passed 33 model/channel cases and six sidebar cases. The presence,
+unread room and notification suites passed 65 assertions across 11
+system tests with no skips. TestSidebarOrder checks direct recency through repeat
 posts, edits and deletes. Chromium checks the live order and reload.
 
-Once’s three notification dismissal tests and Grail’s Chromium test
-supply a simulated notification list. Grail sends read timestamps over
-the signed-in user's sidebar stream. Opening a room on another device
+Once’s `unread_rooms_test.rb` orders notices by read time. Grail
+refetches the authorized sidebar. TestBrowserPresence waits for the first
+badge update and holds an unread response until another tab clears the
+badge. Removing the revision check restored the dot. With a controlled
+clock, TestUnreadAfterReadInSameSecond reads at 100 ms and posts at
+300 ms. Truncating the read event to seconds failed the test.
+
+Once’s `closing_notifications_test.rb` and Grail’s Chromium test supply
+a simulated notification list. Opening a room here or on another device
 closes only older notifications for that room, even after a reconnect
 with no badge. TestRoomRead rejects the broadcast and checks that the
 read rolls back. These checks do not exercise push delivery.

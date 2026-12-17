@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
@@ -226,6 +227,49 @@ func TestSidebarOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(pair, self, true)
+}
+
+func TestUnreadAfterReadInSameSecond(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
+		db, token := presenceDB(t)
+		ctx := t.Context()
+		check := func(want bool) {
+			t.Helper()
+			sidebar, err := SidebarFor(ctx, db, 1)
+			if err != nil || len(sidebar.Shared) != 1 || sidebar.Shared[0].Unread != want {
+				t.Fatalf("want unread %t, got %v (%v)", want, sidebar.Shared, err)
+			}
+		}
+		post := func() {
+			t.Helper()
+			_, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("hello"), nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(true)
+		}
+		post()
+		time.Sleep(100 * time.Millisecond)
+		visit, err := Enter(ctx, db, token, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(false)
+		if err := visit.Absent(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(200 * time.Millisecond)
+		post()
+		events, err := (cable.SQLite{DB: db}).Read(ctx, DirectoryTopic(1), 0, 4)
+		if err != nil || len(events) != 3 || string(events[0].Payload) != "refresh" || string(events[2].Payload) != "refresh" {
+			t.Fatalf("expected two refreshes around a read, got %v (%v)", events, err)
+		}
+		var read struct{ At float64 }
+		if err := json.Unmarshal(events[1].Payload, &read); err != nil || read.At != float64(time.Now().Unix())+0.1 {
+			t.Fatalf("lost fractional read time: %s (%v)", events[1].Payload, err)
+		}
+	})
 }
 
 func TestRoomRead(t *testing.T) {
