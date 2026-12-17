@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -153,6 +154,78 @@ func TestLargeMessageFile(t *testing.T) {
 		}
 	}()
 	app.ServeHTTP(dst, req)
+}
+
+// Force the same schedule on every run. A download stops accepting bytes,
+// another file starts uploading, and a text post commits while both wait.
+func TestStalledTransfers(t *testing.T) {
+	db, ada, pat := twoReaders(t)
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(4)
+	t.Setenv("MAX_ATTACHMENT_SIZE", "25 MB")
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := webtest.New(t, app, "http://campfire.example")
+	author.SetCookie(&http.Cookie{Name: "session_token", Value: ada})
+	token := webtest.Token(t, author.Get("/rooms/1", 200))
+	fields := url.Values{"authenticity_token": {token}}
+	data := make([]byte, 25<<20)
+	for i := range data {
+		data[i] = byte(i*31 + (i >> 20))
+	}
+	upload := func() *http.Request {
+		r := webtest.Multipart(t, "/rooms/1/messages", fields, webtest.File{Field: "message[attachment]", Name: "archive.bin", Data: data})
+		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
+		return r
+	}
+	first := upload()
+	start := time.Now()
+	author.Do(first, 200)
+	t.Log("upload", time.Since(start))
+
+	postWhileStalled := duringRead(func() {
+		if held := db.Stats().InUse; held != 0 {
+			t.Fatalf("stalled transfers hold %d connections", held)
+		}
+		start := time.Now()
+		author.Post("/rooms/1/messages", url.Values{"authenticity_token": {token}, "message[body]": {"while stalled"}}, 303)
+		t.Log("post", time.Since(start))
+		var busy, log, copied int
+		if err := db.QueryRowContext(t.Context(), "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &copied); err != nil || busy != 0 || log != 0 {
+			t.Fatalf("checkpoint: busy=%d log=%d copied=%d err=%v", busy, log, copied, err)
+		}
+	})
+	reader := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
+	reader.AddCookie(&http.Cookie{Name: "session_token", Value: pat})
+	dst := &firstWrite{ResponseRecorder: httptest.NewRecorder()}
+	dst.run = func() {
+		if dst.Body.Len() >= len(data) {
+			t.Fatal("buffered entire download")
+		}
+		second := upload()
+		body := second.Body
+		second.Body = io.NopCloser(io.MultiReader(io.LimitReader(body, 2<<20), postWhileStalled, body))
+		author.Do(second, 200)
+	}
+	start = time.Now()
+	app.ServeHTTP(dst, reader)
+	t.Log("download including stalled work", time.Since(start))
+	if dst.run != nil || dst.Code != 200 || !bytes.Equal(dst.Body.Bytes(), data) {
+		t.Fatalf("download status %d, length %d", dst.Code, dst.Body.Len())
+	}
+	room := author.Get("/rooms/1", 200).Body.String()
+	if !strings.Contains(room, "while stalled") || !strings.Contains(room, "/rooms/1/messages/3/attachment") {
+		t.Fatal("lost concurrent post or second attachment")
+	}
+}
+
+type duringRead func()
+
+func (f duringRead) Read([]byte) (int, error) {
+	f()
+	return 0, io.EOF
 }
 
 type firstWrite struct {

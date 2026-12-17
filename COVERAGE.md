@@ -5993,6 +5993,18 @@ SQLite 3.53.1 preserved empty and binary
 originals across two migration round trips and rejected a downgrade
 above 1 MiB.
 
+Live Once paused a 25 MiB Disk service download after Rack's first
+8 KiB, committed another post and verified the final digest (9 assertions).
+In [TestStalledTransfers](examples/once/web/attachments_test.go), Grail
+paused a 25 MiB download during a second 25 MiB upload. After 2 MiB of
+multipart input no connections were held. A text post committed and a
+truncating WAL checkpoint completed before either transfer resumed.
+Three in-process M5 Pro runs took 134–142 ms for the first upload,
+0.61–0.63 ms for the post and 188–198 ms for the byte-checked download
+including the second upload. These are handler timings without network
+latency. Holding a connection across delivery failed the test under a Go
+overlay. The unmodified code passed under race detection.
+
 [TestOpenUpload](storage/upload_test.go) checks memory and disk parts
 at a nonzero offset. A generated shop identified an MP3 signature and
 read the original bytes from the start. Replacing the 512-byte probe

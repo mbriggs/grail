@@ -136,8 +136,7 @@ its required regressions until the replacement passes equivalent checks.
   the composer. Local `xcrun simctl list devices available` could not
   find `simctl`. Record the live push provider and OS
   delivery boundary in the final audit.
-- [ ] Measure large transfers under concurrent writes and slow clients.
-  Verify native share sheets on a phone.
+- [ ] Verify native share sheets on a phone.
 - [ ] Compare microphone capture and playback on Safari and Firefox.
   Check native playback of generated MP4s on both browsers.
 - [ ] Finish messages, search, files, editing and moderation. Compare
