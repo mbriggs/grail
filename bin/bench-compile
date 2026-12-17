@@ -13,6 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 case "$#:${1-}" in
     0:|1:chat)
         pkg=github.com/mbriggs/grail/examples/campfire/chat
+        go list -json=Dir,EmbedPatterns,EmbedFiles "$pkg" >"$tmp/chat.json"
         imports=$(go list -f '{{join .Imports " "}}' "$pkg")
         files=$(go list -f '{{join .GoFiles " "}}' "$pkg")
         set --
@@ -34,15 +35,30 @@ cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo unknown)
 echo "$pkg GOMAXPROCS=$GOMAXPROCS cores=$cores runs=$runs"
 echo "load: $(uptime)"
 
-# Both workloads contain plain Go files with no assembly, cgo or embeds.
+# Neither workload requires assembly or cgo.
 go list -deps -export -f '{{if .Export}}packagefile {{.ImportPath}}={{.Export}}{{end}}' $imports >"$tmp/importcfg"
 python3 - "$runs" "$pkg" "$tmp/importcfg" "$GOMAXPROCS" "$tmp/package.a" "$@" <<'PY'
-import os, statistics, subprocess, sys, time
+import json, os, statistics, subprocess, sys, time
+from pathlib import Path
 
 runs = int(sys.argv[1])
 pkg, importcfg, procs, out_archive = sys.argv[2:6]
 files = sys.argv[6:]
-cmd = ["go", "tool", "compile", "-p", pkg, "-importcfg", importcfg, "-pack", "-c", procs, "-o", out_archive, *files]
+cmd = ["go", "tool", "compile", "-p", pkg, "-importcfg", importcfg, "-pack", "-c", procs, "-o", out_archive]
+chat = Path(importcfg).with_name("chat.json")
+if chat.exists():
+    meta = json.loads(chat.read_text())
+    # go list reports the union of matches. Chat embeds one directory.
+    if meta.get("EmbedPatterns") != ["invitation_mailer"]:
+        sys.exit("chat embed patterns changed; update the compiler configuration")
+    names = meta["EmbedFiles"]
+    cfg = chat.with_name("embedcfg")
+    cfg.write_text(json.dumps({
+        "Patterns": {"invitation_mailer": names},
+        "Files": {name: os.path.join(meta["Dir"], name) for name in names},
+    }))
+    cmd.extend(["-embedcfg", str(cfg)])
+cmd.extend(files)
 
 times = []
 for i in range(1, runs + 1):
