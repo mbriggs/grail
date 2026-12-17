@@ -50,6 +50,7 @@
 		<strong class="message__author">{{ data.ViewerName }}</strong>
 		<div class="lexxy-content" dir="auto"></div>
 		<button type="button" hidden>Restore draft</button>
+		<button type="button" hidden>Dismiss</button>
 	</div>
 </template>
 {% render "shared/form", view.Forms().Submission(data.Action, "POST") do %}

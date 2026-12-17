@@ -228,10 +228,13 @@ A saved draft with an unavailable mention needs editing before sending.
 Unsent messages stay in local storage by account and room when available.
 They survive sign-out and are readable by people with access to the
 browser profile. Inline edits stay in the open page only. Sending immediately opens the composer for the next message.
-Pending posts appear below the timeline and send in order. They live
-only in this tab. If delivery is uncertain, check the room before
-resending. **Restore draft** recovers the formatted message and asks
-before replacing newer work. A timeout can follow a successful commit.
+Pending posts appear below the timeline and send in order. When you
+navigate away, this tab saves unconfirmed posts in session storage if
+available. On return, Campfire checks the messages on screen. It never
+resends automatically. Check the room before resending because the post
+may have arrived outside the visible history. **Restore draft** recovers
+the formatted message and asks before replacing newer work. **Dismiss**
+removes the pending copy.
 
 [Turbo](TURBO-LICENSE) and [Action Cable](ACTIONCABLE-LICENSE) come from
 the single `turbo-rails` browser bundle pinned by Campfire at

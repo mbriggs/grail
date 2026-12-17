@@ -5919,3 +5919,13 @@ reads without changing the stored row. Chromium edits and reloads both
 Action Text formats. A Go overlay enabling archive conversion in
 `prepareBody` failed `TestArchivedPreviews` on the first unsigned post.
 The generated shop imported a Trix catalog photo through the public API.
+
+### Campfire navigation during delivery
+
+[TestBrowserComposer](examples/once/web/testdata/composer.mjs) disconnects
+Cable, withholds HTTP confirmation and changes rooms. Chromium lost
+the interrupted submission before the fix. Now a committed post appears
+once and an unsent post remains recoverable alongside a separate draft.
+Once keeps pending messages in the page. Campfire adds tab-local recovery
+on pagehide. It cannot guarantee recovery after a crash, denied storage
+or a full quota. The check covers the visible history only.

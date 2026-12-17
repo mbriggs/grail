@@ -134,7 +134,7 @@ its required regressions until the replacement passes equivalent checks.
   administration in both browsers and persisted state.
 - [ ] Check attachment-only notification previews when uploads land.
   Record the live push provider and OS delivery boundary in the final audit.
-- [ ] Compare quoted attachments, lost acknowledgements across navigation and mobile keyboards.
+- [ ] Compare quoted attachments and mobile keyboards.
   Extend member deactivation to saved searches when search lands.
   Extend [ban cleanup](../examples/once/web/moderation_test.go) to
   attachments and search as they land.

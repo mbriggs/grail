@@ -331,6 +331,7 @@ try {
   await field.press("Enter")
   await tab.getByRole("status").filter({hasText:"Could not confirm"}).waitFor()
   await tab.locator(".message--failed .lexxy-content").filter({hasText:"Keep me"}).waitFor()
+  await tab.locator(".message--failed").getByRole("button",{name:"Dismiss"}).click()
   await restored("Keep me")
   await room(1)
   await restored("Keep me")
@@ -442,6 +443,46 @@ try {
   await field.filter({hasText:"Lost reply"}).waitFor()
   await field.press("Enter")
   await tab.locator("article s").getByText("reply",{exact:true}).waitFor()
+
+  // Leave before either HTTP or Cable acknowledges the send. Recover
+  // only unconfirmed text, never replay the POST on navigation.
+  for (const committed of [true,false]) {
+    const text = committed ? "Already delivered" : "Interrupted send"
+    let leave, arrived
+    const sent = new Promise(resolve => { arrived = resolve })
+    const leaving = new Promise(resolve => { leave = resolve })
+    await nextPost(path, async route => {
+      if (committed) assert.ok((await route.fetch()).ok())
+      arrived()
+      await leaving
+      await route.abort()
+    })
+    await cableConnection(tab,"disconnect")
+    await field.pressSequentially(text)
+    await field.press("Enter")
+    try {
+      await Promise.race([sent, new Promise((_, reject) => setTimeout(() => reject(new Error("POST never arrived")),5000))])
+      await empty()
+      await field.pressSequentially("Separate draft")
+      await room(2)
+      await restored("And this one too")
+      assert.equal(await pending.count(),0)
+    } finally {
+      leave()
+    }
+    await room(1)
+    await restored("Separate draft")
+    assert.equal(await tab.locator("article").filter({hasText:text}).count(),Number(committed))
+    assert.equal(await pending.count(),Number(!committed))
+    if (!committed) {
+      tab.once("dialog", dialog => dialog.accept())
+      await restore.click()
+      await restored(text)
+    }
+    await field.press("ControlOrMeta+a")
+    await field.press("Backspace")
+    await empty()
+  }
 
   const touch = await browser.newContext({hasTouch:true,viewport:{width:390,height:844}})
   await touch.addCookies([{url,name:"session_token",value:ada}])

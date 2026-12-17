@@ -115,9 +115,57 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
   }).observe(timeline, {childList:true})
 
   function acknowledge(id) {
-    pending.get(id)?.remove()
+    pending.get(id)?.item.remove()
     pending.delete(id)
   }
+
+  function show(id, submitted, text) {
+    const item = document.getElementById("pending-message").content.firstElementChild.cloneNode(true)
+    item.dataset.clientMessageId = id
+    item.querySelector(".lexxy-content").textContent = text
+    pending.set(id, {item, submitted, text})
+    outbox.append(item)
+    return item
+  }
+
+  function failed(id, item, submitted) {
+    status.textContent = "Could not confirm delivery. Check the room before resending."
+    item.classList.add("message--failed")
+    const [restore, dismiss] = item.querySelectorAll("button")
+    restore.hidden = dismiss.hidden = false
+    dismiss.onclick = () => acknowledge(id)
+    restore.onclick = () => {
+      if (!editor.isBlank && editor.value !== submitted && !confirm("Replace your unsent draft?")) return
+      editor.value = submitted
+      editor.focus()
+      acknowledge(id)
+    }
+  }
+
+  // A navigation can interrupt both acknowledgements. Keep the outbox
+  // in this tab only and never retry a potentially committed POST.
+  const key = `outbox-${timeline.dataset.viewer}-${timeline.dataset.room}`
+  addEventListener("pagehide", () => {
+    try {
+      const entries = []
+      for (const [id, {submitted, text}] of pending) {
+        if (submitted !== editor.value) entries.push([id, submitted, text])
+      }
+      if (entries.length) sessionStorage.setItem(key, JSON.stringify(entries))
+    } catch { /* Storage can be disabled. */ }
+  })
+  try {
+    const saved = sessionStorage.getItem(key)
+    if (saved) {
+      sessionStorage.removeItem(key)
+      const delivered = new Set(Array.from(timeline.children)
+        .filter(node => node.dataset.creator === timeline.dataset.viewer)
+        .map(node => node.dataset.clientMessageId))
+      for (const [id, submitted, text] of JSON.parse(saved)) {
+        if (!delivered.has(id)) failed(id, show(id, submitted, text), submitted)
+      }
+    }
+  } catch { /* Ignore unavailable storage or a damaged outbox. */ }
 
   let queue = Promise.resolve()
   let sending = 0
@@ -128,11 +176,7 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
     const submitted = editor.value
     const body = new URLSearchParams(new FormData(form))
     body.set("message[client_message_id]", id)
-    const item = document.getElementById("pending-message").content.firstElementChild.cloneNode(true)
-    item.dataset.clientMessageId = id
-    item.querySelector(".lexxy-content").textContent = editor.querySelector("[contenteditable=true]").innerText
-    pending.set(id, item)
-    outbox.append(item)
+    const item = show(id, submitted, editor.querySelector("[contenteditable=true]").innerText)
     item.scrollIntoView({block:"nearest"})
     editor.value = ""
     resetToolbar()
@@ -160,16 +204,7 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
         acknowledge(id)
       } catch {
         if (!pending.has(id)) return
-        status.textContent = "Could not confirm delivery. Check the room before resending."
-        item.classList.add("message--failed")
-        const restore = item.querySelector("button")
-        restore.hidden = false
-        restore.onclick = () => {
-          if (!editor.isBlank && editor.value !== submitted && !confirm("Replace your unsent draft?")) return
-          editor.value = submitted
-          editor.focus()
-          acknowledge(id)
-        }
+        failed(id, item, submitted)
         if (editor.isBlank && sending === 1) editor.value = submitted
       } finally {
         if (--sending === 0) form.removeAttribute("aria-busy")
