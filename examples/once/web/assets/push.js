@@ -40,16 +40,22 @@ function connect() {
     if (status === 200 || status === 422) localStorage.setItem(marker, pushSession)
   }
 
-  function explain(title, text) {
+  function explain(title, text, settings = false) {
     const dialog = document.getElementById("notification-help")
     dialog.querySelector("h2").textContent = title
     dialog.querySelector("p").textContent = text
+    const help = dialog.querySelector(".permission-settings")
+    help.hidden = !settings
     dialog.showModal()
+    if (settings) {
+      const choices = [...help.querySelectorAll("details")].filter(item => item.getClientRects().length)
+      if (choices.length === 1) choices[0].open = true
+    }
   }
 
   async function enable() {
     if (!supported || Notification.permission === "denied") {
-      return explain("Notifications aren’t allowed", "Allow notifications in your browser and system settings. On iPhone or iPad, add Campfire to your Home Screen first.")
+      return explain("Notifications aren’t allowed", "Check the permissions for Campfire, then try again.", true)
     }
     if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") return
     await navigator.serviceWorker.register("/service-worker.js")

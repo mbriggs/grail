@@ -1,0 +1,50 @@
+<div class="permission-settings" hidden>
+	{% render "shared/install", data.InstallHelp() %}
+	{% if !data.AppleMobile() %}
+		<details class="notifications-help">
+			<summary class="btn">Check your {{ data.Browser }} settings</summary>
+			<ol>
+				{% if data.Browser == "Firefox" && data.System == "Android" %}
+					<li>Tap the site information icon in the address bar.</li>
+					<li>Set Notifications to Allowed.</li>
+				{% else if data.Browser == "Firefox" %}
+					<li>Open Settings, then Privacy &amp; Security.</li>
+					<li>Under Permissions, open Settings next to Notifications and allow this site.</li>
+				{% else if data.Browser == "Chrome" && data.System == "Android" %}
+					<li>Open Chrome settings and tap Notifications.</li>
+					<li>Allow Chrome notifications, then select Campfire under Web apps and tap Allow.</li>
+				{% else if data.Browser == "Chrome" %}
+					<li>Click the site controls icon beside the address.</li>
+					<li>Open Site settings and set Notifications to Allow.</li>
+				{% else if data.Browser == "Edge" %}
+					<li>Click the lock beside the address.</li>
+					<li>Under Permissions for this site, set Notifications to Allow.</li>
+				{% else if data.Browser == "Safari" %}
+					<li>Open Safari settings and select Websites.</li>
+					<li>Choose Notifications and allow this site.</li>
+				{% else %}
+					<li>Allow notifications for this site in your browser settings.</li>
+				{% end %}
+			</ol>
+		</details>
+	{% end %}
+	<details class="notifications-help">
+		<summary class="btn">Check your {{ data.System }} settings</summary>
+		<ol>
+			{% if data.AppleMobile() %}
+				<li>Open Settings and select Campfire.</li>
+				<li>Tap Notifications and turn on Allow Notifications.</li>
+			{% else if data.System == "Android" %}
+				<li>Open Settings, then Notifications and App notifications.</li>
+				<li>Allow notifications for Campfire or {{ data.Browser }}.</li>
+			{% else %}
+				{% if data.System == "macOS" %}
+					<li>Open System Settings and select Notifications.</li>
+				{% else if data.System == "Windows" %}
+					<li>Open Settings from Start, then select System and Notifications.</li>
+				{% end %}
+				<li>Turn on notifications for {{ data.Browser }} or the installed Campfire app.</li>
+			{% end %}
+		</ol>
+	</details>
+</div>

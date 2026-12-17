@@ -36,6 +36,9 @@ func TestBoostFrames(t *testing.T) {
 	client := signedIn(t, app, token)
 	room := client.Get("/rooms/1", 200)
 	csrf := webtest.Token(t, room)
+	if !strings.Contains(room.Body.String(), `data-emoji="false"`) {
+		t.Fatal("offered an empty emoji picker")
+	}
 	if !strings.Contains(room.Body.String(), `id="quick-boosts"`) || strings.Count(room.Body.String(), `name="boost[content]"`) != 8 {
 		t.Fatal("missing quick boosts")
 	}
@@ -63,5 +66,25 @@ func TestBoostFrames(t *testing.T) {
 	client.Post(path+"/1", remove, 404)
 	if strings.Contains(client.Get(path, 200).Body.String(), `id="boost_1"`) {
 		t.Fatal("deleted boost still present")
+	}
+
+	icon, err := os.ReadFile("assets/app-icon-192.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := domain.AddEmoji(ctx, db, 1, "campfire", icon); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (domain.Draft{Body: "Time to :campfire:", ClientMessageID: "party"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+		t.Fatal(err)
+	}
+	fields.Set("boost[content]", ":campfire:")
+	client.Post(path, fields, 303)
+	page := client.Get("/rooms/1", 200).Body.String()
+	if !strings.Contains(page, `data-emoji="true"`) || strings.Count(page, `class="custom-emoji"`) != 2 {
+		t.Fatal("missing prompt, message emoji or boost emoji")
+	}
+	if strings.Count(page, `class="message__actions-menu"`) != 1 || strings.Count(page, `class="message__options-btn"`) != 2 {
+		t.Fatal("expected two buttons sharing a single menu template")
 	}
 }

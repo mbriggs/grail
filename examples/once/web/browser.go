@@ -32,23 +32,52 @@ func (c *ApplicationController) checkBrowser(context.Context) (web.Response, err
 	}, nil
 }
 
-// InstallHelp selects browser instructions only. Installation itself depends
-// on the browser offering a prompt, even on devices with the same user agent.
-func (c *ApplicationController) InstallHelp() string {
+// Platform selects help text only. The browser decides whether to offer
+// installation and notification permissions.
+type platform struct{ Browser, System string }
+
+func (c *ApplicationController) Platform() platform {
 	agent := c.Request.UserAgent()
 	has := func(s string) bool { return strings.Contains(agent, s) }
+	p := platform{"browser", "system"}
+	switch {
+	case has("iPhone"):
+		p.System = "iPhone"
+	case has("iPad"):
+		p.System = "iPad"
+	case has("Android"):
+		p.System = "Android"
+	case has("Macintosh"):
+		p.System = "macOS"
+	case has("Windows"):
+		p.System = "Windows"
+	}
 	switch {
 	case has("Edge/"), has("Edg/"), has("EdgA/"), has("EdgiOS/"):
+		p.Browser = "Edge"
+	case has("Firefox/"), has("FxiOS/"):
+		p.Browser = "Firefox"
+	case has("Chrome/"), has("CriOS/"):
+		p.Browser = "Chrome"
+	case has("Safari/"):
+		p.Browser = "Safari"
+	}
+	return p
+}
+
+func (p platform) AppleMobile() bool { return p.System == "iPhone" || p.System == "iPad" }
+
+func (p platform) InstallHelp() string {
+	switch {
+	case p.Browser == "Edge":
 		return "edge"
-	case has("Firefox/") && has("Android"):
+	case p.Browser == "Firefox" && p.System == "Android":
 		return "firefox-android"
-	case has("Firefox/"), has("FxiOS/"), has("Chrome/"), has("CriOS/"):
+	case p.Browser == "Firefox", p.Browser == "Chrome":
 		return ""
-	case has("Safari/") && has("iPhone"):
-		return "iPhone"
-	case has("Safari/") && has("iPad"):
-		return "iPad"
-	case has("Safari/") && has("Macintosh"):
+	case p.Browser == "Safari" && p.AppleMobile():
+		return p.System
+	case p.Browser == "Safari" && p.System == "macOS":
 		return "mac"
 	default:
 		return "other"

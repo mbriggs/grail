@@ -5609,7 +5609,7 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks 209 [controller cases](examples/once/testdata/controller-cases.txt),
+tests in 146 files. It checks 223 [controller cases](examples/once/testdata/controller-cases.txt),
 47 [helper cases](examples/once/testdata/helper-cases.txt),
 7 [boot cases](examples/once/testdata/boot-cases.txt),
 92 [system cases](examples/once/testdata/system-cases.txt),
@@ -6877,6 +6877,18 @@ overlay failed `TestAccountLogo`. For Once's `moon.jpg`, generating
 both sizes from one decode took 4.22 MB and 73 allocations per pair
 versus 5.34 MB and 190 allocations through the intermediate PNG
 (medians of three five-iteration runs on Go 1.27.5, darwin/arm64).
+
+### Bot edits, imports and room navigation
+
+Once passed 42 controller tests with 211 assertions. Grail previously
+rejected avatar-only bot edits and sent both the home page and room
+index to the remembered room. The index now selects the newest accessible
+room in one query. A fault that queued the wrong import ID passed the job
+count check and failed the new second-attempt assertion.
+Seven user agents exercise notification instructions. Chromium opened
+Chrome settings help after a simulated denial. The browser and OS steps
+are Campfire copy, separate from Grail's browser version gate. Native
+settings screens and delivery remain unverified.
 
 ### Profile updates
 

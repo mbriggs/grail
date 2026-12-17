@@ -86,6 +86,8 @@ try {
   await bell.click()
   await dialog.waitFor()
   assert.equal(await dialog.locator("h2").innerText(),"Notifications aren’t allowed")
+  await dialog.getByText("Check your Chrome settings").click()
+  assert.match(await dialog.innerText(), /Site settings/)
   // An existing subscription can resolve before Turbo upgrades the frame.
   await page.addInitScript(() => {
     PushManager.prototype.getSubscription = async () => ({

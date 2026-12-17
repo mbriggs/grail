@@ -7,7 +7,7 @@
 	{% render "shared/logout" do %}<img src="/assets/logout.svg" width="20" height="20" alt=""><span class="for-screen-reader">Log out</span>{% end %}
 </nav>
 <section class="panel flex flex-column gap">
-	{% render "shared/install", view.InstallHelp() %}
+	{% render "shared/install", view.Platform().InstallHelp() %}
 	<turbo-frame id="profile-avatar">
 		{% render "shared/alert", data.Alert %}
 		{% render "shared/notice", data.Notice %}

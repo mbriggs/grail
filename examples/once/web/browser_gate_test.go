@@ -81,3 +81,30 @@ func TestInstallHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestNotificationHelp(t *testing.T) {
+	configurePush(t)
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	for _, tc := range []struct{ agent, site, system string }{
+		{"Android 14 Mobile Firefox/131.0", "site information", "Android"},
+		{"Linux Android 14 Chrome/141.0 Mobile Safari/537.36", "Web apps", "Android"},
+		{"Windows NT 10.0 Firefox/131.0", "Permissions", "Windows"},
+		{"Windows NT 10.0 Chrome/141.0 Safari/537.36", "Site settings", "Windows"},
+		{"Windows NT 10.0 Chrome/141.0 Safari/537.36 Edg/141", "Permissions for this site", "Windows"},
+		{"Macintosh AppleWebKit/605 Version/18 Safari/605", "Websites", "macOS"},
+		{"iPhone AppleWebKit/605 Version/18 Safari/605", "Add to Home Screen", "iPhone"},
+	} {
+		req := httptest.NewRequest("GET", "/rooms/1", nil)
+		req.Header.Set("User-Agent", tc.agent)
+		_, help, found := strings.Cut(client.Do(req, 200).Body.String(), `id="notification-help"`)
+		help, _, _ = strings.Cut(help, "</dialog>")
+		if !found || !strings.Contains(help, "<ol>") || !strings.Contains(help, tc.site) || !strings.Contains(help, "Check your "+tc.system+" settings") {
+			t.Errorf("missing browser or system instructions for %s", tc.agent)
+		}
+	}
+}

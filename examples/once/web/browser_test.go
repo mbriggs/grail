@@ -212,13 +212,19 @@ func TestBrowserPushRegistration(t *testing.T) {
 func TestBrowserPushBell(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
+	public := configurePush(t)
+	runRoomBrowser(t, db, "bell", token, public)
+}
+
+func configurePush(t *testing.T) string {
+	t.Helper()
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	public := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
 	t.Setenv("VAPID_PUBLIC_KEY", public)
-	runRoomBrowser(t, db, "bell", token, public)
+	return public
 }
 
 func TestBrowserMessageSounds(t *testing.T) {

@@ -65,3 +65,8 @@ accounts/imports/retries_controller 9,18,27 | web.TestImportAdministration,domai
 welcome_controller 8,14 | web.TestWelcome | Remember the visited room for 20 years. Fall back to the oldest accessible room by insertion ID after revocation or a bad cookie.
 qr_code_controller 4,16,22 | web.TestQRCode | Match the Active Support year for public SVGs, keep credentials private and reject invalid encodings and oversized inputs.
 searches_controller 9,16,23,32,41,50,59 | web.TestSearches,web.TestBrowserSearch | Match literal operator words, recheck membership, save and clear history. Exit through the welcome redirect so membership is current.
+rooms_controller 8,13,90 | web.TestWelcome | The index ignores the visit cookie. Showing a room sets it for the home page.
+rooms_controller 18,28,49 | web.TestBoostFrames,web.TestBrowserComposer,domain.TestLiteralEmoji | Enable shortcodes when emoji exist. Share the menu template across posts and retain per-message edit links for keyboard access.
+rooms_controller 38,75 | web.TestAccountMembers,web.TestBrowserVoiceNotes,web.TestNotificationHelp,web.TestBrowserPushBell | Respect voice settings and show platform instructions on permission denial when push is configured.
+rooms_controller 95,110,126 | opengraph.TestPreviewURLs,domain.TestArchivedPreviews,domain.TestLinkPreview,web.TestBrowserLinkPreview | Filter off-scheme and same-host destinations on archived previews. Require signed previews on new writes.
+rooms_controller 140,148,161 | web.TestRoomManagement,domain.TestRoomCleanup | Enforce creator and administrator permissions. Remove access and enqueue cleanup together before deleting history.

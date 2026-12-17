@@ -698,6 +698,7 @@ github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
 github.com/mbriggs/grail/examples/once/web.TestCustomEmoji
 github.com/mbriggs/grail/examples/once/web.TestEmojiNameRace
 github.com/mbriggs/grail/examples/once/web.TestInstallHelp
+github.com/mbriggs/grail/examples/once/web.TestNotificationHelp
 github.com/mbriggs/grail/examples/once/web.TestAccountSelfRemoval
 github.com/mbriggs/grail/examples/once/web.TestAccountLogo
 github.com/mbriggs/grail/examples/once/web.TestAccountMembers
