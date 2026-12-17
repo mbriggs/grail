@@ -3,7 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
-	jsonv2 "encoding/json/v2"
+
 	"errors"
 	"io"
 	"mime"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -38,7 +39,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		object, ok := patchObject(body)
+		object, ok := params.JSONObject(body)
 		if !ok {
 			return rejectPatch(400, "Invalid product edit."), nil
 		}
@@ -84,11 +85,4 @@ func patchFailure(format string, status int, issues model.Errors[inventory.Produ
 		w.WriteHeader(status)
 		return json.NewEncoder(w).Encode(issues)
 	}
-}
-
-// Require a single object. JSON v2 rejects duplicate names and malformed UTF-8.
-func patchObject(body []byte) (map[string]json.RawMessage, bool) {
-	var object map[string]json.RawMessage
-	err := jsonv2.Unmarshal(body, &object)
-	return object, err == nil && object != nil
 }

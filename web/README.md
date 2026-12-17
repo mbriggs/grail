@@ -155,6 +155,14 @@ query parameters, and reject files under permitted scalar names. See
 [Campfire settings](../examples/once/web/account.go) and
 [Stockroom updates](../examples/store/web/patch.go).
 
+For JSON, check the content type and limit the request body before
+reading it. `object, ok := params.JSONObject(body)` accepts one object
+and rejects duplicate names, invalid UTF-8 and trailing values. For a
+nested request, decode `object[fields.Root()]` the same way. Check
+`ok` each time. Apply `fields.ApplyJSON(original, object)` to the
+authorized row. [Stockroom](../examples/store/web/patch.go) reads a
+separate version before applying the edit.
+
 For a form that accepts no files, `email, err := web.FormText(r, "email")`
 requires one text value in the parsed body. It ignores the query string
 and rejects any file part. An empty string is a value. Validate required

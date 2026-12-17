@@ -305,3 +305,16 @@ func TestNullableCheckbox(t *testing.T) {
 		t.Fatal(cleared, err)
 	}
 }
+
+func TestJSONObject(t *testing.T) {
+	for _, bad := range []string{`null`, `[]`, `{} {}`, `{"x":1,"\u0078":2}`, `{"item":{"x":1,"x":2}}`, "{\"x\":\"\xff\"}"} {
+		if v, ok := JSONObject([]byte(bad)); ok || v != nil {
+			t.Errorf("accepted %q: %v", bad, v)
+		}
+	}
+	outer, ok := JSONObject([]byte(`{"item":{"id":9007199254740993}}`))
+	obj, nested := JSONObject(outer["item"])
+	if !ok || !nested || string(obj["id"]) != "9007199254740993" {
+		t.Fatal(obj)
+	}
+}
