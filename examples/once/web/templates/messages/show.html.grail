@@ -1,4 +1,5 @@
 {% render "boosts/controls", view.Reactions() %}
+{% render "messages/viewer", data %}
 <div data-viewer="{{ view.UserID }}">
 	{% render "messages/message", data.Post %}
 </div>

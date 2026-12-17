@@ -356,7 +356,7 @@ function previews(editor) {
 
 function quote(message) {
   const body = message.querySelector("[dir=auto]").cloneNode(true)
-  for (const file of body.querySelectorAll(".message-file")) file.replaceWith(file.download)
+  for (const file of body.querySelectorAll("message-file")) file.replaceWith(file.querySelector("a").download)
   const linkPreview = body.querySelector(".og-embed a")?.href
   for (const card of body.querySelectorAll(".og-embed")) card.remove()
   if (linkPreview && !body.textContent.trim()) body.textContent = linkPreview

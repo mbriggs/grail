@@ -794,6 +794,9 @@ reads it after size checks. [Campfire](../examples/once/domain/files.go)
 owns the room membership query, size policy and SQLite file table.
 History loads the name and preview flag in the message query. Originals
 and PNG previews use [storage](../storage/README.md) for range handling.
+Campfire owns its image viewer and native file sharing controls.
+TestBrowserMessageFiles uses real Chromium downloads with a simulated
+share sheet. Once’s six sharing tests passed with 28 assertions.
 The SQLite example currently caps files at 1 MiB and quotes a filename.
 Larger files, inline quotes and media playback remain open.
 

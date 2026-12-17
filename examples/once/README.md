@@ -214,8 +214,11 @@ SQLite app currently accepts up to 1 MiB per file. A failed upload
 leaves the other files in the queue. Pick the file again to retry.
 The browser saves text drafts only.
 
-Click the image preview or filename to download the original. A file
-without a usable thumbnail still has a download link. Each request
+Click a preview to open the original in the image viewer. Use Download
+file to save it or Escape to close. Other files download directly.
+When your browser supports sharing the file, use Share. If the download
+takes too long for the browser to open the share sheet, tap again while
+the viewer is open to share the downloaded copy. Each download
 checks current room membership. Deleting the message removes its
 original and preview. A reply quotes the filename as text.
 

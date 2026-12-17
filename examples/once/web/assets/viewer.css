@@ -1,0 +1,20 @@
+.message-file { display: block; overflow-wrap: anywhere }
+.message__attachment { display: block; max-width: 100%; max-height: 50dvh; cursor: zoom-in }
+.lightbox {
+  border: none; padding: 0; width: 100vw; height: 100dvh;
+  max-width: none; max-height: none; background: transparent;
+}
+.lightbox::backdrop { background: rgb(255 255 255 / .68); backdrop-filter: blur(66px) }
+.lightbox[open] { display: grid; place-items: center }
+.lightbox form { position: static; margin: 0 }
+.lightbox img, .lightbox form { grid-area: 1 / 1 }
+.lightbox img { max-width: 96vw; max-height: 96dvh; object-fit: contain }
+.lightbox form :is(button, a) {
+  position: absolute; right: max(1rem, env(safe-area-inset-right));
+  top: max(1rem, env(safe-area-inset-top));
+  border: none; border-radius: 2rem; margin: 0; padding: .6rem 1rem;
+  background: #152d35; color: white; font: 1rem system-ui;
+  cursor: pointer; text-decoration: none;
+}
+.lightbox form a { top: auto; bottom: max(1rem, env(safe-area-inset-bottom)) }
+.lightbox button[type=button] { right: auto; left: max(1rem, env(safe-area-inset-left)); max-width: 42vw }

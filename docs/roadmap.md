@@ -134,9 +134,9 @@ its required regressions until the replacement passes equivalent checks.
   administration in both browsers and persisted state.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
-  Match Once's configurable upload limits, larger transfers, lightbox,
-  sharing, audio and video. Compare filename replies with Once and
-  preserve D73's signed file identity for inline quotes.
+  Match Once's configurable upload limits, larger transfers, audio
+  and video. Verify native share sheets on a phone. Compare filename
+  replies with Once and preserve D73's signed file identity for inline quotes.
   Extend member deactivation to saved searches when search lands.
   Extend [ban cleanup](../examples/once/web/moderation_test.go) and
   [room cleanup](../examples/once/domain/destroy_room_test.go) to

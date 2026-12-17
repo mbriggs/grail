@@ -33,12 +33,21 @@ try {
   for (const text of ["bad.png","big.png is larger than 1 MiB"]) {
     await page.locator(".message--failed").filter({hasText:text}).waitFor()
   }
-  const picture = page.locator('article a[download="picture.png"]')
+  const picture = page.locator('article a.message-file[download="picture.png"]')
   await picture.locator("img").evaluate(img=>img.decode())
   assert.equal(uploads,2)
   assert.equal(await page.locator("article").count(),1)
   const original = await context.request.get(url+await picture.getAttribute("href"))
   assert.deepEqual(await original.body(),icon)
+  await page.addInitScript(() => {
+    window.shares = []
+    navigator.canShare = ({files}) => files[0].type === "image/png"
+    navigator.share = async ({files:[file]}) => {
+      if (window.refuse) throw new DOMException("Tap again", "NotAllowedError")
+      window.shares.push(file)
+      await new Promise(resolve => window.finishShare = resolve)
+    }
+  })
   await page.reload()
   await editor.waitFor()
   for (const width of [1280,390]) {
@@ -52,6 +61,60 @@ try {
     assert.ok(box.x>=0 && box.x+box.width<=width+1)
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"attachment-"+width+".png"})
   }
+  const viewer = page.getByRole("dialog",{name:/Image Viewer/})
+  const share = viewer.getByRole("button",{name:"Share file",exact:true})
+  const ready = viewer.getByRole("button",{name:"Ready, tap to share"})
+  await picture.click()
+  await viewer.locator("img").evaluate(img=>img.decode())
+  const imageBox = await viewer.locator("img").boundingBox()
+  assert.ok(Math.abs(imageBox.y + imageBox.height / 2 - 422) < 2)
+  const download = viewer.getByRole("link",{name:"Download file"})
+  const close = viewer.getByRole("button",{name:"Close image viewer"})
+  for (const control of [close, download, share]) await control.click({trial:true})
+  assert.ok((await download.boundingBox()).y > 750)
+  if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-390.png"})
+  assert.equal(await download.getAttribute("download"),"picture.png")
+  let downloads = 0
+  await page.route("**/attachment", route => {
+    if (route.request().resourceType() !== "fetch") return route.continue()
+    downloads++
+    if (downloads === 1) return route.fulfill({status:404})
+    return route.continue()
+  })
+  await share.click()
+  await page.evaluate(()=>window.refuse = true)
+  await viewer.getByText("Couldn't share this file").click()
+  await ready.waitFor()
+  await page.evaluate(()=>window.refuse = false)
+  await ready.click()
+  await share.click()
+  assert.equal(downloads,2)
+  assert.deepEqual(await page.evaluate(()=>shares.map(file=>file.name)),["picture.png"])
+  assert.deepEqual(Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await shares[0].arrayBuffer())))),icon)
+  await page.evaluate(()=>{ finishShare(); window.refuse = true })
+  await share.click()
+  await ready.waitFor()
+  await page.keyboard.press("Escape")
+  await page.locator("dialog.lightbox").waitFor({state:"detached"})
+  await picture.click()
+  await share.waitFor()
+  const pending = page.waitForRequest(req => req.resourceType()==="fetch" && req.url().endsWith("/attachment"))
+  let release
+  const paused = new Promise(resolve => release = resolve)
+  await page.route("**/attachment", async route => {
+    await paused
+    await route.continue()
+  }, {times:1})
+  await share.click()
+  const request = await pending
+  const cancelled = page.waitForEvent("requestfailed", req => req === request)
+  await close.click()
+  try {
+    await cancelled
+  } finally {
+    release()
+  }
+  await page.locator("dialog.lightbox").waitFor({state:"detached"})
   await page.getByRole("button",{name:"Reply"}).click()
   assert.equal((await editor.locator("blockquote").textContent()).trim(),"picture.png")
   assert.equal(await editor.locator("img").count(),0)
@@ -68,6 +131,7 @@ try {
   for (const name of ["paste","drop"]) await page.locator('article a[download="'+name+'.txt"]').waitFor()
   await page.locator("article blockquote").filter({hasText:"picture.png"}).waitFor()
   assert.equal(uploads,5)
+  assert.equal(await page.getByRole("button",{name:"Share drop.txt"}).count(),0)
   for (const [name, refuse] of [
     ["offline.png",route => route.abort()],
     ["gone.png",route => route.fulfill({status:404})],

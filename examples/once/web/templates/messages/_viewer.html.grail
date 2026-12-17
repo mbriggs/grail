@@ -1,0 +1,10 @@
+<link rel="stylesheet" href="/assets/viewer.css">
+<template id="image-viewer">
+	<dialog aria-label="Image Viewer (Press escape to close)" class="lightbox" data-turbo="false">
+		<img alt="">
+		<form method="dialog">
+			<button autofocus>Close image viewer</button>
+			<a download>Download file</a>
+		</form>
+	</dialog>
+</template>
