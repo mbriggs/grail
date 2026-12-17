@@ -57,7 +57,7 @@ func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.R
 	if user.Role != "administrator" {
 		return status(403), nil
 	}
-	data, err := readUpload(file)
+	data, err := web.ReadUpload(file)
 	if err != nil {
 		return nil, err
 	}

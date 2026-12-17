@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"io"
 	"mime/multipart"
 	"net/http"
 
@@ -69,6 +70,28 @@ func SingleFile(r *http.Request, name string, maxBytes int64) (*multipart.FileHe
 		return nil, false
 	}
 	return files[0], true
+}
+
+// ReadUpload reads a small file accepted by SingleFile during this request.
+// It closes the file before returning and rejects incomplete reads.
+// For streaming, use header.Open directly.
+func ReadUpload(header *multipart.FileHeader) ([]byte, error) {
+	if header == nil || header.Size < 0 {
+		return nil, http.ErrMissingFile
+	}
+	file, err := header.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, header.Size+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) != header.Size {
+		return nil, errors.New("web: upload size changed after parsing")
+	}
+	return data, nil
 }
 
 // After form parsing and CSRF validation, bound concurrent file handlers

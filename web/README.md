@@ -171,8 +171,11 @@ content in the application.
 Inside `web.Forms`, `header, ok := web.SingleFile(r, "draft", 4096)`
 accepts at most one file up to 4096 bytes. Check `ok` first. A nil
 header with `ok == true` means omitted or unselected. A named empty
-file has a header. Open and close it during the request. The full
-request limit also includes multipart framing and the other fields.
+file has a header. After authorization, use
+`data, err := web.ReadUpload(header)` to read a small upload and close
+it in one call. For streaming, call `header.Open()` and close the file
+before the request ends. The full request limit includes multipart
+framing and the other fields.
 
 Keep credentials and imported data separate from the values used to
 rebuild the form. The [shop import](../cmd/grail/testdata/review_import.go)

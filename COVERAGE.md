@@ -5929,3 +5929,13 @@ once and an unsent post remains recoverable alongside a separate draft.
 Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
+
+### Reading small uploads
+
+Rails ActionDispatch exposes UploadedFile#read. Grail keeps the standard
+multipart header for streaming. [ReadUpload](web/upload.go) adds one
+optional function and 23 framework lines. Both Campfires and the shop
+drop 24 net lines. No added SQL or scaffold code. Allocation, build and
+binary changes are unmeasured. TestReadUpload covers disk and memory,
+a changed length and a removed temporary file. TestNewApp passed on
+SQLite and PostgreSQL with authorization before reading the draft.

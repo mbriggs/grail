@@ -56,18 +56,11 @@ func singleUpload(r *http.Request, key string, limit int64, invalid error) (*cha
 	if header == nil {
 		return nil, nil
 	}
-	file, err := header.Open()
+	data, err := web.ReadUpload(header)
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, invalid
-	}
+
 	return &chat.Upload{Filename: header.Filename, Data: data}, nil
 }
 

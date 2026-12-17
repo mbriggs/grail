@@ -3,7 +3,6 @@ package web
 
 import (
 	"crypto/subtle"
-	"io"
 	"net/http"
 	"os"
 
@@ -24,12 +23,7 @@ func importDraft(r *http.Request, body *string) (bool, error) {
 	if err != nil || key == "" || subtle.ConstantTimeCompare([]byte(key), []byte(os.Getenv("SHOP_IMPORT_KEY"))) != 1 || *body != "" {
 		return false, nil
 	}
-	file, err := header.Open()
-	if err != nil {
-		return false, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(file)
+	data, err := web.ReadUpload(header)
 	if err != nil {
 		return false, err
 	}

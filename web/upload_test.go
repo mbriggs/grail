@@ -264,3 +264,42 @@ func TestFormText(t *testing.T) {
 		}
 	}
 }
+
+func TestReadUpload(t *testing.T) {
+	if data, err := web.ReadUpload(nil); data != nil || err != http.ErrMissingFile {
+		t.Fatal(data, err)
+	}
+	for _, memory := range []int64{0, 1024} {
+		r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "picture.png", Data: []byte("data")})
+		if err := r.ParseMultipartForm(memory); err != nil {
+			t.Fatal(err)
+		}
+		defer r.MultipartForm.RemoveAll()
+		if _, ok := web.SingleFile(r, "photo", 3); ok {
+			t.Fatal("oversized file")
+		}
+		h, ok := web.SingleFile(r, "photo", 4)
+		if !ok || h == nil {
+			t.Fatal("file missing")
+		}
+		for _, size := range []int64{4, 3, 5, 4} {
+			h.Size = size
+			data, err := web.ReadUpload(h)
+			if size == 4 {
+				if err != nil || string(data) != "data" {
+					t.Fatal(data, err)
+				}
+			} else if data != nil || err == nil {
+				t.Fatal("partial read", data, err)
+			}
+		}
+		if memory == 0 {
+			if err := r.MultipartForm.RemoveAll(); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := web.ReadUpload(h); data != nil || err == nil {
+				t.Fatal("removed file", data, err)
+			}
+		}
+	}
+}

@@ -110,7 +110,7 @@ func (c *CustomEmojis) add(ctx context.Context, name string) error {
 	if file == nil {
 		return domain.ErrEmojiImage
 	}
-	data, err := readUpload(file)
+	data, err := web.ReadUpload(file)
 	if err != nil {
 		return err
 	}
