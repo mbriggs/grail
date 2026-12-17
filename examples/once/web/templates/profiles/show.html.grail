@@ -1,3 +1,7 @@
+{% view.Append("head") do %}
+	<link rel="stylesheet" href="/assets/separators.css">
+	<script type="module" src="/assets/frames.js"></script>
+{% end %}
 <nav id="nav"><a class="btn" href="{{ view.Paths }}"><img src="/assets/arrow-left.svg" alt="Back" width="20" height="20"></a>
 	{% render "shared/logout" do %}<img src="/assets/logout.svg" width="20" height="20" alt=""><span class="for-screen-reader">Log out</span>{% end %}
 </nav>
@@ -49,6 +53,15 @@
 		</div>
 	{% end %}
 	<a href="/users/me/push_subscriptions">Push notification subscriptions</a>
+	<div class="margin-block pad-inline pad-block fill-shade border-radius">
+		<menu role="list" aria-label="Room notifications" class="flex flex-column gap margin-none pad">
+			{% for room in data.Shared %}{% render "membership", room %}{% end %}
+			{% if len(data.Shared) > 0 && len(data.Directs) > 0 %}
+				<hr class="separator full-width" style="--border-style: solid">
+			{% end %}
+			{% for room in data.Directs %}{% render "membership", room %}{% end %}
+		</menu>
+	</div>
 	{% render "shared/transfer", data.Transfer %}
 	{% render "appearance" %}
 </section>

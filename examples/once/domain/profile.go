@@ -10,6 +10,34 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+type Profile struct {
+	Name, Email, Bio string
+	Avatar           bool
+	Shared, Directs  []DirectoryEntry
+}
+
+func ProfileFor(ctx context.Context, db *sql.DB, user int64) (Profile, error) {
+	var p Profile
+	err := sqlite.ScanRow(ctx, db, `SELECT name,coalesce(email_address,''),bio,
+ EXISTS(SELECT 1 FROM avatars WHERE user_id=users.id) FROM users WHERE id=? AND status='active'`,
+		[]any{user}, &p.Name, &p.Email, &p.Bio, &p.Avatar)
+	if err != nil {
+		return Profile{}, err
+	}
+	rooms, err := directory(ctx, db, user, " ORDER BY lower(r.name),r.id")
+	if err != nil {
+		return Profile{}, err
+	}
+	for _, room := range rooms {
+		if room.Shared() {
+			p.Shared = append(p.Shared, room)
+		} else {
+			p.Directs = append(p.Directs, room)
+		}
+	}
+	return p, nil
+}
+
 type ProfileEdit struct {
 	Name      *string `db:"name"`
 	Email     *string `db:"email_address"`

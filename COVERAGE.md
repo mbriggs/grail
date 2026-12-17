@@ -6116,6 +6116,18 @@ no generated code or SQL. The account table association and new style
 record add 180 net generated lines. Binary size and allocation changes
 remain unmeasured.
 
+### Campfire profile memberships
+
+Once’s involvement controller suite and a live profile probe passed six
+tests and 64 assertions. TestBrowserProfileMemberships cycles all four
+shared and both direct states without losing unsaved edits. It checks
+reload, both participants’ stored choices and zero per-room HTTP requests
+on entry. The All Talk row measured 318 and 398 CSS pixels wide at 390
+and 1280 in both apps. The Grail crops were one pixel taller.
+TestDirectNames checks the viewer fallback and English list separators.
+TestSearchPlan caught temporary sorting in the first participant query.
+Ordering the window by membership key kept the indexed search plan.
+
 ### Campfire appearance
 
 Once’s profile controller and color scheme system suites passed 26 tests

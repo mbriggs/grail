@@ -157,3 +157,29 @@ func TestInvolvementRace(t *testing.T) {
 		t.Fatal(before, after, err)
 	}
 }
+
+func TestBrowserProfileMemberships(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, _ := twoReaders(t)
+	ctx := t.Context()
+	direct, err := (domain.RoomChange{Type: domain.Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := domain.ChangeInvolvement(ctx, db, 1, 2, "invisible"); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "memberships", admin)
+	for _, tc := range []struct {
+		room, user int64
+		want       string
+	}{
+		{1, 1, "invisible"}, {2, 1, "mentions"}, {direct.ID, 1, "nothing"},
+		{1, 2, "mentions"}, {2, 2, "mentions"}, {direct.ID, 2, "everything"},
+	} {
+		got, err := domain.RoomInvolvement(ctx, db, tc.user, tc.room)
+		if err != nil || got.Mode != tc.want {
+			t.Errorf("%+v: %+v, %v", tc, got, err)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 {% for room in data %}
-	{% if room.Hidden %}
+	{% if room.Hidden() %}
 		<span hidden data-room="{{ room.ID }}" data-name="{{ room.Name }}"></span>
 	{% else %}
 		<div data-room="{{ room.ID }}">

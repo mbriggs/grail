@@ -49,3 +49,24 @@ func TestDirectRoomRace(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectNames(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	ctx := t.Context()
+	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO users(name,password_digest) VALUES('Grace','x'),('Pat','x'),('Chris','x')"); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"Ada", "Grace", "Grace and Pat", "Grace, Pat, and Chris"} {
+		room, err := (domain.RoomChange{Type: domain.Direct, Users: []int64{2, 3, 4}[:i]}).Save(ctx, db, 1, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		profile, err := domain.ProfileFor(ctx, db, 1)
+		if err != nil || len(profile.Directs) != i+1 || profile.Directs[i].ID != room.ID || profile.Directs[i].Name != want {
+			t.Fatal(want, profile.Directs, err)
+		}
+	}
+}

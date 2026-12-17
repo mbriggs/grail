@@ -44,7 +44,11 @@ func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
 	return c.Redirect(c.Request.URL.EscapedPath()), nil
 }
 
-func (c *Involvements) Label(mode string) string {
+func (ApplicationHelper) InvolvementPath(room int64) string {
+	return web.Paths("/rooms").Show(room) + "/involvement"
+}
+
+func (ApplicationHelper) InvolvementLabel(mode string) string {
 	switch mode {
 	case "everything":
 		return "Notifying about all messages"

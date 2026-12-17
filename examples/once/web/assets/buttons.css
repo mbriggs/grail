@@ -37,7 +37,7 @@
   }
 
   /* Circle buttons */
-  &:where(:has(.for-screen-reader):has(img, figure)) {
+  &:where(:has(.for-screen-reader):has(img, figure), .btn--icon) {
     --btn-border-radius: 50%;
     --btn-padding: 0;
 

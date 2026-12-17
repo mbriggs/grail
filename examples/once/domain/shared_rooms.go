@@ -27,27 +27,39 @@ func DirectoryTopic(user int64) string { return fmt.Sprintf("user:%d:rooms", use
 // A direct room has a different display name for each participant.
 const roomTitle = `
  CASE WHEN r.type='Rooms::Direct' THEN coalesce(
-   (SELECT group_concat(name, ', ') FROM (
-     SELECT u.name FROM memberships other JOIN users u ON other.user_id=u.id
-     WHERE other.room_id=r.id AND other.user_id<>viewer.id
-     ORDER BY other.user_id)), viewer.name)
+   (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)
+    FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following
+          FROM memberships other JOIN users u ON other.user_id=u.id
+          WHERE other.room_id=r.id AND other.user_id<>viewer.id
+          WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)
  ELSE r.name END`
 
 type DirectoryEntry struct {
 	Room
-	Hidden, Unread bool
+	Mode   string
+	Unread bool
 }
 
-const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement='invisible',m.unread_at IS NOT NULL` + roomAccess
+func (r DirectoryEntry) Hidden() bool { return r.Mode == "invisible" }
+
+func (r DirectoryEntry) Involvement() Involvement {
+	return Involvement{RoomID: r.ID, Mode: r.Mode, Direct: r.Type == Direct}
+}
+
+const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement,m.unread_at IS NOT NULL` + roomAccess
 const roomAccess = `
  FROM rooms r JOIN memberships m ON m.room_id=r.id
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 
 func Directory(ctx context.Context, db *sql.DB, user int64) ([]DirectoryEntry, error) {
-	rows, err := db.QueryContext(ctx, directorySQL+` ORDER BY
+	return directory(ctx, db, user, ` ORDER BY
  r.type='Rooms::Direct' DESC,
  CASE WHEN r.type='Rooms::Direct' THEN r.updated_at END DESC,
- lower(r.name),r.id`, user)
+ lower(r.name),r.id`)
+}
+
+func directory(ctx context.Context, db *sql.DB, user int64, order string) ([]DirectoryEntry, error) {
+	rows, err := db.QueryContext(ctx, directorySQL+order, user)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +67,7 @@ func Directory(ctx context.Context, db *sql.DB, user int64) ([]DirectoryEntry, e
 	var rooms []DirectoryEntry
 	for rows.Next() {
 		var r DirectoryEntry
-		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Hidden, &r.Unread); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Mode, &r.Unread); err != nil {
 			return nil, err
 		}
 		rooms = append(rooms, r)

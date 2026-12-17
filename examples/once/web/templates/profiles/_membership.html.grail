@@ -1,0 +1,5 @@
+<li class="flex align-center gap margin-none min-width membership-item">
+	<a href="/rooms/{{ data.ID }}" class="overflow-ellipsis fill-shade txt-primary txt-undecorated"><strong>{{ data.Name }}</strong></a>
+	<hr class="separator" aria-hidden="true">
+	<span class="txt-small">{% render "involvements/control", data.Involvement() %}</span>
+</li>

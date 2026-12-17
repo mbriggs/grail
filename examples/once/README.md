@@ -164,6 +164,12 @@ email or password requires the current password. A password change
 replaces all sessions and signals connected clients after commit.
 Avatar downloads here serve the signed-in user's PNG preview.
 
+Use the bells on your profile to change notifications without saving
+or losing other profile edits. Shared rooms cycle through mentions,
+all messages, off and hidden. A hidden room stays on this list so you
+can restore it to the sidebar. Direct conversations switch between
+all messages and off.
+
 Under **Appearance**, choose **Always light**, **Always dark** or
 **Same as device**. The preference stays in this browser. Other tabs
 pick it up when you return to them.
