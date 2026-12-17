@@ -6070,7 +6070,16 @@ time and grouping. Campfire selects portrait metadata with the author
 and keeps signing keys out of rendered posts. The [permalink checks](examples/once/domain/history_test.go)
 still require an indexed lookup and two reads in one snapshot.
 No generated code or framework API changed. Build cost, allocations,
-response cache performance and visual parity of boost controls remain open.
+response cache performance and exact result spacing remain open.
+
+At 375 and 1280 pixels, live Once showed **Add a boost** only beside
+existing reactions in rooms and search. The replay submitted from search.
+Grail's browser test failed at the missing room link. The same Turbo
+frame now serves both pages with one link and a CSS visibility rule.
+Chromium adds and deletes reactions without replacing the search form.
+The [bot replay](examples/once/web/testdata/bots.mjs) removes the last
+reaction during a draft. Canceling then hides the link. This adds no
+script, controller, framework API or database read to page rendering.
 
 ### Campfire bot access
 

@@ -314,7 +314,9 @@ reply to text. Authors and administrators can edit from the same menu.
 For files, the menu offers a download and, on supported devices, sharing.
 Choose **Reply** beside a file to quote it.
 
-Choose **New boost** (+) for up to 16 characters. In a boost, type `:` to find an emoji. Arrow keys change the
+Choose **New boost** (+) for up to 16 characters. If someone has already
+reacted, choose **Add a boost** beside the reactions in the room or in
+search results. Type `:` to find an emoji. Arrow keys change the
 selection, Enter or Tab inserts it, and Escape closes the list. Only the
 person who sent a boost can delete it. Select your reaction or press
 Enter to reveal its delete button. Select the portrait to visit the

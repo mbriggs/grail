@@ -1,12 +1,17 @@
 .boosts, .boost, .boost-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem }
-.boost { background: var(--color-bg); border-radius: .75rem; padding: .1rem .4rem; font-size: .8rem }
+.boosts, .boost-add { vertical-align: middle; margin-top: .3rem }
+.boost, .boost-add { background: var(--color-bg); border: 1px solid var(--line); border-radius: 1rem }
+.boost { padding: .1rem .4rem .1rem .1rem; font-size: .8rem }
+.boost-add { display: none; padding: .25rem }
+.boosts:has(.boost) + turbo-frame .boost-add { display: inline-flex }
+.boost-add::before { content: ""; width: 1rem; height: 1rem; background: currentColor; mask: url(/assets/boost.svg) center/contain no-repeat }
 .boost [data-emoji-only=true] { font-size: 1rem }
 .boost-content { display: inline; background: none; border: none; color: inherit; margin: 0; padding: 0 }
 .boost-content:enabled { cursor: pointer }
 .boost-delete { margin: 0 }
 .boost-delete button, .boost-form button { margin: 0; padding: .2rem .4rem; font-size: .85rem }
-.boost-form { position: relative }
-.boost-form input { width: 12ch; margin: 0 }
+.boost-form { position: relative; max-width: 100% }
+.boost-form input { width: 12ch; min-width: 0; margin: 0 }
 .boost-form .lexxy-prompt-menu { position: absolute; inset: auto auto 100% 0; z-index: 3; max-height: 10rem; overflow-y: auto; background: white; color: black; list-style: none; padding: .3rem }
 .boost-form .lexxy-prompt-menu:empty { display: none }
 .boost-form [aria-selected=true] { background: #e6f1ed }
