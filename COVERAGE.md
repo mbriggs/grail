@@ -5890,6 +5890,12 @@ reconnected readers. Grail denies self-bans and deletes up to 50 posts
 per transaction through the last message ID at ban time. Removing that
 bound in an overlay deleted a post written after unbanning.
 
+The [Once authorization probe](examples/once/testdata/grail_moderation_test.rb)
+checks five member requests with invalid targets or missing fields.
+TestAccountMembers caught a 404 on a malformed ban target. Controller
+filters now return 403 before ID and form validation. The domain still
+checks administrator rights inside the write transaction.
+
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
 `WithoutLayout` method adds seven framework lines. Campfire’s

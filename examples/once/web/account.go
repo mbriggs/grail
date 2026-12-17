@@ -12,6 +12,10 @@ import (
 
 type Account struct{ ApplicationController }
 
+func (*Account) Filters() web.Filters[*Account] {
+	return web.Filters[*Account]{{Before: (*Account).requireAdmin, Except: []string{"Edit"}}}
+}
+
 func (c Account) actions() web.Actions {
 	c.Heading, c.Paths = "Account settings", "/"
 	edit := web.Page("account/edit", (*Account).Edit).WithLayout("layouts/panel")

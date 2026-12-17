@@ -17,7 +17,10 @@ type People struct {
 }
 
 func (*People) Filters() web.Filters[*People] {
-	return web.Filters[*People]{{Before: (*People).setTarget, Except: []string{"Index"}}}
+	return web.Filters[*People]{
+		{Before: (*People).requireAdmin, Only: []string{"Update", "Destroy"}},
+		{Before: (*People).setTarget, Except: []string{"Index"}},
+	}
 }
 
 func (c *People) setTarget(context.Context) (web.Response, error) {
@@ -82,6 +85,10 @@ func (c *People) Destroy(ctx context.Context) (web.Response, error) {
 func (c *People) BanPath(id int64) string { return web.Paths("/users").Show(id) + "/ban" }
 
 type Bans struct{ ApplicationController }
+
+func (*Bans) Filters() web.Filters[*Bans] {
+	return web.Filters[*Bans]{{Before: (*Bans).requireAdmin}}
+}
 
 func (c Bans) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*Bans]{Create: (*Bans).Create, Destroy: (*Bans).Destroy}, web.HTMLOnly)

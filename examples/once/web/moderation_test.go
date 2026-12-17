@@ -232,6 +232,12 @@ func TestAccountMembers(t *testing.T) {
 		t.Fatal("member offered admin controls")
 	}
 	member.Post("/account", url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "account[voice_notes_enabled]": {"0"}}, 403)
+	// Authorization precedes target lookup and form validation.
+	member.Post("/users/missing/ban", url.Values{"authenticity_token": {csrf}}, 403)
+	member.Post("/users/missing/ban", fields(csrf, "DELETE", ""), 403)
+	member.Post("/account/users/missing", fields(csrf, "DELETE", ""), 403)
+	member.Post(self, url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}}, 403)
+	member.Post("/account", url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}}, 403)
 	member.Post(other, fields(csrf, "PATCH", "administrator"), 403)
 	member.Post(self, fields(csrf, "DELETE", ""), 403)
 	edit := admin.Get("/account/edit", 200)
