@@ -192,6 +192,10 @@ func Routes(db *sql.DB) (*Application, error) {
 	if limit == 0 {
 		forms.MaxMultipartBytes = math.MaxInt64
 	}
+	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
+		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
+		handler = policy.Handler(handler)
+	}
 	browser := uploads.Handler(handler)
 	regular := forms.Handler(browser)
 	dynamic.Handle("/", regular)

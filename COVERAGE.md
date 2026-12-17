@@ -5612,9 +5612,15 @@ The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
 tests in 146 files. It checks 92 [system cases](examples/once/testdata/system-cases.txt),
 31 [channel cases](examples/once/testdata/channel-cases.txt),
 3 [mailer cases](examples/once/testdata/mailer-cases.txt),
+11 [script policy cases](examples/once/testdata/integration-cases.txt),
 5 [upload guard cases](examples/once/testdata/middleware-cases.txt) and
 [operator recovery](examples/once/testdata/script-cases.txt) against their
-source lines and Grail test names. The console reset matched Once’s output.
+source lines and Grail test names. All 11 upstream script policy tests
+passed. Chromium loaded the composer and worker and blocked inline and
+attachment scripts. Removing the page policy in an overlay failed
+`TestPagePolicy` on sign-in.
+
+The console reset matched Once’s output.
 Aborting push deletion restored the password and sessions. Removing the
 digest comparison in an overlay failed `TestSessionCredentialFence`.
 

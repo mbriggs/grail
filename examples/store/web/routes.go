@@ -39,6 +39,6 @@ func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	mux.HandleFunc("GET /unsubscribe/{token}", handleUnsubscribe)
 	mux.HandleFunc("POST /unsubscribe/{token}", handleUnsubscribe)
 	// grail:resources
-	root.Handle("/", web.Forms(web.ReportErrors(mux)))
+	root.Handle("/", web.Forms(web.ReportErrors(web.ScriptPolicy{}.Handler(mux))))
 	return root, nil
 }

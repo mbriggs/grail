@@ -1,0 +1,81 @@
+package web
+
+import (
+	"net/http"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// ScriptPolicy restricts page scripts to trusted directories. The zero
+// value blocks scripts and workers. Other resource types such as styles,
+// images and connections remain unrestricted.
+type ScriptPolicy struct {
+	// Scripts contains root-relative or absolute HTTPS directories ending
+	// in a slash. Serve only trusted code at these paths.
+	Scripts []string
+	// Worker is the exact root-relative path of a worker script.
+	Worker string
+}
+
+// Host is request input. In particular, a wildcard, directive separator
+// or scheme must never become part of a source expression.
+var scriptHost = regexp.MustCompile(`^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.?(:[0-9]+)?$`)
+var scriptPath = regexp.MustCompile(`^/[a-zA-Z0-9_./~-]+$`)
+
+func validScriptSource(source string, directory bool) bool {
+	if rest, ok := strings.CutPrefix(source, "https://"); ok {
+		host, suffix, found := strings.Cut(rest, "/")
+		if !directory || !found || !scriptHost.MatchString(host) {
+			return false
+		}
+		source = "/" + suffix
+	}
+	if strings.HasSuffix(source, "/") != directory {
+		return false
+	}
+	name := strings.TrimSuffix(source, "/")
+	return scriptPath.MatchString(name) && path.Clean(name) == name
+}
+
+// Handler validates configured paths at setup and panics on invalid ones.
+// Mount it on page handlers. A response can set a more specific policy,
+// as storage.ServeDownload does for an attachment.
+func (p ScriptPolicy) Handler(next http.Handler) http.Handler {
+	p.Scripts = slices.Clone(p.Scripts)
+	for _, dir := range p.Scripts {
+		if !validScriptSource(dir, true) {
+			panic("web: invalid script directory")
+		}
+	}
+	if p.Worker != "" && !validScriptSource(p.Worker, false) {
+		panic("web: invalid worker path")
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", p.header(r.Host))
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (p ScriptPolicy) header(host string) string {
+	const base = "object-src 'none'; base-uri 'self'; script-src "
+	if !scriptHost.MatchString(host) {
+		return base + "'none'; worker-src 'none'"
+	}
+	scripts := make([]string, 0, len(p.Scripts))
+	for _, dir := range p.Scripts {
+		if strings.HasPrefix(dir, "/") {
+			dir = host + dir
+		}
+		scripts = append(scripts, dir)
+	}
+	if len(scripts) == 0 {
+		scripts = append(scripts, "'none'")
+	}
+	worker := "'none'"
+	if p.Worker != "" {
+		worker = host + p.Worker
+	}
+	return base + strings.Join(scripts, " ") + "; worker-src " + worker
+}

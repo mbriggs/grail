@@ -7,6 +7,7 @@ github.com/mbriggs/grail/web.TestFormIDs
 github.com/mbriggs/grail/web.TestPageSnapshot
 github.com/mbriggs/grail/web.TestPrivateView
 github.com/mbriggs/grail/web.TestPageWithoutLayout
+github.com/mbriggs/grail/web.TestScriptPolicy
 github.com/mbriggs/grail/web.TestAssetSnapshot
 github.com/mbriggs/grail/web.TestAssetEncoding
 github.com/mbriggs/grail/web.TestLogicalAsset
@@ -330,6 +331,7 @@ github.com/mbriggs/grail/examples/store.TestSubscriberLookup
 github.com/mbriggs/grail/examples/store.TestScopedSubscribers
 github.com/mbriggs/grail/examples/store.TestSubscriberImport
 github.com/mbriggs/grail/examples/store/inventory.TestProductEditInputHistories
+github.com/mbriggs/grail/examples/store/web.TestScriptFreeStore
 github.com/mbriggs/grail/examples/store/web.TestEditorBlock
 github.com/mbriggs/grail/examples/store/web.TestProductRollbackFailure
 github.com/mbriggs/grail/examples/store/web.TestSubscriptionControls
@@ -648,6 +650,7 @@ github.com/mbriggs/grail/job/sqlite.TestSQLiteExecStartup
 github.com/mbriggs/grail/job/sqlite.TestSQLiteExecSupervisor
 github.com/mbriggs/grail/examples/once/domain.TestSetupRace
 github.com/mbriggs/grail/examples/once/domain.TestSetupRollback
+github.com/mbriggs/grail/examples/once/web.TestPagePolicy
 github.com/mbriggs/grail/examples/once/web.TestFirstRun
 github.com/mbriggs/grail/examples/once/web.TestPrivateRoomStreams
 github.com/mbriggs/grail/examples/once/web.TestSocketSession

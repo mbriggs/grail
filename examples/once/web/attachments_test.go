@@ -360,7 +360,7 @@ func TestUploadTypes(t *testing.T) {
 		for _, method := range []string{"GET", "HEAD"} {
 			res := reader.Do(httptest.NewRequest(method, path, nil), 200)
 			h := res.Header()
-			if h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
+			if h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
 				t.Fatalf("%s %s served as %v", method, media, h)
 			}
 		}

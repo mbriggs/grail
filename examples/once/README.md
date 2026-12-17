@@ -11,6 +11,10 @@ go test -race ./...
 bin/grail server
 ```
 
+Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
+Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
+before startup disables the page policy. Downloads retain their sandbox.
+
 Choose **Search** beside the message field. Submit words to search
 your rooms and save the query. The newest 100 matches appear in message
 order. Follow the room name to open a message in context. Press Escape

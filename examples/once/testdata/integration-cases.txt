@@ -1,0 +1,6 @@
+# Once integration test and lines | Grail package.Test | comparison and limits
+content_security_policy 8,70 | web.TestPagePolicy,web.TestBrowserScriptPolicy | Sign-in and room pages enforce the policy. Campfire uses external modules and needs no inline hashes.
+content_security_policy 31,59,80 | framework.TestScriptPolicy | Configure explicit HTTPS directories and root-relative prefixes. Grail does not infer paths from Rails asset host settings.
+content_security_policy 96,106 | web.TestPagePolicy,framework.TestScriptPolicy | Scheme-relative host sources keep the port and change on successive requests.
+content_security_policy 116,147 | web.TestBrowserScriptPolicy,web.TestUploadTypes | Chromium blocks a script outside assets. Downloads keep their own sandbox policy.
+content_security_policy 130,140 | web.TestPagePolicy | Only the exact value true disables the page policy at setup.

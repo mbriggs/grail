@@ -42,6 +42,24 @@ defer release()
 See [Campfire’s bot endpoint](../examples/once/web/bot_messages.go)
 for a controller sharing the browser’s image processing budget.
 
+## Restrict page scripts
+
+Wrap the page handler with `web.ScriptPolicy{}.Handler(pages)` to block
+scripts and workers. For an app with external modules and a service worker,
+
+```go
+policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
+root.Handle("/", policy.Handler(pages))
+```
+
+Serve only trusted scripts under those directories. For a CDN, specify
+the full HTTPS directory including the trailing slash. Local paths use
+the request host and port. Use a DNS name or IPv4 address. Other host
+forms, including IPv6 literals, block scripts and workers. Validate
+allowed hosts separately. The handler sets Content-Security-Policy before
+calling the page handler, which can replace it for downloads. Inline
+scripts are blocked. Styles, images and connections remain unrestricted.
+
 ## Public assets
 
 Read a dedicated public directory once at boot. For example, with
