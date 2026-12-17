@@ -20,7 +20,14 @@ type Body struct {
 	OnlyEmoji bool
 }
 
+// Origin identifies a message in a cross-room search result.
+type Origin struct {
+	RoomName, Avatar string
+	SentAt           int64
+}
+
 type Post struct {
+	Origin                      *Origin
 	ID, RoomID, CreatorID       int64
 	Author, ClientID            string
 	Body                        Body
@@ -162,7 +169,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	if err != nil {
 		return nil, err
 	}
-	posts, sources, err := readPosts(rows)
+	posts, sources, err := readPosts(rows, false)
 	if err != nil {
 		return nil, err
 	}
@@ -289,15 +296,28 @@ func broadcastChange(ctx context.Context, tx *sqlite.Tx, room int64, payload []b
 	return err
 }
 
-func readPosts(rows *sql.Rows) ([]Post, []string, error) {
+func readPosts(rows *sql.Rows, withOrigin bool) ([]Post, []string, error) {
 	defer rows.Close()
 	var posts []Post
 	var sources []string
 	for rows.Next() {
 		var p Post
 		var body string
-		if err := rows.Scan(&p.ID, &p.RoomID, &body, &p.ClientID, &p.Author, &p.CreatorID, &p.Filename, &p.MediaType, &p.HasPreview, &p.HasPlayback, &p.FileID); err != nil {
+		fields := []any{&p.ID, &p.RoomID, &body, &p.ClientID, &p.Author, &p.CreatorID, &p.Filename, &p.MediaType, &p.HasPreview, &p.HasPlayback, &p.FileID}
+		var avatar avatarLink
+		if withOrigin {
+			p.Origin = &Origin{}
+			fields = append(fields, &p.Origin.RoomName, &p.Origin.SentAt, &avatar.secret, &avatar.version)
+		}
+		if err := rows.Scan(fields...); err != nil {
 			return nil, nil, err
+		}
+		if withOrigin {
+			path, err := avatar.path(p.CreatorID, p.Author)
+			if err != nil {
+				return nil, nil, err
+			}
+			p.Origin.Avatar = path
 		}
 		sources = append(sources, body)
 		posts = append(posts, p)

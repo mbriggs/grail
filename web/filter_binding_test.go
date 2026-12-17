@@ -221,3 +221,30 @@ func TestInheritedSelector(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCustomCollectionFilters(t *testing.T) {
+	actions := BindActions(catalogActions{}, Methods[*catalogActions]{
+		Index:  (*catalogActions).show,
+		Custom: Custom[*catalogActions]{"Clear": (*catalogActions).show},
+	})
+	mux := http.NewServeMux()
+	NewRoutes(mux).Resources("searches", "id", actions).Collection("DELETE", "clear", actions.Custom("Clear"))
+	for _, tc := range []struct {
+		method, path, member string
+		status               int
+		body                 string
+	}{
+		{"GET", "/searches", "", 200, "/"},
+		{"DELETE", "/searches/clear", "", 303, ""},
+		{"DELETE", "/searches/clear", "Ada", 200, "Ada/"},
+		{"DELETE", "/searches/1", "Ada", 404, ""},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		r.Header.Set("Member", tc.member)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != tc.status || tc.status == 200 && w.Body.String() != tc.body || tc.status == 303 && w.Header().Get("Location") != "/login" {
+			t.Errorf("%v: %v", tc, w)
+		}
+	}
+}

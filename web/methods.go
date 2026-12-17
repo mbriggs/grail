@@ -6,12 +6,15 @@ import (
 	"slices"
 )
 
+// Custom names controller actions outside the standard resource routes.
+type Custom[P any] = map[string]func(P, context.Context) (Response, error)
+
 // Methods binds the controller's resource actions by name. A method can be
 // a method expression or a typed page's Run method. Other actions go in
 // Custom and require an explicit route.
 type Methods[P any] struct {
 	Index, New, Create, Show, Edit, Update, Destroy func(P, context.Context) (Response, error)
-	Custom                                          map[string]func(P, context.Context) (Response, error)
+	Custom                                          Custom[P]
 }
 
 // BindActions prepares a controller's filters once for all its actions.

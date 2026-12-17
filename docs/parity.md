@@ -829,7 +829,11 @@ Safari and Firefox remain unverified.
 Once finds or creates a row and touches its timestamp. SQLite instead
 replaces a unique user and query pair in one statement and trims to ten
 by insertion order. This works because no other record refers to a
-history entry. Grail skips blank queries. The search page is pending.
+history entry. Grail skips blank queries. [Search](../examples/once/web/searches.go)
+records POSTs and clears history through a collection DELETE. Once can
+reuse a cached response per session and database version. Grail sends
+`no-store` on the page containing masked tokens and checks membership
+on every request. There is no server-side response cache for this page.
 
 [Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/models/message/searchable.rb)
 probes 1,000 matches and falls back to a scoped query. Grail walks

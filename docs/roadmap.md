@@ -138,9 +138,9 @@ its required regressions until the replacement passes equivalent checks.
   Verify native share sheets on a phone.
 - [ ] Compare microphone capture and playback on Safari and Firefox.
   Check native playback of generated MP4s on both browsers.
-- [ ] Wire recent searches and full-text results to the search page.
-  Compare navigation, cache revalidation, clearing history and access
-  changes in the browser with Once.
+- [ ] Compare search and room rendering costs with Once’s response
+  cache enabled. Preserve fresh membership and CSRF checks. Revisit
+  search result styling with the shared message and theme work.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread

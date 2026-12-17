@@ -69,6 +69,9 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	users := root.Resources("users", "id", web.Actions{Show: people.Show})
 	users.Resource("ban", Bans{base}.actions())
 
+	searches := Searches{base}.actions()
+	root.Resources("searches", "id", searches).Collection("DELETE", "clear", searches.Custom("Clear"))
+
 	rooms := Rooms{base, names}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Index)
 	room := root.Resources("rooms", "room", rooms)

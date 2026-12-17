@@ -11,6 +11,12 @@ go test -race ./...
 bin/grail server
 ```
 
+Choose **Search** beside the message field. Submit words to search
+your rooms and save the query. The newest 100 matches appear in message
+order. Follow the room name to open a message in context. Escape resets
+the field. **Clear recent searches** removes your ten most recent queries
+after confirmation. Visiting a shared search URL leaves history unchanged.
+
 For an existing database, run `go run ./cmd/reindex` after applying
 the message search migration or bulk importing messages. Use the same
 `GRAIL_SQLITE_PATH` as the server. The command processes 100 messages

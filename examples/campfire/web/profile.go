@@ -46,7 +46,7 @@ func (a *app) profileActions() web.Actions {
 	c.Views = profileViews
 	return web.BindActions(c, web.Methods[*profileController]{
 		Show: profileAction.Run, Update: (*profileController).Update,
-		Custom: map[string]func(*profileController, context.Context) (web.Response, error){"RemoveAvatar": (*profileController).RemoveAvatar},
+		Custom: web.Custom[*profileController]{"RemoveAvatar": (*profileController).RemoveAvatar},
 	})
 }
 

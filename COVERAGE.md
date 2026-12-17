@@ -6020,3 +6020,16 @@ Lexxy initialized and submitted a blank draft. Keeping the field inert
 until initialization passed 15 consecutive replays. [TestBrowserComposer](examples/once/web/testdata/composer.mjs)
 tries to focus the editable node before the first animation frame.
 A Go overlay removing the guard failed that assertion.
+
+### Campfire search page
+
+[HTTP and Chromium](examples/once/web/searches_test.go) cover saved and
+unsaved queries, Escape, a canceled and confirmed clear, the last-room
+return and removal from a closed room by a second browser. Reloading
+removes all 12 hits. An HTTP request with If-None-Match after revocation
+returns fresh HTML. The page uses no-store. A live Once system test
+submitted the same query and found 12 messages at 1280 and 375 pixel
+capture widths. Comparing captures exposed missing room links, local
+times and avatars. Grail now renders them with the results. The theme
+and boost controls still differ. Ordering direct participants by the
+membership index removed the temporary sort from the new title lookup.

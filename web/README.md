@@ -414,9 +414,11 @@ defaults. Use the headers only during this request.
 undeclared check fail at registration. A route alias reuses the same
 bound handler. Inherited selectors also have to match the actions bound
 on each child. Put selectors for optional actions on the child controller.
-For a custom action use `Methods.Custom` and route
-`actions.Custom("Subscribe")` explicitly, as in
-[Stockroom](../examples/store/web/products.go). Controllers declaring
+For a custom action, name the method in `Methods.Custom`. Filters can
+select that name. For example, [Campfire](../examples/once/web/searches.go)
+registers `Custom: web.Custom[*Searches]{"Clear": (*Searches).Clear}` and
+routes `searches.Custom("Clear")` on the collection. See
+[Stockroom](../examples/store/web/products.go) for multiple custom actions. Controllers declaring
 or inheriting filters must use `BindActions`. Standalone HTTP handlers
 keep their own access policy.
 

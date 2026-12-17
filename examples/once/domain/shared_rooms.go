@@ -27,9 +27,10 @@ func DirectoryTopic(user int64) string { return fmt.Sprintf("user:%d:rooms", use
 // A direct room has a different display name for each participant.
 const roomTitle = `
  CASE WHEN r.type='Rooms::Direct' THEN coalesce(
-   (SELECT group_concat(u.name, ', ' ORDER BY u.id)
-    FROM memberships other JOIN users u ON other.user_id=u.id
-    WHERE other.room_id=r.id AND other.user_id<>viewer.id), viewer.name)
+   (SELECT group_concat(name, ', ') FROM (
+     SELECT u.name FROM memberships other JOIN users u ON other.user_id=u.id
+     WHERE other.room_id=r.id AND other.user_id<>viewer.id
+     ORDER BY other.user_id)), viewer.name)
  ELSE r.name END`
 
 type DirectoryEntry struct {

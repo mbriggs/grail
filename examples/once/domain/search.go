@@ -59,12 +59,14 @@ func indexMessage(ctx context.Context, tx *sqlite.Tx, id int64, text, filename s
 
 // Keep the FTS cursor outermost. Walk newest first until 100 visible
 // messages have matched, even across long runs of private results.
-const searchSQL = postFields + `
+const searchSQL = postFields + "," + roomTitle + ",m.created_at/1000," + avatarFields + `
  FROM message_search_index idx CROSS JOIN messages m ON m.id=idx.rowid
  CROSS JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?1
- JOIN users u ON u.id=m.creator_id
+ JOIN rooms r ON r.id=m.room_id
+ JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
+ JOIN users u ON u.id=m.creator_id` + avatarJoins + `
  LEFT JOIN message_files f ON f.message_id=m.id
- WHERE idx.body MATCH ?2 AND EXISTS(SELECT 1 FROM users WHERE id=?1 AND status='active')
+ WHERE idx.body MATCH ?2
  ORDER BY idx.rowid DESC LIMIT 100`
 
 func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host string) ([]Post, error) {
@@ -79,7 +81,7 @@ func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host s
 		if err != nil {
 			return nil, err
 		}
-		posts, sources, err := readPosts(rows)
+		posts, sources, err := readPosts(rows, true)
 		if err != nil {
 			return nil, err
 		}

@@ -174,7 +174,7 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	c.Views = messageViews
 	actions := web.BindActions(c, web.Methods[*roomsController]{
 		Index: (*roomsController).Index, Show: (*roomsController).Show, Destroy: removeRoom(false),
-		Custom: map[string]func(*roomsController, context.Context) (web.Response, error){
+		Custom: web.Custom[*roomsController]{
 			"Home": (*roomsController).Home, "DestroyDirect": removeRoom(true),
 		},
 	})

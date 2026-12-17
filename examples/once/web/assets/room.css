@@ -272,3 +272,4 @@ main > form[inert] { opacity: .6 }
 #recording canvas { max-width: 70% }
 #picked-files > div { flex: none; max-width: 100% }
 #picked-files campfire-audio { width: min(17rem, 70vw) }
+main > form > a { display: grid; place-items: center; min-width: 2rem; height: 2.15rem; text-decoration: none }

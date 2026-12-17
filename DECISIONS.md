@@ -1732,6 +1732,13 @@ wrappers and route aliases. A URL, template name or function address is
 insufficient. Prefer typed references where practical. Validate any names
 at startup and reject unknown actions or skip targets.
 
+Use `web.Custom[*Searches]{"Clear": (*Searches).Clear}` for Once’s
+collection DELETE. This replaces the repeated map and function signature
+in Stockroom and both Campfire ports. An alias retains the same type,
+compile-time checks and runtime representation. The explicit collection
+route keeps Clear distinct from Destroy for filters and leaves member
+DELETE unregistered. No generated code or additional dispatch is needed.
+
 **Controller filters.** Compose inherited and local declarations in order,
 base first. A Go method shadowing a promoted method must never suppress
 the parent chain. Bind callbacks to the current request's controller.

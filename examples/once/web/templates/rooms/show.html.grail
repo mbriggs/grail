@@ -55,6 +55,7 @@
 	</div>
 </template>
 {% render "shared/form", view.Forms().Submission(data.Action, "POST") do %}
+	<a href="/searches" class="search-link" aria-label="Search"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12 12l6 6"/></svg></a>
 	<button type="button" id="attach" aria-label="Attach files" hidden>+</button>
 	<input type="file" id="files" data-limit="{{ data.FileLimit }}" data-limit-label="{{ data.FileLimit.Label() }}" multiple hidden>
 	<div id="pending-files">

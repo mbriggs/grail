@@ -161,7 +161,7 @@ func (c productsController) actions() web.Actions {
 		Edit:    (*productsController).Edit,
 		Update:  (*productsController).Update,
 		Destroy: (*productsController).Destroy,
-		Custom: map[string]func(*productsController, context.Context) (web.Response, error){
+		Custom: web.Custom[*productsController]{
 			"Patch":       (*productsController).Patch,
 			"Subscribe":   (*productsController).Subscribe,
 			"Unsubscribe": (*productsController).Unsubscribe,
