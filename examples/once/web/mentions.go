@@ -51,7 +51,7 @@ func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
 	if q.Has("room_id") {
 		room, invalid := params.Scalar[int64](q["room_id"])
 		if invalid != nil || room <= 0 {
-			return status(404), nil
+			return web.Head(404), nil
 		}
 		list, err = domain.Suggestions(ctx, c.DB, c.UserID, room, query)
 	} else {

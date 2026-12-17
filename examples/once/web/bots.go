@@ -99,7 +99,7 @@ var botFields = params.Permit(botField("name"), botField("webhook_url")).WithRoo
 func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 	edit, err := web.Permitted(c.Request, botFields)
 	if err != nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	path := c.Paths.New()
 	if c.target != 0 {

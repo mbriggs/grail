@@ -67,10 +67,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		}
 		return nil, err
 	}
-	return func(w http.ResponseWriter) error {
-		w.WriteHeader(http.StatusNoContent)
-		return nil
-	}, nil
+	return web.Head(http.StatusNoContent), nil
 }
 
 func patchFailure(format string, status int, issues model.Errors[inventory.Product]) web.Response {

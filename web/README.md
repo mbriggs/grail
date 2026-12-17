@@ -500,6 +500,12 @@ c.Views = loadViews(show, newPage)
 mux.HandleFunc("GET /products/{id}", web.Action(c, show.Run))
 ```
 
+For an empty response, return `web.Head(http.StatusNoContent), nil`.
+Set any headers first. For example, set `c.Header().Set("Location", path)`
+before returning `web.Head(http.StatusCreated), nil`. Grail leaves
+`Content-Type` unset unless you supply it. Returning `web.Head` from a
+before filter stops the action.
+
 For a JSON response, return `web.RenderJSON(products, http.StatusOK), nil`.
 Grail stages the headers and body together, so an encoding error discards
 the partial response. It uses `encoding/json/v2` with HTML escaping. A nil

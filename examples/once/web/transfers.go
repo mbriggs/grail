@@ -30,7 +30,7 @@ func (c *Transfers) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	token, err := domain.AcceptTransfer(ctx, c.DB, r.PathValue("token"), sessionToken(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
-		return status(http.StatusBadRequest), nil
+		return web.Head(http.StatusBadRequest), nil
 	}
 	if err != nil {
 		return nil, err

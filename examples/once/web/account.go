@@ -86,11 +86,11 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	if form := r.MultipartForm; form != nil && len(form.File) > 0 {
 		if len(form.File) != 1 || len(form.File["account[logo]"]) == 0 {
-			return status(400), nil
+			return web.Head(400), nil
 		}
 		for key := range r.PostForm {
 			if strings.HasPrefix(key, "account[") {
-				return status(400), nil
+				return web.Head(400), nil
 			}
 		}
 		file, ok := web.SingleFile(r, "account[logo]", 1<<20)
@@ -101,10 +101,10 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	}
 	edit, err := web.Permitted(c.Request, accountFields)
 	if err != nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	if edit.VerifyEmailAddresses != nil && !c.Invites.Enabled() {
-		return status(404), nil
+		return web.Head(404), nil
 	}
 	err = domain.UpdateSettings(ctx, c.DB, c.UserID, edit)
 	if err == domain.ErrAccountName {

@@ -57,14 +57,14 @@ func (c *Imports) Create(ctx context.Context) (web.Response, error) {
 		release, ok := c.uploads.Try()
 		if !ok {
 			c.Header().Set("Retry-After", "1")
-			return status(503), nil
+			return web.Head(503), nil
 		}
 		defer release()
 		file, err = storage.SpoolUpload(r.Body, "export", "", math.MaxInt64)
 	} else {
 		header, ok := web.SingleFile(r, "import[export]", math.MaxInt64)
 		if !ok || header == nil {
-			return status(400), nil
+			return web.Head(400), nil
 		}
 		file, err = storage.OpenUpload(header)
 	}

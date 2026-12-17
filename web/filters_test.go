@@ -41,7 +41,7 @@ func beforeStep(name string) testFilter {
 	return testFilter{Name: name, Before: func(c *filterController, _ context.Context) (Response, error) {
 		c.log(name)
 		if c.stop == name {
-			return func(w http.ResponseWriter) error { w.WriteHeader(403); return nil }, nil
+			return Head(403), nil
 		}
 		return nil, nil
 	}}
@@ -93,7 +93,7 @@ func (*FilterParent) Filters() Filters[*FilterParent] {
 func (c *FilterParent) check(s string) (Response, error) {
 	c.log(s)
 	if c.stop == s {
-		return func(w http.ResponseWriter) error { w.WriteHeader(http.StatusForbidden); return nil }, nil
+		return Head(http.StatusForbidden), nil
 	}
 	return nil, nil
 }
@@ -206,7 +206,7 @@ func TestFilterPrefix(t *testing.T) {
 			}}, aroundStep("outer")}
 			act := filtered(chain, func(c *filterController, _ context.Context) (Response, error) {
 				c.log("action")
-				return func(w http.ResponseWriter) error { w.WriteHeader(204); return nil }, nil
+				return Head(204), nil
 			})
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(ctx, "GET", "/", nil)

@@ -47,12 +47,12 @@ func (c *Boosts) Index(ctx context.Context) (domain.Post, error) {
 func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, boostFields)
 	if err != nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	render := appendBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	_, err = c.target.Add(ctx, c.DB, input.Content, render)
 	if report.Single(err) && errors.Is(err, domain.ErrBoost) {
-		return status(422), nil
+		return web.Head(422), nil
 	}
 	if err != nil {
 		return nil, err

@@ -150,6 +150,16 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 	return out.send(ctx, w, response)
 }
 
+// Head returns an empty response with the given final HTTP status.
+// Set headers on the controller before returning it. In a before
+// filter, returning Head stops the action even though the body is empty.
+func Head(status int) Response {
+	return func(w http.ResponseWriter) error {
+		w.WriteHeader(status)
+		return nil
+	}
+}
+
 // RenderJSON encodes data with encoding/json/v2 and stages the status,
 // headers and body together. Strings are JSON strings, even if they look
 // like encoded objects.

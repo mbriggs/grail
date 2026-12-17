@@ -49,7 +49,7 @@ func (c *Logos) Destroy(ctx context.Context) (web.Response, error) {
 
 func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.Response, error) {
 	if !c.Administrator {
-		return status(403), nil
+		return web.Head(403), nil
 	}
 	data, err := web.ReadUpload(file)
 	if err != nil {

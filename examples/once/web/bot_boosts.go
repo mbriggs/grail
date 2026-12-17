@@ -50,5 +50,5 @@ func (c *BotBoosts) Destroy(ctx context.Context) (web.Response, error) {
 	if err := c.target.Boosts().Remove(ctx, c.DB, id, render); err != nil {
 		return botFailure(err)
 	}
-	return status(204), nil
+	return web.Head(204), nil
 }

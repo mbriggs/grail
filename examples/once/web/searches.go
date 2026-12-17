@@ -45,7 +45,7 @@ func (c *Searches) Index(ctx context.Context) (results, error) {
 func (c *Searches) Create(ctx context.Context) (web.Response, error) {
 	raw, err := params.Scalar[string](c.Request.PostForm["q"])
 	if err != nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	query := domain.SearchQuery(raw)
 	if err := domain.RecordSearch(ctx, c.DB, c.UserID, query); err != nil {

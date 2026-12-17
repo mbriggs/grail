@@ -116,7 +116,7 @@ func (c *BotMessages) Destroy(ctx context.Context) (web.Response, error) {
 	if err := c.target.Destroy(ctx, c.DB, render); err != nil {
 		return botFailure(err)
 	}
-	return status(204), nil
+	return web.Head(204), nil
 }
 
 type saveDraft func(context.Context, domain.Draft) (web.Response, error)
@@ -125,7 +125,7 @@ func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Respon
 	r := c.Request
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil && r.Header.Get("Content-Type") != "" {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	if media == "multipart/form-data" {
 		return c.upload(ctx, save)
@@ -140,10 +140,10 @@ func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Respon
 func botText(r *http.Request) (string, web.Response) {
 	text, err := io.ReadAll(io.LimitReader(r.Body, (64<<10)+1))
 	if err != nil || len(text) > 64<<10 || !utf8.Valid(text) {
-		return "", status(400)
+		return "", web.Head(400)
 	}
 	if strings.TrimSpace(string(text)) == "" {
-		return "", status(422)
+		return "", web.Head(422)
 	}
 	return string(text), nil
 }
@@ -161,11 +161,11 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 	}
 	var tooLarge *http.MaxBytesError
 	if err != nil && !errors.As(err, &tooLarge) {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	part, ok := web.SingleFile(r, "attachment", math.MaxInt64)
 	if !ok {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	if tooLarge != nil || part != nil && part.Size > limit {
 		return func(w http.ResponseWriter) error {
@@ -176,12 +176,12 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 		}, nil
 	}
 	if part == nil || len(r.MultipartForm.File) != 1 {
-		return status(422), nil
+		return web.Head(422), nil
 	}
 	release, ok := c.uploads.Try()
 	if !ok {
 		c.Header().Set("Retry-After", "1")
-		return status(503), nil
+		return web.Head(503), nil
 	}
 	defer release()
 	file, err := storage.OpenUpload(part)
@@ -199,7 +199,7 @@ func (c *BotMessages) publish(ctx context.Context, draft domain.Draft) (web.Resp
 		return botFailure(err)
 	}
 	c.Header().Set("Location", c.messageURL(id))
-	return status(201), nil
+	return web.Head(201), nil
 }
 
 func absoluteURL(r *http.Request, path string) string {
@@ -224,9 +224,9 @@ func botFailure(err error) (web.Response, error) {
 	if report.Single(err) {
 		switch {
 		case errors.Is(err, domain.ErrBody), errors.Is(err, domain.ErrBoost):
-			return status(422), nil
+			return web.Head(422), nil
 		case errors.Is(err, domain.ErrUnauthorized), errors.Is(err, domain.ErrForbidden):
-			return status(403), nil
+			return web.Head(403), nil
 		}
 	}
 	return nil, err

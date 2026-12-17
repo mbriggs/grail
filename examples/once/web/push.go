@@ -42,30 +42,30 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 		}
 		obj, ok := params.JSONObject(body)
 		if !ok {
-			return status(400), nil
+			return web.Head(400), nil
 		}
 		fields, ok := params.JSONObject(obj[pushFields.Root()])
 		if !ok {
-			return status(400), nil
+			return web.Head(400), nil
 		}
 		sub, err = pushFields.ApplyJSON(sub, fields)
 	case "application/x-www-form-urlencoded", "multipart/form-data":
 		sub, err = web.Permitted(r, pushFields)
 	default:
-		return status(415), nil
+		return web.Head(415), nil
 	}
 	if err != nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	sub.UserAgent = r.UserAgent()
 	err = sub.Register(ctx, c.DB, sessionToken(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
-		return status(401), nil
+		return web.Head(401), nil
 	}
 	if report.Single(err) && errors.Is(err, domain.ErrPushEndpoint) {
-		return status(422), nil
+		return web.Head(422), nil
 	}
-	return status(http.StatusOK), err
+	return web.Head(http.StatusOK), err
 }
 
 func (c *PushSubscriptions) Destroy(ctx context.Context) (web.Response, error) {

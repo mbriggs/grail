@@ -70,7 +70,7 @@ var roleFields = params.Permit(domain.Users.Role).Must()
 func (c *People) Update(ctx context.Context) (web.Response, error) {
 	user, err := web.Permitted(c.Request, roleFields)
 	if err != nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	return c.moderated("/account/edit", domain.ChangeRole(ctx, c.DB, c.UserID, c.target, user.Role))
 }
@@ -101,7 +101,7 @@ func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
 
 func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
 	if report.Single(err) && errors.Is(err, domain.ErrForbidden) {
-		return status(403), nil
+		return web.Head(403), nil
 	}
 	if err != nil {
 		return nil, err

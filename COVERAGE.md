@@ -5447,6 +5447,11 @@ Build and allocation costs were unmeasured.
 
 ## Fresh Campfire
 
+`TestHeadResponse` checks empty responses through dispatch, including
+staged Location headers and rejection of invalid final statuses. Forcing
+200 in an overlay failed the test. Campfire uses `web.Head` at 62 former
+private helper calls and Stockroom uses it for a successful PATCH.
+
 The [controller check](internal/testcases/controllers.go) scans example
 web packages, direct HTTP handlers and both generated shops for SQL
 statements and driver calls. It caught both queries when replayed against

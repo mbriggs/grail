@@ -37,7 +37,7 @@ func (*RoomForms) Filters() web.Filters[*RoomForms] {
 
 func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
 	if c.Kind != domain.Direct && !c.CanCreateRooms {
-		return status(403), nil
+		return web.Head(403), nil
 	}
 	return nil, nil
 }
@@ -140,15 +140,15 @@ func (c *RoomForms) Update(ctx context.Context) (web.Response, error) {
 func (c *RoomForms) save(ctx context.Context, id int64) (web.Response, error) {
 	change, ok := c.change(c.Request)
 	if !ok {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	room, err := change.Save(ctx, c.DB, c.UserID, id)
 	if report.Single(err) {
 		switch {
 		case errors.Is(err, domain.ErrForbidden):
-			return status(403), nil
+			return web.Head(403), nil
 		case errors.Is(err, domain.ErrRoomInput):
-			return status(422), nil
+			return web.Head(422), nil
 		}
 	}
 	if err != nil {

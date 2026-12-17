@@ -39,7 +39,7 @@ func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, names
 	if report.Single(err) {
 		switch {
 		case errors.Is(err, domain.ErrForbidden):
-			return status(403), nil
+			return web.Head(403), nil
 		case errors.Is(err, sql.ErrNoRows):
 			return c.redirectAlert("/", "Room not found or inaccessible")
 		}

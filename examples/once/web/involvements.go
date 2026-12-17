@@ -32,11 +32,11 @@ func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
 	}
 	mode, err := web.FormText(c.Request, "involvement")
 	if err != nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	err = domain.ChangeInvolvement(ctx, c.DB, c.UserID, id, mode)
 	if report.Single(err) && errors.Is(err, domain.ErrRoomInput) {
-		return status(422), nil
+		return web.Head(422), nil
 	}
 	if err != nil {
 		return nil, err

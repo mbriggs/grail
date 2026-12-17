@@ -48,10 +48,6 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 	return web.MustLoadApplicationViews(files, entries...)
 }
 
-func status(code int) web.Response {
-	return func(w http.ResponseWriter) error { w.WriteHeader(code); return nil }
-}
-
 const sessionCookie = "session_token"
 
 func (c *ApplicationController) found(target string) web.Response {
@@ -130,7 +126,7 @@ func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response,
 		return nil, err
 	}
 	if blocked {
-		return status(http.StatusTooManyRequests), nil
+		return web.Head(http.StatusTooManyRequests), nil
 	}
 	return nil, nil
 }
@@ -179,7 +175,7 @@ func (c *ApplicationController) transition(token, target string) web.Response {
 
 func (c *ApplicationController) requireAdmin(context.Context) (web.Response, error) {
 	if !c.Administrator {
-		return status(403), nil
+		return web.Head(403), nil
 	}
 	c.Header().Set("Referrer-Policy", "no-referrer")
 	return nil, nil

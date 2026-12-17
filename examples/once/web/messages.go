@@ -95,7 +95,7 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 	}
 	c.format = c.Negotiate(offers...)
 	if c.format == "" {
-		return status(406), nil
+		return web.Head(406), nil
 	}
 	return nil, nil
 }
@@ -103,14 +103,14 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	h := domain.History{Host: c.Request.Host, Room: c.ref.Room, Viewer: c.UserID}
 	if !historyCursor(c.Request, &h) {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	posts, err := h.Page(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
 	if len(posts) == 0 {
-		return status(204), nil
+		return web.Head(204), nil
 	}
 	return web.RenderPrivate(c, messageList, posts), nil
 }
@@ -123,7 +123,7 @@ func (c *Messages) load(ctx context.Context) (web.Response, error) {
 
 func (c *Messages) ensureCanAdminister(context.Context) (web.Response, error) {
 	if !c.detail.CanAdminister {
-		return status(403), nil
+		return web.Head(403), nil
 	}
 	return nil, nil
 }
@@ -140,12 +140,12 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	input, err := web.Permitted(r, messageFields)
 	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	c.draft.ClientMessageID = input.ClientID
 	if input.Body != nil {
 		if len(*input.Body) > 64<<10 {
-			return status(400), nil
+			return web.Head(400), nil
 		}
 		c.draft.Body = *input.Body
 		c.draft.ClearCaption = *input.Body == ""
@@ -153,7 +153,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
 		part := input.Attachment
 		if len(r.MultipartForm.File) != 1 || part == nil || c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
-			return status(400), nil
+			return web.Head(400), nil
 		}
 		// Avoid decoding an outsider's upload. Writes recheck under the
 		// writer lock in case membership changes during processing.
@@ -202,10 +202,10 @@ func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
 	if report.Single(err) && errors.Is(err, domain.ErrBody) {
-		return status(422), nil
+		return web.Head(422), nil
 	}
 	if report.Single(err) && errors.Is(err, domain.ErrForbidden) {
-		return status(403), nil
+		return web.Head(403), nil
 	}
 	if err != nil {
 		return nil, err

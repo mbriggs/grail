@@ -70,7 +70,7 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 	if fieldsErr != nil {
 		issues, ok := errors.AsType[model.Errors[domain.ProfileEdit]](fieldsErr)
 		if !ok || !issues.HasCode(nil, "missing") {
-			return status(400), nil
+			return web.Head(400), nil
 		}
 	}
 	if edit.Challenge != "" {
@@ -87,7 +87,7 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 		return response, err
 	}
 	if fieldsErr != nil && edit.Avatar == nil {
-		return status(400), nil
+		return web.Head(400), nil
 	}
 	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionToken(c.Request), edit)
 	if err != nil {
@@ -138,7 +138,7 @@ func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
 	}
 	photo := storage.Preview(avatar.Data)
 	if photo == nil {
-		return status(404), nil
+		return web.Head(404), nil
 	}
 	return func(w http.ResponseWriter) error {
 		photo(w, c.Request)

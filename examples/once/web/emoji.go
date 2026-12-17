@@ -36,7 +36,7 @@ func (c *CustomEmojis) permissions(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	if !allowed && c.Request.Method == "POST" {
-		return status(403), nil
+		return web.Head(403), nil
 	}
 	c.canAdd = allowed
 	return nil, nil
@@ -73,7 +73,7 @@ func (c *CustomEmojis) Show(ctx context.Context) (web.Response, error) {
 func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
 	format := c.Negotiate(web.HTML, web.TurboStream)
 	if format == "" {
-		return status(406), nil
+		return web.Head(406), nil
 	}
 	input, err := web.Permitted(c.Request, emojiFields)
 	if err != nil {

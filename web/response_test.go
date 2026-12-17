@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"io"
 	"net/http"
@@ -190,6 +191,28 @@ func TestBufferedStatus(t *testing.T) {
 		}
 		if err != nil || w.Code != status || w.Header().Get("X-Test") != "staged" {
 			t.Errorf("status %d: %v %v", status, w, err)
+		}
+	}
+}
+
+func TestHeadResponse(t *testing.T) {
+	for _, code := range []int{0, 103, 199, 200, 201, 204, 205, 304, 403, 422, 503, 599, 600} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/messages", nil)
+		err := web.Dispatch(w, r, web.Controller{}, func(c *web.Controller, _ context.Context) (web.Response, error) {
+			c.Header().Set("Location", "/messages/1")
+			return web.Head(code), nil
+		})
+		if code < 200 || code > 599 {
+			w.WriteHeader(500)
+			if err == nil || w.Code != 500 || w.Header().Get("Location") != "" {
+				t.Errorf("published invalid status %d: %v", code, err)
+			}
+			continue
+		}
+		h := w.Result().Header
+		if err != nil || w.Code != code || h.Get("Location") != "/messages/1" || h.Get("Content-Type") != "" || w.Body.Len() != 0 {
+			t.Errorf("Head(%d): %v, %v", code, w, err)
 		}
 	}
 }
