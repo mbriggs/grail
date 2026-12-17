@@ -29,7 +29,7 @@ func TestLiteralEmoji(t *testing.T) {
 	if err != nil || strings.Count(string(live), "<img") != 1 || !strings.Contains(string(live), `&lt;b&gt; <img class="custom-emoji" src="/account/custom_emojis/1"`) || !strings.Contains(string(live), " :other:</p>"+literal) {
 		t.Fatal(string(live), err)
 	}
-	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	ref := MessageRef{Room: 1, Viewer: Viewer{UserID: 1}, ID: 1}
 	if err := RemoveEmoji(ctx, db, 1, 1); err != nil {
 		t.Fatal(err)
 	}

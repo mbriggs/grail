@@ -88,7 +88,7 @@ func (ref MessageRef) QuotedPreview(ctx context.Context, db sqlite.DB, file stri
 
 func (ref MessageRef) preview(ctx context.Context, db sqlite.DB, file *string) ([]byte, error) {
 	var data []byte
-	err := sqlite.ScanRow(ctx, db, "SELECT f.preview FROM message_files f"+fileAccess+" AND f.preview IS NOT NULL AND (?4 IS NULL OR f.file_id=?4)", []any{ref.Room, ref.ID, ref.Viewer, file}, &data)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.preview FROM message_files f"+fileAccess+" AND f.preview IS NOT NULL AND (?4 IS NULL OR f.file_id=?4)", []any{ref.Room, ref.ID, ref.Viewer.UserID, file}, &data)
 	return data, err
 }
 
@@ -97,7 +97,7 @@ func (ref MessageRef) preview(ctx context.Context, db sqlite.DB, file *string) (
 func (ref MessageRef) File(ctx context.Context, db sqlite.DB) (string, io.ReadSeeker, error) {
 	var name, fileID, accessID string
 	var size int64
-	err := sqlite.ScanRow(ctx, db, "SELECT f.filename,f.byte_size,f.file_id,a.access_id FROM message_files f"+fileAccess, []any{ref.Room, ref.ID, ref.Viewer}, &name, &size, &fileID, &accessID)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.filename,f.byte_size,f.file_id,a.access_id FROM message_files f"+fileAccess, []any{ref.Room, ref.ID, ref.Viewer.UserID}, &name, &size, &fileID, &accessID)
 	if err != nil {
 		return "", nil, err
 	}
@@ -107,7 +107,7 @@ func (ref MessageRef) File(ctx context.Context, db sqlite.DB) (string, io.ReadSe
 func (ref MessageRef) Playback(ctx context.Context, db sqlite.DB) (io.ReadSeeker, error) {
 	var size int64
 	var fileID, accessID string
-	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size,f.file_id,a.access_id FROM message_files f"+fileAccess+" AND f.playable_size IS NOT NULL", []any{ref.Room, ref.ID, ref.Viewer}, &size, &fileID, &accessID)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size,f.file_id,a.access_id FROM message_files f"+fileAccess+" AND f.playable_size IS NOT NULL", []any{ref.Room, ref.ID, ref.Viewer.UserID}, &size, &fileID, &accessID)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (ref MessageRef) reader(ctx context.Context, db sqlite.DB, size int64, file
 	query := "SELECT p.data FROM " + table + " p JOIN message_files f USING(message_id)" + fileAccess + " AND p.position=? AND f.file_id=? AND a.access_id=?"
 	return partReader(size, func(index int64) ([]byte, error) {
 		var data []byte
-		err := sqlite.ScanRow(ctx, db, query, []any{ref.Room, ref.ID, ref.Viewer, index, fileID, accessID}, &data)
+		err := sqlite.ScanRow(ctx, db, query, []any{ref.Room, ref.ID, ref.Viewer.UserID, index, fileID, accessID}, &data)
 		return data, err
 	})
 }

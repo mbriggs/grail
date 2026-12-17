@@ -303,8 +303,9 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 
 // MessageRef always resolves through the viewer's active room membership.
 type MessageRef struct {
-	Host             string
-	Room, ID, Viewer int64
+	Host     string
+	Room, ID int64
+	Viewer   Viewer
 }
 
 type MessageDetail struct {
@@ -320,11 +321,11 @@ func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, erro
 func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
 	var row postRow
 	var allowed bool
-	err := sqlite.ScanRow(ctx, db, postFields+`,m.creator_id=viewer.id OR viewer.role='administrator'
+	err := sqlite.ScanRow(ctx, db, postFields+`,m.creator_id=viewer.id OR (? AND viewer.role='administrator')
  FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id`+avatarJoins+`
  JOIN memberships a ON a.room_id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Room, ref.ID, ref.Viewer}, row.fields(&allowed)...)
+ WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Viewer.Administrator, ref.Room, ref.ID, ref.Viewer.UserID}, row.fields(&allowed)...)
 	if err != nil {
 		return MessageDetail{}, err
 	}
@@ -338,7 +339,7 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	}
 	p.Body = bodies[0].content
 	posts := []Post{p}
-	if err := loadBoosts(ctx, db, ref.Viewer, posts); err != nil {
+	if err := loadBoosts(ctx, db, ref.Viewer.UserID, posts); err != nil {
 		return MessageDetail{}, err
 	}
 	detail := MessageDetail{Post: posts[0], CanAdminister: allowed}

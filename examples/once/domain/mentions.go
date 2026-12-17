@@ -56,7 +56,7 @@ func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error
 // Quote issues a reference only for the file the reader actually saw.
 func (ref MessageRef) Quote(ctx context.Context, db *sql.DB, file string) (string, error) {
 	var id string
-	if err := sqlite.ScanRow(ctx, db, "SELECT f.file_id FROM message_files f"+fileAccess+" AND f.file_id=?", []any{ref.Room, ref.ID, ref.Viewer, file}, &id); err != nil {
+	if err := sqlite.ScanRow(ctx, db, "SELECT f.file_id FROM message_files f"+fileAccess+" AND f.file_id=?", []any{ref.Room, ref.ID, ref.Viewer.UserID, file}, &id); err != nil {
 		return "", err
 	}
 	keys, err := attachmentSigners(ctx, db)

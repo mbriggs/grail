@@ -107,7 +107,7 @@ func TestMessageSearch(t *testing.T) {
 	check("NEAR")
 	check("?!")
 	check("salt OR")
-	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	ref := MessageRef{Room: 1, Viewer: Viewer{UserID: 1}, ID: 1}
 	fail := func(Post) ([]byte, error) { return nil, errors.New("render") }
 	if _, err := ref.Update(ctx, db, Draft{Body: "sharks"}, fail); err == nil {
 		t.Fatal("accepted failed edit")
@@ -218,7 +218,7 @@ func TestSearchRooms(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	token, err := (MessageRef{Room: 1, Viewer: 1, ID: 1}).Quote(ctx, db, file)
+	token, err := (MessageRef{Room: 1, Viewer: Viewer{UserID: 1}, ID: 1}).Quote(ctx, db, file)
 	if err != nil {
 		t.Fatal(err)
 	}

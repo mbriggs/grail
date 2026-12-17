@@ -28,7 +28,7 @@ func TestLinkPreview(t *testing.T) {
 	if err != nil || string(live) != string(card.Content) || !strings.Contains(string(live), "Read &lt;this&gt;") {
 		t.Fatal(string(live), err)
 	}
-	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	ref := MessageRef{Room: 1, Viewer: Viewer{UserID: 1}, ID: 1}
 	detail, err := ref.Find(ctx, db)
 	if err != nil || detail.Post.Body.Text != href || !strings.Contains(detail.Editor, card.SGID) || strings.Contains(detail.Editor, "impostor") {
 		t.Fatal(detail, err)
@@ -65,7 +65,7 @@ func TestArchivedPreviews(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ref := MessageRef{Viewer: 1, Room: 1, ID: id, Host: "chat.example:3000"}
+		ref := MessageRef{Viewer: Viewer{UserID: 1}, Room: 1, ID: id, Host: "chat.example:3000"}
 		detail, err := ref.Find(ctx, db)
 		if err != nil {
 			t.Fatal(err)

@@ -45,7 +45,7 @@ func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, e
 		if err != nil {
 			return 0, Reaction{}, err
 		}
-		b.Viewer = ref.Viewer
+		b.Viewer = ref.Viewer.UserID
 	}
 	var room int64
 	var photo avatarLink

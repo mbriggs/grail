@@ -81,7 +81,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 
 func (c *Messages) setMessage(context.Context) (web.Response, error) {
 	id, err := web.ID(c.Request)
-	c.ref = domain.MessageRef{Host: c.Request.Host, Viewer: c.UserID, Room: c.roomID, ID: id}
+	c.ref = domain.MessageRef{Host: c.Request.Host, Viewer: c.Viewer, Room: c.roomID, ID: id}
 	return nil, err
 }
 

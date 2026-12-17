@@ -222,3 +222,43 @@ func TestSessionSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMessagePrivileges(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	render := func(Post) ([]byte, error) { return []byte("post"), nil }
+	if _, err := (Draft{Body: "original"}).Publish(ctx, db, 1, 2, render); err != nil {
+		t.Fatal(err)
+	}
+	role := func(name string) Viewer {
+		t.Helper()
+		if _, err := db.Exec("UPDATE users SET role=? WHERE id=1", name); err != nil {
+			t.Fatal(err)
+		}
+		v, err := CurrentViewer(ctx, db, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	denied := func(v Viewer) {
+		t.Helper()
+		ref := MessageRef{Room: 1, ID: 1, Viewer: v}
+		detail, err := ref.Find(ctx, db)
+		if err != nil || detail.CanAdminister || detail.Editor != "" {
+			t.Error("editor", detail.CanAdminister, err)
+		}
+		reject := func(Post) ([]byte, error) { return nil, errors.New("unauthorized write reached renderer") }
+		if _, err := ref.Update(ctx, db, Draft{Body: "replacement"}, reject); !errors.Is(err, ErrForbidden) {
+			t.Error("update", err)
+		}
+		if _, err := ref.Destroy(ctx, db, reject); !errors.Is(err, ErrForbidden) {
+			t.Error("destroy", err)
+		}
+	}
+	admin := role("administrator")
+	member := role("member")
+	denied(admin)
+	role("administrator")
+	denied(member)
+}

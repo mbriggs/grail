@@ -23,7 +23,7 @@ func TestVideoPublication(t *testing.T) {
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
-	ref := MessageRef{Viewer: 2, Room: 1, ID: 1}
+	ref := MessageRef{Viewer: Viewer{UserID: 2}, Room: 1, ID: 1}
 	playback := bytes.Repeat([]byte("video"), partSize/4)
 	deleted := false
 	calls := 0
@@ -120,7 +120,7 @@ func TestVideoRedelivery(t *testing.T) {
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
-	ref := MessageRef{Viewer: 2, Room: 1, ID: 1}
+	ref := MessageRef{Viewer: Viewer{UserID: 2}, Room: 1, ID: 1}
 	var updates int
 	update := func(p Post) ([]byte, error) {
 		updates++
@@ -173,7 +173,7 @@ func TestReplacedVideo(t *testing.T) {
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
-	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	ref := MessageRef{Room: 1, Viewer: Viewer{UserID: 1}, ID: 1}
 	_, download, err := ref.File(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,7 @@ func TestAudioPublication(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(1)
-	ref := MessageRef{Viewer: 1, Room: 1, ID: 1}
+	ref := MessageRef{Viewer: Viewer{UserID: 1}, Room: 1, ID: 1}
 	d := Draft{File: upload("note.mp3", []byte("ID3recording"))}
 	render := func(p Post) ([]byte, error) {
 		if p.Duration != 0 {

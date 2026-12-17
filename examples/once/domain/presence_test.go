@@ -207,7 +207,7 @@ func TestSidebarOrder(t *testing.T) {
 	check(self, pair, false)
 	var ref MessageRef
 	render := func(p Post) ([]byte, error) {
-		ref = MessageRef{Room: pair, Viewer: 2, ID: p.ID}
+		ref = MessageRef{Room: pair, Viewer: Viewer{UserID: 2}, ID: p.ID}
 		return []byte("post"), nil
 	}
 	for range 2 {

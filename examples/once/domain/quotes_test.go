@@ -32,7 +32,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	}); err != nil || len(file) != 32 {
 		t.Fatal(file, err)
 	}
-	ref := MessageRef{Viewer: 2, Room: 1, ID: 1}
+	ref := MessageRef{Viewer: Viewer{UserID: 2}, Room: 1, ID: 1}
 	token, err := ref.Quote(ctx, db, file)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if err != nil || !strings.Contains(string(live), "attachment?preview&amp;file="+file) || strings.Contains(string(live), "forged") || strings.Contains(string(live), token) {
 		t.Fatal(string(live), err)
 	}
-	reply := MessageRef{Viewer: 1, Room: 1, ID: 2}
+	reply := MessageRef{Viewer: Viewer{UserID: 1}, Room: 1, ID: 2}
 	saved, err := Messages.Find(ctx, db, 2)
 	if err != nil || strings.Contains(saved.Body, "image.png") || !strings.Contains(saved.Body, token) {
 		t.Fatal(saved, err)
@@ -68,7 +68,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if _, err := ref.QuotedPreview(ctx, db, file); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	ref.Viewer = 1
+	ref.Viewer.UserID = 1
 	if _, err := ref.QuotedPreview(ctx, db, file); err != nil {
 		t.Fatal(err)
 	}

@@ -70,7 +70,7 @@ func TestMessageCreation(t *testing.T) {
 			return err
 		}
 		check(tx, 1)
-		ref := MessageRef{Room: 1, ID: 1, Viewer: 1}
+		ref := MessageRef{Room: 1, ID: 1, Viewer: Viewer{UserID: 1}}
 		name, file, err := ref.File(ctx, tx)
 		if err != nil || name != "menu.txt" {
 			t.Fatal(name, err)

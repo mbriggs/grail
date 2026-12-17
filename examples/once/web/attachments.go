@@ -18,7 +18,7 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	query := c.Request.URL.Query()
-	ref := domain.MessageRef{Viewer: c.UserID, Room: c.roomID, ID: id}
+	ref := domain.MessageRef{Viewer: c.Viewer, Room: c.roomID, ID: id}
 	if query.Has("quote") {
 		token, err := ref.Quote(ctx, c.DB, query.Get("quote"))
 		if err != nil {

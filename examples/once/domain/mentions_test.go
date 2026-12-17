@@ -87,7 +87,7 @@ func TestRoomMentions(t *testing.T) {
 	if err != nil || m.Body != `Hello <action-text-attachment sgid="`+token+`"></action-text-attachment>` {
 		t.Fatal("stored presentation", m.Body, err)
 	}
-	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	ref := MessageRef{Room: 1, Viewer: Viewer{UserID: 1}, ID: 1}
 	checkSearch := func() {
 		t.Helper()
 		for _, query := range []string{"Давид", "New", "sgid", "impostor"} {
@@ -172,7 +172,7 @@ func TestEmojiAttachments(t *testing.T) {
 	if err != nil || string(live) != "Ada :campfire:" {
 		t.Fatal(string(live), err)
 	}
-	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	ref := MessageRef{Room: 1, Viewer: Viewer{UserID: 1}, ID: 1}
 	detail, err := ref.Find(ctx, db)
 	if err != nil || !strings.Contains(detail.Editor, "application/vnd.campfire.custom-emoji") || strings.Contains(detail.Editor, "impostor") || !strings.Contains(string(detail.Post.Body.HTML), `src="/account/custom_emojis/1"`) {
 		t.Fatal(detail, err)
@@ -205,7 +205,7 @@ func TestMovedMention(t *testing.T) {
 	}
 	check := func(room int64, want string) {
 		t.Helper()
-		ref := MessageRef{Room: room, Viewer: 1, ID: 1}
+		ref := MessageRef{Room: room, Viewer: Viewer{UserID: 1}, ID: 1}
 		detail, err := ref.Find(ctx, db)
 		if err != nil || detail.Post.Body.Text != "Hey "+want {
 			t.Fatal(detail.Post.Body.Text, err)

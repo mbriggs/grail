@@ -16,7 +16,7 @@ type BotMessage struct {
 
 func (m BotMessage) resolve(ctx context.Context, tx sqlite.DB) (MessageRef, error) {
 	id, err := AuthenticateBot(ctx, tx, m.Key)
-	return MessageRef{Room: m.Room, ID: m.ID, Host: m.Host, Viewer: id}, err
+	return MessageRef{Room: m.Room, ID: m.ID, Host: m.Host, Viewer: Viewer{UserID: id}}, err
 }
 
 func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render func(Post) ([]byte, error)) (BotPost, error) {
@@ -32,7 +32,7 @@ func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render func
 		if _, err := ref.update(ctx, tx, d, file, render); err != nil {
 			return BotPost{}, err
 		}
-		rows, err := tx.QueryContext(ctx, botHistoryFields+" AND m.id=?", ref.Viewer, m.Room, m.ID)
+		rows, err := tx.QueryContext(ctx, botHistoryFields+" AND m.id=?", ref.Viewer.UserID, m.Room, m.ID)
 		if err != nil {
 			return BotPost{}, err
 		}

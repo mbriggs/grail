@@ -207,7 +207,7 @@ func TestBotEdits(t *testing.T) {
 	}
 	attach("old.txt")
 	attach("new.txt")
-	ref := domain.MessageRef{Room: 1, ID: 1, Viewer: 1}
+	ref := domain.MessageRef{Room: 1, ID: 1, Viewer: domain.Viewer{UserID: 1}}
 	name, r, err := ref.File(ctx, db)
 	if err != nil || name != "new.txt" {
 		t.Fatal(name, err)

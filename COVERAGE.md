@@ -7218,3 +7218,12 @@ the live role in the same queries. Demotion, promotion, session activity,
 directory and Chromium moderation and account settings passed under race.
 The PostgreSQL session tests remain required for joined record revisions
 and statement counts. The SQLite viewer is a read-only projection.
+
+### Message administration
+
+Once checks Current.user.can_administer? before edit, update and destroy
+(25 message controller cases, 186 assertions). TestMessagePrivileges
+reproduced promotion granting all three operations to an earlier request.
+MessageRef now takes the authenticated Viewer. The creator check stays
+independent. Moderators need both the authenticated and current roles.
+SQLite, bot edits, Chromium composer and identity checks passed under race.
