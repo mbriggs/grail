@@ -182,12 +182,13 @@ The room menu shows a first name for a one-to-one ping and your own
 portrait for a self ping. Group pings show up to four portraits and
 everyone else's initials. Open the ping to see the full names.
 
-Choose a suggested avatar in the room menu to start a ping. People
-already in a direct conversation with you, including group conversations,
-drop out of the suggestions. To find anyone or start a group, choose
-**New Ping** in the room menu and type part of a name. Use the arrow
-keys and Enter or Tab to add someone. Backspace in an empty field
-removes the last person. A room list update keeps your choices and the
+Scroll the row sideways to see suggestions. Choose an avatar to start
+a ping. People already in a direct conversation with you, including
+group conversations, drop out of the suggestions. To find anyone or
+start a group, choose **Ping** at the start of the row and type part
+of a name. Use the arrow keys and Enter or Tab to add someone.
+Backspace in an empty field removes the last person.
+A room list update keeps your choices and the
 text you’re typing. Escape dismisses suggestions, then cancels the picker.
 Choose **Start Ping** to open the conversation.
 **Choose from all people** works without JavaScript. Closed rooms with

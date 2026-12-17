@@ -6067,7 +6067,7 @@ value went from 112 B/5 to 115 B/4. Build time and size unmeasured.
 
 ### Campfire sidebar and pings
 
-The [sidebar probe](examples/once/testdata/sidebar_test.rb) passed 35
+The [sidebar probe](examples/once/testdata/sidebar_test.rb) passed 42
 assertions in Once. One settings link follows the current room type.
 Campfire maps its three room types to Grail resource paths in routes.go.
 This removes per-row edit choices and the creator lookup from the list.
@@ -6081,12 +6081,14 @@ TestSidebarPings also covers overlapping groups, unavailable accounts
 and the zero limit. Removing the participant exclusion failed the test.
 The [picker probe](examples/once/testdata/grail_ping_test.rb) and Once’s
 ping, sidebar and direct-room tests passed 60 assertions in 14 cases.
-Once preserves the picker through a Turbo sidebar replacement. Grail
-refreshes only the list next to the frame, so the existing form keeps
-focus, selections and the unfinished query without a restoration hook.
-The frame loads the standalone form on demand. Tokens stay outside the
-revalidated list. TestBrowserRoomPeople caught the old page navigation
-and checks a second tab starting a ping, cancellation and group submission.
+Once keeps pings and suggestions in one scrolling row. Campfire replaces
+the contents of that row and the shared rooms separately. The scroll
+container, picker and form token survive. TestBrowserRoomPeople checks
+scroll offset, focus, selections and the unfinished query through a
+second tab starting a ping. It caught the old page navigation and a
+16 px vertical offset on suggestions. TestBrowserPresence checks that
+a message refresh picks up another user's name and uploaded avatar.
+A profile edit alone does not broadcast to every account member.
 
 The [sidebar](examples/once/domain/shared_rooms.go) uses two reads in one
 snapshot. The second read combines suggestions with direct participants.

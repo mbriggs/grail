@@ -98,7 +98,12 @@ try {
     await tab.getByRole("button",{name:"Room menu"}).click()
     await suggestion(tab).waitFor()
     assert.equal(await suggestion(tab).innerText(),"Mary")
-    assert.deepEqual(await tab.locator("#rooms > *").evaluateAll(nodes=>nodes.map(n=>n.dataset.room ?? n.className)),["4","ping-suggestions","1","3","2"])
+    assert.deepEqual(await tab.locator("#ping-list > *, #shared-rooms > *").evaluateAll(nodes=>nodes.map(n=>n.dataset.room ?? n.className)),["4","ping-suggestions","1","3","2"])
+    const row = tab.getByRole("region",{name:"Pings"})
+    assert.ok(await row.evaluate(el=>el.scrollWidth>el.clientWidth && el.clientHeight<100))
+    const icons = row.locator("img")
+    const bounds = await icons.evaluateAll(images=>images.map(img=>[img.getBoundingClientRect().top,img.getBoundingClientRect().height]))
+    for (const box of bounds) assert.deepEqual(box,[bounds[0][0],48])
     await suggestion(tab).locator("img").evaluate(img=>img.decode())
     assert.equal(await tab.getByRole("button",{name:"Start a ping with Jason"}).count(),0)
   }
@@ -156,7 +161,22 @@ try {
     assert.equal((await img.boundingBox()).width,20)
   }
   assert.equal(await group.locator(".ping-label").getAttribute("title"),"Mary Ann Lee and Давид")
-  if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"group.png"})
+  if (process.env.ONCE_CAPTURE) {
+    await page.screenshot({path:process.env.ONCE_CAPTURE+"group.png"})
+    await page.setViewportSize({width:1280,height:800})
+    await page.screenshot({path:process.env.ONCE_CAPTURE+"desktop.png"})
+    await page.setViewportSize({width:390,height:844})
+  }
+  const strip = page.locator("#pings")
+  await strip.evaluate(el=>el.scrollLeft=80)
+  const position = await strip.evaluate(el=>el.scrollLeft)
+  assert.ok(position>0)
+  await other.goto(url+"/rooms/1")
+  await other.getByRole("button",{name:"Room menu"}).click()
+  await other.getByRole("button",{name:"Start a ping with Sean",exact:false}).click()
+  await page.locator('#ping-list [data-room="7"]').waitFor()
+  await group.waitFor()
+  assert.equal(await strip.evaluate(el=>el.scrollLeft),position)
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

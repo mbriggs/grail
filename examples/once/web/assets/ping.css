@@ -1,5 +1,47 @@
-#new-ping:has(+ #ping-picker ping-people:not([hidden])),
-#ping-picker:has(ping-people:not([hidden])) ~ form :is(.ping-suggestions, [data-direct]) { display: none }
+#ping-picker:empty { display: none }
+#pings {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding: .25rem;
+  gap: .25rem;
+  margin-bottom: .5rem;
+  & a, & button {
+    display: grid;
+    justify-items: center;
+    grid-template-rows: 48px auto;
+    align-items: center;
+    gap: .25rem;
+    width: 3.75rem;
+    flex: none;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    font-size: .8rem;
+    cursor: pointer;
+  }
+  & img { border-radius: 50% }
+  & .ping-label, & button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  & [data-direct] { position: relative }
+  & .unread { position: absolute; top: 0; right: .25rem }
+}
+#ping-list, .ping-suggestions { display: contents }
+#new-ping img { filter: var(--colorize-black); box-sizing: content-box; padding: 13px; border: 1px solid var(--color-border-darker) }
+.portraits {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-content: center;
+  border-radius: 50%;
+  &:has(:nth-child(2)) {
+    grid-template-columns: repeat(2, 20px);
+    gap: 2px;
+    & img { width: 20px; height: 20px }
+  }
+}
+#ping-picker:has(ping-people:not([hidden])) ~ form #pings { display: none }
 #ping-picker form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center }
 #ping-picker a { font-size: .875rem }
 ping-people {

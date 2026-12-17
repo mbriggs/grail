@@ -358,13 +358,16 @@ function sidebar(rooms, timeline, subscribe, signal) {
       if (signal.aborted) return
       if (response.redirected) return location.reload()
       if (!response.ok) throw new Error("Sidebar unavailable")
-      list = parser.parseFromString(await response.text(), "text/html").body
+      const body = parser.parseFromString(await response.text(), "text/html")
+      list = ["ping-list", "shared-rooms"].map(id => body.getElementById(id))
+      if (list.includes(null)) throw new Error("Incomplete sidebar")
     } catch {
       if (current === revision) consumer.connection.reopen()
       return
     }
     if (current !== revision) return
-    rooms.replaceChildren(...list.children)
+    // Keep the scroll container and the picker mounted across broadcasts.
+    for (const section of list) rooms.querySelector("#" + section.id).replaceWith(section)
     const unread = rooms.querySelectorAll(".unread").length
     const menu = document.getElementById("menu-toggle")
     if (menu) menu.setAttribute("aria-label", unread ? "Room menu, unread messages" : "Room menu")

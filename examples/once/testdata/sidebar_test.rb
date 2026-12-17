@@ -11,7 +11,9 @@ class GrailSidebarTest < ActionDispatch::IntegrationTest
     post rooms_directs_url, params: { user_ids: [users(:jason).id, users(:kevin).id] }
     assert_response :redirect
     get user_sidebar_url
-    assert_select "button.direct", count: 16
+    assert_select ".directs a.direct[href=?]", new_rooms_direct_path, count: 1
+    assert_select ".directs #direct_rooms a.direct", count: 1
+    assert_select ".directs button.direct", count: 16
     assert_select "button.direct", text: /Jason|Kevin/, count: 0
   end
 
@@ -52,5 +54,17 @@ class GrailSidebarTest < ActionDispatch::IntegrationTest
         assert_equal count.clamp(1, 4), links.first.css("img").size
       end
     end
+  end
+
+  test "a new sidebar read reflects another participant's profile" do
+    user = User.create!(name: "Viewer", email_address: "viewer@demo.test", password: "secret123456")
+    sign_in user
+    person = users(:jason)
+    post rooms_directs_url, params: { user_ids: [person.id] }
+    get user_sidebar_url
+    assert_select "#direct_rooms a.direct", text: /Jason/
+    person.update!(name: "Newname Jones")
+    get user_sidebar_url
+    assert_select "#direct_rooms a.direct", text: /Newname/
   end
 end
