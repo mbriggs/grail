@@ -101,6 +101,48 @@ func TestMessageHistory(t *testing.T) {
 	conditional(404)
 }
 
+func TestCachedShortcode(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const literal = "campfire-csrf-literal authenticity_token csrf-token"
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+		VALUES(1,1,?,'wave',1)`, literal+" :wave:"); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/rooms/1/messages"
+	first := client.Get(path, 200)
+	tag := first.Header().Get("ETag")
+	if tag == "" || !strings.Contains(first.Body.String(), literal+" :wave:") {
+		t.Fatal("missing validator or literal shortcode")
+	}
+	revalidate := func(status int) string {
+		t.Helper()
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("If-None-Match", tag)
+		req.Header.Set("Accept-Encoding", "gzip")
+		page := client.Do(req, status)
+		if page.Header().Get("Content-Encoding") != "" || page.Header().Get("Content-Security-Policy") != first.Header().Get("Content-Security-Policy") {
+			t.Fatal("identity response or page policy changed")
+		}
+		return page.Body.String()
+	}
+	revalidate(304)
+	if _, err := db.Exec(`INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',x'01','image/png')`); err != nil {
+		t.Fatal(err)
+	}
+	if body := revalidate(200); !strings.Contains(body, literal) || !strings.Contains(body, `alt=":wave:"`) {
+		t.Fatal(body)
+	}
+	if _, err := db.Exec("DELETE FROM custom_emojis"); err != nil {
+		t.Fatal(err)
+	}
+	revalidate(304)
+}
+
 func TestMessageCards(t *testing.T) {
 	db, first, second := twoReaders(t)
 	app, err := web.Routes(db)

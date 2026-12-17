@@ -21,6 +21,7 @@ begin
   root = File.expand_path("../../..", __dir__)
   packages = {
     "view" => "internal/view", "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
+    "sqlite" => "record/sqlite", "worker" => "examples/once/cmd/worker", "mailer" => "mailer",
     "web" => "examples/once/web", "domain" => "examples/once/domain",
     "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
     "publichttp" => "publichttp", "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
@@ -34,7 +35,7 @@ begin
     "controllers" => "controller-cases.txt", "helpers" => "helper-cases.txt",
     "bin" => "boot-cases.txt", "system" => "system-cases.txt", "channels" => "channel-cases.txt",
     "mailers" => "mailer-cases.txt", "middleware" => "middleware-cases.txt",
-    "integration" => "integration-cases.txt", "script" => "script-cases.txt"
+    "integration" => "integration-cases.txt", "script" => "script-cases.txt", "lib" => "lib-cases.txt"
   }
   maps.each do |kind, filename|
     mapped = []
@@ -48,26 +49,14 @@ begin
       comparisons.concat(tests.split(",").map { |test| kind == "system" ? "web.TestBrowser#{test}" : test })
     end
     expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
-    if kind == "controllers"
-      suites = %w[
-        fragment_cache messages_caching messages/by_bots_controller messages/boosts/by_bots_controller
-        messages/boosts_controller
-        autocompletable/users_controller autocompletable/custom_emojis_controller
-        active_storage_authentication active_storage_processed_representations ranged_downloads video_playback
-        concerns/block_banned_requests fetch_metadata
-        first_runs_controller accounts/join_codes_controller users_controller users/email_verifications_controller
-        accounts_controller accounts/logos_controller accounts/users_controller
-        accounts/custom_emojis_controller accounts/custom_styles_controller
-        accounts/bots_controller accounts/bots/keys_controller
-        accounts/imports_controller accounts/imports/retries_controller
-        welcome_controller qr_code_controller searches_controller rooms_controller
-        rooms/opens_controller rooms/closeds_controller rooms/directs_controller
-        rooms/involvements_controller rooms/refreshes_controller
-        users/profiles_controller users/avatars_controller users/sidebars_controller users/bans_controller
-        users/push_subscriptions_controller unfurl_links_controller
-        sessions_controller sessions/transfers_controller sessions/password_resets_controller
-      ].map { |suite| "test/controllers/#{suite}_test.rb" }
-      expected.select! { |file, _| suites.include?(file) }
+    if kind == "lib"
+      pending = %w[
+        rails_ext/action_text_attachables rails_ext/actiontext_opengraph_embeds
+        rails_ext/container_duration_audio_analyzer
+        restricted_http/private_network_guard vips_loader_policy
+        web_push/connections web_push/persistent_request web_push/pool
+      ].map { |suite| "test/lib/#{suite}_test.rb" }
+      expected.reject! { |file, _| pending.include?(file) }
     end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered

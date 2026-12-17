@@ -6992,3 +6992,34 @@ the old binder. The shared key check passed 10,672 fuzz executions,
 multipart field attribution and Stockroom's product editor. Rails
 Strong Parameters permits numbered components for multiparameter
 assignment. A flat Go control has no such assignment.
+
+### Once message delivery and cached reads
+
+Once's messages and cached responses suites passed 42 tests and 280
+assertions. Before the fix, posting to a deleted room returned a plain
+404 for both HTML and Turbo. The typed responses now explain why the
+composer is unavailable without revealing whether the room still exists.
+Chromium's delivery test keeps failed text and file entries visible.
+The [controller inventory](examples/once/testdata/controller-cases.txt)
+now checks all 375 cases, including the differences in whole-page reuse
+and compression described under private HTML revalidation.
+
+The upload regression caught a second plain 404 before file decoding.
+Both Chromium delivery tests passed with the original deadlines. A
+cached shortcode revalidated after emoji creation and removal while
+literal CSRF names survived unchanged.
+
+### Once library comparisons
+
+The [library inventory](examples/once/testdata/lib-cases.txt) tracks
+settings, log redaction, case folding and WAL ownership. Once passed
+40 cases. Two checkpoint child startups missed the one-second deadline
+under load. Replaying seed 42498 passed all 16 checkpoint tests.
+Removing the join closed the maintenance pool during an active tick.
+Before scrubbing malformed names, a search for the replacement character
+missed the corresponding imported name.
+
+A fresh SQLite shop and Campfire checked local and SMTP worker setup.
+The five Action Mailer comparisons passed. Returning the QUIT error
+after successful submission failed the loopback test with EOF.
+No live provider or inbox was involved.
