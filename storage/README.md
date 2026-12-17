@@ -41,6 +41,24 @@ audio and video controls. Treat both the filename and the declared type
 as untrusted. [Campfire](../examples/once/domain/files.go) decodes images
 under a separate byte limit and serves originals as binary downloads.
 
+For a stream such as an HTTP response, use `storage.SpoolUpload`. It
+returns the same seekable upload at offset zero. Grail unlinks the temporary
+file before writing data. The caller closes both the upload and the source.
+
+```go
+defer response.Body.Close()
+file, err := storage.SpoolUpload(response.Body, "recording.webm", response.Header.Get("Content-Type"), 8<<20)
+if err != nil {
+    return err // errors.Is(err, storage.ErrUploadTooLarge) identifies the size limit
+}
+defer file.Close()
+kind, err := file.MediaType()
+if err != nil {
+    return err
+}
+return saveRecording(ctx, file, kind)
+```
+
 For video posters and browser playback copies, see [video](video/README.md).
 
 ### Image previews

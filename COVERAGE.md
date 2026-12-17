@@ -6070,3 +6070,8 @@ the bot can read. Removing the room check accepted the wrong URL with
 201 instead of 404. Chromium saw the boost appear and disappear without
 navigation. Once’s bot message, boost and webhook suites passed 56 tests
 with 182 assertions. Outbound webhook delivery remains open in Grail.
+
+[SpoolUpload](storage/upload_test.go) reads one byte past the limit,
+propagates source errors, rewinds and leaves no temporary directory entry.
+A generated shop imported a seven-byte HTTP recording, identified it
+without consuming it and rejected the same response at six bytes.

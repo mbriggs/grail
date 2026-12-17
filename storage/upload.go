@@ -1,13 +1,17 @@
 package storage
 
 import (
+	"errors"
+	"io"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strings"
 )
 
-// Upload is an open multipart file. The filename and declared type are
+// Upload is an open, seekable file. The filename and declared type are
 // supplied by the client. Never use either to grant access or choose a path.
 type Upload struct {
 	multipart.File
@@ -26,6 +30,42 @@ func OpenUpload(header *multipart.FileHeader) (*Upload, error) {
 		return nil, err
 	}
 	return &Upload{File: file, Filename: header.Filename, DeclaredType: header.Header.Get("Content-Type"), Size: header.Size}, nil
+}
+
+// ErrUploadTooLarge indicates that the source exceeded the spool limit.
+var ErrUploadTooLarge = errors.New("storage: upload too large")
+
+// SpoolUpload copies a stream into a private temporary file and rewinds it.
+// A zero limit accepts only an empty stream. The caller closes the upload
+// and retains ownership of src. Neither metadata field determines the path.
+func SpoolUpload(src io.Reader, filename, declaredType string, maxBytes int64) (*Upload, error) {
+	if src == nil || maxBytes < 0 {
+		return nil, ErrInvalidUpload
+	}
+	f, err := os.CreateTemp("", "grail-upload-*")
+	if err != nil {
+		return nil, err
+	}
+	// Unlink before copying so cancellation and process exit leave no data.
+	if err := os.Remove(f.Name()); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if maxBytes < math.MaxInt64 {
+		src = io.LimitReader(src, maxBytes+1)
+	}
+	n, err := io.Copy(f, src)
+	if err == nil && n > maxBytes {
+		err = ErrUploadTooLarge
+	}
+	if err == nil {
+		_, err = f.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return &Upload{File: f, Filename: filename, DeclaredType: declaredType, Size: n}, nil
 }
 
 // MediaType identifies the first 512 bytes without moving the file offset.

@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
 	"mime/multipart"
+	"os"
 	"testing"
+	"testing/iotest"
 )
 
 func TestOpenUpload(t *testing.T) {
@@ -51,5 +54,45 @@ func TestOpenUpload(t *testing.T) {
 		if got, err := io.ReadAll(u); err != nil || !bytes.Equal(got, data[1:]) {
 			t.Fatal(len(got), err)
 		}
+	}
+}
+
+func TestSpoolUpload(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	for _, limit := range []int64{0, 3, math.MaxInt64} {
+		input := []byte("ID3")[:min(limit, 3)]
+		f, err := SpoolUpload(bytes.NewReader(input), "../song", "audio/mpeg", limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Filename != "../song" || f.DeclaredType != "audio/mpeg" || f.Size != int64(len(input)) {
+			t.Fatal("wrong metadata")
+		}
+		if b, err := io.ReadAll(f); err != nil || !bytes.Equal(b, input) {
+			t.Fatal(b, err)
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		if files, err := os.ReadDir(os.TempDir()); err != nil || len(files) != 0 {
+			t.Fatal(files, err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := bytes.NewBufferString("abcdef")
+	if f, err := SpoolUpload(input, "", "", 2); f != nil || !errors.Is(err, ErrUploadTooLarge) || input.String() != "def" {
+		t.Fatal(f, err, input)
+	}
+	broken := errors.New("source failed")
+	if f, err := SpoolUpload(io.MultiReader(bytes.NewReader([]byte{1}), iotest.ErrReader(broken)), "", "", 10); f != nil || !errors.Is(err, broken) {
+		t.Fatal(f, err)
+	}
+	if f, err := SpoolUpload(nil, "", "", 1); f != nil || !errors.Is(err, ErrInvalidUpload) {
+		t.Fatal(f, err)
+	}
+	if files, err := os.ReadDir(os.TempDir()); err != nil || len(files) != 0 {
+		t.Fatal(files, err)
 	}
 }

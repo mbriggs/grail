@@ -558,6 +558,7 @@ github.com/mbriggs/grail/storage.TestDiskPurge
 github.com/mbriggs/grail/storage.TestDiskNames
 github.com/mbriggs/grail/storage.TestDownload
 github.com/mbriggs/grail/storage.TestOpenUpload
+github.com/mbriggs/grail/storage.TestSpoolUpload
 github.com/mbriggs/grail/storage.TestInterruptedDownload
 github.com/mbriggs/grail/storage.TestImageLimits
 github.com/mbriggs/grail/storage.TestAnimatedWebP
