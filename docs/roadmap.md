@@ -132,9 +132,6 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Compare completed administrator imports against Once through the
-  worker, room redirect and stored data. Include stale jobs, avatar
-  downloads, archive cleanup and the fallback refresh after a disconnect.
 - [ ] Remove dummy inputs to static partials (the Campfire logo and
   hearth) across the compiler, formatter, linter and editor grammar.
 - [ ] Compare mobile keyboards. Record the live push provider and OS

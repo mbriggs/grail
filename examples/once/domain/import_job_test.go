@@ -3,22 +3,18 @@ package domain
 import (
 	"bytes"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/imports"
+	"github.com/mbriggs/grail/examples/once/testdata"
 	"github.com/mbriggs/grail/storage"
 )
 
 func importArchive(t *testing.T) *storage.Upload {
 	t.Helper()
-	raw, err := os.ReadFile("../testdata/discord_export.zip")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw = bundledDiscord(t, raw)
+	raw := testdata.BundledDiscord(t)
 	file, err := storage.SpoolUpload(bytes.NewReader(raw), "channels.zip", "application/zip", int64(len(raw)))
 	if err != nil {
 		t.Fatal(err)

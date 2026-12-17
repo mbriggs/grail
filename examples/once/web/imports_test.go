@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/testdata"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -47,7 +50,7 @@ func TestImportAdministration(t *testing.T) {
 	if loc := client.Get(importsPath+"/new", 302).Header().Get("Location"); loc != show {
 		t.Fatal(loc)
 	}
-	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") == "" {
+	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") != "60" {
 		t.Fatal(p.Body.String())
 	}
 	poll := domain.ImportJobs(db, 1024)
@@ -191,7 +194,19 @@ func TestBrowserImports(t *testing.T) {
 		}
 	}))
 	defer worker.Close()
-	runRoomBrowser(t, db, "imports", admin, worker.URL)
+	archive := filepath.Join(t.TempDir(), "discord.zip")
+	if err := os.WriteFile(archive, testdata.BundledDiscord(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "imports", admin, worker.URL, archive)
+	run, err := domain.ImportProgress(t.Context(), db, 3)
+	if err != nil || run.Status != "completed" || run.Source != "discord" || run.RoomsImported != 2 || run.RoomsTotal != 2 {
+		t.Fatal(run, err)
+	}
+	var retained string
+	if err := db.QueryRow("SELECT group_concat(import_run_id) FROM import_parts").Scan(&retained); err != nil || retained != "1" {
+		t.Fatalf("expected only failed archive 1 to remain, got %q (%v)", retained, err)
+	}
 }
 
 func TestImportSubscription(t *testing.T) {

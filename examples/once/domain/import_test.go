@@ -1,70 +1,20 @@
 package domain
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"image"
-	"image/png"
-	"io/fs"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/imports"
+	"github.com/mbriggs/grail/examples/once/testdata"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
 )
-
-func avatarPNG(t *testing.T) []byte {
-	t.Helper()
-	var b bytes.Buffer
-	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
-		t.Fatal(err)
-	}
-	return b.Bytes()
-}
-
-// Exercise Windows-style bundled asset paths in the worker without
-// making live requests to the Discord CDN.
-func bundledDiscord(t *testing.T, raw []byte) []byte {
-	t.Helper()
-	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	w := zip.NewWriter(&out)
-	add := func(name string, data []byte) {
-		f, err := w.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = f.Write(data); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, f := range archive.File {
-		if f.FileInfo().IsDir() {
-			continue
-		}
-		data, err := fs.ReadFile(archive, f.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		data = bytes.ReplaceAll(data, []byte("https://cdn.discordapp.com/avatars/"), []byte(`general.json_Files\\`))
-		add(f.Name, data)
-	}
-	add("general.json_Files/1/a.png", avatarPNG(t))
-	add("general.json_Files/2/b.png", avatarPNG(t))
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return out.Bytes()
-}
 
 func exportHistory(t *testing.T, source string) history {
 	t.Helper()
@@ -72,12 +22,15 @@ func exportHistory(t *testing.T, source string) history {
 	if _, err := SetUp(t.Context(), db, Registration{Name: "Jason", Email: "jason@37signals.com", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile("../testdata/" + source + "_export.zip")
-	if err != nil {
-		t.Fatal(err)
-	}
+	var b []byte
 	if source == "discord" {
-		b = bundledDiscord(t, b)
+		b = testdata.BundledDiscord(t)
+	} else {
+		data, err := os.ReadFile("../testdata/" + source + "_export.zip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = data
 	}
 	plan, err := imports.Inspect(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
@@ -89,7 +42,7 @@ func exportHistory(t *testing.T, source string) history {
 		}
 		data := []byte("Ship it")
 		if f.Name == "avatar" {
-			data = avatarPNG(t)
+			data = testdata.AvatarPNG(t)
 		}
 		return storage.SpoolUpload(bytes.NewReader(data), f.Name, "", 1024)
 	}}

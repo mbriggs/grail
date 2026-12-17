@@ -6183,9 +6183,21 @@ the 1 MiB attachment limit. Rejected streams leave the body unread.
 TestBrowserImports exercises a failed upload, unreadable archive, retry,
 replacement JSON export, room redirect and imported message in Chromium
 at 390 pixels wide. The test advances the SQLite worker explicitly.
-Its deadline excludes the 60 second fallback refresh. Removing delivery authorization
+Removing delivery authorization
 by overlay let TestImportSubscription receive a queued refresh after
 demotion. The import channel carries no record data.
+
+TestBrowserImports and a live Once system test uploaded the same Discord
+ZIP with bundled avatars. Both workers completed two channels, redirected
+to the original room and removed the archive. The general room matched
+on five authors in order and the attachment bytes. Once caches Otto on
+his first mention without a photo. Grail also collects the avatar from
+his later post so replay can resume interrupted downloads. TestImportAvatar
+checks recovery and account ownership. Disabling archive deletion by
+overlay left runs 1, 2 and 3 in storage and failed the browser test.
+The normal deadline rules out timer-driven success. A separate Chromium
+probe disconnected the consumer before polling the worker and reached
+the same room through the 60-second HTTP refresh (62.13 seconds overall).
 
 Once's live system test uploaded the Discord ZIP, marked the run
 unreadable and retried. With dark mode and reduced motion, the picker,

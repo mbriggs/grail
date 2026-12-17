@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const [url,token,worker] = process.argv.slice(2)
+const [url,token,worker,archive] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
   const context = await browser.newContext({
@@ -104,6 +104,19 @@ try {
   await guest.getByRole("button",{name:"Save profile"}).click()
   await guest.reload()
   assert.equal(await guest.getByLabel("Bio").inputValue(),"From Discord")
+  await page.goto(path + "/new")
+  await page.locator("#import button[hidden]").waitFor({state:"attached"})
+  await page.locator("#import input[type=file]").setInputFiles(archive)
+  await page.waitForURL(path + "/3")
+  await page.locator("[role=status][data-connected]").waitFor()
+  await poll()
+  await page.waitForURL(url + "/rooms/1")
+  await page.getByRole("button",{name:"Room menu"}).click()
+  await page.getByRole("link",{name:"general",exact:true}).click()
+  await page.getByText(/snake_case_names/).first().waitFor()
+  assert.deepEqual(await page.locator(".message__author").allTextContents(),["Mira Lund","Otto","Otto","CI","Otto"])
+  const attachment = await page.locator(".message-file").getAttribute("href")
+  assert.equal(await (await context.request.get(url + attachment)).text(),"Ship it")
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()
