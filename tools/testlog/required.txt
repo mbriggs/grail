@@ -690,6 +690,7 @@ github.com/mbriggs/grail/examples/once/web.TestMessageLinks
 github.com/mbriggs/grail/examples/once/web.TestPasswordRecovery
 github.com/mbriggs/grail/examples/once/cmd/reset-password.TestAdminReset
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerCheck
+github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerReport
 github.com/mbriggs/grail/examples/once/cmd/worker.TestCableRetention
 github.com/mbriggs/grail/job.TestSharedMaintenancePoll
 github.com/mbriggs/grail/job.TestMaintenancePageFailure

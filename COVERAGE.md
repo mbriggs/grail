@@ -7183,3 +7183,13 @@ and multipart failures now leave all settings intact, including when a
 file shares a switch name. Chromium, the external listing editor and
 verified signup passed. TestRequestReport preserved request correlation
 and excluded a private query token on database failure.
+
+### Campfire process shutdown
+
+The PostgreSQL TestShutdownEndsEvents and TestWorkerReport passed under
+race. In Once, TestServerLifecycle verifies Rails' server_restart frame,
+reconnect flag and normal socket close on SIGTERM. TestWorkerReport
+checks that the SQLite worker parks the failed job, logs its request ID
+without the payload and unregisters. Both passed under race. Removing
+socket shutdown produced a remote disconnect. Removing request_id from
+the log failed the correlation check.

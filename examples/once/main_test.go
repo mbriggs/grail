@@ -14,7 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // Exercise the actual signal handler and development view loader. Only the
@@ -98,8 +103,16 @@ func TestServerLifecycle(t *testing.T) {
 	if !strings.Contains(get("/first_run"), "<p>recovered</p>") {
 		t.Fatal("did not reload repaired template")
 	}
+	socket := subscribeSidebar(t, ctx, db, "http://"+addr)
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
+	}
+	disconnect := readFrame(t, ctx, socket, "disconnect")
+	if disconnect.Reason != "server_restart" || !disconnect.Reconnect {
+		t.Fatal(disconnect)
+	}
+	if _, _, err := socket.Read(ctx); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
+		t.Fatalf("shutdown: %v", err)
 	}
 	for logs.Scan() {
 		t.Log(logs.Text())
@@ -107,4 +120,53 @@ func TestServerLifecycle(t *testing.T) {
 	if err := logs.Err(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type frame struct {
+	Type, Reason string
+	Reconnect    bool
+}
+
+func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn, want string) frame {
+	t.Helper()
+	for {
+		var f frame
+		if err := wsjson.Read(ctx, socket, &f); err != nil {
+			t.Fatal(err)
+		}
+		if f.Type == "ping" {
+			continue
+		}
+		if f.Type != want {
+			t.Fatalf("got %q, want %q", f.Type, want)
+		}
+		return f
+	}
+}
+
+func subscribeSidebar(t *testing.T, ctx context.Context, path, origin string) *websocket.Conn {
+	t.Helper()
+	db, err := sqlite.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket, _, err := websocket.Dial(ctx, origin+"/cable", &websocket.DialOptions{
+		HTTPHeader:   http.Header{"Origin": {origin}, "Cookie": {"session_token=" + token}},
+		Subprotocols: []string{actioncable.Protocol},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { socket.CloseNow() })
+	readFrame(t, ctx, socket, "welcome")
+	if err := wsjson.Write(ctx, socket, map[string]string{"command": "subscribe", "identifier": `{"channel":"SidebarChannel"}`}); err != nil {
+		t.Fatal(err)
+	}
+	readFrame(t, ctx, socket, "confirm_subscription")
+	return socket
 }
