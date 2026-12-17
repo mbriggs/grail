@@ -9,7 +9,9 @@ import (
 	"golang.org/x/net/html"
 )
 
-var linkText = regexp.MustCompile(`(?i)(?:^|[\s(\[{"<“])((?:https?://|www\.)[^\s<>"\x00-\x1f]+|[a-z0-9._+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+)`)
+// Match adjacent email fragments as one candidate. Otherwise inserting
+// an anchor can expose a new address at the start of the next text node.
+var linkText = regexp.MustCompile(`(?i)(?:^|[\s(\[{"<“])((?:https?://|www\.)[^\s<>"\x00-\x1f]+|(?:[a-z0-9._+'-]+@)+[a-z0-9-]+(?:\.[a-z0-9-]+)+)`)
 
 // AutoLink makes HTTP(S) URLs, www addresses and, with Mailto enabled,
 // email addresses clickable in rendered rich text. Existing anchors and

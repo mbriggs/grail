@@ -7355,3 +7355,8 @@ TestServerRestart reproduced a lost flash and a rejected room subscription
 across two web instances. With a shared SECRET_KEY_BASE the alert appears
 once and the stream reconnects. Rotation and membership removal each
 reject the old stream. Once passed eight room channel tests.
+
+FuzzLinkPolicy found that a second render linked the suffix of
+`0@0.0'@0.0`. Keeping the fragments together lets address validation
+reject the whole candidate. The minimized seed, 1,210,317 fuzz executions
+and 18 Once message helper tests passed.

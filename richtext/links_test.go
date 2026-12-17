@@ -131,6 +131,11 @@ func TestAutoLink(t *testing.T) {
 			t.Errorf("missed %s", text)
 		}
 	}
+	for _, text := range []template.HTML{"0@0.0&#39;@0.0", "ada@example.org+work@example.org", "ada@example.org_b@example.org"} {
+		if got := p.AutoLink(text); got != text {
+			t.Errorf("linked part of a malformed address %q as %s", text, got)
+		}
+	}
 	if got := (LinkPolicy{}).AutoLink("me@example.org"); got != "me@example.org" {
 		t.Fatal(got)
 	}
