@@ -5967,3 +5967,17 @@ drop 24 net lines. No added SQL or scaffold code. Allocation, build and
 binary changes are unmeasured. TestReadUpload covers disk and memory,
 a changed length and a removed temporary file. TestNewApp passed on
 SQLite and PostgreSQL with authorization before reading the draft.
+
+### Campfire video playback
+
+[Chromium](examples/once/web/testdata/media.mjs) plays a WebM, receives
+the replacement without a reload and requests the poster and an MP4
+byte range. It checks the original bytes twice and reloads the room.
+A generated shop used Once's clip.mp4, clip-hevc.mov and alpha-centuri.mov.
+The MP4 needed no copy, ffprobe found H.264 and AAC after conversion,
+and remuxing preserved the encoded video checksum. A playlist failed.
+
+[SQLite](examples/once/domain/video_test.go) covers edits and deletion
+during conversion, failed rendering, revocation between parts and
+competing deliveries. Removing the final preview guard in a Go overlay
+replaced the winning poster and rendered twice. The regression failed.

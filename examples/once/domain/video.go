@@ -1,0 +1,91 @@
+package domain
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/storage/video"
+)
+
+const videos sqlitejob.Queue[int64] = "messages.video"
+
+func PrepareVideos(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
+	return videos.Poll(db, func(ctx context.Context, _ int64, id int64) error {
+		return prepareVideo(ctx, db, id, render, video.Prepare)
+	})
+}
+
+// Originals are immutable. Run codecs without a transaction or a pool slot.
+func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) ([]byte, error), prepare func(context.Context, io.Reader, string) (video.Result, error)) error {
+	var size int64
+	var kind string
+	err := sqlite.ScanRow(ctx, db, "SELECT byte_size,media_type FROM message_files WHERE message_id=? AND preview IS NULL", []any{id}, &size, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	src := partReader(size, func(index int64) ([]byte, error) {
+		var data []byte
+		err := sqlite.ScanRow(ctx, db, "SELECT data FROM message_file_parts WHERE message_id=? AND position=?", []any{id, index}, &data)
+		return data, err
+	})
+	result, err := prepare(ctx, src, kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if errors.Is(err, video.ErrMedia) {
+		report.Send(ctx, err, report.Options{Source: "campfire.video"})
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var length *int64
+	if result.MP4 != nil {
+		defer result.MP4.Close()
+		info, err := result.MP4.Stat()
+		if err != nil {
+			return err
+		}
+		length = new(info.Size())
+	}
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		// A deleted message or another delivery that published first wins.
+		var name string
+		err := sqlite.ScanRow(ctx, tx, "UPDATE message_files SET preview=?,playable_size=? WHERE message_id=? AND preview IS NULL RETURNING filename", []any{result.Poster, length, id}, &name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if length != nil {
+			if err := storeParts(ctx, tx, id, result.MP4, *length, "INSERT INTO message_video_parts(message_id,position,data) VALUES(?,?,?)"); err != nil {
+				return err
+			}
+		}
+		m, err := Messages.Find(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		bodies, err := messageBodies(ctx, tx, m.RoomID, []string{m.Body}, "")
+		if err != nil {
+			return err
+		}
+		payload, err := render(Post{ID: id, RoomID: m.RoomID, Body: bodies[0].content, Filename: name, MediaType: kind, HasPreview: true, HasPlayback: length != nil})
+		if err != nil {
+			return err
+		}
+		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(m.RoomID), payload)
+		return err
+	})
+}

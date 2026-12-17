@@ -204,7 +204,15 @@ func TestBrowserMessageFiles(t *testing.T) {
 func TestBrowserMessageMedia(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	runRoomBrowser(t, db, "media", token)
+	poll := domain.PrepareVideos(db, web.RenderUpdate())
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ok, err := poll(r.Context()); err != nil || !ok {
+			t.Errorf("prepare video: %v %v", ok, err)
+			w.WriteHeader(500)
+		}
+	}))
+	defer worker.Close()
+	runRoomBrowser(t, db, "media", token, worker.URL)
 }
 
 func TestBrowserVoiceNotes(t *testing.T) {

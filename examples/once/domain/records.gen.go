@@ -1860,14 +1860,16 @@ func (opsMessageFilePart) writePlan(row MessageFilePart, collect bool) ([]any, r
 }
 
 type MessageFile struct {
-	revision         *MessageFile      `db:"-" json:"-"`
-	MessageID        int64             `db:"message_id"`
-	Filename         string            `db:"filename"`
-	Preview          *[]byte           `db:"preview"`
-	MediaType        string            `db:"media_type"`
-	ByteSize         int64             `db:"byte_size"`
-	MessageFileParts []MessageFilePart `db:"-" json:"-"`
-	Message          *Message          `db:"-" json:"-"`
+	revision          *MessageFile       `db:"-" json:"-"`
+	MessageID         int64              `db:"message_id"`
+	Filename          string             `db:"filename"`
+	Preview           *[]byte            `db:"preview"`
+	MediaType         string             `db:"media_type"`
+	ByteSize          int64              `db:"byte_size"`
+	PlayableSize      *int64             `db:"playable_size"`
+	MessageFileParts  []MessageFilePart  `db:"-" json:"-"`
+	Message           *Message           `db:"-" json:"-"`
+	MessageVideoParts []MessageVideoPart `db:"-" json:"-"`
 }
 
 func snapshotMessageFile(row *MessageFile) {
@@ -1876,6 +1878,10 @@ func snapshotMessageFile(row *MessageFile) {
 		v := *original.Preview
 		original.Preview = &v
 		v = slices.Clone(v)
+	}
+	if original.PlayableSize != nil {
+		v := *original.PlayableSize
+		original.PlayableSize = &v
 	}
 	row.revision = &original
 }
@@ -1902,30 +1908,33 @@ var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey
 }}
 
 func relationMessageFile() sqlite.Relation[MessageFile] {
-	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "preview", "media_type", "byte_size"}, func(row *MessageFile) []any {
-		return []any{&row.MessageID, &row.Filename, &row.Preview, &row.MediaType, &row.ByteSize}
+	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size"}, func(row *MessageFile) []any {
+		return []any{&row.MessageID, &row.Filename, &row.Preview, &row.MediaType, &row.ByteSize, &row.PlayableSize}
 	}).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile)
 }
 
 type tableMessageFile struct {
 	sqlite.Relation[MessageFile]
 	opsMessageFile
-	MessageID        arel.Number[*MessageFile, int64, int64, float64]
-	Filename         arel.SQLiteText[*MessageFile]
-	Preview          arel.Column[*MessageFile, []byte]
-	MediaType        arel.SQLiteText[*MessageFile]
-	ByteSize         arel.Number[*MessageFile, int64, int64, float64]
-	MessageFileParts childAssociation[MessageFile, MessageFilePart]
-	Message          sqlite.Association[MessageFile, Message]
+	MessageID         arel.Number[*MessageFile, int64, int64, float64]
+	Filename          arel.SQLiteText[*MessageFile]
+	Preview           arel.Column[*MessageFile, []byte]
+	MediaType         arel.SQLiteText[*MessageFile]
+	ByteSize          arel.Number[*MessageFile, int64, int64, float64]
+	PlayableSize      arel.Number[*MessageFile, int64, int64, float64]
+	MessageFileParts  childAssociation[MessageFile, MessageFilePart]
+	Message           sqlite.Association[MessageFile, Message]
+	MessageVideoParts childAssociation[MessageFile, MessageVideoPart]
 }
 
 var MessageFiles = tableMessageFile{
-	Relation:  relationMessageFile(),
-	MessageID: arel.NumericColumn[*MessageFile, int64, int64, float64]("message_id"),
-	Filename:  arel.SQLiteTextColumn[*MessageFile]("filename"),
-	Preview:   "preview",
-	MediaType: arel.SQLiteTextColumn[*MessageFile]("media_type"),
-	ByteSize:  arel.NumericColumn[*MessageFile, int64, int64, float64]("byte_size"),
+	Relation:     relationMessageFile(),
+	MessageID:    arel.NumericColumn[*MessageFile, int64, int64, float64]("message_id"),
+	Filename:     arel.SQLiteTextColumn[*MessageFile]("filename"),
+	Preview:      "preview",
+	MediaType:    arel.SQLiteTextColumn[*MessageFile]("media_type"),
+	ByteSize:     arel.NumericColumn[*MessageFile, int64, int64, float64]("byte_size"),
+	PlayableSize: arel.NumericColumn[*MessageFile, int64, int64, float64]("playable_size"),
 	MessageFileParts: childAssociation[MessageFile, MessageFilePart]{sqlite.NewAssociation("MessageFile.MessageFileParts", relationMessageFilePart(), []string{"message_id"}, func(row *MessageFile) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
 	}, func(row *MessageFile, items []MessageFilePart) {
@@ -1942,6 +1951,14 @@ var MessageFiles = tableMessageFile{
 			row.Message = &items[0]
 		}
 	}).WithForeignKeys([]string{"message_id"}).WithInverse("Message.MessageFile", func(child *Message, owner *MessageFile) { child.MessageFile = owner }),
+	MessageVideoParts: childAssociation[MessageFile, MessageVideoPart]{sqlite.NewAssociation("MessageFile.MessageVideoParts", relationMessageVideoPart(), []string{"message_id"}, func(row *MessageFile) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *MessageFile, items []MessageVideoPart) {
+		if items == nil {
+			items = []MessageVideoPart{}
+		}
+		row.MessageVideoParts = items
+	}).WithParent("message_files", []string{"message_id"}).WithInverse("MessageVideoPart.Message", func(child *MessageVideoPart, owner *MessageFile) { child.Message = owner }), &storeMessageVideoPart, childPlanner[MessageVideoPart](opsMessageVideoPart{}).writePlan},
 }
 
 func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
@@ -1951,13 +1968,14 @@ func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] 
 	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
 	record.Compare(&d, &MessageFiles.MediaType, before.MediaType, after.MediaType)
 	record.Compare(&d, &MessageFiles.ByteSize, before.ByteSize, after.ByteSize)
+	record.CompareNullable(&d, &MessageFiles.PlayableSize, before.PlayableSize, after.PlayableSize)
 	return d
 }
 func defaultsMessageFile() MessageFile {
 	return MessageFile{MediaType: "", ByteSize: 0}
 }
 
-var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "preview", "media_type", "byte_size"}, []string(nil), relationMessageFile()).WithCounterColumns([]string{"byte_size"}...)
+var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size"}, []string(nil), relationMessageFile()).WithCounterColumns([]string{"byte_size", "playable_size"}...)
 
 func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
 	return storeMessageFile.BuildInsert(rows, opts)
@@ -2058,11 +2076,190 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
 		record.AppendChange(&fields, &MessageFiles.MediaType, before.MediaType, row.MediaType, false)
 		record.AppendChange(&fields, &MessageFiles.ByteSize, before.ByteSize, row.ByteSize, false)
+		record.AppendNullableChange(&fields, &MessageFiles.PlayableSize, before.PlayableSize, row.PlayableSize)
 	}
 	if insert {
 		return nil, fields, nil
 	}
 	return []any{before.MessageID}, fields, nil
+}
+
+type MessageVideoPart struct {
+	revision  *MessageVideoPart `db:"-" json:"-"`
+	MessageID int64             `db:"message_id"`
+	Position  int64             `db:"position"`
+	Data      []byte            `db:"data"`
+	Message   *MessageFile      `db:"-" json:"-"`
+}
+
+func snapshotMessageVideoPart(row *MessageVideoPart) {
+	original := *row
+	original.Data = slices.Clone(original.Data)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMessageVideoPart) Original(row MessageVideoPart) (MessageVideoPart, bool) {
+	if row.revision == nil {
+		return MessageVideoPart{}, false
+	}
+	baseline := *row.revision
+	snapshotMessageVideoPart(&baseline)
+	return *baseline.revision, true
+}
+
+type opsMessageVideoPart struct{}
+
+var batchesMessageVideoPart = record.BatchSchema[MessageVideoPart]{Keys: []record.BatchKey{
+	{Columns: []string{"message_id", "position"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+}, Columns: map[string]func(*MessageVideoPart) any{
+	"message_id": func(row *MessageVideoPart) any { return row.MessageID },
+	"position":   func(row *MessageVideoPart) any { return row.Position },
+	"data":       func(row *MessageVideoPart) any { return row.Data },
+}}
+
+func relationMessageVideoPart() sqlite.Relation[MessageVideoPart] {
+	return sqlite.From[MessageVideoPart]("", "message_video_parts", []string{"message_id", "position", "data"}, func(row *MessageVideoPart) []any { return []any{&row.MessageID, &row.Position, &row.Data} }).WithBatchSchema(&batchesMessageVideoPart).WithSnapshot(snapshotMessageVideoPart)
+}
+
+type tableMessageVideoPart struct {
+	sqlite.Relation[MessageVideoPart]
+	opsMessageVideoPart
+	MessageID arel.Number[*MessageVideoPart, int64, int64, float64]
+	Position  arel.Number[*MessageVideoPart, int64, int64, float64]
+	Data      arel.Column[*MessageVideoPart, []byte]
+	Message   sqlite.Association[MessageVideoPart, MessageFile]
+}
+
+var MessageVideoParts = tableMessageVideoPart{
+	Relation:  relationMessageVideoPart(),
+	MessageID: arel.NumericColumn[*MessageVideoPart, int64, int64, float64]("message_id"),
+	Position:  arel.NumericColumn[*MessageVideoPart, int64, int64, float64]("position"),
+	Data:      "data",
+	Message: sqlite.NewAssociation("MessageVideoPart.Message", relationMessageFile(), []string{"message_id"}, func(row *MessageVideoPart) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *MessageVideoPart, items []MessageFile) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+}
+
+func (opsMessageVideoPart) Diff(before, after *MessageVideoPart) record.Diff[MessageVideoPart] {
+	var d record.Diff[MessageVideoPart]
+	record.Compare(&d, &MessageVideoParts.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &MessageVideoParts.Position, before.Position, after.Position)
+	record.Compare(&d, &MessageVideoParts.Data, before.Data, after.Data)
+	return d
+}
+func defaultsMessageVideoPart() MessageVideoPart {
+	return MessageVideoPart{}
+}
+
+var storeMessageVideoPart = sqlite.NewStore[MessageVideoPart]("", "message_video_parts", []string{"message_id", "position"}, []string{"message_id", "position", "data"}, []string(nil), relationMessageVideoPart()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_message_video_parts_1", Columns: []string{"message_id", "position"}, Dialect: arel.SQLite, TargetSQL: "(\"message_id\" COLLATE \"BINARY\", \"position\" COLLATE \"BINARY\")"},
+)
+
+func (opsMessageVideoPart) BuildInsert(rows []record.Row[MessageVideoPart], opts record.InsertOptions[MessageVideoPart]) (arel.Mutation[*MessageVideoPart], error) {
+	return storeMessageVideoPart.BuildInsert(rows, opts)
+}
+
+func (opsMessageVideoPart) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageVideoPart], opts record.InsertOptions[MessageVideoPart]) ([]MessageVideoPart, error) {
+	return storeMessageVideoPart.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageVideoPart) BuildUpsert(rows []record.Row[MessageVideoPart], opts record.UpsertOptions[MessageVideoPart]) (arel.Mutation[*MessageVideoPart], error) {
+	return storeMessageVideoPart.BuildUpsert(rows, opts)
+}
+
+func (opsMessageVideoPart) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageVideoPart], opts record.UpsertOptions[MessageVideoPart]) ([]MessageVideoPart, error) {
+	return storeMessageVideoPart.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageVideoPart) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageVideoPart]) (MessageVideoPart, bool, error) {
+	return storeMessageVideoPart.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsMessageVideoPart) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageVideoPart]) (MessageVideoPart, bool, error) {
+	return storeMessageVideoPart.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsMessageVideoPart) Key(keyMessageID int64, keyPosition int64) record.Key[MessageVideoPart] {
+	return record.NewKey[MessageVideoPart](arel.Arg("", "INTEGER", keyMessageID), arel.Arg("", "INTEGER", keyPosition))
+}
+
+func (opsMessageVideoPart) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MessageVideoPart]) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Create(ctx, db, fields...)
+}
+
+func (opsMessageVideoPart) Find(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Find(ctx, db, keyMessageID, keyPosition)
+}
+
+func (opsMessageVideoPart) Update(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64, fields ...record.Assignment[MessageVideoPart]) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Update(ctx, db, []any{keyMessageID, keyPosition}, fields...)
+}
+
+func (opsMessageVideoPart) Destroy(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Destroy(ctx, db, keyMessageID, keyPosition)
+}
+
+var draftMessageVideoPart = defaultsMessageVideoPart()
+
+func (opsMessageVideoPart) New() MessageVideoPart {
+	row := defaultsMessageVideoPart()
+	row.revision = &draftMessageVideoPart
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMessageVideoPart) Changes(row MessageVideoPart) record.Diff[MessageVideoPart] {
+	if row.revision == nil {
+		return record.Diff[MessageVideoPart]{}
+	}
+	before := row.revision
+	if row.revision != &draftMessageVideoPart {
+		row.MessageID = before.MessageID
+	}
+	if row.revision != &draftMessageVideoPart {
+		row.Position = before.Position
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsMessageVideoPart) Save(ctx context.Context, db sqlite.DB, row MessageVideoPart) (MessageVideoPart, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return MessageVideoPart{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMessageVideoPart.Update(ctx, db, keys, fields...)
+}
+
+func (opsMessageVideoPart) writePlan(row MessageVideoPart, collect bool) ([]any, record.Row[MessageVideoPart], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked MessageVideoPart: use New or load a full record")
+	}
+	insert := before == &draftMessageVideoPart
+	var fields record.Row[MessageVideoPart]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &MessageVideoParts.MessageID, before.MessageID, row.MessageID, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &MessageVideoParts.Position, before.Position, row.Position, insert)
+		}
+		record.AppendChange(&fields, &MessageVideoParts.Data, before.Data, row.Data, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.MessageID, before.Position}, fields, nil
 }
 
 type Message struct {

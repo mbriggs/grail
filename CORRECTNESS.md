@@ -257,6 +257,8 @@ hide a deleted one. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
 Rails' yarn.lock beside it with
 `npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5`.
+The [Campfire media test](examples/once/web/testdata/media.mjs) also needs
+`ffmpeg` with libx264 and `ffprobe` on PATH.
 The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from
 that directory's sibling package. Without `GRAIL_PLAYWRIGHT`, the command excludes
 `TestBrowser*` and `TestLiveBrowsers`. The Rails minimum then excludes only the

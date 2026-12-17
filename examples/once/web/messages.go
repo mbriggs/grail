@@ -235,3 +235,8 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 func RenderRemoval() func(domain.Post) ([]byte, error) {
 	return removePost.Renderer(loadViews(removePost).Snapshot(), ApplicationHelper{})
 }
+
+// RenderUpdate shares the replacement stream with the video worker.
+func RenderUpdate() func(domain.Post) ([]byte, error) {
+	return replacePost.Renderer(loadViews(replacePost).Snapshot(), ApplicationHelper{})
+}

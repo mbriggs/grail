@@ -240,7 +240,12 @@ messages. Leaving the room discards an unfinished recording. Voice
 notes use the same file limit as uploads. The browser uses
 [fix-webm-duration 1.0.6](FIX-WEBM-DURATION-LICENSE) for WebM recordings.
 
-Audio and video play in the room when the browser supports the codec.
+Install FFmpeg with libx264 and ffprobe on the worker PATH. The
+[video worker](../../storage/video/README.md) prepares a poster and,
+when needed, an MP4 while the main worker continues handling messages
+and mail. The player updates in the room when the job finishes.
+Videos above 256 MiB or with unsupported codecs keep their original
+download and depend on browser playback support.
 Audio controls load metadata when the message comes into view. Use
 Download to save the original even if the browser cannot play it.
 The app identifies files during upload and uses the browser's declared

@@ -228,9 +228,16 @@ CREATE TABLE message_files (
     message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     filename TEXT NOT NULL,
     preview BLOB
-, media_type TEXT NOT NULL DEFAULT '', byte_size INTEGER NOT NULL DEFAULT 0 CHECK (byte_size >= 0))
+, media_type TEXT NOT NULL DEFAULT '', byte_size INTEGER NOT NULL DEFAULT 0 CHECK (byte_size >= 0), playable_size INTEGER CHECK (playable_size > 0))
 ;
 CREATE TABLE message_file_parts (
+    message_id INTEGER NOT NULL REFERENCES message_files(message_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 1048576),
+    PRIMARY KEY (message_id, position)
+) WITHOUT ROWID
+;
+CREATE TABLE message_video_parts (
     message_id INTEGER NOT NULL REFERENCES message_files(message_id) ON DELETE CASCADE,
     position INTEGER NOT NULL CHECK (position >= 0),
     data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 1048576),
@@ -420,3 +427,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216190200);
 INSERT INTO schema_migrations(version) VALUES (20261216203600);
 INSERT INTO schema_migrations(version) VALUES (20261216210000);
 INSERT INTO schema_migrations(version) VALUES (20261216211500);
+INSERT INTO schema_migrations(version) VALUES (20261216213500);

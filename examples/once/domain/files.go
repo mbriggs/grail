@@ -46,13 +46,22 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f MessageFile
 	if _, err := tx.ExecContext(ctx, "INSERT INTO message_files(message_id,filename,byte_size,preview,media_type) VALUES(?,?,?,?,?)", id, f.Filename, f.ByteSize, f.Preview, f.MediaType); err != nil {
 		return err
 	}
-	buf := make([]byte, min(d.File.Size, partSize))
-	for off := int64(0); off < d.File.Size; {
-		part := buf[:min(d.File.Size-off, partSize)]
-		if _, err := d.File.ReadAt(part, off); err != nil {
+	if strings.HasPrefix(f.MediaType, "video/") {
+		if err := videos.Enqueue(ctx, tx, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO message_file_parts(message_id,position,data) VALUES(?,?,?)", id, off/partSize, part); err != nil {
+	}
+	return storeParts(ctx, tx, id, d.File, d.File.Size, "INSERT INTO message_file_parts(message_id,position,data) VALUES(?,?,?)")
+}
+
+func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, size int64, insert string) error {
+	buf := make([]byte, min(size, partSize))
+	for off := int64(0); off < size; {
+		part := buf[:min(size-off, partSize)]
+		if _, err := src.ReadAt(part, off); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, insert, id, off/partSize, part); err != nil {
 			return err
 		}
 		off += int64(len(part))
@@ -60,6 +69,7 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f MessageFile
 	return nil
 }
 
+func (p Post) Image() bool { return p.HasPreview && !p.Video() }
 func (p Post) Audio() bool { return strings.HasPrefix(p.MediaType, "audio/") }
 func (p Post) Video() bool { return strings.HasPrefix(p.MediaType, "video/") }
 
@@ -83,14 +93,32 @@ func (ref MessageRef) File(ctx context.Context, db *sql.DB) (string, io.ReadSeek
 	if err != nil {
 		return "", nil, err
 	}
-	src := &parts{ctx: ctx, db: db, ref: ref, size: size, index: -1}
-	return name, io.NewSectionReader(src, 0, size), nil
+	return name, ref.reader(ctx, db, size, "SELECT f.data FROM message_file_parts f"), nil
+}
+
+func (ref MessageRef) Playback(ctx context.Context, db *sql.DB) (io.ReadSeeker, error) {
+	var size int64
+	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size FROM message_files f"+fileAccess+" AND f.playable_size IS NOT NULL", []any{ref.Room, ref.ID, ref.Viewer}, &size)
+	if err != nil {
+		return nil, err
+	}
+	return ref.reader(ctx, db, size, "SELECT f.data FROM message_video_parts f"), nil
+}
+
+func (ref MessageRef) reader(ctx context.Context, db *sql.DB, size int64, query string) io.ReadSeeker {
+	return partReader(size, func(index int64) ([]byte, error) {
+		var data []byte
+		err := sqlite.ScanRow(ctx, db, query+fileAccess+" AND f.position=?", []any{ref.Room, ref.ID, ref.Viewer, index}, &data)
+		return data, err
+	})
+}
+
+func partReader(size int64, read func(int64) ([]byte, error)) io.ReadSeeker {
+	return io.NewSectionReader(&parts{size: size, index: -1, read: read}, 0, size)
 }
 
 type parts struct {
-	ctx         context.Context
-	db          *sql.DB
-	ref         MessageRef
+	read        func(int64) ([]byte, error)
 	size, index int64
 	data        []byte
 }
@@ -103,8 +131,7 @@ func (p *parts) ReadAt(dst []byte, off int64) (int, error) {
 		}
 		index := off / partSize
 		if index != p.index {
-			var data []byte
-			err := sqlite.ScanRow(p.ctx, p.db, "SELECT f.data FROM message_file_parts f"+fileAccess+" AND f.position=?", []any{p.ref.Room, p.ref.ID, p.ref.Viewer, index}, &data)
+			data, err := p.read(index)
 			if err != nil {
 				return n, err
 			}

@@ -3060,3 +3060,20 @@ an extra prefix read. No change to SQL, generated code or dependencies.
 Campfire loses 36 production lines across three files. The new type,
 opener and method add a second caller in the generated shop test.
 Build and binary costs remain unmeasured. See [verification](COVERAGE.md#campfire-message-files).
+
+### D112. Where does video preparation run?
+
+[Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/models/message/playable_video.rb)
+schedules a copy and selects codecs in its model. Rails extracts a
+poster in Active Storage. Put both operations in [storage/video](storage/video/README.md)
+so Campfire and a generated shop can pass one reader. Keep ffmpeg out
+of the HTTP process. The SQLite supervisor runs a separate serial video
+worker so a long encode leaves mail and cleanup free to progress.
+
+A video post adds one transactional enqueue. The worker reads and writes
+one statement per MiB and publishes the current caption, preview and
+optional copy with a single broadcast. No additional history query.
+The immutable parts table adds about 220 generated lines. The extra
+worker polls when idle and conversion uses temporary disk. Build time,
+binary growth and peak memory remain unmeasured. The copy limit and
+PNG poster differ from Once. See [verification](COVERAGE.md#campfire-video-playback).

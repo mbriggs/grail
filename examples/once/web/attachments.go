@@ -34,6 +34,13 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 		}
 		return web.Stream(func(w http.ResponseWriter) { serve(w, c.Request) }), nil
 	}
+	if c.Request.URL.Query().Has("playable") {
+		src, err := ref.Playback(ctx, c.DB)
+		if err != nil {
+			return nil, err
+		}
+		return web.Stream(func(w http.ResponseWriter) { storage.ServeMP4(w, c.Request, src) }), nil
+	}
 	name, src, err := ref.File(ctx, c.DB)
 	if err != nil {
 		return nil, err

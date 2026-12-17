@@ -39,6 +39,7 @@ func run(args []string) error {
 	}
 	defer db.Close()
 	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
+	videos := job.Worker{Queues: []job.Poll{domain.PrepareVideos(db, web.RenderUpdate())}}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
 		poll, err := pushMessages(db, key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 		if err != nil {
@@ -62,15 +63,17 @@ func run(args []string) error {
 		}
 		worker.Queues = append(worker.Queues, polls...)
 	}
+	supervisor := job.Supervisor{}
+	processes := []job.Process{worker.Process("default"), videos.Process("transcoding")}
 	if check {
-		if err := worker.Check(); err != nil {
+		if err := supervisor.CheckSQLite(processes...); err != nil {
 			return err
 		}
 		fmt.Println("Campfire worker configuration is valid.")
 		return nil
 	}
 	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "request_id"))
-	return worker.Run(job.WithObserver(ctx, job.LogEvents(nil)))
+	return supervisor.RunSQLite(job.WithObserver(ctx, job.LogEvents(nil)), db, processes...)
 }
 
 func trimCable(db *sql.DB) job.Poll {

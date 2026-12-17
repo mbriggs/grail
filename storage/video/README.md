@@ -1,0 +1,37 @@
+# Video previews and playback
+
+Run `video.Prepare` in a background worker with FFmpeg and ffprobe on
+its PATH. Use a build with libx264, AAC and PNG support. Keep the
+original available for download, including when conversion fails.
+
+```go
+result, err := video.Prepare(ctx, original, mediaType)
+if err != nil {
+    return err
+}
+if result.MP4 != nil {
+    defer result.MP4.Close()
+}
+return publish(ctx, messageID, result.Poster, result.MP4)
+```
+
+Pass a reader positioned at the start and the detected media type.
+Prepare returns a PNG up to 1200 × 800. For H.264 with optional AAC
+already in MP4, the player can use the original. Other containers with
+those codecs get a new MP4 without re-encoding. Other videos get an
+H.264 copy up to 1920 × 1920 with AAC when audio is present. Copies
+use the first video and first audio track. Use `storage.Preview` and
+`storage.ServeMP4` for authorized requests for these generated files.
+
+The worker stages up to 256 MiB of input on temporary disk and rejects
+copies at or above 256 MiB. Tools share a 15-minute deadline. Give the
+source reader its own cancellation path. Restrict worker memory, disk,
+CPU, network and filesystem access separately. Process flags limit
+formats, protocols and pixels but do not sandbox the codecs. A hard kill
+can leave temporary files. Use a private temporary directory with cleanup
+on worker restart.
+
+[Campfire](../../examples/once/domain/video.go) treats `video.ErrMedia`
+as a failed conversion, reports it and keeps the original. This includes
+a nonzero codec exit. Check installed encoders if many files fail.
+Missing executables and storage errors propagate to job retries.

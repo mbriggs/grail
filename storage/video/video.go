@@ -1,0 +1,174 @@
+// Package video prepares posters and browser playback copies with FFmpeg.
+package video
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"time"
+)
+
+// Result contains a PNG poster and, when needed, an open H.264 MP4.
+// The caller must close MP4 after saving it.
+type Result struct {
+	Poster []byte
+	MP4    *os.File
+}
+
+// ErrMedia indicates an unsupported, unreadable or over-budget video.
+// Keep the original available for download.
+var ErrMedia = errors.New("video: cannot prepare media")
+
+const maxBytes = 256 << 20
+
+// Prepare reads a local upload of at most 256 MiB. It runs ffprobe and
+// ffmpeg from PATH with a shared 15 minute deadline. Use a background
+// worker with its own CPU, memory and temporary disk limits.
+func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	dir, err := os.MkdirTemp("", "grail-video-")
+	if err != nil {
+		return Result{}, err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "original")
+	if err := stage(path, src); err != nil {
+		return Result{}, err
+	}
+	plan, err := inspect(ctx, path, media)
+	if err != nil {
+		return Result{}, err
+	}
+	var poster bytes.Buffer
+	err = run(ctx, "ffmpeg", path, &poster, 4<<20, "-map", "0:v:0", "-frames:v", "1", "-vf", fit(1200, 800), "-threads", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+	if err != nil {
+		return Result{}, err
+	}
+	if poster.Len() == 0 {
+		return Result{}, ErrMedia
+	}
+	result := Result{Poster: poster.Bytes()}
+	if len(plan) == 0 {
+		return result, nil
+	}
+	output := filepath.Join(dir, "playable.mp4")
+	args := append(plan, "-threads", "2", "-movflags", "+faststart", "-fs", strconv.Itoa(maxBytes), output)
+	if err := run(ctx, "ffmpeg", path, nil, 0, args...); err != nil {
+		return Result{}, err
+	}
+	info, err := os.Stat(output)
+	if err != nil {
+		return Result{}, err
+	}
+	if info.Size() == 0 || info.Size() >= maxBytes {
+		return Result{}, ErrMedia
+	}
+	// Unix keeps the descriptor readable after removing the temporary directory.
+	result.MP4, err = os.Open(output)
+	return result, err
+}
+
+func stage(path string, src io.Reader) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(f, io.LimitReader(src, maxBytes+1))
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if n == 0 || n > maxBytes {
+		return ErrMedia
+	}
+	return closeErr
+}
+
+func fit(w, h int) string {
+	return "scale=w='min(" + strconv.Itoa(w) + ",iw)':h='min(" + strconv.Itoa(h) + ",ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+}
+
+type stream struct {
+	Kind  string `json:"codec_type"`
+	Codec string `json:"codec_name"`
+}
+
+func inspect(ctx context.Context, path, media string) ([]string, error) {
+	var buf bytes.Buffer
+	if err := run(ctx, "ffprobe", path, &buf, 64<<10, "-show_entries", "stream=codec_type,codec_name", "-of", "json"); err != nil {
+		return nil, err
+	}
+	var probe struct {
+		Streams []stream `json:"streams"`
+	}
+	if json.Unmarshal(buf.Bytes(), &probe) != nil {
+		return nil, ErrMedia
+	}
+	return playback(probe.Streams, media)
+}
+
+func playback(streams []stream, media string) ([]string, error) {
+	videos := 0
+	compatible := true
+	for _, s := range streams {
+		switch s.Kind {
+		case "video":
+			videos++
+			compatible = compatible && s.Codec == "h264"
+		case "audio":
+			compatible = compatible && s.Codec == "aac"
+		}
+	}
+	if videos == 0 {
+		return nil, ErrMedia
+	}
+	args := []string{"-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1"}
+	if videos == 1 && compatible {
+		if media == "video/mp4" {
+			return nil, nil
+		}
+		return append(args, "-c", "copy"), nil
+	}
+	return append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-vf", fit(1920, 1920), "-c:a", "aac", "-b:a", "128k"), nil
+}
+
+type limitedOutput struct {
+	buf *bytes.Buffer
+	max int
+}
+
+func (w limitedOutput) Write(p []byte) (int, error) {
+	if len(p) > w.max-w.buf.Len() {
+		return 0, ErrMedia
+	}
+	return w.buf.Write(p)
+}
+
+func run(ctx context.Context, tool, path string, out *bytes.Buffer, max int, args ...string) error {
+	input := []string{"-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,ogg,avi", "-max_pixels", "16000000", "-threads", "2", "-i", path}
+	cmd := exec.CommandContext(ctx, tool, append(input, args...)...)
+	// The codec processes have no use for application credentials.
+	cmd.Env = []string{"LC_ALL=C"}
+	if out != nil {
+		cmd.Stdout = limitedOutput{out, max}
+	}
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return ErrMedia
+	}
+	return err
+}

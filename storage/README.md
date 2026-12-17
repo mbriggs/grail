@@ -41,6 +41,8 @@ audio and video controls. Treat both the filename and the declared type
 as untrusted. [Campfire](../examples/once/domain/files.go) decodes images
 under a separate byte limit and serves originals as binary downloads.
 
+For video posters and browser playback copies, see [video](video/README.md).
+
 ### Image previews
 
 For smaller previews, import `github.com/mbriggs/grail/storage/webp`.

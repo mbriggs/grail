@@ -24,6 +24,12 @@ func ServeDownload(w http.ResponseWriter, r *http.Request, name string, src io.R
 	serve(w, r, "application/octet-stream", src)
 }
 
+// ServeMP4 streams an authorized, application-generated playback copy.
+// Never use it for an untrusted original based on a media hint.
+func ServeMP4(w http.ResponseWriter, r *http.Request, src io.ReadSeeker) {
+	serve(w, r, "video/mp4", src)
+}
+
 // ServePNG sends an authorized, application-generated PNG inline.
 // It has the same range and failure behavior as ServeDownload. Never
 // use it for arbitrary uploads based on their filename or declared type.

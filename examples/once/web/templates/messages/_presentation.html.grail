@@ -6,8 +6,8 @@
 				</campfire-audio>
 			{% end %}
 			{% if data.Video() %}
-				<video controls playsinline preload="none" aria-label="{{ data.Filename }}" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment"></video>
+				<video controls playsinline preload="none" aria-label="{{ data.Filename }}" {% if data.HasPreview %}poster="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview"{% end %} src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment{% if data.HasPlayback %}?playable{% end %}"></video>
 			{% end %}
-			<a class="message-file" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment" download="{{ data.Filename }}">{% if data.HasPreview %}<img class="message__attachment" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
+			<a class="message-file" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment" download="{{ data.Filename }}">{% if data.Image() %}<img class="message__attachment" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
 		</message-file>
 	{% end %}</message-content>
