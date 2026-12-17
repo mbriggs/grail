@@ -57,11 +57,27 @@ try {
   await field.pressSequentially("Away")
   await field.press("Enter")
   await badge.waitFor()
+  // Once's ClosingNotificationsTest supplies a service worker registration.
+  // Use the actual read event from another browser with the same account.
+  await sidebar.evaluate(() => {
+    window.closedNotifications = []
+    const notification = (room_id, at) => ({
+      data: {room_id, at}, close() { this.closed = true; window.closedNotifications.push([room_id, at]) }
+    })
+    const notifications = [notification(1, 1), notification(1, 4102444800), notification(2, 1)]
+    window.notifyAgain = () => notifications.push(notification(1, 2))
+    navigator.serviceWorker.getRegistration = async () => ({ getNotifications: async () => notifications.filter(n => !n.closed) })
+  })
   await visibility("visible")
   await tab.clock.fastForward(5100)
   await count(1)
+  await sidebar.waitForFunction(() => window.closedNotifications.length > 0)
+  assert.deepEqual(await sidebar.evaluate(() => window.closedNotifications), [[1, 1]])
   await badge.waitFor({state:"detached"})
+  await sidebar.evaluate(() => window.notifyAgain())
   await reconnect()
+  await sidebar.waitForFunction(() => window.closedNotifications.length > 1)
+  assert.deepEqual(await sidebar.evaluate(() => window.closedNotifications), [[1, 1], [1, 2]])
   const second = await visit(ada,1)
   await count(2)
   await second.close()

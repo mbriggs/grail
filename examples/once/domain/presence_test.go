@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -225,4 +226,47 @@ func TestSidebarOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(pair, self, true)
+}
+
+func TestRoomRead(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	log := cable.SQLite{DB: db}
+	visit, err := Enter(ctx, db, token, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE memberships SET unread_at=7 WHERE user_id=1;
+ CREATE TRIGGER reject_read BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := visit.Present(ctx, db); err == nil {
+		t.Fatal("read survived failed broadcast")
+	}
+	if _, err := db.Exec("DROP TRIGGER reject_read"); err != nil {
+		t.Fatal(err)
+	}
+	if err := visit.Present(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := visit.Refresh(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	events, err := log.Read(ctx, DirectoryTopic(1), 0, 3)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("expected two reads and no heartbeat: %v %v", events, err)
+	}
+	for i, event := range events {
+		var read struct {
+			Room    int64 `json:"room_id"`
+			At      float64
+			Refresh bool
+		}
+		if err := json.Unmarshal(event.Payload, &read); err != nil || read.Room != 1 || read.At <= 0 || read.Refresh != (i == 1) {
+			t.Fatalf("read %d: %s %v", i, event.Payload, err)
+		}
+	}
+	if n, err := log.Head(ctx, DirectoryTopic(2)); err != nil || n != 0 {
+		t.Fatalf("other user's stream %d: %v", n, err)
+	}
 }

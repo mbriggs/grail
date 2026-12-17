@@ -325,9 +325,24 @@ async function refreshRooms() {
   }
   document.querySelector("h2").textContent = active.dataset.name ?? active.querySelector("a").textContent
 }
+async function dismissNotifications({room_id, at}) {
+  if (!navigator.serviceWorker || !window.Notification) return
+  const registration = await navigator.serviceWorker.getRegistration(location.origin)
+  if (!registration?.getNotifications) return
+  for (const notification of await registration.getNotifications()) {
+    const data = notification.data
+    if (data?.room_id === room_id && data.at <= at) notification.close()
+  }
+}
+
 consumer.subscriptions.create("SidebarChannel", {
   connected: refreshRooms,
-  received: refreshRooms,
+  received(message) {
+    if (message === "refresh") return refreshRooms()
+    const read = JSON.parse(message)
+    if (read.refresh) refreshRooms()
+    dismissNotifications(read).catch(error => console.warn("Closing room notifications", error))
+  },
   disconnected() { revision++ }
 })
 

@@ -659,6 +659,7 @@ github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
 github.com/mbriggs/grail/examples/once/domain.TestPresence
 github.com/mbriggs/grail/examples/once/domain.TestUnreadTransitions
 github.com/mbriggs/grail/examples/once/domain.TestSidebarOrder
+github.com/mbriggs/grail/examples/once/domain.TestRoomRead
 github.com/mbriggs/grail/examples/once/web.TestSidebarIdentity
 github.com/mbriggs/grail/examples/once/web.TestTypingIdentity
 github.com/mbriggs/grail/examples/once/domain.TestRoomCleanup

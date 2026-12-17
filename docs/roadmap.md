@@ -133,8 +133,8 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
 - [ ] Connect the room bell to browser permission, subscription and
-  delivery. Compare offline mentions, bans, read timestamps and notification
-  dismissal against Once. Check unread badges across devices after a push.
+  delivery. Compare offline mentions and bans against Once. Recheck unread
+  badges and dismissal across devices with service worker notifications.
 - [ ] Compare quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions

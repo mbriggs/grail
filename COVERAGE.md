@@ -5601,6 +5601,13 @@ checks reconnects, overlapping tabs and sidebar updates. Once passed
 cases also passed. TestSidebarOrder checks direct recency through repeat
 posts, edits and deletes. Chromium checks the live order and reload.
 
+Once’s three notification dismissal tests and Grail’s Chromium test
+supply a simulated notification list. Grail sends read timestamps over
+the signed-in user's sidebar stream. Opening a room on another device
+closes only older notifications for that room, even after a reconnect
+with no badge. TestRoomRead rejects the broadcast and checks that the
+read rolls back. These checks do not exercise push delivery.
+
 [Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
 change event, one-second throttle and five-second expiry. The upstream
 send-to-stop case passed eight assertions. Two Chromium contexts check

@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
@@ -29,10 +30,20 @@ func Enter(ctx context.Context, db *sql.DB, token string, room int64) (Visit, er
 
 func (v Visit) read(ctx context.Context, tx *sqlite.Tx) error {
 	n, err := Memberships.Where(Memberships.RoomID.Eq(v.RoomID), Memberships.UserID.Eq(v.UserID), Memberships.UnreadAt.IsNotNull()).UpdateAll(ctx, tx, Memberships.UnreadAt.Null())
-	if err != nil || n == 0 {
+	if err != nil {
 		return err
 	}
-	_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, DirectoryTopic(v.UserID), []byte("refresh"))
+	// A notification can arrive even when another tab cleared the badge.
+	// Timestamp the read while this transaction still excludes new posts.
+	read, err := json.Marshal(struct {
+		Room    int64   `json:"room_id"`
+		At      float64 `json:"at"`
+		Refresh bool    `json:"refresh"`
+	}{v.RoomID, float64(time.Now().UnixMicro()) / 1e6, n != 0})
+	if err != nil {
+		return err
+	}
+	_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, DirectoryTopic(v.UserID), read)
 	return err
 }
 
