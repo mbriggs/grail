@@ -394,3 +394,43 @@ func TestPrivateView(t *testing.T) {
 		t.Fatal(w)
 	}
 }
+
+func TestPageInFrame(t *testing.T) {
+	page := web.Page("catalog/show", (*catalogController).Show).InFrame(func(value string) string {
+		if value == "A&B" {
+			return "item_1"
+		}
+		return ""
+	})
+	views, err := web.LoadViews(catalogFiles("a"), page, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := catalogController{wait: func() {}}
+	c.Views = views
+	check := func(version string, headers []string, layout bool) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/", nil)
+		for _, id := range headers {
+			r.Header.Add("Turbo-Frame", id)
+		}
+		w := httptest.NewRecorder()
+		web.HTMLOnly(web.Action(c, page.Run)).ServeHTTP(w, r)
+		want := version + strings.Repeat(version+"<b>A&amp;B</b>", 2)
+		if layout {
+			want = version + "<main>" + want + "</main>"
+		}
+		if w.Code != 200 || w.Body.String() != want || strings.Join(w.Header().Values("Vary"), ",") != "Accept,Turbo-Frame" {
+			t.Fatal(headers, w.Code, w.Header(), w.Body)
+		}
+	}
+	for _, headers := range [][]string{nil, {""}, {"item_01"}, {"../catalog/show"}, {"item_1", "item_1"}} {
+		check("a", headers, true)
+	}
+	check("a", []string{"item_1"}, false)
+	if err := views.Reload(catalogFiles("b")); err != nil {
+		t.Fatal(err)
+	}
+	check("b", []string{"item_1"}, false)
+	check("b", nil, true)
+}

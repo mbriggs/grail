@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -24,6 +25,7 @@ type Messages struct {
 	detail     domain.MessageDetail
 	draft      domain.Draft
 	attachment *multipart.FileHeader
+	EditError  string
 }
 
 type messageInput struct {
@@ -53,15 +55,18 @@ var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.
 var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, domain.Post]("messages/destroy.html.grail")
 
+var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail domain.MessageDetail) string {
+	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
+})
+
 func (c Messages) actions() web.Actions {
 	c.Heading, c.Paths = "Message", "/rooms"
 	show := web.Page("messages/show", (*Messages).Show)
-	edit := web.Page("messages/edit", (*Messages).Show)
-	c.Views = loadViews(show, edit, messageList, messageCard, appendPost, replacePost, removePost, missingRoom, missingRoomStream)
+	c.Views = loadViews(show, editMessage, messageList, messageCard, appendPost, replacePost, removePost, missingRoom, missingRoomStream)
 	return web.BindActions(c, web.Methods[*Messages]{
 		Index:   (*Messages).Index,
 		Show:    show.Run,
-		Edit:    edit.Run,
+		Edit:    editMessage.Run,
 		Create:  (*Messages).Create,
 		Update:  (*Messages).Update,
 		Destroy: (*Messages).Destroy,
@@ -74,8 +79,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 		{Before: (*Messages).negotiate},
 		{Before: (*Messages).input, Only: []string{"Create", "Update"}},
 		{Around: (*Messages).openAttachment, Only: []string{"Create", "Update"}},
-		{Before: (*Messages).load, Only: []string{"Show", "Edit"}},
-		{Before: (*Messages).ensureCanAdminister, Only: []string{"Edit"}},
+		{Before: (*Messages).loadEditor, Only: []string{"Edit"}},
 	}
 }
 
@@ -121,20 +125,23 @@ func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	return web.RenderPrivate(c, messageList, posts), nil
 }
 
-func (c *Messages) load(ctx context.Context) (web.Response, error) {
-	detail, err := c.ref.Find(ctx, c.DB)
-	c.detail = detail
-	return nil, err
+func (c *Messages) Show(ctx context.Context) (domain.MessageDetail, error) {
+	return c.ref.Find(ctx, c.DB)
 }
 
-func (c *Messages) ensureCanAdminister(context.Context) (web.Response, error) {
-	if !c.detail.CanAdminister {
+func (c *Messages) loadEditor(ctx context.Context) (web.Response, error) {
+	detail, err := c.Show(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !detail.CanAdminister {
 		return web.Head(403), nil
 	}
+	c.detail = detail
 	return nil, nil
 }
 
-func (c *Messages) Show(context.Context) (domain.MessageDetail, error) {
+func (c *Messages) Edit(context.Context) (domain.MessageDetail, error) {
 	return c.detail, nil
 }
 
@@ -211,6 +218,14 @@ func (c *Messages) unavailable() web.Response {
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 	render := replacePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	payload, err := c.ref.Update(ctx, c.DB, c.draft, render)
+	if c.format == web.HTML && report.Single(err) && errors.Is(err, domain.ErrBody) {
+		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
+			return halt, err
+		}
+		c.EditError = "Enter a valid message."
+		c.detail.Editor = c.draft.Body
+		return editMessage.Render(c, c.detail, http.StatusUnprocessableEntity), nil
+	}
 	return c.respond(payload, err, c.found(c.MessagePath()))
 }
 

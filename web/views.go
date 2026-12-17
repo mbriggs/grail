@@ -66,8 +66,9 @@ func (c *Controller) ViewSnapshot() *ViewSnapshot { return c.snapshot }
 // PageAction binds an action to its validated HTML page.
 type PageAction[P controller, D any] struct {
 	view.Page
-	entry  View[P, D]
-	action func(P, context.Context) (D, error)
+	entry   View[P, D]
+	action  func(P, context.Context) (D, error)
+	frameID func(D) string
 }
 
 // Page infers a view's data type from the action. Pass the result to
@@ -77,7 +78,7 @@ func Page[C, D any, P controllerPointer[C]](name string, action func(P, context.
 	binding := view.WithLayout(entry, ".", func(lookup func(string) error) (string, error) {
 		return view.ControllerLayout[C, Controller](lookup, "", "")
 	})
-	return PageAction[P, D]{binding, entry, action}
+	return PageAction[P, D]{Page: binding, entry: entry, action: action}
 }
 
 // WithLayout requires a specific layout for this page, including on reload.
@@ -94,19 +95,37 @@ func (p PageAction[P, D]) WithoutLayout() PageAction[P, D] {
 	return p
 }
 
+// InFrame skips the layout when a single Turbo-Frame header matches the
+// nonempty ID of the frame rendered by this page. The template supplies
+// the frame element. All responses vary on Turbo-Frame.
+func (p PageAction[P, D]) InFrame(id func(D) string) PageAction[P, D] {
+	p.frameID = id
+	return p
+}
+
 // Run calls the action and renders its successful result with status 200.
 func (p PageAction[P, D]) Run(c P, ctx context.Context) (Response, error) {
 	data, err := p.action(c, ctx)
 	if err != nil {
 		return nil, err
 	}
-	return RenderView(c, p.entry, data, http.StatusOK), nil
+	return p.Render(c, data, http.StatusOK), nil
+}
+
+// Render applies the page's layout and frame rules without running the action.
+// Use it to redisplay a submitted form with a validation error.
+func (p PageAction[P, D]) Render(c P, data D, status int) Response {
+	if p.frameID == nil {
+		return RenderView(c, p.entry, data, status)
+	}
+	id := p.frameID(data)
+	return renderHTML(c, string(p.entry), data, status, &id)
 }
 
 // RenderView responds with a registered HTML entry. The entry fixes the
 // controller and data types even when the action can also redirect.
 func RenderView[C controller, D any](c C, entry View[C, D], data D, status int) Response {
-	return renderHTML(c, string(entry), data, status)
+	return renderHTML(c, string(entry), data, status, nil)
 }
 
 // RenderPrivate renders an authorized HTML view and checks the request
@@ -126,16 +145,24 @@ func RenderPrivate[C controller, D any](c C, entry View[C, D], data D) Response 
 // Render selects an already declared page without invoking its action.
 // A wrong target, controller or data type fails before Send commits.
 func Render(c controller, name string, data any, status int) Response {
-	return renderHTML(c, view.HTMLName(name), data, status)
+	return renderHTML(c, view.HTMLName(name), data, status, nil)
 }
 
-func renderHTML(c controller, path string, data any, status int) Response {
+func renderHTML(c controller, path string, data any, status int, frameID *string) Response {
 	snapshot := c.ViewSnapshot()
 	return func(w http.ResponseWriter) error {
 		if snapshot == nil {
 			return errors.New("web: no views for this request")
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if frameID != nil {
+			vary(w.Header(), "Turbo-Frame")
+			frames := c.currentRequest().Header.Values("Turbo-Frame")
+			if len(frames) == 1 && *frameID != "" && frames[0] == *frameID {
+				w.WriteHeader(status)
+				return view.ExecuteBody(snapshot, w, path, c, data)
+			}
+		}
 		w.WriteHeader(status)
 		return snapshot.Execute(w, path, c, data)
 	}

@@ -557,6 +557,21 @@ For an HTML response such as autocomplete suggestions, register
 The action still returns typed data. Grail skips controller and application
 layouts for this page, including on template reload.
 
+When the same page serves a full document and a Turbo Frame, keep the
+`<turbo-frame>` element in the action template. Set its ID from the page
+data and register the page once.
+
+```go
+edit := web.Page("products/edit", (*Products).Edit).InFrame(
+    func(form ProductForm) string { return form.FrameID })
+```
+
+Bind `edit.Run` for the GET. To show a rejected form, return
+`edit.Render(c, form, 422), nil` from the update action. Both responses
+vary on `Turbo-Frame`. A single header matching the nonempty ID skips
+the layout. Other requests keep the full page. Keep required hidden
+inputs in the form itself, since the layout head is absent in a frame.
+
 In `products/show.html.grail`, `{{ data.Name }}` reads the product.
 Use `view` for the controller and its embedded helpers. Compare a string
 with a literal using `{% if field.Kind == "email" %}` or `!=`. Grail checks

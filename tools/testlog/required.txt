@@ -8,6 +8,7 @@ github.com/mbriggs/grail/web.TestFormIDs
 github.com/mbriggs/grail/web.TestPageSnapshot
 github.com/mbriggs/grail/web.TestPrivateView
 github.com/mbriggs/grail/web.TestPageWithoutLayout
+github.com/mbriggs/grail/web.TestPageInFrame
 github.com/mbriggs/grail/web.TestScriptPolicy
 github.com/mbriggs/grail/web.TestAssetSnapshot
 github.com/mbriggs/grail/web.TestAssetEncoding
@@ -704,6 +705,7 @@ github.com/mbriggs/grail/examples/once/web.TestProfileParameterShapes
 github.com/mbriggs/grail/params.TestAlternateFormKeys
 github.com/mbriggs/grail/examples/once/web.TestProfileCredentials
 github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
+github.com/mbriggs/grail/examples/once/web.TestMessageEditFrame
 github.com/mbriggs/grail/examples/once/web.TestCustomEmoji
 github.com/mbriggs/grail/examples/once/web.TestEmojiNameRace
 github.com/mbriggs/grail/examples/once/web.TestInstallHelp

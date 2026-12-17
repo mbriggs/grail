@@ -655,3 +655,43 @@ func TestUnverifiedMentions(t *testing.T) {
 		t.Fatal(page)
 	}
 }
+
+func TestMessageEditFrame(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := signedIn(t, app, token)
+	const path = "/rooms/1/messages/1"
+	csrf := webtest.Token(t, author.Get("/rooms/1", 200))
+	author.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Original"}}, 303)
+	const raw = "</textarea><script>alert(1)</script>"
+	for _, id := range []string{"", "edit_message_1", "edit_message_2", "edit_message_01", "../messages/edit"} {
+		check := func(req *http.Request, status int) string {
+			t.Helper()
+			if id != "" {
+				req.Header.Set("Turbo-Frame", id)
+			}
+			w := author.Do(req, status)
+			body := w.Body.String()
+			frame := id == "edit_message_1"
+			if strings.HasPrefix(body, "<!doctype html>") == frame || !strings.Contains(body, `<turbo-frame id="edit_message_1"`) ||
+				frame && strings.Contains(body, "<script") || !slices.Contains(w.Header().Values("Vary"), "Turbo-Frame") || !slices.Contains(w.Header().Values("Vary"), "Accept") {
+				t.Fatalf("editor %q: status %d, headers %v", id, status, w.Header())
+			}
+			csrf = webtest.Token(t, w)
+			return body
+		}
+		if body := check(httptest.NewRequest("GET", path+"/edit", nil), 200); !strings.Contains(body, "Original") {
+			t.Fatal("saved message changed")
+		}
+		form := url.Values{"authenticity_token": {csrf}, "message[body]": {raw}}
+		req := httptest.NewRequest("PATCH", path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		body := check(req, 422)
+		if strings.Contains(body, raw) || strings.Contains(body, "Original") || !strings.Contains(body, "&lt;/textarea&gt;&lt;script&gt;") || !strings.Contains(body, `aria-invalid="true"`) || !strings.Contains(body, "Enter a valid message.") {
+			t.Fatal("rejected source must stay escaped in the editor")
+		}
+	}
+}

@@ -46,7 +46,7 @@ func (e Text[C, D]) key() key {
 
 func (e Text[C, D]) Render(s *Snapshot, c C, data D) (string, error) {
 	var b strings.Builder
-	if err := s.execute(&b, e.key(), c, data); err != nil {
+	if err := s.execute(&b, e.key(), c, data, true); err != nil {
 		return "", err
 	}
 	return b.String(), nil
@@ -216,16 +216,21 @@ func (e Entry[C, D]) Renderer(s *Snapshot, helper C) func(D) ([]byte, error) {
 // Execute writes to a caller-owned buffer. Discard it on error.
 // Only the inner page must finish before the layout can read named content.
 func (e Entry[C, D]) Execute(w io.Writer, s *Snapshot, c C, data D) error {
-	return s.execute(w, e.key(), c, data)
+	return s.execute(w, e.key(), c, data, true)
 }
 
 // Execute resolves a dynamic render against a previously compiled binding.
 // Include both types so a name alone can never select a different contract.
 func (s *Snapshot) Execute(w io.Writer, name string, c, data any) error {
-	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data), false}, c, data)
+	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data), false}, c, data, true)
 }
 
-func (s *Snapshot) execute(w io.Writer, k key, c, data any) error {
+// ExecuteBody renders the registered HTML template without its layout.
+func ExecuteBody(s *Snapshot, w io.Writer, name string, c, data any) error {
+	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data), false}, c, data, false)
+}
+
+func (s *Snapshot) execute(w io.Writer, k key, c, data any, layout bool) error {
 	if s == nil {
 		return fmt.Errorf("missing snapshot for view %s", k.name)
 	}
@@ -234,7 +239,7 @@ func (s *Snapshot) execute(w io.Writer, k key, c, data any) error {
 		return fmt.Errorf("unregistered view %s (view %v, data %v)", k.name, k.receiver, k.data)
 	}
 	f := frame{Data: data, View: c}
-	if t.layout == nil {
+	if !layout || t.layout == nil {
 		return t.body.Execute(w, f)
 	}
 	var body strings.Builder

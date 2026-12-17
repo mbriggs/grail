@@ -7227,3 +7227,12 @@ reproduced promotion granting all three operations to an earlier request.
 MessageRef now takes the authenticated Viewer. The creator check stays
 independent. Moderators need both the authenticated and current roles.
 SQLite, bot edits, Chromium composer and identity checks passed under race.
+
+### Editor frame selection
+
+Both Campfire TestMessageEditFrame cases passed under race. SQLite
+checks full and framed GET and 422 responses, CSRF, escaped rejected
+source, unchanged stored text and Vary. Chromium composer and message
+identity passed. An external shop rendered a basket by itself or in a
+layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
+on item_01. The live editor keeps its draft when a Turbo save fails.

@@ -3358,6 +3358,22 @@ cards but keeps authorization current and query count independent of room
 count. The application adds 24 production lines. Public APIs and generated
 code stay unchanged. Build cost and allocations remain unmeasured.
 
+### D122. Match the requested Turbo Frame on a typed page
+
+Turbo Rails chooses a minimal layout on any frame request. The original
+Campfire editor checks a specific message ID and branches in its renderer.
+Keep that exact match and the form's CSRF field. A plain Page still
+renders its layout. InFrame selects the body from the same compiled
+snapshot and adds Vary. PageAction.Render applies the same rule to a
+422 without rerunning the action. Headers never select template paths.
+
+The shop uses one page for its basket and full document. Campfire shares
+one editor registration across GET and rejected PATCH. The latter used
+to return an empty 422 and now reloads one authorized message snapshot.
+Successful reads and writes add no queries. Net changes are 32 framework
+lines, 16 application lines and 80 test lines. Generated code is unchanged.
+Build costs and allocations remain unmeasured.
+
 ## Pending
 
 None.
