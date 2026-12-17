@@ -721,6 +721,7 @@ github.com/mbriggs/grail/examples/once/domain.TestHistoryPreviews
 github.com/mbriggs/grail/examples/once/domain.TestHistoryAccess
 github.com/mbriggs/grail/examples/once/domain.TestInvolvementCommit
 github.com/mbriggs/grail/examples/once/domain.TestInvolvementSnapshot
+github.com/mbriggs/grail/examples/once/domain.TestRoomSession
 github.com/mbriggs/grail/examples/once/domain.TestLargeRoomMembership
 github.com/mbriggs/grail/examples/once/domain.TestRoomGrantRollback
 github.com/mbriggs/grail/examples/once/web.TestMessageCards

@@ -7289,3 +7289,9 @@ closed and direct controllers passed 24 tests with 98 assertions.
 TestRoomPatterns and grail_room_routes_test.rb replayed 21 common
 verb and path cases against Grail and Once Journey. TestRoomMethods
 checks the Allow union, including DELETE on shared-room members.
+
+TestRoomSession interposes logout and a new membership grant between
+two reads. The split-read overlay accepted the socket even though the
+permissions never overlapped. One SQLite snapshot rejects it. The focused
+domain and channel tests passed under -race, and Once passed 31 channel
+tests with 53 assertions.

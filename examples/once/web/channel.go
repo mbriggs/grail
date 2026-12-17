@@ -138,14 +138,7 @@ func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) 
 
 func (c applicationConnection) roomAccess(room int64) func(context.Context) error {
 	return func(ctx context.Context) error {
-		if err := c.check(ctx); err != nil {
-			return err
-		}
-		ok, err := domain.Member(ctx, c.db, c.user, room)
-		if err == nil && !ok {
-			return actioncable.ErrReject
-		}
-		return err
+		return roomError(domain.CheckRoomSession(ctx, c.db, c.token, c.user, room))
 	}
 }
 

@@ -713,8 +713,10 @@ Each run checks that all 1,000 posts committed.
 The [channel case map](testdata/channel-cases.txt) pairs Once channel tests
 with Grail tests by package. Run `bin/rails test test/channels` in the
 pinned Once checkout. Both Grail ports check idle sessions once a minute.
-Room streams still check access on subscription and delivery. The SQLite
-port sends private sidebar refreshes in place of Once's unread payloads.
+The SQLite port checks the session and room membership in one query on
+subscription and before each message or typing notification. Losing the
+session closes the socket. Losing membership revokes the room channel.
+The sidebar receives private refreshes in place of Once's unread payloads.
 
 The [system case map](testdata/system-cases.txt) pairs each Once source
 line with the suffix of a Grail `TestBrowser` test and describes the scope

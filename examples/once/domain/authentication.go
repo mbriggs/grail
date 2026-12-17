@@ -127,7 +127,7 @@ func currentViewer(ctx context.Context, db sessionDB, token string, now time.Tim
 	var v Viewer
 	var last int64
 	read := func() error {
-		return resume(ctx, db, token, "user_id,role='administrator',"+canCreateRooms+","+stylesVersion+",last_active_at",
+		return resume(ctx, db, token, "user_id,role='administrator',"+canCreateRooms+","+stylesVersion+",last_active_at", nil,
 			&v.UserID, &v.Administrator, &v.CanCreateRooms, &v.StylesVersion, &last)
 	}
 	if err := read(); err != nil {
@@ -155,16 +155,34 @@ func currentViewer(ctx context.Context, db sessionDB, token string, now time.Tim
 
 func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
 	var id int64
-	err := resume(ctx, db, token, "user_id", &id)
+	err := resume(ctx, db, token, "user_id", nil, &id)
 	return id, err
 }
 
-func resume(ctx context.Context, db sqlite.DB, token, fields string, dst ...any) error {
+// CheckRoomSession reads a socket's identity and membership in one snapshot.
+// A lost session closes the connection. A lost room revokes only its channel.
+func CheckRoomSession(ctx context.Context, db sqlite.DB, token string, user, room int64) error {
+	var id int64
+	var member bool
+	err := resume(ctx, db, token, "user_id, EXISTS(SELECT 1 FROM memberships WHERE user_id=sessions.user_id AND room_id=?)", []any{room}, &id, &member)
+	if err != nil {
+		return err
+	}
+	if id != user {
+		return ErrUnauthorized
+	}
+	if !member {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func resume(ctx context.Context, db sqlite.DB, token, fields string, args []any, dst ...any) error {
 	if token == "" {
 		return ErrUnauthorized
 	}
 	err := sqlite.ScanRow(ctx, db, "SELECT "+fields+` FROM sessions JOIN users ON users.id=sessions.user_id
- WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, []any{tokenDigest(token), time.Now().Unix()}, dst...)
+ WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, append(args, tokenDigest(token), time.Now().Unix()), dst...)
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 		return ErrUnauthorized
 	}
