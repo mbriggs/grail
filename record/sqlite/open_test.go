@@ -134,6 +134,45 @@ func TestPassiveCheckpoint(t *testing.T) {
 	})
 }
 
+func TestCheckpointShutdown(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		db, err := Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		c := &walConnector{maintenance: db, stop: make(chan struct{}), done: make(chan struct{})}
+		entered, release := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(c.done)
+			checkpointLoop(c.stop, func() error {
+				close(entered)
+				<-release
+				return c.checkpoint()
+			})
+		}()
+		<-entered
+		closed := make(chan error, 1)
+		go func() { closed <- c.Close() }()
+		<-c.stop
+		synctest.Wait()
+		// The worker must retain its connection until the active tick finishes.
+		early := len(closed) != 0
+		err = db.PingContext(t.Context())
+		close(release)
+		if closeErr := <-closed; early || err != nil || closeErr != nil {
+			t.Fatalf("early close=%t, ping=%v, close=%v", early, err, closeErr)
+		}
+		if db.PingContext(t.Context()) == nil {
+			t.Fatal("maintenance pool survived shutdown")
+		}
+	})
+}
+
 func TestCheckpointBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		stop := make(chan struct{})
