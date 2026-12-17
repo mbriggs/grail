@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/url"
 	"os"
@@ -70,6 +71,7 @@ func TestPasswordRecovery(t *testing.T) {
 	if !strings.Contains(delivery.Body, "This link will work for 15 minutes.") {
 		t.Fatal("missing reset lifetime")
 	}
+	checkResetRejection(t, client, db, path)
 	edit := client.Get(path, 200)
 	if edit.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("missing referrer policy")
@@ -96,6 +98,29 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal("missing expiry notice")
 	}
 	if _, err := domain.SignIn(ctx, db, "ada@example.org", "new passphrase", ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkResetRejection(t *testing.T, client *webtest.Session, db *sql.DB, path string) {
+	t.Helper()
+	const prefix = "/session/password_resets/"
+	client.Get(prefix+"invalid", 302)
+	if _, err := db.Exec("UPDATE users SET status='deactivated'"); err != nil {
+		t.Fatal(err)
+	}
+	client.Get(path, 302)
+	if _, err := db.Exec("UPDATE users SET status='active'"); err != nil {
+		t.Fatal(err)
+	}
+	csrf := webtest.Token(t, client.Get(path, 200))
+	if _, err := db.Exec("CREATE TRIGGER fail_reset BEFORE INSERT ON sessions BEGIN SELECT raise(ABORT,'unavailable'); END"); err != nil {
+		t.Fatal(err)
+	}
+	checkLinkFailure(t, client, prefix, strings.TrimPrefix(path, prefix), url.Values{
+		"authenticity_token": {csrf}, "_method": {"PATCH"}, "password": {"attempted password"},
+	})
+	if _, err := db.Exec("DROP TRIGGER fail_reset"); err != nil {
 		t.Fatal(err)
 	}
 }

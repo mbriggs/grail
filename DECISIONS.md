@@ -3162,3 +3162,24 @@ Keep production restart policy and orphan reaping with the service
 manager or container init. Grail manages two direct children. It does
 not parse shell commands or act as PID 1. The job supervisor still owns
 the worker queues and their drain behavior.
+
+### D115. Who changes the session cookie?
+
+Once and the Rails authentication generator centralize cookie handling
+in the authentication concern. Grail's generated shop and Campfire
+repeated the host prefix, flags, deletion and CSRF reset. A password
+change, transfer or sign-out could easily omit one step.
+
+Give the unprefixed name one type, `web.SessionCookie`. Use it for form
+protection, reading an untrusted token and setting or clearing the cookie.
+A string variable needs an explicit conversion. The application still
+checks the opaque token, commits session changes, chooses the redirect
+and handles revocation. Once uses a permanent signed cookie. Grail keeps
+a browser-session cookie and enforces expiry in the database.
+
+Campfire loses 13 production lines and the generator loses 16 template
+lines. Web gains 52 production lines including validation and shared
+cookie encoding. No new queries or dependencies. Generated output size,
+build cost and allocation changes are unmeasured. Both generated shops
+and Campfire exercise rotation. Omitting the CSRF reset fails
+`TestSessionCookie` even when the session itself still rotates.

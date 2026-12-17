@@ -22,7 +22,7 @@ type roomStreams struct {
 }
 
 func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
-	token := sessionToken(r)
+	token := sessionCookie.Token(r)
 	user, err := domain.Resume(r.Context(), s.db, token)
 	if errors.Is(err, domain.ErrUnauthorized) {
 		return actioncable.Connection{}, actioncable.ErrUnauthorized

@@ -11,7 +11,7 @@ import (
 	"github.com/mbriggs/grail/signed"
 )
 
-var ErrCookieOverflow = errors.New("web: encrypted cookie exceeds 4096 bytes")
+var ErrCookieOverflow = errors.New("web: cookie exceeds 4096 bytes")
 
 // EncryptedCookie stores a JSON value under one host-only name. The name
 // on the wire is part of the authenticated purpose, including __Host- on TLS.
@@ -43,10 +43,6 @@ func (c *EncryptedCookie[T]) codec(r *http.Request) *signed.Encryptor[T] {
 	return c.plain
 }
 
-func (c *EncryptedCookie[T]) cookie(r *http.Request) *http.Cookie {
-	return &http.Cookie{Name: HostCookieName(r, c.name), Path: "/", HttpOnly: true, Secure: IsHTTPS(r), SameSite: http.SameSiteLaxMode}
-}
-
 // Set enforces the deadline both in the browser and in the encrypted value.
 // Zero creates a session cookie without an authenticated deadline.
 func (c *EncryptedCookie[T]) Set(w HeaderWriter, r *http.Request, value T, expiresAt time.Time) error {
@@ -54,7 +50,7 @@ func (c *EncryptedCookie[T]) Set(w HeaderWriter, r *http.Request, value T, expir
 	if err != nil {
 		return err
 	}
-	cookie := c.cookie(r)
+	cookie := hostCookie(r, c.name)
 	cookie.Value = url.QueryEscape(token)
 	cookie.Expires = expiresAt.UTC()
 	if !expiresAt.IsZero() {
@@ -65,15 +61,7 @@ func (c *EncryptedCookie[T]) Set(w HeaderWriter, r *http.Request, value T, expir
 			cookie.MaxAge = int(min(1+(ttl-1)/time.Second, math.MaxInt))
 		}
 	}
-	if err := cookie.Valid(); err != nil {
-		return err
-	}
-	encoded := cookie.String()
-	if len(encoded) > 4096 {
-		return ErrCookieOverflow
-	}
-	w.Header().Add("Set-Cookie", encoded)
-	return nil
+	return writeCookie(w, cookie)
 }
 
 // Get returns http.ErrNoCookie for absent, expired or invalid values.
@@ -102,7 +90,7 @@ func (c *EncryptedCookie[T]) GetWithRotation(r *http.Request) (T, bool, error) {
 }
 
 func (c *EncryptedCookie[T]) Delete(w HeaderWriter, r *http.Request) {
-	cookie := c.cookie(r)
+	cookie := hostCookie(r, c.name)
 	cookie.MaxAge = -1
 	w.Header().Add("Set-Cookie", cookie.String())
 }

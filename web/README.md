@@ -1021,7 +1021,29 @@ the nonce and includes the same value in its Content-Security-Policy header.
 
 URL-encoded and multipart forms are parsed before dispatch. A POST can override its method with one body field named `_method` containing `PUT`, `PATCH` or `DELETE`. Repeated fields and file parts under that name return 400 after token verification. Query parameters cannot override the method. JSON requests use the header and leave decoding to the handler. Check body read errors, including `*http.MaxBytesError` for streamed bodies. OPTIONS passes through. Independent webhooks can be mounted separately with their own authentication.
 
-Set `SessionCookie` to the unprefixed name of a unique opaque session cookie. The token depends on its current value. Call `web.ResetCSRF(w, r)` on login and logout, then redirect to a GET. In a controller, use `web.ResetCSRF(c, c.Request)` to stage the deletion alongside the session cookie. A failed response discards both. Forms rendered against the previous session will return 403. This design uses Go's cross-origin protection and a masked authenticator derived from the browser secret and session value. It requires HTTPS in deployment. See [OWASP's CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+Use the same name for the session cookie and form protection.
+
+```go
+const session web.SessionCookie = "session_token"
+
+handler := web.FormProtection{SessionCookie: session}.Handler(mux)
+```
+
+Authenticate `session.Token(r)` against your session store. It returns an
+empty string when the cookie is missing. After creating or rotating the
+session, stage its opaque token and redirect to a GET.
+
+```go
+return c.Redirect("/account"), session.Set(c, c.Request, token)
+```
+
+After revoking a session, pass an empty token to delete the cookie.
+Both operations clear the browser’s CSRF secret. Failed renders discard
+both changes. A form from the previous session receives 403. If you manage
+cookies yourself, call `web.ResetCSRF(w, r)` on each session change.
+
+The cookie lasts for the browser session. Enforce expiry in the session
+store and use HTTPS in deployment. See [OWASP's CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
 
 ## Reverse proxies
 

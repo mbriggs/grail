@@ -89,7 +89,7 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 	if fieldsErr != nil && edit.Avatar == nil {
 		return web.Head(400), nil
 	}
-	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionToken(c.Request), edit)
+	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionCookie.Token(c.Request), edit)
 	if err != nil {
 		return c.rejected(edit, err)
 	}
@@ -98,7 +98,9 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 		notice = "It may take up to 30 minutes to change everywhere."
 	}
 	if token != "" {
-		return c.transition(token, profilePath), c.setFlash("notice", notice)
+		if err := sessionCookie.Set(c, c.Request, token); err != nil {
+			return nil, err
+		}
 	}
 	return c.redirectNotice(profilePath, notice)
 }

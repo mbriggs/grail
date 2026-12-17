@@ -177,3 +177,53 @@ func FuzzFormProtection(f *testing.F) {
 		}
 	})
 }
+
+func TestSessionCookie(t *testing.T) {
+	const session web.SessionCookie = "login"
+	for _, secure := range []bool{false, true} {
+		origin, prefix := "http://shop.test", ""
+		if secure {
+			origin, prefix = "https://shop.test", "__Host-"
+		}
+		r := httptest.NewRequest("GET", origin, nil)
+		if secure {
+			r.AddCookie(&http.Cookie{Name: "login", Value: "untrusted"})
+		}
+		if session.Token(r) != "" {
+			t.Fatal("accepted an unprefixed session over HTTPS")
+		}
+		for _, token := range []string{"opaque-123", ""} {
+			w := httptest.NewRecorder()
+			if err := session.Set(w, r, token); err != nil {
+				t.Fatal(err)
+			}
+			cookies := w.Result().Cookies()
+			if len(cookies) != 2 || cookies[0].Name != prefix+"login" || cookies[0].Value != token || (cookies[0].MaxAge < 0) != (token == "") || cookies[1].Name != prefix+"grail_csrf" || cookies[1].MaxAge >= 0 {
+				t.Fatal("session and CSRF cookies did not change together", cookies)
+			}
+			for _, c := range cookies {
+				if c.Secure != secure || !c.HttpOnly || c.Domain != "" || c.Path != "/" || c.SameSite != http.SameSiteLaxMode {
+					t.Fatal(c)
+				}
+			}
+			if token != "" {
+				r.AddCookie(cookies[0])
+				if session.Token(r) != token {
+					t.Fatal("lost session token")
+				}
+			}
+		}
+		for _, name := range []web.SessionCookie{"", "bad name", "__Host-login", "grail_csrf"} {
+			w := httptest.NewRecorder()
+			if name.Set(w, r, "value") == nil || len(w.Header()) != 0 {
+				t.Fatal(name)
+			}
+		}
+		for _, value := range []string{"bad;value", strings.Repeat("a", 4096)} {
+			w := httptest.NewRecorder()
+			if session.Set(w, r, value) == nil || len(w.Header()) != 0 {
+				t.Fatal("invalid token changed cookies")
+			}
+		}
+	}
+}

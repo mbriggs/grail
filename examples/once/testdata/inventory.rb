@@ -49,7 +49,10 @@ begin
     end
     expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
     if kind == "controllers"
-      suites = %w[fragment_cache messages_caching messages/by_bots_controller messages/boosts/by_bots_controller].map { |suite| "test/controllers/#{suite}_test.rb" }
+      suites = %w[
+        fragment_cache messages_caching messages/by_bots_controller messages/boosts/by_bots_controller
+        sessions_controller sessions/transfers_controller sessions/password_resets_controller
+      ].map { |suite| "test/controllers/#{suite}_test.rb" }
       expected.select! { |file, _| suites.include?(file) }
     end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort

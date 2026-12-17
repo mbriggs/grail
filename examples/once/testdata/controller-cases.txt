@@ -20,3 +20,13 @@ messages/by_bots_controller 294,304 | web.TestBotEdits | Delete only the bot's o
 messages/boosts/by_bots_controller 10,28,37 | web.TestBotBoosts | Return and broadcast emoji and text boosts.
 messages/boosts/by_bots_controller 43,53,61,68,75,82 | web.TestBotBoosts | Reject invalid bodies, invalid credentials, inaccessible rooms and messages from other rooms.
 messages/boosts/by_bots_controller 91,99,105,113 | web.TestBotBoosts | Enforce ownership and credentials on removal and broadcast the change.
+sessions_controller 7,12,20,25 | web.TestSessions,web.TestFirstRun,web.TestUpgradePage | Serve sign-in, redirect an empty installation and check browser support.
+sessions_controller 30,100,107,132 | web.TestSessions,framework.TestSessionCookie | Check login, rejection, rotation and logout with an unavailable cable log. Opaque session cookies expire with the browser and the database checks expiry.
+sessions_controller 39,52,65 | domain.TestSessionCredentialFence | Change credentials or status after password verification and refuse the stale session write.
+sessions_controller 78,89 | web.TestResetAccess,web.TestSocketSession | Reject persisted sessions after a ban or deactivation on resume and socket recheck.
+sessions_controller 120,144 | web.TestMessageDelivery,domain.TestPushRevocation | Sign out, read the reconnect command and check the device subscription is removed.
+sessions/transfers_controller 4,14,23 | web.TestSessionTransfer,web.TestTransferReports | Open and redeem a transfer as a guest. On failure report the route pattern and suppress referrers.
+sessions/transfers_controller 29,40,55 | domain.TestTransfer,domain.TestTransferRecheck | Reject old links and recheck status and credentials before replacing a session.
+sessions/password_resets_controller 4,35,46,54,77,85,95 | web.TestPasswordRecovery | Use the configured origin, hide account existence and reject malformed, deactivated and spent links. Check token disclosure on failed session writes.
+sessions/password_resets_controller 65 | domain.TestResetExpiry | Check both username lookup and reset at the exact 15-minute expiry boundary.
+sessions/password_resets_controller 105,120,128 | web.TestResetAccess | Check recipient eligibility, first run and disabled reset routes.

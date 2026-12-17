@@ -28,14 +28,14 @@ func (c *Transfers) Show(context.Context) (web.Submission, error) {
 
 func (c *Transfers) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	token, err := domain.AcceptTransfer(ctx, c.DB, r.PathValue("token"), sessionToken(r))
+	token, err := domain.AcceptTransfer(ctx, c.DB, r.PathValue("token"), sessionCookie.Token(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
 		return web.Head(http.StatusBadRequest), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return c.transition(token, "/"), nil
+	return c.transition(token, "/")
 }
 
 func (c *ApplicationController) transfer(ctx context.Context, target int64) (string, error) {

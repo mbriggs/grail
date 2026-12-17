@@ -609,6 +609,7 @@ github.com/mbriggs/grail/web.TestMultipartLimit
 github.com/mbriggs/grail/web.TestAbsoluteURL
 github.com/mbriggs/grail/web.TestForwardingBoundary
 github.com/mbriggs/grail/web.TestMaskedSessionToken
+github.com/mbriggs/grail/web.TestSessionCookie
 github.com/mbriggs/grail/examples/sqlite.TestPhotoDecodeBudget
 github.com/mbriggs/grail/examples/sqlite.TestPhotoStagingRecovery
 github.com/mbriggs/grail/examples/sqlite.TestDirectPhoto
@@ -730,6 +731,7 @@ github.com/mbriggs/grail/examples/sqlite.TestScanCatalogRow
 github.com/mbriggs/grail/examples/once/domain.TestBoosts
 github.com/mbriggs/grail/examples/once/domain.TestBotCredentials
 github.com/mbriggs/grail/examples/once/domain.TestSessionCredentialFence
+github.com/mbriggs/grail/examples/once/domain.TestResetExpiry
 github.com/mbriggs/grail/examples/once/domain.TestSessionActivity
 github.com/mbriggs/grail/examples/once/domain.TestBotDirectory
 github.com/mbriggs/grail/examples/once/web.TestBoostFrames

@@ -58,7 +58,7 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	sub.UserAgent = r.UserAgent()
-	err = sub.Register(ctx, c.DB, sessionToken(r))
+	err = sub.Register(ctx, c.DB, sessionCookie.Token(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
 		return web.Head(401), nil
 	}

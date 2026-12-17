@@ -48,7 +48,7 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 	return web.MustLoadApplicationViews(files, entries...)
 }
 
-const sessionCookie = "session_token"
+const sessionCookie web.SessionCookie = "session_token"
 
 func (c *ApplicationController) found(target string) web.Response {
 	return func(w http.ResponseWriter) error { return web.Redirect(w, c.Request, target, http.StatusFound) }
@@ -137,7 +137,7 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 	if r.URL.Query().Has("bot_key") {
 		return web.Head(http.StatusForbidden), nil
 	}
-	viewer, err := domain.CurrentViewer(ctx, c.DB, sessionToken(r))
+	viewer, err := domain.CurrentViewer(ctx, c.DB, sessionCookie.Token(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
 		login := "/session/new"
 		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && path != "/session" && web.LocalPath(path) {
@@ -155,26 +155,11 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 // PushSession lets a browser recognize session rotation without exposing
 // the cookie or the digest used to look up the session in the database.
 func (c *ApplicationController) PushSession() string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte("push-session:"+sessionToken(c.Request))))
+	return fmt.Sprintf("%x", sha256.Sum256([]byte("push-session:"+sessionCookie.Token(c.Request))))
 }
 
-func sessionToken(r *http.Request) string {
-	cookie, err := r.Cookie(web.HostCookieName(r, sessionCookie))
-	if err != nil {
-		return ""
-	}
-	return cookie.Value
-}
-
-func (c *ApplicationController) transition(token, target string) web.Response {
-	r := c.Request
-	cookie := &http.Cookie{Name: web.HostCookieName(r, sessionCookie), Value: token, Path: "/", HttpOnly: true, Secure: web.IsHTTPS(r), SameSite: http.SameSiteLaxMode}
-	if token == "" {
-		cookie.MaxAge = -1
-	}
-	c.Header().Add("Set-Cookie", cookie.String())
-	web.ResetCSRF(c, r)
-	return c.found(target)
+func (c *ApplicationController) transition(token, target string) (web.Response, error) {
+	return c.found(target), sessionCookie.Set(c, c.Request, token)
 }
 
 func (c *ApplicationController) requireAdmin(context.Context) (web.Response, error) {

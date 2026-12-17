@@ -110,15 +110,20 @@ func TestTransferReports(t *testing.T) {
 	if _, err := db.Exec("CREATE TRIGGER fail_transfer BEFORE INSERT ON sessions BEGIN SELECT raise(ABORT,'unavailable'); END"); err != nil {
 		t.Fatal(err)
 	}
+	fields := url.Values{"authenticity_token": {csrf}, "_method": {"PUT"}}
+	checkLinkFailure(t, client, "/session/transfers/", token, fields)
+	client.Get("/session", 302)
+}
+
+func checkLinkFailure(t *testing.T, client *webtest.Session, prefix, token string, fields url.Values) {
+	t.Helper()
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
-	fields := url.Values{"authenticity_token": {csrf}, "_method": {"PUT"}}
-	req := httptest.NewRequestWithContext(ctx, "POST", path, strings.NewReader(fields.Encode()))
+	req := httptest.NewRequestWithContext(ctx, "POST", prefix+token, strings.NewReader(fields.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := client.Do(req, 500)
-	if len(events) != 1 || !strings.Contains(events[0].Fields["route"], "/session/transfers/{token}") ||
-		strings.Contains(fmt.Sprint(events[0].Fields), token) || strings.Contains(w.Body.String(), token) {
-		t.Fatal("transfer failure must report the route pattern without a bearer token")
+	if len(events) != 1 || !strings.Contains(events[0].Fields["route"], prefix+"{token}") ||
+		strings.Contains(fmt.Sprint(events[0].Fields), token) || strings.Contains(w.Body.String(), token) || w.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("link failure must report the route pattern without a bearer token")
 	}
-	client.Get("/session", 302)
 }

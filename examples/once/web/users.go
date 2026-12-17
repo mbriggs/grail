@@ -38,7 +38,7 @@ func (*Users) Filters() web.Filters[*Users] {
 }
 
 func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response, error) {
-	_, err := domain.CurrentViewer(ctx, c.DB, sessionToken(c.Request))
+	_, err := domain.CurrentViewer(ctx, c.DB, sessionCookie.Token(c.Request))
 	if err == nil {
 		return c.found("/"), nil
 	}

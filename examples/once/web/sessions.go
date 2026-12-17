@@ -84,22 +84,22 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if emailErr != nil || passwordErr != nil {
 		return web.Render(c, "session/new", form, http.StatusBadRequest), nil
 	}
-	token, err := domain.SignIn(ctx, c.DB, email, password, sessionToken(r))
+	token, err := domain.SignIn(ctx, c.DB, email, password, sessionCookie.Token(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
 		return web.Render(c, "session/new", form, http.StatusUnauthorized), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return c.transition(token, form.ReturnTo), nil
+	return c.transition(token, form.ReturnTo)
 }
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 	endpoint, _ := web.FormText(c.Request, "push_subscription_endpoint")
-	if err := domain.SignOut(ctx, c.DB, sessionToken(c.Request), endpoint); err != nil {
+	if err := domain.SignOut(ctx, c.DB, sessionCookie.Token(c.Request), endpoint); err != nil {
 		return nil, err
 	}
-	return c.transition("", "/"), nil
+	return c.transition("", "/")
 }
 
 type linkForm struct{ Action, Message, Error string }

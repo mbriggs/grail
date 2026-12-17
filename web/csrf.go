@@ -24,7 +24,7 @@ type FormProtection struct {
 	MaxBytes   int64
 	// MaxMultipartBytes overrides MaxBytes for multipart forms, including framing.
 	MaxMultipartBytes int64
-	SessionCookie     string
+	SessionCookie     SessionCookie
 }
 
 func Forms(next http.Handler) http.Handler { return FormProtection{}.Handler(next) }
@@ -35,7 +35,9 @@ func FormsWithLimit(next http.Handler, maxBytes int64) http.Handler {
 func csrfCookie(r *http.Request, value string, age int) *http.Cookie {
 	// Keep the secret on top-level links from other sites. Replacing it
 	// during that GET would invalidate forms still open in other tabs.
-	return &http.Cookie{Name: HostCookieName(r, tokenCookie), Value: value, MaxAge: age, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: IsHTTPS(r)}
+	cookie := hostCookie(r, tokenCookie)
+	cookie.Value, cookie.MaxAge = value, age
+	return cookie
 }
 
 // ResetCSRF discards the browser secret on session transitions. Redirect
@@ -47,11 +49,7 @@ func ResetCSRF(w HeaderWriter, r *http.Request) {
 func (p FormProtection) authenticator(r *http.Request, secret []byte) []byte {
 	mac := hmac.New(sha256.New, secret)
 	mac.Write([]byte("grail.csrf.v1\x00"))
-	if p.SessionCookie != "" {
-		if session, err := r.Cookie(HostCookieName(r, p.SessionCookie)); err == nil {
-			mac.Write([]byte(session.Value))
-		}
-	}
+	mac.Write([]byte(p.SessionCookie.Token(r)))
 	return mac.Sum(nil)
 }
 
@@ -81,6 +79,9 @@ func matches(token []byte, encoded string) bool {
 }
 
 func (p FormProtection) Handler(next http.Handler) http.Handler {
+	if p.SessionCookie != "" && !p.SessionCookie.valid() {
+		panic("web: invalid or reserved session cookie name")
+	}
 	if p.MaxUploads < 0 {
 		panic("web: negative MaxUploads")
 	}

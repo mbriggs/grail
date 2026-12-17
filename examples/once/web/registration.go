@@ -79,5 +79,5 @@ func (c *Registration) registered(token string, err error) (web.Response, error)
 	if token == "" {
 		return c.found("/"), nil
 	}
-	return c.transition(token, "/"), nil
+	return c.transition(token, "/")
 }

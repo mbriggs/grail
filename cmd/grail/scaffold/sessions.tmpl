@@ -15,7 +15,7 @@ import(
  "github.com/mbriggs/grail/web"
 )
 
-const sessionCookie="session_token"
+const sessionCookie web.SessionCookie="session_token"
 
 type Sessions struct{
  ApplicationController
@@ -53,7 +53,7 @@ func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 
 func (c *ApplicationController) requireAuthentication(ctx context.Context)(web.Response,error){
  r:=c.Request
- id,err:=domain.Resume(ctx,c.DB,sessionToken(r))
+ id,err:=domain.Resume(ctx,c.DB,sessionCookie.Token(r))
  if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){
  login:="/session/new"
  if path:=r.URL.RequestURI();r.Method==http.MethodGet && path!="/session" && web.LocalPath(path){
@@ -68,22 +68,6 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context)(web.R
 
 func (*Sessions) Filters() web.Filters[*Sessions]{
  return web.Filters[*Sessions]{{Skip:"session",Only:[]string{"New","Create"}}}
-}
-
-func sessionToken(r *http.Request)string{
- cookie,err:=r.Cookie(web.HostCookieName(r,sessionCookie))
- if err!=nil{return ""}
- return cookie.Value
-}
-
-func transition(r *http.Request,token,target string)web.Response{
- return func(w http.ResponseWriter)error{
- cookie:=&http.Cookie{Name:web.HostCookieName(r,sessionCookie),Value:token,Path:"/",HttpOnly:true,Secure:web.IsHTTPS(r),SameSite:http.SameSiteLaxMode}
- if token==""{cookie.MaxAge=-1}
- http.SetCookie(w,cookie)
- web.ResetCSRF(w,r)
- return web.Redirect(w,r,target,0)
- }
 }
 
 type loginForm struct{ReturnTo,Error string}
@@ -111,13 +95,13 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  password,passwordErr:=web.FormText(r, "password")
  form.Error="Check your email address and password."
  if emailErr!=nil||passwordErr!=nil{return web.Render(c,"session/new",form,http.StatusBadRequest),nil}
- token,err:=domain.SignIn(ctx,c.DB,email,password,sessionToken(r))
+ token,err:=domain.SignIn(ctx,c.DB,email,password,sessionCookie.Token(r))
  if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return web.Render(c,"session/new",form,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
- return transition(c.Request,token,form.ReturnTo),nil
+ return c.Redirect(form.ReturnTo),sessionCookie.Set(c,c.Request,token)
 }
 
 func(c *Sessions) Destroy(ctx context.Context)(web.Response,error){
- if err:=domain.SignOut(ctx,c.DB,sessionToken(c.Request));err!=nil{return nil,err}
- return transition(c.Request,"","/session/new"),nil
+ if err:=domain.SignOut(ctx,c.DB,sessionCookie.Token(c.Request));err!=nil{return nil,err}
+ return c.Redirect("/session/new"),sessionCookie.Set(c,c.Request,"")
 }
