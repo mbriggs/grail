@@ -50,19 +50,21 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 }
 
 func page[D any](c *productsController, entry web.View[*productsController, D], data D, status int) web.Response {
+	render := web.RenderView(c, entry, data, status)
+	if status != http.StatusOK || c.Request.Method != http.MethodGet {
+		return render
+	}
+	flash := c.notices.Load(c.Request)
+	n, ok := flash.Get("notice")
+	if !ok || n.Path != c.Request.URL.Path {
+		return render
+	}
+	c.Notice = n.Text
 	return func(w http.ResponseWriter) error {
-		if status == http.StatusOK && c.Request.Method == http.MethodGet {
-			flash := c.notices.Load(c.Request)
-			if n, ok := flash.Get("notice"); ok && n.Path == c.Request.URL.Path {
-				c.Notice = n.Text
-				if err := c.notices.Commit(w, c.Request, flash); err != nil {
-					return err
-				}
-			}
+		if err := c.notices.Commit(w, c.Request, flash); err != nil {
+			return err
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(status)
-		return entry.Execute(w, c.ViewSnapshot(), c, data)
+		return render(w)
 	}
 }
 

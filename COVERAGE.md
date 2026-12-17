@@ -6188,6 +6188,18 @@ by overlay let TestImportSubscription receive a queued refresh after
 demotion. The import channel carries no record data. Browser comparisons
 with Once and large archive measurements are still open.
 
+Once redirects completed imports from Show. Grail's Show now chooses the
+redirect or a typed `RenderView` in one action. Passing `run.ID` in place
+of `run` via a build overlay failed compilation with the expected
+`int64` versus `domain.ImportRun` diagnostic. TestRenderContract checks
+layout, escaping, status and content type. Stockroom reuses the response
+after staging notices. The two apps lost four lines, web gained ten
+and one public function. No generated code or database calls changed.
+Three 1,000-request samples of BenchmarkCreateRejected on Go 1.27.5
+darwin/arm64 held at 295 allocations per request. Median bytes rose
+from 16,226 to 16,242 and median time from 18.1 to 19.2 µs under
+concurrent verification. These samples cannot establish a timing trend.
+
 ### Retained topic authorization
 
 Once checks membership on subscription. Its 31 channel tests passed

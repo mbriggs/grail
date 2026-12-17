@@ -12,19 +12,19 @@ import (
 
 const importsPath = "/account/imports"
 
+const importProgress web.View[*Imports, domain.ImportRun] = "imports/show.html.grail"
+
 type Imports struct {
 	ApplicationController
 	uploads *web.UploadLimit
-	run     domain.ImportRun
 }
 
 func (c Imports) actions() web.Actions {
 	c.Paths, c.Heading = "/account/edit", "Bring your past conversations"
 	newPage := web.Page("imports/new", (*Imports).alert)
-	show := web.Page("imports/show", (*Imports).Show)
-	c.Views = loadViews(newPage, show)
+	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
 	return web.BindActions(c, web.Methods[*Imports]{
-		New: newPage.Run, Create: (*Imports).Create, Show: show.Run,
+		New: newPage.Run, Create: (*Imports).Create, Show: (*Imports).Show,
 		Custom: web.Custom[*Imports]{"Retry": (*Imports).Retry},
 	}, web.HTMLOnly)
 }
@@ -33,7 +33,6 @@ func (*Imports) Filters() web.Filters[*Imports] {
 	return web.Filters[*Imports]{
 		{Before: (*Imports).requireAdmin},
 		{Before: (*Imports).running, Except: []string{"Show"}},
-		{Before: (*Imports).completed, Only: []string{"Show"}},
 	}
 }
 
@@ -86,7 +85,7 @@ func (c *Imports) progress(id int64, err error) (web.Response, error) {
 	return c.found(web.Paths(importsPath).Show(id)), nil
 }
 
-func (c *Imports) completed(ctx context.Context) (web.Response, error) {
+func (c *Imports) Show(ctx context.Context) (web.Response, error) {
 	id, err := web.ID(c.Request)
 	if err != nil {
 		return nil, err
@@ -102,16 +101,11 @@ func (c *Imports) completed(ctx context.Context) (web.Response, error) {
 		}
 		return c.found(web.Paths("/rooms").Show(room.ID)), nil
 	}
-	c.run = run
-	return nil, nil
-}
-
-func (c *Imports) Show(context.Context) (domain.ImportRun, error) {
 	c.Heading = "Importing"
-	if c.run.Failure == "" {
+	if run.Failure == "" {
 		c.Header().Set("Refresh", "60")
 	}
-	return c.run, nil
+	return web.RenderView(c, importProgress, run, 200), nil
 }
 
 func (c *Imports) RetryPath(id int64) string { return web.Paths(importsPath).Show(id) + "/retry" }

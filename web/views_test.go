@@ -78,6 +78,22 @@ func TestPageSnapshot(t *testing.T) {
 	}
 }
 func TestRenderContract(t *testing.T) {
+	t.Run("typed entry with layout", func(t *testing.T) {
+		const form web.View[*catalogController, string] = "catalog/new.html.grail"
+		views, err := web.LoadViews(catalogFiles("a"), web.WithLayout(form, "layouts/application"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c catalogController
+		c.Views = views
+		w := httptest.NewRecorder()
+		err = web.Dispatch(w, httptest.NewRequest("POST", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
+			return web.RenderView(c, form, "<bad>", 422), nil
+		})
+		if err != nil || w.Code != 422 || w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Body.String() != "a<main><form>&lt;bad&gt;</form></main>" {
+			t.Fatal(err, w)
+		}
+	})
 	newPage := web.Page("catalog/new", (*catalogController).New)
 	var c catalogController
 	views, err := web.LoadViews(catalogFiles("a"), newPage)

@@ -474,7 +474,24 @@ return web.Render(c, "products/new", form, http.StatusUnprocessableEntity), nil
 
 The name, controller and concrete data type must match a registered entry.
 Dispatch checks this explicit render at response time. A mismatch discards
-the staged response. For a standalone card, include the following constant
+the staged response.
+
+When an action can redirect or render its own page, declare the view once
+and register it with `loadViews(web.WithLayout(progress, "layouts/application"))`.
+Go checks both arguments against the view when you call `RenderView`.
+
+```go
+const progress web.View[*Imports, domain.ImportRun] = "imports/show.html.grail"
+
+func (c *Imports) showProgress(run domain.ImportRun) web.Response {
+    if run.Status == "completed" {
+        return c.Redirect("/rooms")
+    }
+    return web.RenderView(c, progress, run, http.StatusOK)
+}
+```
+
+For a standalone card, include the following constant
 in `loadViews` and call `card.Render(c.ViewSnapshot(), c.ApplicationHelper, product)`
 from a helper, or pass `views.Snapshot()` and an independent helper outside
 a request.

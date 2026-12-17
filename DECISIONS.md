@@ -1141,7 +1141,13 @@ Validate the template against New at startup and reload. Check the
 supplied value before committing any response headers. A string target
 trades compile-time checking of this call for one fewer declaration.
 Keep typed entries for standalone calls and targets without an inferred
-entry (D43). Register this card once and use the same file from Show
+entry (D43). When an action chooses between a redirect and its own
+page, `RenderView` accepts the typed entry directly. Once Campfire makes
+this decision in ImportsController#show. Grail can do the same without
+passing data through a filter. Stockroom uses the same response after
+staging its flash cookie. Both render paths share response staging.
+
+Register this card once and use the same file from Show
 via `{% render "card", data %}`.
 
 ```go

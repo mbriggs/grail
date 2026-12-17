@@ -65,18 +65,18 @@ func (c *Controller) ViewSnapshot() *ViewSnapshot { return c.snapshot }
 // PageAction binds an action to its validated HTML page.
 type PageAction[P controller, D any] struct {
 	view.Page
-	name   string
+	entry  View[P, D]
 	action func(P, context.Context) (D, error)
 }
 
 // Page infers a view's data type from the action. Pass the result to
 // LoadViews and bind its Run method with Action.
 func Page[C, D any, P controllerPointer[C]](name string, action func(P, context.Context) (D, error)) PageAction[P, D] {
-	entry := View[*C, D](view.HTMLName(name))
+	entry := View[P, D](view.HTMLName(name))
 	binding := view.WithLayout(entry, ".", func(lookup func(string) error) (string, error) {
 		return view.ControllerLayout[C, Controller](lookup, "", "")
 	})
-	return PageAction[P, D]{binding, name, action}
+	return PageAction[P, D]{binding, entry, action}
 }
 
 // WithoutLayout returns a copy that renders just the action template.
@@ -92,12 +92,22 @@ func (p PageAction[P, D]) Run(c P, ctx context.Context) (Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Render(c, p.name, data, http.StatusOK), nil
+	return RenderView(c, p.entry, data, http.StatusOK), nil
+}
+
+// RenderView responds with a registered HTML entry. The entry fixes the
+// controller and data types even when the action can also redirect.
+func RenderView[C controller, D any](c C, entry View[C, D], data D, status int) Response {
+	return renderHTML(c, string(entry), data, status)
 }
 
 // Render selects an already declared page without invoking its action.
 // A wrong target, controller or data type fails before Send commits.
 func Render(c controller, name string, data any, status int) Response {
+	return renderHTML(c, view.HTMLName(name), data, status)
+}
+
+func renderHTML(c controller, path string, data any, status int) Response {
 	snapshot := c.ViewSnapshot()
 	return func(w http.ResponseWriter) error {
 		if snapshot == nil {
@@ -105,7 +115,7 @@ func Render(c controller, name string, data any, status int) Response {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		return snapshot.Execute(w, view.HTMLName(name), c, data)
+		return snapshot.Execute(w, path, c, data)
 	}
 }
 
