@@ -5989,3 +5989,13 @@ and remuxing preserved the encoded video checksum. A playlist failed.
 during conversion, failed rendering, revocation between parts and
 competing deliveries. Removing the final preview guard in a Go overlay
 replaced the winning poster and rendered twice. The regression failed.
+
+### Campfire recent searches
+
+[TestRecentSearches](examples/once/domain/search_test.go) reproduces the
+ten entries returned by a live Once transaction after 13 submissions
+including repeats. Once's search controller, searchable message and user
+tests passed 113 assertions across 33 tests. The SQLite regression also
+checks per-user clearing, rollback and deactivation. Removing the active
+account predicate with a Go overlay let a late request save a search
+after deactivation and failed the regression.

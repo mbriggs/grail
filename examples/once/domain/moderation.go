@@ -166,6 +166,9 @@ func Deactivate(ctx context.Context, db *sql.DB, actor, user int64) error {
  (SELECT id FROM rooms WHERE type<>?)`, user, Direct); err != nil {
 			return err
 		}
+		if err := ClearSearches(ctx, tx, user); err != nil {
+			return err
+		}
 		person.Status = "deactivated"
 		person.EmailAddress = strings.Replace(person.EmailAddress, "@", "-deactivated-"+rand.Text()+"@", 1)
 		_, err = Users.Save(ctx, tx, person)

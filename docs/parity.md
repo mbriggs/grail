@@ -823,6 +823,15 @@ replacement stream. [Verification](../COVERAGE.md#campfire-video-playback)
 covers the original, remux and transcode paths. Physical microphones,
 Safari and Firefox remain unverified.
 
+## Campfire search
+
+[Recent searches](../examples/once/domain/search.go) belong to the user.
+Once finds or creates a row and touches its timestamp. SQLite instead
+replaces a unique user and query pair in one statement and trims to ten
+by insertion order. This works because no other record refers to a
+history entry. Grail skips blank queries. The search page and full-text
+index are still pending.
+
 ## Campfire link previews
 
 Once uses Opengraph::Fetch with RestrictedHTTP::PrivateNetworkGuard.

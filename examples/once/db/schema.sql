@@ -249,6 +249,13 @@ CREATE TABLE "message_files" (
         CHECK (length(file_id) = 32 AND file_id NOT GLOB '*[^0-9a-f]*')
 )
 ;
+CREATE TABLE searches (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    query TEXT NOT NULL,
+    UNIQUE(user_id, query)
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -301,6 +308,8 @@ CREATE INDEX boosts_booster ON boosts(booster_id)
 CREATE INDEX visits_membership ON visits(room_id, user_id, present_until)
 ;
 CREATE INDEX visits_session ON visits(session_id)
+;
+CREATE INDEX recent_searches ON searches(user_id, id DESC)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -396,6 +405,14 @@ BEGIN
     ON CONFLICT(topic) DO UPDATE SET position=excluded.position;
 END
 ;
+CREATE TRIGGER trim_recent_searches AFTER INSERT ON searches
+BEGIN
+    DELETE FROM searches WHERE user_id = NEW.user_id AND id < (
+        SELECT id FROM searches WHERE user_id = NEW.user_id
+        ORDER BY id DESC LIMIT 1 OFFSET 9
+    );
+END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -434,3 +451,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216210000);
 INSERT INTO schema_migrations(version) VALUES (20261216211500);
 INSERT INTO schema_migrations(version) VALUES (20261216213500);
 INSERT INTO schema_migrations(version) VALUES (20261216214500);
+INSERT INTO schema_migrations(version) VALUES (20261216215500);

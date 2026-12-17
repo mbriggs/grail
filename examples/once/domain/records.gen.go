@@ -2922,6 +2922,179 @@ func (opsRoom) writePlan(row Room, collect bool) ([]any, record.Row[Room], error
 	return []any{before.ID}, fields, nil
 }
 
+type Search struct {
+	revision *Search `db:"-" json:"-"`
+	ID       int64   `db:"id"`
+	UserID   int64   `db:"user_id"`
+	Query    string  `db:"query"`
+	User     *User   `db:"-" json:"-"`
+}
+
+func snapshotSearch(row *Search) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsSearch) Original(row Search) (Search, bool) {
+	if row.revision == nil {
+		return Search{}, false
+	}
+	baseline := *row.revision
+	snapshotSearch(&baseline)
+	return *baseline.revision, true
+}
+
+type opsSearch struct{}
+
+var batchesSearch = record.BatchSchema[Search]{Keys: []record.BatchKey{
+	{Columns: []string{"user_id", "query"}, Collations: []string{"BINARY", "BINARY"}},
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*Search) any{
+	"id":      func(row *Search) any { return row.ID },
+	"user_id": func(row *Search) any { return row.UserID },
+	"query":   func(row *Search) any { return row.Query },
+}}
+
+func relationSearch() sqlite.Relation[Search] {
+	return sqlite.From[Search]("", "searches", []string{"id", "user_id", "query"}, func(row *Search) []any { return []any{&row.ID, &row.UserID, &row.Query} }).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch)
+}
+
+type tableSearch struct {
+	sqlite.Relation[Search]
+	opsSearch
+	ID          arel.Number[*Search, int64, int64, float64]
+	UserID      arel.Number[*Search, int64, int64, float64]
+	QueryColumn arel.SQLiteText[*Search]
+	User        sqlite.Association[Search, User]
+}
+
+var Searches = tableSearch{
+	Relation:    relationSearch(),
+	ID:          arel.NumericColumn[*Search, int64, int64, float64]("id"),
+	UserID:      arel.NumericColumn[*Search, int64, int64, float64]("user_id"),
+	QueryColumn: arel.SQLiteTextColumn[*Search]("query"),
+	User: sqlite.NewAssociation("Search.User", relationUser(), []string{"id"}, func(row *Search) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Search, items []User) {
+		row.User = nil
+		if len(items) > 0 {
+			row.User = &items[0]
+		}
+	}).WithForeignKeys([]string{"user_id"}),
+}
+
+func (opsSearch) Diff(before, after *Search) record.Diff[Search] {
+	var d record.Diff[Search]
+	record.Compare(&d, &Searches.ID, before.ID, after.ID)
+	record.Compare(&d, &Searches.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Searches.QueryColumn, before.Query, after.Query)
+	return d
+}
+func defaultsSearch() Search {
+	return Search{}
+}
+
+var storeSearch = sqlite.NewStore[Search]("", "searches", []string{"id"}, []string{"id", "user_id", "query"}, []string(nil), relationSearch()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_searches_1", Columns: []string{"user_id", "query"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"query\" COLLATE \"BINARY\")"},
+)
+
+func (opsSearch) BuildInsert(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[*Search], error) {
+	return storeSearch.BuildInsert(rows, opts)
+}
+
+func (opsSearch) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Search], opts record.InsertOptions[Search]) ([]Search, error) {
+	return storeSearch.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsSearch) BuildUpsert(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[*Search], error) {
+	return storeSearch.BuildUpsert(rows, opts)
+}
+
+func (opsSearch) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Search], opts record.UpsertOptions[Search]) ([]Search, error) {
+	return storeSearch.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsSearch) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Search]) (Search, bool, error) {
+	return storeSearch.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsSearch) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Search]) (Search, bool, error) {
+	return storeSearch.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsSearch) Key(keyID int64) record.Key[Search] {
+	return record.NewKey[Search](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsSearch) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Search]) (Search, error) {
+	return storeSearch.Create(ctx, db, fields...)
+}
+
+func (opsSearch) Find(ctx context.Context, db sqlite.DB, keyID int64) (Search, error) {
+	return storeSearch.Find(ctx, db, keyID)
+}
+
+func (opsSearch) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Search]) (Search, error) {
+	return storeSearch.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsSearch) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Search, error) {
+	return storeSearch.Destroy(ctx, db, keyID)
+}
+
+var draftSearch = defaultsSearch()
+
+func (opsSearch) New() Search {
+	row := defaultsSearch()
+	row.revision = &draftSearch
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsSearch) Changes(row Search) record.Diff[Search] {
+	if row.revision == nil {
+		return record.Diff[Search]{}
+	}
+	before := row.revision
+	if row.revision != &draftSearch {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsSearch) Save(ctx context.Context, db sqlite.DB, row Search) (Search, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Search{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeSearch.Update(ctx, db, keys, fields...)
+}
+
+func (opsSearch) writePlan(row Search, collect bool) ([]any, record.Row[Search], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Search: use New or load a full record")
+	}
+	insert := before == &draftSearch
+	var fields record.Row[Search]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Searches.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Searches.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &Searches.QueryColumn, before.Query, row.Query, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
 type Session struct {
 	revision    *Session `db:"-" json:"-"`
 	ID          int64    `db:"id"`
@@ -3144,6 +3317,7 @@ type User struct {
 	Messages          []Message          `db:"-" json:"-"`
 	PushSubscriptions []PushSubscription `db:"-" json:"-"`
 	Rooms             []Room             `db:"-" json:"-"`
+	Searches          []Search           `db:"-" json:"-"`
 	Sessions          []Session          `db:"-" json:"-"`
 }
 
@@ -3201,6 +3375,7 @@ type tableUser struct {
 	Messages          childAssociation[User, Message]
 	PushSubscriptions childAssociation[User, PushSubscription]
 	Rooms             childAssociation[User, Room]
+	Searches          childAssociation[User, Search]
 	Sessions          childAssociation[User, Session]
 }
 
@@ -3277,6 +3452,14 @@ var Users = tableUser{
 		}
 		row.Rooms = items
 	}).WithParent("users", []string{"id"}).WithInverse("Room.Creator", func(child *Room, owner *User) { child.Creator = owner }), &storeRoom, childPlanner[Room](opsRoom{}).writePlan},
+	Searches: childAssociation[User, Search]{sqlite.NewAssociation("User.Searches", relationSearch(), []string{"user_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []Search) {
+		if items == nil {
+			items = []Search{}
+		}
+		row.Searches = items
+	}).WithParent("users", []string{"id"}).WithInverse("Search.User", func(child *Search, owner *User) { child.User = owner }), &storeSearch, childPlanner[Search](opsSearch{}).writePlan},
 	Sessions: childAssociation[User, Session]{sqlite.NewAssociation("User.Sessions", relationSession(), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Session) {
