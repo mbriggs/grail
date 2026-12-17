@@ -92,7 +92,7 @@ func TestRoomMentions(t *testing.T) {
 	if hits, err := SearchMessages(ctx, db, 1, "hello", ""); err != nil || len(hits) != 1 || hits[0].Body.Text != "Hello @someone" {
 		t.Fatal(hits, err)
 	}
-	if _, err := ref.Update(ctx, db, "replay "+tag, render); !errors.Is(err, ErrBody) {
+	if _, err := ref.Update(ctx, db, Draft{Body: "replay "+tag}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("stale edit", err)
 	}
 }
@@ -151,7 +151,7 @@ func TestEmojiAttachments(t *testing.T) {
 	if err != nil || detail.Post.Body.Text != "Ada ☒" || strings.Contains(detail.Editor, list[0].Token) || strings.Contains(string(detail.Post.Body.HTML), "<img") {
 		t.Fatal(detail, err)
 	}
-	if _, err := ref.Update(ctx, db, input, render); !errors.Is(err, ErrBody) {
+	if _, err := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("replayed deleted emoji", err)
 	}
 }

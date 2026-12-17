@@ -217,7 +217,7 @@ func TestSidebarOrder(t *testing.T) {
 		check(pair, self, true)
 	}
 	backdate()
-	if _, err := ref.Update(ctx, db, "Edited", render); err != nil {
+	if _, err := ref.Update(ctx, db, Draft{Body: "Edited"}, render); err != nil {
 		t.Fatal(err)
 	}
 	check(pair, self, true)

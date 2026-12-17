@@ -384,6 +384,12 @@ composer. Each file becomes a separate message when you send. A failed
 upload leaves the other files in the queue. Pick the file again to retry.
 The browser saves text drafts only.
 
+An author or administrator can also send a multipart PATCH to
+`/rooms/1/messages/42` with `message[attachment]` to replace the file.
+Omit `message[body]` to keep the caption, supply a new caption to change
+both together, or send an empty string to clear it. A message without
+a file still requires text.
+
 Set `MAX_ATTACHMENT_SIZE=25MB` before startup to change the 1 MiB
 default. Units use powers of 1024. Fractions such as `1.5 GB` round
 down to whole bytes. Invalid settings stop startup. An explicit `0`
@@ -509,15 +515,16 @@ run checks WebM playback and MP4 byte ranges.
 ## Repeat the Rails comparison
 
 Use a disposable checkout of the pinned upstream revision, its locked
-bundle and a separate test database. Copy the [setup trace](testdata/grail_setup_trace_test.rb)
-and [route checks](testdata/grail_room_routes_test.rb) into its
+bundle and a separate test database. Copy the [setup trace](testdata/grail_setup_trace_test.rb),
+[route checks](testdata/grail_room_routes_test.rb) and
+[attachment edits](testdata/grail_attachment_edit_test.rb) into its
 `test/integration/` directory. From that checkout, run these commands
 in Bash or zsh. The message line numbers select tests at the pinned revision.
 
 ```sh
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
-bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
+bin/rails test test/integration/grail_{setup_trace,room_routes,attachment_edit}_test.rb \
   test/models/{first_run,room}_test.rb test/models/rooms/{direct,direct_concurrency,open}_test.rb \
   test/channels/{room_messages_channel,application_cable/connection}_test.rb \
   test/controllers/{first_runs,welcome,sessions,sessions/password_resets,users,accounts/join_codes}_controller_test.rb \

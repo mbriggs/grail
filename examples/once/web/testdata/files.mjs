@@ -220,6 +220,23 @@ try {
     await failed.getByRole("button",{name:"Dismiss"}).click()
     assert.equal(page.url(),url+"/rooms/1")
   }
+  // A second client adds a file while this reader has the text menu open.
+  const options = quoted.getByRole("button",{name:"Message options"})
+  await options.click()
+  const menu = quoted.locator(".message__actions-menu")
+  await menu.getByRole("button",{name:"Reply"}).waitFor()
+  const path = await quoted.getByText("View message").getAttribute("href")
+  const csrf = await page.locator("form:has(#composer) [name=authenticity_token]").inputValue()
+  const result = await context.request.patch(url+path,{maxRedirects:0,multipart:{
+    authenticity_token:csrf, "message[attachment]":file("added.png")
+  }})
+  assert.equal(result.status(),302)
+  await quoted.locator('a[download="added.png"]').waitFor()
+  await menu.waitFor({state:"hidden"})
+  await quoted.getByRole("button",{name:"Reply"}).waitFor()
+  await options.click()
+  await menu.getByRole("link",{name:"Download"}).waitFor()
+  assert.equal(await menu.getByRole("button",{name:"Reply"}).count(),0)
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

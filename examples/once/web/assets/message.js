@@ -54,7 +54,6 @@ customElements.define("message-actions", class extends HTMLElement {
         this.append(document.getElementById("quick-boosts").content.cloneNode(true))
         const menu = this.querySelector(".message__actions-menu")
         menu.append(this.querySelector(".edit-message"))
-        if (article.querySelector("message-file")) menu.querySelector(".reply").remove()
         const form = menu.querySelector("form")
         form.dataset.turboFrame = "boosting_message_" + article.dataset.messageId
         form.action = "/messages/" + article.dataset.messageId + "/boosts"
@@ -76,6 +75,7 @@ customElements.define("message-actions", class extends HTMLElement {
       }
       const file = article.querySelector("message-file a.message-file")
       if (file) {
+        this.querySelector(".reply")?.remove()
         const download = document.createElement("a")
         download.href = file.href
         download.download = file.download
@@ -98,6 +98,8 @@ customElements.define("message-actions", class extends HTMLElement {
 // Leave the download link usable without script or a native share sheet.
 customElements.define("message-file", class extends HTMLElement {
   connectedCallback() {
+    // A streamed replacement invalidates the open menu's download and share targets.
+    this.closest("article")?.querySelector("message-actions:popover-open")?.hidePopover()
     const link = this.querySelector("a[download]")
     if (link.querySelector("img")) {
       link.onclick = event => {

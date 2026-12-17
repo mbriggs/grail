@@ -102,6 +102,64 @@ func TestMessageFiles(t *testing.T) {
 	author.Get(path, 200)
 }
 
+func TestReplaceMessageFile(t *testing.T) {
+	db, ada, pat := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author, reader := signedIn(t, app, ada), signedIn(t, app, pat)
+	const path = "/rooms/1/messages/1"
+	const file = path + "/attachment"
+	token := webtest.Token(t, author.Get("/rooms/1", 200))
+	author.Post("/rooms/1/messages", url.Values{"authenticity_token": {token}, "message[body]": {"Keep me"}}, 303)
+	edit := func(actor *webtest.Session, name string, want int, caption ...string) {
+		t.Helper()
+		fields := url.Values{"authenticity_token": {webtest.Token(t, actor.Get("/rooms/1", 200))}}
+		if caption != nil {
+			fields["message[body]"] = caption
+		}
+		req := webtest.Multipart(t, path, fields, webtest.File{Field: "message[attachment]", Name: name, Data: []byte(name)})
+		req.Method = "PATCH"
+		actor.Do(req, want)
+	}
+	check := func(name, caption string) {
+		t.Helper()
+		body := reader.Get(path, 200).Body.String()
+		if !strings.Contains(body, caption) || !strings.Contains(body, name) || reader.Get(file, 200).Body.String() != name {
+			t.Fatal(body)
+		}
+	}
+	edit(reader, "forbidden.txt", 403)
+	reader.Get(file, 404)
+	edit(author, "first.txt", 302)
+	check("first.txt", "Keep me")
+	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
+		t.Fatal(err)
+	}
+	edit(author, "second.txt", 500, "Changed")
+	check("first.txt", "Keep me")
+	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
+		t.Fatal(err)
+	}
+	edit(author, "second.txt", 302, "Changed")
+	check("second.txt", "Changed")
+	edit(author, "third.txt", 302, "")
+	if strings.Contains(reader.Get(path, 200).Body.String(), "Changed") {
+		t.Fatal("explicitly cleared caption survived")
+	}
+	if !strings.Contains(reader.Get("/searches?q=third", 200).Body.String(), "third.txt") {
+		t.Fatal("cleared caption did not fall back to the new filename in search")
+	}
+	for _, caption := range []string{"New text", ""} {
+		author.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {token}, "message[body]": {caption}}, 302)
+		body := reader.Get(path, 200).Body.String()
+		if strings.Contains(body, "New text") != (caption != "") || reader.Get(file, 200).Body.String() != "third.txt" {
+			t.Fatal(body)
+		}
+	}
+}
+
 func TestVideoPlayback(t *testing.T) {
 	db, _, pat := twoReaders(t)
 	app, err := web.Routes(db)

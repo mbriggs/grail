@@ -169,7 +169,7 @@ func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *Me
 	}
 	p.Filename, p.MediaType, p.FileID = file.Filename, file.MediaType, file.FileID
 	p.HasPreview, p.HasPlayback = file.Preview != nil, false
-	if p.Body.Text == "" {
+	if d.Body == "" && !d.ClearCaption && p.Body.Text == "" {
 		return indexMessage(ctx, tx, p.ID, "", file.Filename)
 	}
 	return nil

@@ -42,6 +42,7 @@ const activeMember = " WHERE m.room_id=? AND m.user_id=? AND u.status='active'"
 
 type Draft struct {
 	Body            string
+	ClearCaption    bool // A file-only edit otherwise keeps its caption.
 	ClientMessageID string
 	File            *storage.Upload
 	Limit           int64
@@ -84,6 +85,13 @@ func (d Draft) publish(ctx context.Context, db *sql.DB, room, user int64, key st
 	})
 }
 
+func (d Draft) prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, filename string) (preparedBody, error) {
+	if d.Body == "" && filename != "" {
+		return preparedBody{}, nil
+	}
+	return prepareBody(ctx, tx, room, d.Body)
+}
+
 func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render func(Post) ([]byte, error)) ([]byte, error) {
 	clientID := d.ClientMessageID
 	if clientID == "" {
@@ -97,17 +105,13 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if err != nil {
 		return nil, err
 	}
-	var body preparedBody
-	if d.Body != "" || file.Filename == "" {
-		body, err = prepareBody(ctx, tx, room, d.Body)
-		// A webhook acknowledgement may be empty after sanitization.
-		// Consume it before any writes so the worker won't repeat the POST.
-		if !notifyBots && err == ErrBody {
-			return nil, nil
-		}
-		if err != nil {
-			return nil, err
-		}
+	body, err := d.prepareBody(ctx, tx, room, file.Filename)
+	// Consume empty webhook acknowledgements before any writes.
+	if !notifyBots && err == ErrBody {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	m, err := d.persist(ctx, tx, room, user, clientID, time.Now().UnixMicro(), body, &file)
 	if err != nil {
@@ -313,9 +317,13 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 
 var ErrForbidden = errors.New("operation forbidden")
 
-func (ref MessageRef) Update(ctx context.Context, db *sql.DB, input string, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) Update(ctx context.Context, db *sql.DB, d Draft, render func(Post) ([]byte, error)) ([]byte, error) {
+	file, err := d.attachment()
+	if err != nil {
+		return nil, err
+	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		return ref.update(ctx, tx, Draft{Body: input}, MessageFile{}, render)
+		return ref.update(ctx, tx, d, file, render)
 	})
 }
 
@@ -325,18 +333,20 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 			if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
 				return nil, err
 			}
-		} else {
-			body, err := prepareBody(ctx, tx, ref.Room, d.Body)
-			if err != nil {
-				return nil, err
+			if d.Body == "" && !d.ClearCaption {
+				return render(p)
 			}
-			p.Body = body.display
-			if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(body.markup)); err != nil {
-				return nil, err
-			}
-			if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
-				return nil, err
-			}
+		}
+		body, err := d.prepareBody(ctx, tx, ref.Room, p.Filename)
+		if err != nil {
+			return nil, err
+		}
+		p.Body = body.display
+		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(body.markup)); err != nil {
+			return nil, err
+		}
+		if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
+			return nil, err
 		}
 		return render(p)
 	})

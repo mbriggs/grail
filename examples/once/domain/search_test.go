@@ -109,12 +109,12 @@ func TestMessageSearch(t *testing.T) {
 	check("salt OR")
 	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
 	fail := func(Post) ([]byte, error) { return nil, errors.New("render") }
-	if _, err := ref.Update(ctx, db, "sharks", fail); err == nil {
+	if _, err := ref.Update(ctx, db, Draft{Body: "sharks"}, fail); err == nil {
 		t.Fatal("accepted failed edit")
 	}
 	check("eel", 1)
 	check("shark")
-	if _, err := ref.Update(ctx, db, "sharks", render); err != nil {
+	if _, err := ref.Update(ctx, db, Draft{Body: "sharks"}, render); err != nil {
 		t.Fatal(err)
 	}
 	check("eel")

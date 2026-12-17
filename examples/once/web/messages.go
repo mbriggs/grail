@@ -61,6 +61,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
 		{Before: (*Messages).negotiate},
 		{Before: (*Messages).input, Only: []string{"Create", "Update"}},
+		{Around: (*Messages).openAttachment, Only: []string{"Create", "Update"}},
 		{Before: (*Messages).load, Only: []string{"Show", "Edit"}},
 		{Before: (*Messages).ensureCanAdminister, Only: []string{"Edit"}},
 	}
@@ -154,13 +155,14 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 			return status(400), nil
 		}
 		c.draft.Body = *input.Body
+		c.draft.ClearCaption = *input.Body == ""
 	}
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
 		part := input.Attachment
-		if r.Method != "POST" || len(r.MultipartForm.File) != 1 || part == nil || c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
+		if len(r.MultipartForm.File) != 1 || part == nil || c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
 			return status(400), nil
 		}
-		// Avoid decoding an outsider's upload. Publish rechecks under the
+		// Avoid decoding an outsider's upload. Writes recheck under the
 		// writer lock in case membership changes during processing.
 		member, err := domain.Member(ctx, c.DB, c.UserID, c.ref.Room)
 		if err != nil {
@@ -175,15 +177,19 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	return nil, nil
 }
 
-func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+func (c *Messages) openAttachment(_ context.Context, next func() error) error {
 	if c.attachment != nil {
 		file, err := storage.OpenUpload(c.attachment)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		defer file.Close()
 		c.draft.File = file
 	}
+	return next()
+}
+
+func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 	render := appendPost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	payload, err := c.draft.Publish(ctx, c.DB, c.ref.Room, c.UserID, render)
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
@@ -191,7 +197,7 @@ func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 	render := replacePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
-	payload, err := c.ref.Update(ctx, c.DB, c.draft.Body, render)
+	payload, err := c.ref.Update(ctx, c.DB, c.draft, render)
 	return c.respond(payload, err, c.found(c.MessagePath()))
 }
 

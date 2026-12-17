@@ -3,7 +3,6 @@
 		{% render "messages/meta", data %}
 		{% render "messages/presentation", data %}
 		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
-		{% if data.Filename != "" %}<button type="button" class="reply" hidden>Reply</button>{% end %}
 		<button type="button" class="message__options-btn" aria-label="Message options" popovertarget="actions_{{ data.ID }}">•••</button>
 		<message-actions popover id="actions_{{ data.ID }}">
 			<a class="edit-message" hidden href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit message</a>

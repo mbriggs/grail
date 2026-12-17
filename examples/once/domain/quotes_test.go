@@ -79,7 +79,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if _, err := ref.Quote(ctx, db, file); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale quote", err)
 	}
-	if _, err := reply.Update(ctx, db, body, render); !errors.Is(err, ErrBody) {
+	if _, err := reply.Update(ctx, db, Draft{Body: body}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("stale editor", err)
 	}
 	for _, query := range []string{"", "DELETE FROM messages WHERE id=1"} {

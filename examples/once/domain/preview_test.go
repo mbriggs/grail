@@ -33,7 +33,7 @@ func TestLinkPreview(t *testing.T) {
 	if err != nil || detail.Post.Body.Text != href || !strings.Contains(detail.Editor, card.SGID) || strings.Contains(detail.Editor, "impostor") {
 		t.Fatal(detail, err)
 	}
-	edited, err := ref.Update(ctx, db, "Comment "+detail.Editor, render)
+	edited, err := ref.Update(ctx, db, Draft{Body: "Comment "+detail.Editor}, render)
 	if err != nil || !strings.Contains(string(edited), "Comment") || !strings.Contains(string(edited), href+"</a>") || !strings.Contains(string(edited), string(card.Content)) {
 		t.Fatal(string(edited), err)
 	}
@@ -82,7 +82,7 @@ func TestArchivedPreviews(t *testing.T) {
 		if err != nil || row.Body != input {
 			t.Fatal("read changed the archive", err)
 		}
-		saved, err := ref.Update(ctx, db, detail.Editor, render)
+		saved, err := ref.Update(ctx, db, Draft{Body: detail.Editor}, render)
 		if err != nil || string(saved) != markup {
 			t.Fatal(string(saved), err)
 		}

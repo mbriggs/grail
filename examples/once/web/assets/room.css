@@ -189,7 +189,7 @@ form:not(.formatting) #composer lexxy-toolbar { display: none }
 #latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }
 
 [data-replies] .message .reply { display: inline }
-[data-replies] .message__body > .reply {
+[data-replies] message-file > .reply {
   display: inline;
   margin: 0;
   padding: 0;
