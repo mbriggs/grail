@@ -5609,7 +5609,8 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks 92 [system cases](examples/once/testdata/system-cases.txt),
+tests in 146 files. It checks 7 [boot cases](examples/once/testdata/boot-cases.txt),
+92 [system cases](examples/once/testdata/system-cases.txt),
 31 [channel cases](examples/once/testdata/channel-cases.txt),
 3 [mailer cases](examples/once/testdata/mailer-cases.txt),
 11 [script policy cases](examples/once/testdata/integration-cases.txt),
@@ -5619,6 +5620,13 @@ source lines and Grail test names. All 11 upstream script policy tests
 passed. Chromium loaded the composer and worker and blocked inline and
 attachment scripts. Removing the page policy in an overlay failed
 `TestPagePolicy` on sign-in.
+
+Once passed six boot tests (60 assertions). The Linux orphan test
+skipped on macOS. [TestServerGroup](cmd/grail/server_test.go) checks
+both child process groups before sending signals. Removing group
+isolation in an overlay failed the terminal case. Campfire served
+`/up.json` with all four SQLite processes registered and none left
+after Ctrl-C. Both generated shops rejected a worker without an outbox.
 
 The console reset matched Once’s output.
 Aborting push deletion restored the password and sessions. Removing the

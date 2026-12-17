@@ -50,7 +50,7 @@ func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);
 			t.Errorf("%v: %q, %v", tc.args, got, err)
 		}
 	}
-	for _, args := range [][]string{{"-b", ""}, {"--binding="}, {"-p", "65536"}, {"-p", "-1"}} {
+	for _, args := range [][]string{{"-b", ""}, {"--binding="}, {"-p", "65536"}, {"-p", "-1"}, {"--worker="}, {"--worker", "../jobs"}, {"--worker", "./..."}, {"--worker", "./../jobs"}} {
 		if err := app.run(t.Context(), append([]string{"server"}, args...)); err == nil {
 			t.Errorf("accepted %q", args)
 		}

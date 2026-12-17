@@ -91,6 +91,11 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			t.Errorf("missing %s in worker report", field)
 		}
 	}
+	// The web app can boot without an outbox. Only the generated worker
+	// rejects this configuration, and its failure must stop the pair.
+	pair := command("grail", "RESET_OUTBOX=")
+	pair.Args = append(pair.Args, "server", "--worker", "./cmd/passwords")
+	bootFailure(t, pair, "set RESET_OUTBOX")
 	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "pending_at_boot", "SELECT 1;", "SELECT 1;"); err != nil {
 		t.Fatal(err)
 	}

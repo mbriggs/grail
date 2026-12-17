@@ -3142,3 +3142,23 @@ The [write trial](COVERAGE.md#sqlite-checkpoint-ownership) improved p99
 at the cost of median latency and substantially more disk during bursts.
 The 64 MiB reuse limit cannot bound live WAL growth. Build size, memory
 and performance on production traffic remain unmeasured.
+
+### D114. How should developers run HTTP and jobs together?
+
+Once starts jobs from Puma and uses `bin/boot` to keep Redis alive while
+clients drain. Campfire on SQLite has no Redis dependency. The generated
+shop and Campfire both need a worker command with the same environment
+and a coordinated stop.
+
+Use `bin/grail server --worker ./cmd/worker` in development. The shop
+uses `./cmd/passwords`. This replaces a second terminal or a background
+shell job with one command. The CLI builds both before launch and waits
+for both on shutdown. A worker exit stops the server, so failures remain
+visible. The cost is a second build and process. Web-only startup still
+builds one program. No new dependencies, generated signatures, database
+queries or application configuration are required.
+
+Keep production restart policy and orphan reaping with the service
+manager or container init. Grail manages two direct children. It does
+not parse shell commands or act as PID 1. The job supervisor still owns
+the worker queues and their drain behavior.

@@ -260,6 +260,7 @@ github.com/mbriggs/grail/cmd/grail.TestDropRetry
 github.com/mbriggs/grail/cmd/grail.TestSeed
 github.com/mbriggs/grail/cmd/grail.TestCommandHelp
 github.com/mbriggs/grail/cmd/grail.TestServerAddress
+github.com/mbriggs/grail/cmd/grail.TestServerGroup
 github.com/mbriggs/grail/cmd/grail.TestCopyUsage
 github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp

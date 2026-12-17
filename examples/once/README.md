@@ -8,8 +8,14 @@ the replacement. Start with an empty database from this directory.
 bin/grail db:prepare
 bin/grail db:generate --check
 go test -race ./...
-bin/grail server
+bin/grail server --worker ./cmd/worker
 ```
+
+One terminal runs HTTP, Cable and the [worker](cmd/worker/main.go).
+The worker handles cleanup, imports, webhooks and video preparation.
+Ctrl-C stops both processes. For separate supervision, run the server
+without `--worker` and start `go run ./cmd/worker` in a second terminal
+with the same database and environment.
 
 Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
 Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
@@ -50,7 +56,7 @@ verification suite builds and runs it. Its launcher runs the local CLI.
 
 ## Import Slack or Discord history
 
-Run `go run ./cmd/worker` against the server’s database. As an administrator,
+With the worker running, sign in as an administrator and
 open **Account settings → Import from Slack or Discord**. Choose a Slack
 workspace ZIP, a DiscordChatExporter JSON file or a ZIP of Discord channels.
 Include the downloaded assets folders to keep local attachments.
@@ -115,9 +121,8 @@ the old one, including for uploads still in progress.
 
 ### Receive messages through a webhook
 
-Set the bot’s **Webhook URL** to a trusted endpoint and run
-`go run ./cmd/worker` with the same database and `MAX_ATTACHMENT_SIZE`
-as the server. In a shared room, select the bot from the editor’s mention
+Set the bot’s **Webhook URL** to a trusted endpoint. Give the worker
+the same `MAX_ATTACHMENT_SIZE` as the server. In a shared room, select the bot from the editor’s mention
 menu. In a direct room, every active bot with a webhook receives the post
 except its sender. Automatic replies never trigger another webhook.
 
@@ -159,8 +164,7 @@ shows upgrade guidance below Safari 17.2, Chrome 120, Firefox 121 or
 Opera 104, and for Internet Explorer. Unknown clients can still sign in.
 
 [Invited](web/users.go) shares the guest and invitation checks between
-signup and verification. Run the [worker](cmd/worker/main.go) with
-`go run ./cmd/worker` in a second terminal. The worker checks the cable
+signup and verification. The worker checks the cable
 log every minute and removes events older than 24 hours in pages of 500.
 That includes typing events and message broadcasts. Room history lives
 separately. When the worker is stopped, the log keeps growing.
@@ -260,7 +264,7 @@ Set the same random 32-byte hex `RESET_KEY` for the server and worker.
 Set `RESET_FROM` to a plain address, `RESET_ORIGIN` to the public HTTPS
 origin and `RESET_OUTBOX` to a private directory outside the checkout.
 From this directory run `go run ./cmd/worker check`, then
-`go run ./cmd/worker`. Restart the server with the key and request
+restart `bin/grail server --worker ./cmd/worker` and request
 a link at `/session/password_resets/new`. The worker writes local email
 files. On loopback, open the path from the email on the local server.
 

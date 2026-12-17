@@ -205,9 +205,15 @@ export RESET_ORIGIN=https://shop.example.org
 export RESET_FROM=support@example.org
 export RESET_OUTBOX="$(mktemp -d)"
 go run ./cmd/passwords check
-go run ./cmd/passwords &
-bin/grail server
+bin/grail server --worker ./cmd/passwords
 ```
+
+Use `--worker` with one local Go command. Grail builds both commands
+before starting either. Ctrl-C or SIGTERM to the CLI interrupts both.
+When either exits, the CLI interrupts the other and waits up to 15 seconds
+before killing a stuck child. A failed child makes the command fail.
+Run `bin/grail server` alone for HTTP only. In production, supervise the
+compiled commands directly if you need independent restarts.
 
 Share the same dedicated key and database between the server and workers.
 Keep the key stable across restarts. Replacing it invalidates outstanding

@@ -21,7 +21,7 @@ begin
   root = File.expand_path("../../..", __dir__)
   packages = {
     "web" => "examples/once/web", "domain" => "examples/once/domain",
-    "framework" => "web", "reset" => "examples/once/cmd/reset-password",
+    "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
     "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
   }
   registered = packages.flat_map do |package, path|
@@ -30,7 +30,7 @@ begin
     end
   end
   maps = {
-    "system" => "system-cases.txt", "channels" => "channel-cases.txt",
+    "bin" => "boot-cases.txt", "system" => "system-cases.txt", "channels" => "channel-cases.txt",
     "mailers" => "mailer-cases.txt", "middleware" => "middleware-cases.txt",
     "integration" => "integration-cases.txt", "script" => "script-cases.txt"
   }

@@ -1,0 +1,6 @@
+# Once bin test and lines | Grail package.Test | comparison and limits
+boot 48,55 | cli.TestServerGroup,framework.TestShutdownDrainsActiveRequest | SIGTERM interrupts both jobs and HTTP. Grail waits for both. The SQLite file outlives both processes without a Redis shutdown step.
+boot 62,69 | cli.TestServerGroup,cli.TestNewApp | Clean web exit drains the worker. Worker failure stops HTTP and makes the CLI fail. The generated shops exercise invalid worker configuration.
+boot 77 | cli.TestServerGroup | Start the CLI with SIGCHLD ignored and let the worker fail.
+boot 85 | cli.TestServerGroup | Ctrl-C reaches the CLI process group. Each child has a separate group.
+boot 92 | cli.TestServerGroup | Partial. Grail waits for the two named children only. An init process owns adopted orphans. The Linux-only adoption test skipped on macOS.

@@ -146,8 +146,9 @@ its required regressions until the replacement passes equivalent checks.
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread
   state, jobs, mail, push, bots and operational recovery.
-- [ ] Reconcile the 851 unmapped [Once cases](../examples/once/testdata/inventory.rb)
+- [ ] Reconcile the 844 unmapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
+  [7 boot cases](../examples/once/testdata/boot-cases.txt),
   [92 system cases](../examples/once/testdata/system-cases.txt),
   [31 channel cases](../examples/once/testdata/channel-cases.txt),
   [3 mailer cases](../examples/once/testdata/mailer-cases.txt),
