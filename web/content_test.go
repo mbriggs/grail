@@ -311,3 +311,46 @@ func TestConditionalPrecedence(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicCache(t *testing.T) {
+	data := []byte("catalog")
+	cache := web.PublicCache{MaxAge: 5 * time.Minute}
+	file := func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "catalog.txt", time.Time{}, bytes.NewReader(data))
+	}
+	serve := func(tag string, status int) string {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("If-None-Match", tag)
+		w := httptest.NewRecorder()
+		if err := web.Send(r.Context(), w, cache.Serve(r, data, file)); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != status || w.Header().Get("Cache-Control") != "public, max-age=300" || w.Header().Get("ETag") == "" || (status == 304 && w.Body.Len() != 0) || (status == 200 && !bytes.Equal(w.Body.Bytes(), data)) {
+			t.Fatal(w)
+		}
+		return w.Header().Get("ETag")
+	}
+	tag := serve("", 200)
+	serve(tag, 304)
+	data = []byte("revised")
+	if serve(tag, 200) == tag {
+		t.Fatal("reused validator across revisions")
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	for _, p := range []web.PublicCache{{}, {MaxAge: time.Nanosecond}, {MaxAge: time.Minute, StaleWhileRevalidate: -time.Second}, {MaxAge: time.Minute, StaleWhileRevalidate: time.Millisecond}} {
+		if err := web.Send(r.Context(), httptest.NewRecorder(), p.Serve(r, data, file)); err == nil {
+			t.Fatal("accepted", p)
+		}
+	}
+	cookie := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Set-Cookie", "a=b")
+		file(w, r)
+	}
+	for _, handler := range []http.HandlerFunc{nil, cookie} {
+		w := httptest.NewRecorder()
+		if err := web.Send(r.Context(), w, cache.Serve(r, data, handler)); err == nil || w.Body.Len() != 0 || len(w.Header()) != 0 {
+			t.Fatal(err, w)
+		}
+	}
+}

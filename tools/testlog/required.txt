@@ -13,6 +13,7 @@ github.com/mbriggs/grail/web.TestDeliveryFailure
 github.com/mbriggs/grail/web.TestFilterReports
 github.com/mbriggs/grail/web.TestClientDisconnect
 github.com/mbriggs/grail/web.TestPublicCookies
+github.com/mbriggs/grail/web.TestPublicCache
 github.com/mbriggs/grail/web.TestConditionalDate
 github.com/mbriggs/grail/web.TestConditionalScope
 github.com/mbriggs/grail/web.TestConditionalPrecedence

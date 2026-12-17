@@ -46,11 +46,9 @@ func (c Conditional) Render(r *http.Request, mediaType string, render func(io.Wr
 		}
 		prefix := "v1"
 		if c.Public {
-			out, ok := w.(*buffer)
-			if !ok || Token(r) != "" || setsCookie(w.Header()) {
-				return errPublicCookie
+			if err := stagePublic(w, r); err != nil {
+				return err
 			}
-			out.public = true
 			prefix = "public-v1"
 		}
 		var tag string
@@ -63,6 +61,45 @@ func (c Conditional) Render(r *http.Request, mediaType string, render func(io.Wr
 		// discard that staged response and return the original render failure.
 		return body.err
 	}
+}
+
+// PublicCache allows shared caches to reuse a viewer-independent file.
+// MaxAge must be positive. Both durations use whole seconds.
+type PublicCache struct {
+	MaxAge               time.Duration
+	StaleWhileRevalidate time.Duration
+}
+
+// Serve sets the cache policy and a strong ETag derived from the exact
+// representation. The handler should serve those bytes with http.ServeContent
+// or an equivalent that honors preconditions. Use buffered dispatch outside
+// FormProtection. Cookies in the staged response fail the request.
+func (p PublicCache) Serve(r *http.Request, data []byte, serve http.HandlerFunc) Response {
+	return func(w http.ResponseWriter) error {
+		if serve == nil || p.MaxAge <= 0 || p.StaleWhileRevalidate < 0 || p.MaxAge%time.Second != 0 || p.StaleWhileRevalidate%time.Second != 0 {
+			return errors.New("web: public cache needs a handler, positive max age and whole nonnegative seconds")
+		}
+		if err := stagePublic(w, r); err != nil {
+			return err
+		}
+		policy := fmt.Sprintf("public, max-age=%d", p.MaxAge/time.Second)
+		if p.StaleWhileRevalidate > 0 {
+			policy += fmt.Sprintf(", stale-while-revalidate=%d", p.StaleWhileRevalidate/time.Second)
+		}
+		w.Header().Set("Cache-Control", policy)
+		w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(data)))
+		serve(w, r)
+		return nil
+	}
+}
+
+func stagePublic(w http.ResponseWriter, r *http.Request) error {
+	out, ok := w.(*buffer)
+	if !ok || Token(r) != "" || setsCookie(w.Header()) {
+		return errPublicCookie
+	}
+	out.public = true
+	return nil
 }
 
 var errPublicCookie = errors.New("web: public rendering requires buffered dispatch without cookies or form protection")

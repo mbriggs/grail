@@ -705,6 +705,22 @@ including those set in an After filter. Outer middleware must also keep
 cookies off these responses. The application owns authorization, `Vary`
 and ensuring all viewers of a public representation see identical bytes.
 
+For a public file already in memory, choose how long shared caches may
+reuse it. `PublicCache.Serve` hashes the supplied bytes for the ETag and
+applies the same cookie checks. Pass a handler that serves those exact
+bytes and honors request preconditions. Keep the bytes unchanged until
+dispatch finishes.
+
+```go
+prices := web.PublicCache{MaxAge: 15*time.Minute, StaleWhileRevalidate: time.Hour}
+return prices.Serve(c.Request, data, func(w http.ResponseWriter, r *http.Request) {
+    http.ServeContent(w, r, "prices.csv", time.Time{}, bytes.NewReader(data))
+}), nil
+```
+
+Use whole seconds and a positive `MaxAge`. Omit `StaleWhileRevalidate`
+to leave out the stale window. Use `Conditional` for immediate revalidation.
+
 `If-None-Match` takes precedence over `If-Modified-Since`. Clients can
 send only the date even when you publish both. Omit `LastModified` if
 different revisions can share an HTTP second or if a change of viewer
