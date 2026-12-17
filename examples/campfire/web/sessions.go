@@ -190,12 +190,16 @@ func (a *app) startSession(w web.HeaderWriter, r *http.Request, token string) st
 func (a *app) disconnectSessions(parent context.Context, ids []int64, reconnect bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), time.Second)
 	defer cancel()
+	batch := make([]cable.Broadcast, 0, len(ids))
 	for _, id := range ids {
-		if err := sessionID(id).Disconnect(ctx, cable.Postgres{DB: a.db}, reconnect); err != nil {
-			slog.Warn("could not disconnect revoked session", "error", err)
-			if ctx.Err() != nil {
-				return
-			}
+		command, err := sessionID(id).DisconnectCommand(reconnect)
+		if err != nil {
+			slog.Warn("could not prepare session disconnect", "error", err)
+			return
 		}
+		batch = append(batch, command)
+	}
+	if err := (cable.Postgres{DB: a.db}).BroadcastBatch(ctx, batch); err != nil {
+		slog.Warn("could not disconnect revoked sessions", "error", err)
 	}
 }

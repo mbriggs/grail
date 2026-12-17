@@ -45,6 +45,7 @@ func sqliteLog(t *testing.T) cable.SQLite {
 func exerciseRemote(t *testing.T, log interface {
 	cable.Reader
 	actioncable.Broadcaster
+	BroadcastBatch(context.Context, []cable.Broadcast) error
 }) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -81,6 +82,25 @@ func exerciseRemote(t *testing.T, log interface {
 	next := connect(one)
 	disconnect(one, true, next)
 	disconnect(other, true, unrelated)
+
+	a, b = connect(one), connect(other)
+	first, err := one.DisconnectCommand(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := other.DisconnectCommand(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.BroadcastBatch(ctx, []cable.Broadcast{first, second}); err != nil {
+		t.Fatal(err)
+	}
+	for c, want := range map[client]bool{a: true, b: false} {
+		f := c.expect("disconnect", "")
+		if f.Reason != "remote" || f.Reconnect == nil || *f.Reconnect != want {
+			t.Fatalf("batched disconnect %+v", f)
+		}
+	}
 }
 
 func TestRemoteInterruptsAction(t *testing.T) {

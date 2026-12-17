@@ -40,6 +40,8 @@ github.com/mbriggs/grail/web.TestResourceDeclarations
 github.com/mbriggs/grail/actioncable.TestHeartbeat
 github.com/mbriggs/grail/actioncable.TestSessionCheckInterval
 github.com/mbriggs/grail/actioncable.TestOriginAndProtocol
+github.com/mbriggs/grail/actioncable.TestRemoteSQLite
+github.com/mbriggs/grail/actioncable.TestRemotePostgres
 github.com/mbriggs/grail/actioncable.TestRemoteRetention
 github.com/mbriggs/grail/actioncable.TestStreamFrom
 github.com/mbriggs/grail/actioncable.TestProxyHandshake
@@ -718,6 +720,9 @@ github.com/mbriggs/grail/examples/once/web.TestWelcome
 github.com/mbriggs/grail/examples/once/web.TestInvolvement
 github.com/mbriggs/grail/examples/once/web.TestInvolvementRace
 github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
+github.com/mbriggs/grail/examples/once/domain.TestMembershipRevocation
+github.com/mbriggs/grail/examples/once/domain.TestConcurrentVisits
+github.com/mbriggs/grail/examples/once/domain.TestDirectLookup
 github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
 github.com/mbriggs/grail/examples/once/domain.TestDirectNames
 github.com/mbriggs/grail/examples/once/domain.TestSidebarParticipants

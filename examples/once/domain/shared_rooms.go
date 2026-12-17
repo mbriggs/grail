@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -227,21 +228,19 @@ func (change RoomChange) Save(ctx context.Context, db *sql.DB, user, id int64) (
 }
 
 // The immediate transaction serializes simultaneous requests for the same set.
-func directFor(ctx context.Context, tx *sqlite.Tx, user int64, ids []int64) (Room, error) {
+func directFor(ctx context.Context, db sqlite.DB, user int64, ids []int64) (Room, error) {
 	members, err := json.Marshal(ids)
 	if err != nil {
 		return Room{}, err
 	}
-	var id int64
-	err = tx.QueryRowContext(ctx, `WITH wanted AS (SELECT DISTINCT value FROM json_each(?))
+	id := arel.Raw[*Room, int64]([]string{
+		`WITH wanted AS (SELECT DISTINCT value FROM json_each(`, `))
  SELECT r.id FROM rooms r JOIN memberships m ON m.room_id=r.id
- WHERE r.type='Rooms::Direct' AND r.id IN (SELECT room_id FROM memberships WHERE user_id=?)
+ WHERE r.type='Rooms::Direct' AND r.id IN (SELECT room_id FROM memberships WHERE user_id=`, `)
  GROUP BY r.id HAVING count(*)=(SELECT count(*) FROM wanted)
- AND count(*) FILTER (WHERE m.user_id IN (SELECT value FROM wanted))=count(*) LIMIT 1`, string(members), user).Scan(&id)
-	if err != nil {
-		return Room{}, err
-	}
-	return Rooms.Find(ctx, tx, id)
+ AND count(*) FILTER (WHERE m.user_id IN (SELECT value FROM wanted))=count(*) ORDER BY r.id LIMIT 1`,
+	}, string(members), user)
+	return Rooms.Where(Rooms.ID.Expr().EqExpr(id)).Take(ctx, db)
 }
 
 func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int64) (Room, error) {
@@ -299,14 +298,21 @@ func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []Memb
 	// Only notify former and current members. The payload carries no room data.
 	users := map[int64]bool{}
 	for _, m := range before {
-		users[m.UserID] = true
+		users[m.UserID] = false
 	}
 	for _, m := range after {
 		users[m.UserID] = true
 	}
 	batch := make([]cable.Broadcast, 0, len(users))
-	for user := range users {
+	for user, retained := range users {
 		batch = append(batch, cable.Broadcast{Topic: DirectoryTopic(user), Payload: []byte("refresh")})
+		if !retained {
+			command, err := RemoteUser(user).DisconnectCommand(true)
+			if err != nil {
+				return err
+			}
+			batch = append(batch, command)
+		}
 	}
 	return (cable.SQLite{DB: tx}).BroadcastBatch(ctx, batch)
 }

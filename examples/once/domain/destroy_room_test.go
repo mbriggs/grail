@@ -95,13 +95,7 @@ func TestRoomCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Abort the second delete. A single transaction or a cascading room
-	// delete would have rolled back the first message as well.
-	exec("CREATE TRIGGER interrupt BEFORE DELETE ON messages WHEN OLD.id=2 BEGIN SELECT RAISE(ABORT,'interrupt'); END")
-	poll := domain.RoomCleanup(db)
-	if ok, err := poll(ctx); !ok || err == nil {
-		t.Fatalf("interruption: %v %v", ok, err)
-	}
+	// Revocation reaches idle sockets even when cleanup workers are stopped.
 	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	for id, sub := range subs {
@@ -109,6 +103,14 @@ func TestRoomCleanup(t *testing.T) {
 		if err != nil || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
 			t.Errorf("user %d: %q %v", id, msg.Payload, err)
 		}
+	}
+
+	// Abort the second delete. A single transaction or a cascading room
+	// delete would have rolled back the first message as well.
+	exec("CREATE TRIGGER interrupt BEFORE DELETE ON messages WHEN OLD.id=2 BEGIN SELECT RAISE(ABORT,'interrupt'); END")
+	poll := domain.RoomCleanup(db)
+	if ok, err := poll(ctx); !ok || err == nil {
+		t.Fatalf("interruption: %v %v", ok, err)
 	}
 	rows("messages", 2)
 	rows("boosts", 2)

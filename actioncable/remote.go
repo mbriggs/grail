@@ -45,16 +45,23 @@ type control struct {
 // Disconnect asks every current socket for id to close. A successful
 // broadcast does not acknowledge that clients have disconnected.
 func (id RemoteID) Disconnect(ctx context.Context, log Broadcaster, reconnect bool) error {
+	command, err := id.DisconnectCommand(reconnect)
+	if err != nil {
+		return err
+	}
+	_, err = log.Broadcast(ctx, command.Topic, command.Payload)
+	return err
+}
+
+// DisconnectCommand prepares a disconnect for cable.BroadcastBatch.
+// Include it with the application events that change access.
+func (id RemoteID) DisconnectCommand(reconnect bool) (cable.Broadcast, error) {
 	topic, err := id.topic()
 	if err != nil {
-		return err
+		return cable.Broadcast{}, err
 	}
 	data, err := json.Marshal(control{"disconnect", reconnect})
-	if err != nil {
-		return err
-	}
-	_, err = log.Broadcast(ctx, topic, data)
-	return err
+	return cable.Broadcast{Topic: topic, Payload: data}, err
 }
 
 var (

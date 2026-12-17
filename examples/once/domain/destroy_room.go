@@ -4,18 +4,12 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-type deletion struct {
-	Room    int64
-	Members []int64
-}
-
-const deletions sqlitejob.Queue[deletion] = "rooms.destroy"
+const deletions sqlitejob.Queue[int64] = "rooms.destroy"
 
 // The namespace is fixed by the route. Only the directs controller lets
 // every participant administer the conversation.
@@ -71,26 +65,17 @@ func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace stri
 		if err := refreshDirectories(ctx, tx, before, nil); err != nil {
 			return err
 		}
-		task := deletion{Room: id}
-		for _, m := range before {
-			task.Members = append(task.Members, m.UserID)
-		}
-		return deletions.Enqueue(ctx, tx, task)
+		return deletions.Enqueue(ctx, tx, id)
 	})
 }
 
 // Release the writer between messages. A retry after interruption resumes
 // from the remaining rows, including after a lost acknowledgement.
 func RoomCleanup(db *sql.DB) job.Poll {
-	return deletions.Poll(db, func(ctx context.Context, _ int64, task deletion) error {
-		for _, user := range task.Members {
-			if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: db}, true); err != nil {
-				return err
-			}
-		}
+	return deletions.Poll(db, func(ctx context.Context, _ int64, room int64) error {
 		for {
 			result, err := db.ExecContext(ctx, `DELETE FROM messages WHERE id=(
- SELECT id FROM messages WHERE room_id=? ORDER BY created_at,id LIMIT 1)`, task.Room)
+ SELECT id FROM messages WHERE room_id=? ORDER BY created_at,id LIMIT 1)`, room)
 			if err != nil {
 				return err
 			}
@@ -102,7 +87,7 @@ func RoomCleanup(db *sql.DB) job.Poll {
 				break
 			}
 		}
-		_, err := Rooms.Where(Rooms.ID.Eq(task.Room)).DeleteAll(ctx, db)
+		_, err := Rooms.Where(Rooms.ID.Eq(room)).DeleteAll(ctx, db)
 		return err
 	})
 }

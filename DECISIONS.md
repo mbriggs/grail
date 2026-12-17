@@ -3287,6 +3287,25 @@ The binary embeds the SQL migrations for use outside the checkout.
 Development launches check the on-disk migrations for pending changes.
 No per-post queries, generated record changes or public APIs are needed.
 
+### D119. When should room membership changes reset sockets?
+
+Once disconnects users after membership removal and carries former
+member IDs into the room deletion job. Rails Action Cable builds a
+reconnect command for each identity. Solid Cable batches broadcasts.
+Expose `RemoteID.DisconnectCommand` so callers can include the same
+typed command in an existing batch without knowing the topic or wire
+format. Single disconnects use the same implementation.
+
+Campfire commits these commands with sidebar refreshes on SQLite.
+Removing many users writes more data under the writer lock, but needs
+no additional database calls or worker loop. The deletion job now
+takes just the room ID. Drain outstanding prototype jobs before switching.
+The PostgreSQL app batches session disconnects after revocation. A failed
+batch loses the entire notification attempt. Both apps still check access
+on delivery because publication cannot confirm socket closure.
+No generator or dependency changes. Large-room latency and allocation
+costs remain unmeasured.
+
 ## Pending
 
 None.

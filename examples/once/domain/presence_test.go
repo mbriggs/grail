@@ -314,3 +314,78 @@ func TestRoomRead(t *testing.T) {
 		t.Fatalf("other user's stream %d: %v", n, err)
 	}
 }
+
+func TestMembershipRevocation(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	sub, err := RemoteUser(2).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: db}}.Shared())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	edit := RoomChange{Type: Closed, Name: "Private", Users: []int64{1}}
+	if _, err := edit.Save(ctx, db, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	msg, err := sub.Next(wait)
+	if err != nil || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
+		t.Fatal(msg, err)
+	}
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != 3 {
+		t.Fatalf("want two directory refreshes and one reconnect, got %d messages: %v", count, err)
+	}
+}
+
+func TestConcurrentVisits(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	db.SetMaxOpenConns(3)
+	stale, err := Enter(ctx, db, token, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE visits SET present_until=0"); err != nil {
+		t.Fatal(err)
+	}
+	together := func(fn func(i int) error) {
+		t.Helper()
+		start := make(chan struct{})
+		results := make(chan error, 2)
+		for i := range 2 {
+			go func() { <-start; results <- fn(i) }()
+		}
+		close(start)
+		for range 2 {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	var tabs [2]Visit
+	together(func(i int) error {
+		v, err := Enter(ctx, db, token, 1)
+		tabs[i] = v
+		return err
+	})
+	active := func(want int64) {
+		t.Helper()
+		n, err := Visits.Where(Visits.PresentUntil.Gte(time.Now().UnixMicro())).Count(ctx, db)
+		if err != nil || n != want {
+			t.Fatalf("active visits %d, want %d: %v", n, want, err)
+		}
+	}
+	active(2)
+	if err := stale.Refresh(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	active(3)
+	if err := stale.Leave(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	active(2)
+	together(func(i int) error { return tabs[i].Leave(ctx, db) })
+	active(0)
+}

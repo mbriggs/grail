@@ -7104,3 +7104,12 @@ test. Two race runs passed with the predicate restored. Registration
 accepted an all-whitespace password before sharing the reset check.
 Once disables model password validations. Grail enforces the 72-byte
 bcrypt limit on the server even for multibyte input.
+
+### Campfire room membership
+
+Once passed 31 room and membership cases with 75 assertions. Before D119,
+TestMembershipRevocation timed out waiting for an idle socket reset.
+Two race runs now verify two sidebar refreshes and one reconnect, room
+deletion rollback, concurrent visits and one read for direct lookup.
+PostgreSQL and SQLite socket tests exercised mixed reconnect flags.
+Chromium passed moderation, delivery, presence and room membership.
