@@ -63,6 +63,22 @@ For video posters and browser playback copies, see [video](video/README.md).
 
 ### Image previews
 
+For several sizes, decode once. Each thumbnail uses the original pixels
+and JPEG orientation. Keep the decoded image only while making the variants.
+
+```go
+source, err := storage.DecodeImage(upload)
+if err != nil {
+    return err
+}
+large := source.Thumbnail(512, 512)
+small := source.Thumbnail(192, 192)
+```
+
+Check both results before saving. Use `source.Format` for the detected
+format and `source.Fit(width, height)` for a custom encoder. Treat the
+returned pixels as read-only because a fit can reuse the source image.
+
 For smaller previews, import `github.com/mbriggs/grail/storage/webp`.
 Generate the bytes once during upload and store them with the record.
 

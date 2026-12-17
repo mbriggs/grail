@@ -589,6 +589,7 @@ github.com/mbriggs/grail/storage.TestSpoolUpload
 github.com/mbriggs/grail/storage.TestInterruptedDownload
 github.com/mbriggs/grail/storage.TestImageLimits
 github.com/mbriggs/grail/storage.TestAnimatedWebP
+github.com/mbriggs/grail/storage.TestImageVariants
 github.com/mbriggs/grail/storage.TestThumbnailFit
 github.com/mbriggs/grail/storage.TestPhoneOrientation
 github.com/mbriggs/grail/storage/webp.TestThumbnail
@@ -697,6 +698,7 @@ github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
 github.com/mbriggs/grail/examples/once/web.TestCustomEmoji
 github.com/mbriggs/grail/examples/once/web.TestEmojiNameRace
 github.com/mbriggs/grail/examples/once/web.TestInstallHelp
+github.com/mbriggs/grail/examples/once/web.TestAccountSelfRemoval
 github.com/mbriggs/grail/examples/once/web.TestAccountLogo
 github.com/mbriggs/grail/examples/once/web.TestAccountMembers
 github.com/mbriggs/grail/examples/once/web.TestModeration

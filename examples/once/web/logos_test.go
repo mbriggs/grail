@@ -14,6 +14,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -97,7 +98,11 @@ func TestAccountLogo(t *testing.T) {
 	}
 	roomLogo("")
 	var jpg bytes.Buffer
-	if err := jpeg.Encode(&jpg, image.NewRGBA(image.Rect(0, 0, 640, 640)), nil); err != nil {
+	original := image.NewGray(image.Rect(0, 0, 640, 640))
+	for i := range original.Pix {
+		original.Pix[i] = byte((i % 640) * 19)
+	}
+	if err := jpeg.Encode(&jpg, original, nil); err != nil {
 		t.Fatal(err)
 	}
 	photo := webtest.File{Field: "account[logo]", Name: "logo.jpg", Data: jpg.Bytes()}
@@ -111,6 +116,9 @@ func TestAccountLogo(t *testing.T) {
 	}
 	admin.Do(webtest.Multipart(t, "/account", fields(admin, "PATCH"), photo), 302)
 	custom := logo("", 512)
+	if got := guest.Get(path+"?size=small", 200).Body.Bytes(); !bytes.Equal(got, storage.Thumbnail(jpg.Bytes(), 192, 192)) {
+		t.Fatal("small logo was not resized from the original")
+	}
 	brand, err := domain.SignInPage(t.Context(), db)
 	if err != nil || brand.LogoVersion == "" {
 		t.Fatal(brand, err)
@@ -141,6 +149,12 @@ func TestAccountLogo(t *testing.T) {
 		if !strings.Contains(admin.Get("/account/edit", 200).Body.String(), "Logo is too large") || logo("", 512) != custom {
 			t.Fatal("invalid replacement")
 		}
+	}
+	if _, err := db.Exec("UPDATE logos SET small=x'00'"); err != nil {
+		t.Fatal(err)
+	}
+	if logo("?size=small", 192) != small || logo("", 512) != custom {
+		t.Fatal("expected stock fallback only for the unreadable size")
 	}
 	admin.Post(path, fields(admin, "DELETE"), 302)
 	roomLogo("")

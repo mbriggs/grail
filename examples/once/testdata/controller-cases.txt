@@ -48,3 +48,9 @@ users/profiles_controller 129,196 | web.TestProfileParameterShapes | Reject the 
 users/profiles_controller 174,189 | web.TestProfileChallengeLimit | Count nonempty challenges including spaces. After ten attempts ordinary edits remain available.
 users/profiles_controller 206 | domain.TestPushRevocation | Reject the previous device token and allow registration with the new session.
 users/profiles_controller 218,224 | web.TestProfileChallengeLimit | No profile route for another user. Reject a pixel bomb before saving an avatar.
+accounts_controller 8,13,23,35,44 | web.TestBrowserAccountSettings,web.TestAccountMembers | Change settings without submitting the draft account name. Use hidden zero and checked one in a flat field. Hide verification while mail is off.
+accounts_controller 55,87 | web.TestBrowserAccountSettings,web.TestPeopleVisibility,web.TestBrowserModeration | Separate administrators from members and follow lazy frames across page boundaries. Include banned members only for administrators.
+accounts_controller 100,109 | web.TestVerifiedSignup,web.TestAccountMembers | Rename as administrator. Reject member updates before parsing their values.
+accounts_controller 117 | web.TestAccountLogo | Reject oversized logo dimensions without publishing a replacement.
+accounts/logos_controller 9,14,19,26,33,40 | web.TestAccountLogo | Resolve stock and custom PNGs at both sizes. Reject invalid uploads before publication, fall back on unreadable headers per size and restore stock on deletion.
+accounts/users_controller 8,17,26 | web.TestAccountSelfRemoval,web.TestAccountMembers | An administrator may remove themselves only if another active administrator remains. Members cannot change roles or remove users.

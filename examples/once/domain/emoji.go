@@ -1,11 +1,9 @@
 package domain
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"image"
 	"regexp"
 	"strings"
 
@@ -66,17 +64,16 @@ func emojiImage(data []byte) ([]byte, string, error) {
 	if len(data) > EmojiLimit {
 		return nil, "", ErrEmojiSize
 	}
-	_, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err == nil {
-		switch format {
-		case "gif", "webp":
-			if _, err := storage.DecodeImage(data); err == nil {
-				return data, "image/" + format, nil
-			}
-		case "png", "jpeg":
-			if preview := storage.Thumbnail(data, 128, 128); preview != nil {
-				return preview, "image/png", nil
-			}
+	source, err := storage.DecodeImage(data)
+	if err != nil {
+		return nil, "", ErrEmojiImage
+	}
+	switch source.Format {
+	case "gif", "webp":
+		return data, "image/" + source.Format, nil
+	case "png", "jpeg":
+		if preview := source.Thumbnail(128, 128); preview != nil {
+			return preview, "image/png", nil
 		}
 	}
 	return nil, "", ErrEmojiImage

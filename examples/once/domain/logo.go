@@ -23,12 +23,13 @@ var ErrLogo = errors.New("Logo is too large or can't be read")
 
 // Publish both PNGs in one statement. Do all decoding before taking the writer lock.
 func SetLogo(ctx context.Context, db *sql.DB, actor int64, data []byte) error {
-	large := storage.Thumbnail(data, 512, 512)
-	if large == nil {
+	source, err := storage.DecodeImage(data)
+	if err != nil {
 		return ErrLogo
 	}
-	small := storage.Thumbnail(large, 192, 192)
-	if small == nil {
+	large := source.Thumbnail(512, 512)
+	small := source.Thumbnail(192, 192)
+	if large == nil || small == nil {
 		return ErrLogo
 	}
 	digest := sha256.Sum256(large)

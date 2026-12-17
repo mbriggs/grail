@@ -3107,6 +3107,15 @@ Campfire loses 36 production lines across three files. The new type,
 opener and method add a second caller in the generated shop test.
 Build and binary costs remain unmeasured. See [verification](COVERAGE.md#campfire-message-files).
 
+Rails derives each logo variant from the original. Grail decodes once
+during upload and stores both PNGs atomically. `storage.DecodeImage`
+returns a `*storage.Image` implementing `image.Image`. It carries the
+detected format and JPEG orientation. This changes the function type
+for callers assigning the decoder itself. Callers that need only one
+size still use `storage.Thumbnail`. The two Campfire emoji handlers
+drop their separate format probes. No new dependency, generated code
+or query. See [account tests and allocation costs](COVERAGE.md#account-settings-and-logo-variants).
+
 ### D112. Where does video preparation run?
 
 [Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/models/message/playable_video.rb)

@@ -290,3 +290,30 @@ func TestAccountMembers(t *testing.T) {
 	}
 	signInForTest(t, db) // The original email is available again.
 }
+
+func TestAccountSelfRemoval(t *testing.T) {
+	db, token, other := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := signedIn(t, app, token)
+	otherAdmin := signedIn(t, app, other)
+	const edit = "/account/edit"
+	const self = "/account/users/1"
+	fields := func(method string) url.Values {
+		return url.Values{"authenticity_token": {webtest.Token(t, admin.Get(edit, 200))}, "_method": {method}, "user[role]": {"administrator"}}
+	}
+	if admin.Post(self, fields("PUT"), 302).Header().Get("Location") != edit {
+		t.Fatal("wrong redirect after role update")
+	}
+	admin.Post(self, fields("DELETE"), 403)
+	admin.Post("/account/users/2", fields("PATCH"), 302)
+	if admin.Post(self, fields("DELETE"), 302).Header().Get("Location") != edit {
+		t.Fatal("wrong redirect after self-removal")
+	}
+	admin.Get(edit, 302)
+	if html := otherAdmin.Get(edit, 200).Body.String(); strings.Contains(html, `href="/users/1"`) || !strings.Contains(html, "Account name") {
+		t.Fatal("expected only the surviving administrator")
+	}
+}

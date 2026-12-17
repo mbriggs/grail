@@ -27,21 +27,31 @@ func Filename(raw string) string {
 
 const maxImagePixels = 16_000_000
 
+// Image holds the original pixels and detected format of a bounded upload.
+// Treat it as read-only while creating variants.
+type Image struct {
+	image.Image
+	Format      string
+	orientation int
+}
+
 // DecodeImage returns the first frame of GIF and animated WebP images.
 // For WebP it checks up to 512 frames with a combined 16 million pixels.
 // DecodeImage preserves stored pixel order. Thumbnail applies JPEG orientation.
 // DecodeImage accepts up to 16 million pixels and 16,384 per axis.
 // A 16-bit PNG may use eight bytes per pixel, so allow half as many.
 // These limits do not include decoder scratch space or concurrent requests.
-func DecodeImage(data []byte) (image.Image, error) {
+func DecodeImage(data []byte) (*Image, error) {
 	c, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || !validDimensions(c, format) {
 		return nil, errors.New("invalid image dimensions")
 	}
+	var img image.Image
 	if format == "webp" && len(data) >= 30 && string(data[12:16]) == "VP8X" && data[20]&2 != 0 {
-		return webpAnimation(data, c)
+		img, err = webpAnimation(data, c)
+	} else {
+		img, _, err = image.Decode(bytes.NewReader(data))
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +59,7 @@ func DecodeImage(data []byte) (image.Image, error) {
 	if b := img.Bounds(); b.Empty() || b.Dx() > c.Width || b.Dy() > c.Height {
 		return nil, errors.New("invalid image frame")
 	}
-	return img, nil
+	return &Image{Image: img, Format: format, orientation: jpegOrientation(data)}, nil
 }
 
 func validDimensions(c image.Config, format string) bool {
@@ -71,7 +81,27 @@ func validDimensions(c image.Config, format string) bool {
 // Thumbnail applies JPEG Exif orientation before fitting the bounds.
 // It returns a re-encoded PNG or nil for a download-only file.
 func Thumbnail(data []byte, width, height int) []byte {
-	img := Fit(data, width, height)
+	return encodePNG(Fit(data, width, height))
+}
+
+// Fit decodes an upload and returns oriented pixels for a custom encoder.
+func Fit(data []byte, width, height int) image.Image {
+	if width < 1 || height < 1 {
+		return nil
+	}
+	source, err := DecodeImage(data)
+	if err != nil {
+		return nil
+	}
+	return source.Fit(width, height)
+}
+
+// Thumbnail encodes a PNG directly from the original pixels at each size.
+func (source *Image) Thumbnail(width, height int) []byte {
+	return encodePNG(source.Fit(width, height))
+}
+
+func encodePNG(img image.Image) []byte {
 	if img == nil {
 		return nil
 	}
@@ -84,16 +114,16 @@ func Thumbnail(data []byte, width, height int) []byte {
 
 // Fit returns the oriented pixels of a thumbnail for a custom encoder.
 // It preserves aspect ratio, never enlarges and returns nil on invalid input.
-func Fit(data []byte, width, height int) image.Image {
-	if width < 1 || height < 1 {
+func (source *Image) Fit(width, height int) image.Image {
+	if source == nil || source.Image == nil || width < 1 || height < 1 {
 		return nil
 	}
-	img, err := DecodeImage(data)
-	if err != nil {
-		return nil
-	}
+	img := source.Image
 	b := img.Bounds()
-	orientation := jpegOrientation(data)
+	if b.Empty() {
+		return nil
+	}
+	orientation := source.orientation
 	w, h := b.Dx(), b.Dy()
 	if orientation >= 5 {
 		w, h = h, w
@@ -105,7 +135,7 @@ func Fit(data []byte, width, height int) image.Image {
 	} else {
 		width = max(1, (height*w+h/2)/h)
 	}
-	if orientation != 1 {
+	if orientation > 1 {
 		img = orientedThumbnail(img, orientation, width, height)
 	} else if width < w || height < h {
 		dst := image.NewRGBA(image.Rect(0, 0, width, height))

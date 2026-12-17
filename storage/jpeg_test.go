@@ -105,3 +105,19 @@ func TestExifBounds(t *testing.T) {
 		t.Fatal("missed Exif after XMP")
 	}
 }
+
+func TestImageVariants(t *testing.T) {
+	data := phoneJPEG(t, binary.BigEndian, 6)
+	source, err := DecodeImage(data)
+	if err != nil || source.Format != "jpeg" || source.Bounds() != image.Rect(0, 0, 48, 32) {
+		t.Fatal("expected original JPEG pixels", err)
+	}
+	want := Thumbnail(data, 16, 24)
+	clear(data)
+	if source.Fit(64, 64).Bounds() != image.Rect(0, 0, 32, 48) || !bytes.Equal(source.Thumbnail(16, 24), want) {
+		t.Fatal("independent variants lost the original orientation")
+	}
+	if source.Thumbnail(1, 0) != nil || new(Image).Fit(1, 1) != nil {
+		t.Fatal("invalid dimensions or empty source produced a thumbnail")
+	}
+}

@@ -1,11 +1,9 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"mime/multipart"
-	"net/http"
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -31,19 +29,21 @@ func (*Logos) Filters() web.Filters[*Logos] {
 func (c *Logos) Show(ctx context.Context) (web.Response, error) {
 	small := c.Request.URL.Query().Get("size") == "small"
 	data, err := domain.LogoImage(ctx, c.DB, small)
-	if err == sql.ErrNoRows {
-		name := "app-icon.png"
-		if small {
-			name = "app-icon-192.png"
-		}
-		data, err = assets.ReadFile("assets/" + name)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, err
 	}
+	if preview := storage.Preview(data); preview != nil {
+		return accountCache.Serve(c.Request, data, preview), nil
+	}
+	name := "app-icon.png"
+	if small {
+		name = "app-icon-192.png"
+	}
+	data, err = assets.ReadFile("assets/" + name)
 	if err != nil {
 		return nil, err
 	}
-	return accountCache.Serve(c.Request, data, func(w http.ResponseWriter, r *http.Request) {
-		storage.ServePNG(w, r, bytes.NewReader(data))
-	}), nil
+	return accountCache.Serve(c.Request, data, storage.Preview(data)), nil
 }
 
 func (c *Logos) Destroy(ctx context.Context) (web.Response, error) {

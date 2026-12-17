@@ -1,10 +1,8 @@
 package chat
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"image"
 	"regexp"
 	"strings"
 
@@ -61,18 +59,16 @@ func emojiImage(data []byte) ([]byte, string, error) {
 	if len(data) > MaxEmojiSize {
 		return nil, "", ErrEmojiImage
 	}
-	_, format, err := image.DecodeConfig(bytes.NewReader(data))
+	source, err := storage.DecodeImage(data)
 	if err != nil {
 		return nil, "", ErrEmojiImage
 	}
-	switch format {
+	switch source.Format {
 	case "gif", "webp":
-		if _, err := storage.DecodeImage(data); err == nil {
-			return data, "image/" + format, nil
-		}
+		return data, "image/" + source.Format, nil
 	case "png", "jpeg":
-		if png := storage.Thumbnail(data, 128, 128); len(png) > 0 && len(png) <= MaxEmojiSize {
-			return png, "image/png", nil
+		if preview := source.Thumbnail(128, 128); len(preview) > 0 && len(preview) <= MaxEmojiSize {
+			return preview, "image/png", nil
 		}
 	}
 	return nil, "", ErrEmojiImage

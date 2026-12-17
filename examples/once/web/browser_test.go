@@ -314,3 +314,14 @@ func TestBrowserCatchUp(t *testing.T) {
 	}
 	runRoomBrowser(t, db, "catch-up", token, second)
 }
+
+func TestBrowserAccountSettings(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("RESET_KEY", strings.Repeat("da", 32))
+	db, admin, _ := twoReaders(t)
+	runRoomBrowser(t, db, "account-settings", admin)
+	settings, err := domain.SettingsFor(t.Context(), db, 1)
+	if err != nil || !settings.RestrictRoomCreation || settings.VoiceNotesEnabled || settings.VerifyEmailAddresses || settings.Name != "Our chat" {
+		t.Fatal(settings, err)
+	}
+}

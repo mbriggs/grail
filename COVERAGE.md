@@ -5609,7 +5609,7 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks 147 [controller cases](examples/once/testdata/controller-cases.txt),
+tests in 146 files. It checks 166 [controller cases](examples/once/testdata/controller-cases.txt),
 47 [helper cases](examples/once/testdata/helper-cases.txt),
 7 [boot cases](examples/once/testdata/boot-cases.txt),
 92 [system cases](examples/once/testdata/system-cases.txt),
@@ -6865,6 +6865,18 @@ At 1280 × 844 normalized RMSE was 0.000059, zero and 0.000005 respectively.
 TestVerifiedSignup covers retries, forged addresses, replay from a
 second client and rotation before mail delivery. Restoring the error
 flash for a successful request by overlay failed that test.
+
+### Account settings and logo variants
+
+Once's account, logo and account user suites passed 19 tests with 88
+assertions. Chromium checked that keyboard toggles preserve a draft name
+and the saved settings survive reload. Grail refuses to remove the last
+administrator. An unreadable preview header falls back to the stock
+icon for that size. Restoring the second resize from the large PNG by
+overlay failed `TestAccountLogo`. For Once's `moon.jpg`, generating
+both sizes from one decode took 4.22 MB and 73 allocations per pair
+versus 5.34 MB and 190 allocations through the intermediate PNG
+(medians of three five-iteration runs on Go 1.27.5, darwin/arm64).
 
 ### Profile updates
 
