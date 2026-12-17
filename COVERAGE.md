@@ -5980,6 +5980,24 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Campfire sounds
+
+[Once](examples/once/testdata/grail_sound_test.rb) passed 75 assertions
+on the catalog, Action Text whitespace and file precedence. Its
+[browser](examples/once/testdata/grail_sound_browser_test.rb) passed 12
+with two automatic plays for one send. [Grail Chromium](examples/once/web/testdata/sounds.mjs)
+checks one attempt per reader, real MP3 playback after a simulated
+autoplay denial, image decoding and silent history and edits. Removing
+the live play call in a Go overlay produced zero attempts instead of one.
+
+The single app catalog replaces Once's separate Ruby and JS lists.
+The 56 MP3s and 15 WebPs match upstream byte for byte. Against a
+1019233 overlay on Go 1.27.5 arm64, the binary grew from 84,315,554
+to 91,380,978 bytes, including 6,914,079 bytes of media. Two 20-request
+samples of BenchmarkMessagePages added 419 HTML bytes per room, about
+17 KB allocated per 40-post room and 16 KB per search. Build timing was
+inconclusive under load. No framework, generator or SQL changes.
+
 ### Campfire message files
 
 [Once attachment edits](examples/once/testdata/grail_attachment_edit_test.rb)

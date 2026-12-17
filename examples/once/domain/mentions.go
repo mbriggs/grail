@@ -373,6 +373,8 @@ type preparedBody struct {
 
 // Resolve and authorize submitted references inside the message transaction.
 func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (preparedBody, error) {
+	// Action Text strips the source before parsing, preserving spaces inside tags.
+	input = strings.Trim(input, " \t\n\r\v\f")
 	bodies, err := messageBodies(ctx, tx, room, []string{input}, "")
 	if err != nil {
 		return preparedBody{}, err

@@ -1,3 +1,6 @@
+message-sound { display: flex; align-items: center }
+message-sound button.btn { flex: none; margin: 0; width: var(--btn-size); height: var(--btn-size) }
+message-sound img { min-width: 0; height: auto }
 .message-file { display: block; overflow-wrap: anywhere }
 .message__attachment { display: block; max-width: 100%; max-height: 50dvh; cursor: zoom-in }
 .lightbox {

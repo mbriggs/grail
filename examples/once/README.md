@@ -366,6 +366,13 @@ While you type, other members see your name above the composer.
 Sending or clearing the draft removes it. If you close the tab, the
 indicator disappears after five seconds. Typing events carry the
 author’s ID and name. Draft text stays in the browser.
+
+Send `/play bell` as a message to play a sound in the room. Choose a
+name from the [Once sound catalog](web/sounds.go) ([license](MIT-LICENSE)).
+Click the speaker to play it again or if the browser blocked playback.
+Opening history and editing a message stay silent. Unknown commands
+appear as ordinary text.
+
 Choose **Edit message** on your post to edit in place. When caught up,
 press Arrow Up in the empty composer to edit your last visible post.
 For text, press Escape to discard the draft or Control/Command + Enter
@@ -518,16 +525,18 @@ run checks WebM playback and MP4 byte ranges.
 ## Repeat the Rails comparison
 
 Use a disposable checkout of the pinned upstream revision, its locked
-bundle and a separate test database. Copy the [setup trace](testdata/grail_setup_trace_test.rb),
-[route checks](testdata/grail_room_routes_test.rb) and
-[attachment edits](testdata/grail_attachment_edit_test.rb) into its
-`test/integration/` directory. From that checkout, run these commands
+bundle and a separate test database. Run Grail's probes directly from
+the sibling checkout so the upstream inventory excludes them.
+From the Once checkout, run these commands
 in Bash or zsh. The message line numbers select tests at the pinned revision.
 
 ```sh
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
-bin/rails test test/integration/grail_{setup_trace,room_routes,attachment_edit}_test.rb \
+for probe in setup_trace room_routes attachment_edit sound sound_browser; do
+  bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
+done
+bin/rails test \
   test/models/{first_run,room}_test.rb test/models/rooms/{direct,direct_concurrency,open}_test.rb \
   test/channels/{room_messages_channel,application_cable/connection}_test.rb \
   test/controllers/{first_runs,welcome,sessions,sessions/password_resets,users,accounts/join_codes}_controller_test.rb \

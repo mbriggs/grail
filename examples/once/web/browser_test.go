@@ -198,6 +198,12 @@ func TestBrowserPushBell(t *testing.T) {
 	runRoomBrowser(t, db, "bell", token, public)
 }
 
+func TestBrowserMessageSounds(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "sounds", token, second)
+}
+
 func TestBrowserMessageFiles(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)

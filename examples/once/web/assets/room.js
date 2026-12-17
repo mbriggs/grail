@@ -88,6 +88,7 @@ function messages(timeline, subscribe, signal) {
         if (!later.hidden) return
         const nearEnd = timeline.getBoundingClientRect().bottom <= innerHeight + 100
         timeline.append(node)
+        node.querySelector("message-sound")?.play()
         trim("after")
         if (nearEnd) node.scrollIntoView({block:"nearest"})
         else latest.hidden = false

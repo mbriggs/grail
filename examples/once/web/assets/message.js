@@ -40,6 +40,17 @@ customElements.define("message-content", class extends HTMLElement {
   }
 })
 
+customElements.define("message-sound", class extends HTMLElement {
+  connectedCallback() {
+    this.querySelector("button").onclick = () => this.play()
+  }
+
+  play() {
+    // Browsers can block autoplay. The button still works on a user gesture.
+    new Audio(this.dataset.src).play().catch(() => {})
+  }
+})
+
 // The browser owns dismissal, focus restoration and positioning. A message
 // carries no reaction forms until its options are requested.
 customElements.define("message-actions", class extends HTMLElement {

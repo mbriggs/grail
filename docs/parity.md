@@ -786,6 +786,15 @@ without a checkout replacement. The rehearsal includes a prior Grail revision,
 captured mail, edited files and pending jobs. Public registry resolution
 requires a published tag.
 
+## Campfire sounds
+
+Campfire owns the [sound catalog](../examples/once/web/sounds.go) and
+command syntax. A typed partial renders the same control in live posts,
+history and search. The composer gets its pending labels from the same
+catalog. A [live comparison](../COVERAGE.md#campfire-sounds) found two
+playback attempts for the sender in Once. Grail plays each new arrival
+once, after reconciling the HTTP and Cable deliveries by message ID.
+
 ## Campfire message files
 
 Rails Strong Parameters allows UploadedFile. [params](../params/README.md#file-fields)

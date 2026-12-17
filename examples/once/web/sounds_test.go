@@ -1,0 +1,58 @@
+package web_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+)
+
+func TestMessageSounds(t *testing.T) {
+	files, err := filepath.Glob("assets/*.mp3")
+	if err != nil || len(files) != 56 {
+		t.Fatal("sound catalog", len(files), err)
+	}
+	view := web.ApplicationHelper{}
+	render := web.RenderCreation()
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".mp3")
+		var post domain.Post
+		post.Body.Text = "/play " + name
+		sound := view.Sound(post)
+		if sound.Name != name {
+			t.Fatalf("unknown command %q", name)
+		}
+		body, err := render(post)
+		if err != nil || !bytes.Contains(body, []byte(`data-src="/`+file+`"`)) {
+			t.Fatalf("%s: %s %v", name, body, err)
+		}
+		if sound.Image != "" {
+			if _, err := os.Stat("assets/" + sound.Image); err != nil {
+				t.Fatal(err)
+			}
+		} else if sound.Text == "" {
+			t.Fatal("missing label", name)
+		}
+		post.Filename = "recording.mp3"
+		if view.Sound(post).Name != "" {
+			t.Fatal("caption played a sound", name)
+		}
+	}
+
+	db, _, _ := twoReaders(t)
+	for _, input := range []string{
+		"<p>/play <strong>bell</strong></p>", " /play bell ", "<p> /play bell</p>", "<p>/play bell </p>",
+		"/play Bell", "/play missing", "/play  bell", "/play bell!", "/play bell<br>later",
+	} {
+		want := input == "<p>/play <strong>bell</strong></p>" || input == " /play bell "
+		draft := domain.Draft{Body: input}
+		body, err := draft.Publish(t.Context(), db, 1, 1, render)
+		if err != nil || bytes.Contains(body, []byte("<message-sound ")) != want {
+			t.Fatalf("%q: %s %v", input, body, err)
+		}
+	}
+}

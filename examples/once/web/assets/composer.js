@@ -119,6 +119,7 @@ export function compose(timeline, receive, signal) {
 function deliver(timeline, editor, form, status, receive, signal, resetToolbar) {
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
+  const sounds = new Set(outbox.dataset.sounds.split(" "))
   const deliveryWarning = "Could not confirm delivery. Check the room before resending."
   const pending = new Map()
   new MutationObserver(records => {
@@ -141,15 +142,22 @@ function deliver(timeline, editor, form, status, receive, signal, resetToolbar) 
   function show(id, submitted, text) {
     const item = document.getElementById("pending-message").content.firstElementChild.cloneNode(true)
     item.dataset.clientMessageId = id
-    item.querySelector(".lexxy-content").textContent = text
+    const command = submitted && /^\/play (\w+)$/.exec(text.trim())
+    item.querySelector(".lexxy-content").textContent = command && sounds.has(command[1]) ? "Playing " + command[1] + "…" : text
     pending.set(id, {item, submitted, text})
     outbox.append(item)
     return item
   }
 
+  function markFailed(id, item) {
+    item.classList.add("message--failed")
+    const entry = pending.get(id)
+    if (entry?.submitted) item.querySelector(".lexxy-content").textContent = entry.text
+  }
+
   function failed(id, item, submitted) {
     status.textContent = deliveryWarning
-    item.classList.add("message--failed")
+    markFailed(id, item)
     const [restore, dismiss] = item.querySelectorAll("button")
     dismiss.hidden = false
     dismiss.onclick = () => acknowledge(id)
@@ -240,7 +248,7 @@ function deliver(timeline, editor, form, status, receive, signal, resetToolbar) 
         if (signal.aborted) return
         if (response.redirected) return location.assign(response.url)
         if (response.status === 404) {
-          item.classList.add("message--failed")
+          markFailed(id, item)
           status.textContent = "This room was deleted or you no longer have access."
           form.replaceWith(status)
           return

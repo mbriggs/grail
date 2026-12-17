@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
@@ -23,6 +24,11 @@ import (
 
 //go:embed assets/*
 var assets embed.FS
+
+// All instances serve the same embedded files. Hash the media catalog once.
+var staticAssets = sync.OnceValues(func() (*web.Assets, error) {
+	return web.LoadAssets(assets, "assets")
+})
 
 //go:embed service-worker.js
 var worker embed.FS
@@ -119,7 +125,7 @@ func Routes(db *sql.DB) (*Application, error) {
 	}
 	streams := roomStreams{db, names, cable.Stream{Source: cable.SQLite{DB: db}}.Shared()}
 	sockets := &actioncable.Server{Connect: streams.connect}
-	static, err := web.LoadAssets(assets, "assets")
+	static, err := staticAssets()
 	if err != nil {
 		return nil, err
 	}
