@@ -130,9 +130,10 @@ Once Campfire checkout at `8a58768a38d3`. Derive each workflow from the
 Rails routes, implementation and tests. Retain the PostgreSQL port and
 its required regressions until the replacement passes equivalent checks.
 
-- [ ] Finish account administration. Compare browser behavior and persisted
-  state. Verify room navigation preserves the document and restores a
-  theme chosen in another tab.
+- [ ] Finish the account invitation and member directory controls. Compare
+  administrator and member screens with Once.
+- [ ] Verify room navigation preserves the document and restores a theme
+  chosen in another tab.
 - [ ] When the lint and editor tools land, retain the no-input partial
   cases in the syntax checks and tree-sitter corpus.
 - [ ] Compare mobile keyboards. Record the live push provider and OS

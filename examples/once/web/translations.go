@@ -152,3 +152,10 @@ func (*Profiles) BioHelp() translations {
 		Japanese:   "ご自分について簡単に記入してください。",
 	}
 }
+
+func (*Account) AccountNameHelp() translations {
+	return translations{
+		English: "Name this account", Spanish: "Nombre de esta cuenta", French: "Nommez ce compte",
+		Hindi: "इस खाते का नाम दें", German: "Benennen Sie dieses Konto", Portuguese: "Dê um nome a essa conta", Japanese: "アカウントに名前を付ける",
+	}
+}

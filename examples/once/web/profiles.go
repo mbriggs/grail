@@ -44,6 +44,21 @@ func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
 	return profilePage{Profile: profile, feedback: messages, Transfer: link}, err
 }
 
+type photoControl struct {
+	Action, Field, Label, Source, Alt, Delete, Remove string
+	Logo                                              bool
+}
+
+func (p profilePage) AvatarControl() photoControl {
+	control := photoControl{Action: profilePath, Field: "user[avatar]", Label: "Avatar", Source: p.AvatarPath, Alt: "Initials"}
+	if p.Avatar {
+		control.Alt = "Your avatar"
+		control.Delete = "/users/me/avatar"
+		control.Remove = "Remove avatar"
+	}
+	return control
+}
+
 type profileField = model.Field[domain.ProfileEdit, string]
 
 var profileFields = params.Permit(profileField("name"), profileField("email_address"), profileField("bio"), profileField("password"), profileField("password_challenge")).WithRoot("user").Must()

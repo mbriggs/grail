@@ -318,13 +318,19 @@ stale for a week while revalidating. A new upload changes the URL in
 freshly rendered messages.
 
 Administrators can rename the account and change its public logo on
-`/account/edit`. Save each form separately. Names appear in email subjects
+`/account/edit`. Choosing a logo uploads it immediately. Save the name
+separately. Names appear in email subjects
 and must fit on one line within 200 UTF-8 bytes. Upload one image up to
 1 MiB. SQLite stores only the two PNG previews, fitted within 512 and 192
 pixels. An invalid replacement preserves the old logo. Deleting a logo
 restores the stock icons from Once ([license](MIT-LICENSE)). The public
 `/account/logo` and `/account/logo?size=small` URLs can remain cached.
 The settings screen changes the image URL after a replacement.
+
+Each switch saves just that setting. **Voice notes** starts on. Turning it
+off hides the recorder the next time someone opens a room. People can
+still play existing recordings and attach audio files. Email verification
+appears only when mail delivery is configured.
 
 Administrators can change roles or remove members from account settings.
 Removal ends sessions, releases the email address for a new signup and

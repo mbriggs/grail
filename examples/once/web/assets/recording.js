@@ -7,7 +7,7 @@ export function voiceNotes(form, add) {
   const display = form.querySelector("#recording")
   const limit = Number(form.querySelector("#files").dataset.limit) || Infinity
   const status = form.querySelector("[role=status]")
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return
+  if (!button || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return
   const mimeType = Object.keys(formats).find(type => MediaRecorder.isTypeSupported(type))
   if (!mimeType) return
 

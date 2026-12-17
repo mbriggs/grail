@@ -59,5 +59,5 @@ func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.R
 	if err == domain.ErrLogo {
 		return c.redirectAlert("/account/edit", err.Error())
 	}
-	return c.moderated("/account/edit", err)
+	return c.saved(err)
 }

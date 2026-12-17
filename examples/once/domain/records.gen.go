@@ -17,6 +17,7 @@ type Account struct {
 	VerifyEmailAddresses                bool         `db:"verify_email_addresses"`
 	RestrictRoomCreation                bool         `db:"restrict_room_creation"`
 	RestrictCustomEmojiToAdministrators bool         `db:"restrict_custom_emoji_to_administrators"`
+	VoiceNotesEnabled                   bool         `db:"voice_notes_enabled"`
 	CustomStyle                         *CustomStyle `db:"-" json:"-"`
 	Invitation                          *Invitation  `db:"-" json:"-"`
 	Logo                                *Logo        `db:"-" json:"-"`
@@ -48,8 +49,8 @@ var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
 }}
 
 func relationAccount() sqlite.Relation[Account] {
-	return sqlite.From[Account]("", "accounts", []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators"}, func(row *Account) []any {
-		return []any{&row.ID, &row.Name, &row.VerifyEmailAddresses, &row.RestrictRoomCreation, &row.RestrictCustomEmojiToAdministrators}
+	return sqlite.From[Account]("", "accounts", []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators", "voice_notes_enabled"}, func(row *Account) []any {
+		return []any{&row.ID, &row.Name, &row.VerifyEmailAddresses, &row.RestrictRoomCreation, &row.RestrictCustomEmojiToAdministrators, &row.VoiceNotesEnabled}
 	}).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount)
 }
 
@@ -61,6 +62,7 @@ type tableAccount struct {
 	VerifyEmailAddresses                arel.Column[*Account, bool]
 	RestrictRoomCreation                arel.Column[*Account, bool]
 	RestrictCustomEmojiToAdministrators arel.Column[*Account, bool]
+	VoiceNotesEnabled                   arel.Column[*Account, bool]
 	CustomStyle                         childAssociation[Account, CustomStyle]
 	Invitation                          childAssociation[Account, Invitation]
 	Logo                                childAssociation[Account, Logo]
@@ -74,6 +76,7 @@ var Accounts = tableAccount{
 	VerifyEmailAddresses:                "verify_email_addresses",
 	RestrictRoomCreation:                "restrict_room_creation",
 	RestrictCustomEmojiToAdministrators: "restrict_custom_emoji_to_administrators",
+	VoiceNotesEnabled:                   "voice_notes_enabled",
 	CustomStyle: childAssociation[Account, CustomStyle]{sqlite.NewAssociation("Account.CustomStyle", relationCustomStyle(), []string{"account_id"}, func(row *Account) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Account, items []CustomStyle) {
@@ -115,13 +118,14 @@ func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	record.Compare(&d, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
 	record.Compare(&d, &Accounts.RestrictRoomCreation, before.RestrictRoomCreation, after.RestrictRoomCreation)
 	record.Compare(&d, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, after.RestrictCustomEmojiToAdministrators)
+	record.Compare(&d, &Accounts.VoiceNotesEnabled, before.VoiceNotesEnabled, after.VoiceNotesEnabled)
 	return d
 }
 func defaultsAccount() Account {
-	return Account{VerifyEmailAddresses: false, RestrictRoomCreation: false, RestrictCustomEmojiToAdministrators: false}
+	return Account{VerifyEmailAddresses: false, RestrictRoomCreation: false, RestrictCustomEmojiToAdministrators: false, VoiceNotesEnabled: true}
 }
 
-var storeAccount = sqlite.NewStore[Account]("", "accounts", []string{"id"}, []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators"}, []string(nil), relationAccount())
+var storeAccount = sqlite.NewStore[Account]("", "accounts", []string{"id"}, []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators", "voice_notes_enabled"}, []string(nil), relationAccount())
 
 func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[*Account], error) {
 	return storeAccount.BuildInsert(rows, opts)
@@ -214,6 +218,7 @@ func (opsAccount) writePlan(row Account, collect bool) ([]any, record.Row[Accoun
 		record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
 		record.AppendChange(&fields, &Accounts.RestrictRoomCreation, before.RestrictRoomCreation, row.RestrictRoomCreation, false)
 		record.AppendChange(&fields, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
+		record.AppendChange(&fields, &Accounts.VoiceNotesEnabled, before.VoiceNotesEnabled, row.VoiceNotesEnabled, false)
 	}
 	if insert {
 		return nil, fields, nil

@@ -13,7 +13,7 @@
 		</ul>
 	{% end %}
 	{% if data.Next != 0 %}
-		<turbo-frame id="people_{{ data.Next }}" target="_top" loading="lazy" src="/account/users?page={{ data.Next }}">
+		<turbo-frame id="people_{{ data.Next }}" target="_top" class="flex flex-column" loading="lazy" src="/account/users?page={{ data.Next }}">
 			<a href="/account/users?page={{ data.Next }}">Next page</a>
 		</turbo-frame>
 	{% end %}

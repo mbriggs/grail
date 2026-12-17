@@ -192,6 +192,7 @@ func TestPeopleVisibility(t *testing.T) {
 }
 
 func TestAccountMembers(t *testing.T) {
+	t.Setenv("RESET_KEY", "")
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	app, err := web.Routes(db)
@@ -219,6 +220,10 @@ func TestAccountMembers(t *testing.T) {
 		return url.Values{"authenticity_token": {token}, "_method": {method}, "user[role]": {role}}
 	}
 	csrf := webtest.Token(t, member.Get("/rooms/1", 200))
+	if strings.Contains(member.Get("/account/edit", 200).Body.String(), "account[voice_notes_enabled]") {
+		t.Fatal("member offered admin controls")
+	}
+	member.Post("/account", url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "account[voice_notes_enabled]": {"0"}}, 403)
 	member.Post(other, fields(csrf, "PATCH", "administrator"), 403)
 	member.Post(self, fields(csrf, "DELETE", ""), 403)
 	edit := admin.Get("/account/edit", 200)
@@ -226,6 +231,30 @@ func TestAccountMembers(t *testing.T) {
 		t.Fatal(edit.Body.String())
 	}
 	csrf = webtest.Token(t, edit)
+	if strings.Contains(edit.Body.String(), "account[verify_email_addresses]") {
+		t.Fatal("offered verification without email")
+	}
+	set := func(key string, values ...string) {
+		t.Helper()
+		admin.Post("/account", url.Values{"_method": {"PUT"}, "authenticity_token": {csrf}, "account[" + key + "]": values}, 302)
+	}
+	check := func(restricted, voice bool) {
+		t.Helper()
+		a, err := domain.SettingsFor(ctx, db, 1)
+		if err != nil || a.RestrictRoomCreation != restricted || a.VoiceNotesEnabled != voice {
+			t.Fatalf("room restriction %t, voice notes %t: %v", a.RestrictRoomCreation, a.VoiceNotesEnabled, err)
+		}
+		room := member.Get("/rooms/1", 200).Body.String()
+		if strings.Contains(room, `id="record"`) != voice || strings.Contains(room, `id="recording"`) != voice {
+			t.Fatal("member composer disagrees with voice setting")
+		}
+	}
+	check(false, true)
+	set("restrict_room_creation", "0", "1")
+	set("voice_notes_enabled", "0")
+	check(true, false)
+	set("voice_notes_enabled", "0", "1")
+	check(true, true)
 	admin.Post(self, fields(csrf, "PATCH", "member"), 403)
 	admin.Post(self, fields(csrf, "DELETE", ""), 403)
 	admin.Get("/rooms/1", 200)

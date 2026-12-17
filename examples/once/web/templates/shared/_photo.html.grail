@@ -1,0 +1,16 @@
+<div class="align-center center avatar__form gap">
+	{% render "shared/upload", view.Submission(data.Action, "PATCH") do %}
+		<label class="btn btn--icon input--file"><img src="/assets/camera.svg" alt="" width="20" height="20">
+			<input id="avatar-file" name="{{ data.Field }}" type="file" accept="image/*" aria-label="{{ data.Label }}" data-auto-submit>
+		</label>
+		<noscript><button>Upload {{ data.Label }}</button></noscript>
+	{% end %}
+	<label for="avatar-file" class="btn btn--icon avatar input--file txt-xx-large{% if data.Logo %} account-logo{% end %}">
+		<img id="preview" src="{{ data.Source }}" alt="{{ data.Alt }}" width="300" height="300">
+	</label>
+	{% if data.Delete != "" %}
+		{% render "shared/form", view.Submission(data.Delete, "DELETE") do %}
+			<button class="btn btn--negative txt-small avatar__delete-btn"><img src="/assets/minus.svg" alt="" width="20" height="20"><span class="for-screen-reader">{{ data.Remove }}</span></button>
+		{% end %}
+	{% end %}
+</div>

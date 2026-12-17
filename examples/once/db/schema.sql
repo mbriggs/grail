@@ -121,7 +121,7 @@ CREATE TABLE grail_jobs_deliveries (
 CREATE TABLE accounts (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     name TEXT NOT NULL
-, verify_email_addresses BOOLEAN NOT NULL DEFAULT FALSE, restrict_room_creation BOOLEAN NOT NULL DEFAULT FALSE, restrict_custom_emoji_to_administrators BOOLEAN NOT NULL DEFAULT FALSE)
+, verify_email_addresses BOOLEAN NOT NULL DEFAULT FALSE, restrict_room_creation BOOLEAN NOT NULL DEFAULT FALSE, restrict_custom_emoji_to_administrators BOOLEAN NOT NULL DEFAULT FALSE, voice_notes_enabled BOOLEAN NOT NULL DEFAULT TRUE)
 ;
 CREATE TABLE rooms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -569,3 +569,4 @@ INSERT INTO schema_migrations(version) VALUES (20261217000500);
 INSERT INTO schema_migrations(version) VALUES (20261217002500);
 INSERT INTO schema_migrations(version) VALUES (20261217005500);
 INSERT INTO schema_migrations(version) VALUES (20261217022000);
+INSERT INTO schema_migrations(version) VALUES (20261217030000);

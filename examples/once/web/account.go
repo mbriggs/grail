@@ -14,7 +14,7 @@ type Account struct{ ApplicationController }
 
 func (c Account) actions() web.Actions {
 	c.Heading, c.Paths = "Account settings", "/"
-	edit := web.Page("account/edit", (*Account).Edit)
+	edit := web.Page("account/edit", (*Account).Edit).WithLayout("layouts/panel")
 	c.Views = loadViews(edit)
 	return web.BindActions(c, web.Methods[*Account]{Edit: edit.Run, Create: (*Account).Reset, Update: (*Account).Update}, web.HTMLOnly)
 }
@@ -22,7 +22,16 @@ func (c Account) actions() web.Actions {
 type accountPage struct {
 	domain.AccountDetails
 	People domain.PeoplePage
-	Alert  string
+	feedback
+}
+
+func (a accountPage) LogoControl() photoControl {
+	control := photoControl{Action: "/account", Field: "account[logo]", Label: "Account logo", Source: "/account/logo?size=small&v=" + a.LogoVersion, Alt: "Account logo", Logo: true}
+	if a.LogoVersion != "" {
+		control.Delete = "/account/logo"
+		control.Remove = "Delete logo"
+	}
+	return control
 }
 
 func (c *Account) Edit(ctx context.Context) (accountPage, error) {
@@ -30,24 +39,48 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 	if err != nil {
 		return accountPage{}, err
 	}
-	alert, err := c.alert(ctx)
+	messages, err := c.feedback()
 	if err != nil {
 		return accountPage{}, err
 	}
 	people, err := domain.People(ctx, c.DB, c.UserID, 1)
-	return accountPage{AccountDetails: details, Alert: alert, People: people}, err
+	return accountPage{AccountDetails: details, feedback: messages, People: people}, err
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {
 	return c.moderated("/account/edit", domain.RotateInvite(ctx, c.DB, c.UserID))
 }
 
+type setting = model.Field[domain.Settings, bool]
+
+const (
+	roomCreation setting = "restrict_room_creation"
+	voiceNotes   setting = "voice_notes_enabled"
+	customEmoji  setting = "restrict_custom_emoji_to_administrators"
+	verifyEmail  setting = "verify_email_addresses"
+)
+
 var accountFields = params.Permit(
-	model.Field[domain.Settings, bool]("restrict_custom_emoji_to_administrators"),
-	model.Field[domain.Settings, string]("name"),
-	model.Field[domain.Settings, bool]("verify_email_addresses"),
-	model.Field[domain.Settings, bool]("restrict_room_creation"),
+	model.Field[domain.Settings, string]("name"), roomCreation, voiceNotes, customEmoji, verifyEmail,
 ).WithRoot("account").Must()
+
+type accountSwitch struct {
+	Field       setting
+	Label, Icon string
+	Checked     bool
+}
+
+func (c *Account) Switches(a domain.AccountDetails) []accountSwitch {
+	switches := []accountSwitch{
+		{roomCreation, "Must be admin to create new rooms", "crown", a.RestrictRoomCreation},
+		{voiceNotes, "Voice notes", "microphone", a.VoiceNotesEnabled},
+		{customEmoji, "Must be admin to add custom emoji", "boost", a.RestrictEmoji},
+	}
+	if c.Invites.Enabled() {
+		switches = append(switches, accountSwitch{verifyEmail, "Verify email addresses on signup", "email", a.VerifyEmailAddresses})
+	}
+	return switches
+}
 
 func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
@@ -77,5 +110,12 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	if err == domain.ErrAccountName {
 		return c.redirectAlert("/account/edit", err.Error())
 	}
-	return c.moderated("/account/edit", err)
+	return c.saved(err)
+}
+
+func (c *Account) saved(err error) (web.Response, error) {
+	if err != nil {
+		return c.moderated("/account/edit", err)
+	}
+	return c.redirectNotice("/account/edit", "✓")
 }

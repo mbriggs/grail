@@ -6116,6 +6116,17 @@ no generated code or SQL. The account table association and new style
 record add 180 net generated lines. Binary size and allocation changes
 remain unmeasured.
 
+### Campfire account settings
+
+Once’s account, room and logo suites and a browser probe passed 38 tests
+and 196 assertions. The voice switch measured 358 and 438 CSS pixels wide
+in both apps at 390 and 1280. TestBrowserVoiceNotes checks the default,
+an unsaved name, reload, playback and text posting without microphone
+access. TestAccountMembers rejects a member’s update and caught a Go
+overlay resetting room restrictions when voice notes changed. The room
+header reads the flag without another query. One typed loop renders all
+four settings, including the conditional email switch.
+
 ### Campfire profile photos
 
 Once’s profile and avatar suites plus a live upload probe passed 29 tests
