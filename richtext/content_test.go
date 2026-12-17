@@ -99,6 +99,9 @@ func TestListsAndTables(t *testing.T) {
 
 func FuzzDisplayMarkup(f *testing.F) {
 	wholeRun := regexp.MustCompile(`(?s).+`)
+	f.Add("plain 茶 > 'quote'\n\n")
+	f.Add("mixed\rreturn\x00\n")
+	f.Add("plain &amp; simple")
 	f.Add(`<p>&lt;script&gt; &#58;wave: &amp; &#39;</p><pre><code>:icon:</code></pre>`)
 	f.Add("<li><section><li>x</li>y")
 	f.Add("<a><table><a>x</a>y")
@@ -114,6 +117,14 @@ func FuzzDisplayMarkup(f *testing.F) {
 	f.Fuzz(func(t *testing.T, source string) {
 		if len(source) > 8192 {
 			return
+		}
+		// Compare one pass, before canonicalization can hide a difference.
+		if !strings.Contains(source, "<") {
+			got, err := new(writer).parse(source)
+			want, refErr := new(writer).parseFragment(source)
+			if err != nil || refErr != nil || got != want {
+				t.Fatalf("text %q: got %#v (%v), HTML5 %#v (%v)", source, got, err, want, refErr)
+			}
 		}
 		doc, err := Parse(source)
 		if err != nil {

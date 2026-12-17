@@ -6069,8 +6069,7 @@ ungrouped search hits in the room's palette. The browser owns local
 time and grouping. Campfire selects portrait metadata with the author
 and keeps signing keys out of rendered posts. The [permalink checks](examples/once/domain/history_test.go)
 still require an indexed lookup and two reads in one snapshot.
-No generated code or framework API changed. Build cost, allocations,
-response cache performance and exact result spacing remain open.
+No generated code or framework API changed. Exact result spacing remains open.
 
 At 375 and 1280 pixels, live Once showed **Add a boost** only beside
 existing reactions in rooms and search. The replay submitted from search.
@@ -6080,6 +6079,33 @@ Chromium adds and deletes reactions without replacing the search form.
 The [bot replay](examples/once/web/testdata/bots.mjs) removes the last
 reaction during a draft. Canceling then hides the link. This adds no
 script, controller, framework API or database read to page rendering.
+
+### Campfire message page costs
+
+On an M5 Pro, five samples of 30 authenticated in-process GETs each
+rendered 40 plain posts in a closed room. Median sample means in ms
+include the respective test clients. Page sizes and surrounding markup
+differ. These are local observations under concurrent verification.
+
+| Path | [Once](examples/once/testdata/message_pages.rb) after clearing response cache | Once warm | [Grail](examples/once/web/searches_test.go) before | Grail after | Grail allocated bytes before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Room | 19.31 | 1.02 | 1.26 | 1.24 | 1,086,471 → 879,696 |
+| Search | 16.52 | 0.84 | 1.08 | 0.94 | 817,217 → 610,432 |
+
+Once rendered 150 times per cold path and zero on warm requests.
+Clearing also closes its SQLite version observer. Grail keeps rendering
+each request. The small warm gap here doesn't justify maintaining a
+second copy of session, CSRF and membership state. TestSearches exercises
+independent browser secrets and a membership deletion between reads.
+Large rich bodies and concurrent traffic remain unmeasured.
+
+HTML5 fragment parsing accounted for 22% of allocated bytes in a combined
+500-request-per-path profile. Plain runs without tag or entity openers,
+CR or NUL now skip tokenization and still use HTML escaping. The
+[fuzzer](richtext/content_test.go) compares against the parser before
+canonicalization. Letting ampersands through with a Go overlay doubled
+the escape in `&amp;` and failed seed 2. No new public API, generated
+code, query or application cache. Build and binary costs unmeasured.
 
 ### Campfire bot access
 

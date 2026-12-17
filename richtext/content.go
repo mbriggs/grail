@@ -75,6 +75,15 @@ func (p LinkPolicy) parse(source string, attachment resolveSlot) (Content, error
 }
 
 func (w *writer) parse(source string) (Content, error) {
+	// Without tag or entity openers, only CR and NUL can change a
+	// fragment's text during HTML tokenization. Still escape the text.
+	if !strings.ContainsAny(source, "<&\r\x00") {
+		return Content{HTML: template.HTML(html.EscapeString(source)), Text: strings.TrimRight(source, "\n")}, nil
+	}
+	return w.parseFragment(source)
+}
+
+func (w *writer) parseFragment(source string) (Content, error) {
 	parent := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
 	nodes, err := html.ParseFragment(strings.NewReader(source), parent)
 	if err != nil {

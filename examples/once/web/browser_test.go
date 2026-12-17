@@ -83,7 +83,7 @@ func TestBrowserCampfire(t *testing.T) {
 	}
 }
 
-func twoReaders(t *testing.T) (*sql.DB, string, string) {
+func twoReaders(t testing.TB) (*sql.DB, string, string) {
 	t.Helper()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	ctx := t.Context()

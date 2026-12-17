@@ -138,9 +138,9 @@ its required regressions until the replacement passes equivalent checks.
   Verify native share sheets on a phone.
 - [ ] Compare microphone capture and playback on Safari and Firefox.
   Check native playback of generated MP4s on both browsers.
-- [ ] Compare search and room rendering costs with Once’s response
-  cache enabled. Preserve fresh membership and CSRF checks. Compare
-  boost controls and result spacing with [the shared message view](../COVERAGE.md#campfire-search-page).
+- [ ] Extend the [room and search measurements](../COVERAGE.md#campfire-message-page-costs)
+  to concurrent reads of rich messages. Preserve membership and CSRF
+  checks. Compare result spacing with [the shared view](../COVERAGE.md#campfire-search-page).
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread

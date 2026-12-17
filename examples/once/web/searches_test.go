@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,44 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+// Compare the same full page of plain messages through both authenticated
+// HTTP paths. Keep the session and CSRF cookie between requests.
+func BenchmarkMessagePages(b *testing.B) {
+	db, token, _ := twoReaders(b)
+	ctx := b.Context()
+	room, err := (domain.RoomChange{Type: domain.Closed, Name: "All Talk", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for i := range 40 {
+		draft := domain.Draft{Body: fmt.Sprintf("Grailrender post %d", i)}
+		if _, err := draft.Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
+			b.Fatal(err)
+		}
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, path := range []string{fmt.Sprintf("/rooms/%d", room.ID), "/searches?q=Grailrender"} {
+		b.Run(path, func(b *testing.B) {
+			client := webtest.New(b, app, "http://campfire.example")
+			client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+			webtest.Token(b, client.Get(path, 200))
+			b.ReportAllocs()
+			var size int
+			for b.Loop() {
+				page := client.Get(path, 200)
+				size = page.Body.Len()
+				if n := bytes.Count(page.Body.Bytes(), []byte("Grailrender post ")); n != 40 {
+					b.Fatalf("rendered %d messages", n)
+				}
+			}
+			b.ReportMetric(float64(size), "bytes/page")
+		})
+	}
+}
 
 func TestSearches(t *testing.T) {
 	db, _, token := twoReaders(t)
@@ -34,6 +73,16 @@ func TestSearches(t *testing.T) {
 	if !strings.Contains(result.Body.String(), "Salt and pepper") || result.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal(result.Header(), result.Body.String())
 	}
+	// The same signed-in user can open these pages with a different
+	// browser cookie jar. Neither page may replay the first jar's token.
+	other := webtest.New(t, app, "http://campfire.example")
+	other.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	for _, path := range []string{"/rooms/1", query} {
+		first := webtest.Token(t, reader.Get(path, 200))
+		second := webtest.Token(t, other.Get(path, 200))
+		other.Post("/searches", url.Values{"authenticity_token": {first}, "q": {"salt"}}, 403)
+		other.Post("/searches", url.Values{"authenticity_token": {second}, "q": {"a", "b"}}, 400)
+	}
 	if recent, err := domain.RecentSearches(ctx, db, 2); err != nil || len(recent) != 0 {
 		t.Fatal(recent, err)
 	}
@@ -46,6 +95,7 @@ func TestSearches(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
+	reader.Get("/rooms/1", 404)
 	req := httptest.NewRequest("GET", query, nil)
 	req.Header.Set("If-None-Match", "*")
 	fresh := reader.Do(req, 200)

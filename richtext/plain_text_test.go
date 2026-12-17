@@ -44,7 +44,7 @@ func TestPlainText(t *testing.T) {
 // extra separators. Structural wrappers contribute their children only.
 func TestRailsPlainText(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	var inputs []string
+	inputs := []string{"", "Grailrender post 1", "茶 > 'quote'\n\n", "hello\nworld", "hello\rworld", "plain &amp; simple"}
 	for _, tag := range strings.Fields("div p h1 h2 h3 h4 h5 h6 blockquote cite figcaption strong code") {
 		for _, body := range []string{"", " ", "&nbsp;", "&nbsp;Hi&nbsp;", " 一<b>two</b> ", "a\n\n", "a<br><br>", "a&#13;&#10;<em>b<br></em>"} {
 			inputs = append(inputs, fmt.Sprintf("before<br><%s>%s</%s>after", tag, body, tag))
