@@ -12,12 +12,23 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/image/bmp"
+
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+func bitmap(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := bmp.Encode(&b, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
 
 func TestAccountLogo(t *testing.T) {
 	t.Setenv("SUPPORT_EMAIL", "")
@@ -143,7 +154,7 @@ func TestAccountLogo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, data := range [][]byte{oversized, []byte("invalid"), make([]byte, 1<<20+1)} {
+	for _, data := range [][]byte{oversized, bitmap(t), []byte("invalid"), make([]byte, 1<<20+1)} {
 		photo.Data = data
 		admin.Do(webtest.Multipart(t, "/account", fields(admin, "PATCH"), photo), 302)
 		if !strings.Contains(admin.Get("/account/edit", 200).Body.String(), "Logo is too large") || logo("", 512) != custom {

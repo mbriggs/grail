@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"net/netip"
 	"strings"
 
@@ -18,13 +19,17 @@ type device struct{ address, agent string }
 
 // Retain only public addresses. Private networks can share an address.
 func WithDevice(ctx context.Context, address, agent string) context.Context {
-	d := device{agent: strings.ToValidUTF8(strings.ReplaceAll(agent, "\x00", ""), "")}
+	d := device{address: publicAddress(address), agent: strings.ToValidUTF8(strings.ReplaceAll(agent, "\x00", ""), "")}
+	return context.WithValue(ctx, deviceKey{}, d)
+}
+
+func publicAddress(address string) string {
 	ip, _ := netip.ParseAddr(address)
 	ip = ip.Unmap()
 	if ip.IsGlobalUnicast() && !ip.IsPrivate() && ip.Zone() == "" {
-		d.address = ip.String()
+		return ip.String()
 	}
-	return context.WithValue(ctx, deviceKey{}, d)
+	return ""
 }
 
 func AddressBlocked(ctx context.Context, db sqlite.DB) (bool, error) {
@@ -62,13 +67,7 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
 			_, err := Bans.Where(Bans.UserID.Eq(user)).DeleteAll(ctx, tx)
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO bans(user_id,ip_address)
- SELECT DISTINCT user_id,ip_address FROM sessions WHERE user_id=? AND ip_address<>''
- ON CONFLICT DO NOTHING`, user); err != nil {
-			return err
-		}
-		// A ban suspends delivery until unban. Preserve the device rows.
-		if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
+		if err := banSessions(ctx, tx, user); err != nil {
 			return err
 		}
 		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
@@ -80,6 +79,27 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
 		}
 		return removals.Enqueue(ctx, tx, task)
 	})
+}
+
+// Recheck stored addresses as well as incoming requests. Revoke all sessions
+// even if none has a public address. Push subscriptions survive an unban.
+func banSessions(ctx context.Context, tx *sqlite.Tx, user int64) error {
+	addresses, err := sqlite.Collect(ctx, tx, "DELETE FROM sessions WHERE user_id=? RETURNING ip_address", []any{user}, func(row sqlite.Row) (string, error) {
+		var address string
+		err := row.Scan(&address)
+		return publicAddress(address), err
+	})
+	if err != nil || len(addresses) == 0 {
+		return err
+	}
+	data, err := json.Marshal(addresses)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO bans(user_id,ip_address)
+ SELECT ?,value FROM json_each(?) WHERE value<>''
+ ON CONFLICT DO NOTHING`, user, string(data))
+	return err
 }
 
 // BannedContent deletes one page per transaction. A later page, the

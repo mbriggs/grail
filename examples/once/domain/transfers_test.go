@@ -21,7 +21,7 @@ func TestTransfer(t *testing.T) {
 	if _, err := AcceptTransfer(ctx, db, token+"!", previous); err != ErrUnauthorized {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("UPDATE users SET name='changed' WHERE id=2"); err != nil {
+	if _, err := db.Exec("UPDATE users SET name='changed', email_address='updated@example.org' WHERE id=2"); err != nil {
 		t.Fatal(err)
 	}
 	next, err := AcceptTransfer(ctx, db, token, previous)
@@ -42,6 +42,19 @@ func TestTransfer(t *testing.T) {
 	}
 	if _, err := AcceptTransfer(ctx, db, token, ""); err != ErrUnauthorized {
 		t.Fatal("old password", err)
+	}
+	fresh, err := TransferToken(ctx, db, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptTransfer(ctx, db, fresh, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE users SET status='deactivated' WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptTransfer(ctx, db, fresh, ""); err != ErrUnauthorized {
+		t.Fatal("inactive recipient", err)
 	}
 }
 

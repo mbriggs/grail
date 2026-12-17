@@ -7086,3 +7086,11 @@ its document parser reduced `café 茶 🐦` to `caf` plus spaces. Grail
 keeps the text. TestPreviewDocument caught the malformed description
 from Once before cleanup. TestPreviewResponseLimits rejects one byte
 over the limit even when the server advertises one byte.
+
+### Campfire account access
+
+Once passed 35 account, session and user cases with 82 assertions.
+TestBanAddresses reproduced nine unwanted bans from directly stored
+sessions and a missed IPv6 match. Rechecking addresses during session
+deletion fixed both. TestBanRollback aborts the subsequent insert and
+checks that status and session survive. Both passed twice under race.

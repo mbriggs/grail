@@ -22,3 +22,13 @@ opengraph/fetch 104,111,118 | opengraph.TestPreviewResponseLimits | Bound actual
 opengraph/location 5,16,24,32,46,57,65 | opengraph.TestPreviewBounds,publichttp.TestAddressPolicy,publichttp.TestLookupPolicy,opengraph.TestPreview | Reject local URLs and private destinations including mapped IPv4.
 opengraph/metadata 4,28,36,56,77,82,87,173 | opengraph.TestPreview,opengraph.TestOptionalPreviewFields,opengraph.TestPreviewBounds,opengraph.TestRedirectTargets | Fall back to the submitted URL and omit unsuitable images including SVG.
 opengraph/metadata 108,129,150 | opengraph.TestPreviewDocument,opengraph.TestPreviewBounds | Extract text after decoding entities and reject missing required text.
+account 4,19,26 | web.TestBrowserAccountSettings,web.TestInvitation,web.TestVerifiedSignup | Persist switches as typed columns. Require verification only when mail is configured.
+account 38,44,50,54 | web.TestAccountLogo | Publish both PNG sizes together. Reject BMP and oversized replacements before publication. Fall back to stock when absent or unreadable.
+account/joinable 4,10 | web.TestInvitation,domain.TestInvitationRecheck | Check generated and rotated codes, invalidation and concurrent registration.
+first_run 10,15,20 | web.TestFirstRun,domain.TestSetupRace,domain.TestSetupRollback | One administrator, open room, membership and session commit together.
+session 4,10,21,32 | web.TestSessions,domain.TestSessionCredentialFence | Check the same credentials and active status at insertion after password verification.
+ban 4,20 | domain.TestBanAddresses,web.TestBannedAddress | Normalize mapped addresses and reject invalid or private addresses before retention and again at ban time.
+user/bannable 4,11,22 | web.TestPeopleVisibility,domain.TestBanAddresses,domain.TestBanRollback,web.TestModeration | Limit visibility, revoke all sessions and ban distinct public addresses in one transaction.
+user/role 4,8,15 | web.TestInvitation,web.TestRoomManagement,web.TestModeration | Enforce roles at registration, room creation, creator edits and administration.
+user/transferable 4,8,16,25,33 | domain.TestTransfer,domain.TestTransferExpiry,domain.TestTransferRecheck | Bind four-hour links to credentials and recheck active status on redemption. Name and email changes preserve links.
+user/avatar 4,10,16,20,25,33 | web.TestAvatarVariants,web.TestPortrait,web.TestFirstRun | Decode uploads before publication and ignore claimed dimensions. No pre-uploaded blob references. Leave existing avatars alone on unrelated edits.

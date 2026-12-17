@@ -3,6 +3,7 @@ package web_test
 import (
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -29,11 +30,15 @@ func TestInvitation(t *testing.T) {
 	}
 	const origin = "http://campfire.example"
 	admin := signedIn(t, app, token)
+	code := regexp.MustCompile(`^[a-zA-Z0-9]{4}(-[a-zA-Z0-9]{4}){2}$`)
 	link := func() string {
 		t.Helper()
 		invite, err := domain.Invitations.Find(ctx, db, 1)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !code.MatchString(invite.Code) {
+			t.Fatal("unexpected join code format")
 		}
 		return "/join/" + invite.Code
 	}
@@ -62,6 +67,9 @@ func TestInvitation(t *testing.T) {
 	path = link()
 	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
 	guest.Post(path, fields, 302)
+	if user, err := domain.Users.Find(ctx, db, 2); err != nil || user.Role != "member" {
+		t.Fatal(user.Role, err)
+	}
 	room := guest.Get("/rooms/1", 200)
 	guest.Get("/rooms/2", 404)
 	guest.Get("/rooms/3", 200)

@@ -54,7 +54,7 @@ begin
     if kind == "models"
       suites = mapped.map(&:first).uniq
       pending = expected.reject { |file, _| suites.include?(file) }
-      raise "Unexpected remaining model cases" unless pending.size == 194
+      raise "Unexpected remaining model cases" unless pending.size == 159
       expected -= pending
     end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
