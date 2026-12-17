@@ -143,6 +143,20 @@ its required regressions until the replacement passes equivalent checks.
   database foreign keys and package-local generated associations.
   Verify rollback, revocation, query counts and generated records.
   Compare imports, public APIs and build costs before and after.
+- [ ] Try optional controller generation on Searches, Bots and nested
+  Messages, then in a generated shop. Compare the handwritten bindings
+  with typed Go derived from selected actions, method signatures and
+  matching templates. Keep routes, access rules, filter order, layout
+  exceptions and shared actions visible. Adding a helper or template
+  must never publish an endpoint. Check stale output and the edit loop.
+- [ ] Try explicit `path` and `form` tags on request structs. Derive
+  route values only from matching path segments. Test collection and
+  member routes, malformed IDs after sign-in checks, opaque tokens and
+  conflicts with query or body fields. Use form tags to share the field
+  allowlist with the renderer. Exercise optional files, invalid redisplay
+  and registration with a server-verified email. Never infer permission
+  from a database column. Compare with the existing binders before
+  adopting either convention.
 - [ ] When the lint and editor tools land, retain the no-input partial
   cases in the syntax checks and tree-sitter corpus.
 - [ ] Compare keyboard visibility on a phone for both boost links and
