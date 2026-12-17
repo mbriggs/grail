@@ -1,0 +1,25 @@
+<div class="flex flex-column align-center gap">
+	<label class="flex flex-column gap full-width" style="--row-gap: 0.5em">
+		{% if !data.Private %}
+			<strong>Share to invite more people</strong>
+			<span class="flex align-center gap input input--actor fill-white">
+				<img src="/assets/person-add.svg" alt="" width="20" height="20" class="colorize--black">
+				<input type="text" class="input" id="{{ data.ID }}" value="{{ data.URL }}" readonly>
+			</span>
+		{% else %}
+			<span class="for-screen-reader">Use this link to login automatically on another device</span>
+			<input type="text" class="input" id="{{ data.ID }}" value="{{ data.URL }}" readonly>
+		{% end %}
+	</label>
+	<div class="flex align-center gap">
+		<a class="btn" href="{{ view.QRPath(data.URL) }}" data-qr><span class="for-screen-reader">Show {{ data.Label }} QR code</span><img src="/assets/qr-code.svg" alt="" width="20" height="20" class="colorize--black"></a>
+		<button type="button" class="btn" data-copy="{{ data.ID }}"><span class="for-screen-reader" aria-live="polite">Copy {{ data.Label }}</span><img src="/assets/copy-paste.svg" alt="" width="20" height="20" class="colorize--black"></button>
+		<button type="button" class="btn" data-share="{{ data.ID }}" data-title="{{ data.Title }}" data-text="{{ data.Text }}" hidden><span class="for-screen-reader">Share {{ data.Label }}</span><img src="/assets/share.svg" alt="" width="20" height="20" class="colorize--black"></button>
+		{% if data.Regenerate %}
+			{% render "shared/form", view.Submission("/account/join_code", "POST") do %}
+				<button class="btn btn--regenerate"><img src="/assets/refresh.svg" alt="" width="20" height="20" class="colorize--black"><span class="for-screen-reader">Regenerate join link</span></button>
+			{% end %}
+		{% end %}
+	</div>
+</div>
+<script type="module" src="/assets/share-link.js"></script>

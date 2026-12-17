@@ -283,8 +283,10 @@ Room data stays out of notifications.
 From All Talk, choose **Invite people** and copy the link into a private
 browser window. Sign up with a second address. Send a message as the
 administrator and watch it appear in the other window. Members join open
-rooms only. Administrators can rotate the invitation link. Anyone with
-the link can register. With the local mail worker configured, an administrator can enable
+rooms only. Members can copy, scan or share the same invitation.
+**Regenerate join link** lets administrators invalidate the previous
+link immediately, including open signup forms. Anyone with the current
+link can register. With the local mail worker configured, an administrator can enable
 **Verify email addresses on signup**. Open the link in the captured
 email within one day. The link fixes the email address and invitation
 code. You can correct a rejected signup without requesting another link.

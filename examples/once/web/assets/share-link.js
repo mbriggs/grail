@@ -1,13 +1,14 @@
 for (const button of document.querySelectorAll("[data-copy]")) {
   button.onclick = async () => {
     const field = button.dataset.copy ? document.getElementById(button.dataset.copy) : button.previousElementSibling
+    const label = button.querySelector("span") || button
     try {
-      await navigator.clipboard.writeText(field.value || field.href)
-      button.textContent = "Copied"
+      await navigator.clipboard.writeText(field.value)
+      button.classList.add("btn--success")
+      label.textContent = "Copied"
     } catch {
-      if (field.select) field.select()
-      else window.getSelection().selectAllChildren(field)
-      button.textContent = "Copy selection"
+      field.select()
+      label.textContent = "Copy selection"
     }
   }
 }
@@ -17,7 +18,7 @@ for (const link of document.querySelectorAll("[data-qr]")) {
     const dialog = document.createElement("dialog")
     const image = new Image(384,384)
     image.style.cssText = "max-width:75vw;height:auto"
-    image.alt = link.textContent
+    image.alt = link.textContent.trim()
     image.src = link.href
     const close = document.createElement("button")
     close.textContent = "Close"
@@ -29,12 +30,14 @@ for (const link of document.querySelectorAll("[data-qr]")) {
   }
 }
 if (navigator.share) for (const button of document.querySelectorAll("[data-share]")) {
+  const {share, title, text} = button.dataset
+  const url = document.getElementById(share).value
+  const data = {title, text, url}
+  if (navigator.canShare && !navigator.canShare(data)) continue
   button.hidden = false
   button.onclick = async () => {
-    const field = document.getElementById(button.dataset.share)
-    const text = field.href ? "Hit this link to join me in Campfire and start chatting." : "This private link signs you in to Campfire. Do not share it with anyone else."
     try {
-      await navigator.share({text,url:field.value || field.href})
+      await navigator.share(data)
     } catch (error) {
       if (error.name !== "AbortError") button.textContent = "Couldn't share. Try copying the link."
     }

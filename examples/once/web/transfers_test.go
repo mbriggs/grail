@@ -91,8 +91,8 @@ func TestQRCode(t *testing.T) {
 
 func TestBrowserTransfers(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db, admin, _ := twoReaders(t)
-	runRoomBrowser(t, db, "transfers", admin)
+	db, admin, member := twoReaders(t)
+	runRoomBrowser(t, db, "transfers", admin, member)
 }
 
 func TestTransferReports(t *testing.T) {

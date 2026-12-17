@@ -36,7 +36,7 @@ try {
   const stale = await context.newPage()
   await stale.goto(invite.url())
   await stale.getByLabel("Account name").fill("Team & Co")
-  const link = await invite.locator("#invite_url").getAttribute("href")
+  const link = await invite.locator("#invite_url").inputValue()
   const guest = await browser.newContext({colorScheme:"dark",reducedMotion:"reduce"})
   guest.setDefaultTimeout(5000)
   const other = await guest.newPage()

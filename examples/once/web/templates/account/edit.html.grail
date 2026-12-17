@@ -47,14 +47,7 @@
 		<h1 class="txt-x-large">{{ data.Name }}</h1>
 	{% end %}
 	<div class="margin-block pad-inline pad-block-start fill-shade border-radius">
-		<p>Share to invite more people</p>
-		<a id="invite_url" href="/join/{{ data.JoinCode }}">/join/{{ data.JoinCode }}</a>
-		<a href="{{ view.QRPath(view.JoinURL(data.JoinCode)) }}" data-qr>Show join link QR code</a>
-		<button type="button" data-copy="invite_url">Copy join link</button>
-		<button type="button" data-share="invite_url" hidden>Share join link</button>
-		<script type="module" src="/assets/share-link.js"></script>
-
-		{% if data.Admin %}{{ view.ButtonTo("Regenerate join link", "/account/join_code", "POST") }}{% end %}
+		{% render "shared/share", view.Invitation(data.JoinCode, data.Admin) %}
 		<hr class="margin-block separator full-width">
 		{% render "people/directory", data.People %}
 	</div>
