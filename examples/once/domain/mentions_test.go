@@ -10,6 +10,29 @@ import (
 	"github.com/mbriggs/grail/testdb"
 )
 
+func TestSuggestionCasefold(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	if _, err := SetUp(ctx, db, Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, query string }{
+		{"ИГОРЬ ÉMILE ΩMEGA", "игорь émile ωmega"},
+		{"Straße", "strasse"},
+		{"A\xffB", "a\uFFFDb"},
+	} {
+		if _, err := db.ExecContext(ctx, "UPDATE users SET name=? WHERE id=1", tc.name); err != nil {
+			t.Fatal(err)
+		}
+		page, err := (UserSearch{Query: tc.query}).Suggestions(ctx, db, 1)
+		if err != nil || len(page.Users) != 1 || page.Users[0].ID != 1 {
+			t.Errorf("search for %q in %q returned %d users, %v", tc.query, tc.name, len(page.Users), err)
+		} else if got := page.Users[0].Name; got != string([]rune(tc.name)) {
+			t.Errorf("suggestion for %q returned %q", tc.name, got)
+		}
+	}
+}
+
 func TestRoomMentions(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))

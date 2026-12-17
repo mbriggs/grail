@@ -116,6 +116,8 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		if err := rows.Scan(&id, &name, &link.secret, &link.version); err != nil {
 			return SuggestionPage{}, err
 		}
+		// SQLite TEXT can contain malformed bytes from an imported directory.
+		name = strings.ToValidUTF8(name, "\uFFFD")
 		if !strings.Contains(fold.String(name), query) {
 			continue
 		}
