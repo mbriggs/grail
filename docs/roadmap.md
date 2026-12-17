@@ -132,9 +132,8 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Exercise offline delivery from queued message and test notifications
-  through a browser receiving the encrypted payload. Compare unread badges
-  and dismissal across devices. Check attachment-only previews when uploads land.
+- [ ] Check attachment-only notification previews when uploads land.
+  Record the live push provider and OS delivery boundary in the final audit.
 - [ ] Compare quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches when search lands.

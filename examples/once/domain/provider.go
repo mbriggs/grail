@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"net"
+	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/mbriggs/grail/job"
@@ -21,14 +23,24 @@ func PushMessages(db *sql.DB, public, private, contact string) (job.Poll, error)
 	if sender.PublicKey() != public {
 		return nil, errors.New("VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY")
 	}
+	return provider{sender, net.DefaultResolver.LookupNetIP, sender.Send}.poll(db), nil
+}
+
+type provider struct {
+	sender *webpush.Sender
+	lookup lookupIP
+	send   func(*http.Request, netip.Addr) error
+}
+
+func (p provider) poll(db *sql.DB) job.Poll {
 	return pushDelivery(func(ctx context.Context, s PushSubscription, payload []byte) error {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		ip, err := s.resolve(ctx, net.DefaultResolver.LookupNetIP)
+		ip, err := s.resolve(ctx, p.lookup)
 		if err != nil {
 			return err
 		}
-		req, err := sender.Request(ctx, s.Endpoint, s.P256dhKey, s.AuthKey, payload)
+		req, err := p.sender.Request(ctx, s.Endpoint, s.P256dhKey, s.AuthKey, payload)
 		if errors.Is(err, webpush.ErrSubscription) {
 			return webpush.ErrExpired
 		}
@@ -36,6 +48,6 @@ func PushMessages(db *sql.DB, public, private, contact string) (job.Poll, error)
 			return err
 		}
 		req.Header.Set("Urgency", "high")
-		return sender.Send(req, ip)
-	}).poll(db), nil
+		return p.send(req, ip)
+	}).poll(db)
 }

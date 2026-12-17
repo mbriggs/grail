@@ -5627,7 +5627,13 @@ check deleted a resynced device. Both regressions failed as expected.
 [Web Push](webpush/request_test.go) matches RFC 8291 Appendix A and
 verifies ES256 signatures. A [local TLS service](webpush/send_test.go)
 received six requests over two connections across two approved addresses.
-No live vendor or OS notification delivery was tested.
+[Chromium](examples/once/domain/testdata/delivery.mjs) generates its own
+P-256 key pair and decrypts the worker’s encrypted test and room payloads
+with Web Crypto. A synthetic PushEvent reaches the installed service worker.
+Opening the room in another browser clears its unread dot and removes only
+that room’s notification from getNotifications. DNS, provider transport
+and the app badge method are simulated. Live vendor delivery and OS badge
+display remain outside this check.
 
 [Bell and worker](examples/once/web/testdata/bell.mjs) use an installed
 Chromium service worker. Stubbed PushManager and HTTP responses cover
