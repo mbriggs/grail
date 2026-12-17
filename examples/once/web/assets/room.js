@@ -375,6 +375,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
       location.replace("/")
       return
     }
+    document.querySelector("#room-settings").href = active.dataset.settings
     document.querySelector("h2").textContent = active.dataset.name ?? active.querySelector("a").textContent
   }
   async function dismissNotifications({room_id, at}) {

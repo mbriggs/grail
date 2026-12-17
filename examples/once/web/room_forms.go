@@ -17,8 +17,8 @@ type RoomForms struct {
 	Kind string
 }
 
-func (c RoomForms) actions(path string) web.Actions {
-	c.Paths = web.Paths(path)
+func (c RoomForms) actions() web.Actions {
+	c.Paths = roomPaths(c.Kind)
 	c.Heading = "Room"
 	form := web.Page("rooms/form", (*RoomForms).New)
 	edit := web.Page("rooms/form", (*RoomForms).Edit)
@@ -111,9 +111,9 @@ func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error
 		form.Method = "PATCH"
 	}
 	if !form.Direct {
-		other := web.Paths("/rooms/opens")
+		other := roomPaths(domain.Open)
 		if form.Open {
-			other = "/rooms/closeds"
+			other = roomPaths(domain.Closed)
 		}
 		form.SwitchPath = other.New()
 		if room.ID != 0 {

@@ -17,7 +17,7 @@ main > h2 {
   top: 1rem;
   left: var(--edge);
   z-index: 1;
-  max-width: calc(100% - var(--sidebar) - 6rem);
+  max-width: calc(100% - var(--sidebar) - 10rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -61,7 +61,7 @@ main a { color: inherit }
 .ping-suggestions img { border-radius: 50% }
 .ping-suggestions span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #rooms > div { margin-bottom: .5rem }
-#rooms a:first-child, #room-menu > a, main > button, main > form > button, .message form > button:not(.btn) {
+#rooms a, #room-menu > a, main > button, main > form > button, .message form > button:not(.btn) {
   display: inline-block;
   width: fit-content;
   padding: .54rem 1rem;
@@ -71,7 +71,6 @@ main a { color: inherit }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-#rooms a:not(:first-child) { font-size: .75rem; margin-left: .4rem }
 #room-menu footer { display: flex; margin-top: auto; gap: 1rem }
 #menu-toggle { display: none }
 @media (max-width: 48rem) {
@@ -268,6 +267,16 @@ main > form[inert] { opacity: .6 }
   border-radius: 0;
 }
 
+#room-settings {
+  position: fixed;
+  top: 1rem;
+  right: calc(var(--sidebar) + var(--edge) + 3rem);
+  z-index: 1;
+  padding: .6rem;
+  background: var(--color-bg);
+  border-radius: .5rem;
+  text-decoration: none;
+}
 .involvement {
   position: fixed;
   top: 1rem;
@@ -279,7 +288,8 @@ main > form[inert] { opacity: .6 }
 .involvement img { display: block }
 @media (max-width: 48rem) {
   .involvement { right: calc(var(--edge) + 3rem) }
-  main > h2 { max-width: calc(100% - 11rem) }
+  #room-settings { right: calc(var(--edge) + 6rem) }
+  main > h2 { max-width: calc(100% - 14rem) }
 }
 
 .og-embed {

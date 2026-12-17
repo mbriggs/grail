@@ -6052,10 +6052,16 @@ two 50,000-iteration samples against the old SQLite loop kept one ID
 at 8 B/1 allocation and cut ten from 248 B/5 to 80 B/1. A bad fifth
 value went from 112 B/5 to 115 B/4. Build time and size unmeasured.
 
-### Campfire pings
+### Campfire sidebar and pings
 
-The [sidebar probe](examples/once/testdata/sidebar_test.rb) passed eight
-assertions in Once. Its controller reserves a slot for the viewer and
+The [sidebar probe](examples/once/testdata/sidebar_test.rb) passed 18
+assertions in Once. One settings link follows the current room type.
+Campfire maps its three room types to Grail resource paths in routes.go.
+This removes per-row edit choices and the creator lookup from the list.
+Chromium checks a second tab through both type changes and tests title,
+settings and bell spacing at 320, 390 and 1280 px.
+
+The Once sidebar controller reserves a slot for the viewer and
 counts distinct direct participants, including the viewer. This gives
 19 suggestions initially and 16 after a first three-person ping.
 TestSidebarPings also covers overlapping groups, unavailable accounts

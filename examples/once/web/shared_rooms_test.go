@@ -53,7 +53,7 @@ func TestRoomManagement(t *testing.T) {
 		t.Helper()
 		body := s.Get(path, 200).Body.String()
 		for _, kind := range []string{open, closed, direct} {
-			if strings.Contains(body, kind+"/new") != (allowed || kind == direct) {
+			if strings.Contains(body, kind+"/new") != (kind == direct || allowed && kind == open) {
 				t.Fatalf("wrong creation links for %s on %s", kind, path)
 			}
 		}
@@ -70,7 +70,9 @@ func TestRoomManagement(t *testing.T) {
 	}
 	creator.Get(closed+"/2/edit", 200)
 	post(creator, "PATCH", open+"/2", 302)
-	guest.Get("/rooms/2", 200)
+	if !strings.Contains(guest.Get("/rooms/2", 200).Body.String(), `href="/rooms/opens/2/edit" aria-label="Settings for this room`) {
+		t.Fatal("missing guest settings link")
+	}
 	const path = "/users/me/sidebar"
 	frame := func(tag string, want int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -89,8 +91,8 @@ func TestRoomManagement(t *testing.T) {
 	if hit := frame(tag, 304); hit.Body.Len() != 0 || hit.Header().Get("ETag") != tag {
 		t.Fatal("sidebar revalidation changed the validator or sent a body")
 	}
-	if !strings.Contains(page.Body.String(), "Room details") || strings.Contains(page.Body.String(), "Edit as") {
-		t.Fatal("guest should see room details without edit options")
+	if !strings.Contains(page.Body.String(), `data-settings="/rooms/opens/2/edit"`) || strings.Contains(page.Body.String(), `href="/rooms/opens/2/edit"`) {
+		t.Fatal("sidebar should update current room settings without duplicate edit links")
 	}
 	for _, kind := range []string{open, closed} {
 		body := guest.Get(kind+"/2/edit", 200).Body.String()
@@ -116,7 +118,11 @@ func TestRoomManagement(t *testing.T) {
 		t.Fatal(got)
 	}
 	for client, other := range map[*webtest.Session]string{admin: "grace", creator: "Ada"} {
-		if !strings.Contains(client.Get("/rooms/3", 200).Body.String(), "<h2>"+other+"</h2>") {
+		body := client.Get("/rooms/3", 200).Body.String()
+		if !strings.Contains(body, `href="/rooms/directs/3/edit" aria-label="Settings for this Ping`) {
+			t.Fatal("missing direct settings")
+		}
+		if !strings.Contains(body, "<h2>"+other+"</h2>") {
 			t.Fatal("wrong direct participant")
 		}
 	}

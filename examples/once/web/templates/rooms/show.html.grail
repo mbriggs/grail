@@ -14,16 +14,17 @@
 {% render "messages/actions", view.Reactions() %}
 {% render "messages/viewer", data %}
 <style>
-	{% if data.Admin %}
+	{% if view.Administrator %}
 		[data-stream] .edit-message { display: inline }
 	{% else %}
 		[data-stream] [data-creator="{{ view.UserID }}"] .edit-message { display: inline }
 	{% end %}
 </style>
 <h2>{{ data.Name }}</h2>
+<a id="room-settings" href="{{ view.RoomSettings(data.Type, data.ID) }}" aria-label="Settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">•••</a>
 {% if view.PushKey != "" %}
 	<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" data-src="/rooms/{{ data.ID }}/involvement">
-		<button id="subscribe" data-key="{{ view.PushKey }}" aria-label="Notification settings for this {% if data.Direct %}Ping{% else %}room{% end %}">
+		<button id="subscribe" data-key="{{ view.PushKey }}" aria-label="Notification settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">
 			<img alt="" width="20" height="20" src="/assets/notification-bell-nothing.svg">
 		</button>
 	</turbo-frame>

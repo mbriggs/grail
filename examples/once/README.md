@@ -181,7 +181,7 @@ all messages and off.
 Choose a suggested avatar in the room menu to start a ping. People
 already in a direct conversation with you, including group conversations,
 drop out of the suggestions. To find anyone or start a group, choose
-**New direct conversation** and type part of a name. Use the
+**New Ping** and type part of a name. Use the
 arrow keys and Enter or Tab to add someone. Backspace in an empty field
 removes the last person. Choose **Start Ping** to open the conversation.
 **Choose from all people** works without JavaScript. Closed rooms with
@@ -245,22 +245,23 @@ one server process.
 
 ## Manage rooms
 
-Start in All Talk. Choose **New open room** to invite every active user,
-including future signups. **New closed room** limits membership to the
-checked people. The creator and administrators who belong to a shared
+Start in All Talk. Choose **New Chat Room** to invite every active user,
+including future signups. Choose **Give only some access to this room**
+to limit membership to the checked people. The creator and administrators who belong to a shared
 room can change its name or switch its type. Opening a closed room makes
 its history available to everyone. The administrator can restrict shared
 room creation under **Invite people**. Members can still start direct
-conversations and use **Room details** to see people in a shared room.
+conversations and open **Settings for this room** (•••) to see people
+in a shared room.
 
 Switch between everyone and selected people while naming a room. With
 JavaScript enabled, the name stays in place. For accounts with more than
 20 active users, **Filter people** narrows the list without changing
 selections.
 
-Choose **New direct conversation** to talk to a fixed set of people.
+Choose **New Ping** to talk to a fixed set of people.
 Selecting the same people again opens the same conversation. A direct
-conversation cannot become an open or closed room. Choose **Edit conversation**
+conversation cannot become an open or closed room. Choose **Settings for this Ping**
 to delete it for everyone. Any participant can do this. Only the creator
 or an administrator who belongs to a shared room can delete it from its
 edit page. [Deletion](domain/destroy_room.go) closes an open room before

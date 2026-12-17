@@ -42,7 +42,7 @@ func RoomForEdit(ctx context.Context, db sqlite.DB, user, id int64, namespace st
 		return Room{}, false, sql.ErrNoRows
 	}
 	actor, err := activePeople().Where(Users.ID.Eq(user)).First(ctx, db)
-	return room, namespace == Direct || room.CanManage(user, actor.Role == "administrator"), err
+	return room, namespace == Direct || actor.Role == "administrator" || room.CreatorID == user, err
 }
 
 func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace string) error {

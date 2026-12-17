@@ -14,4 +14,25 @@ class GrailSidebarTest < ActionDispatch::IntegrationTest
     assert_select "button.direct", count: 16
     assert_select "button.direct", text: /Jason|Kevin/, count: 0
   end
+
+  test "one creation entry and settings for the current room type" do
+    sign_in :david
+    get user_sidebar_url
+    assert_select "a[href=?]", new_rooms_open_path, count: 1
+    assert_select "a[href=?]", new_rooms_closed_path, count: 0
+    assert_select "a[href$='/edit'][href^='/rooms/']", count: 0
+
+    %i[opens closeds directs].each do |kind|
+      room = users(:david).rooms.public_send(kind).first!
+      get room_url(room)
+      assert_select "a[href=?]", edit_polymorphic_path(room), count: 1
+    end
+
+    accounts(:signal).settings.restrict_room_creation_to_administrators = true
+    accounts(:signal).save!
+    sign_in :jz
+    get user_sidebar_url
+    assert_select "a[href=?]", new_rooms_open_path, count: 0
+    assert_select "a[href=?]", new_rooms_direct_path, count: 1
+  end
 end

@@ -46,7 +46,7 @@ func (r DirectoryEntry) Involvement() Involvement {
 	return Involvement{RoomID: r.ID, Mode: r.Mode, Direct: r.Type == Direct}
 }
 
-const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,r.creator_id,m.involvement,m.unread_at IS NOT NULL` + roomAccess
+const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement,m.unread_at IS NOT NULL` + roomAccess
 const roomAccess = `
  FROM rooms r JOIN memberships m ON m.room_id=r.id
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
@@ -118,19 +118,13 @@ func Directory(ctx context.Context, db sqlite.DB, user int64) ([]DirectoryEntry,
 func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]DirectoryEntry, error) {
 	return sqlite.Collect(ctx, db, directorySQL+order, []any{user}, func(row sqlite.Row) (DirectoryEntry, error) {
 		var r DirectoryEntry
-		err := row.Scan(&r.ID, &r.Name, &r.Type, &r.CreatorID, &r.Mode, &r.Unread)
+		err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Mode, &r.Unread)
 		return r, err
 	})
 }
 
 // Read with the session for navigation and again inside the creation transaction.
 const canCreateRooms = "(role='administrator' OR EXISTS (SELECT 1 FROM accounts WHERE id=1 AND NOT restrict_room_creation))"
-
-func (r Room) CanManage(user int64, administrator bool) bool {
-	return administrator || r.CreatorID == user
-}
-
-func (r Room) Open() bool { return r.Type == Open }
 
 func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
 	member, err := Memberships.Find(ctx, db, id, user)

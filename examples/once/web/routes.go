@@ -22,6 +22,14 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+var roomSegments = map[string]string{domain.Open: "opens", domain.Closed: "closeds", domain.Direct: "directs"}
+
+func roomPaths(kind string) web.Paths { return web.Paths("/rooms/" + roomSegments[kind]) }
+
+func (ApplicationHelper) RoomSettings(kind string, id int64) string {
+	return roomPaths(kind).Edit(id)
+}
+
 //go:embed assets/*
 var assets embed.FS
 
@@ -102,12 +110,9 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
 	shared := web.NewRoutes(http.NewServeMux()).Scope("rooms")
-	register := func(path, kind string) {
-		shared.Resources(path, "id", RoomForms{base, kind}.actions("/rooms/"+path))
+	for _, kind := range []string{domain.Open, domain.Closed, domain.Direct} {
+		shared.Resources(roomSegments[kind], "id", RoomForms{base, kind}.actions())
 	}
-	register("opens", domain.Open)
-	register("closeds", domain.Closed)
-	register("directs", domain.Direct)
 	// grail:resources
 	return web.OrderedRoutes(root, anchor, shared)
 }
