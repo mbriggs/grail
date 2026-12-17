@@ -1687,6 +1687,7 @@ type MessageFile struct {
 	Filename  string       `db:"filename"`
 	Original  []byte       `db:"original"`
 	Preview   *[]byte      `db:"preview"`
+	MediaType string       `db:"media_type"`
 	Message   *Message     `db:"-" json:"-"`
 }
 
@@ -1719,10 +1720,13 @@ var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey
 	"message_id": func(row *MessageFile) any { return row.MessageID },
 	"filename":   func(row *MessageFile) any { return row.Filename },
 	"original":   func(row *MessageFile) any { return row.Original },
+	"media_type": func(row *MessageFile) any { return row.MediaType },
 }}
 
 func relationMessageFile() sqlite.Relation[MessageFile] {
-	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "original", "preview"}, func(row *MessageFile) []any { return []any{&row.MessageID, &row.Filename, &row.Original, &row.Preview} }).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile)
+	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "original", "preview", "media_type"}, func(row *MessageFile) []any {
+		return []any{&row.MessageID, &row.Filename, &row.Original, &row.Preview, &row.MediaType}
+	}).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile)
 }
 
 type tableMessageFile struct {
@@ -1732,6 +1736,7 @@ type tableMessageFile struct {
 	Filename       arel.SQLiteText[*MessageFile]
 	OriginalColumn arel.Column[*MessageFile, []byte]
 	Preview        arel.Column[*MessageFile, []byte]
+	MediaType      arel.SQLiteText[*MessageFile]
 	Message        sqlite.Association[MessageFile, Message]
 }
 
@@ -1741,6 +1746,7 @@ var MessageFiles = tableMessageFile{
 	Filename:       arel.SQLiteTextColumn[*MessageFile]("filename"),
 	OriginalColumn: "original",
 	Preview:        "preview",
+	MediaType:      arel.SQLiteTextColumn[*MessageFile]("media_type"),
 	Message: sqlite.NewAssociation("MessageFile.Message", relationMessage(), []string{"id"}, func(row *MessageFile) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
 	}, func(row *MessageFile, items []Message) {
@@ -1757,13 +1763,14 @@ func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] 
 	record.Compare(&d, &MessageFiles.Filename, before.Filename, after.Filename)
 	record.Compare(&d, &MessageFiles.OriginalColumn, before.Original, after.Original)
 	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
+	record.Compare(&d, &MessageFiles.MediaType, before.MediaType, after.MediaType)
 	return d
 }
 func defaultsMessageFile() MessageFile {
-	return MessageFile{}
+	return MessageFile{MediaType: ""}
 }
 
-var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "original", "preview"}, []string(nil), relationMessageFile())
+var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "original", "preview", "media_type"}, []string(nil), relationMessageFile())
 
 func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
 	return storeMessageFile.BuildInsert(rows, opts)
@@ -1855,6 +1862,7 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 		record.AppendChange(&fields, &MessageFiles.Filename, before.Filename, row.Filename, insert)
 		record.AppendChange(&fields, &MessageFiles.OriginalColumn, before.Original, row.Original, insert)
 		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
+		record.AppendChange(&fields, &MessageFiles.MediaType, before.MediaType, row.MediaType, false)
 	}
 	if insert {
 		return nil, fields, nil

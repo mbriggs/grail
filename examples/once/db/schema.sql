@@ -229,7 +229,7 @@ CREATE TABLE message_files (
     filename TEXT NOT NULL,
     original BLOB NOT NULL,
     preview BLOB
-)
+, media_type TEXT NOT NULL DEFAULT '')
 ;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
@@ -412,3 +412,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216184100);
 INSERT INTO schema_migrations(version) VALUES (20261216185100);
 INSERT INTO schema_migrations(version) VALUES (20261216190200);
 INSERT INTO schema_migrations(version) VALUES (20261216203600);
+INSERT INTO schema_migrations(version) VALUES (20261216210000);

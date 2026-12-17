@@ -178,6 +178,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 			return nil, sql.ErrNoRows
 		}
 		c.draft.Filename = part.Filename
+		c.draft.DeclaredType = part.Header.Get("Content-Type")
 		c.draft.File, err = web.ReadUpload(part)
 		return nil, err
 	}

@@ -798,7 +798,10 @@ Campfire owns its image viewer and native file sharing controls.
 TestBrowserMessageFiles uses real Chromium downloads with a simulated
 share sheet. Once’s six sharing tests passed with 28 assertions.
 The SQLite example currently caps files at 1 MiB and quotes a filename.
-Larger files, inline quotes and media playback remain open.
+[Media playback](../examples/once/web/testdata/media.mjs) exercises
+seeking and playback in Chromium with WAV and WebM. Once's audio,
+video and message helper tests passed 114 assertions. Grail still lacks
+voice recording, poster generation and conversion of incompatible codecs.
 
 ## Campfire link previews
 

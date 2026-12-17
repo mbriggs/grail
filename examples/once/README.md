@@ -222,6 +222,13 @@ the viewer is open to share the downloaded copy. Each download
 checks current room membership. Deleting the message removes its
 original and preview. A reply quotes the filename as text.
 
+Audio and video play in the room when the browser supports the codec.
+Audio controls load metadata when the message comes into view. Use
+Download to save the original even if the browser cannot play it.
+The app identifies files during upload and uses the browser's declared
+type to distinguish audio and video in shared containers. This hint
+only affects presentation. All original files keep binary download headers.
+
 The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
 On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
 to keep Enter for new lines and use Control/Command + Enter to send.

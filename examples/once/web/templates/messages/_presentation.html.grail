@@ -1,3 +1,13 @@
 <message-content data-turbo="false" class="lexxy-content" dir="auto" data-emoji-only="{{ data.Body.OnlyEmoji }}" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}{% if data.Filename != "" %}
-		<message-file><a class="message-file" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment" download="{{ data.Filename }}">{% if data.HasPreview %}<img class="message__attachment" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}{{ data.Filename }}{% end %}</a></message-file>
+		<message-file data-type="{{ data.MediaType }}">
+			{% if data.Audio() %}
+				<campfire-audio data-name="{{ data.Filename }}">
+					<audio controls preload="none" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment"></audio>
+				</campfire-audio>
+			{% end %}
+			{% if data.Video() %}
+				<video controls playsinline preload="none" aria-label="{{ data.Filename }}" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment"></video>
+			{% end %}
+			<a class="message-file" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment" download="{{ data.Filename }}">{% if data.HasPreview %}<img class="message__attachment" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
+		</message-file>
 	{% end %}</message-content>

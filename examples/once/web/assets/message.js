@@ -1,3 +1,4 @@
+import "./audio.js"
 import "./boosts.js"
 
 // History, cable replacements and the detail page all mount this element.
@@ -45,10 +46,7 @@ customElements.define("message-file", class extends HTMLElement {
 
 function shareButton(link, label) {
   const name = link.download
-  // This hint is for the OS share sheet only. Only server-decoded images get a viewer.
-  const extension = name.split(".").pop().toLowerCase()
-  const type = {__proto__:null, png:"image/png", jpeg:"image/jpeg", jpg:"image/jpeg", gif:"image/gif", webp:"image/webp",
-    txt:"text/plain", pdf:"application/pdf", zip:"application/zip"}[extension] || ""
+  const type = link.closest("message-file").dataset.type
   if (!navigator.canShare?.({files:[new File([], name, {type})]})) return
 
   const button = document.createElement("button")

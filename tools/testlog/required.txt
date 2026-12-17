@@ -701,6 +701,7 @@ github.com/mbriggs/grail/examples/once/opengraph.TestPreviewURLs
 github.com/mbriggs/grail/examples/once/domain.TestLinkPreview
 github.com/mbriggs/grail/richtext.TestImportAttachments
 github.com/mbriggs/grail/examples/once/domain.TestArchivedPreviews
+github.com/mbriggs/grail/examples/once/domain.TestMessageMediaType
 github.com/mbriggs/grail/web.TestReadUpload
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
