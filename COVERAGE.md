@@ -6281,6 +6281,22 @@ rejected Create while Show retained the default. Ignoring the override
 by overlay made TestPageWithoutLayout load the broken default. Build
 and allocation deltas unmeasured.
 
+### Browser compatibility and sign-in
+
+A generated portrait shop used a Before filter only on Edit. All 45
+user agents matched the locked Rails modern browser check and all
+remained free to use Show. TestUpgradePage pins Once’s Opera 104 minimum,
+the guest redirect before browser rejection, and version headers on both
+responses. The Once session and setup suites plus the version trace passed
+21 tests with 73 assertions. Chromium with a Firefox 114 user agent matched
+the dark upgrade page pixel for pixel at 390 and 1280 × 844. This tests
+the response, not rendering in Firefox 114.
+
+TestSessionCredentialFence changes the password, email, status or role
+after fetching the candidate. No stale candidate replaced an existing
+session. Removing the digest condition by overlay admitted the stale
+password and failed the test.
+
 ### Invitation signup
 
 Once’s users and verification controllers plus a Chromium signup probe

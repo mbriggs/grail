@@ -29,6 +29,9 @@ type ApplicationController struct {
 	FileLimit domain.AttachmentLimit
 	Heading   string
 	PushKey   string
+	Version   string
+	revision  string
+	upgrade   *web.ViewSet
 }
 
 //go:embed templates/*/*.html.grail
@@ -64,9 +67,19 @@ func (c *ApplicationController) alert(context.Context) (string, error) {
 // Exempt public actions in their controller filters.
 func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 	return web.Filters[*ApplicationController]{
+		{Before: (*ApplicationController).versionHeaders},
 		{Before: (*ApplicationController).checkAddress},
 		{Name: "session", Before: (*ApplicationController).requireAuthentication},
+		{Before: (*ApplicationController).checkBrowser},
 	}
+}
+
+func (c *ApplicationController) versionHeaders(context.Context) (web.Response, error) {
+	c.Header().Set("X-Version", c.Version)
+	if c.revision != "" {
+		c.Header().Set("X-Rev", c.revision)
+	}
+	return nil, nil
 }
 
 func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response, error) {

@@ -9,6 +9,7 @@ github.com/mbriggs/grail/web.TestLogicalAsset
 github.com/mbriggs/grail/web.TestSharedViewContracts
 github.com/mbriggs/grail/web.TestRenderContract
 github.com/mbriggs/grail/web.TestRequestIDs
+github.com/mbriggs/grail/web.TestMinimumVersions
 github.com/mbriggs/grail/web.TestDirectReport
 github.com/mbriggs/grail/web.TestDeliveryFailure
 github.com/mbriggs/grail/web.TestFilterReports
@@ -641,6 +642,7 @@ github.com/mbriggs/grail/examples/once/web.TestFirstRun
 github.com/mbriggs/grail/examples/once/web.TestPresenceIdentity
 github.com/mbriggs/grail/examples/once/web.TestRegistrationFields
 github.com/mbriggs/grail/examples/once/web.TestSessions
+github.com/mbriggs/grail/examples/once/web.TestUpgradePage
 github.com/mbriggs/grail/examples/once/web.TestHealth
 github.com/mbriggs/grail/examples/once/web.TestMessageDelivery
 github.com/mbriggs/grail/examples/once/web.TestPasswordRecovery
@@ -691,6 +693,7 @@ github.com/mbriggs/grail/web.TestReturnTo
 github.com/mbriggs/grail/examples/sqlite.TestScanCatalogRow
 github.com/mbriggs/grail/examples/once/domain.TestBoosts
 github.com/mbriggs/grail/examples/once/domain.TestBotCredentials
+github.com/mbriggs/grail/examples/once/domain.TestSessionCredentialFence
 github.com/mbriggs/grail/examples/once/domain.TestBotDirectory
 github.com/mbriggs/grail/examples/once/web.TestBoostFrames
 github.com/mbriggs/grail/examples/once/domain.TestPermalinkSnapshot

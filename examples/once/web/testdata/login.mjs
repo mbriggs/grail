@@ -5,6 +5,20 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const url = process.argv[2]
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
+  const outdated = await browser.newPage({colorScheme:"dark", reducedMotion:"reduce",userAgent:"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0"})
+  await outdated.goto(url + "/session/new")
+  assert.equal(await outdated.locator("h1").innerText(),"Upgrade to a supported web browser")
+  assert.deepEqual(await outdated.locator(".browser span").allTextContents(),["17.2+","120+","121+","104+"])
+  assert.ok(await outdated.locator(".browser img").evaluateAll(images => images.every(i => i.naturalWidth > 0)))
+  for (const width of [390,1280]) {
+    await outdated.setViewportSize({width,height:844})
+    await outdated.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.ok(await outdated.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    if (process.env.ONCE_CAPTURE) await outdated.screenshot({path:process.env.ONCE_CAPTURE+"browser-"+width+".png"})
+  }
+  await outdated.getByLabel("Translate").click()
+  assert.equal(await outdated.locator("details[open] dd").count(),7)
+  await outdated.close()
   const page = await browser.newPage({colorScheme:"dark", reducedMotion:"reduce"})
   page.setDefaultTimeout(5000)
   const errors = []

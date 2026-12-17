@@ -1,0 +1,21 @@
+{% view.Append("head") do %}<link rel="stylesheet" href="/assets/signup.css">{% end %}
+<div class="panel center">
+	<header>
+		<h1 class="txt-x-large txt-tight-lines txt-align-center margin-none-block-start margin-block-end">Upgrade to a supported web browser</h1>
+		<div class="flex align-start gap">
+			{% render "shared/translate", view.BrowserHelp() %}
+			<p class="margin-none-block-start">Campfire requires a modern web browser. Please use one of the browsers listed below and make sure auto-updates are enabled.</p>
+		</div>
+	</header>
+	<div class="browser-list flex align-center flex-wrap gap justify-center margin-block">
+		{% for browser in data %}
+			<div class="browser flex flex-column">
+				<img src="/assets/{{ browser.Icon }}" alt="" class="center">
+				<div class="flex flex-column align-center margin-block-start-half">
+					<strong>{{ browser.Name }}</strong>
+					<span>{{ browser.Minimum }}+</span>
+				</div>
+			</div>
+		{% end %}
+	</div>
+</div>

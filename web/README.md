@@ -447,6 +447,32 @@ routes `searches.Custom("Clear")` on the collection. See
 or inheriting filters must use `BindActions`. Standalone HTTP handlers
 keep their own access policy.
 
+### Browser compatibility
+
+Use `BrowserVersions` in a Before filter when an interface depends on
+specific browser features. For example, apply this filter only to Edit
+and keep Show available to older browsers.
+
+```go
+func (c *Products) checkBrowser(context.Context) (web.Response, error) {
+    versions := web.BrowserVersions{Chrome: "120", Firefox: "121", Safari: "17.2", Opera: "106", BlockIE: true}
+    if versions.Allows(c.Request.UserAgent()) {
+        return nil, nil
+    }
+    return func(w http.ResponseWriter) error {
+        http.Error(w, "Please upgrade your browser", http.StatusNotAcceptable)
+        return nil
+    }, nil
+}
+```
+
+Minimums compare decimal components, so 17.10 follows 17.2. Omit a
+family to leave it unrestricted. Missing versions, unknown clients and
+common crawlers pass. Chromium derivatives can advertise Chrome’s
+version. Treat this as a usability hint. Clients control the header.
+[Campfire](../examples/once/web/browser.go) renders a translated upgrade
+page and keeps its assets accessible.
+
 ## HTML pages
 
 For an HTML Show action, return a concrete value such as

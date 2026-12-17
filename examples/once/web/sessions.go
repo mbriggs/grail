@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -16,13 +15,9 @@ import (
 type Access struct {
 	ApplicationController
 	web.ViewContent
-	Brand                 domain.LoginPage
-	SupportEmail, Version string
-	Joining               bool
-}
-
-func newAccess(base ApplicationController) Access {
-	return Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL"), Version: cmp.Or(os.Getenv("APP_VERSION"), os.Getenv("GIT_REVISION"), "0")}
+	Brand        domain.LoginPage
+	SupportEmail string
+	Joining      bool
 }
 
 type Sessions struct{ Access }

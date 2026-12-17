@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"crypto/ecdh"
 	"crypto/rand"
 	"database/sql"
@@ -34,7 +35,7 @@ type Application struct {
 func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords, uploads *web.UploadLimit, public *http.ServeMux) http.Handler {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
-	access := newAccess(base)
+	access := Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
 	registration := Registration{Access: access}
 	root.Resource("first_run", FirstRuns{registration}.actions())
 	invited := Invited{registration}
@@ -131,7 +132,13 @@ func Routes(db *sql.DB) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	base := ApplicationController{FileLimit: limit, DB: db, Alerts: alerts, Invites: invites, Limits: cache.NewMemoryCounters(1 << 20)}
+	revision := os.Getenv("GIT_REVISION")
+	base := ApplicationController{
+		DB: db, Alerts: alerts, Invites: invites, FileLimit: limit,
+		Limits:  cache.NewMemoryCounters(1 << 20),
+		Version: cmp.Or(os.Getenv("APP_VERSION"), revision, "0"), revision: revision,
+		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/panel")),
+	}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(key)
 		if err != nil {

@@ -142,6 +142,12 @@ the same [registration form and permitted fields](web/registration.go).
 [ApplicationController](web/application_controller.go) handles sign-in,
 session changes and one-use alerts.
 
+Controller responses include the badge version in `X-Version` and
+`GIT_REVISION` in `X-Rev` when configured. Protected pages redirect
+guests to sign-in before the [browser check](web/browser.go). Campfire
+shows upgrade guidance below Safari 17.2, Chrome 120, Firefox 121 or
+Opera 104, and for Internet Explorer. Unknown clients can still sign in.
+
 [Invited](web/users.go) shares the guest and invitation checks between
 signup and verification. Run the [worker](cmd/worker/main.go) with
 `go run ./cmd/worker` in a second terminal. The worker checks the cable
