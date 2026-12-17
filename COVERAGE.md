@@ -6866,6 +6866,16 @@ TestVerifiedSignup covers retries, forged addresses, replay from a
 second client and rotation before mail delivery. Restoring the error
 flash for a successful request by overlay failed that test.
 
+### Campfire installation
+
+Once’s profile and avatar suites passed 28 tests with 136 assertions.
+`TestInstallHelp` replays the Edge user agent from Once. `TestAccountLogo`
+checks the public manifest before setup and after branding changes.
+`TestBrowserProfileMemberships` uses synthetic install events in Chromium
+to check prompt consumption and dismissal after installation. It does
+not install a native app. A compiler overlay treating string equality as
+an emptiness check failed both branches of `TestStringConditions`.
+
 ### Overlapping archive uploads
 
 Once's import controller and model passed 10 tests with 41 assertions.

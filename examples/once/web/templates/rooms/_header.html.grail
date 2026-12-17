@@ -13,6 +13,7 @@
 		<dialog id="notification-help" aria-labelledby="notification-title">
 			<h2 id="notification-title"></h2>
 			<p></p>
+			{% render "shared/install", view.InstallHelp() %}
 			<form method="dialog"><button autofocus>Close</button></form>
 		</dialog>
 	{% else %}

@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -46,6 +47,32 @@ func TestAccountLogo(t *testing.T) {
 		}
 		return h.Get("ETag")
 	}
+	manifest := func(name, version string) {
+		t.Helper()
+		w := guest.Get("/webmanifest.json", 200)
+		var m struct {
+			Name, Display, Scope string
+			Icons                []struct{ Src, Sizes, Purpose string }
+			Shortcuts            []struct{ URL string }
+			Screenshots          []struct{ Src string }
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+			t.Fatal(err)
+		}
+		if w.Header().Get("Set-Cookie") != "" || m.Name != name || m.Display != "standalone" || m.Scope != "/" ||
+			len(m.Icons) != 3 || m.Icons[0].Src != path+"?size=small&v="+version || m.Icons[0].Sizes != "192x192" ||
+			m.Icons[1].Src != path+"?v="+version || m.Icons[2].Src != m.Icons[1].Src || m.Icons[2].Purpose != "maskable" ||
+			len(m.Shortcuts) != 2 || m.Shortcuts[0].URL != "/rooms/opens/new" || m.Shortcuts[1].URL != "/users/me/profile" || len(m.Screenshots) != 3 {
+			t.Fatal(m, w.Header())
+		}
+		for _, shot := range m.Screenshots {
+			cfg, err := png.DecodeConfig(guest.Get(shot.Src, 200).Body)
+			if err != nil || cfg.Width != 1080 || cfg.Height != 2400 {
+				t.Fatal(shot.Src, cfg, err)
+			}
+		}
+	}
+	manifest("Campfire", "")
 	stock, small := logo("", 512), logo("?size=small", 192)
 	token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
@@ -89,6 +116,11 @@ func TestAccountLogo(t *testing.T) {
 		t.Fatal(brand, err)
 	}
 	roomLogo(brand.LogoVersion)
+	const name = `Ada's "Chats" & Co`
+	if _, err := db.Exec("UPDATE accounts SET name=?", name); err != nil {
+		t.Fatal(err)
+	}
+	manifest(name, brand.LogoVersion)
 	login := guest.Get("/session/new", 200).Body.String()
 	if !strings.Contains(login, `src="/account/logo?v=`+brand.LogoVersion+`"`) ||
 		strings.Contains(login, "ada@example.org") || strings.Contains(login, "mailto:") ||

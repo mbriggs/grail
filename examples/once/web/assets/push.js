@@ -85,3 +85,29 @@ function connect() {
     // Keep the subscription intact. A later page load can try again.
   })
 }
+
+if ("serviceWorker" in navigator && !matchMedia("(display-mode: standalone)").matches) {
+  let prompt
+  function refresh() {
+    document.querySelectorAll(".pwa__instructions").forEach(help => {
+      help.classList.toggle("pwa--can-install", !!prompt)
+    })
+  }
+  function clear() {
+    prompt = null
+    refresh()
+  }
+  window.addEventListener("beforeinstallprompt", event => {
+    if (!document.querySelector(".pwa__installer")) return
+    event.preventDefault()
+    prompt = event
+    refresh()
+  })
+  window.addEventListener("appinstalled", clear)
+  document.addEventListener("turbo:render", refresh)
+  document.addEventListener("click", event => {
+    if (!prompt || !event.target.closest(".pwa__installer button")) return
+    prompt.prompt()
+    clear()
+  })
+}

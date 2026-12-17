@@ -14,6 +14,8 @@ try {
     if (request.url().endsWith("/involvement")) requests.push(request.method())
   })
   await page.goto(profile)
+  assert.equal(await page.locator("link[rel=manifest]").getAttribute("href"), "/webmanifest.json")
+  assert.equal(await page.locator(".pwa__instructions").count(), 0)
   const menu = page.getByRole("list",{name:"Room notifications"})
   const names = ["All Talk","HQ","<em>Kevin</em>"]
   assert.deepEqual(await menu.getByRole("link").allTextContents(),names)
@@ -58,6 +60,24 @@ try {
   assert.equal(await page.getByLabel("Bio",{exact:true}).inputValue(),"")
   await row("HQ").getByRole("link").click()
   await page.waitForURL(url+"/rooms/2")
+
+  await page.setExtraHTTPHeaders({"User-Agent":"Chrome/130 Safari/537.36 Edg/130"})
+  await page.goto(profile)
+  await page.locator(".pwa__instructions summary").click()
+  const install = page.getByRole("button", {name:"Install now"})
+  assert.equal(await install.isVisible(), false)
+  const offer = () => page.evaluate(() => {
+    const event = new Event("beforeinstallprompt", {cancelable:true})
+    event.prompt = () => window.prompts = (window.prompts || 0) + 1
+    return !window.dispatchEvent(event)
+  })
+  assert.ok(await offer())
+  await install.click()
+  assert.equal(await page.evaluate(() => window.prompts), 1)
+  assert.equal(await install.isVisible(), false)
+  assert.ok(await offer())
+  await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")))
+  assert.equal(await install.isVisible(), false)
 } finally {
   await browser.close()
 }

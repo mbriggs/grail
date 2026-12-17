@@ -53,3 +53,31 @@ func TestUpgradePage(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallHelp(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.18363"
+	for _, tc := range []struct{ agent, want string }{
+		{edge, "install-edge.svg"},
+		{"Chrome/130 Safari/537.36 Edg/130", "install-edge.svg"},
+		{"Android Firefox/130", "menu-dots-vertical.svg"},
+		{"Macintosh AppleWebKit/605 Version/18 Safari/605", "Add to Dock"},
+		{"iPhone AppleWebKit/605 Version/18 Safari/605", "Safari for iPhone"},
+		{"iPad AppleWebKit/605 Version/18 Safari/605", "Safari for iPad"},
+		{"unknown", "Some platforms require"},
+		{"Firefox/130", ""},
+		{"Chrome/130 Safari/537.36", ""},
+	} {
+		req := httptest.NewRequest("GET", "/users/me/profile", nil)
+		req.Header.Set("User-Agent", tc.agent)
+		body := client.Do(req, 200).Body.String()
+		if !strings.Contains(body, tc.want) || strings.Contains(body, "pwa__instructions") != (tc.want != "") {
+			t.Errorf("%s: expected install help %q", tc.agent, tc.want)
+		}
+	}
+}

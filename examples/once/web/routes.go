@@ -87,6 +87,8 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	logos := Logos{base}.actions()
 	settings.Resource("logo", web.Actions{Destroy: logos.Destroy})
 	// Cacheable public reads must not issue a CSRF cookie.
+	manifest := web.BindActions(Manifest{DB: base.DB}, web.Methods[*Manifest]{Show: (*Manifest).Show})
+	public.HandleFunc("GET /webmanifest.json", manifest.Show)
 	public.HandleFunc("GET /account/logo", logos.Show)
 	people := People{ApplicationController: base}.actions()
 	settings.Resources("users", "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})

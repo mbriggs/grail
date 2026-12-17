@@ -157,21 +157,6 @@ pre {
   padding: 0.1em var(--inline-space-half);
 }
 
-/* PWA install */
-.pwa__instructions {
-  @media (display-mode: standalone) {
-    display: none;
-  }
-}
-
-.pwa__installer {
-  display: none;
-
-  .pwa--can-install & {
-    display: block;
-  }
-}
-
 /* Notification settings */
 .notifications-help {
   padding: var(--block-space) var(--inline-space);

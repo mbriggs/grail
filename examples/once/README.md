@@ -318,6 +318,11 @@ and notification permission can register again after a password change.
 Signing out removes that browser’s endpoint. Changing the password removes
 every device.
 
+To install Campfire, open **Edit profile** for browser-specific help or
+use your browser’s install menu. On iPhone and iPad, choose **Share** and
+**Add to Home Screen** in Safari, then open Campfire from the home screen
+to enable notifications. The installed app uses your account name and logo.
+
 Set `VAPID_PUBLIC_KEY` to the unpadded base64url encoding of an
 uncompressed P-256 public key to try browser registration on localhost
 or HTTPS. Click the bell to grant notification permission and subscribe.

@@ -1,0 +1,36 @@
+{% if data != "" %}
+	<details class="notifications-help pwa__instructions hide-in-pwa">
+		<summary class="btn">
+			<img src="/assets/install.svg" alt="" width="20" height="20">
+			<strong>Install Campfire as a web app.</strong>
+			<img src="/assets/disclosure.svg" alt="" width="10" height="10" class="disclosure">
+		</summary>
+		{% if data == "edge" %}
+			<ol>
+				<li>Click <img src="/assets/install-edge.svg" alt="the Install Campfire button" width="16" height="16"> in the address bar.</li>
+				<li>Click <em>Install</em>.</li>
+			</ol>
+		{% else if data == "firefox-android" %}
+			<ol>
+				<li>Tap the <img src="/assets/menu-dots-vertical.svg" alt="More options" width="16" height="16"> menu button.</li>
+				<li>Tap <em>Install</em> in the menu.</li>
+			</ol>
+		{% else if data == "mac" %}
+			<ol>
+				<li>Click <em>File</em> in the top left.</li>
+				<li>Click <em>Add to Dock…</em>.</li>
+			</ol>
+		{% else if data == "iPhone" || data == "iPad" %}
+			<p>To receive push notifications in Safari for {{ data }}, you must install Campfire as a web app.</p>
+			<ol>
+				<li>Tap <img src="/assets/ios-share.svg" alt="the share button" width="20" height="20">.</li>
+				<li>Tap <em>Add to Home Screen</em>.</li>
+			</ol>
+		{% else %}
+			<p>Some platforms require you to install Campfire as a web app to receive push notifications.</p>
+		{% end %}
+		<div class="pwa__installer">
+			<button type="button" class="btn btn--reversed center">Install now</button>
+		</div>
+	</details>
+{% end %}

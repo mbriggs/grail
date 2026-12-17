@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/mbriggs/grail/web"
 )
@@ -29,4 +30,27 @@ func (c *ApplicationController) checkBrowser(context.Context) (web.Response, err
 			{"Opera", "opera.svg", supported.Opera},
 		})
 	}, nil
+}
+
+// InstallHelp selects browser instructions only. Installation itself depends
+// on the browser offering a prompt, even on devices with the same user agent.
+func (c *ApplicationController) InstallHelp() string {
+	agent := c.Request.UserAgent()
+	has := func(s string) bool { return strings.Contains(agent, s) }
+	switch {
+	case has("Edge/"), has("Edg/"), has("EdgA/"), has("EdgiOS/"):
+		return "edge"
+	case has("Firefox/") && has("Android"):
+		return "firefox-android"
+	case has("Firefox/"), has("FxiOS/"), has("Chrome/"), has("CriOS/"):
+		return ""
+	case has("Safari/") && has("iPhone"):
+		return "iPhone"
+	case has("Safari/") && has("iPad"):
+		return "iPad"
+	case has("Safari/") && has("Macintosh"):
+		return "mac"
+	default:
+		return "other"
+	}
 }
