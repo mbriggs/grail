@@ -5976,9 +5976,16 @@ checks administrator rights inside the write transaction.
 
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
-`WithoutLayout` method adds seven framework lines. Campfire’s
-[picker](examples/once/web/mentions.go) drops three lines, the second
-template path, explicit slice binding and manual status. A fresh SQLite
+`WithoutLayout` method adds seven framework lines. The [emoji picker](examples/once/web/mentions.go) uses it directly.
+Once’s user picker negotiates HTML and JSON on one route. Grail now
+does the same with Controller.Negotiate and a layout-free view. Invalid
+query encoding fails before the directory lookup, since URL.Query
+silently drops malformed room IDs. A live Once probe with 21 matches
+returned 20 and one, a JSON total on both pages and a next link only
+on the first. HTML skips counting past the page. Grail rejects invalid
+page numbers like its people index. Once falls back to page one.
+
+A fresh SQLite
 shop opted its product index out while New retained the layout and CRUD
 passed. No generator or SQL changes. Against b493397, two interleaved
 500-request runs per build on Go 1.27.5 darwin/arm64 measured 289

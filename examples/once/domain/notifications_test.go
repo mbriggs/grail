@@ -59,11 +59,11 @@ func TestRoomPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	drain(false, 0)
-	list, err := Suggestions(ctx, db, 2, 1, "Ada")
-	if err != nil || len(list) != 1 {
+	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 2)
+	if err != nil || len(list.Users) != 1 {
 		t.Fatal(err)
 	}
-	mention := `<action-text-attachment sgid="` + list[0].Token + `"></action-text-attachment>`
+	mention := `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
 	post(1, "Hi @Ada")
 	drain(true, 0)
 	post(1, "Hi "+mention)

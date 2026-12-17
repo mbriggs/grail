@@ -371,7 +371,7 @@ function editorFor(field) {
   editor.setAttribute("rows", "1")
   editor.setAttribute("remote-images", "false")
   const stream = document.querySelector("[data-stream]").dataset
-  const prompts = [["@", "mention", "/rooms/" + stream.room + "/mentions"]]
+  const prompts = [["@", "mention", "/autocompletable/users?room_id=" + encodeURIComponent(stream.room)]]
   if (stream.emoji === "true") prompts.push([":", "custom-emoji", "/autocompletable/custom_emojis"])
   for (const [trigger, name, src] of prompts) {
     const prompt = document.createElement("lexxy-prompt")

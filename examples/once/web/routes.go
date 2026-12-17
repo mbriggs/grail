@@ -109,7 +109,6 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	suggestions := root.Scope("autocompletable")
 	suggestions.Resources("users", "id", UserSuggestions{base}.actions())
 	suggestions.Resources("custom_emojis", "id", EmojiSuggestions{base}.actions())
-	room.Resources("mentions", "id", Mentions{scoped}.actions())
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
 	shared := web.NewRoutes(http.NewServeMux()).Scope("rooms")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
@@ -29,15 +30,22 @@ func (c People) actions() web.Actions {
 }
 
 func (c *People) Index(ctx context.Context) (domain.PeoplePage, error) {
-	page := int32(1)
-	if raw, ok := c.Request.URL.Query()["page"]; ok {
-		var err error
-		page, err = params.Scalar[int32](raw)
-		if err != nil || page <= 0 {
-			return domain.PeoplePage{}, sql.ErrNoRows
-		}
+	page, err := pageNumber(c.Request.URL.Query())
+	if err != nil {
+		return domain.PeoplePage{}, err
 	}
 	return domain.People(ctx, c.DB, c.UserID, int64(page))
+}
+
+func pageNumber(q url.Values) (int32, error) {
+	if !q.Has("page") {
+		return 1, nil
+	}
+	page, err := params.Scalar[int32](q["page"])
+	if err != nil || page <= 0 {
+		return 0, sql.ErrNoRows
+	}
+	return page, nil
 }
 
 type personPage struct {

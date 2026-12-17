@@ -30,7 +30,7 @@ customElements.define("ping-people", class extends HTMLElement {
     combobox(input, async signal => {
       if (!input.value.trim()) return
       const query = new URLSearchParams({query:input.value})
-      const response = await fetch("/autocompletable/users?" + query, {signal})
+      const response = await fetch("/autocompletable/users?" + query, {signal, headers:{Accept:"application/json"}})
       if (!response.ok || response.redirected) return
       const people = await response.json()
       return people.filter(user => !selected.has(String(user.value))).map(user => {

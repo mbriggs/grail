@@ -70,8 +70,27 @@ func TestPingSuggestions(t *testing.T) {
 	const path = "/autocompletable/users"
 	webtest.New(t, app, "http://campfire.example").Get(path, 302)
 	s := signedIn(t, app, token)
+	page := s.Get(path+"?filter=ДАВ&query=ignored", 200)
+	if !strings.Contains(page.Body.String(), `<lexxy-prompt-item search="Давид"`) || !strings.Contains(strings.Join(page.Header().Values("Vary"), ","), "Accept") {
+		t.Fatal("missing HTML prompt or format validator", page.Header(), page.Body)
+	}
+	getJSON := func(query string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", path+"?"+query, nil)
+		r.Header.Set("Accept", "application/json")
+		return s.Do(r, status)
+	}
+	second := s.Get(path+"?filter=visitor&page=2", 200)
+	if strings.Count(second.Body.String(), "<lexxy-prompt-item ") != 1 || second.Header().Get("X-Total-Count") != "" {
+		t.Fatal(second.Header(), second.Body)
+	}
+	refuse := httptest.NewRequest("GET", path, nil)
+	refuse.Header.Set("Accept", "image/png")
+	s.Do(refuse, 406)
+	getJSON("room_id=%ZZ", 400)
+	s.Get(path+"?room_id=1;filter=visitor", 400)
 	for _, q := range []string{"0", "-1", "bad", "1&room_id=2", "999"} {
-		s.Get(path+"?room_id="+q, 404)
+		getJSON("room_id="+q, 404)
 	}
 	for _, tc := range []struct {
 		query string
@@ -79,11 +98,23 @@ func TestPingSuggestions(t *testing.T) {
 		name  string
 	}{
 		{"query=дав", 1, "Давид"},
+		{"filter=+&query=дав", 1, "Давид"},
 		{"query=visitor", 20, "Visitor"},
+		{"query=visitor&page=2", 1, "Visitor"},
 		{"room_id=1&filter=ДАВ", 0, ""},
 		{"room_id=1&query=keV", 1, "<em>Kevin</em>"},
 	} {
-		body := s.Get(path+"?"+tc.query, 200).Body.Bytes()
+		res := getJSON(tc.query, 200)
+		if tc.name == "Visitor" {
+			next := ""
+			if tc.count == 20 {
+				next = `<http://campfire.example/autocompletable/users?page=2&query=visitor>; rel="next"`
+			}
+			if res.Header().Get("X-Total-Count") != "21" || res.Header().Get("Link") != next {
+				t.Fatal(res.Header())
+			}
+		}
+		body := res.Body.Bytes()
 		var rows []struct {
 			Value  int64  `json:"value"`
 			Name   string `json:"name"`
@@ -102,6 +133,7 @@ func TestPingSuggestions(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
+	getJSON("room_id=1", 404)
 	s.Get(path+"?room_id=1", 404)
 	if strings.Contains(s.Get("/rooms/directs/new", 200).Body.String(), "Visitor") || !strings.Contains(s.Get("/rooms/directs/new?list=1", 200).Body.String(), "Visitor") {
 		t.Fatal("only the fallback should load the directory")

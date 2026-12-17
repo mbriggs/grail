@@ -60,11 +60,11 @@ func TestPortrait(t *testing.T) {
 	webtest.New(t, app, origin).Get(old, 302)
 	client.Get("/users/1/avatar", 404)
 	client.Get(strings.Replace(old, "/users/", "/users/x", 1), 404)
-	users, err := domain.Suggestions(ctx, db, 1, 1, "Ada")
-	if err != nil || len(users) != 1 {
-		t.Fatal(users, err)
+	matches, err := (domain.UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 1)
+	if err != nil || len(matches.Users) != 1 {
+		t.Fatal(matches, err)
 	}
-	client.Get("/users/"+users[0].Token+"/avatar", 404)
+	client.Get("/users/"+matches.Users[0].Token+"/avatar", 404)
 	response := client.Get(old, 200)
 	h := response.Header()
 	if h.Get("Content-Type") != "image/svg+xml" || !strings.Contains(response.Body.String(), ">AL</text>") || !strings.Contains(response.Body.String(), `fill="#BF7C2A"`) || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" || h.Get("Cache-Control") != "public, max-age=1800, stale-while-revalidate=604800" {

@@ -70,53 +70,71 @@ func (ref MessageRef) Quote(ctx context.Context, db *sql.DB, file string) (strin
 	return "file." + token, nil
 }
 
-func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query string) ([]Suggestion, error) {
-	if _, err := RoomHeader(ctx, db, viewer, room); err != nil {
-		return nil, err
-	}
-	return suggestUsers(ctx, db, query, ` JOIN memberships m ON u.id=m.user_id
+type UserSearch struct {
+	RoomID int64
+	Query  string
+	Page   int32
+	Count  bool // Continue past the page for clients that request a total.
+}
+
+type SuggestionPage struct {
+	Users []Suggestion
+	Total int64
+	More  bool
+}
+
+func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
+	scope := " WHERE u.status='active'"
+	var args []any
+	if s.RoomID != 0 {
+		if _, err := RoomHeader(ctx, db, viewer, s.RoomID); err != nil {
+			return SuggestionPage{}, err
+		}
+		scope = ` JOIN memberships m ON u.id=m.user_id
  JOIN memberships viewer ON viewer.room_id=m.room_id AND viewer.user_id=?
- WHERE m.room_id=? AND u.status='active'`, viewer, room)
-}
-
-func DirectorySuggestions(ctx context.Context, db *sql.DB, query string) ([]Suggestion, error) {
-	return suggestUsers(ctx, db, query, " WHERE u.status='active'")
-}
-
-func suggestUsers(ctx context.Context, db *sql.DB, query, scope string, args ...any) ([]Suggestion, error) {
+ WHERE m.room_id=? AND u.status='active'`
+		args = []any{viewer, s.RoomID}
+	}
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
-		return nil, err
+		return SuggestionPage{}, err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,`+avatarFields+` FROM users u`+avatarJoins+scope+` ORDER BY lower(u.name),u.id`, args...)
 	if err != nil {
-		return nil, err
+		return SuggestionPage{}, err
 	}
 	defer rows.Close()
 	fold := cases.Fold()
-	query = fold.String(query)
-	list := []Suggestion{}
-	for len(list) < 20 && rows.Next() {
+	query := fold.String(s.Query)
+	const size = 20
+	offset := int64(max(s.Page, 1)-1) * size
+	page := SuggestionPage{Users: []Suggestion{}}
+	for (s.Count || len(page.Users) < size) && rows.Next() {
 		var id int64
 		var name string
 		var link avatarLink
 		if err := rows.Scan(&id, &name, &link.secret, &link.version); err != nil {
-			return nil, err
+			return SuggestionPage{}, err
 		}
 		if !strings.Contains(fold.String(name), query) {
 			continue
 		}
+		page.Total++
+		if page.Total <= offset || len(page.Users) == size {
+			continue
+		}
 		token, err := keys.user.Sign(strconv.FormatInt(id, 10), time.Time{})
 		if err != nil {
-			return nil, err
+			return SuggestionPage{}, err
 		}
 		avatar, err := link.path(id, name)
 		if err != nil {
-			return nil, err
+			return SuggestionPage{}, err
 		}
-		list = append(list, Suggestion{ID: id, Name: name, Token: token, Avatar: avatar})
+		page.Users = append(page.Users, Suggestion{ID: id, Name: name, Token: token, Avatar: avatar})
 	}
-	return list, rows.Err()
+	page.More = page.Total > offset+size
+	return page, rows.Err()
 }
 
 type EmojiSuggestion struct {

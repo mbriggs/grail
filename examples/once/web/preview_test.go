@@ -14,8 +14,8 @@ import (
 func TestBrowserLinkPreview(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	users, err := domain.Suggestions(t.Context(), db, 1, 2, "Kevin")
-	if err != nil || len(users) != 1 {
+	matches, err := (domain.UserSearch{RoomID: 2, Query: "Kevin"}).Suggestions(t.Context(), db, 1)
+	if err != nil || len(matches.Users) != 1 {
 		t.Fatal("archive mention", err)
 	}
 	const link = "https://archive.example/post"
@@ -28,7 +28,7 @@ func TestBrowserLinkPreview(t *testing.T) {
 	} {
 		body := `<action-text-attachment content-type="` + opengraph.ContentType + `" ` + attrs + `></action-text-attachment>`
 		if editor == "mixed" {
-			body = `<div>Hey <action-text-attachment sgid="` + users[0].Token + `" content-type="application/vnd.campfire.mention"></action-text-attachment> check ` + body + `</div>`
+			body = `<div>Hey <action-text-attachment sgid="` + matches.Users[0].Token + `" content-type="application/vnd.campfire.mention"></action-text-attachment> check ` + body + `</div>`
 		} else {
 			body = standalone + body
 		}

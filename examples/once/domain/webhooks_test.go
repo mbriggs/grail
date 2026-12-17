@@ -29,11 +29,11 @@ func webhookRoom(t *testing.T, endpoint string) (*sql.DB, int64, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := Suggestions(ctx, db, 1, 1, "Bender")
-	if err != nil || len(list) != 1 {
+	list, err := (UserSearch{RoomID: 1, Query: "Bender"}).Suggestions(ctx, db, 1)
+	if err != nil || len(list.Users) != 1 {
 		t.Fatal("missing bot", err)
 	}
-	return db, room.ID, `<action-text-attachment sgid="` + list[0].Token + `"></action-text-attachment>`
+	return db, room.ID, `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
 }
 
 func hookRender(p Post) ([]byte, error) { return []byte(string(p.Body.HTML) + p.Filename), nil }

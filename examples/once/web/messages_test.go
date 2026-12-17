@@ -316,17 +316,17 @@ func TestMentionPicker(t *testing.T) {
 		}
 		return webtest.New(t, app, "http://campfire.example")
 	}
-	const path = "/rooms/1/mentions"
+	const path = "/autocompletable/users?room_id=1"
 	guest := open()
 	guest.Get(path, 302)
 	cookie := &http.Cookie{Name: "session_token", Value: token}
 	guest.SetCookie(cookie)
-	guest.Get("/rooms/bad/mentions", 404)
-	guest.Get("/rooms/2/mentions", 404)
-	if body := guest.Get(path+"?filter=absent", 200).Body.String(); strings.TrimSpace(body) != "" {
+	guest.Get("/autocompletable/users?room_id=bad", 404)
+	guest.Get("/autocompletable/users?room_id=2", 404)
+	if body := guest.Get(path+"&filter=absent", 200).Body.String(); strings.TrimSpace(body) != "" {
 		t.Fatal(body)
 	}
-	body := guest.Get(path+"?filter="+url.QueryEscape("дав"), 200).Body.String()
+	body := guest.Get(path+"&filter="+url.QueryEscape("дав"), 200).Body.String()
 	if !strings.HasPrefix(strings.TrimSpace(body), "<lexxy-prompt-item ") || !strings.Contains(body, "&lt;em&gt;Давид&lt;/em&gt;") || strings.Contains(body, "<em>") {
 		t.Fatal(body)
 	}
@@ -363,9 +363,9 @@ func BenchmarkMentionPicker(b *testing.B) {
 	for _, name := range []string{"match", "denied"} {
 		b.Run(name, func(b *testing.B) {
 			client := signedIn(b, app, token)
-			path, want := "/rooms/1/mentions?filter=ada", 200
+			path, want := "/autocompletable/users?room_id=1&filter=ada", 200
 			if name == "denied" {
-				path, want = "/rooms/2/mentions", 404
+				path, want = "/autocompletable/users?room_id=2", 404
 			}
 			b.ReportAllocs()
 			for b.Loop() {

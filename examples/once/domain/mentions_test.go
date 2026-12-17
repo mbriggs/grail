@@ -27,14 +27,14 @@ func TestRoomMentions(t *testing.T) {
  INSERT INTO memberships(room_id,user_id) VALUES(1,2);
  INSERT INTO rooms(name,type,creator_id) VALUES('Closed','Rooms::Closed',1);
  INSERT INTO memberships(room_id,user_id) VALUES(2,1)`)
-	if _, err := Suggestions(ctx, db, 3, 1, ""); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := (UserSearch{RoomID: 1}).Suggestions(ctx, db, 3); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("nonmember lookup", err)
 	}
-	list, err := Suggestions(ctx, db, 1, 1, "дав")
-	if err != nil || len(list) != 1 || list[0].Name != "Давид" {
+	list, err := (UserSearch{RoomID: 1, Query: "дав"}).Suggestions(ctx, db, 1)
+	if err != nil || len(list.Users) != 1 || list.Users[0].Name != "Давид" {
 		t.Fatalf("suggestions: %v %v", list, err)
 	}
-	token := list[0].Token
+	token := list.Users[0].Token
 	tag := `<action-text-attachment sgid="` + token + `" content="fake"><b>impostor</b></action-text-attachment>`
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
 	for _, bad := range []struct {
@@ -72,8 +72,8 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal("renamed", detail, err)
 	}
 	exec("UPDATE users SET status='banned' WHERE id=2")
-	list, err = Suggestions(ctx, db, 1, 1, "")
-	if err != nil || len(list) != 1 || list[0].Name != "Ada" {
+	list, err = (UserSearch{RoomID: 1}).Suggestions(ctx, db, 1)
+	if err != nil || len(list.Users) != 1 || list.Users[0].Name != "Ada" {
 		t.Fatal("inactive or outsider offered", list, err)
 	}
 	history, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
@@ -126,13 +126,13 @@ func TestEmojiAttachments(t *testing.T) {
 	tag := func(token string) string {
 		return `<action-text-attachment sgid="` + token + `" content-type="application/vnd.campfire.mention" content="impostor"></action-text-attachment>`
 	}
-	users, err := Suggestions(ctx, db, 1, 1, "Ada")
-	if err != nil || len(users) != 1 {
-		t.Fatal(users, err)
+	matches, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 1)
+	if err != nil || len(matches.Users) != 1 {
+		t.Fatal(matches, err)
 	}
-	input := tag(users[0].Token) + " " + tag(list[0].Token)
+	input := tag(matches.Users[0].Token) + " " + tag(list[0].Token)
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.Text), nil }
-	for _, forged := range []string{"emoji." + users[0].Token, strings.TrimPrefix(list[0].Token, "emoji.")} {
+	for _, forged := range []string{"emoji." + matches.Users[0].Token, strings.TrimPrefix(list[0].Token, "emoji.")} {
 		if _, err := (Draft{Body: tag(forged), ClientMessageID: "forged"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
 			t.Fatal("swapped attachment type", err)
 		}

@@ -100,3 +100,7 @@ unfurl_links_controller 8,21,33,40,55 | opengraph.TestPreview,opengraph.TestPrev
 unfurl_links_controller 62,70 | opengraph.TestPreview | Check the rewritten Twitter and X request targets and the resulting metadata.
 unfurl_links_controller 78,87,101 | publichttp.TestStalledResponse,publichttp.TestTricklingResponse | A local pipe checks idle timeout and the total deadline while reading slow headers and bodies.
 unfurl_links_controller 114,126 | opengraph.TestPreviewRedirectDeadline,opengraph.TestPreviewDNSDeadline,opengraph.TestPreviewDeadline | Use a simulated clock to check the shared ten-second deadline during redirects, DNS and the image probe.
+autocompletable/users_controller 8,15,34,41 | web.TestPingSuggestions,web.TestMentionPicker | One endpoint serves HTML prompts and JSON results. Check Unicode matching, room membership and denied access.
+autocompletable/users_controller 25 | web.TestPingSuggestions,web.TestBrowserRoomPeople,web.TestMentionPicker | Once returns HTML entities in JSON. Grail preserves names as text for DOM insertion and escapes the HTML prompt.
+autocompletable/custom_emojis_controller 8 | web.TestCustomEmoji | Check the signed prompt, image alt text and plain text shortcode.
+autocompletable/custom_emojis_controller 20,28 | domain.TestEmojiAttachments | Check the 20-result cap and prefix matches before substring matches.

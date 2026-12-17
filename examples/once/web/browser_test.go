@@ -140,13 +140,13 @@ func TestBrowserComposer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users, err := domain.Suggestions(ctx, db, 1, archive.ID, "Kevin")
-	if err != nil || len(users) != 1 {
+	matches, err := (domain.UserSearch{RoomID: archive.ID, Query: "Kevin"}).Suggestions(ctx, db, 1)
+	if err != nil || len(matches.Users) != 1 {
 		t.Fatal("archive mention", err)
 	}
 	body := `<div>Hello <strong>bold</strong> <em>italic</em> <del>gone</del> <a href="https://example.com/">link</a><br>second line</div>` +
 		"<h1>Heading</h1><blockquote>quoted</blockquote><pre>line 1\nline 2</pre><ul><li>one</li><li>two</li></ul><ol><li>first</li></ol>" +
-		`<div>Hey <action-text-attachment sgid="` + users[0].Token + `" content-type="application/octet-stream"></action-text-attachment></div>`
+		`<div>Hey <action-text-attachment sgid="` + matches.Users[0].Token + `" content-type="application/octet-stream"></action-text-attachment></div>`
 	if _, err := db.ExecContext(ctx, "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES (?,1,?,'trix',?)", archive.ID, body, time.Now().UnixMicro()); err != nil {
 		t.Fatal(err)
 	}

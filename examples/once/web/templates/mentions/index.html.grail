@@ -1,6 +1,6 @@
 {% for user in data %}
 	<lexxy-prompt-item search="{{ user.Name }}" sgid="{{ user.Token }}">
-		<template type="menu"><span>{{ user.Name }}</span></template>
+		<template type="menu"><img src="{{ user.Avatar }}" alt="" width="24" height="24"><span>{{ user.Name }}</span></template>
 		<template type="editor"><span class="mention">{{ user.Name }}</span></template>
 	</lexxy-prompt-item>
 {% end %}
