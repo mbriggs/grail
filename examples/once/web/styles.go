@@ -1,0 +1,62 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/web"
+)
+
+type CustomStyles struct{ ApplicationController }
+
+func (c CustomStyles) actions() web.Actions {
+	c.Heading, c.Paths = "Custom CSS", "/account/edit"
+	edit := web.Page("account/styles", (*CustomStyles).Edit)
+	c.Views = loadViews(edit)
+	return web.BindActions(c, web.Methods[*CustomStyles]{Show: (*CustomStyles).Show, Edit: edit.Run, Update: (*CustomStyles).Update})
+}
+
+func (*CustomStyles) Filters() web.Filters[*CustomStyles] {
+	return web.Filters[*CustomStyles]{
+		{Skip: "session", Only: []string{"Show"}},
+		{Before: (*CustomStyles).requireAdmin, Except: []string{"Show"}},
+	}
+}
+
+func (c *CustomStyles) Show(ctx context.Context) (web.Response, error) {
+	css, err := domain.Styles(ctx, c.DB)
+	if err != nil {
+		return nil, err
+	}
+	return accountCache.Serve(c.Request, []byte(css), func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(css))
+	}), nil
+}
+
+type stylePage struct{ CSS, Notice string }
+
+func (c *CustomStyles) Edit(ctx context.Context) (stylePage, error) {
+	css, err := domain.Styles(ctx, c.DB)
+	if err != nil {
+		return stylePage{}, err
+	}
+	notice, err := c.alert(ctx)
+	return stylePage{css, notice}, err
+}
+
+func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
+	css, err := web.FormText(c.Request, "account[custom_styles]")
+	if err != nil {
+		return status(400), nil
+	}
+	const edit = "/account/custom_styles/edit"
+	if err := domain.SetStyles(ctx, c.DB, c.UserID, css); err != nil {
+		return c.moderated(edit, err)
+	}
+	return c.redirectAlert(edit, "✓")
+}

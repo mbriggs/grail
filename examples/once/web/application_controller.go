@@ -21,8 +21,8 @@ type ApplicationController struct {
 	web.Controller
 	ApplicationHelper
 	web.Paths
-	DB        *sql.DB
-	UserID    int64
+	DB *sql.DB
+	domain.Viewer
 	Alerts    *web.FlashStore[string]
 	Invites   domain.InvitationsByMail
 	Limits    web.Counter
@@ -87,7 +87,7 @@ func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response,
 
 func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	id, err := domain.Resume(ctx, c.DB, sessionToken(r))
+	viewer, err := domain.CurrentViewer(ctx, c.DB, sessionToken(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
 		login := "/session/new"
 		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && path != "/session" && web.LocalPath(path) {
@@ -98,7 +98,7 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 	if err != nil {
 		return nil, err
 	}
-	c.UserID = id
+	c.Viewer = viewer
 	return nil, nil
 }
 
@@ -133,4 +133,18 @@ func (c *ApplicationController) transition(token, target string) web.Response {
 	c.Header().Add("Set-Cookie", cookie.String())
 	web.ResetCSRF(c, r)
 	return c.found(target)
+}
+
+func (c *ApplicationController) requireAdmin(context.Context) (web.Response, error) {
+	if !c.Administrator {
+		return status(403), nil
+	}
+	c.Header().Set("Referrer-Policy", "no-referrer")
+	return nil, nil
+}
+
+func (c *ApplicationController) guestStyles(ctx context.Context) (web.Response, error) {
+	version, err := domain.StylesVersion(ctx, c.DB)
+	c.StylesVersion = version
+	return nil, err
 }

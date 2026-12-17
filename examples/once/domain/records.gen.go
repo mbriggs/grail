@@ -11,15 +11,16 @@ import (
 )
 
 type Account struct {
-	revision                            *Account    `db:"-" json:"-"`
-	ID                                  int64       `db:"id"`
-	Name                                string      `db:"name"`
-	VerifyEmailAddresses                bool        `db:"verify_email_addresses"`
-	RestrictRoomCreation                bool        `db:"restrict_room_creation"`
-	RestrictCustomEmojiToAdministrators bool        `db:"restrict_custom_emoji_to_administrators"`
-	Invitation                          *Invitation `db:"-" json:"-"`
-	Logo                                *Logo       `db:"-" json:"-"`
-	MentionKey                          *MentionKey `db:"-" json:"-"`
+	revision                            *Account     `db:"-" json:"-"`
+	ID                                  int64        `db:"id"`
+	Name                                string       `db:"name"`
+	VerifyEmailAddresses                bool         `db:"verify_email_addresses"`
+	RestrictRoomCreation                bool         `db:"restrict_room_creation"`
+	RestrictCustomEmojiToAdministrators bool         `db:"restrict_custom_emoji_to_administrators"`
+	CustomStyle                         *CustomStyle `db:"-" json:"-"`
+	Invitation                          *Invitation  `db:"-" json:"-"`
+	Logo                                *Logo        `db:"-" json:"-"`
+	MentionKey                          *MentionKey  `db:"-" json:"-"`
 }
 
 func snapshotAccount(row *Account) {
@@ -60,6 +61,7 @@ type tableAccount struct {
 	VerifyEmailAddresses                arel.Column[*Account, bool]
 	RestrictRoomCreation                arel.Column[*Account, bool]
 	RestrictCustomEmojiToAdministrators arel.Column[*Account, bool]
+	CustomStyle                         childAssociation[Account, CustomStyle]
 	Invitation                          childAssociation[Account, Invitation]
 	Logo                                childAssociation[Account, Logo]
 	MentionKey                          childAssociation[Account, MentionKey]
@@ -72,6 +74,14 @@ var Accounts = tableAccount{
 	VerifyEmailAddresses:                "verify_email_addresses",
 	RestrictRoomCreation:                "restrict_room_creation",
 	RestrictCustomEmojiToAdministrators: "restrict_custom_emoji_to_administrators",
+	CustomStyle: childAssociation[Account, CustomStyle]{sqlite.NewAssociation("Account.CustomStyle", relationCustomStyle(), []string{"account_id"}, func(row *Account) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Account, items []CustomStyle) {
+		row.CustomStyle = nil
+		if len(items) > 0 {
+			row.CustomStyle = &items[0]
+		}
+	}).WithParent("accounts", []string{"id"}).WithInverse("CustomStyle.Account", func(child *CustomStyle, owner *Account) { child.Account = owner }), &storeCustomStyle, childPlanner[CustomStyle](opsCustomStyle{}).writePlan},
 	Invitation: childAssociation[Account, Invitation]{sqlite.NewAssociation("Account.Invitation", relationInvitation(), []string{"account_id"}, func(row *Account) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Account, items []Invitation) {
@@ -1135,6 +1145,176 @@ func (opsCustomEmoji) writePlan(row CustomEmoji, collect bool) ([]any, record.Ro
 		return nil, fields, nil
 	}
 	return []any{before.ID}, fields, nil
+}
+
+type CustomStyle struct {
+	revision  *CustomStyle `db:"-" json:"-"`
+	AccountID int64        `db:"account_id"`
+	Version   string       `db:"version"`
+	Css       string       `db:"css"`
+	Account   *Account     `db:"-" json:"-"`
+}
+
+func snapshotCustomStyle(row *CustomStyle) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsCustomStyle) Original(row CustomStyle) (CustomStyle, bool) {
+	if row.revision == nil {
+		return CustomStyle{}, false
+	}
+	baseline := *row.revision
+	snapshotCustomStyle(&baseline)
+	return *baseline.revision, true
+}
+
+type opsCustomStyle struct{}
+
+var batchesCustomStyle = record.BatchSchema[CustomStyle]{Keys: []record.BatchKey{
+	{Columns: []string{"account_id"}, Primary: true},
+}, Columns: map[string]func(*CustomStyle) any{
+	"account_id": func(row *CustomStyle) any { return row.AccountID },
+	"version":    func(row *CustomStyle) any { return row.Version },
+	"css":        func(row *CustomStyle) any { return row.Css },
+}}
+
+func relationCustomStyle() sqlite.Relation[CustomStyle] {
+	return sqlite.From[CustomStyle]("", "custom_styles", []string{"account_id", "version", "css"}, func(row *CustomStyle) []any { return []any{&row.AccountID, &row.Version, &row.Css} }).WithBatchSchema(&batchesCustomStyle).WithSnapshot(snapshotCustomStyle)
+}
+
+type tableCustomStyle struct {
+	sqlite.Relation[CustomStyle]
+	opsCustomStyle
+	AccountID arel.Number[*CustomStyle, int64, int64, float64]
+	Version   arel.SQLiteText[*CustomStyle]
+	Css       arel.SQLiteText[*CustomStyle]
+	Account   sqlite.Association[CustomStyle, Account]
+}
+
+var CustomStyles = tableCustomStyle{
+	Relation:  relationCustomStyle(),
+	AccountID: arel.NumericColumn[*CustomStyle, int64, int64, float64]("account_id"),
+	Version:   arel.SQLiteTextColumn[*CustomStyle]("version"),
+	Css:       arel.SQLiteTextColumn[*CustomStyle]("css"),
+	Account: sqlite.NewAssociation("CustomStyle.Account", relationAccount(), []string{"id"}, func(row *CustomStyle) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.AccountID)}
+	}, func(row *CustomStyle, items []Account) {
+		row.Account = nil
+		if len(items) > 0 {
+			row.Account = &items[0]
+		}
+	}).WithForeignKeys([]string{"account_id"}).WithInverse("Account.CustomStyle", func(child *Account, owner *CustomStyle) { child.CustomStyle = owner }),
+}
+
+func (opsCustomStyle) Diff(before, after *CustomStyle) record.Diff[CustomStyle] {
+	var d record.Diff[CustomStyle]
+	record.Compare(&d, &CustomStyles.AccountID, before.AccountID, after.AccountID)
+	record.Compare(&d, &CustomStyles.Version, before.Version, after.Version)
+	record.Compare(&d, &CustomStyles.Css, before.Css, after.Css)
+	return d
+}
+func defaultsCustomStyle() CustomStyle {
+	return CustomStyle{}
+}
+
+var storeCustomStyle = sqlite.NewStore[CustomStyle]("", "custom_styles", []string{"account_id"}, []string{"account_id", "version", "css"}, []string(nil), relationCustomStyle())
+
+func (opsCustomStyle) BuildInsert(rows []record.Row[CustomStyle], opts record.InsertOptions[CustomStyle]) (arel.Mutation[*CustomStyle], error) {
+	return storeCustomStyle.BuildInsert(rows, opts)
+}
+
+func (opsCustomStyle) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomStyle], opts record.InsertOptions[CustomStyle]) ([]CustomStyle, error) {
+	return storeCustomStyle.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsCustomStyle) BuildUpsert(rows []record.Row[CustomStyle], opts record.UpsertOptions[CustomStyle]) (arel.Mutation[*CustomStyle], error) {
+	return storeCustomStyle.BuildUpsert(rows, opts)
+}
+
+func (opsCustomStyle) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomStyle], opts record.UpsertOptions[CustomStyle]) ([]CustomStyle, error) {
+	return storeCustomStyle.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsCustomStyle) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomStyle]) (CustomStyle, bool, error) {
+	return storeCustomStyle.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsCustomStyle) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomStyle]) (CustomStyle, bool, error) {
+	return storeCustomStyle.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsCustomStyle) Key(keyAccountID int64) record.Key[CustomStyle] {
+	return record.NewKey[CustomStyle](arel.Arg("", "INTEGER", keyAccountID))
+}
+
+func (opsCustomStyle) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[CustomStyle]) (CustomStyle, error) {
+	return storeCustomStyle.Create(ctx, db, fields...)
+}
+
+func (opsCustomStyle) Find(ctx context.Context, db sqlite.DB, keyAccountID int64) (CustomStyle, error) {
+	return storeCustomStyle.Find(ctx, db, keyAccountID)
+}
+
+func (opsCustomStyle) Update(ctx context.Context, db sqlite.DB, keyAccountID int64, fields ...record.Assignment[CustomStyle]) (CustomStyle, error) {
+	return storeCustomStyle.Update(ctx, db, []any{keyAccountID}, fields...)
+}
+
+func (opsCustomStyle) Destroy(ctx context.Context, db sqlite.DB, keyAccountID int64) (CustomStyle, error) {
+	return storeCustomStyle.Destroy(ctx, db, keyAccountID)
+}
+
+var draftCustomStyle = defaultsCustomStyle()
+
+func (opsCustomStyle) New() CustomStyle {
+	row := defaultsCustomStyle()
+	row.revision = &draftCustomStyle
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsCustomStyle) Changes(row CustomStyle) record.Diff[CustomStyle] {
+	if row.revision == nil {
+		return record.Diff[CustomStyle]{}
+	}
+	before := row.revision
+	if row.revision != &draftCustomStyle {
+		row.AccountID = before.AccountID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsCustomStyle) Save(ctx context.Context, db sqlite.DB, row CustomStyle) (CustomStyle, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return CustomStyle{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeCustomStyle.Update(ctx, db, keys, fields...)
+}
+
+func (opsCustomStyle) writePlan(row CustomStyle, collect bool) ([]any, record.Row[CustomStyle], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked CustomStyle: use New or load a full record")
+	}
+	insert := before == &draftCustomStyle
+	var fields record.Row[CustomStyle]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &CustomStyles.AccountID, before.AccountID, row.AccountID, false)
+		}
+		record.AppendChange(&fields, &CustomStyles.Version, before.Version, row.Version, insert)
+		record.AppendChange(&fields, &CustomStyles.Css, before.Css, row.Css, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.AccountID}, fields, nil
 }
 
 type Invitation struct {

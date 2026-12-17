@@ -273,6 +273,12 @@ CREATE TABLE webhook_deliveries (
     UNIQUE (message_id,bot_id)
 )
 ;
+CREATE TABLE custom_styles (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    version TEXT NOT NULL,
+    css TEXT NOT NULL
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -520,3 +526,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216220500);
 INSERT INTO schema_migrations(version) VALUES (20261216222400);
 INSERT INTO schema_migrations(version) VALUES (20261216224700);
 INSERT INTO schema_migrations(version) VALUES (20261216234000);
+INSERT INTO schema_migrations(version) VALUES (20261216235500);

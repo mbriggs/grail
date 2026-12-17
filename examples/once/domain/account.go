@@ -2,8 +2,10 @@ package domain
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -63,3 +65,29 @@ func SettingsFor(ctx context.Context, db *sql.DB, viewer int64) (AccountDetails,
 		Scan(&a.Name, &a.JoinCode, &a.LogoVersion, &a.Admin, &a.VerifyEmailAddresses, &a.RestrictRoomCreation, &a.RestrictEmoji)
 	return a, err
 }
+
+// SetStyles checks authority in the write, even if the administrator
+// lost access after the request filter ran.
+func SetStyles(ctx context.Context, db *sql.DB, user int64, css string) error {
+	version := ""
+	if strings.TrimSpace(css) != "" {
+		version = fmt.Sprintf("%x", sha256.Sum256([]byte(css)))
+	}
+	return accountChange(db.ExecContext(ctx, `INSERT INTO custom_styles(account_id,version,css)
+ SELECT 1,?,? FROM users WHERE id=? AND role='administrator' AND status='active'
+ ON CONFLICT(account_id) DO UPDATE SET version=excluded.version,css=excluded.css`, version, css, user))
+}
+
+func Styles(ctx context.Context, db *sql.DB) (string, error) {
+	var css string
+	err := db.QueryRowContext(ctx, "SELECT coalesce((SELECT css FROM custom_styles WHERE account_id=1),'')").Scan(&css)
+	return css, err
+}
+
+func StylesVersion(ctx context.Context, db *sql.DB) (string, error) {
+	var version string
+	err := db.QueryRowContext(ctx, "SELECT "+stylesVersion).Scan(&version)
+	return version, err
+}
+
+const stylesVersion = "coalesce((SELECT version FROM custom_styles WHERE account_id=1),'')"

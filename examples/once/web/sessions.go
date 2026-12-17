@@ -27,7 +27,11 @@ func (c Sessions) actions() web.Actions {
 }
 
 func (*Sessions) Filters() web.Filters[*Sessions] {
-	return web.Filters[*Sessions]{{Skip: "session", Only: []string{"New", "Create"}}, {Before: (*Sessions).ensureUser, Only: []string{"New"}}}
+	return web.Filters[*Sessions]{
+		{Skip: "session", Only: []string{"New", "Create"}},
+		{Before: (*Sessions).guestStyles, Only: []string{"New", "Create"}},
+		{Before: (*Sessions).ensureUser, Only: []string{"New"}},
+	}
 }
 
 type loginForm struct{ ReturnTo, Email, Error string }

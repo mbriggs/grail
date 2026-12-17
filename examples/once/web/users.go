@@ -15,6 +15,7 @@ type Invited struct{ Registration }
 func (*Invited) Filters() web.Filters[*Invited] {
 	return web.Filters[*Invited]{
 		{Skip: "session"},
+		{Before: (*Invited).guestStyles, Only: []string{"Show"}},
 		{Before: (*Invited).requireGuest},
 		{Before: (*Invited).verifyJoinCode},
 	}

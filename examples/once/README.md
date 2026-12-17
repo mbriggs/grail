@@ -31,6 +31,16 @@ The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.
 
+## Change the account stylesheet
+
+As an administrator, open **Account settings → Custom CSS**. Save with
+the button, Control+Enter or Command+Enter. Save an empty editor to
+remove the stylesheet. Pages pick up changes on their next load.
+
+The stylesheet is public and applies to sign-in pages too. Only grant
+administration to people you trust with everyone’s interface. CSS can
+hide controls or load remote resources. Keep secrets out of this file.
+
 ## Post from a bot
 
 As an administrator, open **Account settings → Chat bots** and add a

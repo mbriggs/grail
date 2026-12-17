@@ -62,6 +62,9 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	bots := Bots{ApplicationController: base}.actions()
 	settings.Resources("bots", "id", bots).Resource("key", web.Actions{Update: bots.Custom("ResetKey")})
 	settings.Resource("join_code", web.Actions{Create: account.Create})
+	styles := CustomStyles{base}.actions()
+	settings.Resource("custom_styles", web.Actions{Edit: styles.Edit, Update: styles.Update})
+	public.HandleFunc("GET /account/custom_styles", styles.Show)
 	logos := Logos{base}.actions()
 	settings.Resource("logo", web.Actions{Destroy: logos.Destroy})
 	// Cacheable public reads must not issue a CSRF cookie.

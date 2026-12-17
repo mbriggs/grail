@@ -6085,3 +6085,22 @@ references skip the lookup. Once’s message, bot and webhook checks passed
 44 tests with 139 assertions.
 Chromium selected a bot in the composer and saw the worker’s reply
 arrive in the open room without a reload.
+
+### Campfire custom styles
+
+Once’s controller and system tests passed 8 cases with 27 assertions.
+[Chromium](examples/once/web/testdata/styles.mjs) saved two revisions
+by keyboard, checked computed colors and inert markup, then cleared the
+stylesheet. [HTTP tests](examples/once/web/styles_test.go) cover public
+revalidation, member denial and the write guard. Authenticated layouts
+read the digest with the session. Guest forms add one scalar lookup.
+Bot administration and logo uploads save one user lookup each.
+
+Rails combines `stale?` with `expires_in`. [PublicCache](web/content.go)
+takes over three manual ETag and expiry header pairs and shares the
+staged cookie check. Disabling that check failed both public regressions.
+A generated shop served a CSV price list with 200, 304 and 206 responses
+(2.18 s edit-to-test run). The helper adds 37 net framework lines and
+no generated code or SQL. The account table association and new style
+record add 180 net generated lines. Binary size and allocation changes
+remain unmeasured.

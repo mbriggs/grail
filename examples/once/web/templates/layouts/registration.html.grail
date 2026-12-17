@@ -16,6 +16,7 @@
 		<link rel="stylesheet" href="/assets/layout.css">
 		<link rel="stylesheet" href="/assets/signup.css">
 		<link rel="stylesheet" href="/assets/utilities.css">
+		{% if view.StylesVersion != "" %}<link rel="stylesheet" href="/account/custom_styles?v={{ view.StylesVersion }}" data-turbo-track="reload">{% end %}
 		<script type="module" src="/assets/setup.js"></script>
 	</head>
 	<body class="signup">

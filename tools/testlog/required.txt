@@ -738,6 +738,7 @@ github.com/mbriggs/grail/examples/once/domain.TestMessageSearch
 github.com/mbriggs/grail/examples/once/domain.TestSearchPlan
 github.com/mbriggs/grail/examples/once/web.TestSearches
 github.com/mbriggs/grail/examples/once/web.TestBotAdministration
+github.com/mbriggs/grail/examples/once/web.TestCustomStyles
 github.com/mbriggs/grail/examples/once/web.TestBotMessages
 github.com/mbriggs/grail/examples/once/web.TestBotHistory
 github.com/mbriggs/grail/examples/once/web.TestBotEdits

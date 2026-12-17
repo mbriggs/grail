@@ -2,7 +2,6 @@ package web
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"fmt"
 	"hash/crc32"
 	"net/http"
@@ -29,20 +28,15 @@ func (c *Avatars) portrait(p domain.Portrait) (web.Response, error) {
 		} else {
 			data = initials(p)
 		}
-	}
-	return func(w http.ResponseWriter) error {
-		w.Header().Set("Cache-Control", "public, max-age=1800, stale-while-revalidate=604800")
-		w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(data)))
-		if photo != nil {
-			photo(w, c.Request)
-		} else {
+		photo = func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "image/svg+xml")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-			http.ServeContent(w, c.Request, "", time.Time{}, bytes.NewReader(data))
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 		}
-		return nil
-	}, nil
+	}
+	cache := web.PublicCache{MaxAge: 30 * time.Minute, StaleWhileRevalidate: 7 * 24 * time.Hour}
+	return cache.Serve(c.Request, data, photo), nil
 }
 
 var avatarColors = [...]string{

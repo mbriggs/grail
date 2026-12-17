@@ -90,25 +90,36 @@ func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string
 	return token, nil
 }
 
+// Viewer carries the account layout and authorization fields in the
+// existing session read. Socket and write checks only need the user ID.
+type Viewer struct {
+	UserID        int64
+	Administrator bool
+	StylesVersion string
+}
+
+func CurrentViewer(ctx context.Context, db sqlite.DB, token string) (Viewer, error) {
+	var v Viewer
+	err := resume(ctx, db, token, "user_id,role='administrator',"+stylesVersion, &v.UserID, &v.Administrator, &v.StylesVersion)
+	return v, err
+}
+
 func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
-	if token == "" {
-		return 0, ErrUnauthorized
-	}
-	rows, err := db.QueryContext(ctx, `SELECT user_id FROM sessions JOIN users ON users.id=sessions.user_id
- WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, tokenDigest(token), time.Now().Unix())
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return 0, err
-		}
-		return 0, ErrUnauthorized
-	}
 	var id int64
-	err = rows.Scan(&id)
+	err := resume(ctx, db, token, "user_id", &id)
 	return id, err
+}
+
+func resume(ctx context.Context, db sqlite.DB, token, fields string, dst ...any) error {
+	if token == "" {
+		return ErrUnauthorized
+	}
+	err := sqlite.ScanRow(ctx, db, "SELECT "+fields+` FROM sessions JOIN users ON users.id=sessions.user_id
+ WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, []any{tokenDigest(token), time.Now().Unix()}, dst...)
+	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		return ErrUnauthorized
+	}
+	return err
 }
 
 func SignOut(ctx context.Context, db *sql.DB, token, endpoint string) error {

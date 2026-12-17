@@ -21,6 +21,7 @@ type PasswordResets struct {
 
 func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
 	return web.Filters[*PasswordResets]{{Skip: "session"},
+		{Before: (*PasswordResets).guestStyles, Only: []string{"New", "Show"}},
 		{Before: (*PasswordResets).ensureUser, Only: []string{"New"}},
 		{Before: (*PasswordResets).throttle, Only: []string{"Create", "Update"}},
 	}

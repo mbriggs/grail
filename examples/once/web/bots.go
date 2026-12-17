@@ -32,21 +32,9 @@ func (c Bots) actions() web.Actions {
 
 func (*Bots) Filters() web.Filters[*Bots] {
 	return web.Filters[*Bots]{
-		{Before: (*Bots).authorize},
+		{Before: (*Bots).requireAdmin},
 		{Before: (*Bots).setBot, Only: []string{"Edit", "Update", "Destroy", "ResetKey"}},
 	}
-}
-
-func (c *Bots) authorize(ctx context.Context) (web.Response, error) {
-	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
-	if err != nil {
-		return nil, err
-	}
-	if u.Role != "administrator" || u.Status != "active" {
-		return status(403), nil
-	}
-	c.Header().Set("Referrer-Policy", "no-referrer")
-	return nil, nil
 }
 
 func (c *Bots) setBot(context.Context) (web.Response, error) {

@@ -3,16 +3,17 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"fmt"
 	"mime/multipart"
 	"net/http"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
+
+var accountCache = web.PublicCache{MaxAge: 5 * time.Minute, StaleWhileRevalidate: 7 * 24 * time.Hour}
 
 type Logos struct{ ApplicationController }
 
@@ -37,12 +38,9 @@ func (c *Logos) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(w http.ResponseWriter) error {
-		w.Header().Set("Cache-Control", "public, max-age=300, stale-while-revalidate=604800")
-		w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(data)))
-		storage.ServePNG(w, c.Request, bytes.NewReader(data))
-		return nil
-	}, nil
+	return accountCache.Serve(c.Request, data, func(w http.ResponseWriter, r *http.Request) {
+		storage.ServePNG(w, r, bytes.NewReader(data))
+	}), nil
 }
 
 func (c *Logos) Destroy(ctx context.Context) (web.Response, error) {
@@ -50,11 +48,7 @@ func (c *Logos) Destroy(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.Response, error) {
-	user, err := domain.Users.Find(ctx, c.DB, c.UserID)
-	if err != nil {
-		return nil, err
-	}
-	if user.Role != "administrator" {
+	if !c.Administrator {
 		return status(403), nil
 	}
 	data, err := web.ReadUpload(file)

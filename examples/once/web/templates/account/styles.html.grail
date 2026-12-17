@@ -1,0 +1,10 @@
+<a href="/account/edit">Back to account settings</a>
+{% if data.Notice != "" %}<p role="status">{{ data.Notice }}</p>{% end %}
+<p>Add custom CSS styles. Use caution, you could break things.</p>
+{% render "shared/form", view.Forms().Submission("/account/custom_styles", "PATCH") do %}
+	<label>Custom CSS
+		<textarea name="account[custom_styles]" placeholder="Add CSS styles…" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="16" cols="60">{{ data.CSS }}</textarea>
+	</label>
+	<button>Save changes</button>
+{% end %}
+<script type="module" src="/assets/custom-styles.js"></script>

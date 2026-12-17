@@ -4,6 +4,7 @@
 <p>Share to invite more people</p>
 <a id="invite_url" href="/join/{{ data.JoinCode }}">/join/{{ data.JoinCode }}</a>
 {% if data.Admin %}
+	<a href="/account/custom_styles/edit">Custom CSS</a>
 	<a href="/account/bots">Chat bots</a>
 	<form action="/account" method="post" enctype="multipart/form-data">
 		{{ view.Forms().Submission("/account", "PATCH").Hidden }}
