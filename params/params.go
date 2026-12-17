@@ -1,4 +1,4 @@
-// Package params applies an operation's permitted scalar fields to a Go value.
+// Package params applies an operation's permitted fields to a Go value.
 package params
 
 import (
@@ -36,8 +36,8 @@ var word = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 var acronym = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 
 // Permit resolves only explicitly selected, exported fields with matching db
-// tags and scalar types. Call Must at setup for fixed selections or check
-// Err before handling input for a dynamic definition.
+// tags and scalar or *multipart.FileHeader types. Call Must at setup for
+// fixed selections or check Err before handling input for a dynamic definition.
 func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 	t := reflect.TypeFor[T]()
 	root := strings.ToLower(word.ReplaceAllString(acronym.ReplaceAllString(t.Name(), "${1}_$2"), "${1}_$2"))
@@ -98,6 +98,10 @@ func resolve[T any](t reflect.Type, column model.Attribute[T], name string) (int
 	}
 	typ := t.Field(index).Type
 	switch column.(type) {
+	case model.TypedField[T, *multipart.FileHeader]:
+		if typ == reflect.TypeFor[*multipart.FileHeader]() {
+			return index, setFile
+		}
 	case model.TypedField[T, string]:
 		return index, bind[string](typ)
 	case model.TypedField[T, time.Time]:
@@ -112,6 +116,14 @@ func resolve[T any](t reflect.Type, column model.Attribute[T], name string) (int
 		return index, bind[int64](typ)
 	}
 	return -1, nil
+}
+
+func setFile(dst any, v value) error {
+	if len(v.files) != 1 || v.files[0] == nil || len(v.form) != 0 || v.json {
+		return invalid
+	}
+	*dst.(**multipart.FileHeader) = v.files[0]
+	return nil
 }
 
 func bind[V scalar](typ reflect.Type) setter {
@@ -146,12 +158,14 @@ func (s Selection[T]) Apply(old T, values url.Values) (T, error) {
 
 // ApplyMultipart reads a parsed multipart body. A file under any permitted
 // scalar key invalidates the whole edit, even if the text part is missing.
+// A *multipart.FileHeader accepts one file and no text. Check its size
+// before opening it and finish reading within the request.
 func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	if form == nil {
 		return s.Apply(old, nil)
 	}
 	return s.cast(old, func(f field[T]) value {
-		return value{form: form.Value[f.key], file: len(form.File[f.key]) != 0}
+		return value{form: form.Value[f.key], files: form.File[f.key]}
 	})
 }
 
@@ -241,7 +255,7 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 			continue
 		}
 		submitted = true
-		if v.file || f.assign(row.Field(f.index).Addr().Interface(), v) != nil {
+		if f.assign(row.Field(f.index).Addr().Interface(), v) != nil {
 			issues.AddCode(f.column, "cast", "Invalid value.")
 		}
 	}
@@ -257,13 +271,13 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 var invalid = errors.New("invalid scalar")
 
 type value struct {
-	file bool
-	form []string
-	raw  json.RawMessage
-	json bool
+	files []*multipart.FileHeader
+	form  []string
+	raw   json.RawMessage
+	json  bool
 }
 
-func (v value) present() bool { return v.file || v.json || len(v.form) > 0 }
+func (v value) present() bool { return len(v.files) > 0 || v.json || len(v.form) > 0 }
 
 type scalar interface {
 	string | int16 | int32 | int64 | bool | time.Time
@@ -283,6 +297,9 @@ func setNullable[V scalar](dst **V, v value) error {
 }
 
 func set[V scalar](dst *V, v value) error {
+	if len(v.files) > 0 {
+		return invalid
+	}
 	if !v.json {
 		if flag, ok := any(dst).(*bool); ok && checkedPair(v.form) {
 			*flag = true

@@ -60,3 +60,18 @@ Supported types are string, bool, int16, int32, int64, a calendar date
 boolean accepts the ordered hidden and checked pair. On any failure
 the original value is returned intact. Validate and check the edit
 version before saving. See [validation responses](../model/README.md#shared-responses).
+
+## File fields
+
+For a multipart operation input, declare a field of type
+`*multipart.FileHeader` from `mime/multipart` with the tag `db:"photo"`.
+Permit it with `model.Field[Listing, *multipart.FileHeader]("photo")`.
+A file alone satisfies the requirement for at least one permitted field.
+Repeated files, text under the same key and JSON substitutes reject the
+whole edit. An unselected browser control can submit an empty text part.
+Use [web.SingleFile](../web/README.md#files-and-secrets) when that should
+mean omission.
+
+Check ownership and `Photo.Size` before calling `web.ReadUpload(input.Photo)`
+or opening the file. A request owns the temporary file. Never store its
+header for a worker. Treat the filename and media type as untrusted.

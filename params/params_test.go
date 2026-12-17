@@ -3,6 +3,7 @@ package params
 import (
 	"encoding/json"
 	"errors"
+	"mime/multipart"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
@@ -316,5 +317,44 @@ func TestJSONObject(t *testing.T) {
 	obj, nested := JSONObject(outer["item"])
 	if !ok || !nested || string(obj["id"]) != "9007199254740993" {
 		t.Fatal(obj)
+	}
+}
+
+func TestFileField(t *testing.T) {
+	type input struct {
+		Title string                `db:"title"`
+		Photo *multipart.FileHeader `db:"photo"`
+	}
+	const title = model.Field[input, string]("title")
+	const photo = model.Field[input, *multipart.FileHeader]("photo")
+	selection := Permit(title, photo).Must()
+	old := input{"old", &multipart.FileHeader{Filename: "old.png"}}
+	f := &multipart.FileHeader{Filename: "new.png"}
+	for _, tc := range []struct {
+		fields url.Values
+		files  map[string][]*multipart.FileHeader
+		want   input
+		valid  bool
+	}{
+		{nil, map[string][]*multipart.FileHeader{"input[photo]": {f}}, input{"old", f}, true},
+		{url.Values{"input[title]": {"new"}}, nil, input{"new", old.Photo}, true},
+		{url.Values{"input[title]": {"new"}}, map[string][]*multipart.FileHeader{"input[photo]": {f, f}}, old, false},
+		{url.Values{"input[photo]": {""}}, map[string][]*multipart.FileHeader{"input[photo]": {f}}, old, false},
+		{url.Values{"input[photo]": {"fake"}}, nil, old, false},
+		{nil, map[string][]*multipart.FileHeader{"input[photo]": {nil}}, old, false},
+		{nil, map[string][]*multipart.FileHeader{"input[title]": {f}, "input[photo]": {f}}, old, false},
+	} {
+		got, err := selection.ApplyMultipart(old, &multipart.Form{Value: tc.fields, File: tc.files})
+		if (err == nil) != tc.valid || got != tc.want {
+			t.Errorf("%+v got %+v, %v", tc, got, err)
+		}
+	}
+	for _, raw := range []string{"null", `{"Filename":"fake"}`} {
+		if got, err := selection.ApplyJSON(old, map[string]json.RawMessage{"photo": []byte(raw)}); err == nil || got != old {
+			t.Fatal("accepted JSON file")
+		}
+	}
+	if Permit(model.Field[input, *multipart.FileHeader]("title")).Err() == nil {
+		t.Fatal("file bound to a string")
 	}
 }
