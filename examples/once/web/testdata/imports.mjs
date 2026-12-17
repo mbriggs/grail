@@ -39,14 +39,22 @@ try {
   await page.getByText("Try another export").click()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true)
   await choose(JSON.stringify({channel:{id:"100",name:"Workshop"},messages:[
-    {id:"27",author:{id:"8",name:"Lee"},timestamp:"2024-03-01T09:01:00Z",content:"Shipped today"}
+    {id:"27",author:{id:"8",name:"Lee"},timestamp:"2024-03-01T09:01:00Z",content:"Shipped today"},
+    {id:"28",author:{id:"8",name:"Lee"},timestamp:"2024-03-01T09:02:00Z",content:"Follow up",reference:{messageId:"27"}}
   ]}))
   await page.waitForURL(path + "/2")
   await page.locator("[role=status][data-connected]").waitFor()
   await poll()
   await page.waitForURL(url + "/rooms/1")
   await page.goto(url + "/rooms/3")
-  await page.getByText("Shipped today",{exact:true}).first().waitFor()
+  const post = page.locator(".message").filter({hasText:"Shipped today",hasNot:page.locator("cite")})
+  await post.getByText("Shipped today",{exact:true}).waitFor()
+  const original = await post.getAttribute("data-message-id")
+  const citation = page.locator("message-content cite a")
+  assert.equal(await citation.getAttribute("href"),"/rooms/3/@"+original)
+  await citation.click()
+  await page.waitForURL(url + "/rooms/3/@" + original)
+  await page.locator("#message_" + original).waitFor()
   await page.goto(url + "/account/users")
   await page.getByRole("link",{name:"Lee",exact:true}).click()
   const link = await page.locator("#session_transfer_url").inputValue()

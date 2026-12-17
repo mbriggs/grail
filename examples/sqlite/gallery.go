@@ -100,6 +100,8 @@ type galleryBlock struct {
 	first, end int
 }
 
+var galleryLinks = richtext.LinkPolicy{LocalPaths: true}
+
 func parseGallery(source string) (galleryDocument, error) {
 	var doc galleryDocument
 	if len(source) > galleryEditorLimit || !utf8.ValidString(source) || strings.ContainsRune(source, 0) {
@@ -124,7 +126,7 @@ func (doc *galleryDocument) parseBlocks(nodes iter.Seq[*html.Node], depth int) (
 		if prose.Len() == 0 {
 			return nil
 		}
-		content, err := richtext.Parse(prose.String())
+		content, err := galleryLinks.Parse(prose.String())
 		if err != nil {
 			return err
 		}
@@ -367,7 +369,7 @@ func (g Gallery) Render(ctx context.Context, source string) (richtext.Content, e
 	if err != nil {
 		return richtext.Content{}, err
 	}
-	content, err := richtext.Parse(markup)
+	content, err := galleryLinks.Parse(markup)
 	if err != nil {
 		return richtext.Content{}, err
 	}

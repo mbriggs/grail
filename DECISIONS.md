@@ -1179,6 +1179,13 @@ until dispatch and the generator tests exercise the chosen API.
 
 ### D49. How should applications resolve inline references?
 
+Keep extra link destinations opt-in. Once links replies to a room and
+keeps Slack email links. Inventory galleries need local product links
+only. A value of [LinkPolicy](richtext/README.md#links) carries those
+choices through HTML repair and every attachment render. Share the
+local path check with redirects. The application owns access to the
+destination and Grail owns filtering the submitted URL.
+
 Keep `richtext.Parse(source)` for ordinary markup. The [document API](richtext/document.go)
 verifies each signature once per scan. The application supplies only the
 labels it authorizes. A rejected signature has an empty identifier and

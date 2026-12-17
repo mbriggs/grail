@@ -24,10 +24,15 @@ type Attachment struct {
 // unchanged, even invalid ones. Scan the result before use. Never apply
 // archive privileges to live submissions.
 func Import(source string, sign func(Attachment) (string, error)) (string, error) {
+	return LinkPolicy{}.Import(source, sign)
+}
+
+// Import applies this link policy while converting archived attachments.
+func (p LinkPolicy) Import(source string, sign func(Attachment) (string, error)) (string, error) {
 	if sign == nil {
 		return "", errors.New("richtext: missing attachment importer")
 	}
-	w := writer{importer: sign, attachment: func(string) (slot, error) { return slot{retain: true}, nil }}
+	w := writer{links: p, importer: sign, attachment: func(string) (slot, error) { return slot{retain: true}, nil }}
 	out, err := w.parse(source)
 	return string(out.HTML), err
 }

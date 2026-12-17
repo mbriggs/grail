@@ -59,7 +59,7 @@ status.
   covers relay, routing, receipts, retry, bounce and retention.
   [Storage](../storage/README.md) covers disk publication, sweep, PNG and WebP previews,
   direct upload metadata and download. [Rich text](../richtext/README.md)
-  covers filtering and signed references.
+  covers filtering, [link policies](../richtext/README.md#links) and signed references.
 
 ### Application-owned
 

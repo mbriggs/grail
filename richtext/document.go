@@ -9,6 +9,7 @@ import (
 // Document pins each verified ID to its slot in an immutable source.
 // Visibility belongs to the caller and can change between renders.
 type Document struct {
+	links    LinkPolicy
 	source   string
 	ordinary Content
 	ids      []string
@@ -26,7 +27,12 @@ func (d Document) GoString() string { return d.String() }
 // Bound input size before scanning. The document retains sanitized
 // markup when it contains references.
 func Scan(source string, verify func(string) (string, error)) (Document, error) {
-	docs, err := ScanMany([]string{source}, verify)
+	return LinkPolicy{}.Scan(source, verify)
+}
+
+// Scan applies this link policy to the document and all its renders.
+func (p LinkPolicy) Scan(source string, verify func(string) (string, error)) (Document, error) {
+	docs, err := p.ScanMany([]string{source}, verify)
 	if err != nil {
 		return Document{}, err
 	}
@@ -36,6 +42,11 @@ func Scan(source string, verify func(string) (string, error)) (Document, error) 
 // ScanMany shares signature work only within one batch. Supply the
 // purpose-bound verifier's Verify method. Reject a malformed page as a unit.
 func ScanMany(sources []string, verify func(string) (string, error)) ([]Document, error) {
+	return LinkPolicy{}.ScanMany(sources, verify)
+}
+
+// ScanMany applies this link policy to the document and all its renders.
+func (p LinkPolicy) ScanMany(sources []string, verify func(string) (string, error)) ([]Document, error) {
 	if verify == nil {
 		return nil, errors.New("richtext: missing reference verifier")
 	}
@@ -43,12 +54,13 @@ func ScanMany(sources []string, verify func(string) (string, error)) ([]Document
 	docs := make([]Document, len(sources))
 	for i, source := range sources {
 		d := &docs[i]
+		d.links = p
 		// HTML5 repair can move slots. Bind identities in the final tree's
 		// order and never replay the verifier while repairing the markup.
 		var tokens []string
 		out, err := canonical(source, func(s string) (Content, error) {
 			tokens = tokens[:0]
-			return parse(s, func(token string) (slot, error) {
+			return p.parse(s, func(token string) (slot, error) {
 				tokens = append(tokens, token)
 				return slot{retain: true}, nil
 			})
@@ -153,7 +165,7 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 		return markup, out.Text, nil
 	}
 	index, err := canonical(markup, func(s string) (Content, error) {
-		return parse(s, func(string) (slot, error) {
+		return d.links.parse(s, func(string) (slot, error) {
 			return slot{retain: true, index: placeholder, hasIndex: true}, nil
 		})
 	})
@@ -168,7 +180,7 @@ func (d Document) render(labels map[string]string, fallback string, render func(
 		return d.ordinary, nil
 	}
 	i := 0
-	return parse(d.source, func(string) (slot, error) {
+	return d.links.parse(d.source, func(string) (slot, error) {
 		id := d.ids[i]
 		i++
 		label := labels[id]

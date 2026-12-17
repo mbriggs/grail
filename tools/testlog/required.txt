@@ -542,6 +542,7 @@ github.com/mbriggs/grail/recordgen.TestThroughPolicy
 github.com/mbriggs/grail/recordgen.TestThroughTypeErrors
 github.com/mbriggs/grail/report.TestSafeLogging
 github.com/mbriggs/grail/richtext.TestContent
+github.com/mbriggs/grail/richtext.TestLinkPolicy
 github.com/mbriggs/grail/richtext.TestPlainText
 github.com/mbriggs/grail/richtext.TestFilteredText
 github.com/mbriggs/grail/richtext.TestRepairedEdits

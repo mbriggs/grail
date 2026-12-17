@@ -284,6 +284,10 @@ func canonicalGallery(t *testing.T, source string) string {
 }
 
 func TestGalleryProseBoundary(t *testing.T) {
+	const product = `<a href="/products/42">Related product</a>`
+	if got := canonicalGallery(t, product+`<a href="mailto:sales@example.org">contact</a>`); got != product+"<a>contact</a>" {
+		t.Fatal(got)
+	}
 	// Only the composed caption and identity survive the browser round trip.
 	const figure = `<figure data-trix-attachment='{"sgid":"x","url":"spoof","filename":"spoof","content":"spoof"}' data-trix-attributes='{"caption":"Tea","presentation":"gallery","sgid":"spoof"}'><figcaption>spoof</figcaption></figure>`
 	const group = "<div>" + figure + "</div>"

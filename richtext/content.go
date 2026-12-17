@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"errors"
 	"html/template"
+	"net/mail"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/mbriggs/grail/internal/localpath"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -32,10 +34,22 @@ type slot struct {
 
 type resolveSlot func(token string) (slot, error)
 
+// LinkPolicy opts into additional href targets. The zero value accepts
+// HTTP and HTTPS links with a host and no user information.
+type LinkPolicy struct {
+	LocalPaths bool // root-relative paths checked like web.LocalPath
+	Mailto     bool // one bare address without headers or percent escapes
+}
+
 // Parse sanitizes ordinary markup, dropping inline attachments and their children.
 // Search text follows the saved HTML, including HTML5 repairs after filtering.
 func Parse(source string) (Content, error) {
-	return canonical(source, func(s string) (Content, error) { return parse(s, nil) })
+	return LinkPolicy{}.Parse(source)
+}
+
+// Parse sanitizes ordinary markup with this link policy.
+func (p LinkPolicy) Parse(source string) (Content, error) {
+	return canonical(source, func(s string) (Content, error) { return p.parse(s, nil) })
 }
 
 // Removing a node can join text runs or expose invalid nesting such
@@ -55,8 +69,8 @@ func canonical(source string, pass func(string) (Content, error)) (Content, erro
 	return Content{}, errors.New("rich text changes on reparse")
 }
 
-func parse(source string, attachment resolveSlot) (Content, error) {
-	w := writer{attachment: attachment}
+func (p LinkPolicy) parse(source string, attachment resolveSlot) (Content, error) {
+	w := writer{links: p, attachment: attachment}
 	return w.parse(source)
 }
 
@@ -79,6 +93,7 @@ func (w *writer) parse(source string) (Content, error) {
 }
 
 type writer struct {
+	links      LinkPolicy
 	importer   func(Attachment) (string, error)
 	attachment resolveSlot
 	markup     strings.Builder
@@ -238,7 +253,7 @@ func (w *writer) startTag(n *html.Node) {
 		if a.Namespace != "" {
 			continue
 		}
-		if n.Data == "a" && a.Key == "href" && safeLink(a.Val) || n.Data == "pre" && a.Key == "data-language" {
+		if n.Data == "a" && a.Key == "href" && w.links.accept(a.Val) || n.Data == "pre" && a.Key == "data-language" {
 			w.markup.WriteString(" " + a.Key + `="` + html.EscapeString(a.Val) + `"`)
 			break
 		}
@@ -275,7 +290,22 @@ func quote(text []byte, start int) []byte {
 	return append(text, '\n', '\n')
 }
 
-func safeLink(raw string) bool {
+func (p LinkPolicy) accept(raw string) bool {
+	if strings.HasPrefix(raw, "/") {
+		return p.LocalPaths && localpath.Valid(raw)
+	}
 	u, err := url.Parse(raw)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil
+	if err != nil {
+		return false
+	}
+	if u.Scheme == "mailto" && p.Mailto {
+		// Parse the exact recipient, without URI parameters, display names
+		// or encoded delimiters that a mail client might interpret later.
+		if u.Opaque == "" || strings.ContainsAny(raw, "%?#") {
+			return false
+		}
+		address, err := mail.ParseAddress(u.Opaque)
+		return err == nil && address.Address == u.Opaque
+	}
+	return (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil
 }

@@ -260,11 +260,24 @@ func TestImportedFileQuote(t *testing.T) {
 	if err := h.write(ctx, 1, file); err != nil {
 		t.Fatal(err)
 	}
-	reply := imports.Message{Key: "slack/message/C01/2", CreatedAt: time.Now(), ReplyTo: file.Key, Parts: []string{"received"}}
+	reply := imports.Message{Key: "slack/message/C01/2", CreatedAt: time.Now(), ReplyTo: file.Key, Parts: []string{"received <mailto:jz@example.com|jz@example.com>"}}
 	if err := h.write(ctx, 1, reply); err != nil {
 		t.Fatal(err)
 	}
 	checkHistory(t, h.db, map[string]int{"messages WHERE body LIKE '%<blockquote><div>a&amp;b.txt</div></blockquote>%'": 1})
+	msg, err := Messages.Find(ctx, h.db, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies, err := messageBodies(ctx, h.db, 1, []string{msg.Body}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{`<a href="/rooms/1/@1">#</a>`, `<a href="mailto:jz@example.com">jz@example.com</a>`} {
+		if !strings.Contains(msg.Body, link) || !strings.Contains(string(bodies[0].content.HTML), link) {
+			t.Errorf("missing %s in stored %s or displayed %s", link, msg.Body, bodies[0].content.HTML)
+		}
+	}
 }
 
 func TestImportBoundaries(t *testing.T) {

@@ -15,6 +15,25 @@ if err != nil {
 Use `post.HTML` in an HTML body and `post.Text` for search. Reject an
 invalid fragment on error. Never fall back to rendering the submitted HTML.
 
+## Links
+
+By default, links need an HTTP or HTTPS destination with a host and no
+embedded credentials. Enable other destinations explicitly.
+
+```go
+links := richtext.LinkPolicy{LocalPaths: true, Mailto: true}
+doc, err := links.Scan(source, verify)
+```
+
+`LocalPaths` accepts root-relative links such as `/rooms/3/@27` under
+the same rules as `web.LocalPath`. The destination still checks access.
+`Mailto` accepts a single bare address such as `mailto:lee@example.org`.
+Headers, recipient lists and percent escapes are excluded.
+
+Use the same policy for `Parse`, `Import`, `Scan` and `ScanMany` on every
+read and write. Each document retains its policy for storage, display
+and editing. A later scan cannot recover a link removed on write.
+
 ## Mentions and attachments
 
 `Scan` handles Action Text attachment tags and Trix figures carrying a

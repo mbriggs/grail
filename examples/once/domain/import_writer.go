@@ -13,7 +13,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/imports"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -181,7 +180,7 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 		}
 		markup = quote + markup
 	}
-	doc, err := richtext.Scan(markup, keys.user.Verify)
+	doc, err := messageLinks.Scan(markup, keys.user.Verify)
 	if err != nil {
 		return preparedBody{}, err
 	}

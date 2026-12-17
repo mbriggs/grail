@@ -3,32 +3,13 @@ package web
 import (
 	"errors"
 	"net/http"
-	"net/url"
-	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/mbriggs/grail/internal/localpath"
 )
 
 // LocalPath accepts a root-relative destination independently of Host or proxy
 // headers. Check escapes too, but never reinterpret a decoded query as a path.
-func LocalPath(target string) bool {
-	if !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") {
-		return false
-	}
-	decoded, err := url.PathUnescape(target)
-	if err != nil || !utf8.ValidString(decoded) || strings.Contains(target, `\`) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 {
-		return false
-	}
-	path, _, _ := strings.Cut(target, "?")
-	path, _, _ = strings.Cut(path, "#")
-	path, _ = url.PathUnescape(path)
-	for segment := range strings.SplitSeq(path, "/") {
-		if segment == "." || segment == ".." {
-			return false
-		}
-	}
-	return !strings.HasPrefix(path, "//") && !strings.Contains(path, `\`)
-}
+func LocalPath(target string) bool { return localpath.Valid(target) }
 
 // Redirect returns a local redirect with the default status for this request.
 func (c *Controller) Redirect(target string) Response {

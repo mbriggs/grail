@@ -10,6 +10,7 @@ import (
 // A retained label is presentation only, even on the next parse.
 func TestSlotRoundTrip(t *testing.T) {
 	const input = `<action-text-attachment sgid="x&quot; onclick=&quot;y" contenteditable="true" content="fake"><action-text-attachment sgid="nested"></action-text-attachment></action-text-attachment>`
+	parse := LinkPolicy{}.parse
 	var tokens []string
 	editor, err := parse(input, func(token string) (slot, error) {
 		tokens = append(tokens, token)

@@ -18,6 +18,8 @@ import (
 	"golang.org/x/text/cases"
 )
 
+var messageLinks = richtext.LinkPolicy{LocalPaths: true, Mailto: true}
+
 type Suggestion struct{ Name, Token string }
 
 type attachmentKeys struct {
@@ -167,7 +169,7 @@ func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, 
 			sources[i] = converted
 		}
 	}
-	docs, err := richtext.ScanMany(sources, func(token string) (string, error) {
+	docs, err := messageLinks.ScanMany(sources, func(token string) (string, error) {
 		if err := load(); err != nil {
 			return "", err
 		}

@@ -133,9 +133,8 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
 - [ ] Compare administrator imports in both browsers against Once. Check
-  concurrent requests, stalls, retries, avatars, archive cleanup, local
-  citation links and Slack mail links. Revisit the separate raw upload
-  route against a second application.
+  concurrent requests, stalls, retries, avatars and archive cleanup.
+  Revisit the separate raw upload route against a second application.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.
