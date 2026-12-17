@@ -28,14 +28,14 @@ function connect() {
   }
 
   const timeline = document.querySelector("[data-stream]")
-  sidebar(rooms, timeline, subscribe, signal)
+  const refreshRooms = sidebar(rooms, timeline, subscribe, signal)
   if (!timeline) return
-  messages(timeline, subscribe, signal)
+  messages(timeline, subscribe, signal, refreshRooms)
   typing(timeline, subscribe, signal)
   presenceUpdates(timeline, subscribe, signal)
 }
 
-function messages(timeline, subscribe, signal) {
+function messages(timeline, subscribe, signal, refreshRooms) {
   let generation = 0
   let pending = []
   const earlier = document.getElementById("earlier")
@@ -343,6 +343,29 @@ function messages(timeline, subscribe, signal) {
     if (willAttemptReconnect) retryTimer = setTimeout(() => consumer.connect(), 1000 + Math.random()*1000)
   }
 
+  // A suspended tab can miss deliveries without losing its socket.
+  // A disconnected room already reloads both snapshots on subscription.
+  let hiddenAt
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") {
+      hiddenAt = Date.now()
+      return
+    }
+    if (subscribed && hiddenAt != null && Date.now() - hiddenAt > 60_000) {
+      synchronize()
+      refreshRooms()
+    }
+    hiddenAt = null
+  }, {signal})
+  addEventListener("online", () => {
+    // Action Cable's visibilityDidChange queues a check that can outlive
+    // a terminal disconnect. Check now while retries are still permitted.
+    const connection = consumer.connection
+    if (!connection.monitor.isRunning() || document.visibilityState !== "visible") return
+    if (!connection.isOpen()) consumer.connect()
+    else if (connection.monitor.connectionIsStale()) connection.close()
+  }, {signal})
+
   scheduleOffline()
   subscribe({
     channel: "RoomMessagesChannel",
@@ -437,6 +460,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
     },
     disconnected() { revision++ }
   })
+  return refreshRooms
 }
 
 // Typing is transient. Stop on send or clearing the editor and expire

@@ -590,7 +590,17 @@ try {
   await recovery.clock.fastForward(2100)
   await connected.waitFor({state:"attached",timeout:2000})
   assert.equal(await draft.textContent(),"Keep this draft")
+  // Browser connectivity can return before the jittered retry fires.
+  const online = () => recovery.evaluate(() => dispatchEvent(new Event("online")))
+  await drop(true)
+  await online()
+  await recovery.clock.fastForward(250)
+  await connected.waitFor({state:"attached",timeout:2000})
+  // An online event just before the server closes the connection must
+  // not leave a delayed retry behind either.
+  await online()
   await drop(false)
+  await online()
   await recovery.clock.fastForward(3000)
   assert.ok(await recovery.locator("#offline").isHidden())
   await recovery.clock.fastForward(2500)

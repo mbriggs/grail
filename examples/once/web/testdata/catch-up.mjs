@@ -112,6 +112,50 @@ try {
   assert.equal(await posts.filter({hasText:"Updated neighbor"}).count(),1)
   assert.equal(await posts.filter({hasText:"Newest before"}).count(),0)
   assert.ok(await seen.evaluate(node=>node.isConnected))
+
+  // Drop a delivery without losing the socket. Move only the visibility
+  // event clock so Cable's stale connection monitor cannot mask the gap.
+  await field.pressSequentially("Draft on return")
+  await tab.evaluate(async () => {
+    const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
+    const room = consumer.subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === "RoomMessagesChannel")
+    const receive = room.received
+    window.missed = new Promise(resolve => {
+      room.received = data => {
+        if (!data.includes("While hidden")) return receive(data)
+        room.received = receive
+        resolve()
+      }
+    })
+    window.visibility = (value, time) => {
+      Object.defineProperty(document,"visibilityState",{value,configurable:true})
+      const now = Date.now
+      Date.now = () => time
+      try { document.dispatchEvent(new Event("visibilitychange")) }
+      finally { Date.now = now }
+    }
+    visibility("hidden", 1)
+  })
+  await send(other,"While hidden")
+  await tab.evaluate(() => window.missed)
+  const before = history.length
+  await tab.evaluate(() => visibility("visible", 60001))
+  await send(other,"Still connected")
+  await posts.filter({hasText:"Still connected"}).waitFor()
+  assert.equal(history.length,before)
+  assert.equal(await posts.filter({hasText:"While hidden"}).count(),0)
+  const refresh = tab.waitForResponse(url+"/users/me/sidebar")
+  await tab.evaluate(() => {
+    visibility("hidden", 70000)
+    visibility("visible", 130001)
+  })
+  await Promise.all([refresh, posts.filter({hasText:"While hidden"}).waitFor()])
+  const pages = history.slice(before)
+  assert.equal(pages[0],url+"/rooms/1/messages")
+  assert.ok(pages.slice(1).every(address => new URL(address).searchParams.has("before")))
+  assert.deepEqual((await posts.allTextContents()).slice(-2),["While hidden","Still connected"])
+  assert.equal(await field.textContent(),"Draft on return")
+  assert.ok(await seen.evaluate(node=>node.isConnected))
 } finally {
   await browser.close()
 }

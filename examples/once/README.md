@@ -532,7 +532,13 @@ browser keeps up to 300 posts.
 If the server permits reconnection, the room tries once after one to
 two seconds, then leaves retries to Action Cable. After five seconds
 offline, the composer pauses until reconnection. Your draft stays in
-the editor. A permanent disconnect requires reopening the page.
+the editor. When the browser comes online it checks the connection
+without waiting for the next retry. A permanent disconnect requires
+reopening the page.
+
+Returning to a tab hidden for [more than a minute](testdata/grail_visibility_test.rb)
+refreshes both the sidebar and the room, even if the socket stayed open.
+Shorter switches leave the current history alone.
 
 After subscribing, the room reloads the permalink window or fetches
 40-message pages from the latest post back to the old window. During
@@ -577,7 +583,7 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 ```sh
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
-for probe in setup_trace room_routes attachment_edit sound sound_browser badge ping; do
+for probe in setup_trace room_routes attachment_edit sound sound_browser badge ping visibility; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb
@@ -593,6 +599,7 @@ bin/rails test test/controllers/accounts/custom_styles_controller_test.rb test/s
 bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
 bin/rails test test/controllers/searches_controller_test.rb test/models/message/searchable_test.rb test/models/message_test.rb:102
 bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
+bin/rails test test/system/{message_id_spoofing,reconnecting,catching_up_after_a_dropped_connection}_test.rb
 bin/rails test test/system/sending_messages_test.rb:68:88
 bin/rails test test/system/sharing_files_test.rb test/controllers/messages_controller_test.rb:86
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
