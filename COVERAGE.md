@@ -6011,3 +6011,12 @@ join returned 100 private messages instead of the single visible file
 and failed the regression. [Mentions](examples/once/domain/mentions_test.go)
 check label privacy before and after reindexing. [Ban cleanup](examples/once/web/moderation_test.go)
 checks the index count at failure, retry and completion.
+
+### Campfire editor readiness
+
+The external presence test failed twice in five replays with shuffle
+1797476590954530000. Chromium delivered all six letters of Direct before
+Lexxy initialized and submitted a blank draft. Keeping the field inert
+until initialization passed 15 consecutive replays. [TestBrowserComposer](examples/once/web/testdata/composer.mjs)
+tries to focus the editable node before the first animation frame.
+A Go overlay removing the guard failed that assertion.

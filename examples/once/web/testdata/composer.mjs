@@ -30,7 +30,20 @@ try {
     assert.equal(await field.textContent(), text)
   }
   const empty = () => tab.waitForFunction(() => document.querySelector("lexxy-editor")?.isBlank)
+  // Try to focus the editable node in the microtask before Lexxy's
+  // first animation frame. Early keystrokes would be lost.
+  await tab.addInitScript(() => {
+    const mount = new MutationObserver(() => {
+      const input = document.querySelector("lexxy-editor [contenteditable=true]")
+      if (!input) return
+      mount.disconnect()
+      input.focus()
+      window.earlyFocus = document.activeElement === input
+    })
+    mount.observe(document,{childList:true,subtree:true})
+  })
   await room(1)
+  assert.equal(await tab.evaluate(()=>window.earlyFocus),false)
   await field.pressSequentially("Still writing this")
   for (const width of [390,1280]) {
     await tab.setViewportSize({width,height:844})

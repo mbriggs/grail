@@ -343,7 +343,14 @@ function upload(url, body, item) {
 
 function editorFor(field) {
   const editor = document.createElement("lexxy-editor")
-  editor.id = field.id
+  // Lexxy mounts its editable element before the first animation frame.
+  // It discards keystrokes during that interval. Expose the field only
+  // when its backing editor can accept input.
+  editor.inert = true
+  editor.addEventListener("lexxy:initialize", () => {
+    editor.inert = false
+    editor.id = field.id
+  }, {once:true})
   editor.setAttribute("name", field.name)
   editor.setAttribute("rows", "1")
   editor.setAttribute("remote-images", "false")
@@ -368,8 +375,8 @@ function edit(frame) {
   const field = frame.querySelector(".message__body-content--editing textarea")
   if (!field || field.value !== field.defaultValue) return
   const editor = editorFor(field)
+  editor.addEventListener("lexxy:initialize", () => editor.focus(), {once:true})
   field.replaceWith(editor)
-  editor.focus()
 }
 
 const previewType = "application/vnd.actiontext.opengraph-embed"
