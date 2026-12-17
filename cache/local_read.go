@@ -79,6 +79,7 @@ func (p SQLite) readLocal(ctx context.Context, keys []string) (map[string]localE
 	err := p.batch(ctx, &sql.TxOptions{ReadOnly: true}, query, func(stmt *sql.Stmt) error {
 		now := time.Now().UnixMicro()
 		for _, key := range keys {
+			//grail:ignore query-in-loop Reuse one prepared statement in the same SQLite read transaction.
 			if err := scan(key, stmt.QueryRowContext(ctx, p.Namespace, entryKey(key), now)); err != nil {
 				return err
 			}

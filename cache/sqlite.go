@@ -207,6 +207,7 @@ func (p SQLite) read(ctx context.Context, keys []string, versions map[string]str
 				revision = versions[key]
 			}
 			var data []byte
+			//grail:ignore query-in-loop Bind each key and its revision to the same prepared SQLite statement.
 			err := stmt.QueryRowContext(ctx, p.Namespace, entryKey(key), now, revision).Scan(&data)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue

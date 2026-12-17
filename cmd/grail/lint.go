@@ -1,0 +1,127 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/mbriggs/grail/internal/lint"
+	"github.com/mbriggs/grail/internal/view"
+	gopackages "golang.org/x/tools/go/packages"
+)
+
+func (c cli) lint(args []string, in io.Reader) error {
+	flags := flag.NewFlagSet("grail lint", flag.ContinueOnError)
+	filename := flags.String("stdin-filename", "<stdin>", "filename for diagnostics and file type when reading -")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	paths := flags.Args()
+	if len(paths) == 1 && paths[0] == "-" {
+		data, err := io.ReadAll(in)
+		if err != nil {
+			return err
+		}
+		if filepath.Ext(*filename) != ".go" {
+			return view.Lint(*filename, string(data))
+		}
+		abs, err := filepath.Abs(c.path(*filename))
+		if err != nil {
+			return err
+		}
+		return lintGo([]lint.Source{{Path: *filename, Filename: abs, Data: data}}, map[string][]byte{abs: data})
+	}
+	if *filename != "<stdin>" {
+		return errors.New("grail lint: --stdin-filename requires -")
+	}
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	var sources []lint.Source
+	err := c.walkFiles(paths, func(path string, data []byte, _ os.FileMode) error {
+		if filepath.Ext(path) != ".go" {
+			return view.Lint(path, string(data))
+		}
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return err
+		}
+		sources = append(sources, lint.Source{Path: path, Filename: abs, Data: data})
+		return nil
+	}, ".grail", ".go")
+	return errors.Join(err, lintGo(sources, nil))
+}
+
+// Load each module once. Type check whole packages but only report on selected files.
+func lintGo(sources []lint.Source, overlay map[string][]byte) error {
+	modules := make(map[string][]string)
+	domains := make(map[string]bool)
+	seen := make(map[string]bool)
+	selected := make(map[string]*lint.Source)
+	for i := range sources {
+		src := &sources[i]
+		if strings.HasSuffix(src.Path, "_test.go") {
+			continue
+		}
+		selected[src.Filename] = src
+		dir := filepath.Dir(src.Filename)
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		for root := dir; ; root = filepath.Dir(root) {
+			if _, err := os.Stat(filepath.Join(root, "grail.json")); err == nil {
+				p, err := (cli{dir: root}).loadPackages()
+				if err != nil {
+					return err
+				}
+				for _, r := range p.Records {
+					domains[filepath.Join(root, filepath.Dir(r.Output))] = true
+				}
+			}
+			if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+				rel, err := filepath.Rel(root, dir)
+				if err != nil {
+					return err
+				}
+				modules[root] = append(modules[root], "./"+filepath.ToSlash(rel))
+				break
+			}
+			if root == filepath.Dir(root) {
+				break
+			}
+		}
+	}
+	var problems []error
+	for root, dirs := range modules {
+		slices.Sort(dirs)
+		cfg := gopackages.Config{Dir: root, Mode: gopackages.LoadSyntax, Overlay: overlay}
+		pkgs, err := gopackages.Load(&cfg, dirs...)
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		for _, pkg := range pkgs {
+			if slices.ContainsFunc(pkg.Errors, func(e gopackages.Error) bool { return e.Kind == gopackages.ParseError }) {
+				continue
+			}
+			for _, file := range pkg.Syntax {
+				name := pkg.Fset.PositionFor(file.Pos(), false).Filename
+				if src := selected[name]; src != nil {
+					src.File, src.Files, src.Info = file, pkg.Fset, pkg.TypesInfo
+				}
+			}
+		}
+	}
+	for _, src := range sources {
+		dir := filepath.Dir(src.Filename)
+		if err := src.Check(domains[dir] || filepath.Base(dir) == "domain"); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}

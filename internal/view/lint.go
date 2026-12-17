@@ -1,0 +1,151 @@
+package view
+
+import (
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/token"
+	"strings"
+
+	"github.com/mbriggs/grail/internal/lint"
+)
+
+// Lint checks the part of the view language that does not depend on Go types.
+func Lint(name, src string) error {
+	c := compiler{name: name, src: src, plain: strings.HasSuffix(name, ".text.grail")}
+	names := lintScope{"data": true, "view": true}
+	var frames [][]string
+	var problems []error
+	yielded := false
+	report := func(message string) { problems = append(problems, fmt.Errorf("%s: %s", c.location(), message)) }
+	err := c.walkTags(func(t syntaxTag) {
+		if t.close {
+			i := len(frames) - 1
+			for _, name := range frames[i] {
+				delete(names, name)
+			}
+			frames = frames[:i]
+		}
+		if t.kind == "yield" {
+			if yielded {
+				report("duplicate yield")
+			}
+			yielded = true
+		}
+		if t.expr != nil {
+			lint.CheckSQL(t.expr, func(_ token.Pos, message string) { report(message) })
+		}
+		if err := names.check(&c, t); err != nil {
+			problems = append(problems, err)
+		}
+		if t.open {
+			var locals []string
+			for _, name := range t.names {
+				if names[name] || reservedBinding(name) {
+					report(fmt.Sprintf("invalid binding %q", name))
+					continue
+				}
+				names[name] = true
+				locals = append(locals, name)
+			}
+			frames = append(frames, locals)
+		}
+	})
+	return errors.Join(append(problems, err)...)
+}
+
+type lintScope map[string]bool
+
+// A bad expression doesn't invalidate the scope of subsequent tags.
+func (s lintScope) check(c *compiler, t syntaxTag) (err error) {
+	defer c.catchDiagnostic(&err)
+	switch t.kind {
+	case "if", "else if":
+		s.condition(t.expr)
+	case "helper":
+		if c.plain {
+			reject("HTML block helpers cannot render plain text")
+		}
+		call, ok := t.expr.(*ast.CallExpr)
+		if !ok {
+			reject("expected block method")
+		}
+		s.method(call)
+	case "render":
+		if t.expr != nil {
+			s.value(t.expr)
+		}
+	case "output", "for":
+		s.value(t.expr)
+	}
+	return nil
+}
+
+func (s lintScope) value(x ast.Expr) {
+	switch n := x.(type) {
+	case *ast.Ident:
+		if !s[n.Name] {
+			reject("unknown name %s", n.Name)
+		}
+	case *ast.BasicLit:
+		if n.Kind != token.STRING {
+			reject("unsupported expression")
+		}
+	case *ast.SelectorExpr:
+		s.value(n.X)
+		if !n.Sel.IsExported() {
+			reject("unexported member %s", n.Sel.Name)
+		}
+	case *ast.CallExpr:
+		if id, ok := n.Fun.(*ast.Ident); ok && id.Name == "len" {
+			if len(n.Args) != 1 || n.Ellipsis.IsValid() {
+				reject("len expects one argument")
+			}
+			s.value(n.Args[0])
+			return
+		}
+		s.method(n)
+	default:
+		reject("unsupported expression")
+	}
+}
+
+func (s lintScope) method(call *ast.CallExpr) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || call.Ellipsis.IsValid() {
+		reject("expected method call")
+	}
+	s.value(sel)
+	for _, arg := range call.Args {
+		s.value(arg)
+	}
+}
+
+func (s lintScope) condition(x ast.Expr) {
+	x = ast.Unparen(x)
+	switch n := x.(type) {
+	case *ast.UnaryExpr:
+		if n.Op == token.NOT {
+			s.condition(n.X)
+			return
+		}
+	case *ast.BinaryExpr:
+		switch n.Op {
+		case token.LAND, token.LOR:
+			s.condition(n.X)
+			s.condition(n.Y)
+			return
+		case token.EQL, token.NEQ, token.GTR:
+			s.value(ast.Unparen(n.X))
+			right := ast.Unparen(n.Y)
+			if lit, ok := right.(*ast.BasicLit); ok && (lit.Value == "0" || lit.Value == `""` && n.Op != token.GTR) {
+				return
+			}
+			if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && n.Op != token.GTR {
+				return
+			}
+		}
+		reject("unsupported comparison or condition operator %s", n.Op)
+	}
+	s.value(x)
+}

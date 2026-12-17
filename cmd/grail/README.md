@@ -28,6 +28,47 @@ line and preserves indentation inside `pre`, `textarea`, `script` and `style`.
 For `.text.grail` files it only formats Grail tags. It checks expression
 syntax and block structure without loading the app or checking Go types.
 
+## Lint Go and templates
+
+Run `bin/grail lint` to check all `.go` and `.grail` files under the current directory.
+It uses the same directory exclusions as `fmt`. Pass files or directories
+to narrow the check, or use `-` to read an editor buffer from standard input.
+
+```sh
+bin/grail lint
+bin/grail lint web/templates
+bin/grail lint --stdin-filename web/products.go - < web/products.go
+bin/grail lint --stdin-filename notice.text.grail - < notice.text.grail
+```
+
+Lint leaves files unchanged and exits with a nonzero status on errors.
+Diagnostics include a file, line and column. In templates, lint checks block
+structure, local variable scope, expression syntax and supported operators.
+The app compiler still checks Go types, method signatures and partial resolution.
+
+Keep SQL in the domain. Lint flags SQL literals and direct database calls
+in template expressions and presentation code. It recognizes `web`, controllers,
+views, templates, helpers, filters, channels, handlers and middleware by
+directory, package or filename suffix. Controllers can use typed model
+operations and pass transactions.
+
+| Diagnostic | What to change |
+| --- | --- |
+| `discarded-relation` | Keep the result of an immutable operation. Write `q = q.Where(...)` or chain the next call. |
+| `transaction-escape` | Use the callback's transaction for reads and writes instead of the outer database handle. |
+| `view-database` | Load records before rendering. Pass the results to views and helpers, including methods on types ending in `Helper` or `Helpers`. |
+| `query-in-loop` | Preload associations or fetch records in a batch before iterating. |
+| `domain-dependency` | Keep presentation imports and HTTP request or response parameters out of domain packages. Lint recognizes `domain`, packages named `models` and record output directories in `grail.json`. |
+
+For an intentional per-item query, put a comment directly above the call
+with a reason, such as `//grail:ignore query-in-loop Check each reservation immediately before deletion.`
+
+Lint loads Go packages in the current build configuration, including unsaved
+changes supplied with `--stdin-filename`. The first four diagnostics need
+resolved Go types. They can miss calls through wrappers or aliases. Outside
+a module or when types are unavailable, lint still checks syntax, SQL and
+domain dependencies. Go test files get syntax checks only.
+
 ## Scaffold fields and routes
 
 Run the server and password worker from the application root. Both call

@@ -107,8 +107,12 @@ type branch struct {
 	loop      bool
 }
 
+func reservedBinding(name string) bool {
+	return name == "_" || name == "view" || name == "nil" || name == "len"
+}
+
 func (s scope) declare(name string, v value) {
-	if !token.IsIdentifier(name) || name == "_" || name == "view" || name == "nil" || name == "len" || s[name].typ != nil {
+	if !token.IsIdentifier(name) || reservedBinding(name) || s[name].typ != nil {
 		reject("invalid binding %q", name)
 	}
 	s[name] = v

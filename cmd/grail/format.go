@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/mbriggs/grail/internal/view"
@@ -24,7 +25,6 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 	if *write && *check {
 		return errors.New("grail fmt: choose either -w or --check")
 	}
-	var problems []error
 	process := func(name string, data []byte, mode os.FileMode) error {
 		src := string(data)
 		result, err := view.Format(name, src)
@@ -56,7 +56,12 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 	if *filename != "<stdin>" {
 		return errors.New("grail fmt: --stdin-filename cannot be combined with paths")
 	}
-	for _, arg := range flags.Args() {
+	return c.walkFiles(flags.Args(), process, ".grail")
+}
+
+func (c cli) walkFiles(paths []string, process func(string, []byte, os.FileMode) error, extensions ...string) error {
+	var problems []error
+	for _, arg := range paths {
 		root := c.path(arg)
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -68,9 +73,9 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 				}
 				return nil
 			}
-			if !d.Type().IsRegular() || !strings.HasSuffix(path, ".grail") {
+			if !d.Type().IsRegular() || !slices.Contains(extensions, filepath.Ext(path)) {
 				if path == root {
-					return fmt.Errorf("%s: expected a regular .grail file or directory", path)
+					return fmt.Errorf("%s: expected a regular %s file or directory", path, strings.Join(extensions, " or "))
 				}
 				return nil
 			}

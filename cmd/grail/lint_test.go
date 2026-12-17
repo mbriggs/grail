@@ -1,0 +1,173 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLint(t *testing.T) {
+	c := cli{dir: t.TempDir()}
+	write := func(name, src string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(c.path(name)), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(c.path(name), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("vendor/bad.grail", "{{oops}}")
+	write("views/header.html.grail", `{% render "frame" do %}{% render "logo" %}{% end %}`)
+	write("views/card.html.grail", `{%for item in data.Items%}{%if item.Name!=""&&len(item.Tags)>0%}{%view.Form(item) do |f|%}{{f.Input("}}")}}{%end%}{%else if !item.Hidden%}{%render "link",item%}{%end%}{%else%}empty{%end%}`)
+	if err := c.run(t.Context(), []string{"lint"}); err != nil {
+		t.Fatal(err)
+	}
+	bad := "{% for item in data.Items %}\n{% else %}✓{{item}}{% end %}\n{{len()}}"
+	write("views/list.grail", bad)
+	write("mail.text.grail", "{% view.Form() do %}{% end %}")
+	err := c.run(t.Context(), []string{"lint", "."})
+	for _, want := range []string{"list.grail:2:12: unknown name item", "list.grail:3:1: len expects one argument", "mail.text.grail:1:1: HTML block helpers"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("want %q in %v", want, err)
+		}
+	}
+	if got, err := os.ReadFile(c.path("views/list.grail")); err != nil || string(got) != bad {
+		t.Fatalf("lint changed file: %q, %v", got, err)
+	}
+}
+
+func TestLintBuffer(t *testing.T) {
+	for src, want := range map[string]string{
+		"{% if data.OK %}":                                          "missing end",
+		"{% for data in data.Items %}{% end %}":                     "invalid binding",
+		"{{data.private}}":                                          "unexported",
+		"{{data.Items[0]}}":                                         "unsupported expression",
+		"{% if data.Count > 2 %}{% end %}":                          "unsupported comparison",
+		"{% yield %}{% yield %}":                                    "duplicate yield",
+		"{% for x in data.Items %}{% else if data.Show %}{% end %}": "unexpected else if",
+	} {
+		err := (cli{}).lint([]string{"--stdin-filename", "card.grail", "-"}, strings.NewReader(src))
+		if err == nil || !strings.Contains(err.Error(), "card.grail:1:") || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: want %s, got %v", src, want, err)
+		}
+	}
+}
+
+func TestLintGo(t *testing.T) {
+	c := cli{dir: t.TempDir()}
+	for path, src := range map[string]string{
+		"web/nested/users.go":      "package users\nfunc show() { c.DB.QueryRow(ctx, query) }",
+		"app/controllers/users.go": "package app\nconst query = `select name\nfrom users`",
+		"views/card.go":            "package app\nfunc card() { tx.ExecContext(ctx, stmt) }",
+		"user_view_helpers.go":     "package app\nconst stmt = \"UPDATE users SET name = ?\"",
+		"domain/invalid.go":        "package domain\nfunc (",
+		"card.grail":               "{{view.DB.Query(data.Statement)}}",
+	} {
+		if err := os.MkdirAll(filepath.Dir(c.path(path)), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(c.path(path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := c.run(t.Context(), []string{"lint"})
+	for _, want := range []string{"nested/users.go:2:20: SQL", "controllers/users.go:2:15: SQL", "views/card.go:2:18: SQL", "user_view_helpers.go:2:14: SQL", "invalid.go:2:", "card.grail:1:1: SQL"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q in %v", want, err)
+		}
+	}
+}
+
+func TestLintGoBuffer(t *testing.T) {
+	for name, src := range map[string]string{
+		"domain/users.go":   "package domain; func find() { db.Query(ctx, \"SELECT * FROM users\") }",
+		"web/users_test.go": "package web; func setup() { db.Exec(\"DELETE FROM users\") }",
+		"web/users.go": `package web
+import models "github.com/mbriggs/grail/record"
+// SELECT * FROM users
+func list() {
+	q := r.URL.Query().Get("q")
+	users.Where(users.Name.Eq(q)).Query().All(ctx, c.DB)
+	models.Exec(ctx, c.DB, statement)
+	view.Label("Select a user from the list")
+}`,
+	} {
+		if err := (cli{}).lint([]string{"--stdin-filename", name, "-"}, strings.NewReader(src)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	err := (cli{}).lint([]string{"--stdin-filename", "list.go", "-"}, strings.NewReader("package handlers\nfunc list() { db.QueryContext(ctx, stmt) }"))
+	if err == nil || !strings.Contains(err.Error(), "list.go:2:18: SQL") {
+		t.Errorf("expected SQL diagnostic, got %v", err)
+	}
+}
+
+func TestLintApplication(t *testing.T) {
+	// Overlay a file in an existing application so the real generated types
+	// and their embedded relation methods are available to the checker.
+	c := cli{dir: "../../examples/store"}
+	src := `package web
+import (
+ "context"
+ "github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/examples/store/inventory"
+)
+type ProductHelper struct{}
+func (ProductHelper) Price(ctx context.Context, db record.DB) {
+ inventory.Products.Count(ctx, db)
+}
+type Search struct{}
+func (Search) Where() Search { return Search{} }
+func list(ctx context.Context, db record.DB, ids []int64) {
+ Search{}.Where()
+ q := inventory.Products.Where(inventory.Products.ID.Eq(1))
+ q.Limit(1)
+ for _, id := range ids { inventory.Products.Find(ctx, db, id) }
+ for _, id := range ids {
+  //grail:ignore query-in-loop Keep each read separate for this example.
+  inventory.Products.Find(ctx, db, id)
+ }
+ record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+  q.All(ctx, tx)
+  q.All(ctx, db)
+  return nil
+ })
+}`
+	err := c.lint([]string{"--stdin-filename", "web/lint_example.go", "-"}, strings.NewReader(src))
+	if err == nil {
+		t.Fatal("missing application diagnostics")
+	}
+	for _, want := range []string{"[view-database]", "[discarded-relation]", "[query-in-loop]", "[transaction-escape]"} {
+		if strings.Count(err.Error(), want) != 1 {
+			t.Errorf("want exactly one %s in %v", want, err)
+		}
+	}
+}
+
+func TestLintDomain(t *testing.T) {
+	c := cli{dir: t.TempDir()}
+	for path, src := range map[string]string{
+		"grail.json": `{"records":[{"package":"billing","output":"billing/records.gen.go"}]}`,
+		"billing/pay.go": `package billing
+import (
+ h "net/http"
+ "shop/web/controllers"
+)
+func pay(r *h.Request) { controllers.Handle(r) }
+func notify(client *h.Client) {}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(c.path(path)), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(c.path(path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := c.run(t.Context(), []string{"lint", "billing/pay.go"})
+	if err == nil || strings.Count(err.Error(), "[domain-dependency]") != 2 {
+		t.Fatalf("want controller import and request parameter diagnostics, got %v", err)
+	}
+}
