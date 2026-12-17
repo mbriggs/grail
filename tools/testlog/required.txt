@@ -681,6 +681,7 @@ github.com/mbriggs/grail/web.TestRouteID
 github.com/mbriggs/grail/examples/sqlite.TestScanCatalogRow
 github.com/mbriggs/grail/examples/once/domain.TestBoosts
 github.com/mbriggs/grail/examples/once/domain.TestBotCredentials
+github.com/mbriggs/grail/examples/once/domain.TestBotDirectory
 github.com/mbriggs/grail/examples/once/web.TestBoostFrames
 github.com/mbriggs/grail/examples/once/domain.TestPermalinkSnapshot
 github.com/mbriggs/grail/examples/sqlite.TestCatalogSnapshot
@@ -723,4 +724,5 @@ github.com/mbriggs/grail/examples/once/domain.TestRecentSearches
 github.com/mbriggs/grail/examples/once/domain.TestMessageSearch
 github.com/mbriggs/grail/examples/once/domain.TestSearchPlan
 github.com/mbriggs/grail/examples/once/web.TestSearches
+github.com/mbriggs/grail/examples/once/web.TestBotAdministration
 github.com/mbriggs/grail/web.TestCustomCollectionFilters

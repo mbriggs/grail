@@ -143,6 +143,9 @@ its required regressions until the replacement passes equivalent checks.
   search result styling with the shared message and theme work.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
+- [ ] Run the bot directory’s curl commands against both authentication
+  paths. Compare pagination, edits, attachments, boosts and webhook replies
+  with Once. Recheck revocation between authentication and the write.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread
   state, jobs, mail, push, bots and operational recovery.
 - [ ] Reconcile [994 upstream cases](../examples/once/testdata/inventory.rb) and all existing required

@@ -59,6 +59,8 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
 	settings.Resources("custom_emojis", "id", CustomEmojis{ApplicationController: base}.actions())
+	bots := Bots{ApplicationController: base}.actions()
+	settings.Resources("bots", "id", bots).Resource("key", web.Actions{Update: bots.Custom("ResetKey")})
 	settings.Resource("join_code", web.Actions{Create: account.Create})
 	logos := Logos{base}.actions()
 	settings.Resource("logo", web.Actions{Destroy: logos.Destroy})

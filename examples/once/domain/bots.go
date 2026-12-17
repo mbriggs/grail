@@ -118,3 +118,68 @@ func AuthenticateBot(ctx context.Context, db sqlite.DB, key string) (int64, erro
 	}
 	return id, nil
 }
+
+type BotListing struct {
+	ID                int64
+	Name, Avatar, Key string
+	Rooms             []BotRoom
+}
+
+type BotRoom struct {
+	ID   int64
+	Name string
+}
+
+const botAdministrator = `EXISTS(SELECT 1 FROM users WHERE id=? AND role='administrator' AND status='active')`
+
+// BotDirectory reads keys and their non-direct destinations in the same
+// snapshot as the administrator check. A bot can have no shared rooms.
+func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, error) {
+	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,b.token,`+avatarFields+`,coalesce(r.id,0),coalesce(r.name,'')
+ FROM users u JOIN bot_credentials b ON b.user_id=u.id `+avatarJoins+`
+ LEFT JOIN (memberships m JOIN rooms r ON m.room_id=r.id AND r.type<>?) ON m.user_id=u.id
+ WHERE u.status='active' AND u.role='bot'
+ AND `+botAdministrator+`
+ ORDER BY lower(u.name),u.id,lower(r.name),r.id`, Direct, actor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var bots []BotListing
+	for rows.Next() {
+		var bot BotListing
+		var token string
+		var link avatarLink
+		var room BotRoom
+		if err := rows.Scan(&bot.ID, &bot.Name, &token, &link.secret, &link.version, &room.ID, &room.Name); err != nil {
+			return nil, err
+		}
+		if len(bots) == 0 || bots[len(bots)-1].ID != bot.ID {
+			bot.Avatar, err = link.path(bot.ID, bot.Name)
+			if err != nil {
+				return nil, err
+			}
+			bot.Key = BotCredential{UserID: bot.ID, Token: token}.Key()
+			bots = append(bots, bot)
+		}
+		if room.ID != 0 {
+			last := &bots[len(bots)-1]
+			last.Rooms = append(last.Rooms, room)
+		}
+	}
+	return bots, rows.Err()
+}
+
+func BotForEdit(ctx context.Context, db sqlite.DB, actor, id int64) (BotEdit, string, error) {
+	var edit BotEdit
+	var link avatarLink
+	err := sqlite.ScanRow(ctx, db, `SELECT u.name,b.webhook_url,`+avatarFields+`
+ FROM users u JOIN bot_credentials b ON b.user_id=u.id `+avatarJoins+`
+ WHERE u.id=? AND u.status='active' AND u.role='bot'
+ AND `+botAdministrator, []any{id, actor}, &edit.Name, &edit.WebhookURL, &link.secret, &link.version)
+	if err != nil {
+		return BotEdit{}, "", err
+	}
+	avatar, err := link.path(id, edit.Name)
+	return edit, avatar, err
+}

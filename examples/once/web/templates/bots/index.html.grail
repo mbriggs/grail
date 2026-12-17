@@ -1,0 +1,23 @@
+<link rel="stylesheet" href="/assets/bots.css">
+<a class="round back" href="/account/edit" aria-label="Back to account settings"><img src="/assets/arrow-left.svg" alt=""></a>
+<p>With Chat bots, other sites and services can post updates directly to Campfire.</p>
+<a class="round add" href="{{ view.Paths.New() }}" aria-label="Add a chat bot"><img src="/assets/bot.svg" alt=""><img src="/assets/add.svg" alt=""></a>
+{% for bot in data %}
+	<section class="bot">
+		<header><img src="{{ bot.Avatar }}" alt="" width="42" height="42"><h2>{{ bot.Name }}</h2><a class="round" href="{{ view.Paths.Edit(bot.ID) }}" aria-label="Edit {{ bot.Name }}"><img src="/assets/pencil.svg" alt=""></a></header>
+		{% for room in bot.Rooms %}
+			<fieldset>
+				<legend>{{ room.Name }}</legend>
+				{% for cmd in view.Commands(room.ID, bot.Key) %}
+					{% if cmd.Heading != "" %}<small>{{ cmd.Heading }}</small>{% end %}
+					<div>
+						<img width="24" height="24" src="/assets/{{ cmd.Icon }}.svg" alt="">
+						<input type="text" aria-label="{{ cmd.Label }}" readonly value="{{ cmd.Text }}">
+						<button type="button" class="round" aria-label="Copy {{ cmd.Label }}"><img src="/assets/copy-paste.svg" alt=""></button>
+					</div>
+				{% end %}
+			</fieldset>
+		{% end %}
+	</section>
+{% end %}
+<script type="module" src="/assets/bots.js"></script>

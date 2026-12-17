@@ -111,3 +111,29 @@ func TestBotCredentials(t *testing.T) {
 		t.Fatal("reset after deactivation", err)
 	}
 }
+
+// The controller's administrator filter can run before a concurrent demotion.
+// Each query returning secrets must independently enforce the current role.
+func TestBotDirectory(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if err := CreateBot(ctx, db, 1, BotEdit{Name: "Solo", WebhookURL: "https://example.org/private"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=3"); err != nil {
+		t.Fatal(err)
+	}
+	bots, err := BotDirectory(ctx, db, 1)
+	if err != nil || len(bots) != 1 || len(bots[0].Rooms) != 0 || bots[0].Name != "Solo" {
+		t.Fatal("missing bot without rooms", err)
+	}
+	if _, err := db.Exec("UPDATE users SET role='member' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := BotDirectory(ctx, db, 1); err != nil || len(got) != 0 {
+		t.Fatal("demoted administrator read bot keys", err)
+	}
+	if _, _, err := BotForEdit(ctx, db, 1, bots[0].ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("demoted administrator read webhook", err)
+	}
+}

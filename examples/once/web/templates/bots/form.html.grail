@@ -1,0 +1,20 @@
+<a href="/account/bots">Back to chat bots</a>
+{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
+<form method="post" enctype="multipart/form-data" action="{{ data.Action }}">
+	{{ view.Forms().Submission(data.Action, data.Method).Hidden }}
+	<label><img width="48" height="48" id="preview" alt="Bot avatar" src="{{ data.AvatarPath }}"> Upload bot avatar
+		<input type="file" accept="image/*" name="user[avatar]"></label>
+	<label>Name the bot <input name="user[name]" value="{{ data.Name }}" required autofocus></label>
+	<label>Webhook URL <input type="url" name="user[webhook_url]" value="{{ data.WebhookURL }}"></label>
+	<button>Save bot</button>
+</form>
+{% if data.KeyPath != "" %}
+	{% render "shared/form", view.Forms().Submission(data.KeyPath, "PUT") do %}
+		<button data-confirm="Change the bot key? All usage of this bot must be updated.">Generate a new key</button>
+	{% end %}
+	{% render "shared/form", view.Forms().Submission(data.Action, "DELETE") do %}
+		<button data-confirm="Permanently remove this bot from the account? This can’t be undone.">Delete this chat bot</button>
+	{% end %}
+	<script type="module" src="/assets/confirm.js"></script>
+{% end %}
+<script type="module" src="/assets/avatar-preview.js"></script>
