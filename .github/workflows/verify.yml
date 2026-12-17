@@ -19,6 +19,10 @@ jobs:
           cache-dependency-path: |
             go.sum
             .golangci.yml
+      - name: Check Grail templates and application conventions
+        run: |
+          go run ./cmd/grail fmt --check .
+          go run ./cmd/grail lint .
       - name: Lint Grail and its examples
         run: |
           GOBIN="$RUNNER_TEMP/lint" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0

@@ -259,6 +259,14 @@ github.com/mbriggs/grail/cmd/grail.TestConnectedShop
 github.com/mbriggs/grail/cmd/grail.TestSQLitePackageBoundary
 github.com/mbriggs/grail/cmd/grail.TestDropRetry
 github.com/mbriggs/grail/cmd/grail.TestSeed
+github.com/mbriggs/grail/cmd/grail.TestFormatEditorBuffer
+github.com/mbriggs/grail/cmd/grail.TestFormatCommand
+github.com/mbriggs/grail/cmd/grail.TestLint
+github.com/mbriggs/grail/cmd/grail.TestLintBuffer
+github.com/mbriggs/grail/cmd/grail.TestLintGo
+github.com/mbriggs/grail/cmd/grail.TestLintGoBuffer
+github.com/mbriggs/grail/cmd/grail.TestLintApplication
+github.com/mbriggs/grail/cmd/grail.TestLintDomain
 github.com/mbriggs/grail/cmd/grail.TestCommandHelp
 github.com/mbriggs/grail/cmd/grail.TestServerAddress
 github.com/mbriggs/grail/cmd/grail.TestServerGroup
