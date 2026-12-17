@@ -81,10 +81,7 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 	}
 	var hash []byte
 	if edit.Password != "" {
-		if len(edit.Password) > 72 || strings.TrimSpace(edit.Password) == "" {
-			return "", ErrPassword
-		}
-		hash, err = bcrypt.GenerateFromPassword([]byte(edit.Password), bcrypt.DefaultCost)
+		hash, err = passwordDigest(edit.Password)
 		if err != nil {
 			return "", err
 		}
@@ -123,7 +120,10 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 			return "", nil
 		}
 		user.PasswordDigest, user.EmailAddress = digest, optionalEmail(email)
-		return replaceSessions(ctx, db, tx, user)
+		if err := revokeSessions(ctx, db, tx, user.ID); err != nil {
+			return "", err
+		}
+		return issueSession(ctx, tx, user, "")
 	})
 }
 

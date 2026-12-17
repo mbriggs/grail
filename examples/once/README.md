@@ -28,7 +28,7 @@ Open http://127.0.0.1:3000/ and register the first administrator. Keep
 the listener on loopback during setup. The first successful visitor owns
 the account. Set GRAIL_SQLITE_PATH to choose another database.
 
-The server, worker and reindex command use [background WAL
+The server, worker and maintenance commands use [background WAL
 checkpoints](../../record/sqlite/README.md#moving-checkpoints-off-the-writer).
 Budget one additional SQLite connection per process and room for the WAL
 to grow during imports and long reads.
@@ -232,6 +232,25 @@ preview is WebP, fitted within 512×512 pixels. The first-run screen uses the up
 ([license](MIT-LICENSE)). Chat and administration are in progress.
 
 ## Recover a password locally
+
+### From the server console
+
+An operator with database access can recover an active member’s account
+without mail or the previous password. From this directory, use the same
+`GRAIL_SQLITE_PATH` as the server. Supply one UTF-8 line of at most 72
+bytes from a private file or password manager.
+
+```sh
+go run ./cmd/reset-password ada@example.org < /private/path/new-password
+```
+
+Keep the password out of command arguments and shell history. The
+[command](cmd/reset-password/main.go) prints `Password has been reset` on
+success. It signs out every device, removes push subscriptions and asks
+open sockets to disconnect. The member must sign in again. A concurrent
+password or email change cancels the reset.
+
+### Through email
 
 Set the same random 32-byte hex `RESET_KEY` for the server and worker.
 Set `RESET_FROM` to a plain address, `RESET_ORIGIN` to the public HTTPS

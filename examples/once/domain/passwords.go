@@ -85,34 +85,68 @@ func (p Passwords) ResetEmail(ctx context.Context, db *sql.DB, token string) (st
 
 var ErrPassword = errors.New("enter a nonblank password of at most 72 bytes")
 
-func (p Passwords) Reset(ctx context.Context, db *sql.DB, token, password string) (string, error) {
+func passwordDigest(password string) ([]byte, error) {
 	if strings.TrimSpace(password) == "" || len(password) > 72 {
-		return "", ErrPassword
+		return nil, ErrPassword
 	}
+	return bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+}
+
+func (p Passwords) Reset(ctx context.Context, db *sql.DB, token, password string) (string, error) {
 	user, err := p.owner(ctx, db, token)
 	if err != nil {
 		return "", err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := passwordDigest(password)
 	if err != nil {
 		return "", err
 	}
 	return p.replace(ctx, db, user, token, string(hash))
 }
 
+// AdminResetPassword is for operators with direct database access only.
+// It never creates a login session or requires a working mail service.
+func AdminResetPassword(ctx context.Context, db *sql.DB, email, password string) error {
+	address, err := NormalizeEmail(email)
+	if err != nil || address == "" {
+		return ErrUnauthorized
+	}
+	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
+	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		return errors.New("active user not found")
+	}
+	if err != nil {
+		return err
+	}
+	hash, err := passwordDigest(password)
+	if err != nil {
+		return err
+	}
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		return changePassword(ctx, db, tx, user, string(hash))
+	})
+}
+
+func changePassword(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user User, digest string) error {
+	// Another reset or address change can win while bcrypt runs.
+	n, err := activePeople().Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.Email()), Users.PasswordDigest.Eq(user.PasswordDigest)).UpdateAll(ctx, tx, Users.PasswordDigest.Set(digest))
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return signed.ErrInvalid
+	}
+	return revokeSessions(ctx, db, tx, user.ID)
+}
+
 func (p Passwords) replace(ctx context.Context, db *sql.DB, user User, token, digest string) (string, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
-		// Another reset or address change can win while bcrypt runs.
-		n, err := activePeople().Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.Email()), Users.PasswordDigest.Eq(user.PasswordDigest)).UpdateAll(ctx, tx, Users.PasswordDigest.Set(digest))
-		if err != nil {
+		if err := changePassword(ctx, db, tx, user, digest); err != nil {
 			return "", err
-		}
-		if n != 1 {
-			return "", signed.ErrInvalid
 		}
 		// Either write can wait for a lock. A late result rolls both back.
 		user.PasswordDigest = digest
-		session, err := replaceSessions(ctx, db, tx, user)
+		session, err := issueSession(ctx, tx, user, "")
 		if err != nil {
 			return "", err
 		}

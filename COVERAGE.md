@@ -5611,9 +5611,14 @@ From Once Campfire at `8a58768a38d3`, run
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
 tests in 146 files. It checks 92 [system cases](examples/once/testdata/system-cases.txt),
 31 [channel cases](examples/once/testdata/channel-cases.txt),
-3 [mailer cases](examples/once/testdata/mailer-cases.txt) and
-5 [upload guard cases](examples/once/testdata/middleware-cases.txt) against their
-source lines and Grail test names. Once passed 53 channel assertions. Grail
+3 [mailer cases](examples/once/testdata/mailer-cases.txt),
+5 [upload guard cases](examples/once/testdata/middleware-cases.txt) and
+[operator recovery](examples/once/testdata/script-cases.txt) against their
+source lines and Grail test names. The console reset matched Once’s output.
+Aborting push deletion restored the password and sessions. Removing the
+digest comparison in an overlay failed `TestSessionCredentialFence`.
+
+Once passed 53 channel assertions. Grail
 checked silent session loss on PostgreSQL and SQLite and direct-message
 isolation on SQLite. Bypassing the minute interval with a Go overlay failed
 `TestSessionCheckInterval` on the first heartbeat. Serving originals as JavaScript in an overlay

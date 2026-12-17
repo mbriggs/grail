@@ -202,14 +202,11 @@ func RemoteUser(id int64) actioncable.RemoteID {
 	return actioncable.RemoteID(fmt.Sprintf("user:%d", id))
 }
 
-func replaceSessions(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user User) (string, error) {
-	if err := signOutAll(ctx, tx, user.ID); err != nil {
-		return "", err
+func revokeSessions(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user int64) error {
+	if err := signOutAll(ctx, tx, user); err != nil {
+		return err
 	}
-	if err := sqlite.AfterCommit(tx, func() { disconnect(ctx, db, user.ID) }); err != nil {
-		return "", err
-	}
-	return issueSession(ctx, tx, user, "")
+	return sqlite.AfterCommit(tx, func() { disconnect(ctx, db, user) })
 }
 
 // Session revocation is durable even if the realtime service is down.

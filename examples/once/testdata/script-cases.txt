@@ -1,0 +1,2 @@
+# Once script test and lines | Grail package.Test | comparison and limits
+admin/reset_password 4 | reset.TestAdminReset,domain.TestSessionCredentialFence | Change an active person's password without the old password, revoke sessions and push endpoints, then disconnect. Grail reads stdin, rejects bots and inactive accounts, and checks for concurrent credential changes.

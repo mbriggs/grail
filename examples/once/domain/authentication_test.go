@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/signed"
 )
 
 // Reproduce the interval after bcrypt and before the session write, using
@@ -25,6 +27,12 @@ func TestSessionCredentialFence(t *testing.T) {
 			}
 			if token, err := startSession(ctx, db, checked, previous); token != "" || !errors.Is(err, ErrUnauthorized) {
 				t.Fatal("accepted stale credentials", err)
+			}
+			err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+				return changePassword(ctx, db, tx, checked, "stale reset")
+			})
+			if !errors.Is(err, signed.ErrInvalid) {
+				t.Fatal("reset overwrote newer credentials or account status", err)
 			}
 			if count, err := Sessions.Count(ctx, db); err != nil || count != 1 {
 				t.Fatal(count, err)
