@@ -61,7 +61,7 @@ accounts/custom_emojis_controller 8,19,30,71,88 | web.TestCustomEmoji,web.TestBr
 accounts/custom_emojis_controller 39,48,59 | web.TestCustomEmoji,web.TestEmojiNameRace,web.TestBrowserCampfire | A name conflict returns an alert in HTML or replaces just the Turbo error target. Retry with the original file.
 accounts/custom_styles_controller 8,17,26,36,45,50,59 | web.TestCustomStyles,web.TestBrowserCustomStyles | Serve inert public CSS and link only populated styles. Restrict edits to administrators.
 accounts/bots_controller 8,18,27,36,45 | web.TestBotAdministration,web.TestBotPartialEdit,web.TestBrowserBots | Exercise both command formats, blank webhook, rename and oversized images on creation and avatar-only updates.
-accounts/bots_controller 58,66 | web.TestBrowserBots,domain.TestBotCredentials | Remove the webhook without rotating credentials and revoke access on deactivation.
+accounts/bots_controller 58,66 | web.TestBotAdministration,web.TestBrowserBots,domain.TestBotCredentials | Remove the webhook without rotating credentials and revoke access on deactivation.
 accounts/bots/keys_controller 8 | web.TestBrowserBots,domain.TestBotCredentials | Confirm regeneration and reject the old key.
 accounts/imports_controller 8,22,34,39,46 | web.TestImportAdministration,web.TestImportUpload,web.TestOverlappingImports,web.TestBrowserImports,domain.TestQueuedImport | Check creator, exclusive admission, progress, redirect to the first room and unreadable exports. Recheck administration at publication.
 accounts/imports/retries_controller 9,18,27 | web.TestImportAdministration,domain.TestStalledImport | Requeue the same run once for two requests, poll its archive again and deny member retries.

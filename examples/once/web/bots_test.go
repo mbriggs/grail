@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"errors"
 	"html"
 	"io"
 	"net/http"
@@ -80,6 +81,21 @@ func TestBotAdministration(t *testing.T) {
 	if _, err := domain.AuthenticateBot(ctx, db, key.Key()); err != nil {
 		t.Fatal(err)
 	}
+
+	manager := signedIn(t, app, admin)
+	remove := url.Values{"authenticity_token": {webtest.Token(t, manager.Get(path+"/3/edit", 200))}, "_method": {"DELETE"}}
+	manager.Post(path+"/2", remove, 404)
+	if got := manager.Post(path+"/3", remove, 302).Header().Get("Location"); got != path {
+		t.Fatal(got)
+	}
+	if bot, err := domain.Users.Find(ctx, db, 3); err != nil || bot.Status != "deactivated" {
+		t.Fatal("bot still active", err)
+	}
+	if _, err := domain.AuthenticateBot(ctx, db, key.Key()); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatal("deleted bot credential", err)
+	}
+	manager.Post(path+"/3", remove, 404)
+	manager.Get(path+"/3/edit", 404)
 }
 
 func TestBotPartialEdit(t *testing.T) {
