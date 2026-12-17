@@ -65,10 +65,24 @@ export function compose(timeline, receive) {
   field.replaceWith(editor)
   toggle.hidden = false
   timeline.dataset.replies = ""
-  timeline.addEventListener("click", event => {
+  let reply = 0
+  timeline.addEventListener("click", async event => {
     if (!event.target.matches(".reply")) return
     if (!editor.isBlank && !confirm("Replace your unsent draft with this reply?")) return
-    editor.value = quote(event.target.closest("article"))
+    const request = ++reply
+    const button = event.target
+    button.disabled = true
+    const draft = editor.value
+    try {
+      const content = await quote(button.closest("article"))
+      if (request !== reply || !editor.isConnected || editor.value !== draft) return
+      editor.value = content
+    } catch {
+      if (request === reply && editor.isConnected) status.textContent = "Could not quote this file. Try again."
+      return
+    } finally {
+      button.disabled = false
+    }
     editor.focus()
     editor.selection.placeCursorAtTheEnd()
   })
@@ -345,7 +359,7 @@ function editorFor(field) {
     prompt.setAttribute("empty-results", "No matches")
     editor.append(prompt)
   }
-  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji " + previewType)
+  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji application/vnd.campfire.file " + previewType)
   if (field.value) editor.setAttribute("value", field.value)
   return editor
 }
@@ -381,9 +395,24 @@ function previews(editor) {
   })
 }
 
-function quote(message) {
+async function quote(message) {
   const body = message.querySelector("[dir=auto]").cloneNode(true)
-  for (const file of body.querySelectorAll("message-file")) file.replaceWith(file.querySelector("a").download)
+  for (const prior of body.querySelectorAll(".quoted-file")) prior.replaceWith(prior.textContent)
+  const file = body.querySelector("message-file")
+  if (file) {
+    const link = file.querySelector("a[download]")
+    const url = new URL(link.href)
+    url.searchParams.set("quote", file.dataset.file)
+    const response = await fetch(url, {redirect:"error"})
+    if (!response.ok) throw new Error("File unavailable")
+    const slot = document.createElement("action-text-attachment")
+    slot.setAttribute("sgid", await response.text())
+    slot.setAttribute("content-type", "application/vnd.campfire.file")
+    const name = document.createElement("span")
+    name.textContent = link.download
+    slot.setAttribute("content", name.outerHTML)
+    file.replaceWith(slot)
+  }
   const linkPreview = body.querySelector(".og-embed a")?.href
   for (const card of body.querySelectorAll(".og-embed")) card.remove()
   if (linkPreview && !body.textContent.trim()) body.textContent = linkPreview

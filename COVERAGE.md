@@ -4694,6 +4694,14 @@ even on a rename that sends no caption.
 
 ## Quoted files
 
+SQLite [TestQuotedFileIdentity](examples/once/domain/quotes_test.go) covers
+forgery, revocation, renames, replacement, stale edits and deletion.
+Removing the room predicate with a Go overlay let a dual member reuse a
+quote and failed the test. Two migration round trips preserved the file
+parts and previews. [Chromium](examples/once/web/testdata/files.mjs)
+holds a quote request while typing, then posts and edits a fresh quote
+and checks the preview URL still identifies the original file.
+
 [Campfire replies](examples/campfire/media_test.go) originally returned
 404 for a file reference request. The [editor](examples/campfire/web/assets/editor.js)
 now requests a signed identity for the displayed revision on demand.

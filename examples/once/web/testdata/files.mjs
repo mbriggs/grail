@@ -115,7 +115,27 @@ try {
     release()
   }
   await page.locator("dialog.lightbox").waitFor({state:"detached"})
-  await page.getByRole("button",{name:"Reply"}).click()
+  const reply = page.getByRole("button",{name:"Reply"})
+  // Hold the lookup while the user starts a different draft.
+  let resume
+  const held = new Promise(resolve => { resume = resolve })
+  await page.route("**/attachment?quote=*", async route => {
+    await held
+    await route.continue()
+  },{times:1})
+  const lookup = page.waitForRequest(req=>req.url().includes("?quote="))
+  await reply.click()
+  await lookup
+  await editor.pressSequentially("Keep typing")
+  assert.ok(await reply.isDisabled())
+  resume()
+  await page.locator(".reply:enabled").waitFor()
+  assert.equal((await editor.textContent()).trim(),"Keep typing")
+  await editor.press("ControlOrMeta+a")
+  await editor.press("Backspace")
+  await page.waitForFunction(() => document.querySelector("#composer").isBlank)
+  await reply.click()
+  await editor.locator("blockquote").filter({hasText:"picture.png"}).waitFor()
   assert.equal((await editor.locator("blockquote").textContent()).trim(),"picture.png")
   assert.equal(await editor.locator("img").count(),0)
   for (const type of ["paste","drop"]) {
@@ -130,6 +150,19 @@ try {
   await send.click()
   for (const name of ["paste","drop"]) await page.locator('article a[download="'+name+'.txt"]').waitFor()
   await page.locator("article blockquote").filter({hasText:"picture.png"}).waitFor()
+  const preview = page.locator("article blockquote .quoted-file img").first()
+  await preview.evaluate(img=>img.decode())
+  assert.match(await preview.getAttribute("src"), /attachment\?preview&file=[a-f0-9]{32}$/)
+  const pinned = await preview.getAttribute("src")
+  const quoted = page.locator("article").filter({has:page.locator(".quoted-file")})
+  await quoted.getByRole("link",{name:"Edit message"}).click()
+  const edit = page.locator("article lexxy-editor [contenteditable=true]")
+  await edit.locator("blockquote").filter({hasText:"picture.png"}).waitFor()
+  await edit.press("Control+End")
+  await edit.pressSequentially("Still here")
+  await edit.press("Control+Enter")
+  await quoted.filter({hasText:"Still here"}).waitFor()
+  assert.equal(await preview.getAttribute("src"), pinned)
   assert.equal(uploads,5)
   assert.equal(await page.getByRole("button",{name:"Share drop.txt"}).count(),0)
   for (const [name, refuse] of [

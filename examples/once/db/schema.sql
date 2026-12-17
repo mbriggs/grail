@@ -224,12 +224,6 @@ CREATE TABLE push_subscriptions (
     UNIQUE(user_id, endpoint, p256dh_key, auth_key)
 )
 ;
-CREATE TABLE message_files (
-    message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
-    filename TEXT NOT NULL,
-    preview BLOB
-, media_type TEXT NOT NULL DEFAULT '', byte_size INTEGER NOT NULL DEFAULT 0 CHECK (byte_size >= 0), playable_size INTEGER CHECK (playable_size > 0))
-;
 CREATE TABLE message_file_parts (
     message_id INTEGER NOT NULL REFERENCES message_files(message_id) ON DELETE CASCADE,
     position INTEGER NOT NULL CHECK (position >= 0),
@@ -243,6 +237,17 @@ CREATE TABLE message_video_parts (
     data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 1048576),
     PRIMARY KEY (message_id, position)
 ) WITHOUT ROWID
+;
+CREATE TABLE "message_files" (
+    message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    preview BLOB,
+    media_type TEXT NOT NULL DEFAULT '',
+    byte_size INTEGER NOT NULL DEFAULT 0 CHECK (byte_size >= 0),
+    playable_size INTEGER CHECK (playable_size > 0),
+    file_id TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16))))
+        CHECK (length(file_id) = 32 AND file_id NOT GLOB '*[^0-9a-f]*')
+)
 ;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
@@ -428,3 +433,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216203600);
 INSERT INTO schema_migrations(version) VALUES (20261216210000);
 INSERT INTO schema_migrations(version) VALUES (20261216211500);
 INSERT INTO schema_migrations(version) VALUES (20261216213500);
+INSERT INTO schema_migrations(version) VALUES (20261216214500);

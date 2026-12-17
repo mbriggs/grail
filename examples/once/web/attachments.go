@@ -21,10 +21,27 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	preview := c.Request.URL.Query().Has("preview")
+	query := c.Request.URL.Query()
 	ref := domain.MessageRef{Viewer: c.UserID, Room: room, ID: id}
-	if preview {
-		data, err := ref.Preview(ctx, c.DB)
+	if query.Has("quote") {
+		token, err := ref.Quote(ctx, c.DB, query.Get("quote"))
+		if err != nil {
+			return nil, err
+		}
+		return func(w http.ResponseWriter) error {
+			w.Header().Set("Cache-Control", "private, no-store")
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, err := w.Write([]byte(token))
+			return err
+		}, nil
+	}
+	if query.Has("preview") {
+		var data []byte
+		if query.Has("file") {
+			data, err = ref.QuotedPreview(ctx, c.DB, query.Get("file"))
+		} else {
+			data, err = ref.Preview(ctx, c.DB)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -34,7 +51,7 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 		}
 		return web.Stream(func(w http.ResponseWriter) { serve(w, c.Request) }), nil
 	}
-	if c.Request.URL.Query().Has("playable") {
+	if query.Has("playable") {
 		src, err := ref.Playback(ctx, c.DB)
 		if err != nil {
 			return nil, err

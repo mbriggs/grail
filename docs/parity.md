@@ -805,7 +805,10 @@ sizes and explicit zero. Grail defaults to 1 MiB and rejects invalid
 configuration. Once defaults to unlimited and logs invalid values.
 Grail rejects a file over the configured limit with 400 or an oversized
 request with 413. Once returns 422 for a rejected attachment.
-Replies still quote a filename.
+[Once's attachment menu](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39)
+offers Download and Share. Grail also keeps [file replies](../examples/once/domain/quotes_test.go)
+from the PostgreSQL port. Signed references resolve only in the original
+room and stop working when the upload disappears or changes.
 [Media playback](../examples/once/web/testdata/media.mjs) exercises
 seeking and playback in Chromium with WAV and WebM. Once's audio,
 video and message helper tests passed 114 assertions. Campfire owns

@@ -2266,6 +2266,14 @@ changes, and one batched query resolves visible references without
 fetching file bytes. [Verification](COVERAGE.md#quoted-files) covers
 replacement, access changes and stale editors.
 
+The SQLite port gives each upload a random 128-bit ID. Choosing Reply
+costs one request and two reads for access and the signing key. A
+dedicated signing purpose separates files from mentions. The existing
+batch query resolves both without another round trip. Keeping file
+identity in the application preserves the same public rich text API.
+The generated record gains a field and its column helpers. Build and
+render costs remain unmeasured.
+
 ### D74. What authorizes a delayed dependent deletion?
 
 Keep deletion policy in the application. Enqueue work in the transaction

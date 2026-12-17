@@ -135,8 +135,7 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.
-  Verify native share sheets on a phone. Compare filename replies with
-  Once and preserve D73's signed file identity for inline quotes.
+  Verify native share sheets on a phone.
 - [ ] Compare microphone capture and playback on Safari and Firefox.
   Check native playback of generated MP4s on both browsers.
 - [ ] Extend member deactivation to saved searches when search lands.

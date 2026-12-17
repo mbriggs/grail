@@ -59,6 +59,19 @@ func TestMessageFiles(t *testing.T) {
 	const path = "/rooms/1/messages/1/attachment"
 	const preview = path + "?preview"
 	live := post(200, part)
+	var file string
+	if err := db.QueryRow("SELECT file_id FROM message_files WHERE message_id=1").Scan(&file); err != nil {
+		t.Fatal(err)
+	}
+	quote := path + "?quote=" + file
+	pinned := preview + "&file=" + file
+	if got := reader.Get(quote, 200); !strings.HasPrefix(got.Body.String(), "file.") || got.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatal(got)
+	}
+	reader.Get(pinned, 200)
+	reader.Get(quote+"x", 404)
+	reader.Get(pinned+"x", 404)
+	reader.Get(preview+"&file=", 404)
 	for _, body := range []string{live, reader.Get("/rooms/1", 200).Body.String(), reader.Get("/rooms/1/messages/1", 200).Body.String()} {
 		if !strings.Contains(body, preview) || !strings.Contains(body, "campfire.png") {
 			t.Fatal(body)
@@ -87,6 +100,8 @@ func TestMessageFiles(t *testing.T) {
 	reader.Do(webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {readerToken}}, part), 404)
 	reader.Get(path, 404)
 	reader.Get(preview, 404)
+	reader.Get(quote, 404)
+	reader.Get(pinned, 404)
 	author.Get(path, 200)
 }
 

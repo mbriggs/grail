@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"strconv"
 	"strings"
@@ -20,8 +21,8 @@ import (
 type Suggestion struct{ Name, Token string }
 
 type attachmentKeys struct {
-	user, emoji *signed.Verifier[string]
-	preview     *signed.Verifier[opengraph.Preview]
+	user, emoji, file *signed.Verifier[string]
+	preview           *signed.Verifier[opengraph.Preview]
 }
 
 func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error) {
@@ -37,8 +38,29 @@ func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error
 	if err != nil {
 		return attachmentKeys{}, err
 	}
+	file, err := signed.New[string]("campfire/message-file", key.Secret)
+	if err != nil {
+		return attachmentKeys{}, err
+	}
 	preview, err := signed.New[opengraph.Preview]("campfire/preview", key.Secret)
-	return attachmentKeys{user, emoji, preview}, err
+	return attachmentKeys{user, emoji, file, preview}, err
+}
+
+// Quote issues a reference only for the file the reader actually saw.
+func (ref MessageRef) Quote(ctx context.Context, db *sql.DB, file string) (string, error) {
+	var id string
+	if err := sqlite.ScanRow(ctx, db, "SELECT f.file_id FROM message_files f"+fileAccess+" AND f.file_id=?", []any{ref.Room, ref.ID, ref.Viewer, file}, &id); err != nil {
+		return "", err
+	}
+	keys, err := attachmentSigners(ctx, db)
+	if err != nil {
+		return "", err
+	}
+	token, err := keys.file.Sign(id, time.Time{})
+	if err != nil {
+		return "", err
+	}
+	return "file." + token, nil
 }
 
 func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query string) ([]Suggestion, error) {
@@ -149,6 +171,10 @@ func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, 
 		if err := load(); err != nil {
 			return "", err
 		}
+		if raw, ok := strings.CutPrefix(token, "file."); ok {
+			id, err := signers.file.Verify(raw)
+			return "file:" + id, err
+		}
 		if raw, ok := strings.CutPrefix(token, "emoji."); ok {
 			id, err := signers.emoji.Verify(raw)
 			return "emoji:" + id, err
@@ -176,7 +202,13 @@ func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, 
 	return docs, nil
 }
 
-func (cards previews) resolve(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]richtext.Document, map[string]string, error) {
+type attachments struct {
+	previews
+	images map[string]string
+}
+
+func (a attachments) resolve(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]richtext.Document, map[string]string, error) {
+	cards := a.previews
 	docs, err := cards.scan(ctx, db, sources, archiveHost)
 	if err != nil {
 		return nil, nil, err
@@ -201,25 +233,35 @@ func (cards previews) resolve(ctx context.Context, db sqlite.DB, room int64, sou
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name FROM users u JOIN memberships m ON m.user_id=u.id
+	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,0 FROM users u JOIN memberships m ON m.user_id=u.id
  WHERE m.room_id=?1 AND u.status='active' AND u.id IN (SELECT value FROM json_each(?2))
- UNION ALL SELECT 'emoji:'||id, ':'||name||':' FROM custom_emojis
- WHERE id IN (SELECT substr(value,7) FROM json_each(?2) WHERE value GLOB 'emoji:*')`, room, string(keys))
+ UNION ALL SELECT 'emoji:'||id, ':'||name||':',0 FROM custom_emojis
+ WHERE id IN (SELECT substr(value,7) FROM json_each(?2) WHERE value GLOB 'emoji:*')
+ UNION ALL SELECT 'file:'||f.file_id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END
+ FROM message_files f JOIN messages m ON m.id=f.message_id
+ WHERE m.room_id=?1 AND f.file_id IN (SELECT substr(value,6) FROM json_each(?2) WHERE value GLOB 'file:*')`, room, string(keys))
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
+		var message int64
+		if err := rows.Scan(&id, &name, &message); err != nil {
 			return nil, nil, err
 		}
 		labels[id] = name
+		if message != 0 {
+			a.images[id] = fmt.Sprintf("/rooms/%d/messages/%d/attachment?preview&file=%s", room, message, strings.TrimPrefix(id, "file:"))
+		}
 	}
 	return docs, labels, rows.Err()
 }
 
 func missingAttachment(id string) string {
+	if strings.HasPrefix(id, "file:") {
+		return "[file unavailable]"
+	}
 	if strings.HasPrefix(id, "emoji:") {
 		return "☒"
 	}
@@ -241,6 +283,9 @@ func mention(label string) template.HTML {
 
 func (b messageBody) editable() (richtext.Content, error) {
 	return b.doc.EditorWith(b.labels, "@someone", func(id, label string) (string, template.HTML, error) {
+		if strings.HasPrefix(id, "file:") {
+			return "application/vnd.campfire.file", template.HTML(template.HTMLEscapeString(label)), nil
+		}
 		if card, ok := b.cards[id]; ok {
 			return opengraph.ContentType, card.HTML(), nil
 		}
@@ -251,8 +296,16 @@ func (b messageBody) editable() (richtext.Content, error) {
 	})
 }
 
-func (cards previews) displayAttachment(id, label string) (template.HTML, error) {
-	if card, ok := cards[id]; ok {
+func (a attachments) displayAttachment(id, label string) (template.HTML, error) {
+	if strings.HasPrefix(id, "file:") {
+		name := template.HTMLEscapeString(label)
+		var image string
+		if src := a.images[id]; src != "" {
+			image = `<img loading="lazy" alt="" src="` + template.HTMLEscapeString(src) + `">`
+		}
+		return template.HTML(`<span class="quoted-file">` + image + name + `</span>`), nil
+	}
+	if card, ok := a.previews[id]; ok {
 		return card.HTML(), nil
 	}
 	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
@@ -270,14 +323,15 @@ type messageBody struct {
 
 func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
 	cards := previews{}
-	docs, labels, err := cards.resolve(ctx, db, room, sources, archiveHost)
+	a := attachments{cards, make(map[string]string)}
+	docs, labels, err := a.resolve(ctx, db, room, sources, archiveHost)
 	if err != nil {
 		return nil, err
 	}
 	bodies := make([]messageBody, len(docs))
 	contents := make([]*Body, len(docs))
 	for i, doc := range docs {
-		body, err := doc.DisplayWith(labels, "@someone", cards.displayAttachment)
+		body, err := doc.DisplayWith(labels, "@someone", a.displayAttachment)
 		if err != nil {
 			return nil, err
 		}

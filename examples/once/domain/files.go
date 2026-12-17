@@ -42,8 +42,8 @@ func (d Draft) attachment() (MessageFile, error) {
 	return file, nil
 }
 
-func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f MessageFile) error {
-	if _, err := tx.ExecContext(ctx, "INSERT INTO message_files(message_id,filename,byte_size,preview,media_type) VALUES(?,?,?,?,?)", id, f.Filename, f.ByteSize, f.Preview, f.MediaType); err != nil {
+func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFile) error {
+	if err := sqlite.ScanRow(ctx, tx, "INSERT INTO message_files(message_id,filename,byte_size,preview,media_type) VALUES(?,?,?,?,?) RETURNING file_id", []any{id, f.Filename, f.ByteSize, f.Preview, f.MediaType}, &f.FileID); err != nil {
 		return err
 	}
 	if strings.HasPrefix(f.MediaType, "video/") {
@@ -79,8 +79,17 @@ const fileAccess = ` JOIN messages m ON m.id=f.message_id
  WHERE m.room_id=? AND m.id=? AND u.id=?`
 
 func (ref MessageRef) Preview(ctx context.Context, db *sql.DB) ([]byte, error) {
+	return ref.preview(ctx, db, nil)
+}
+
+// QuotedPreview never follows a replacement at the same message URL.
+func (ref MessageRef) QuotedPreview(ctx context.Context, db *sql.DB, file string) ([]byte, error) {
+	return ref.preview(ctx, db, &file)
+}
+
+func (ref MessageRef) preview(ctx context.Context, db *sql.DB, file *string) ([]byte, error) {
 	var data []byte
-	err := sqlite.ScanRow(ctx, db, "SELECT f.preview FROM message_files f"+fileAccess+" AND f.preview IS NOT NULL", []any{ref.Room, ref.ID, ref.Viewer}, &data)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.preview FROM message_files f"+fileAccess+" AND f.preview IS NOT NULL AND (?4 IS NULL OR f.file_id=?4)", []any{ref.Room, ref.ID, ref.Viewer, file}, &data)
 	return data, err
 }
 

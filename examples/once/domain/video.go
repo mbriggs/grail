@@ -60,8 +60,8 @@ func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 	}
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		// A deleted message or another delivery that published first wins.
-		var name string
-		err := sqlite.ScanRow(ctx, tx, "UPDATE message_files SET preview=?,playable_size=? WHERE message_id=? AND preview IS NULL RETURNING filename", []any{result.Poster, length, id}, &name)
+		var name, fileID string
+		err := sqlite.ScanRow(ctx, tx, "UPDATE message_files SET preview=?,playable_size=? WHERE message_id=? AND preview IS NULL RETURNING filename,file_id", []any{result.Poster, length, id}, &name, &fileID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -81,7 +81,7 @@ func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 		if err != nil {
 			return err
 		}
-		payload, err := render(Post{ID: id, RoomID: m.RoomID, Body: bodies[0].content, Filename: name, MediaType: kind, HasPreview: true, HasPlayback: length != nil})
+		payload, err := render(Post{ID: id, RoomID: m.RoomID, Body: bodies[0].content, FileID: fileID, Filename: name, MediaType: kind, HasPreview: true, HasPlayback: length != nil})
 		if err != nil {
 			return err
 		}

@@ -231,7 +231,11 @@ When your browser supports sharing the file, use Share. If the download
 takes too long for the browser to open the share sheet, tap again while
 the viewer is open to share the downloaded copy. Each download
 checks current room membership. Deleting the message removes its
-original and preview. A reply quotes the filename as text.
+original and preview. Choose **Reply** to quote a file. The editor
+shows its name. The posted reply includes a preview when available.
+On the next render a rename updates the label, while deleting or
+replacing the original shows `[file unavailable]`. A quote cannot
+carry a file into another room.
 
 On HTTPS or localhost, choose **Record a voice note** and allow
 microphone access. Stop to listen before sending or remove the draft.

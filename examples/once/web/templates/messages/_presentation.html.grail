@@ -1,5 +1,5 @@
 <message-content data-turbo="false" class="lexxy-content" dir="auto" data-emoji-only="{{ data.Body.OnlyEmoji }}" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}{% if data.Filename != "" %}
-		<message-file data-type="{{ data.MediaType }}">
+		<message-file data-file="{{ data.FileID }}" data-type="{{ data.MediaType }}">
 			{% if data.Audio() %}
 				<campfire-audio data-name="{{ data.Filename }}">
 					<audio controls preload="none" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment"></audio>
