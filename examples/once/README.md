@@ -17,6 +17,18 @@ Ctrl-C stops both processes. For separate supervision, run the server
 without `--worker` and start `go run ./cmd/worker` in a second terminal
 with the same database and environment.
 
+For deployment, set `GRAIL_ENV=production` and supply the same
+`SECRET_KEY_BASE` to every web process. Generate it once with
+`openssl rand -hex 32` and keep it in your deployment secret store.
+Campfire derives separate keys for flash cookies and room stream names.
+Changing the secret discards pending alerts and requires open tabs to
+reload before reconnecting. Membership is checked on every subscription.
+
+With `GRAIL_ENV` unset, `development` or `test`, omitting the secret
+generates temporary keys at startup. Other environments require a secret.
+A configured value must contain at least 32 bytes. Mail links use a
+separate `RESET_KEY`.
+
 Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
 Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
 before startup disables the page policy. Downloads retain their sandbox.

@@ -3,7 +3,6 @@ package web
 import (
 	"cmp"
 	"crypto/ecdh"
-	"crypto/rand"
 	"database/sql"
 	"embed"
 	"encoding/base64"
@@ -121,15 +120,23 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 }
 
 func Routes(db *sql.DB) (*Application, error) {
-	var key [32]byte
-	rand.Read(key[:])
-	alerts, err := web.NewFlashStore[string]("alerts", 5*time.Minute, key[:])
+	keys, err := boot.WebKeys()
 	if err != nil {
 		return nil, err
 	}
-	var streamKey [32]byte
-	rand.Read(streamKey[:])
-	names, err := signed.New[int64]("room/messages", streamKey[:])
+	key, err := keys.GenerateKey("campfire flash", 32)
+	if err != nil {
+		return nil, err
+	}
+	alerts, err := web.NewFlashStore[string]("alerts", 5*time.Minute, key)
+	if err != nil {
+		return nil, err
+	}
+	streamKey, err := keys.GenerateKey("campfire room streams", 32)
+	if err != nil {
+		return nil, err
+	}
+	names, err := signed.New[int64]("room/messages", streamKey)
 	if err != nil {
 		return nil, err
 	}

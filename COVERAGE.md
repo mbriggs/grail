@@ -7350,3 +7350,8 @@ TestMessageFanout counted 11 SQLite calls to post with either one or
 raised the latter to 1,035 and failed the test. One push job delivered
 once per remaining device and skipped a membership removed during the
 first batch. Once passed 21 push, creation and mention tests.
+
+TestServerRestart reproduced a lost flash and a rejected room subscription
+across two web instances. With a shared SECRET_KEY_BASE the alert appears
+once and the stream reconnects. Rotation and membership removal each
+reject the old stream. Once passed eight room channel tests.

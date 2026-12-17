@@ -680,6 +680,7 @@ github.com/mbriggs/grail/examples/once/domain.TestSetupRollback
 github.com/mbriggs/grail/examples/once/web.TestPagePolicy
 github.com/mbriggs/grail/examples/once/web.TestFirstRun
 github.com/mbriggs/grail/examples/once/web.TestPrivateRoomStreams
+github.com/mbriggs/grail/examples/once/web.TestServerRestart
 github.com/mbriggs/grail/examples/once/web.TestSocketSession
 github.com/mbriggs/grail/examples/once/web.TestPresenceIdentity
 github.com/mbriggs/grail/examples/once/web.TestRegistrationFields
