@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -196,4 +197,54 @@ func TestMessageCards(t *testing.T) {
 	exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2")
 	reader.Get(path, 404)
 	author.Get(path, 200)
+}
+
+// A WAL reader keeps its snapshot across a foreign commit. The next
+// request must see the edit even if the old card is warm.
+func TestMessageSnapshot(t *testing.T) {
+	ctx := t.Context()
+	db, token, _ := twoReaders(t)
+	db.SetMaxOpenConns(2)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const posted = 1797539900123456
+	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Earlier','a',?)", posted); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/rooms/1/messages"
+	if page := client.Get(path, 200).Body.String(); !strings.Contains(page, "Earlier") {
+		t.Fatal("missing original card")
+	}
+	old, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (domain.Message, error) {
+		first, err := domain.Messages.Find(ctx, reader, 1)
+		if err != nil {
+			return domain.Message{}, err
+		}
+		first.Body = "Request-local"
+		if original, ok := domain.Messages.Original(first); !ok || original.Body != "Earlier" || !domain.Messages.Diff(&original, &first).Any() {
+			t.Fatal("local edit changed the persisted revision")
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE messages SET body='Later' WHERE id=1"); err != nil {
+			return domain.Message{}, err
+		}
+		return domain.Messages.Find(ctx, reader, first.ID)
+	})
+	if err != nil || old.Body != "Earlier" || old.CreatedAt != posted {
+		t.Fatal("snapshot", old.Body, old.CreatedAt, err)
+	}
+	original, ok := domain.Messages.Original(old)
+	if !ok || domain.Messages.Diff(&original, &old).Any() {
+		t.Fatal("lost persisted revision")
+	}
+	fresh, err := domain.Messages.Find(ctx, db, 1)
+	if err != nil || fresh.Body != "Later" || fresh.CreatedAt != posted {
+		t.Fatal("fresh read", fresh.Body, fresh.CreatedAt, err)
+	}
+	page := client.Get(path, 200).Body.String()
+	if !strings.Contains(page, "Later") || strings.Contains(page, "Earlier") {
+		t.Fatal("stale response")
+	}
 }

@@ -7065,3 +7065,9 @@ TestWebhookFailureLog reproduced identical error types for four
 transport failures. The allowlisted worker field distinguishes six
 outcomes without the test credential. TestBlankWebhook checks both
 room types with delivery disabled.
+
+Once record and response caches passed nine tests and 37 assertions.
+TestMessageSnapshot warmed a card, committed an edit on another WAL
+connection without changing the timestamp and verified the next HTTP
+read. The snapshot, fragment, access and memory tests passed under
+the race detector. See D60 for the difference in caching strategy.

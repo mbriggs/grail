@@ -1913,6 +1913,14 @@ failed render from committing a validator. The [measured cost](docs/view-study.m
 is extra work on a miss in exchange for avoiding both template executions
 on a hit. The validator skips no authorization or database reads.
 
+The [SQLite port](examples/once/web/messages.go) reads a fresh database
+snapshot and shares only bounded, viewer-independent HTML. Once uses
+a persistent SQLite observer, serialized records and per-page render
+locks. [Four concurrent reads](COVERAGE.md#campfire-message-page-costs)
+took 3.12 ms for Grail's room page and 6.50 ms for warm Once on the
+measured fixture. Keep parallel cold renders and avoid caching session
+or membership state. Revisit if duplicate work dominates under load.
+
 ### D61. What belongs in a request test session?
 
 Use [webtest](web/webtest/README.md) for the mechanics that repeat
