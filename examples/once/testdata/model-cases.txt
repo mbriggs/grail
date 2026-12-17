@@ -1,0 +1,7 @@
+# Once model suite and test lines | Go regressions | behavior or difference
+push/subscription 8,12,19,26,33,40,47,55,63,71,80,144 | domain.TestPushEndpoint,domain.TestPushRegistration | Validate provider boundaries, port and HTTPS. Require a public address and pin it.
+push/subscription 86,100,109,119,137 | worker.TestPushDeliveryAddress,worker.TestBrowserPushDelivery | Resolve again during delivery. Check DNS changes and rejected stored hosts and ports without contacting a provider.
+push/subscription 128 | domain.TestPushBadgeBatch,worker.TestBrowserPushDelivery | Read unread counts by subscriber and apply the badge in the service worker.
+room/push 10,19,33,43,66,72,79,88 | domain.TestRoomPush | Check author exclusion, multiple devices, signed mentions, presence, invisible rooms and ban changes in shared and direct rooms.
+room/push 53 | domain.TestDeviceExpiry | Delete an expired subscription only if it has not been refreshed since the worker read it.
+room/push 92,106,121 | domain.TestRoomPush,worker.TestBrowserPushDelivery | Render plain text only for recipients, preserve @names and truncate at 200 characters. Include the room and post time for notification dismissal.

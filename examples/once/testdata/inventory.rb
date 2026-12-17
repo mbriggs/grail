@@ -35,7 +35,8 @@ begin
     "controllers" => "controller-cases.txt", "helpers" => "helper-cases.txt",
     "bin" => "boot-cases.txt", "system" => "system-cases.txt", "channels" => "channel-cases.txt",
     "mailers" => "mailer-cases.txt", "middleware" => "middleware-cases.txt",
-    "integration" => "integration-cases.txt", "script" => "script-cases.txt", "lib" => "lib-cases.txt"
+    "integration" => "integration-cases.txt", "script" => "script-cases.txt", "lib" => "lib-cases.txt",
+    "models" => "model-cases.txt"
   }
   maps.each do |kind, filename|
     mapped = []
@@ -49,6 +50,12 @@ begin
       comparisons.concat(tests.split(",").map { |test| kind == "system" ? "web.TestBrowser#{test}" : test })
     end
     expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
+    if kind == "models"
+      suites = mapped.map(&:first).uniq
+      pending = expected.reject { |file, _| suites.include?(file) }
+      raise "Unexpected remaining model cases" unless pending.size == 273
+      expected -= pending
+    end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered
     raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?

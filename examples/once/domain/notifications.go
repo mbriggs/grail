@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -77,13 +78,24 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	if err != nil {
 		return batch, err
 	}
-	bodies, err := messageBodies(ctx, db, m.RoomID, []string{m.Body}, "")
+	a := attachments{previews{}, make(map[string]string)}
+	docs, labels, err := a.resolve(ctx, db, m.RoomID, []string{m.Body}, "")
 	if err != nil {
 		return batch, err
 	}
-	body := bodies[0]
-	text := body.content.Text
-	if text == "" {
+	mentions, err := json.Marshal(docs[0].References())
+	if err != nil {
+		return batch, err
+	}
+	batch.devices, err = m.destinations(ctx, db, after, string(mentions))
+	if err != nil || len(batch.devices) == 0 {
+		return batch, err
+	}
+	text, err := plainMessage(docs[0], labels, "")
+	if err != nil {
+		return batch, err
+	}
+	if strings.TrimSpace(text) == "" {
 		text = filename
 	}
 	if utf8.RuneCountInString(text) > 200 {
@@ -98,12 +110,7 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	data := &n.Options.Data
 	data.Path = "/rooms/" + strconv.FormatInt(m.RoomID, 10)
 	data.Room, data.At = m.RoomID, float64(m.CreatedAt)/1e6
-	mentions, err := json.Marshal(body.doc.References())
-	if err != nil {
-		return batch, err
-	}
-	batch.devices, err = m.destinations(ctx, db, after, string(mentions))
-	return batch, err
+	return batch, nil
 }
 
 func (m Message) destinations(ctx context.Context, db sqlite.DB, after int64, mentions string) ([]destination, error) {

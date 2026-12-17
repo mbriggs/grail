@@ -361,7 +361,7 @@ type messageBody struct {
 	content Body
 }
 
-// Plain quotes and webhook text include @names. Only a webhook omits
+// Quotes, notifications and webhook text include @names. Only a webhook omits
 // its recipient, identified by the signed slot rather than its label.
 func plainMessage(doc richtext.Document, labels map[string]string, omit string) (string, error) {
 	content, err := doc.WithPlainText(func(id, label string) string {

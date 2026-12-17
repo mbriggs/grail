@@ -67,11 +67,23 @@ func TestRoomPush(t *testing.T) {
 	}
 	mention := `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
 	post(1, "Hi @Ada")
+	latest, err := Messages.Last(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := (pushJob{Message: latest.ID}).notifications(ctx, db, 0)
+	if err != nil || len(batch.devices) != 0 || batch.notice != (notification{}) {
+		t.Errorf("built payload without recipients: %+v, %v", batch, err)
+	}
 	drain(true, 0)
 	post(1, "Hi "+mention)
 	drain(true, 2)
 	n := sent[0]
-	if n.Title == "" || n.Options.Body != "Grace: Hi Ada" || n.Options.Data.Path != "/rooms/1" || n.Options.Data.Room != 1 || n.Options.Data.At == 0 || n.Options.Data.Badge != 1 || n.Options.Icon != "/account/logo" {
+	latest, err = Messages.Last(ctx, db)
+	if err != nil || n.Options.Data.At != float64(latest.CreatedAt)/1e6 {
+		t.Fatal("post time", n.Options.Data.At, latest.CreatedAt, err)
+	}
+	if n.Title == "" || n.Options.Body != "Grace: Hi @Ada" || n.Options.Data.Path != "/rooms/1" || n.Options.Data.Room != 1 || n.Options.Data.At == 0 || n.Options.Data.Badge != 1 || n.Options.Icon != "/account/logo" {
 		t.Fatalf("payload %+v", n)
 	}
 	for _, level := range []string{"nothing", "invisible", "everything"} {
@@ -111,6 +123,15 @@ func TestRoomPush(t *testing.T) {
 	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
+	}
+	post(pair.ID, "private")
+	exec("UPDATE users SET status='banned' WHERE id=1")
+	drain(true, 0)
+	exec("UPDATE users SET status='active' WHERE id=1")
+	post(1, strings.Repeat("茶", 4200))
+	drain(true, 2)
+	if sent[0].Options.Body != "Grace: "+strings.Repeat("茶", 199)+"…" {
+		t.Fatal(sent[0].Options.Body)
 	}
 	post(pair.ID, strings.Repeat("茶", 201))
 	drain(true, 2)

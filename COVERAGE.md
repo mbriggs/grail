@@ -7053,3 +7053,9 @@ stock shop checked cancellation. Two and four devices each required one
 badge read. On macOS a standalone Chrome 159 worker returned no native
 notifications with permission granted. Chrome's own notification backend
 passed three delivery runs. Chromium passed twice.
+
+Once push models passed 30 tests and 99 assertions. A separate delivery
+probe returned “David: Hi @Kevin”. TestRoomPush caught the missing @
+and a payload built for an empty audience. It now passes with the
+plain-text path shared by quotes and webhooks. The worker rechecked
+stored endpoints and changed DNS answers under the race detector.

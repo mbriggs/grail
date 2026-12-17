@@ -773,6 +773,7 @@ github.com/mbriggs/grail/webpush.TestPushReconnect
 github.com/mbriggs/grail/webpush.TestPushCancellation
 github.com/mbriggs/grail/examples/once/domain.TestRoomPush
 github.com/mbriggs/grail/examples/once/domain.TestPushBadgeBatch
+github.com/mbriggs/grail/examples/once/cmd/worker.TestPushDeliveryAddress
 github.com/mbriggs/grail/examples/once/domain.TestWebhookDelivery
 github.com/mbriggs/grail/examples/once/domain.TestWebhookCancellation
 github.com/mbriggs/grail/examples/once/domain.TestWebhookReplies
