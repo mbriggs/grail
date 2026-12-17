@@ -3,6 +3,10 @@
 <a href="/account/custom_emojis">Custom emoji</a>
 <p>Share to invite more people</p>
 <a id="invite_url" href="/join/{{ data.JoinCode }}">/join/{{ data.JoinCode }}</a>
+<a href="{{ view.QRPath(view.JoinURL(data.JoinCode)) }}" data-qr>Show join link QR code</a>
+<button type="button" data-copy="invite_url">Copy join link</button>
+<button type="button" data-share="invite_url" hidden>Share join link</button>
+<script type="module" src="/assets/share-link.js"></script>
 {% if data.Admin %}
 	<a href="/account/custom_styles/edit">Custom CSS</a>
 	<a href="/account/bots">Chat bots</a>

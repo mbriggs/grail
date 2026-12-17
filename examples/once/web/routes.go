@@ -41,6 +41,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	join.Resource("email_verification", EmailVerifications{invited}.actions())
 
 	session := root.Resource("session", Sessions{base}.actions())
+	session.Resources("transfers", "token", Transfers{base}.actions())
 	if base.Invites.Enabled() {
 		session.Resources("password_resets", "token", PasswordResets{base, passwords}.actions())
 	}
@@ -153,6 +154,7 @@ func Routes(db *sql.DB) (*Application, error) {
 	web.NewRoutes(public).Scope("rooms/{room}/{bot_key}").
 		Resources("messages", "message", bots.actions()).
 		Resources("boosts", "id", boosts.actions())
+	public.HandleFunc("GET /qr_code/{id}", qrCode)
 	public.Handle("GET /assets/{name}", static)
 	public.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")

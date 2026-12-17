@@ -132,9 +132,6 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Port device transfer links and QR codes. Check four-hour expiry,
-  password rotation, concurrent bans, administrator recovery, browser
-  submission and credential exposure in caches and logs.
 - [ ] Port Slack and Discord imports. Exercise archive limits, duplicate
   imports, room and user mapping, downloads, stalled jobs, retries and
   administrator progress updates against Once’s fixtures.

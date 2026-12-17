@@ -18,8 +18,8 @@ const profilePath = "/users/me/profile"
 
 type Profiles struct{ ApplicationController }
 type profilePage struct {
-	Name, Email, Bio, Alert string
-	Avatar                  bool
+	Name, Email, Bio, Alert, Transfer string
+	Avatar                            bool
 }
 
 func (c Profiles) actions() web.Actions {
@@ -38,8 +38,12 @@ func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
 	if err != nil {
 		return profilePage{}, err
 	}
+	link, err := c.transfer(ctx, c.UserID)
+	if err != nil {
+		return profilePage{}, err
+	}
 	alert, err := c.alert(ctx)
-	return profilePage{user.Name, user.EmailAddress, user.Bio, alert, exists}, err
+	return profilePage{Name: user.Name, Email: user.EmailAddress, Bio: user.Bio, Alert: alert, Transfer: link, Avatar: exists}, err
 }
 
 type profileField = model.Field[domain.ProfileEdit, string]

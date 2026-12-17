@@ -124,6 +124,18 @@ email or password requires the current password. A password change
 replaces all sessions and signals connected clients after commit.
 Avatar downloads here serve the signed-in user's PNG preview.
 
+Under **Edit profile**, copy the sign-in link or scan its QR code
+to open your account on another device. Administrators can recover
+access for an active member from that person's page. Share a recovery
+link only with its intended recipient. Opening it signs that browser
+in as the linked user, replacing its previous session. The link works
+for four hours and stops working after a password change.
+
+Treat these links and their QR codes as credentials. Use HTTPS and
+exclude `/session/transfers/`, `/join/` and `/qr_code/` paths from access
+logs and analytics. QR URLs encode the entire link. Grail's request
+reporter records the matched route pattern. Configure proxies separately.
+
 Keep SQL in the domain. [Rooms](web/rooms.go) passes the signed-in user
 to [membership-scoped lookups](domain/rooms.go). The
 [connection](web/channel.go) checks the session and the room channel
@@ -410,11 +422,13 @@ bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
   test/controllers/{users/email_verifications,accounts,users/profiles,users/avatars}_controller_test.rb \
   test/controllers/messages_controller_test.rb:12:19:27:35:43:72:224:234:244:254:265:276 \
   test/controllers/{rooms,rooms/opens,rooms/closeds,rooms/directs}_controller_test.rb
+bin/rails test test/models/user/transferable_test.rb test/controllers/{sessions/transfers,qr_code}_controller_test.rb
+bin/rails test test/controllers/accounts/custom_styles_controller_test.rb test/system/custom_styles_test.rb
 bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
 ```
 
-The last command needs Chrome and a matching ChromeDriver. These runs
+The system tests need Chrome and a matching ChromeDriver. These runs
 establish upstream behavior, including workflows still awaiting a port.
 See [the comparison and limits](../../COVERAGE.md#fresh-campfire) for
 the corresponding Go checks.

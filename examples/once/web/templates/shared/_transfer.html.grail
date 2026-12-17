@@ -1,0 +1,11 @@
+<fieldset>
+	<legend>Sign in on another device</legend>
+	<label>Use this link to login automatically on another device
+		<input type="text" id="session_transfer_url" value="{{ data }}" readonly>
+	</label>
+	<p>This link grants access for four hours. Keep it private.</p>
+	<button type="button" data-copy="session_transfer_url">Copy auto-login link</button>
+	<a href="{{ view.QRPath(data) }}" data-qr>Show auto-login QR code</a>
+	<button type="button" data-share="session_transfer_url" hidden>Share auto-login link</button>
+</fieldset>
+<script type="module" src="/assets/share-link.js"></script>

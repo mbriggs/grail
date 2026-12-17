@@ -6104,3 +6104,23 @@ A generated shop served a CSV price list with 200, 304 and 206 responses
 no generated code or SQL. The account table association and new style
 record add 180 net generated lines. Binary size and allocation changes
 remain unmeasured.
+
+### Campfire device transfers
+
+Once’s transfer, profile and QR suites passed 38 cases with 156 assertions.
+[Transfer tests](examples/once/domain/transfers_test.go) replay a ban and
+password change after lookup. Removing the expiry check after session
+creation let a four-hour-old link commit. A forced insert failure
+[reported the route pattern](examples/once/web/transfers_test.go)
+without the token. The application uses the account secret with a
+separate derived encryption key and reuses the password session write.
+Issuance costs one lookup. Redemption reads the key and user before
+the transaction. No framework API or generated record changed.
+
+[Chromium](examples/once/web/testdata/transfers.mjs) opened an administrator
+recovery link in another browser context. macOS Vision decoded both
+rendered invitation and sign-in QR screenshots to the original URLs.
+The example uses go-qrcode for the modules. Only coordinates enter SVG.
+Once caches every QR image for a year. Campfire excludes invitation and
+session links from storage. Browser sharing used a stub. Physical scans,
+native sharing, build size and allocations remain unmeasured.

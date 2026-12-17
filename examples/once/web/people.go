@@ -46,8 +46,18 @@ func (c *People) Index(ctx context.Context) (domain.PeoplePage, error) {
 	return domain.People(ctx, c.DB, c.UserID, int64(page))
 }
 
-func (c *People) Show(ctx context.Context) (domain.Person, error) {
-	return domain.PersonFor(ctx, c.DB, c.UserID, c.target)
+type personPage struct {
+	domain.Person
+	Transfer string
+}
+
+func (c *People) Show(ctx context.Context) (personPage, error) {
+	person, err := domain.PersonFor(ctx, c.DB, c.UserID, c.target)
+	page := personPage{Person: person}
+	if err == nil && c.Administrator && !person.Banned {
+		page.Transfer, err = c.transfer(ctx, c.target)
+	}
+	return page, err
 }
 
 func (ApplicationHelper) AccountUserPath(id int64) string {

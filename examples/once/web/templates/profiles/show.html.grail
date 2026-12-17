@@ -14,3 +14,4 @@
 	<button>Save profile</button>
 </form>
 <a href="/users/me/push_subscriptions">Push notification subscriptions</a>
+{% render "shared/transfer", data.Transfer %}
