@@ -52,6 +52,10 @@ func TestBoosts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	checkBoostAuthors(t, db, "Member", "Member")
+	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT 1,1,'🎉',max(created_at)+1 FROM boosts")
+	checkBoostAuthors(t, db, "Member", "Member", "Ada")
+	exec("DELETE FROM boosts WHERE booster_id=1")
 	list, err := member.List(ctx, db)
 	if err != nil || len(list.Boosts) != 2 || list.Boosts[0].Body.HTML != "&lt;script&gt;" || list.Boosts[0].Name != "Member" || !list.Boosts[1].Body.OnlyEmoji {
 		t.Fatal(list, err)
@@ -81,5 +85,23 @@ func TestBoosts(t *testing.T) {
 	var count int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != 3 {
 		t.Fatal(count, err)
+	}
+}
+
+func checkBoostAuthors(t *testing.T, db *sql.DB, names ...string) {
+	t.Helper()
+	probe := &historyProbe{DB: db}
+	posts := []Post{{ID: 1, RoomID: 1}}
+	if err := loadBoosts(t.Context(), probe, 2, posts); err != nil {
+		t.Fatal(err)
+	}
+	boosts := posts[0].Boosts
+	if probe.reads != 1 || len(boosts) != len(names) {
+		t.Fatalf("got %d reads and %d boosts, want one read and %d boosts", probe.reads, len(boosts), len(names))
+	}
+	for i, name := range names {
+		if boosts[i].Name != name || boosts[i].Avatar == "" {
+			t.Fatalf("boost %d missing author %q or avatar", boosts[i].ID, name)
+		}
 	}
 }

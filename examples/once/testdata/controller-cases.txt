@@ -17,6 +17,9 @@ messages/by_bots_controller 96,224,241,251,263,273,283 | web.TestBotEdits | Edit
 messages/by_bots_controller 116,124,143,166,181,190 | web.TestBotHistory,domain.TestBotHistorySnapshot | Check empty and populated pages, order, fields and cursors in both directions. Header authentication keeps keys out of links.
 messages/by_bots_controller 202,207,212,219 | web.TestBotHistory,web.TestBotMessages | Check keys and membership on reads and writes. Reject bot_key on the browser index before redirecting.
 messages/by_bots_controller 294,304 | web.TestBotEdits | Delete only the bot's own message.
+messages/boosts_controller 9,34 | web.TestBoostFrames,web.TestBrowserComposer | Tap both boost links, recover from a failed frame request and check all eight button values against their emoji and accessible names. Submit with CSRF protection.
+messages/boosts_controller 16 | domain.TestBoosts | Adding a third reaction by another author still loads every booster and avatar in one read.
+messages/boosts_controller 25,61 | web.TestBoostFrames,web.TestBrowserComposer,domain.TestBoosts | Commit each change with its room broadcast. The sender follows a 303 back to the frame on delete. Check delivery to another browser and rollback on failed publication.
 messages/boosts/by_bots_controller 10,28,37 | web.TestBotBoosts | Return and broadcast emoji and text boosts.
 messages/boosts/by_bots_controller 43,53,61,68,75,82 | web.TestBotBoosts | Reject invalid bodies, invalid credentials, inaccessible rooms and messages from other rooms.
 messages/boosts/by_bots_controller 91,99,105,113 | web.TestBotBoosts | Enforce ownership and credentials on removal and broadcast the change.

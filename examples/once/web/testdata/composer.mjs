@@ -260,7 +260,13 @@ try {
   assert.equal(await actions.getByRole("button",{name:"Thumbs up"}).count(),1)
   const reactions = post.locator(".quick-boosts button")
   await reactions.nth(7).waitFor()
-  assert.deepEqual(await reactions.allTextContents(),["👍","👏","👋","💪","❤️","😂","🎉","🔥"])
+  const displayed = await reactions.allTextContents()
+  assert.deepEqual(displayed,["👍","👏","👋","💪","❤️","😂","🎉","🔥"])
+  const labels = ["Thumbs up","Clapping","Waving hand","Muscle","Red heart","Face with tears of joy","Party popper","Fire"]
+  const submitted = await reactions.evaluateAll(buttons => buttons.map(button => [
+    button.title, button.getAttribute("aria-label"), new FormData(button.form, button).get("boost[content]")
+  ]))
+  assert.deepEqual(submitted,labels.map((label,i) => [label,label,displayed[i]]))
   await reactions.last().click()
   await post.locator(".boost").getByText("🔥").waitFor()
   await cableConnection(reader, "connect")
