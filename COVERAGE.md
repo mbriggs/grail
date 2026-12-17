@@ -7276,3 +7276,16 @@ only, then rolled back the preference and refresh together. The Once
 welcome, room, involvement and bot controllers passed 28 tests with
 175 assertions. TestBotAdministration verifies HTTP deactivation,
 rejection of a human target and invalidation of the old key.
+
+### Room forms and route precedence
+
+The SQLite room editor returned an empty 422 even for a forbidden
+blank rename. It now rechecks edit permission and renders the same
+typed page with the submitted name and valid choices. Chromium kept
+two checks and the fixed creator through rejection and resubmission.
+Malformed UTF-8 and NUL remain 400 input errors. The live Once open,
+closed and direct controllers passed 24 tests with 98 assertions.
+
+TestRoomPatterns and grail_room_routes_test.rb replayed 21 common
+verb and path cases against Grail and Once Journey. TestRoomMethods
+checks the Allow union, including DELETE on shared-room members.

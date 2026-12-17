@@ -3,9 +3,13 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -40,5 +44,68 @@ func TestRoomPrecedence(t *testing.T) {
 	r := httptest.NewRequest("OPTIONS", "/rooms/opens/messages", nil)
 	if got := client.Do(r, 405).Header().Get("Allow"); got != "DELETE, GET, HEAD, PATCH, POST, PUT" {
 		t.Fatal(got)
+	}
+}
+
+// The same cases run through Once's Journey router in testdata/grail_room_routes_test.rb.
+func TestRoomPatterns(t *testing.T) {
+	data, err := os.ReadFile("../testdata/room-routes.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Write actions check the remote address before resuming a session.
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app := routes(ApplicationController{DB: db}, nil, domain.Passwords{}, nil, http.NewServeMux())
+	run := testcases.Expect(t, 21)
+	for line := range strings.Lines(string(data)) {
+		fields := strings.Fields(line)
+		if len(fields) != 4 {
+			t.Fatal(line)
+		}
+		method, path, want := fields[0], fields[1], fields[3]
+		run(method+" "+path, func(t *testing.T) {
+			req := httptest.NewRequest(method, path, nil)
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, req)
+			status := 303
+			if method == "GET" || method == "HEAD" {
+				status = 302
+			}
+			if want == "-" {
+				want = ""
+				status = 404
+				if method == "POST" {
+					status = 405
+				}
+			} else {
+				want = method + " " + want
+				if method == "HEAD" {
+					want = "GET " + fields[3]
+				}
+			}
+			if req.Pattern != want || w.Code != status {
+				t.Fatalf("got %q (%d), want %q (%d)", req.Pattern, w.Code, want, status)
+			}
+		})
+	}
+}
+
+func TestRoomMethods(t *testing.T) {
+	app := routes(ApplicationController{}, nil, domain.Passwords{}, nil, http.NewServeMux())
+	client := webtest.New(t, app, "http://campfire.example")
+	for _, tc := range []struct{ method, path, allow string }{
+		{"POST", "/rooms/123", "DELETE, GET, HEAD"},
+		{"PATCH", "/rooms/123", "DELETE, GET, HEAD"},
+		{"PUT", "/rooms/123", "DELETE, GET, HEAD"},
+		{"DELETE", "/rooms/1/messages", "GET, HEAD, POST"},
+		{"OPTIONS", "/rooms/opens", "DELETE, GET, HEAD, POST"},
+		{"OPTIONS", "/rooms/opens/1", "DELETE, GET, HEAD, PATCH, PUT"},
+		{"OPTIONS", "/rooms/1/@43", "GET, HEAD"},
+		{"OPTIONS", "/rooms/opens/@43", "DELETE, GET, HEAD, PATCH, PUT"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		if got := client.Do(req, 405).Header().Get("Allow"); got != tc.allow {
+			t.Errorf("%s %s allowed %q, want %q", tc.method, tc.path, got, tc.allow)
+		}
 	}
 }

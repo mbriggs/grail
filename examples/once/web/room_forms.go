@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
@@ -18,17 +19,20 @@ type RoomForms struct {
 	Kind string
 }
 
+var roomPage = web.Page("rooms/form", (*RoomForms).Form)
+
 func (c RoomForms) actions() web.Actions {
 	c.Paths = roomPaths(c.Kind)
 	c.Heading = "Room"
-	form := web.Page("rooms/form", (*RoomForms).New)
-	edit := web.Page("rooms/form", (*RoomForms).Edit)
-	methods := web.Methods[*RoomForms]{New: form.Run, Create: (*RoomForms).Save, Edit: edit.Run, Destroy: (*RoomForms).Destroy}
+	methods := web.Methods[*RoomForms]{
+		New: roomPage.Run, Edit: roomPage.Run,
+		Create: (*RoomForms).Save, Destroy: (*RoomForms).Destroy,
+	}
 	if c.Kind != domain.Direct {
 		methods.Show = (*RoomForms).Show
 		methods.Update = (*RoomForms).Save
 	}
-	c.Views = loadViews(form)
+	c.Views = loadViews(roomPage)
 	return web.BindActions(c, methods, web.HTMLOnly)
 }
 
@@ -47,7 +51,7 @@ func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
 }
 
 type roomForm struct {
-	Name, Action, Method              string
+	Name, Action, Method, Error       string
 	Direct, Open, Editable, Deletable bool
 	SwitchPath                        string
 	DeletePath                        string
@@ -57,11 +61,10 @@ type roomForm struct {
 
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
 
-func (c *RoomForms) New(ctx context.Context) (roomForm, error) {
-	return c.form(ctx, domain.Room{Name: "New room"})
-}
-
-func (c *RoomForms) Edit(ctx context.Context) (roomForm, error) {
+func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
+	if c.ResourceID == 0 {
+		return c.form(ctx, domain.Room{Name: "New room"})
+	}
 	room, allowed, err := domain.RoomForEdit(ctx, c.DB, c.UserID, c.ResourceID, c.Kind)
 	if err != nil {
 		return roomForm{}, err
@@ -91,7 +94,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 
 func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error) {
 	form := roomForm{Editable: room.ID == 0, Open: c.Kind == domain.Open, Name: room.Name, Direct: c.Kind == domain.Direct, Action: string(c.Paths), Method: "POST"}
-	if form.Direct && room.ID == 0 && !c.Request.URL.Query().Has("list") {
+	if form.Direct && room.ID == 0 && c.Request.Method != http.MethodPost && !c.Request.URL.Query().Has("list") {
 		form.Ping = true
 		return form, nil
 	}
@@ -125,7 +128,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 		case errors.Is(err, domain.ErrForbidden):
 			return web.Head(403), nil
 		case errors.Is(err, domain.ErrRoomInput):
-			return web.Head(422), nil
+			return c.rejected(ctx, change)
 		}
 	}
 	if err != nil {
@@ -136,6 +139,30 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 		return c.redirectAlert("/", "Room not found or inaccessible")
 	}
 	return c.found(web.Paths("/rooms").Show(room.ID)), nil
+}
+
+func (c *RoomForms) rejected(ctx context.Context, change domain.RoomChange) (web.Response, error) {
+	form, err := c.Form(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !form.Editable {
+		return web.Head(403), nil
+	}
+
+	form.Name = change.Name
+	form.Error = "Choose people who still have access to this account."
+	if !form.Direct && strings.TrimSpace(change.Name) == "" {
+		form.Error = "Enter a room name."
+	}
+	selected := make(map[int64]bool, len(change.Users))
+	for _, id := range change.Users {
+		selected[id] = true
+	}
+	for i, p := range form.People {
+		form.People[i].Selected = selected[p.ID]
+	}
+	return roomPage.Render(c, form, http.StatusUnprocessableEntity), nil
 }
 
 func (c *RoomForms) change(r *http.Request) (domain.RoomChange, bool) {

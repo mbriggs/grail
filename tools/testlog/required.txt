@@ -736,6 +736,9 @@ github.com/mbriggs/grail/examples/once/web.TestWelcome
 github.com/mbriggs/grail/examples/once/web.TestInvolvement
 github.com/mbriggs/grail/examples/once/web.TestInvolvementRace
 github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
+github.com/mbriggs/grail/examples/once/web.TestRoomPatterns
+github.com/mbriggs/grail/examples/once/web.TestRoomMethods
+github.com/mbriggs/grail/examples/once/web.TestRoomFormSubmissions
 github.com/mbriggs/grail/examples/once/domain.TestMembershipRevocation
 github.com/mbriggs/grail/examples/once/domain.TestConcurrentVisits
 github.com/mbriggs/grail/examples/once/domain.TestDirectLookup

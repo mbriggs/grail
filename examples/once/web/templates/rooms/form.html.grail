@@ -1,3 +1,4 @@
+{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
 {% if data.Ping %}
 	<turbo-frame id="ping-picker" target="_top">
 		<link rel="stylesheet" href="/assets/ping.css">

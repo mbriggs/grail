@@ -12,4 +12,18 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
       assert_equal expected, route.values_at(:controller, :action, :room_id, :id), path
     end
   end
+
+  test "room methods and overlapping paths match the Go router cases" do
+    File.foreach(File.join(__dir__, "room-routes.txt")) do |line|
+      method, path, expected, _pattern = line.split
+      if expected == "-"
+        assert_raises(ActionController::RoutingError, line) do
+          Rails.application.routes.recognize_path(path, method: method)
+        end
+      else
+        route = Rails.application.routes.recognize_path(path, method: method)
+        assert_equal expected, route.values_at(:controller, :action).join("#"), line
+      end
+    end
+  end
 end
