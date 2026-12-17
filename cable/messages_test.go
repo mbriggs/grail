@@ -581,6 +581,16 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	defer db.Close()
 	log := cable.SQLite{DB: db}
 	check(t, log.BroadcastBatch(ctx, expiryBatch))
+	t.Run("idle with active writer", func(t *testing.T) {
+		tx, err := db.BeginTx(ctx, nil)
+		check(t, err)
+		defer tx.Rollback()
+		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, "fresh", nil)
+		check(t, err)
+		if n, err := log.TrimOlderThan(ctx, 24*time.Hour, 500); err != nil || n != 0 {
+			t.Fatalf("idle sweep removed %d rows: %v", n, err)
+		}
+	})
 	var ms int64
 	check(t, db.QueryRowContext(ctx, "SELECT cast(round(min(created_at)*1000) AS INTEGER) FROM grail_cable_messages").Scan(&ms))
 	trimBoundary(t, log, time.UnixMilli(ms))

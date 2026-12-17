@@ -79,9 +79,20 @@ func (p SQLite) trim(ctx context.Context, before *float64, age time.Duration, li
 	if limit < 1 {
 		return 0, errors.New("cable: invalid trim batch")
 	}
+	const expired = ` FROM grail_cable_messages
+ WHERE created_at < coalesce(?,(round(unixepoch('subsec')*1000)-?)/1000.0)`
+	// Idle pool sweeps can use the expiry index without taking SQLite's
+	// writer lock. Keep transactions single-statement to avoid upgrading
+	// a read snapshot. The delete always rechecks eligibility.
+	if db, ok := p.DB.(*sql.DB); ok {
+		var due bool
+		err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1"+expired+")", before, age.Milliseconds()).Scan(&due)
+		if err != nil || !due {
+			return 0, err
+		}
+	}
 	result, err := p.DB.ExecContext(ctx, `DELETE FROM grail_cable_messages WHERE (topic,position) IN (
- SELECT topic,position FROM grail_cable_messages
- WHERE created_at < coalesce(?,(round(unixepoch('subsec')*1000)-?)/1000.0)
+ SELECT topic,position`+expired+`
  ORDER BY created_at,topic,position LIMIT ?)`, before, age.Milliseconds(), limit)
 	if err != nil {
 		return 0, err

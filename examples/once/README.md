@@ -541,7 +541,8 @@ open draft. Drafts live in the page and are lost on reload.
 retained Turbo Stream payloads, rollback on broadcast failure, and loss
 of membership between enqueue and delivery. A final socket write can
 still race revocation. Stream names are scoped to one server process.
-Restarting requires refreshing the page. There is no retention sweep yet.
+Restarting requires refreshing the page. The [worker](cmd/worker/main.go)
+trims broadcast payloads after 24 hours. Topic positions survive trimming.
 
 ## Check media playback
 
