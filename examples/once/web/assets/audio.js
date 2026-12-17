@@ -8,7 +8,7 @@ const visiblePlayers = new IntersectionObserver(entries => {
   }
 })
 
-function audioTime(seconds) {
+export function audioTime(seconds) {
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor(seconds / 60) % 60
   const pad = n => String(n).padStart(2, "0")

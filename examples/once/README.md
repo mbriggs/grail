@@ -222,6 +222,13 @@ the viewer is open to share the downloaded copy. Each download
 checks current room membership. Deleting the message removes its
 original and preview. A reply quotes the filename as text.
 
+On HTTPS or localhost, choose **Record a voice note** and allow
+microphone access. Stop to listen before sending or remove the draft.
+Send during recording to post the clip and any text as separate
+messages. Leaving the room discards an unfinished recording. Voice
+notes use the same file limit as uploads. The browser uses
+[fix-webm-duration 1.0.6](FIX-WEBM-DURATION-LICENSE) for WebM recordings.
+
 Audio and video play in the room when the browser supports the codec.
 Audio controls load metadata when the message comes into view. Use
 Download to save the original even if the browser cannot play it.

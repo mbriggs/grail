@@ -800,8 +800,13 @@ share sheet. Once’s six sharing tests passed with 28 assertions.
 The SQLite example currently caps files at 1 MiB and quotes a filename.
 [Media playback](../examples/once/web/testdata/media.mjs) exercises
 seeking and playback in Chromium with WAV and WebM. Once's audio,
-video and message helper tests passed 114 assertions. Grail still lacks
-voice recording, poster generation and conversion of incompatible codecs.
+video and message helper tests passed 114 assertions. Campfire owns
+the microphone and preview UI. [TestBrowserVoiceNotes](../examples/once/web/testdata/voice.mjs)
+feeds a Web Audio tone to Chromium's MediaRecorder, checks permission
+races and track release, and plays the stored clip. Disabling WebM repair
+failed the duration check. Once's five recording tests passed 48 assertions.
+Physical microphones, Safari and Firefox remain unverified. Poster
+generation and conversion of incompatible codecs remain open.
 
 ## Campfire link previews
 

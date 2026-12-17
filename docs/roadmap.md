@@ -137,10 +137,9 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Match Once's configurable upload limits and larger transfers.
   Verify native share sheets on a phone. Compare filename replies with
   Once and preserve D73's signed file identity for inline quotes.
-- [ ] Record and preview voice notes, including interrupted recording
-  and WebM duration repair. Generate video posters and playable MP4
-  copies in bounded jobs. Verify replacement broadcasts and preserve
-  downloads of the original.
+- [ ] Compare microphone capture and playback on Safari and Firefox.
+  Generate video posters and playable MP4 copies in bounded jobs.
+  Verify replacement broadcasts and preserve downloads of the original.
 - [ ] Extend member deactivation to saved searches when search lands.
   Extend [ban cleanup](../examples/once/web/moderation_test.go) and
   [room cleanup](../examples/once/domain/destroy_room_test.go) to

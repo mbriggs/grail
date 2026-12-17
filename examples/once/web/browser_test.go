@@ -206,3 +206,9 @@ func TestBrowserMessageMedia(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	runRoomBrowser(t, db, "media", token)
 }
+
+func TestBrowserVoiceNotes(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	runRoomBrowser(t, db, "voice", token)
+}

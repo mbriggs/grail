@@ -251,13 +251,24 @@ main > form[inert] { opacity: .6 }
   .og-embed .og-embed__image img { object-position: top left }
 }
 
-#picked-files:not(:empty) {
+#pending-files {
   position: absolute;
   bottom: calc(100% + .5rem);
+  max-width: calc(100% - .5rem);
+  background: white;
+}
+#recording:not([hidden]), #picked-files:not(:empty) {
   display: flex;
+  align-items: center;
   gap: .4rem;
   max-width: 100%;
   overflow-x: auto;
   background: white;
 }
 #picked-files button { white-space: nowrap; padding: .4rem .75rem }
+
+#record { color: #ae1728; text-decoration: none }
+#recording { padding: .5rem; font-variant-numeric: tabular-nums }
+#recording canvas { max-width: 70% }
+#picked-files > div { flex: none; max-width: 100% }
+#picked-files campfire-audio { width: min(17rem, 70vw) }

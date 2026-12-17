@@ -1,3 +1,4 @@
+import {voiceNotes} from "./recording.js"
 import {configure, Extension, Lexical} from "./lexxy.min.js"
 
 // Once Campfire's citation node keeps attribution through edits and reloads.
@@ -170,11 +171,18 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
     }
   } catch { /* Ignore unavailable storage or a damaged outbox. */ }
 
-  const takeFiles = attachments(form, editor)
+  const {takeFiles, add} = attachments(form, editor)
+  const stopRecording = voiceNotes(form, add)
   let queue = Promise.resolve()
   let sending = 0
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault()
+    const recording = stopRecording?.()
+    if (recording) {
+      const draft = editor.value
+      if (!await recording.catch(() => false)) return
+      if (draft !== editor.value || form.inert) return
+    }
     const files = takeFiles()
     if (editor.isBlank && !files.length) return
     status.textContent = ""
@@ -237,6 +245,7 @@ function attachments(form, editor) {
   const picker = form.querySelector("#attach")
   const list = form.querySelector("#picked-files")
   const files = []
+  const previews = new Map()
   picker.hidden = false
   picker.onclick = () => input.click()
   input.onchange = () => {
@@ -265,17 +274,34 @@ function attachments(form, editor) {
       button.type = "button"
       button.textContent = file.name + " ×"
       button.setAttribute("aria-label", "Remove " + file.name)
+      const item = document.createElement("div")
+      if (file.type.startsWith("audio/")) {
+        const player = document.createElement("campfire-audio")
+        player.dataset.name = file.name
+        const audio = document.createElement("audio")
+        audio.controls = true
+        if (!previews.has(file)) previews.set(file, URL.createObjectURL(file))
+        audio.src = previews.get(file)
+        player.append(audio)
+        item.append(player)
+      }
       button.onclick = () => {
         files.splice(files.indexOf(file), 1)
-        button.remove()
+        item.remove()
+        if (previews.has(file)) URL.revokeObjectURL(previews.get(file))
+        previews.delete(file)
       }
-      return button
+      item.append(button)
+      return item
     }))
   }
-  return () => {
+  function takeFiles() {
     list.replaceChildren()
+    for (const url of previews.values()) URL.revokeObjectURL(url)
+    previews.clear()
     return files.splice(0)
   }
+  return {add, takeFiles}
 }
 
 function upload(url, body, item) {
