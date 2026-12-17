@@ -683,6 +683,7 @@ github.com/mbriggs/grail/examples/once/web.TestSocketSession
 github.com/mbriggs/grail/examples/once/web.TestPresenceIdentity
 github.com/mbriggs/grail/examples/once/web.TestRegistrationFields
 github.com/mbriggs/grail/examples/once/web.TestSessions
+github.com/mbriggs/grail/examples/once/web.TestSessionQueries
 github.com/mbriggs/grail/examples/once/web.TestUpgradePage
 github.com/mbriggs/grail/examples/once/web.TestHealth
 github.com/mbriggs/grail/examples/once/web.TestRequestIDs

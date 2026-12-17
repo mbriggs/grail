@@ -36,7 +36,7 @@ func (c Sessions) actions() web.Actions {
 func (*Sessions) Filters() web.Filters[*Sessions] {
 	return web.Filters[*Sessions]{
 		{Skip: "session", Only: []string{"New", "Create"}},
-		{Before: (*Sessions).loginPage, Only: []string{"New", "Create"}},
+		{Before: (*Sessions).loginPage, Only: []string{"New"}},
 	}
 }
 
@@ -64,32 +64,39 @@ func (c *Sessions) Show(ctx context.Context) (string, error) {
 	return cmp.Or(user.Email(), user.Name), err
 }
 
+func (c *Sessions) rejectLogin(ctx context.Context, status int, email string) (web.Response, error) {
+	if response, err := c.loginPage(ctx); response != nil || err != nil {
+		return response, err
+	}
+	form := loginForm{ReturnTo: c.ReturnTo("/"), Email: email, Error: "Check your email address and password."}
+	if status == http.StatusTooManyRequests {
+		form.Error = "Try again later."
+	}
+	return web.Render(c, "session/new", form, status), nil
+}
+
 func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	allowed, err := c.allowAttempt(ctx, "session")
 	if err != nil {
 		return nil, err
 	}
-	form := loginForm{ReturnTo: c.ReturnTo("/")}
 	if !allowed {
-		form.Error = "Try again later."
-		return web.Render(c, "session/new", form, http.StatusTooManyRequests), nil
+		return c.rejectLogin(ctx, http.StatusTooManyRequests, "")
 	}
 	email, emailErr := web.FormText(r, "email_address")
 	password, passwordErr := web.FormText(r, "password")
-	form.Email = email
-	form.Error = "Check your email address and password."
 	if emailErr != nil || passwordErr != nil {
-		return web.Render(c, "session/new", form, http.StatusBadRequest), nil
+		return c.rejectLogin(ctx, http.StatusBadRequest, email)
 	}
 	token, err := domain.SignIn(ctx, c.DB, email, password, sessionCookie.Token(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
-		return web.Render(c, "session/new", form, http.StatusUnauthorized), nil
+		return c.rejectLogin(ctx, http.StatusUnauthorized, email)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return c.transition(token, form.ReturnTo)
+	return c.transition(token, c.ReturnTo("/"))
 }
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {

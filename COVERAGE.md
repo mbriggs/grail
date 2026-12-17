@@ -7321,3 +7321,14 @@ PostgreSQL records after Find and Save. The public vector changes with
 the title and explicit Diff sees it. The revision omits it and Changes
 stays empty. Retaining search_document in an overlay failed the check.
 The original Campfire revision and session query tests also passed.
+
+### Session request costs
+
+Once SessionsController checks setup on new and renders rejection on
+failure. The SQLite login previously loaded account branding even on
+success. TestSessionQueries counted six statements before and five
+after deferring that read, including the address check, credential
+lookup, BEGIN, guarded insert and COMMIT. The form uses one statement,
+a rejected login three and the signed-in account two. The counter
+observes direct driver calls and counts both boundaries per successful
+BeginTx. Once passed 19 session tests with 59 assertions.
