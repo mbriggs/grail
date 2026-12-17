@@ -308,6 +308,7 @@ func TestNewApp(t *testing.T) {
 			installExample(t, "../../params/README.md", "Partial edits", filepath.Join(app, "input", "listing.go"))
 			installExample(t, "../../model/README.md", "Shared responses", filepath.Join(app, "input", "errors.go"))
 			copySource("input", "../input/input_test.go")
+			edit("input/input_test.go", "// listing upload fields", guideBlock(t, "../../params/README.md", "File fields", "go"))
 			installExample(t, "../../storage/README.md", "Local disk", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
 			edit("web/routes.go", "FormProtection{SessionCookie: sessionCookie}", "FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}")

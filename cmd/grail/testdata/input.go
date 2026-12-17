@@ -21,11 +21,7 @@ import (
 )
 
 func TestOptionalListingPhoto(t *testing.T) {
-	type listing struct {
-		Name  string                `db:"name"`
-		Photo *multipart.FileHeader `db:"photo"`
-	}
-	fields := params.Permit(model.Field[listing, string]("name"), model.Field[listing, *multipart.FileHeader]("photo")).Must()
+	// listing upload fields
 	r := webtest.Multipart(t, "/", url.Values{"listing[name]": {"Tea"}}, webtest.File{Field: "listing[photo]"})
 	if err := r.ParseMultipartForm(4096); err != nil {
 		t.Fatal(err)

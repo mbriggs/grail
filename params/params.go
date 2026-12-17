@@ -28,7 +28,7 @@ type Selection[T any] struct {
 type field[T any] struct {
 	column    model.Attribute[T]
 	name, key string
-	index     int
+	index     []int
 	assign    setter
 }
 
@@ -50,6 +50,7 @@ func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 		selection.policy.AddBase("unsupported", "Invalid input definition.")
 		return selection
 	}
+	fields := reflect.VisibleFields(t)
 	seen := map[string]bool{}
 	for _, column := range columns {
 		if column == nil || reflect.TypeOf(column).Kind() == reflect.Pointer || !reflect.ValueOf(column).Comparable() {
@@ -66,7 +67,7 @@ func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 			continue
 		}
 		seen[name] = true
-		index, assign := resolve(t, column, name)
+		index, assign := resolve(t, fields, column, name)
 		if assign == nil {
 			selection.policy.AddCode(column, "unsupported", "Field cannot be submitted.")
 			continue
@@ -78,25 +79,34 @@ func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 
 type setter func(any, value) error
 
-func resolve[T any](t reflect.Type, column model.Attribute[T], name string) (int, setter) {
-	index := -1
-	if name == "-" {
-		return -1, nil
-	}
-	for i := range t.NumField() {
+// Only traverse exported value embeddings. A pointer would let a failed
+// edit mutate the caller's original through the shallow copy in cast.
+func valuePath(t reflect.Type, path []int) bool {
+	for _, i := range path {
 		f := t.Field(i)
+		if !f.IsExported() || f.Type.Kind() != reflect.Struct {
+			return false
+		}
+		t = f.Type
+	}
+	return true
+}
+
+func resolve[T any](t reflect.Type, fields []reflect.StructField, column model.Attribute[T], name string) ([]int, setter) {
+	var index []int
+	var typ reflect.Type
+	for _, f := range fields {
 		if !f.IsExported() || f.Tag.Get("db") != name {
 			continue
 		}
-		if index != -1 {
-			return -1, nil
+		if name == "-" || index != nil || !valuePath(t, f.Index[:len(f.Index)-1]) {
+			return nil, nil
 		}
-		index = i
+		index, typ = f.Index, f.Type
 	}
-	if index < 0 {
-		return -1, nil
+	if index == nil {
+		return nil, nil
 	}
-	typ := t.Field(index).Type
 	switch column.(type) {
 	case model.TypedField[T, *multipart.FileHeader]:
 		if typ == reflect.TypeFor[*multipart.FileHeader]() {
@@ -115,7 +125,7 @@ func resolve[T any](t reflect.Type, column model.Attribute[T], name string) (int
 	case model.TypedField[T, int64]:
 		return index, bind[int64](typ)
 	}
-	return -1, nil
+	return nil, nil
 }
 
 func setFile(dst any, v value) error {
@@ -294,7 +304,7 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 			continue
 		}
 		submitted = true
-		if v.malformed || f.assign(row.Field(f.index).Addr().Interface(), v) != nil {
+		if v.malformed || f.assign(row.FieldByIndex(f.index).Addr().Interface(), v) != nil {
 			issues.AddCode(f.column, "cast", "Invalid value.")
 		}
 	}

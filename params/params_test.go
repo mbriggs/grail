@@ -386,3 +386,43 @@ func TestAlternateFormKeys(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestEmbeddedEdit(t *testing.T) {
+	type Edit struct {
+		Name  string `db:"name"`
+		Admin bool   `db:"admin"`
+	}
+	type upload struct {
+		Edit
+		Photo *multipart.FileHeader `db:"photo"`
+	}
+	fields := Permit(model.Field[upload, string]("name"), model.Field[upload, *multipart.FileHeader]("photo")).Must()
+	old := upload{Edit: Edit{Name: "Tea"}}
+	file := &multipart.FileHeader{Filename: "tea.jpg"}
+	form := &multipart.Form{File: map[string][]*multipart.FileHeader{"upload[photo]": {file}}, Value: url.Values{"upload[name]": {"Coffee"}, "upload[admin]": {"1"}}}
+	got, err := fields.ApplyMultipart(old, form)
+	if err != nil || got.Name != "Coffee" || got.Photo != file || got.Admin || old.Name != "Tea" {
+		t.Fatal(got, err)
+	}
+	type pointer struct{ *Edit }
+	type private struct{ Edit }
+	type hidden struct{ private }
+	type duplicate struct {
+		Edit
+		Alias string `db:"name"`
+	}
+	type shadow struct {
+		Edit
+		Name string
+	}
+	for _, err := range []error{
+		Permit(model.Field[pointer, string]("name")).Err(),
+		Permit(model.Field[hidden, string]("name")).Err(),
+		Permit(model.Field[duplicate, string]("name")).Err(),
+		Permit(model.Field[shadow, string]("name")).Err(),
+	} {
+		if err == nil {
+			t.Fatal("unsafe field accepted")
+		}
+	}
+}
