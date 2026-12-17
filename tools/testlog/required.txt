@@ -8,6 +8,7 @@ github.com/mbriggs/grail/web.TestPageSnapshot
 github.com/mbriggs/grail/web.TestPrivateView
 github.com/mbriggs/grail/web.TestPageWithoutLayout
 github.com/mbriggs/grail/web.TestAssetSnapshot
+github.com/mbriggs/grail/web.TestAssetEncoding
 github.com/mbriggs/grail/web.TestLogicalAsset
 github.com/mbriggs/grail/web.TestSharedViewContracts
 github.com/mbriggs/grail/web.TestRenderContract

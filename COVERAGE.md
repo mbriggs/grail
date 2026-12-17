@@ -5980,6 +5980,24 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Compressed assets
+
+Rails' ActionDispatch::Static served the original Lexxy script for
+absent and identity encodings and its .gz sibling for `br, gzip` and
+`gzip;q=0`. Grail honors the explicit exclusion. TestAssetEncoding
+checks logical and fingerprinted URLs, byte equality after decoding,
+weights, ranges, HEAD, 304, 406 and 412. Sharing a strong ETag between
+encodings in a Go overlay failed the test.
+
+Both Campfires use [LoadAssets](web/README.md#public-assets) unchanged.
+On an M5 Pro with Go 1.27.5, 45 SQLite app assets totaled 1,012,157
+original bytes and 366,754 gzip bytes. The PostgreSQL app had 13 files
+with 78,822 and 30,921 bytes respectively. The snapshot retains both
+copies. Middle load times across twelve reads per directory rose from
+6.52 to 11.86 ms and 0.33 to 1.04 ms respectively. No per-request
+compression or database work. Build size, peak memory and browser
+load times remain unmeasured. These totals exclude unchanged files.
+
 ### Private HTML revalidation
 
 Once's `MessagesController#index` renders before Rails' `fresh_when`.

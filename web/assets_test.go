@@ -1,11 +1,14 @@
 package web_test
 
 import (
+	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -109,5 +112,89 @@ func TestLogicalAsset(t *testing.T) {
 		if got := w.Header().Get("Cache-Control"); got != "private, no-cache" {
 			t.Fatal(target, got)
 		}
+	}
+}
+
+func TestAssetEncoding(t *testing.T) {
+	const name = "光.css"
+	body := strings.Repeat("body { color: blue }\n", 130)
+	a, err := web.LoadAssets(fstest.MapFS{name: {Data: []byte(body)}, "raw.mp3": {Data: []byte(body)}}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := a.Path(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/assets/" + name, version} {
+		request := func(method, accept, match, none, ranges string, status int) *httptest.ResponseRecorder {
+			t.Helper()
+			r := httptest.NewRequest(method, path, nil)
+			r.Header["Accept-Encoding"] = strings.Split(accept, "|")
+			r.Header.Set("If-Match", match)
+			r.Header.Set("If-None-Match", none)
+			r.Header.Set("Range", ranges)
+			w := httptest.NewRecorder()
+			w.Header().Set("Vary", "Origin")
+			a.ServeHTTP(w, r)
+			if w.Code != status || strings.Join(w.Header().Values("Vary"), ",") != "Origin,Accept-Encoding" {
+				t.Fatalf("%s %s: %d %v", path, accept, w.Code, w.Header())
+			}
+			return w
+		}
+		raw := request("GET", "", "", "", "", 200)
+		zipped := request("GET", "br, GZIP", "", "", "", 200)
+		tag := zipped.Header().Get("ETag")
+		if tag == "" || tag == raw.Header().Get("ETag") || raw.Body.String() != body || zipped.Header().Get("Content-Encoding") != "gzip" || zipped.Header().Get("Content-Type") != raw.Header().Get("Content-Type") {
+			t.Fatal(raw.Header(), zipped.Header())
+		}
+		z, err := gzip.NewReader(strings.NewReader(zipped.Body.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := io.ReadAll(z)
+		if err != nil || string(decoded) != body {
+			t.Fatalf("decoded=%d: %v", len(decoded), err)
+		}
+		z.Close()
+		for _, value := range []string{"*", "br|gzip;q=0.4", "identity;q=0, gzip", "gzip;q=1.000"} {
+			got := request("GET", value, "", raw.Header().Get("ETag"), "", 200)
+			if got.Body.String() != zipped.Body.String() {
+				t.Fatal(value)
+			}
+		}
+		for _, value := range []string{"br", "gzip;q=0|*", "gzip;q=0.5, identity", "gzip;q=1.1"} {
+			got := request("GET", value, "", tag, "", 200)
+			if got.Body.String() != body || got.Header().Get("Content-Encoding") != "" {
+				t.Fatal(value)
+			}
+		}
+		request("GET", "*;q=0", "", "", "", 406)
+		request("GET", "gzip;q=0,identity;q=0", "", "", "", 406)
+		for _, w := range []*httptest.ResponseRecorder{
+			request("GET", "gzip", "", tag, "", 304),
+			request("GET", "gzip", raw.Header().Get("ETag"), "", "", 412),
+		} {
+			if w.Body.Len() != 0 || w.Header().Get("Content-Length") != "" || w.Header().Get("Content-Encoding") != "" {
+				t.Fatal(w)
+			}
+		}
+		head := request("HEAD", "gzip", "", "", "", 200)
+		if head.Body.Len() != 0 || head.Header().Get("Content-Length") != strconv.Itoa(zipped.Body.Len()) || head.Header().Get("ETag") != tag {
+			t.Fatal(head)
+		}
+		if request("GET", "gzip", "", "", "bytes=0-2,5-6", 200).Body.String() != zipped.Body.String() {
+			t.Fatal("partial gzip")
+		}
+		if request("GET", "identity", "", "", "bytes=0-2", 206).Body.String() != body[:3] {
+			t.Fatal("identity range")
+		}
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/assets/raw.mp3", nil)
+	r.Header.Set("Accept-Encoding", "gzip")
+	a.ServeHTTP(w, r)
+	if w.Body.String() != body || w.Header().Get("Content-Encoding") != "" {
+		t.Fatal("encoded audio")
 	}
 }

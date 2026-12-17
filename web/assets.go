@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,7 +24,8 @@ type Assets struct {
 }
 
 type asset struct {
-	body                    []byte
+	body, compressed        []byte
+	compressedTag           string
 	media, tag, fingerprint string
 }
 
@@ -37,6 +40,7 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 		return nil, err
 	}
 	a := &Assets{files: make(map[string]*asset, 2*len(entries))}
+	var compressor assetCompressor
 	for _, entry := range entries {
 		name := entry.Name()
 		if !entry.Type().IsRegular() || strings.HasPrefix(name, ".") {
@@ -57,6 +61,10 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 			media = "application/octet-stream"
 		}
 		file := &asset{body: body, media: media, tag: `"` + digest + `"`, fingerprint: version}
+		if compressed := compressor.encode(media, body); compressed != nil {
+			file.compressed = compressed
+			file.compressedTag = fmt.Sprintf(`"%x"`, sha256.Sum256(compressed))
+		}
 		a.files[name], a.files[version] = file, file
 	}
 	return a, nil
@@ -79,14 +87,102 @@ func (a *Assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	body := bytes.NewReader(file.body)
+	data, tag := file.body, file.tag
+	if file.compressed != nil {
+		vary(w.Header(), "Accept-Encoding")
+		switch assetEncoding(r.Header.Values("Accept-Encoding")) {
+		case "gzip":
+			data, tag = file.compressed, file.compressedTag
+			w = gzipAssetWriter{w, len(data)}
+			// Serve the complete encoded file. A multipart range wrapper is not gzip.
+			if r.Header.Get("Range") != "" {
+				r = r.Clone(r.Context())
+				r.Header.Del("Range")
+			}
+		case "":
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+	}
+	body := bytes.NewReader(data)
 	public := !setsCookie(w.Header())
 	if name != file.fingerprint || !public {
-		serveRepresentation(w, r, file.media, file.tag, time.Time{}, public, body)
+		serveRepresentation(w, r, file.media, tag, time.Time{}, public, body)
 		return
 	}
 	w.Header().Set("Content-Type", file.media)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("ETag", file.tag)
+	w.Header().Set("ETag", tag)
 	http.ServeContent(w, r, "", time.Time{}, body)
+}
+
+// Set the encoding only after ServeContent accepts the preconditions.
+// A 412 has no compressed body and a 304 carries only the validator.
+type gzipAssetWriter struct {
+	http.ResponseWriter
+	size int
+}
+
+func (w gzipAssetWriter) WriteHeader(status int) {
+	if status == http.StatusOK {
+		w.Header().Del("Accept-Ranges")
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(w.size))
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+// Reuse the encoder and scratch space only during snapshot construction.
+type assetCompressor struct {
+	buf    bytes.Buffer
+	writer *gzip.Writer
+}
+
+func (c *assetCompressor) encode(media string, body []byte) []byte {
+	kind, _, _ := strings.Cut(media, ";")
+	if len(body) < 1024 || !(strings.HasPrefix(kind, "text/") || kind == "application/javascript" || kind == "image/svg+xml") {
+		return nil
+	}
+	c.buf.Reset()
+	if c.writer == nil {
+		c.writer, _ = gzip.NewWriterLevel(&c.buf, gzip.BestSpeed)
+	} else {
+		c.writer.Reset(&c.buf)
+	}
+	// bytes.Buffer writes cannot fail.
+	_, _ = c.writer.Write(body)
+	_ = c.writer.Close()
+	if c.buf.Len() >= len(body) {
+		return nil
+	}
+	return bytes.Clone(c.buf.Bytes())
+}
+
+// An explicit coding overrides the wildcard. Identity remains a fallback
+// unless the client excludes it or gives it an explicit preference.
+func assetEncoding(lines []string) string {
+	gz, identity, star := -1, -1, -1
+	for _, line := range lines {
+		for item := range strings.SplitSeq(line, ",") {
+			name, q := parseRange(item)
+			switch strings.ToLower(name) {
+			case "gzip", "x-gzip":
+				gz = max(gz, q)
+			case "identity":
+				identity = max(identity, q)
+			case "*":
+				star = max(star, q)
+			}
+		}
+	}
+	if gz < 0 {
+		gz = star
+	}
+	if gz > 0 && gz >= identity {
+		return "gzip"
+	}
+	if identity == 0 || identity < 0 && star == 0 {
+		return ""
+	}
+	return "identity"
 }

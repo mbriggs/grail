@@ -77,7 +77,7 @@ func Health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	asJSON := strings.HasSuffix(r.URL.Path, ".json")
 	if !asJSON {
-		varyAccept(w.Header())
+		vary(w.Header(), "Accept")
 		asJSON = Negotiate(r, HTML, JSON) == JSON
 	}
 	if asJSON {

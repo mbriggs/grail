@@ -73,6 +73,13 @@ reserves names ending in a dash and 64 lowercase hex digits before the
 optional extension. Bundle dependencies and rewrite references before
 loading when changes to them should invalidate the parent file.
 
+At startup the snapshot also keeps a gzip copy of text, JavaScript and
+SVG files of at least 1 KiB when it saves bytes. Both URLs negotiate
+`Accept-Encoding` and send `Vary` for these files. Each encoding has its
+own strong ETag. The URL fingerprint always identifies the original.
+Gzip requests receive complete files. Request `identity` for byte ranges.
+This applies only to public assets. It leaves controller responses alone.
+
 ## Scalar form fields
 
 Declare the permitted fields once in the controller. Bind a complete HTML
