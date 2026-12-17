@@ -42,15 +42,26 @@ try {
   assert.deepEqual(await original.body(),icon)
   await page.addInitScript(() => {
     window.shares = []
-    navigator.canShare = ({files}) => files[0].type === "image/png"
-    navigator.share = async ({files:[file]}) => {
+    navigator.canShare = ({title,files:[file]}) => {
+      window.shareProbe = [title,file.name,file.type]
+      return file.type === "image/png"
+    }
+    navigator.share = async ({title,files:[file]}) => {
       if (window.refuse) throw new DOMException("Tap again", "NotAllowedError")
-      window.shares.push(file)
+      window.shares.push({title,file})
       await new Promise(resolve => window.finishShare = resolve)
     }
   })
   await page.reload()
   await editor.waitFor()
+  async function assertShared(name,bytes) {
+    await page.waitForFunction(() => shares.length > 0)
+    const metadata = [name,name,"image/png"]
+    assert.deepEqual(await page.evaluate(() => shareProbe),metadata)
+    assert.deepEqual(await page.evaluate(() => shares.map(({title,file}) => [title,file.name,file.type])),[metadata])
+    assert.deepEqual(Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await shares[0].file.arrayBuffer())))),bytes)
+    await page.evaluate(() => { finishShare(); shares.length = 0; window.shareProbe = null })
+  }
   for (const width of [1280,390]) {
     await page.setViewportSize({width,height:844})
     await picture.locator("img").evaluate(img=>img.decode())
@@ -72,9 +83,7 @@ try {
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 844)
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"menu-"+width+".png"})
     await menuShare.click()
-    await page.waitForFunction(() => shares.length === 1)
-    assert.deepEqual(Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await shares[0].arrayBuffer())))),icon)
-    await page.evaluate(() => { finishShare(); shares.length = 0 })
+    await assertShared("picture.png",icon)
     await page.keyboard.press("Escape")
     await menu.waitFor({state:"hidden"})
   }
@@ -106,9 +115,8 @@ try {
   await ready.click()
   await share.click()
   assert.equal(downloads,2)
-  assert.deepEqual(await page.evaluate(()=>shares.map(file=>file.name)),["picture.png"])
-  assert.deepEqual(Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await shares[0].arrayBuffer())))),icon)
-  await page.evaluate(()=>{ finishShare(); window.refuse = true })
+  await assertShared("picture.png",icon)
+  await page.evaluate(()=>window.refuse = true)
   await share.click()
   await ready.waitFor()
   await page.keyboard.press("Escape")
@@ -182,6 +190,23 @@ try {
   assert.equal(await preview.getAttribute("src"), pinned)
   assert.equal(uploads,5)
   assert.equal(await page.getByRole("button",{name:"Share drop.txt"}).count(),0)
+  // A refused share belongs to the open picture. Changing pictures must
+  // discard both the old metadata and the bytes waiting for another tap.
+  const other = await (await context.request.get(url+"/assets/app-icon-192.png")).body()
+  assert.notDeepEqual(other,icon)
+  await input.setInputFiles({...file("other.png"),buffer:other})
+  await send.click()
+  const next = page.locator('article a.message-file[download="other.png"]')
+  await next.waitFor()
+  await picture.click()
+  await share.click()
+  await ready.waitFor()
+  await close.click()
+  await page.evaluate(()=>window.refuse = false)
+  await next.click()
+  await share.click()
+  await assertShared("other.png",other)
+  await close.click()
   for (const [name, refuse] of [
     ["offline.png",route => route.abort()],
     ["gone.png",route => route.fulfill({status:404})],

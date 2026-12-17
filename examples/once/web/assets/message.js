@@ -130,7 +130,8 @@ customElements.define("message-file", class extends HTMLElement {
 
 function shareButton(link, label, type = link.closest("message-file").dataset.type) {
   const name = link.download
-  if (!navigator.canShare?.({files:[new File([], name, {type})]})) return
+  const payload = file => ({title:name, files:[file]})
+  if (!navigator.canShare?.(payload(new File([], name, {type})))) return
 
   const button = document.createElement("button")
   button.type = "button"
@@ -157,7 +158,7 @@ function shareButton(link, label, type = link.closest("message-file").dataset.ty
       if (!button.getClientRects().length) return
       button.ariaBusy = "false"
       button.textContent = label
-      await navigator.share({files:[file]})
+      await navigator.share(payload(file))
     } catch (error) {
       if (file && !retry && error.name === "NotAllowedError" && button.getClientRects().length) {
         ready = file

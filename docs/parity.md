@@ -799,7 +799,10 @@ History loads the name and preview flag in the message query. Originals
 and PNG previews use [storage](../storage/README.md) for range handling.
 Campfire owns its image viewer and native file sharing controls.
 TestBrowserMessageFiles uses real Chromium downloads with a simulated
-share sheet. Once’s six sharing tests passed with 28 assertions.
+share sheet. Once’s six sharing tests and file menu case passed with
+45 assertions. Grail uses the filename as the title in both the viewer
+and the menu. Chromium checks that switching pictures after a refused
+share sends only the new file's bytes and metadata.
 [Upload limits](../examples/once/README.md) accept Once's decimal
 sizes and explicit zero. Grail defaults to 1 MiB and rejects invalid
 configuration. Once defaults to unlimited and logs invalid values.
