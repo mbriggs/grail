@@ -60,7 +60,7 @@ begin
         welcome_controller qr_code_controller searches_controller rooms_controller
         rooms/opens_controller rooms/closeds_controller rooms/directs_controller
         rooms/involvements_controller rooms/refreshes_controller
-        users/profiles_controller users/avatars_controller
+        users/profiles_controller users/avatars_controller users/sidebars_controller users/bans_controller
         sessions_controller sessions/transfers_controller sessions/password_resets_controller
       ].map { |suite| "test/controllers/#{suite}_test.rb" }
       expected.select! { |file, _| suites.include?(file) }

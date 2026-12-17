@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -147,4 +148,61 @@ func TestSidebarPings(t *testing.T) {
 	check(15, 3, 8)
 	start(8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
 	check(0)
+}
+
+func TestSidebarRevalidation(t *testing.T) {
+	ctx := t.Context()
+	db, token, _ := twoReaders(t)
+	create := func(change domain.RoomChange) int64 {
+		t.Helper()
+		room, err := change.Save(ctx, db, 1, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return room.ID
+	}
+	shared := create(domain.RoomChange{Type: domain.Open, Name: "aardvark"})
+	pair := create(domain.RoomChange{Type: domain.Direct, Users: []int64{2}})
+	self := create(domain.RoomChange{Type: domain.Direct})
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	post := func(room int64) {
+		t.Helper()
+		_, err := (domain.Draft{Body: "Hello"}).Publish(ctx, db, room, 2, func(domain.Post) ([]byte, error) { return []byte("post"), nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	post(pair)
+	post(1)
+	// Give the self conversation a newer timestamp without relying on sleeps.
+	if _, err := db.Exec("UPDATE rooms SET updated_at=id"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(tag string, ids ...int64) string {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/users/me/sidebar", nil)
+		r.Header.Set("If-None-Match", tag)
+		page := client.Do(r, 200)
+		body := page.Body.String()
+		for _, id := range ids {
+			_, rest, ok := strings.Cut(body, fmt.Sprintf(`data-room="%d"`, id))
+			row, tail, closed := strings.Cut(rest, "</div>")
+			if !ok || !closed || strings.Contains(row, `class="unread"`) != (id == pair || id == 1) {
+				t.Fatalf("unexpected order or unread marker for room %d: %s", id, page.Body)
+			}
+			body = tail
+		}
+		next := page.Header().Get("ETag")
+		if next == "" || next == tag {
+			t.Fatal("missing or stale sidebar validator")
+		}
+		return next
+	}
+	tag := check("", self, pair, shared, 1)
+	post(pair)
+	check(tag, pair, self, shared, 1)
 }
