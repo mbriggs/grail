@@ -81,6 +81,36 @@ main a { color: inherit }
 }
 .ping-suggestions img { border-radius: 50% }
 .ping-suggestions span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#rooms [data-direct] {
+  display: inline-block;
+  position: relative;
+  vertical-align: top;
+  & a {
+    display: grid;
+    justify-items: center;
+    gap: .25rem;
+    width: 4.5rem;
+    padding: .25rem;
+    border: 0;
+    background: transparent;
+    font-size: .8rem;
+  }
+  & .unread { position: absolute; top: 0; right: .25rem }
+}
+.portraits {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-content: center;
+  border-radius: 50%;
+  & img { border-radius: 50% }
+  &:has(:nth-child(2)) {
+    grid-template-columns: repeat(2, 20px);
+    gap: 2px;
+    & img { width: 20px; height: 20px }
+  }
+}
+.ping-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #rooms > div { margin-bottom: .5rem }
 #rooms a, #room-menu > a, main > button, main > form > button, .message form > button:not(.btn) {
   display: inline-block;

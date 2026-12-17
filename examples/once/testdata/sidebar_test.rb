@@ -35,4 +35,22 @@ class GrailSidebarTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_rooms_open_path, count: 0
     assert_select "a[href=?]", new_rooms_direct_path, count: 1
   end
+
+  test "ping labels and group portraits" do
+    user = User.create!(name: "Viewer One", email_address: "viewer@demo.test", password: "secret123456")
+    sign_in user
+    people = ["Mary Ann Lee X", "Давид", "John", "Jill", "Bobby"].map.with_index do |name, i|
+      User.create!(name: name, email_address: "member#{i}@demo.test", password: "secret123456")
+    end
+    { 0 => "Viewer", 1 => "Mary", 2 => "MAL+Д", 5 => "MAL, Д, J, J, and B" }.each do |count, label|
+      post rooms_directs_url, params: { user_ids: people.first(count).map(&:id) }
+      assert_response :redirect
+      room = user.rooms.directs.order(id: :desc).first!
+      get user_sidebar_url
+      assert_select "a.direct[href=?]", room_path(room), count: 1 do |links|
+        assert_equal "Ping with #{label}", links.first.text.squish
+        assert_equal count.clamp(1, 4), links.first.css("img").size
+      end
+    end
+  end
 end

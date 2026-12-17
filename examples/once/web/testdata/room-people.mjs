@@ -145,6 +145,18 @@ try {
   await submit.click()
   await page.waitForURL("**/rooms/6")
   await page.getByRole("heading",{name:"Ping with Mary Ann Lee and Давид",level:1,exact:true}).waitFor()
+  await page.getByRole("button",{name:"Room menu"}).click()
+  const group = page.getByRole("link",{name:"Ping with MAL+Д",exact:true})
+  await group.waitFor()
+  assert.equal(await group.innerText(),"MAL+Д")
+  assert.ok(await group.locator(".ping-label").evaluate(el=>el.scrollWidth<=el.clientWidth))
+  assert.equal(await group.locator("img").count(),2)
+  for (const img of await group.locator("img").all()) {
+    await img.evaluate(el=>el.decode())
+    assert.equal((await img.boundingBox()).width,20)
+  }
+  assert.equal(await group.locator(".ping-label").getAttribute("title"),"Mary Ann Lee and Давид")
+  if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"group.png"})
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

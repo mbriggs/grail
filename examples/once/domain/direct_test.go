@@ -70,3 +70,43 @@ func TestDirectNames(t *testing.T) {
 		}
 	}
 }
+
+func TestSidebarParticipants(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	ctx := t.Context()
+	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Viewer One", Email: "viewer@example.org", Password: "secret123456"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO users(name,password_digest) VALUES('Mary Ann Lee X','x'),('Давид','x'),('John','x'),('Jill','x'),('Bobby','x')"); err != nil {
+		t.Fatal(err)
+	}
+	ids := []int64{2, 3, 4, 5, 6}
+	labels := []string{"Viewer", "Mary", "MAL+Д", "MAL, Д, and J", "MAL, Д, J, and J", "MAL, Д, J, J, and B"}
+	rooms := map[int64]int{}
+	for n := range labels {
+		room, err := (domain.RoomChange{Type: domain.Direct, Users: ids[:n]}).Save(ctx, db, 1, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rooms[room.ID] = n
+	}
+	sidebar, err := domain.SidebarFor(ctx, db, 1)
+	if err != nil || len(sidebar.Directs) != len(labels) {
+		t.Fatal(sidebar, err)
+	}
+	for _, room := range sidebar.Directs {
+		n := rooms[room.ID]
+		if room.Label() != labels[n] || len(room.Portraits()) != min(4, max(1, n)) {
+			t.Fatalf("group of %d: %q, %d portraits", n, room.Label(), len(room.Portraits()))
+		}
+		for i, p := range room.Portraits() {
+			want := ids[i]
+			if n == 0 {
+				want = 1
+			}
+			if p.ID != want || p.AvatarPath == "" {
+				t.Fatalf("group of %d: portrait %d = %+v", n, i, p)
+			}
+		}
+	}
+}

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -52,8 +54,39 @@ const roomAccess = `
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 
 type Sidebar struct {
-	Directs, Shared []DirectoryEntry
+	Directs, Shared []SidebarRoom
 	Pings           []Ping
+}
+
+type SidebarRoom struct {
+	DirectoryEntry
+	Members []Ping
+}
+
+func (r SidebarRoom) Portraits() []Ping {
+	return r.Members[:min(4, len(r.Members))]
+}
+
+func (r SidebarRoom) Label() string {
+	switch len(r.Members) {
+	case 0:
+		return r.Name
+	case 1:
+		return r.Members[0].FirstName()
+	}
+	labels := make([]string, len(r.Members))
+	for i, p := range r.Members {
+		words := strings.Fields(p.Name)
+		for _, word := range words[:min(3, len(words))] {
+			first, _ := utf8.DecodeRuneInString(word)
+			labels[i] += string(unicode.ToUpper(first))
+		}
+	}
+	if len(labels) == 2 {
+		return strings.Join(labels, "+")
+	}
+	last := len(labels) - 1
+	return strings.Join(labels[:last], ", ") + ", and " + labels[last]
 }
 
 type Ping struct {
@@ -75,32 +108,59 @@ func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) 
 		if err != nil {
 			return Sidebar{}, err
 		}
-		pings, err := suggestedPings(ctx, reader, viewer)
-		split := 0
-		for split < len(rooms) && rooms[split].Type == Direct {
-			split++
+		people, err := sidebarPeople(ctx, reader, viewer)
+		if err != nil {
+			return Sidebar{}, err
 		}
-		return Sidebar{Directs: rooms[:split], Shared: rooms[split:], Pings: pings}, err
+		members := make(map[int64][]Ping)
+		var sidebar Sidebar
+		for _, p := range people {
+			if p.room.Valid {
+				id := p.room.Int64
+				members[id] = append(members[id], p.Ping)
+			} else {
+				sidebar.Pings = append(sidebar.Pings, p.Ping)
+			}
+		}
+		for _, room := range rooms {
+			entry := SidebarRoom{room, members[room.ID]}
+			if room.Shared() {
+				sidebar.Shared = append(sidebar.Shared, entry)
+			} else {
+				sidebar.Directs = append(sidebar.Directs, entry)
+			}
+		}
+		return sidebar, nil
 	})
 }
 
-// Once reserves one slot for the viewer in addition to counting every
-// distinct participant in their directs, including the viewer. Autoincrement
-// IDs give creation order without loading credentials or avatar blobs.
-func suggestedPings(ctx context.Context, db sqlite.DB, viewer int64) ([]Ping, error) {
+type sidebarPerson struct {
+	Ping
+	room sql.NullInt64
+}
+
+// Count the viewer towards Once's suggestion limit, but show their
+// portrait only in a self ping. NULL room IDs mark suggestions.
+func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPerson, error) {
 	return sqlite.Collect(ctx, db, `WITH participants AS (
- SELECT DISTINCT other.user_id FROM memberships mine
+ SELECT mine.room_id,other.user_id FROM memberships mine
  JOIN rooms r ON r.id=mine.room_id AND r.type='Rooms::Direct'
  JOIN memberships other ON other.room_id=mine.room_id
- WHERE mine.user_id=?
+ WHERE mine.user_id=?1
+), suggestions AS (
+ SELECT id FROM users WHERE status='active' AND id<>?1 AND id NOT IN (SELECT user_id FROM participants)
+ ORDER BY id LIMIT max(0,19-(SELECT count(DISTINCT user_id) FROM participants))
+), people AS (
+ SELECT room_id,user_id FROM participants WHERE user_id<>?1 OR room_id NOT IN
+   (SELECT room_id FROM participants WHERE user_id<>?1)
+ UNION ALL SELECT NULL,id FROM suggestions
 )
-SELECT u.id,u.name,`+avatarFields+peopleFrom+avatarJoins+`
- WHERE u.status='active' AND u.id<>viewer.id AND u.id NOT IN (SELECT user_id FROM participants)
- ORDER BY u.id LIMIT max(0,19-(SELECT count(*) FROM participants))`, []any{viewer, viewer}, func(row sqlite.Row) (Ping, error) {
-		var p Ping
+SELECT p.room_id,u.id,u.name,`+avatarFields+peopleFrom+avatarJoins+`
+ JOIN people p ON p.user_id=u.id ORDER BY p.room_id,u.id`, []any{viewer, viewer}, func(row sqlite.Row) (sidebarPerson, error) {
+		var p sidebarPerson
 		var photo avatarLink
-		if err := row.Scan(&p.ID, &p.Name, &photo.secret, &photo.version); err != nil {
-			return Ping{}, err
+		if err := row.Scan(&p.room, &p.ID, &p.Name, &photo.secret, &photo.version); err != nil {
+			return sidebarPerson{}, err
 		}
 		path, err := photo.path(p.ID, p.Name)
 		p.AvatarPath = path

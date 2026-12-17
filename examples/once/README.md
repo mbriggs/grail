@@ -178,6 +178,10 @@ all messages, off and hidden. A hidden room stays on this list so you
 can restore it to the sidebar. Direct conversations switch between
 all messages and off.
 
+The room menu shows a first name for a one-to-one ping and your own
+portrait for a self ping. Group pings show up to four portraits and
+everyone else's initials. Open the ping to see the full names.
+
 Choose a suggested avatar in the room menu to start a ping. People
 already in a direct conversation with you, including group conversations,
 drop out of the suggestions. To find anyone or start a group, choose

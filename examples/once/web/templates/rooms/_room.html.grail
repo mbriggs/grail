@@ -1,8 +1,15 @@
 {% if data.Hidden() %}
 	<span hidden data-room="{{ data.ID }}" data-settings="{{ view.RoomSettings(data.Type, data.ID) }}" data-name="{{ data.Name }}"></span>
 {% else %}
-	<div {% if !data.Shared() %}data-direct{% end %} data-room="{{ data.ID }}" data-settings="{{ view.RoomSettings(data.Type, data.ID) }}">
-		<a href="/rooms/{{ data.ID }}" data-turbo="true" data-turbo-prefetch="false">{{ data.Name }}</a>
+	<div {% if !data.Shared() %}data-direct{% end %} data-name="{{ data.Name }}" data-room="{{ data.ID }}" data-settings="{{ view.RoomSettings(data.Type, data.ID) }}">
+		<a href="/rooms/{{ data.ID }}" data-turbo="true" data-turbo-prefetch="false" {% if !data.Shared() %}aria-label="Ping with {{ data.Label() }}"{% end %}>
+			{% if !data.Shared() %}
+				<span class="portraits">
+					{% for member in data.Portraits() %}<img src="{{ member.AvatarPath }}" width="48" height="48" alt="">{% end %}
+				</span>
+				<span class="ping-label" title="{{ data.Name }}">{{ data.Label() }}</span>
+			{% else %}{{ data.Name }}{% end %}
+		</a>
 		{% if data.Unread %}<span class="unread" role="img" aria-label="Unread messages">●</span>{% end %}
 	</div>
 {% end %}

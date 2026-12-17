@@ -6067,7 +6067,7 @@ value went from 112 B/5 to 115 B/4. Build time and size unmeasured.
 
 ### Campfire sidebar and pings
 
-The [sidebar probe](examples/once/testdata/sidebar_test.rb) passed 18
+The [sidebar probe](examples/once/testdata/sidebar_test.rb) passed 35
 assertions in Once. One settings link follows the current room type.
 Campfire maps its three room types to Grail resource paths in routes.go.
 This removes per-row edit choices and the creator lookup from the list.
@@ -6089,7 +6089,10 @@ revalidated list. TestBrowserRoomPeople caught the old page navigation
 and checks a second tab starting a ping, cancellation and group submission.
 
 The [sidebar](examples/once/domain/shared_rooms.go) uses two reads in one
-snapshot, one more than the room list alone. SQLite autoincrement IDs
+snapshot. The second read combines suggestions with direct participants.
+TestSidebarParticipants checks self pings through five other people.
+The Chromium check caught group portraits rendered at 48 px instead
+of 20 px when the picker stylesheet was absent. SQLite autoincrement IDs
 stand in for Once's creation timestamps. Rails' SQLite adapter iterates
 results for callers of select_all. [Collect](record/sqlite/README.md#reading-custom-sql)
 adds 26 framework lines and removes four manual loops across Campfire

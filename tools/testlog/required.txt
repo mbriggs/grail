@@ -674,6 +674,7 @@ github.com/mbriggs/grail/examples/once/web.TestInvolvementRace
 github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
 github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
 github.com/mbriggs/grail/examples/once/domain.TestDirectNames
+github.com/mbriggs/grail/examples/once/domain.TestSidebarParticipants
 github.com/mbriggs/grail/examples/once/domain.TestPresence
 github.com/mbriggs/grail/examples/once/domain.TestUnreadTransitions
 github.com/mbriggs/grail/examples/once/domain.TestSidebarOrder
