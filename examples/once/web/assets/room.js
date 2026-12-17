@@ -1,187 +1,218 @@
 import "./message.js"
-import {Turbo, cable} from "./frames.js"
+import {cable} from "./frames.js"
 
-const timeline = document.querySelector("[data-stream]")
 const consumer = await cable.getConsumer()
 const parser = new DOMParser()
-let generation = 0
-let pending = []
-const earlier = document.getElementById("earlier")
-const later = document.getElementById("later")
-const latest = document.getElementById("latest")
-const pageSize = 40
-const windowSize = 300
-const editing = ".message__body-content--editing"
-const draftSelector = editing + ", .boost-form"
+addEventListener("pagehide", () => consumer.disconnect())
+addEventListener("pageshow", event => { if (event.persisted) location.reload() })
 
-function trim(edge) {
-  while (timeline.childElementCount > windowSize) {
-    // Stop at an open editor. The opposite edge remains pageable.
-    const dropLast = edge === "before"
-      ? !timeline.lastElementChild.querySelector(draftSelector)
-      : timeline.firstElementChild.querySelector(draftSelector)
-    if (dropLast) {
-      timeline.lastElementChild.remove()
-      later.hidden = latest.hidden = false
-    } else {
-      timeline.firstElementChild.remove()
-      earlier.hidden = false
-    }
+// Turbo replaces the body but keeps the document and its Cable connection.
+// Release the old room while its editor is still attached.
+let visit
+document.addEventListener("turbo:before-render", () => visit?.abort())
+document.addEventListener("turbo:render", connect)
+connect()
+
+function connect() {
+  const rooms = document.getElementById("rooms")
+  if (!rooms) return
+  visit = new AbortController()
+  const {signal} = visit
+  function subscribe(identifier, callbacks) {
+    const subscription = consumer.subscriptions.create(identifier, callbacks)
+    signal.addEventListener("abort", () => {
+      subscription.unsubscribe()
+      callbacks.disconnected?.()
+    })
+    return subscription
   }
+
+  const timeline = document.querySelector("[data-stream]")
+  sidebar(rooms, timeline, subscribe, signal)
+  if (!timeline) return
+  messages(timeline, subscribe, signal)
+  typing(timeline, subscribe, signal)
+  presenceUpdates(timeline, subscribe, signal)
 }
 
-function apply(stream) {
-  const target = document.getElementById(stream.getAttribute("target"))
-  if (!target || !timeline.contains(target)) return
-  const node = stream.querySelector("template")?.content.firstElementChild
-  switch (stream.getAttribute("action")) {
-    case "append":
-      if (!node || document.getElementById(node.id)) return
-      if (target.matches(".boosts") && node.matches(".boost")) return target.append(node)
-      if (target !== timeline) return
-      // An older window has a gap. Read arrivals in database order when
-      // paging forward, including any edits and deletes made in the meantime.
-      if (!later.hidden) return
-      const nearEnd = timeline.getBoundingClientRect().bottom <= innerHeight + 100
-      timeline.append(node)
-      trim("after")
-      if (nearEnd) node.scrollIntoView({block:"nearest"})
-      else latest.hidden = false
-      break
-    case "replace":
-      if (node?.id === target.id && target !== timeline) target.replaceWith(node)
-      break
-    case "remove":
-      if (target !== timeline) target.remove()
-  }
-}
+function messages(timeline, subscribe, signal) {
+  let generation = 0
+  let pending = []
+  const earlier = document.getElementById("earlier")
+  const later = document.getElementById("later")
+  const latest = document.getElementById("latest")
+  const pageSize = 40
+  const windowSize = 300
+  const editing = ".message__body-content--editing"
+  const draftSelector = editing + ", .boost-form"
 
-async function page(direction, cursor) {
-  const url = new URL(timeline.dataset.history, location.href)
-  if (cursor) url.searchParams.set(direction, cursor)
-  const response = await fetch(url, {cache:"no-cache"})
-  if (response.redirected || !response.ok) return null
-  if (response.status === 204) return []
-  return [...parser.parseFromString(await response.text(), "text/html").body.children]
-}
-
-// Reconnect from the newest page until we overlap the old window.
-// On a permalink, refresh the selected window instead of jumping to now.
-async function historySince(current, reader) {
-  const anchor = reader?.dataset.messageId || timeline.dataset.anchor
-  if (anchor !== "0") return page("around", anchor)
-  const first = timeline.firstElementChild?.id
-  const articles = []
-  while (articles.length < windowSize && current === generation) {
-    const batch = await page("before", articles[0]?.dataset.messageId)
-    if (!batch) return null
-    articles.unshift(...batch)
-    if (batch.length < pageSize || batch.some(article => article.id === first)) break
-  }
-  return articles.slice(-windowSize)
-}
-
-function editors() {
-  return [...timeline.children].filter(article => article.querySelector(draftSelector))
-}
-
-// Refresh a contiguous window covering the drafts, even when a long
-// absence has pushed them off the newest page. Deleted posts stay gone.
-async function refreshEditors(current, history) {
-  const drafts = editors()
-  if (drafts.every(draft => history.some(article => article.id === draft.id))) return history
-  for (const draft of drafts) {
-    const anchor = draft.dataset.messageId
-    const posts = await page("around", anchor)
-    if (!posts || generation !== current) return null
-    const at = posts.findIndex(article => article.id === draft.id)
-    if (at < 0) continue
-    const last = drafts.at(-1)
-    while (posts.length - at < windowSize && !posts.some(article => article.id === last.id)) {
-      const batch = await page("after", posts.at(-1).dataset.messageId)
-      if (!batch || generation !== current) return null
-      posts.push(...batch)
-      if (batch.length < pageSize) break
-    }
-    timeline.dataset.anchor = anchor
-    const start = Math.min(at, Math.max(0, posts.length - windowSize))
-    return posts.slice(start, start + windowSize)
-  }
-  return history
-}
-
-// Keep a live editor attached. Detaching a frame can interrupt a
-// submission and moving a focused field loses the selection.
-function showHistory(history, reader) {
-  const drafts = editors()
-  const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0] || reader
-  const top = reading?.getBoundingClientRect().top
-  if (drafts.length) {
-    const keep = new Set(history.map(article => article.id))
-    for (const article of [...timeline.children]) {
-      if (!drafts.includes(article) || !keep.has(article.id)) article.remove()
-    }
-    let next = timeline.firstElementChild
-    for (const article of history) {
-      if (article.id !== next?.id) {
-        timeline.insertBefore(article, next)
-        continue
+  function trim(edge) {
+    while (timeline.childElementCount > windowSize) {
+      // Stop at an open editor. The opposite edge remains pageable.
+      const dropLast = edge === "before"
+        ? !timeline.lastElementChild.querySelector(draftSelector)
+        : timeline.firstElementChild.querySelector(draftSelector)
+      if (dropLast) {
+        timeline.lastElementChild.remove()
+        later.hidden = latest.hidden = false
+      } else {
+        timeline.firstElementChild.remove()
+        earlier.hidden = false
       }
-      // Refresh missed changes around either editor without detaching it.
-      if (!next.querySelector(editing)) {
-        next.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))
+    }
+  }
+
+  function apply(stream) {
+    const target = document.getElementById(stream.getAttribute("target"))
+    if (!target || !timeline.contains(target)) return
+    const node = stream.querySelector("template")?.content.firstElementChild
+    switch (stream.getAttribute("action")) {
+      case "append":
+        if (!node || document.getElementById(node.id)) return
+        if (target.matches(".boosts") && node.matches(".boost")) return target.append(node)
+        if (target !== timeline) return
+        // An older window has a gap. Read arrivals in database order when
+        // paging forward, including any edits and deletes made in the meantime.
+        if (!later.hidden) return
+        const nearEnd = timeline.getBoundingClientRect().bottom <= innerHeight + 100
+        timeline.append(node)
+        trim("after")
+        if (nearEnd) node.scrollIntoView({block:"nearest"})
+        else latest.hidden = false
+        break
+      case "replace":
+        if (node?.id === target.id && target !== timeline) target.replaceWith(node)
+        break
+      case "remove":
+        if (target !== timeline) target.remove()
+    }
+  }
+
+  async function page(direction, cursor) {
+    const url = new URL(timeline.dataset.history, location.href)
+    if (cursor) url.searchParams.set(direction, cursor)
+    const response = await fetch(url, {signal, cache:"no-cache"})
+    if (response.redirected || !response.ok) return null
+    if (response.status === 204) return []
+    return [...parser.parseFromString(await response.text(), "text/html").body.children]
+  }
+
+  // Reconnect from the newest page until we overlap the old window.
+  // On a permalink, refresh the selected window instead of jumping to now.
+  async function historySince(current, reader) {
+    const anchor = reader?.dataset.messageId || timeline.dataset.anchor
+    if (anchor !== "0") return page("around", anchor)
+    const first = timeline.firstElementChild?.id
+    const articles = []
+    while (articles.length < windowSize && current === generation) {
+      const batch = await page("before", articles[0]?.dataset.messageId)
+      if (!batch) return null
+      articles.unshift(...batch)
+      if (batch.length < pageSize || batch.some(article => article.id === first)) break
+    }
+    return articles.slice(-windowSize)
+  }
+
+  function editors() {
+    return [...timeline.children].filter(article => article.querySelector(draftSelector))
+  }
+
+  // Refresh a contiguous window covering the drafts, even when a long
+  // absence has pushed them off the newest page. Deleted posts stay gone.
+  async function refreshEditors(current, history) {
+    const drafts = editors()
+    if (drafts.every(draft => history.some(article => article.id === draft.id))) return history
+    for (const draft of drafts) {
+      const anchor = draft.dataset.messageId
+      const posts = await page("around", anchor)
+      if (!posts || generation !== current) return null
+      const at = posts.findIndex(article => article.id === draft.id)
+      if (at < 0) continue
+      const last = drafts.at(-1)
+      while (posts.length - at < windowSize && !posts.some(article => article.id === last.id)) {
+        const batch = await page("after", posts.at(-1).dataset.messageId)
+        if (!batch || generation !== current) return null
+        posts.push(...batch)
+        if (batch.length < pageSize) break
       }
-      next.querySelector(".boosts").replaceWith(article.querySelector(".boosts"))
-      next = next.nextElementSibling
+      timeline.dataset.anchor = anchor
+      const start = Math.min(at, Math.max(0, posts.length - windowSize))
+      return posts.slice(start, start + windowSize)
     }
-  } else {
-    timeline.replaceChildren(...history)
+    return history
   }
-  const anchor = drafts.length ? timeline.dataset.anchor : reader?.dataset.messageId || timeline.dataset.anchor
-  const at = history.findIndex(article => article.dataset.messageId === anchor)
-  earlier.hidden = (at < 0 ? history.length : at) < pageSize
-  later.hidden = latest.hidden = at < 0 || history.length - at <= pageSize
-  const restored = reading && document.getElementById(reading.id)
-  if (restored) {
-    window.scrollBy(0, restored.getBoundingClientRect().top - top)
-  } else if (at >= 0) {
-    history[at].classList.add("search-highlight")
-    history[at].scrollIntoView({block:"center"})
-  } else {
-    timeline.dataset.anchor = "0"
-    timeline.lastElementChild?.scrollIntoView({block:"end"})
-  }
-}
 
-async function extend(direction) {
-  if (pending || !timeline.dataset.connected) return
-  const before = direction === "before"
-  const edge = before ? timeline.firstElementChild : timeline.lastElementChild
-  if (!edge) return location.reload()
-  const current = generation
-  pending = []
-  try {
-    const batch = await page(direction, edge.dataset.messageId)
-    if (current !== generation) return
-    if (!batch) return location.reload()
-    const top = edge.getBoundingClientRect().top
-    if (before) {
-      earlier.hidden = batch.length < pageSize
-      timeline.prepend(...batch)
+  // Keep a live editor attached. Detaching a frame can interrupt a
+  // submission and moving a focused field loses the selection.
+  function showHistory(history, reader) {
+    const drafts = editors()
+    const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0] || reader
+    const top = reading?.getBoundingClientRect().top
+    if (drafts.length) {
+      const keep = new Set(history.map(article => article.id))
+      for (const article of [...timeline.children]) {
+        if (!drafts.includes(article) || !keep.has(article.id)) article.remove()
+      }
+      let next = timeline.firstElementChild
+      for (const article of history) {
+        if (article.id !== next?.id) {
+          timeline.insertBefore(article, next)
+          continue
+        }
+        // Refresh missed changes around either editor without detaching it.
+        if (!next.querySelector(editing)) {
+          next.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))
+        }
+        next.querySelector(".boosts").replaceWith(article.querySelector(".boosts"))
+        next = next.nextElementSibling
+      }
     } else {
-      later.hidden = latest.hidden = batch.length < pageSize
-      timeline.append(...batch)
+      timeline.replaceChildren(...history)
     }
-    trim(direction)
-    window.scrollBy(0, edge.getBoundingClientRect().top - top)
-    pending.forEach(apply)
-    pending = null
-  } catch {
-    if (current === generation) consumer.connection.reopen()
+    const anchor = drafts.length ? timeline.dataset.anchor : reader?.dataset.messageId || timeline.dataset.anchor
+    const at = history.findIndex(article => article.dataset.messageId === anchor)
+    earlier.hidden = (at < 0 ? history.length : at) < pageSize
+    later.hidden = latest.hidden = at < 0 || history.length - at <= pageSize
+    const restored = reading && document.getElementById(reading.id)
+    if (restored) {
+      window.scrollBy(0, restored.getBoundingClientRect().top - top)
+    } else if (at >= 0) {
+      history[at].classList.add("search-highlight")
+      history[at].scrollIntoView({block:"center"})
+    } else {
+      timeline.dataset.anchor = "0"
+      timeline.lastElementChild?.scrollIntoView({block:"end"})
+    }
   }
-}
 
-if (timeline) {
+  async function extend(direction) {
+    if (signal.aborted || pending || !timeline.dataset.connected) return
+    const before = direction === "before"
+    const edge = before ? timeline.firstElementChild : timeline.lastElementChild
+    if (!edge) return location.reload()
+    const current = generation
+    pending = []
+    try {
+      const batch = await page(direction, edge.dataset.messageId)
+      if (current !== generation) return
+      if (!batch) return location.reload()
+      const top = edge.getBoundingClientRect().top
+      if (before) {
+        earlier.hidden = batch.length < pageSize
+        timeline.prepend(...batch)
+      } else {
+        later.hidden = latest.hidden = batch.length < pageSize
+        timeline.append(...batch)
+      }
+      trim(direction)
+      window.scrollBy(0, edge.getBoundingClientRect().top - top)
+      pending.forEach(apply)
+      pending = null
+    } catch {
+      if (current === generation) consumer.connection.reopen()
+    }
+  }
+
   const menu = document.getElementById("menu-toggle")
   menu.onclick = () => menu.setAttribute("aria-expanded", menu.getAttribute("aria-expanded") !== "true")
   document.addEventListener("keydown", event => {
@@ -189,8 +220,10 @@ if (timeline) {
       menu.setAttribute("aria-expanded", "false")
       menu.focus()
     }
-  })
-  import("./composer.js").then(({compose}) => compose(timeline, receive), () => {})
+  }, {signal})
+  import("./composer.js").then(({compose}) => {
+    if (!signal.aborted) compose(timeline, receive, signal)
+  }, () => {})
   timeline.addEventListener("turbo:before-fetch-response", event => {
     const editor = event.target.closest(editing)
     const {response} = event.detail.fetchResponse
@@ -216,139 +249,145 @@ if (timeline) {
       }
     }
   })
+  signal.addEventListener("abort", () => observer.disconnect())
   for (const button of [earlier, later]) {
     observer.observe(button)
     button.onclick = () => extend(button === earlier ? "before" : "after")
   }
-}
 
-function receive(html) {
-  const stream = parser.parseFromString(html, "text/html").querySelector("turbo-stream")
-  if (!stream) return
-  if (pending) pending.push(stream)
-  else apply(stream)
-}
+  function receive(html) {
+    if (signal.aborted) return
+    const stream = parser.parseFromString(html, "text/html").querySelector("turbo-stream")
+    if (!stream) return
+    if (pending) pending.push(stream)
+    else apply(stream)
+  }
 
-// Use the message subscription as the room heartbeat. A brief reconnect
-// leaves the composer usable while history catches up.
-const composer = document.getElementById("composer")?.closest("form")
-const offline = document.getElementById("offline")
-let retryTimer, offlineTimer
-function scheduleOffline({willAttemptReconnect} = {}) {
-  clearTimeout(offlineTimer)
-  clearTimeout(retryTimer)
-  offlineTimer = setTimeout(() => {
-    composer.inert = true
-    offline.hidden = false
-  }, 5000)
-  // Try once before Action Cable's ordinary reconnect monitor kicks in.
-  if (willAttemptReconnect) retryTimer = setTimeout(() => consumer.connect(), 1000 + Math.random()*1000)
-}
-
-if (timeline) scheduleOffline()
-if (timeline) consumer.subscriptions.create({
-  channel: "RoomMessagesChannel",
-  signed_stream_name: timeline.dataset.stream
-}, {
-  async connected() {
+  // Use the message subscription as the room heartbeat. A brief reconnect
+  // leaves the composer usable while history catches up.
+  const composer = document.getElementById("composer")?.closest("form")
+  const offline = document.getElementById("offline")
+  let retryTimer, offlineTimer
+  signal.addEventListener("abort", () => {
+    clearTimeout(retryTimer)
+    clearTimeout(offlineTimer)
+  })
+  function scheduleOffline({willAttemptReconnect} = {}) {
     clearTimeout(offlineTimer)
     clearTimeout(retryTimer)
-    composer.inert = false
-    offline.hidden = true
-    // Subscribe first, then close the gap between the initial GET and
-    // confirmation. Buffer concurrent changes until the snapshot arrives.
-    const current = ++generation
-    pending = []
-    try {
-      // Resume at the first visible post when the reader has scrolled
-      // away. Initial loads still follow the URL or the latest page.
-      let reader
-      if (current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
-        reader = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
-      }
-      let history = await historySince(current, reader)
-      if (generation !== current) return
-      if (history) history = await refreshEditors(current, history)
-      if (generation !== current) return
-      if (!history) return location.reload()
-      showHistory(history, reader)
-      pending.forEach(apply)
-      pending = null
-      timeline.dataset.connected = "true"
-    } catch {
-      if (current === generation) consumer.connection.reopen()
-    }
-  },
-  received: receive,
-  disconnected(event) {
-    scheduleOffline(event)
-    generation++
-    delete timeline.dataset.connected
-  },
-  rejected() {
-    scheduleOffline()
-    generation++
-    timeline.replaceChildren()
-    delete timeline.dataset.connected
+    offlineTimer = setTimeout(() => {
+      composer.inert = true
+      offline.hidden = false
+    }, 5000)
+    // Try once before Action Cable's ordinary reconnect monitor kicks in.
+    if (willAttemptReconnect) retryTimer = setTimeout(() => consumer.connect(), 1000 + Math.random()*1000)
   }
-})
-addEventListener("pagehide", () => consumer.disconnect())
-addEventListener("pageshow", event => { if (event.persisted) location.reload() })
+
+  scheduleOffline()
+  subscribe({
+    channel: "RoomMessagesChannel",
+    signed_stream_name: timeline.dataset.stream
+  }, {
+    async connected() {
+      clearTimeout(offlineTimer)
+      clearTimeout(retryTimer)
+      composer.inert = false
+      offline.hidden = true
+      // Subscribe first, then close the gap between the initial GET and
+      // confirmation. Buffer concurrent changes until the snapshot arrives.
+      const current = ++generation
+      pending = []
+      try {
+        // Resume at the first visible post when the reader has scrolled
+        // away. Initial loads still follow the URL or the latest page.
+        let reader
+        if (current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
+          reader = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
+        }
+        let history = await historySince(current, reader)
+        if (generation !== current) return
+        if (history) history = await refreshEditors(current, history)
+        if (generation !== current) return
+        if (!history) return location.reload()
+        showHistory(history, reader)
+        pending.forEach(apply)
+        pending = null
+        timeline.dataset.connected = "true"
+      } catch {
+        if (current === generation) consumer.connection.reopen()
+      }
+    },
+    received: receive,
+    disconnected(event) {
+      if (!signal.aborted) scheduleOffline(event)
+      generation++
+      delete timeline.dataset.connected
+    },
+    rejected() {
+      scheduleOffline()
+      generation++
+      timeline.replaceChildren()
+      delete timeline.dataset.connected
+    }
+  })
+}
 
 // Notifications contain no room data. Fetch the current user's authorized
 // list after subscribing and after each change, ignoring superseded reads.
-const rooms = document.getElementById("rooms")
-let revision = 0
-async function refreshRooms() {
-  const current = ++revision
-  let list
-  try {
-    const response = await fetch("/users/me/sidebar", {cache: "no-cache"})
-    if (response.redirected) return location.reload()
-    if (!response.ok) throw new Error("Sidebar unavailable")
-    list = parser.parseFromString(await response.text(), "text/html").body
-  } catch {
-    if (current === revision) consumer.connection.reopen()
-    return
+function sidebar(rooms, timeline, subscribe, signal) {
+  let revision = 0
+  async function refreshRooms() {
+    const current = ++revision
+    let list
+    try {
+      const response = await fetch("/users/me/sidebar", {signal, cache: "no-cache"})
+      if (signal.aborted) return
+      if (response.redirected) return location.reload()
+      if (!response.ok) throw new Error("Sidebar unavailable")
+      list = parser.parseFromString(await response.text(), "text/html").body
+    } catch {
+      if (current === revision) consumer.connection.reopen()
+      return
+    }
+    if (current !== revision) return
+    rooms.replaceChildren(...list.children)
+    if (!timeline) return
+    // Invisible memberships keep room access without a sidebar link.
+    const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"]`)
+    if (!active) {
+      timeline.replaceChildren()
+      // A sidebar update can beat the response to a send. Keep the author's copy.
+      if (document.querySelector("[data-pending-message]")) return
+      location.replace("/")
+      return
+    }
+    document.querySelector("h2").textContent = active.dataset.name ?? active.querySelector("a").textContent
   }
-  if (current !== revision) return
-  rooms.replaceChildren(...list.children)
-  if (!timeline) return
-  // Invisible memberships keep room access without a sidebar link.
-  const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"]`)
-  if (!active) {
-    timeline.replaceChildren()
-    // A sidebar update can beat the response to a send. Keep the author's copy.
-    if (document.querySelector("[data-pending-message]")) return
-    location.replace("/")
-    return
+  async function dismissNotifications({room_id, at}) {
+    if (!navigator.serviceWorker || !window.Notification) return
+    const registration = await navigator.serviceWorker.getRegistration(location.origin)
+    if (!registration?.getNotifications) return
+    for (const notification of await registration.getNotifications()) {
+      const data = notification.data
+      if (data?.room_id === room_id && data.at <= at) notification.close()
+    }
   }
-  document.querySelector("h2").textContent = active.dataset.name ?? active.querySelector("a").textContent
-}
-async function dismissNotifications({room_id, at}) {
-  if (!navigator.serviceWorker || !window.Notification) return
-  const registration = await navigator.serviceWorker.getRegistration(location.origin)
-  if (!registration?.getNotifications) return
-  for (const notification of await registration.getNotifications()) {
-    const data = notification.data
-    if (data?.room_id === room_id && data.at <= at) notification.close()
-  }
-}
 
-consumer.subscriptions.create("SidebarChannel", {
-  connected: refreshRooms,
-  received(message) {
-    if (message === "refresh") return refreshRooms()
-    const read = JSON.parse(message)
-    if (read.refresh) refreshRooms()
-    dismissNotifications(read).catch(error => console.warn("Closing room notifications", error))
-  },
-  disconnected() { revision++ }
-})
+  subscribe("SidebarChannel", {
+    connected: refreshRooms,
+    received(message) {
+      if (message === "refresh") return refreshRooms()
+      const read = JSON.parse(message)
+      if (read.refresh) refreshRooms()
+      dismissNotifications(read).catch(error => console.warn("Closing room notifications", error))
+    },
+    disconnected() { revision++ }
+  })
+}
 
 // Typing is transient. Stop on send or clearing the editor and expire
 // authors independently when a tab closes without sending a stop.
-if (timeline) {
+function typing(timeline, subscribe, signal) {
   const indicator = document.getElementById("typing")
   const authors = new Map()
   function remove(id) {
@@ -359,7 +398,8 @@ if (timeline) {
     indicator.textContent = [...authors.values()].map(author => author.name).sort().join(", ")
   }
   let last = -Infinity
-  const channel = consumer.subscriptions.create({
+  signal.addEventListener("abort", stop)
+  const channel = subscribe({
     channel:"TypingNotificationsChannel", room_id:Number(timeline.dataset.room)
   }, {
     connected() { indicator.dataset.ready = "" },
@@ -394,9 +434,9 @@ if (timeline) {
 
 // Brief tab switches keep the visit active. Each reconnect creates a new
 // server visit, so a hidden page must announce its absence again.
-if (timeline) {
+function presenceUpdates(timeline, subscribe, signal) {
   let connected, present, change, heartbeat
-  const presence = consumer.subscriptions.create({
+  const presence = subscribe({
     channel:"PresenceChannel", room_id:Number(timeline.dataset.room)
   }, {
     connected() {
@@ -424,5 +464,5 @@ if (timeline) {
       else clearInterval(heartbeat)
     }, 5000)
   }
-  document.addEventListener("visibilitychange", visibilityChanged)
+  document.addEventListener("visibilitychange", visibilityChanged, {signal})
 }

@@ -3,7 +3,7 @@
 		<span hidden data-room="{{ room.ID }}" data-name="{{ room.Name }}"></span>
 	{% else %}
 		<div data-room="{{ room.ID }}">
-			<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>
+			<a href="/rooms/{{ room.ID }}" data-turbo="true" data-turbo-prefetch="false">{{ room.Name }}</a>
 			{% if room.Unread %}<span class="unread" role="img" aria-label="Unread messages">●</span>{% end %}
 			{% if room.Shared() %}
 				<a href="/rooms/opens/{{ room.ID }}/edit">Edit as open</a>

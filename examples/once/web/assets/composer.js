@@ -28,7 +28,7 @@ configure({
 })
 
 // Keep the native form usable until the editor module has loaded.
-export function compose(timeline, receive) {
+export function compose(timeline, receive, signal) {
   timeline.addEventListener("turbo:frame-load", event => edit(event.target))
   timeline.querySelectorAll("turbo-frame").forEach(edit)
   const field = document.getElementById("composer")
@@ -113,10 +113,10 @@ export function compose(timeline, receive) {
     }
   }, true)
 
-  deliver(timeline, editor, form, status, receive, () => toolbar(false))
+  deliver(timeline, editor, form, status, receive, signal, () => toolbar(false))
 }
 
-function deliver(timeline, editor, form, status, receive, resetToolbar) {
+function deliver(timeline, editor, form, status, receive, signal, resetToolbar) {
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
   const pending = new Map()
@@ -163,7 +163,7 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
   // A navigation can interrupt both acknowledgements. Keep the outbox
   // in this tab only and never retry a potentially committed POST.
   const key = `outbox-${timeline.dataset.viewer}-${timeline.dataset.room}`
-  addEventListener("pagehide", () => {
+  function saveOutbox() {
     try {
       const entries = []
       for (const [id, {submitted, text}] of pending) {
@@ -171,7 +171,9 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
       }
       if (entries.length) sessionStorage.setItem(key, JSON.stringify(entries))
     } catch { /* Storage can be disabled. */ }
-  })
+  }
+  addEventListener("pagehide", saveOutbox, {signal})
+  signal.addEventListener("abort", saveOutbox)
   try {
     const saved = sessionStorage.getItem(key)
     if (saved) {
@@ -185,8 +187,8 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
     }
   } catch { /* Ignore unavailable storage or a damaged outbox. */ }
 
-  const {takeFiles, add} = attachments(form, editor)
-  const stopRecording = voiceNotes(form, add)
+  const {takeFiles, add} = attachments(form, editor, signal)
+  const stopRecording = voiceNotes(form, add, signal)
   let queue = Promise.resolve()
   let sending = 0
   form.addEventListener("submit", async event => {
@@ -231,6 +233,7 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
           method: "POST", body, headers: {Accept:"text/vnd.turbo-stream.html"},
           signal: AbortSignal.timeout(10000)
         })
+        if (signal.aborted) return
         if (response.redirected) return location.assign(response.url)
         if (response.status === 404) {
           item.classList.add("message--failed")
@@ -255,7 +258,7 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
   }
 }
 
-function attachments(form, editor) {
+function attachments(form, editor, signal) {
   const input = form.querySelector("#files")
   const picker = form.querySelector("#attach")
   const list = form.querySelector("#picked-files")
@@ -275,12 +278,13 @@ function attachments(form, editor) {
   }, true)
   document.addEventListener("dragover", event => {
     if (event.dataTransfer.types.includes("Files")) event.preventDefault()
-  })
+  }, {signal})
   document.addEventListener("drop", event => {
     if (!event.dataTransfer.files.length) return
     event.preventDefault()
     add(event.dataTransfer.files)
-  })
+  }, {signal})
+  signal.addEventListener("abort", takeFiles)
   function add(items) {
     files.push(...items)
     files.sort((a,b) => a.name.localeCompare(b.name))

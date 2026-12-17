@@ -2,7 +2,7 @@ import {audioTime} from "./audio.js"
 
 const formats = {"audio/mp4":"m4a", "audio/webm":"webm", "audio/ogg":"ogg"}
 
-export function voiceNotes(form, add) {
+export function voiceNotes(form, add, signal) {
   const button = form.querySelector("#record")
   const display = form.querySelector("#recording")
   const limit = Number(form.querySelector("#files").dataset.limit) || Infinity
@@ -42,10 +42,12 @@ export function voiceNotes(form, add) {
   new MutationObserver(() => {
     if (form.inert) current?.stop?.()
   }).observe(form, {attributes:true, attributeFilter:["inert"]})
-  addEventListener("pagehide", () => {
+  function leave() {
     current?.stop?.()
     current = null
-  })
+  }
+  addEventListener("pagehide", leave, {signal})
+  signal.addEventListener("abort", leave)
   return () => {
     // Sending text during a pending permission prompt cancels the request.
     if (!current?.finished) {

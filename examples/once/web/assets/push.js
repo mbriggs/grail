@@ -1,80 +1,87 @@
 const marker = "push-subscription-synced-session"
-const {pushSession, token} = document.querySelector("[data-push-session]").dataset
-const bell = document.getElementById("subscribe")
-const supported = navigator.serviceWorker && window.Notification
+document.addEventListener("turbo:render", connect)
+connect()
 
-function ready() {
-  if (bell?.isConnected) {
-    const frame = bell.closest("turbo-frame")
-    frame.setAttribute("src", frame.dataset.src)
-  }
-}
+function connect() {
+  const script = document.querySelector("[data-push-session]")
+  if (!script) return
+  const {pushSession, token} = script.dataset
+  const bell = document.getElementById("subscribe")
+  const supported = navigator.serviceWorker && window.Notification
 
-async function register(subscription) {
-  const {endpoint, keys} = subscription.toJSON()
-  const response = await fetch("/users/me/push_subscriptions", {
-    method: "POST", redirect: "error",
-    headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
-    body: JSON.stringify({push_subscription: {endpoint, p256dh_key: keys.p256dh, auth_key: keys.auth}})
-  })
-  return response.status
-}
-
-// Rotating credentials invalidates server subscriptions. Re-register a
-// browser that already has permission without prompting on page load.
-async function sync() {
-  if (!supported || Notification.permission !== "granted") return
-  const registration = await navigator.serviceWorker.getRegistration(location.origin)
-  const subscription = await registration?.pushManager?.getSubscription()
-  if (!subscription) return
-  ready()
-  if (localStorage.getItem(marker) === pushSession) return
-  const status = await register(subscription)
-  // A refusal during resync leaves the existing browser subscription alone.
-  if (status === 200 || status === 422) localStorage.setItem(marker, pushSession)
-}
-
-function explain(title, text) {
-  const dialog = document.getElementById("notification-help")
-  dialog.querySelector("h2").textContent = title
-  dialog.querySelector("p").textContent = text
-  dialog.showModal()
-}
-
-async function enable() {
-  if (!supported || Notification.permission === "denied") {
-    return explain("Notifications aren’t allowed", "Allow notifications in your browser and system settings. On iPhone or iPad, add Campfire to your Home Screen first.")
-  }
-  if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") return
-  await navigator.serviceWorker.register("/service-worker.js")
-  const registration = await navigator.serviceWorker.ready
-  const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true, applicationServerKey: bell.dataset.key
-  })
-  const status = await register(subscription)
-  if (status === 422) await subscription.unsubscribe()
-  if (status !== 200) throw new Error("Registration failed")
-  ready()
-  localStorage.setItem(marker, pushSession)
-}
-
-bell?.addEventListener("click", async () => {
-  bell.disabled = true
-  try {
-    await enable()
-  } catch (error) {
-    if (error.name === "AbortError") {
-      explain("This browser can’t get notifications", navigator.brave ?
-        "Open Settings > Privacy and security, turn on Use Google services for push messaging, then restart Brave." :
-        "Use another browser or install Campfire on your phone to get notifications.")
-    } else {
-      explain("Couldn’t turn on notifications", "Check your connection and try again.")
+  function ready() {
+    if (bell?.isConnected) {
+      const frame = bell.closest("turbo-frame")
+      frame.setAttribute("src", frame.dataset.src)
     }
-  } finally {
-    bell.disabled = false
   }
-})
 
-sync().catch(() => {
-  // Keep the subscription intact. A later page load can try again.
-})
+  async function register(subscription) {
+    const {endpoint, keys} = subscription.toJSON()
+    const response = await fetch("/users/me/push_subscriptions", {
+      method: "POST", redirect: "error",
+      headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
+      body: JSON.stringify({push_subscription: {endpoint, p256dh_key: keys.p256dh, auth_key: keys.auth}})
+    })
+    return response.status
+  }
+
+  // Rotating credentials invalidates server subscriptions. Re-register a
+  // browser that already has permission without prompting on page load.
+  async function sync() {
+    if (!supported || Notification.permission !== "granted") return
+    const registration = await navigator.serviceWorker.getRegistration(location.origin)
+    const subscription = await registration?.pushManager?.getSubscription()
+    if (!subscription) return
+    ready()
+    if (localStorage.getItem(marker) === pushSession) return
+    const status = await register(subscription)
+    // A refusal during resync leaves the existing browser subscription alone.
+    if (status === 200 || status === 422) localStorage.setItem(marker, pushSession)
+  }
+
+  function explain(title, text) {
+    const dialog = document.getElementById("notification-help")
+    dialog.querySelector("h2").textContent = title
+    dialog.querySelector("p").textContent = text
+    dialog.showModal()
+  }
+
+  async function enable() {
+    if (!supported || Notification.permission === "denied") {
+      return explain("Notifications aren’t allowed", "Allow notifications in your browser and system settings. On iPhone or iPad, add Campfire to your Home Screen first.")
+    }
+    if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") return
+    await navigator.serviceWorker.register("/service-worker.js")
+    const registration = await navigator.serviceWorker.ready
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true, applicationServerKey: bell.dataset.key
+    })
+    const status = await register(subscription)
+    if (status === 422) await subscription.unsubscribe()
+    if (status !== 200) throw new Error("Registration failed")
+    ready()
+    localStorage.setItem(marker, pushSession)
+  }
+
+  bell?.addEventListener("click", async () => {
+    bell.disabled = true
+    try {
+      await enable()
+    } catch (error) {
+      if (error.name === "AbortError") {
+        explain("This browser can’t get notifications", navigator.brave ?
+          "Open Settings > Privacy and security, turn on Use Google services for push messaging, then restart Brave." :
+          "Use another browser or install Campfire on your phone to get notifications.")
+      } else {
+        explain("Couldn’t turn on notifications", "Check your connection and try again.")
+      }
+    } finally {
+      bell.disabled = false
+    }
+  })
+
+  sync().catch(() => {
+    // Keep the subscription intact. A later page load can try again.
+  })
+}

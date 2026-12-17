@@ -451,7 +451,10 @@ removes the pending copy.
 [Turbo](TURBO-LICENSE) and [Action Cable](ACTIONCABLE-LICENSE) come from
 the single `turbo-rails` browser bundle pinned by Campfire at
 `41afa4b3e4fb` (Turbo 8.0.23). We omit its source map. Frames handle
-message edits. Links outside frames use normal browser navigation.
+message edits. Sidebar room links use Turbo Drive. Each visit fetches
+the room again, restores the browser theme and switches subscriptions
+on the existing socket. Changing sessions forces a full reload. Other
+links outside frames use normal browser navigation.
 
 Choose **Permalink** to open a message with up to 40 posts on either
 side. A missing message opens the latest page. Scroll in either direction

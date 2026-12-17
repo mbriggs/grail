@@ -6169,9 +6169,11 @@ and 142 assertions. TestBrowserAppearance checks device changes, explicit
 overrides, cookie reloads, another tab, theme-color media and rendering
 without JavaScript. The controls matched the reference arrangement at
 390 and 1280 CSS pixels. The fieldset widths were 354 and 434 pixels
-in both browsers. The crops differed in vertical padding. Grail exercises
-the Turbo load event directly. Once also checks same-document room
-navigation, which remains open.
+in both browsers. The crops differed in vertical padding. The original sidebar link failed Once’s
+same-document check. Chromium now clicks HQ after a theme change in
+another tab and follows Back and Forward. It checks document identity,
+draft isolation and all four Cable subscriptions. Switching accounts
+forces a fresh document and composer.
 
 ### Campfire device transfers
 

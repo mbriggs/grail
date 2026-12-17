@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const [url,admin] = process.argv.slice(2)
+const [url,admin,second] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
   const context = await browser.newContext({colorScheme:"light"})
@@ -47,9 +47,47 @@ try {
   await check("light","light")
   await page.goto(url+"/rooms/1")
   await check("light","light")
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
+  const composer = page.locator("#composer [contenteditable=true]")
+  async function room(id) {
+    await page.locator(`#messages_room_${id}[data-connected]`).waitFor({state:"attached"})
+    assert.equal(await page.evaluate(() => window.originalDocument === document), true)
+    const subscriptions = await page.evaluate(async () => {
+      const {cable} = await import("/assets/turbo.min.js")
+      const consumer = await cable.getConsumer()
+      return consumer.subscriptions.subscriptions.map(s => JSON.parse(s.identifier))
+    })
+    assert.deepEqual(subscriptions.map(s => s.channel).sort(),
+      ["PresenceChannel","RoomMessagesChannel","SidebarChannel","TypingNotificationsChannel"])
+    assert.deepEqual(subscriptions.filter(s => s.room_id).map(s => s.room_id), [id,id])
+    assert.equal(subscriptions.find(s => s.channel === "RoomMessagesChannel").signed_stream_name,
+      await page.locator("[data-stream]").getAttribute("data-stream"))
+  }
+  await page.evaluate(() => window.originalDocument = document)
+  await room(1)
+  await composer.pressSequentially("Draft in one")
   await other.getByLabel("Always dark").check()
-  await page.evaluate(()=>document.dispatchEvent(new Event("turbo:load")))
+  await page.getByRole("link",{name:"HQ",exact:true}).click()
+  await room(2)
+  assert.equal((await composer.innerText()).trim(), "")
+  await composer.pressSequentially("Draft in two")
   await check("dark","dark")
+  await page.goBack()
+  await room(1)
+  assert.equal((await composer.innerText()).trim(), "Draft in one")
+  await page.goForward()
+  await room(2)
+  assert.equal((await composer.innerText()).trim(), "Draft in two")
+  await check("dark","dark")
+
+  // A sign-in in another tab must replace the authenticated socket too.
+  await context.addCookies([{url,name:"session_token",value:second}])
+  await page.locator('#rooms a[href="/rooms/1"]').click()
+  await page.locator('[data-stream][data-connected][data-viewer="2"]').waitFor({state:"attached"})
+  assert.equal(await page.evaluate(() => window.originalDocument), undefined)
+  assert.equal((await composer.innerText()).trim(), "")
+  assert.deepEqual(errors, [])
   await page.goto(profile)
   await check("dark","dark")
 

@@ -271,6 +271,6 @@ func TestBrowserLogin(t *testing.T) {
 
 func TestBrowserAppearance(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db, admin, _ := twoReaders(t)
-	runRoomBrowser(t, db, "appearance", admin)
+	db, admin, second := twoReaders(t)
+	runRoomBrowser(t, db, "appearance", admin, second)
 }
