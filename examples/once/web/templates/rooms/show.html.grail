@@ -23,7 +23,20 @@
 	{% end %}
 </style>
 <h2>{{ data.Name }}</h2>
-<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" src="/rooms/{{ data.ID }}/involvement"></turbo-frame>
+{% if view.PushKey != "" %}
+	<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" data-src="/rooms/{{ data.ID }}/involvement">
+		<button id="subscribe" data-key="{{ view.PushKey }}" aria-label="Notification settings for this {% if data.Direct %}Ping{% else %}room{% end %}">
+			<img alt="" width="20" height="20" src="/assets/notification-bell-nothing.svg">
+		</button>
+	</turbo-frame>
+	<dialog id="notification-help" aria-labelledby="notification-title">
+		<h2 id="notification-title"></h2>
+		<p></p>
+		<form method="dialog"><button autofocus>Close</button></form>
+	</dialog>
+{% else %}
+	<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" src="/rooms/{{ data.ID }}/involvement"></turbo-frame>
+{% end %}
 <button id="earlier" hidden>Earlier messages</button>
 <section data-emoji="{{ data.HasEmoji }}" data-viewer="{{ view.UserID }}" data-anchor="{{ data.Anchor }}" id="messages_room_{{ data.ID }}" aria-label="Messages" data-room="{{ data.ID }}" data-history="{{ data.Action }}" data-stream="{{ data.Stream }}">
 	{% for post in data.Posts %}{% render "messages/message", post %}{% end %}

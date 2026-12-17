@@ -2,7 +2,10 @@ package web_test
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -178,4 +181,16 @@ func TestBrowserPushRegistration(t *testing.T) {
 	if any, err := domain.PushSubscriptions.Exists(t.Context(), db); err != nil || any {
 		t.Fatal("device subscription survived sign out", err)
 	}
+}
+
+func TestBrowserPushBell(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
+	t.Setenv("VAPID_PUBLIC_KEY", public)
+	runRoomBrowser(t, db, "bell", token, public)
 }

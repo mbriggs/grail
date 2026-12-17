@@ -18,7 +18,7 @@ try {
   const posts = []
   await page.route("**/users/me/push_subscriptions", async route => {
     posts.push(route.request())
-    await route.fulfill({status:posts.length === 1 ? 503 : 200})
+    await route.fulfill({status:posts.length === 1 ? 503 : posts.length === 3 ? 422 : 200})
   })
   async function visit(value) {
     await page.context().addCookies([{url, name:"session_token", value}])
@@ -39,6 +39,8 @@ try {
   const second = await visit(pat)
   assert.notEqual(first, second)
   await page.waitForFunction(([k,v]) => localStorage.getItem(k) === v, [key,second])
+  assert.equal(await visit(pat), second)
+  assert.equal(await page.evaluate(() => localStorage.getItem("unsubscribed")), null)
   assert.equal(posts.length,3)
   for (const post of posts) {
     assert.ok(post.headers()["x-csrf-token"])

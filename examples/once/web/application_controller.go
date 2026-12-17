@@ -27,6 +27,7 @@ type ApplicationController struct {
 	Invites domain.InvitationsByMail
 	Limits  web.Counter
 	Heading string
+	PushKey string
 }
 
 //go:embed templates/*/*.html.grail

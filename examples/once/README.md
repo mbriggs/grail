@@ -100,7 +100,14 @@ saved. Under **Edit profile**, open **Push notification subscriptions**
 to inspect or remove devices. A browser with an existing subscription
 and notification permission can register again after a password change.
 Signing out removes that browser’s endpoint. Changing the password removes
-every device. Permission prompts and push delivery are pending.
+every device.
+
+Set `VAPID_PUBLIC_KEY` to the unpadded base64url encoding of an
+uncompressed P-256 public key to try browser registration on localhost
+or HTTPS. Click the bell to grant notification permission and subscribe.
+Without a key, the bell changes the saved preference directly. The
+service worker handles incoming notifications and room links. Sending
+notifications to the push provider is still pending.
 
 The sidebar lists direct conversations by recent activity, followed by
 shared rooms in alphabetical order. A dot marks rooms with unread messages. Open a room to clear its dot

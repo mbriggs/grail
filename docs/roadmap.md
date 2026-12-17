@@ -132,9 +132,9 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Connect the room bell to browser permission, a new PushManager
-  subscription and delivery. Wire test notifications and revalidate the
-  provider address at delivery. Compare offline mentions and bans against Once.
+- [ ] Deliver new messages and test notifications to registered devices.
+  Revalidate and pin the provider address at delivery. Compare offline
+  mentions and bans against Once.
   Recheck unread badges and dismissal across devices with service worker
   notifications.
 - [ ] Compare quoted previews, attachments,

@@ -1,9 +1,12 @@
 package web
 
 import (
+	"crypto/ecdh"
 	"crypto/rand"
 	"database/sql"
 	"embed"
+	"encoding/base64"
+	"errors"
 	"net/http"
 	"os"
 	"time"
@@ -18,6 +21,9 @@ import (
 
 //go:embed assets/*
 var assets embed.FS
+
+//go:embed service-worker.js
+var worker embed.FS
 
 type Application struct {
 	http.Handler
@@ -105,6 +111,16 @@ func Routes(db *sql.DB) (*Application, error) {
 		return nil, err
 	}
 	base := ApplicationController{DB: db, Alerts: alerts, Invites: invites, Limits: cache.NewMemoryCounters(1 << 20)}
+	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(key)
+		if err != nil {
+			return nil, errors.New("invalid VAPID_PUBLIC_KEY encoding")
+		}
+		if _, err := ecdh.P256().NewPublicKey(raw); err != nil {
+			return nil, errors.New("invalid VAPID_PUBLIC_KEY point")
+		}
+		base.PushKey = key
+	}
 	var passwords domain.Passwords
 	if invites.Enabled() {
 		passwords, err = domain.NewPasswords(secret)
@@ -115,6 +131,11 @@ func Routes(db *sql.DB) (*Application, error) {
 	public := http.NewServeMux()
 	handler := routes(base, names, passwords, public)
 	public.Handle("GET /assets/{name}", static)
+	public.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		http.ServeFileFS(w, r, worker, "service-worker.js")
+	})
 	public.Handle("GET /cable", sockets)
 	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxUploads: 2, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(handler))))
 	return &Application{public, sockets}, nil

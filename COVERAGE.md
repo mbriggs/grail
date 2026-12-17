@@ -5618,6 +5618,14 @@ logout. Synchronous resubmission after an immediately resolved unsubscribe
 lost that request. The separate HTTP tests cover rejected registrations,
 account scoping and deletion. Provider delivery remains open.
 
+[Bell and worker](examples/once/web/testdata/bell.mjs) use an installed
+Chromium service worker. Stubbed PushManager and HTTP responses cover
+missing push service, Brave guidance, denied permission, refused new
+subscriptions versus background resync, and loading the preference frame.
+Synthetic push and click events check notification contents, badge count,
+focused navigation, opening a window and rejecting another origin.
+Once’s permission and resync system suites passed 25 assertions in four cases.
+
 [Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
 change event, one-second throttle and five-second expiry. The upstream
 send-to-stop case passed eight assertions. Two Chromium contexts check
