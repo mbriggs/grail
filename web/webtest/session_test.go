@@ -32,6 +32,9 @@ func TestSessions(t *testing.T) {
 			if len(files) != 2 || files[0].Filename != "one.png" || files[1].Filename != "two.png" || files[1].Size != 2 {
 				t.Fatal("lost repeated file parts")
 			}
+			if files[0].Header.Get("Content-Type") != "application/octet-stream" || files[1].Header.Get("Content-Type") != "image/png" {
+				t.Fatal("lost default or explicit file type")
+			}
 		}
 		web.ResetCSRF(w, r)
 		http.Redirect(w, r, "/done", 303)
@@ -54,7 +57,7 @@ func TestSessions(t *testing.T) {
 	}
 	alice.Post(path, values, 403)
 	values.Set("authenticity_token", webtest.Token(t, alice.Get(path, 200)))
-	req := webtest.Multipart(t, path, values, webtest.File{Field: "photos", Name: "one.png"}, webtest.File{Field: "photos", Name: "two.png", Data: []byte{0, 255}})
+	req := webtest.Multipart(t, path, values, webtest.File{Field: "photos", Name: "one.png"}, webtest.File{Field: "photos", Name: "two.png", ContentType: "image/png", Data: []byte{0, 255}})
 	alice.Do(req, 303)
 	if req.MultipartForm == nil {
 		t.Fatal("missing multipart form")

@@ -147,7 +147,7 @@ func TestLocationFileCollisions(t *testing.T) {
 		v := c.get()
 		v.Set("product[inventory_count]", "10")
 		v.Set(placementKey(0, "aisle"), "new")
-		r := webtest.Multipart(t, locationPath, v, webtest.File{Field: key, Name: "other.txt"})
+		r := webtest.Multipart(t, locationPath, v, webtest.File{Field: key, Name: "other.txt", ContentType: "text/plain"})
 		r.AddCookie(c.cookie)
 		w := httptest.NewRecorder()
 		c.h.ServeHTTP(w, r)

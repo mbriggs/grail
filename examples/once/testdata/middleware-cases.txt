@@ -1,0 +1,6 @@
+# Once middleware test and lines | Grail package.Test | comparison and limits
+uploaded_script_guard 12 | web.TestUploadTypes | Send all 17 declared script types through the message form. GET and HEAD return binary attachments with nosniff.
+uploaded_script_guard 18 | web.TestMessageFiles,web.TestVideoPlayback,storage.TestDownload | Grail serves generated previews and playback with media types. All originals download as binary, including PDFs and plain text.
+uploaded_script_guard 24 | storage.TestDownload | Grail rejects multiple ranges with 416. Once preserves the multipart response boundary.
+uploaded_script_guard 29 | inventory.TestDirectPhoto | Inventory exercises JSON direct upload reservations. Campfire posts multipart forms.
+uploaded_script_guard 33 | web.TestUploadTypes | The composer asset retains its JavaScript type.

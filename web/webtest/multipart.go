@@ -2,9 +2,11 @@ package webtest
 
 import (
 	"bytes"
+	"cmp"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"net/url"
 	"testing"
 )
@@ -12,6 +14,7 @@ import (
 // File is one uploaded part. Repeat Field to send multiple files.
 type File struct {
 	Field, Name string
+	ContentType string // Client-declared type. Defaults to application/octet-stream.
 	Data        []byte
 }
 
@@ -30,7 +33,10 @@ func Multipart(t testing.TB, path string, fields url.Values, files ...File) *htt
 		}
 	}
 	for _, file := range files {
-		part, err := writer.CreateFormFile(file.Field, file.Name)
+		part, err := writer.CreatePart(textproto.MIMEHeader{
+			"Content-Disposition": {multipart.FileContentDisposition(file.Field, file.Name)},
+			"Content-Type":        {cmp.Or(file.ContentType, "application/octet-stream")},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

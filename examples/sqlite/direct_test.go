@@ -111,6 +111,9 @@ func (c photoClient) reserve(b blobInfo, want int) reservation {
 	w := c.request("POST", "/products/1/photo/0/uploads", "staff", "application/json", data, want)
 	var result reservation
 	if want == 200 {
+		if got := w.Header().Get("Content-Type"); got != "application/json" {
+			c.t.Fatalf("reservation type %q", got)
+		}
 		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.ID == "" || result.Direct.Headers["Content-Type"] != b.Media || !strings.HasPrefix(result.Direct.URL, "/uploads/") {
 			c.t.Fatal(err, w.Body)
 		}

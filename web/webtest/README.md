@@ -35,6 +35,8 @@ Use `SetCookie` to replay a saved cookie in a test.
 
 Use `Multipart` to send files along with the form’s hidden fields. Repeat
 a file field to check how the application handles ambiguous uploads.
+Set `ContentType` to test a browser’s declared type independently of the
+filename and bytes. It defaults to `application/octet-stream`.
 
 ```go
 fields := url.Values{
@@ -42,7 +44,7 @@ fields := url.Values{
     "authenticity_token": {webtest.Token(t, customer.Get("/account/edit", 200))},
 }
 req := webtest.Multipart(t, "/account", fields,
-    webtest.File{Field: "account[logo]", Name: "logo.png", Data: pngBytes})
+    webtest.File{Field: "account[logo]", Name: "logo.png", ContentType: "image/png", Data: pngBytes})
 customer.Do(req, 302)
 ```
 

@@ -758,6 +758,7 @@ github.com/mbriggs/grail/web.TestReadUpload
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
 github.com/mbriggs/grail/examples/once/web.TestMessageFiles
+github.com/mbriggs/grail/examples/once/web.TestUploadTypes
 github.com/mbriggs/grail/examples/once/web.TestReplaceMessageFile
 github.com/mbriggs/grail/examples/once/web.TestVideoPlayback
 github.com/mbriggs/grail/storage/video.TestPlayback

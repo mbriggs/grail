@@ -447,7 +447,10 @@ hold the file in browser memory.
 
 SQLite stores originals in 1 MiB parts and checks membership before
 loading each part. The server attempts image previews for inputs up
-to 8 MiB. Larger images remain downloadable.
+to 8 MiB. Larger images remain downloadable. The [upload checks](testdata/middleware-cases.txt)
+cover the distinction between originals, which always download as binary
+attachments, and generated previews and playback, which carry media types.
+Requests for multiple ranges receive HTTP 416.
 
 Click a preview to open the original in the image viewer. Use Download
 file to save it or Escape to close. Other files download directly.

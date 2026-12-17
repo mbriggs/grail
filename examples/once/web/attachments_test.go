@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image/png"
 	"io"
 	"net/http"
@@ -333,4 +334,38 @@ func (w *firstWrite) Write(p []byte) (int, error) {
 		w.run = nil
 	}
 	return n, err
+}
+
+// Once's UploadedScriptGuard guards reads after storage selects a type.
+// Campfire serves originals as attachments regardless of the type sent.
+func TestUploadTypes(t *testing.T) {
+	db, ada, pat := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author, reader := signedIn(t, app, ada), signedIn(t, app, pat)
+	fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}}
+	for i, media := range []string{
+		"application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
+		"text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
+		"text/x-ecmascript", "text/x-javascript", "Text/JavaScript; charset=utf-8",
+	} {
+		part := webtest.File{Field: "message[attachment]", Name: "probe.js", ContentType: media, Data: []byte("void 0")}
+		post := webtest.Multipart(t, "/rooms/1/messages", fields, part)
+		post.Header.Set("Accept", "text/vnd.turbo-stream.html")
+		author.Do(post, 200)
+		path := fmt.Sprintf("/rooms/1/messages/%d/attachment", i+1)
+		for _, method := range []string{"GET", "HEAD"} {
+			res := reader.Do(httptest.NewRequest(method, path, nil), 200)
+			h := res.Header()
+			if h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
+				t.Fatalf("%s %s served as %v", method, media, h)
+			}
+		}
+	}
+	if h := reader.Get("/assets/composer.js", 200).Header(); !strings.Contains(h.Get("Content-Type"), "javascript") {
+		t.Fatalf("application script served as %v", h)
+	}
 }

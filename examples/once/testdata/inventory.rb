@@ -19,13 +19,19 @@ begin
   raise "Missing or unexpected test sources" unless sources == files.sort
 
   root = File.expand_path("../../..", __dir__)
-  packages = { "web" => "examples/once/web", "domain" => "examples/once/domain", "actioncable" => "actioncable" }
+  packages = {
+    "web" => "examples/once/web", "domain" => "examples/once/domain",
+    "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
+  }
   registered = packages.flat_map do |package, path|
     Dir[File.join(root, path, "*_test.go")].flat_map do |file|
       File.read(file).scan(/^func (Test\w+)\(t \*testing\.T\)/).flatten.map { |name| "#{package}.#{name}" }
     end
   end
-  maps = { "system" => "system-cases.txt", "channels" => "channel-cases.txt", "mailers" => "mailer-cases.txt" }
+  maps = {
+    "system" => "system-cases.txt", "channels" => "channel-cases.txt",
+    "mailers" => "mailer-cases.txt", "middleware" => "middleware-cases.txt"
+  }
   maps.each do |kind, filename|
     mapped = []
     comparisons = []
