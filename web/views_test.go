@@ -255,6 +255,21 @@ func TestPageWithoutLayout(t *testing.T) {
 	}
 	body := "a" + strings.Repeat("a<b>A&amp;B</b>", 2)
 	check(full, page, "a<main>"+body+"</main>")
+	named := page.WithLayout("layouts/guest")
+	if _, err := web.LoadViews(files, named, itemCard); err == nil {
+		t.Fatal("missing named layout accepted")
+	}
+	files["layouts/guest.html.grail"] = &fstest.MapFile{Data: []byte("guest:{{ data }}")}
+	guests, err := web.LoadViews(files, named, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(guests, named, "guest:"+body)
+	delete(files, "layouts/guest.html.grail")
+	if err := guests.Reload(files); err == nil {
+		t.Fatal("lost required layout on reload")
+	}
+	check(guests, named, "guest:"+body)
 	check(parts, fragment, body)
 	if err := parts.Reload(catalogFiles("b")); err != nil {
 		t.Fatal(err)

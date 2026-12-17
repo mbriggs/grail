@@ -32,3 +32,53 @@
   inset-inline-start: var(--block-space);
   position: absolute;
 }
+
+.flash {
+  display: flex;
+  inset-block-start: var(--block-space);
+  inset-inline-start: 50%;
+  justify-content: center;
+  position: fixed;
+  transform: translate(-50%);
+  z-index: 6;
+}
+
+.flash__inner {
+  animation: appear-then-fade 3s 300ms both;
+  aspect-ratio: 1;
+  background-color: var(--flash-background, var(--color-positive));
+  border-radius: 50%;
+  display: grid;
+  padding: var(--block-space);
+  place-items: center;
+
+  img {
+    grid-area: 1/1;
+  }
+
+  @media (forced-colors: active) {
+    background-color: CanvasText;
+  }
+}
+
+@keyframes appear-then-fade {
+  0%,100% { opacity: 0; }
+  5%,60%  { opacity: 1; }
+}
+
+@keyframes shake {
+  0%  { transform: translateX(-2rem); }
+  25% { transform: translateX(2rem); }
+  50% { transform: translateX(-1rem); }
+  75% { transform: translateX(1rem); }
+}
+
+.shake {
+  animation: shake 400ms both;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .flash__inner { animation: none }
+  .flash { pointer-events: none }
+}

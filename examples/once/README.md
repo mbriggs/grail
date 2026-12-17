@@ -27,6 +27,13 @@ Open http://127.0.0.1:3000/ and register the first administrator. Keep
 the listener on loopback during setup. The first successful visitor owns
 the account. Set GRAIL_SQLITE_PATH to choose another database.
 
+The public sign-in page shows the account name and logo. Set
+`SUPPORT_EMAIL` to a public mailbox to add a help link and version
+badge. The badge uses `APP_VERSION`, then `GIT_REVISION`, then `0`.
+Leave `SUPPORT_EMAIL` unset to keep both off the page. Once uses the
+first administrator's email here. Grail requires an explicit choice
+before publishing a contact address.
+
 The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.

@@ -690,6 +690,12 @@ has the final say and can omit the layout entirely, as Campfire does
 when loading another page of messages. Keep lookup independent of the
 template engine.
 
+Bind a required layout to a typed page with `Page(...).WithLayout(path)`.
+Like Action View's explicit layout selection, it overrides discovery.
+The sign-in form and its rejected submissions share a layout. Showing
+the signed-in account still uses conventional lookup. Registration and
+reload validate the named layout before serving requests.
+
 ### D33. Let pages and partials contribute named content to layouts
 
 Render the page and its partials before the layout. A contributor can

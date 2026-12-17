@@ -466,6 +466,10 @@ Grail stages the headers and body together, so an encoding error discards
 the partial response. It uses `encoding/json/v2` with HTML escaping. A nil
 slice encodes as `[]` and a string always encodes as a JSON string.
 
+To give one action a specific layout, register
+`web.Page("session/new", (*Sessions).New).WithLayout("layouts/guest")`.
+Loading and reloading require that layout even when a controller layout exists.
+
 For an HTML response such as autocomplete suggestions, register
 `web.Page("suggestions/index", (*Suggestions).Index).WithoutLayout()`.
 The action still returns typed data. Grail skips controller and application
@@ -484,7 +488,7 @@ Dispatch checks this explicit render at response time. A mismatch discards
 the staged response.
 
 When an action can redirect or render its own page, declare the view once
-and register it with `loadViews(web.WithLayout(progress, "layouts/imports"))`.
+and register it with `loadViews(web.WithLayout(progress, "layouts/panel"))`.
 Go checks both arguments against the view when you call `RenderView`.
 
 ```go

@@ -1,3 +1,4 @@
+{% view.Append("head") do %}<link rel="stylesheet" href="/assets/imports.css">{% end %}
 <section class="panel flex flex-column gap txt-align-center position-relative">
 	{% if data.Failure != "" %}
 		<div class="panel__button">{% render "shared/translate", view.Reason(data.Failure) %}</div>

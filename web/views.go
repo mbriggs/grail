@@ -79,6 +79,13 @@ func Page[C, D any, P controllerPointer[C]](name string, action func(P, context.
 	return PageAction[P, D]{binding, entry, action}
 }
 
+// WithLayout requires a specific layout for this page, including on reload.
+// Use a path from the template root without the .html.grail suffix.
+func (p PageAction[P, D]) WithLayout(name string) PageAction[P, D] {
+	p.Page = namedLayout(p.entry, name)
+	return p
+}
+
 // WithoutLayout returns a copy that renders just the action template.
 // Register the copy with LoadViews to skip layout discovery on every reload.
 func (p PageAction[P, D]) WithoutLayout() PageAction[P, D] {
@@ -127,6 +134,10 @@ type ViewContent = view.Content
 // logical path from the template root, without the .html.grail suffix.
 // Register the binding in LoadViews and render through the original entry.
 func WithLayout[C, D any](entry View[C, D], name string) ViewBinding {
+	return namedLayout(entry, name)
+}
+
+func namedLayout[C, D any](entry View[C, D], name string) view.Page {
 	return view.WithLayout(entry, ".", func(lookup func(string) error) (string, error) {
 		if name == "." || !fs.ValidPath(name) {
 			return "", errors.New("web: invalid layout path " + name)

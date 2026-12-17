@@ -220,3 +220,16 @@ func TestBrowserVoiceNotes(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	runRoomBrowser(t, db, "voice", token)
 }
+
+func TestBrowserLogin(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("RESET_KEY", strings.Repeat("de", 32))
+	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
+	t.Setenv("APP_VERSION", "0")
+	db, _, _ := twoReaders(t)
+	name := "37signals"
+	if err := domain.UpdateSettings(t.Context(), db, 1, domain.Settings{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "login")
+}

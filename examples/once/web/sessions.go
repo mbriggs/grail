@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -12,11 +13,18 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Sessions struct{ ApplicationController }
+type Sessions struct {
+	ApplicationController
+	web.ViewContent
+	Brand                 domain.LoginPage
+	SupportEmail, Version string
+}
 
 func (c Sessions) actions() web.Actions {
+	c.SupportEmail = os.Getenv("SUPPORT_EMAIL")
+	c.Version = cmp.Or(os.Getenv("APP_VERSION"), os.Getenv("GIT_REVISION"), "0")
 	c.Heading, c.Paths = "Account", "/session"
-	login := web.Page("session/new", (*Sessions).New)
+	login := web.Page("session/new", (*Sessions).New).WithLayout("layouts/panel")
 	account := web.Page("session/show", (*Sessions).Show)
 	c.Views = loadViews(login, account)
 	return web.BindActions(c, web.Methods[*Sessions]{
@@ -30,9 +38,20 @@ func (c Sessions) actions() web.Actions {
 func (*Sessions) Filters() web.Filters[*Sessions] {
 	return web.Filters[*Sessions]{
 		{Skip: "session", Only: []string{"New", "Create"}},
-		{Before: (*Sessions).guestStyles, Only: []string{"New", "Create"}},
-		{Before: (*Sessions).ensureUser, Only: []string{"New"}},
+		{Before: (*Sessions).loginPage, Only: []string{"New", "Create"}},
 	}
+}
+
+func (c *Sessions) loginPage(ctx context.Context) (web.Response, error) {
+	page, err := domain.SignInPage(ctx, c.DB)
+	if err != nil {
+		return nil, err
+	}
+	if !page.HasUsers && c.Request.Method != http.MethodPost {
+		return c.Redirect("/first_run"), nil
+	}
+	c.Heading, c.Brand, c.StylesVersion = "Sign in", page, page.StylesVersion
+	return nil, nil
 }
 
 type loginForm struct{ ReturnTo, Email, Error string }

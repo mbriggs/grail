@@ -17,6 +17,7 @@ try {
   assert.equal((await context.request.post(base + "/session", {form:{password:"invalid"}})).status(),403)
   await page.goto(base + "/session")
   assert.equal(page.url(), base + "/session/new")
+  await page.locator("#guest").waitFor()
   async function signIn(password, status) {
     await page.getByLabel("Email address").fill("ada@example.org")
     await page.getByLabel("Password").fill(password)
@@ -27,7 +28,7 @@ try {
     assert.equal(response.status(), status)
   }
   await signIn("not for display", 401)
-  await page.getByRole("alert").waitFor()
+  await page.locator("#guest").getByRole("alert").waitFor()
   assert.equal(await page.getByLabel("Password").getAttribute("value"), null)
   assert.doesNotMatch(await page.content(), /not for display/)
   await page.goto(base + "/session/new?return_to=%2F%2Fother.example")
@@ -36,7 +37,7 @@ try {
   await page.goto(base + orders)
   assert.equal(await page.locator('[name="return_to"]').inputValue(), orders)
   await signIn("wrong password", 401)
-  await page.getByRole("alert").waitFor()
+  await page.locator("#guest").getByRole("alert").waitFor()
   assert.equal(await page.locator('[name="return_to"]').inputValue(), orders)
   await signIn("secret phrase", 303)
   await page.waitForURL(base + orders)
@@ -46,6 +47,7 @@ try {
   assert.equal(await status("/webhook"), 401)
   await page.goto(base + "/session")
   await page.getByText("Signed in as ada@example.org").waitFor()
+  assert.equal(await page.locator("#guest").count(), 0)
   const token = (await context.cookies()).find(c => c.name === "session_token")
   assert.ok(token.httpOnly)
   assert.equal(token.sameSite, "Lax")

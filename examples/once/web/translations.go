@@ -17,7 +17,7 @@ func (*Registration) NameHelp() translations {
 	}
 }
 
-func (*Registration) EmailHelp() translations {
+func (ApplicationHelper) EmailHelp() translations {
 	return translations{
 		English:    "Enter your email address",
 		Spanish:    "Introduce tu correo electrónico",
@@ -29,7 +29,7 @@ func (*Registration) EmailHelp() translations {
 	}
 }
 
-func (*Registration) PasswordHelp() translations {
+func (ApplicationHelper) PasswordHelp() translations {
 	return translations{
 		English:    "Enter your password",
 		Spanish:    "Introduce tu contraseña",

@@ -1,9 +1,46 @@
-<h2>Sign in</h2>
-{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
-{% render "shared/form", view.Submission("/session", "POST") do %}
-	<input type="hidden" name="return_to" value="{{ data.ReturnTo }}">
-	<label>Email address <input type="email" name="email_address" value="{{ data.Email }}" autocomplete="username" required></label>
-	<label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-	<button>Sign in</button>
+{% if data.Error != "" %}
+	<div class="flash">
+		<div class="flash__inner shadow" style="--flash-background: var(--color-negative)"><img src="/assets/alert.svg" alt="" width="24" height="24" class="colorize--white"></div>
+		<span class="for-screen-reader" role="alert" aria-atomic="true">{{ data.Error }}</span>
+	</div>
 {% end %}
-{% if view.Invites.Enabled() %}<a href="/session/password_resets/new">Forgot password?</a>{% end %}
+<section class="txt-align-center">
+	<div class="panel{% if data.Error != "" %} shake{% end %}">
+		<figure class="account-logo avatar center margin-block-end txt-xx-large">
+			<img src="/account/logo?v={{ view.Brand.LogoVersion }}" alt="Account logo" width="300" height="300">
+		</figure>
+		<form method="post" action="/session" class="flex flex-column gap">
+			{{ view.Submission("/session", "POST").Hidden }}
+			<input type="hidden" name="return_to" value="{{ data.ReturnTo }}">
+			<fieldset class="flex flex-column gap center-block upad">
+				<legend class="txt-large txt-align-center"><strong>{{ view.Brand.Name }}</strong></legend>
+				<div class="flex align-center gap">
+					{% render "shared/translate", view.EmailHelp() %}
+					<label class="flex align-center gap input input--actor txt-large">
+						<input class="input" type="email" name="email_address" aria-label="Email address" value="{{ data.Email }}" autocomplete="username" placeholder="Enter your email address" autofocus required>
+						<img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
+					</label>
+				</div>
+				<div class="flex align-center gap">
+					{% render "shared/translate", view.PasswordHelp() %}
+					<label class="flex align-center gap input input--actor txt-large">
+						<input class="input" type="password" name="password" aria-label="Password" autocomplete="current-password" placeholder="Enter your password" maxlength="72" required>
+						<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
+					</label>
+				</div>
+				<button class="btn btn--reversed center txt-large" type="submit" name="log_in">
+					<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Go</span>
+				</button>
+			</fieldset>
+		</form>
+		{% if view.Invites.Enabled() %}<a class="txt-small txt-subtle" href="/session/password_resets/new">Forgot your password?</a>{% end %}
+	</div>
+	{% if view.SupportEmail != "" %}
+		<div class="txt-align-center margin-block-double full-width">
+			<a class="btn center" href="mailto:{{ view.SupportEmail }}" title="Email support">
+				<img src="/assets/lifebuoy.svg" alt=""><span>{{ view.SupportEmail }}</span>
+			</a>
+			<div class="txt-align-center center margin-block txt-subtle">Campfire™ version <span class="version-badge">{{ view.Version }}</span></div>
+		</div>
+	{% end %}
+</section>

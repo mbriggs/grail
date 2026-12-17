@@ -84,6 +84,20 @@ func Styles(ctx context.Context, db *sql.DB) (string, error) {
 	return css, err
 }
 
+// LoginPage reads only public branding and setup state, even before the first account exists.
+type LoginPage struct {
+	Name, LogoVersion, StylesVersion string
+	HasUsers                         bool
+}
+
+func SignInPage(ctx context.Context, db *sql.DB) (LoginPage, error) {
+	var page LoginPage
+	err := db.QueryRowContext(ctx, `SELECT coalesce((SELECT name FROM accounts WHERE id=1),''),
+ coalesce((SELECT version FROM logos WHERE account_id=1),''),`+stylesVersion+`,
+ EXISTS(SELECT 1 FROM users)`).Scan(&page.Name, &page.LogoVersion, &page.StylesVersion, &page.HasUsers)
+	return page, err
+}
+
 func StylesVersion(ctx context.Context, db *sql.DB) (string, error) {
 	var version string
 	err := db.QueryRowContext(ctx, "SELECT "+stylesVersion).Scan(&version)

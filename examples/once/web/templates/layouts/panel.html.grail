@@ -3,13 +3,13 @@
 	<head>
 		{% render "shared/head", view.Heading %}
 		<link rel="stylesheet" href="/assets/panels.css">
-		<link rel="stylesheet" href="/assets/imports.css">
+		{{ view.Section("head") }}
 		{% if view.StylesVersion != "" %}<link rel="stylesheet" href="/account/custom_styles?v={{ view.StylesVersion }}" data-turbo-track="reload">{% end %}
 		<script type="module" src="/assets/menus.js"></script>
 	</head>
 	<body>
 		<main id="main-content">{{ data }}</main>
 		{% render "shared/logo", view.Heading %}
-		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>
+		{% if view.UserID != 0 %}<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>{% end %}
 	</body>
 </html>

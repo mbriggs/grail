@@ -6255,6 +6255,24 @@ destinations after HTML decoding. Three 5,000-iteration BenchmarkParse
 reply samples on Go 1.27.5 darwin/arm64 held at 35 allocations and
 6,272 bytes per operation with the default policy.
 
+### Sign-in panel
+
+TestBrowserLogin exercises both translation menus, a failed login and
+return to the original query after success. With matching contact, version,
+mail and account settings the dark Chromium captures matched Once at
+390 × 844 and differed at two pixels at 1280 × 844 (normalized RMSE
+0.0000721). All six import captures still matched. Once's Turbo reload
+cleared both credentials after a 401. Grail retains the email and clears
+the password. TestAccountLogo checks the public logo revision and the
+absence of implicit administrator contact details.
+
+The sign-in GET reads branding and setup state in one query, down from
+two for styles and setup alone. The named layout adds one PageAction
+method and 11 framework lines. Both generated shops used it for New and
+rejected Create while Show retained the default. Ignoring the override
+by overlay made TestPageWithoutLayout load the broken default. Build
+and allocation deltas unmeasured.
+
 ### Overlapping archive uploads
 
 Once's import controller and model passed 10 tests with 41 assertions.

@@ -287,6 +287,12 @@ func TestNewApp(t *testing.T) {
  checkBrowser(t,routes,"session.mjs")})
  handler, err := web.Routes(db)`)
 			}
+			// Give only the sign-in action a guest layout. Rejections render
+			// that page from Create, while Show keeps the application layout.
+			if err := os.WriteFile(filepath.Join(app, "web/templates/layouts/guest.html.grail"), []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0644); err != nil {
+				t.Fatal(err)
+			}
+			edit("web/sessions.go", `web.Page("session/new", (*Sessions).New)`, `web.Page("session/new", (*Sessions).New).WithLayout("layouts/guest")`)
 			edit("web/sessions.go", "Check your email address and password.", "Check your shop credentials.")
 			edit("domain/password_mailer/reset.text.grail", "If you did not request", "Shop support: If you did not request")
 			if err := appCLI.run(t.Context(), []string{"g", "authentication"}); err == nil {

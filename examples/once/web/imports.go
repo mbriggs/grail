@@ -16,14 +16,15 @@ const importsPath = "/account/imports"
 const importProgress web.View[*Imports, domain.ImportRun] = "imports/show.html.grail"
 
 type Imports struct {
+	web.ViewContent
 	ApplicationController
 	uploads *web.UploadLimit
 }
 
 func (c Imports) actions() web.Actions {
 	c.Paths, c.Heading = "/account/edit", "Bring your past conversations"
-	newPage := web.Page("imports/new", (*Imports).alert)
-	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/imports"))
+	newPage := web.Page("imports/new", (*Imports).alert).WithLayout("layouts/panel")
+	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/panel"))
 	return web.BindActions(c, web.Methods[*Imports]{
 		New: newPage.Run, Create: (*Imports).Create, Show: (*Imports).Show,
 		Custom: web.Custom[*Imports]{"Retry": (*Imports).Retry},

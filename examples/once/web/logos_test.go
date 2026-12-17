@@ -19,6 +19,8 @@ import (
 )
 
 func TestAccountLogo(t *testing.T) {
+	t.Setenv("SUPPORT_EMAIL", "")
+	t.Setenv("RESET_KEY", "")
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	app, err := web.Routes(db)
 	if err != nil {
@@ -72,6 +74,16 @@ func TestAccountLogo(t *testing.T) {
 	}
 	admin.Do(webtest.Multipart(t, "/account", fields(admin, "PATCH"), photo), 302)
 	custom := logo("", 512)
+	brand, err := domain.SignInPage(t.Context(), db)
+	if err != nil || brand.LogoVersion == "" {
+		t.Fatal(brand, err)
+	}
+	login := guest.Get("/session/new", 200).Body.String()
+	if !strings.Contains(login, `src="/account/logo?v=`+brand.LogoVersion+`"`) ||
+		strings.Contains(login, "ada@example.org") || strings.Contains(login, "mailto:") ||
+		strings.Contains(login, "/session/password_resets") {
+		t.Fatal("wrong logo or unexpected contact or recovery link on sign-in page")
+	}
 	if custom == stock || small == logo("?size=small", 192) {
 		t.Fatal("stock logo remained")
 	}
