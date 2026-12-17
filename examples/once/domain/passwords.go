@@ -76,9 +76,11 @@ func (p Passwords) owner(ctx context.Context, db *sql.DB, token string) (User, e
 	return req.owner(ctx, db)
 }
 
-func (p Passwords) Check(ctx context.Context, db *sql.DB, token string) error {
-	_, err := p.owner(ctx, db, token)
-	return err
+// ResetEmail supplies the username for password managers. Reset always
+// resolves the token again, independently of submitted form fields.
+func (p Passwords) ResetEmail(ctx context.Context, db *sql.DB, token string) (string, error) {
+	user, err := p.owner(ctx, db, token)
+	return user.Email(), err
 }
 
 var ErrPassword = errors.New("enter a nonblank password of at most 72 bytes")

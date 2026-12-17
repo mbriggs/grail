@@ -1,6 +1,9 @@
-<h2>Reset your password</h2>
-{% if data != "" %}<p role="status">{{ data }}</p>{% end %}
-{% render "shared/form", view.Submission("/session/password_resets", "POST") do %}
-	<label>Email address <input type="email" name="email_address" autocomplete="username" required></label>
-	<button>Send reset link</button>
+{% render "session/panel", data.Error do %}
+	{% render "session/form", view.Submission("/session/password_resets", "POST") do %}
+		<p class="margin-none" role="status">{{ data.Prompt() }}</p>
+		{% render "session/email", "" %}
+		<button class="btn btn--reversed center txt-large" type="submit">
+			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Email me a link</span>
+		</button>
+	{% end %}
 {% end %}

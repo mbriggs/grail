@@ -231,5 +231,36 @@ func TestBrowserLogin(t *testing.T) {
 	if err := domain.UpdateSettings(t.Context(), db, 1, domain.Settings{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
-	runRoomBrowser(t, db, "login")
+	links, err := domain.NewPasswords(os.Getenv("RESET_KEY"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var path string
+		worker := domain.PasswordMailer{Passwords: links, Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
+			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
+				return fmt.Errorf("wrong reset recipient")
+			}
+			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
+			path, _, _ = strings.Cut(tail, "\n")
+			return nil
+		}}
+		poll, err := worker.Poll(db)
+		if err != nil {
+			t.Error(err)
+			w.WriteHeader(500)
+			return
+		}
+		if ok, err := poll(r.Context()); !ok || err != nil || !strings.HasPrefix(path, "/session/password_resets/") {
+			t.Errorf("missing reset mail: %v", err)
+			w.WriteHeader(500)
+			return
+		}
+		_, _ = w.Write([]byte(path))
+	}))
+	defer inbox.Close()
+	runRoomBrowser(t, db, "login", inbox.URL)
+	if count, err := domain.Sessions.Where(domain.Sessions.UserID.Eq(1)).Count(t.Context(), db); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
 }

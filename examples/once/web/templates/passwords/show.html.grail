@@ -1,6 +1,15 @@
-<h2>Choose a password</h2>
-{% if data.Error != "" %}<p role="alert">{{ data.Error }}</p>{% end %}
-{% render "shared/form", view.Submission(data.Action, "PATCH") do %}
-	<label>New password <input type="password" name="password" autocomplete="new-password" required></label>
-	<button>Update password</button>
+{% render "session/panel", data.Error do %}
+	{% render "session/form", view.Submission(data.Action, "PATCH") do %}
+		<input type="email" name="email_address" value="{{ data.Email }}" autocomplete="username" hidden>
+		<div class="flex align-center gap">
+			{% render "shared/translate", view.ChangePasswordHelp() %}
+			<label class="flex align-center gap input input--actor txt-large">
+				<input class="input" type="password" name="password" aria-label="New password" autocomplete="new-password" placeholder="Choose a new password" maxlength="72" autofocus required>
+				<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
+			</label>
+		</div>
+		<button class="btn btn--reversed center txt-large" type="submit">
+			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Save and sign in</span>
+		</button>
+	{% end %}
 {% end %}

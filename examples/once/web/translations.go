@@ -109,3 +109,10 @@ func (*Imports) Reason(failure string) translations {
 		}
 	}
 }
+
+func (ApplicationHelper) ChangePasswordHelp() translations {
+	return translations{
+		English: "Change password", Spanish: "Cambiar contraseña", French: "Changer le mot de passe",
+		Hindi: "पासवर्ड बदलें", German: "Passwort ändern", Portuguese: "Alterar senha", Japanese: "パスワードを変更",
+	}
+}

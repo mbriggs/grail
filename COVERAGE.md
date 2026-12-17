@@ -6266,6 +6266,14 @@ cleared both credentials after a 401. Grail retains the email and clears
 the password. TestAccountLogo checks the public logo revision and the
 absence of implicit administrator contact details.
 
+The reset request and change forms matched Once pixel for pixel at both
+sizes in dark mode with reduced motion. TestBrowserLogin follows the
+SQLite worker’s email link in another browser context, changes the
+hidden username and checks the token owner signs in, the old session
+expires and replay fails. Removing the verified username failed
+TestPasswordRecovery. The Once controller and browser run passed
+12 tests with 52 assertions.
+
 The sign-in GET reads branding and setup state in one query, down from
 two for styles and setup alone. The named layout adds one PageAction
 method and 11 framework lines. Both generated shops used it for New and

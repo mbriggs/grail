@@ -197,7 +197,10 @@ a link at `/session/password_resets/new`. The worker writes local email
 files. On loopback, open the path from the email on the local server.
 
 [Recovery](web/passwords_test.go) exercises the queue, link, password
-replacement, revocation of prior sessions and immediate sign-in. The
+replacement, revocation of prior sessions and immediate sign-in.
+The form supplies the verified email to password managers. Only the
+reset token determines which account changes, even if someone edits
+that email in the browser. The
 [configuration test](cmd/worker/main_test.go) opens the same schema
 through the worker boot path. Rate limits and flash keys are local to
 one server process.

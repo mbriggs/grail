@@ -15,10 +15,7 @@ type Transfers struct{ ApplicationController }
 func (c Transfers) actions() web.Actions {
 	show := web.Page("session/transfer", (*Transfers).Show).WithoutLayout()
 	c.Views = loadViews(show)
-	actions := web.BindActions(c, web.Methods[*Transfers]{Show: show.Run, Update: (*Transfers).Update}, web.HTMLOnly)
-	actions.Show = noReferrer(actions.Show)
-	actions.Update = noReferrer(actions.Update)
-	return actions
+	return web.BindActions(c, web.Methods[*Transfers]{Show: show.Run, Update: (*Transfers).Update}, privateHTML)
 }
 
 func (*Transfers) Filters() web.Filters[*Transfers] {

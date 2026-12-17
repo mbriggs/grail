@@ -102,14 +102,6 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 	return nil, nil
 }
 
-func (c *ApplicationController) ensureUser(ctx context.Context) (web.Response, error) {
-	exists, err := domain.Users.Exists(ctx, c.DB)
-	if !exists && err == nil {
-		return c.Redirect("/first_run"), nil
-	}
-	return nil, err
-}
-
 // PushSession lets a browser recognize session rotation without exposing
 // the cookie or the digest used to look up the session in the database.
 func (c *ApplicationController) PushSession() string {

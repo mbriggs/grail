@@ -70,10 +70,13 @@ func TestPasswordRecovery(t *testing.T) {
 	if edit.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("missing referrer policy")
 	}
-	values := url.Values{"password": {"new passphrase"}, "_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, edit)}}
+	if !strings.Contains(edit.Body.String(), `name="email_address" value="ada@example.org" autocomplete="username" hidden`) {
+		t.Fatal("password manager did not receive the verified username")
+	}
+	values := url.Values{"email_address": {"other@example.org"}, "password": {"new passphrase"}, "_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, edit)}}
 	invalid := url.Values{"password": {"   "}, "_method": {"PUT"}, "authenticity_token": {webtest.Token(t, edit)}}
-	if w := client.Post(path, invalid, 422); w.Header().Get("Referrer-Policy") != "no-referrer" {
-		t.Fatal("missing referrer policy on invalid password")
+	if w := client.Post(path, invalid, 422); w.Header().Get("Referrer-Policy") != "no-referrer" || !strings.Contains(w.Body.String(), "ada@example.org") {
+		t.Fatal("missing referrer policy or verified username on invalid password")
 	}
 	if got := client.Post(path, values, 302).Header().Get("Location"); got != "/" {
 		t.Fatal(got)

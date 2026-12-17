@@ -13,17 +13,21 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Sessions struct {
+type Access struct {
 	ApplicationController
 	web.ViewContent
 	Brand                 domain.LoginPage
 	SupportEmail, Version string
 }
 
+func newAccess(base ApplicationController) Access {
+	return Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL"), Version: cmp.Or(os.Getenv("APP_VERSION"), os.Getenv("GIT_REVISION"), "0")}
+}
+
+type Sessions struct{ Access }
+
 func (c Sessions) actions() web.Actions {
-	c.SupportEmail = os.Getenv("SUPPORT_EMAIL")
-	c.Version = cmp.Or(os.Getenv("APP_VERSION"), os.Getenv("GIT_REVISION"), "0")
-	c.Heading, c.Paths = "Account", "/session"
+	c.Heading, c.Paths = "Sign in", "/session"
 	login := web.Page("session/new", (*Sessions).New).WithLayout("layouts/panel")
 	account := web.Page("session/show", (*Sessions).Show)
 	c.Views = loadViews(login, account)
@@ -42,15 +46,15 @@ func (*Sessions) Filters() web.Filters[*Sessions] {
 	}
 }
 
-func (c *Sessions) loginPage(ctx context.Context) (web.Response, error) {
+func (c *Access) loginPage(ctx context.Context) (web.Response, error) {
 	page, err := domain.SignInPage(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
-	if !page.HasUsers && c.Request.Method != http.MethodPost {
+	if !page.HasUsers && c.Request.PathValue("token") == "" && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
 		return c.Redirect("/first_run"), nil
 	}
-	c.Heading, c.Brand, c.StylesVersion = "Sign in", page, page.StylesVersion
+	c.Brand, c.StylesVersion = page, page.StylesVersion
 	return nil, nil
 }
 
@@ -61,6 +65,7 @@ func (c *Sessions) New(context.Context) (loginForm, error) {
 }
 
 func (c *Sessions) Show(ctx context.Context) (string, error) {
+	c.Heading = "Account"
 	user, err := domain.Users.Find(ctx, c.DB, c.UserID)
 	return cmp.Or(user.Email(), user.Name), err
 }

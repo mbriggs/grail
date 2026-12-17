@@ -40,10 +40,11 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	join := root.Resource("join/{code}", Users{invited}.actions())
 	join.Resource("email_verification", EmailVerifications{invited}.actions())
 
-	session := root.Resource("session", Sessions{ApplicationController: base}.actions())
+	access := newAccess(base)
+	session := root.Resource("session", Sessions{access}.actions())
 	session.Resources("transfers", "token", Transfers{base}.actions())
 	if base.Invites.Enabled() {
-		session.Resources("password_resets", "token", PasswordResets{base, passwords}.actions())
+		session.Resources("password_resets", "token", PasswordResets{access, passwords}.actions())
 	}
 
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
