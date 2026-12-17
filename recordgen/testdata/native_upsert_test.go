@@ -942,6 +942,42 @@ func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 	}
 }
 
+// Generated search documents can dwarf the text they index. Keep the
+// vector on the public row without retaining a second copy for Save.
+func testComputedVectorRevision(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	p := Titles
+	row, err := p.Create(ctx, conn, p.Tenant.Set(42), p.Title.Set("Campfire"), p.State.Set("draft"), p.Note.Set("vector"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := p.Find(ctx, conn, row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(row Title, word string) {
+		t.Helper()
+		v := row.SearchDocument
+		if v == nil || !v.Valid || len(v.Lexemes) != 1 || v.Lexemes[0].Word != word {
+			t.Fatalf("expected %q in public search document, got %v", word, v)
+		}
+		if row.revision == nil || row.revision.Title != row.Title || row.revision.SearchDocument != nil {
+			t.Fatal("revision must keep the title and omit the generated vector")
+		}
+	}
+	check(before, "campfire")
+	edit := before
+	edit.Title = "Grail"
+	after, err := p.Save(ctx, conn, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(after, "grail")
+	if p.Changes(after).Any() || !p.Diff(&before, &after).Changed(p.SearchDocument) {
+		t.Fatal("only explicit Diff should include the recomputed vector")
+	}
+}
+
 func TestWritableVectorRevision(t *testing.T) {
 	m := Product{Search: &pgtype.TSVector{Valid: true, Lexemes: []pgtype.TSVectorLexeme{
 		{Word: "one", Positions: []pgtype.TSVectorPosition{{Position: 1}}},

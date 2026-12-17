@@ -134,6 +134,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  CREATE TABLE slugs(code text NOT NULL, digest bytea GENERATED ALWAYS AS (decode(code,'hex')) STORED PRIMARY KEY);
  CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL::integer, title text NOT NULL, state text NOT NULL, note varchar(100) NOT NULL DEFAULT NULL,
    folded text GENERATED ALWAYS AS (lower(title)) STORED NOT NULL,
+   search_document tsvector GENERATED ALWAYS AS (to_tsvector('simple',title)) STORED,
    published_on DATE DEFAULT '2024-02-29', review_at timestamptz DEFAULT '2001-01-01 00:00:01.123456+05:45',
    computed_at timestamptz DEFAULT CURRENT_TIMESTAMP, created_at timestamptz DEFAULT NULL::timestamptz(3), updated_on date DEFAULT NULL, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
  CREATE UNIQUE INDEX "catalog (folded)" ON titles(tenant,lower(title) COLLATE "C" text_pattern_ops DESC NULLS LAST) INCLUDE(note) WHERE state='live' AND title <> 'x,) --';
@@ -345,6 +346,7 @@ func TestScan(t *testing.T) {
  testLtree(t,conn)
  testProductDiff(t,conn)
  testComputedKey(t,conn)
+ testComputedVectorRevision(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0
  if err:=Ranks.FindEach(ctx,conn,opts,func(row *Rank)error{

@@ -7313,3 +7313,11 @@ article. The composer now checks the room generation at confirmation
 and refreshes a changed window. TestBrowserCatchUp checks that sending
 in a connected room still avoids an extra GET. Once's dropped connection
 and removal system suites passed 5 tests with 62 assertions.
+
+### Computed search revisions
+
+TestRecordScan now repeats Campfire's TestMessageRevision on generated
+PostgreSQL records after Find and Save. The public vector changes with
+the title and explicit Diff sees it. The revision omits it and Changes
+stays empty. Retaining search_document in an overlay failed the check.
+The original Campfire revision and session query tests also passed.
