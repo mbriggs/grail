@@ -44,7 +44,17 @@ func TestPortrait(t *testing.T) {
 		}
 		return html.UnescapeString(m[1])
 	}
+	checkPerson := func(want string) {
+		t.Helper()
+		for _, path := range []string{"/account/edit", "/account/users", "/users/1"} {
+			m := src.FindStringSubmatch(client.Get(path, 200).Body.String())
+			if m == nil || html.UnescapeString(m[1]) != want {
+				t.Fatalf("stale or missing portrait on %s", path)
+			}
+		}
+	}
 	old := link()
+	checkPerson(old)
 	webtest.New(t, app, origin).Get(old, 302)
 	client.Get("/users/1/avatar", 404)
 	client.Get(strings.Replace(old, "/users/", "/users/x", 1), 404)
@@ -86,6 +96,7 @@ func TestPortrait(t *testing.T) {
 		}
 		update(domain.ProfileEdit{Avatar: data})
 		current := link()
+		checkPerson(current)
 		if current == old || current == previous || !bytes.Equal(revalidate(200), data) {
 			t.Fatal("stale portrait")
 		}

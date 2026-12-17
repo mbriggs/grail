@@ -339,7 +339,9 @@ Removal ends sessions, releases the email address for a new signup and
 removes shared room memberships. Direct conversations and past messages
 survive. The account must retain an active administrator.
 
-Open **People** in the room menu to find a member. Administrators can
+Open **People** in the room menu to find a member. Select their name
+to see their profile and start or reopen a direct conversation. The
+pencil beside your own name opens your settings. Administrators can
 ban another member from their profile. A ban ends their sessions and
 blocks writes from public addresses recorded on those sessions. This
 also affects other people sharing a public address. Configure trusted

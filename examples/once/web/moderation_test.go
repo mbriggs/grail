@@ -176,15 +176,27 @@ func TestPeopleVisibility(t *testing.T) {
 		{admin, "", 501, true}, {admin, "?page=2", 1, false}, {member, "", 501, false}, {member, "?page=2", 0, false},
 	} {
 		body := test.client.Get("/account/users"+test.page, 200).Body.String()
-		if strings.Contains(body, "Administrators") != (test.page == "") || strings.Contains(body, `loading="lazy"`) != test.next || strings.Count(body, "<li>") != test.count || strings.Contains(body, "Next page") != test.next || strings.Contains(body, "@example.org") || strings.Contains(body, "private") {
-			t.Fatalf("unexpected directory on %s: %d", test.page, strings.Count(body, "<li>"))
+		if strings.Contains(body, `loading="lazy" src="/account/users?page=`) != test.next || strings.Contains(body, "Next page") != test.next {
+			t.Fatalf("unexpected pagination on %s", test.page)
+		}
+		if strings.Count(body, `loading="lazy" alt=""`) != test.count {
+			t.Fatalf("expected one lazy portrait per row on %s", test.page)
+		}
+		if strings.Contains(body, "Administrators") != (test.page == "") || strings.Count(body, "<li ") != test.count || strings.Contains(body, "@example.org") || strings.Contains(body, "private") {
+			t.Fatalf("unexpected directory on %s: %d", test.page, strings.Count(body, "<li "))
 		}
 	}
 	member.Get("/account/users?page=0", 404)
 	member.Get("/account/users?page=1&page=2", 404)
 	member.Get("/users/501", 404)
-	if html := member.Get("/users/1", 200).Body.String(); strings.Contains(html, "ada@example.org") || strings.Contains(html, "/ban") {
+	if html := member.Get("/users/1", 200).Body.String(); strings.Contains(html, "@example.org") || strings.Contains(html, "/ban") {
 		t.Fatal("leaked administrator controls or address")
+	}
+	if _, err := db.Exec("UPDATE users SET email_address='ada?subject=test@example.org' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if body := admin.Get("/users/1", 200).Body.String(); !strings.Contains(body, `href="mailto:ada%3Fsubject=test@example.org"`) {
+		t.Fatal("address became mail headers")
 	}
 	if html := admin.Get("/users/501", 200).Body.String(); !strings.Contains(html, "Remove ban") || !strings.Contains(html, "499@example.org") {
 		t.Fatal("missing moderation controls")

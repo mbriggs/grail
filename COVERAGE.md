@@ -6116,6 +6116,19 @@ no generated code or SQL. The account table association and new style
 record add 180 net generated lines. Binary size and allocation changes
 remain unmeasured.
 
+### Campfire invitations and directory
+
+Once’s join-code and membership suites and two browser probes passed
+seven tests and 33 assertions. Compared both roles at 390 and 1280 CSS
+pixels. The invitation and sign-in screens share one partial. Chromium
+checks clipboard denial, QR contents, simulated share payloads, rotation
+and reuse of the replacement link. TestBrowserTransfers opens a direct
+conversation from a profile. TestPortrait compares signed URLs across
+the directory, profile and boosts after each photo change. Directory
+pages join version metadata after pagination and load portraits lazily.
+TestBrowserCampfire promotes and demotes a member without JavaScript.
+An overlay exposing profile email to members failed TestPeopleVisibility.
+
 ### Campfire account settings
 
 Once’s account, room and logo suites and a browser probe passed 38 tests

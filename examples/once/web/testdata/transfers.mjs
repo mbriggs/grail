@@ -42,10 +42,16 @@ try {
   for (const [role,tab] of [["admin",page],["member",viewer]]) {
     for (const width of [390,1280]) {
       await tab.setViewportSize({width,height:844})
+      const row = tab.getByRole("listitem").filter({has:tab.getByRole("link",{name:"Ada",exact:true})})
+      await row.locator("figure img").evaluate(img=>img.decode())
+      assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))
+      if (process.env.ONCE_CAPTURE) await row.screenshot({path:process.env.ONCE_CAPTURE+"directory-"+role+"-"+width+".png"})
       const group = tab.locator("div").filter({has:tab.locator("#invite_url")}).last()
       if (process.env.ONCE_CAPTURE) await group.screenshot({path:process.env.ONCE_CAPTURE+"invite-"+role+"-"+width+".png"})
     }
   }
+  assert.ok(await page.getByRole("button",{name:"Role: Administrator"}).isDisabled())
+  assert.equal(await viewer.locator("li form").count(),0)
   await viewer.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:undefined}))
   await viewer.getByRole("button",{name:"Copy join link"}).click()
   await viewer.getByText("Copy selection",{exact:true}).waitFor()
@@ -63,7 +69,13 @@ try {
   await check("join link",replacement)
   await viewer.reload()
   assert.equal(await viewer.locator("#invite_url").inputValue(),replacement)
-  await page.goto(url+"/users/me/profile")
+  await viewer.getByRole("link",{name:"Ada",exact:true}).click()
+  await viewer.getByAltText("Profile avatar").evaluate(image=>image.decode())
+  await viewer.getByRole("button",{name:"Message Ada"}).click()
+  await viewer.waitForURL("**/rooms/*")
+  await viewer.locator("#composer").waitFor({state:"attached"})
+  await page.getByRole("link",{name:"My settings"}).click()
+  await page.waitForURL("**/users/me/profile")
   await check("auto-login link",await page.locator("#session_transfer_url").inputValue())
   await page.goto(url+"/users/2")
   const target = await page.locator("#session_transfer_url").inputValue()

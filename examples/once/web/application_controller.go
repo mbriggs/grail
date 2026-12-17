@@ -17,6 +17,11 @@ import (
 
 type ApplicationHelper struct{}
 
+// A question mark in an address must not start a mail header list.
+func (ApplicationHelper) MailTo(address string) string {
+	return "mailto:" + url.PathEscape(address)
+}
+
 type ApplicationController struct {
 	web.Controller
 	web.ViewContent

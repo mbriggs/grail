@@ -28,8 +28,8 @@ func (c *People) setTarget(context.Context) (web.Response, error) {
 
 func (c People) actions() web.Actions {
 	c.Heading, c.Paths = "People", "/"
-	index := web.Page("people/index", (*People).Index)
-	show := web.Page("people/show", (*People).Show)
+	index := web.Page("people/index", (*People).Index).WithLayout("layouts/panel")
+	show := web.Page("people/show", (*People).Show).WithLayout("layouts/panel")
 	c.Views = loadViews(index, show)
 	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run, Update: (*People).Update, Destroy: (*People).Destroy}, web.HTMLOnly)
 }
@@ -53,6 +53,7 @@ type personPage struct {
 
 func (c *People) Show(ctx context.Context) (personPage, error) {
 	person, err := domain.PersonFor(ctx, c.DB, c.UserID, c.target)
+	c.Heading = person.Name
 	page := personPage{Person: person}
 	if err == nil && c.Administrator && !person.Banned {
 		page.Transfer, err = c.transfer(ctx, c.target)

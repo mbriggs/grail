@@ -1,14 +1,14 @@
 <turbo-frame id="people_{{ data.Page }}" target="_top">
 	{% if data.HasAdmins() %}
-		<h2>Administrators</h2>
-		<ul>
+		<h2 class="for-screen-reader">Administrators</h2>
+		<ul class="flex flex-column gap margin-none pad" role="list">
 			{% for user in data.Admins %}{% render "people/person", user %}{% end %}
 		</ul>
-		{% if data.HasMembers() %}<hr class="separator full-width">{% end %}
+		{% if data.HasMembers() %}<hr class="separator full-width" style="--border-style: solid">{% end %}
 	{% end %}
 	{% if data.HasMembers() %}
-		{% if data.HasAdmins() %}<h2>Members</h2>{% end %}
-		<ul>
+		{% if data.HasAdmins() %}<h2 class="for-screen-reader">Members</h2>{% end %}
+		<ul class="flex flex-column gap margin-none pad" role="list">
 			{% for user in data.Members %}{% render "people/person", user %}{% end %}
 		</ul>
 	{% end %}

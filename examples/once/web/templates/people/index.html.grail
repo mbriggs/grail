@@ -1,1 +1,8 @@
-{% render "people/directory", data %}
+{% view.Append("head") do %}<link rel="stylesheet" href="/assets/separators.css">{% end %}
+<nav id="nav"><a class="btn" href="/"><img src="/assets/arrow-left.svg" alt="Back" width="20" height="20"></a></nav>
+<section class="panel">
+	<h1>People</h1>
+	<div class="margin-block pad-inline pad-block-start fill-shade border-radius">
+		{% render "people/directory", data %}
+	</div>
+</section>

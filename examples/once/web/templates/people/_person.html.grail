@@ -1,16 +1,21 @@
-<li>
-	<a href="/users/{{ data.ID }}"><strong>{{ data.Name }}</strong></a>
-	{% if data.Banned %}Banned{% end %}
+<li class="flex align-center gap margin-none{% if data.Banned %} banned{% end %}">
+	<figure class="avatar flex-item-no-shrink" style="--avatar-size: 3.75ch"><img src="{{ data.AvatarPath }}" loading="lazy" alt=""></figure>
+	<a class="min-width overflow-ellipsis fill-shade txt-primary txt-undecorated" href="/users/{{ data.ID }}"><strong>{{ data.Name }}</strong></a>
+	{% if data.Banned %}<span class="for-screen-reader">Banned</span>{% end %}
+	<hr class="separator" aria-hidden="true">
 	{% if data.Manage %}
 		{% render "shared/form", view.Submission(view.AccountUserPath(data.ID), "PATCH") do %}
-			{% if data.Admin %}
-				<button name="user[role]" value="member">Make {{ data.Name }} a member</button>
-			{% else %}
-				<button name="user[role]" value="administrator">Make {{ data.Name }} an administrator</button>
-			{% end %}
+			<button class="btn txt-small{% if data.Admin %} btn--reversed{% end %}" name="user[role]" value="{% if data.Admin %}member{% else %}administrator{% end %}">
+				<img src="/assets/crown.svg" width="20" height="20" alt="">
+				<span class="for-screen-reader">Make {{ data.Name }} {% if data.Admin %}a member{% else %}an administrator{% end %}</span>
+			</button>
 		{% end %}
 		{% render "shared/form", view.Submission(view.AccountUserPath(data.ID), "DELETE") do %}
-			<button data-confirm="Permanently remove this person from the account?">Remove {{ data.Name }}</button>
+			<button class="btn btn--negative txt-small" data-confirm="Permanently remove this person from the account? This can’t be undone."><img src="/assets/minus.svg" width="20" height="20" alt=""><span class="for-screen-reader">Remove {{ data.Name }}</span></button>
 		{% end %}
+	{% end %}
+	{% if data.Self %}
+		{% if data.Admin %}<button class="btn btn--reversed txt-small" disabled><img src="/assets/crown.svg" width="20" height="20" alt=""><span class="for-screen-reader">Role: Administrator</span></button>{% end %}
+		<a class="btn txt-small" href="/users/me/profile" target="_top"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">My settings</span></a>
 	{% end %}
 </li>
