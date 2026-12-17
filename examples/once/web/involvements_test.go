@@ -27,6 +27,11 @@ func TestInvolvement(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := webtest.New(t, app, "http://campfire.example")
+	// Authentication precedes the shared room filter on every nested route.
+	nested := []string{"involvement", "messages", "messages/1/attachment", "mentions"}
+	for _, path := range nested {
+		s.Get("/rooms/bad/"+path, 302)
+	}
 	s.SetCookie(signInForTest(t, db))
 	const path = "/rooms/1/involvement"
 	exec := func(sql string) {
@@ -45,6 +50,9 @@ func TestInvolvement(t *testing.T) {
 	}
 	exec("INSERT INTO memberships(room_id,user_id) VALUES(1,2)")
 	token := webtest.Token(t, s.Get(path, 200))
+	for _, path := range nested {
+		s.Get("/rooms/bad/"+path, 404)
+	}
 	post := func(want int, values ...string) {
 		t.Helper()
 		w := s.Post(path, url.Values{"_method": {"PUT"}, "authenticity_token": {token}, "involvement": values}, want)

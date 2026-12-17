@@ -14,6 +14,23 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+// RoomScoped parses the parent route after authentication. Domain operations
+// check membership when they read or change the room.
+type RoomScoped struct {
+	ApplicationController
+	roomID int64
+}
+
+func (*RoomScoped) Filters() web.Filters[*RoomScoped] {
+	return web.Filters[*RoomScoped]{{Before: (*RoomScoped).setRoom}}
+}
+
+func (c *RoomScoped) setRoom(context.Context) (web.Response, error) {
+	id, err := web.PathID(c.Request, "room")
+	c.roomID = id
+	return nil, err
+}
+
 type Rooms struct {
 	ApplicationController
 	Streams *signed.Verifier[int64]

@@ -5618,6 +5618,13 @@ the POST reaches the server. Removing the navigation guard lost the
 failed message. Grail gives deletion and revoked membership the same
 notice because the membership check cannot distinguish them.
 
+Campfire's `RoomScoped` filter replaces five parent ID parses across
+messages, attachments, mentions and involvement. Once loads membership
+in its filter. Grail checks access in each domain operation so writes
+see revocation. `TestInvolvement` checks login precedes ID parsing on
+all four routes. Defaulting a malformed ID to a room the user had joined
+returned 200 instead of 404.
+
 [Room preferences](examples/once/web/involvements_test.go) cover the
 20 shared and direct transitions, repeated writes, competing tabs,
 revocation and rollback on a failed broadcast. Broadcasting every shared

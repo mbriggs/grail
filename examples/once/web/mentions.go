@@ -9,7 +9,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Mentions struct{ ApplicationController }
+type Mentions struct{ RoomScoped }
 
 func (c Mentions) actions() web.Actions {
 	index := web.Page("mentions/index", (*Mentions).Index).WithoutLayout()
@@ -18,11 +18,7 @@ func (c Mentions) actions() web.Actions {
 }
 
 func (c *Mentions) Index(ctx context.Context) ([]domain.Suggestion, error) {
-	room, err := web.PathID(c.Request, "room")
-	if err != nil {
-		return nil, err
-	}
-	return domain.Suggestions(ctx, c.DB, c.UserID, room, c.Request.URL.Query().Get("filter"))
+	return domain.Suggestions(ctx, c.DB, c.UserID, c.roomID, c.Request.URL.Query().Get("filter"))
 }
 
 type EmojiSuggestions struct{ ApplicationController }

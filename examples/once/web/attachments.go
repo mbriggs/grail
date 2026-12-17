@@ -10,19 +10,15 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Attachments struct{ ApplicationController }
+type Attachments struct{ RoomScoped }
 
 func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
-	room, err := web.PathID(c.Request, "room")
-	if err != nil {
-		return nil, err
-	}
 	id, err := web.ID(c.Request)
 	if err != nil {
 		return nil, err
 	}
 	query := c.Request.URL.Query()
-	ref := domain.MessageRef{Viewer: c.UserID, Room: room, ID: id}
+	ref := domain.MessageRef{Viewer: c.UserID, Room: c.roomID, ID: id}
 	if query.Has("quote") {
 		token, err := ref.Quote(ctx, c.DB, query.Get("quote"))
 		if err != nil {

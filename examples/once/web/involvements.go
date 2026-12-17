@@ -9,7 +9,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Involvements struct{ ApplicationController }
+type Involvements struct{ RoomScoped }
 
 func (c Involvements) actions() web.Actions {
 	show := web.Page("involvements/show", (*Involvements).Show).WithoutLayout()
@@ -18,23 +18,15 @@ func (c Involvements) actions() web.Actions {
 }
 
 func (c *Involvements) Show(ctx context.Context) (domain.Involvement, error) {
-	id, err := web.PathID(c.Request, "room")
-	if err != nil {
-		return domain.Involvement{}, err
-	}
-	return domain.RoomInvolvement(ctx, c.DB, c.UserID, id)
+	return domain.RoomInvolvement(ctx, c.DB, c.UserID, c.roomID)
 }
 
 func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
-	id, err := web.PathID(c.Request, "room")
-	if err != nil {
-		return nil, err
-	}
 	mode, err := web.FormText(c.Request, "involvement")
 	if err != nil {
 		return web.Head(400), nil
 	}
-	err = domain.ChangeInvolvement(ctx, c.DB, c.UserID, id, mode)
+	err = domain.ChangeInvolvement(ctx, c.DB, c.UserID, c.roomID, mode)
 	if report.Single(err) && errors.Is(err, domain.ErrRoomInput) {
 		return web.Head(422), nil
 	}

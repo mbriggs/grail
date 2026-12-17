@@ -16,7 +16,7 @@ import (
 )
 
 type Messages struct {
-	ApplicationController
+	RoomScoped
 	ref        domain.MessageRef
 	format     string
 	detail     domain.MessageDetail
@@ -57,7 +57,6 @@ func (c Messages) actions() web.Actions {
 
 func (*Messages) Filters() web.Filters[*Messages] {
 	return web.Filters[*Messages]{
-		{Before: (*Messages).setRoom},
 		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
 		{Before: (*Messages).negotiate},
 		{Before: (*Messages).input, Only: []string{"Create", "Update"}},
@@ -67,15 +66,9 @@ func (*Messages) Filters() web.Filters[*Messages] {
 	}
 }
 
-func (c *Messages) setRoom(context.Context) (web.Response, error) {
-	room, err := web.PathID(c.Request, "room")
-	c.ref = domain.MessageRef{Host: c.Request.Host, Viewer: c.UserID, Room: room}
-	return nil, err
-}
-
 func (c *Messages) setMessage(context.Context) (web.Response, error) {
 	id, err := web.ID(c.Request)
-	c.ref.ID = id
+	c.ref = domain.MessageRef{Host: c.Request.Host, Viewer: c.UserID, Room: c.roomID, ID: id}
 	return nil, err
 }
 
@@ -101,7 +94,7 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 }
 
 func (c *Messages) Index(ctx context.Context) (web.Response, error) {
-	h := domain.History{Host: c.Request.Host, Room: c.ref.Room, Viewer: c.UserID}
+	h := domain.History{Host: c.Request.Host, Room: c.roomID, Viewer: c.UserID}
 	if !historyCursor(c.Request, &h) {
 		return web.Head(400), nil
 	}
@@ -133,7 +126,7 @@ func (c *Messages) Show(context.Context) (domain.MessageDetail, error) {
 }
 
 func (c *Messages) MessagePath() string {
-	return c.Paths.Nested(c.ref.Room, "messages").Show(c.ref.ID)
+	return c.Paths.Nested(c.roomID, "messages").Show(c.ref.ID)
 }
 
 func (c *Messages) input(ctx context.Context) (web.Response, error) {
@@ -157,7 +150,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 		}
 		// Avoid decoding an outsider's upload. Writes recheck under the
 		// writer lock in case membership changes during processing.
-		member, err := domain.Member(ctx, c.DB, c.UserID, c.ref.Room)
+		member, err := domain.Member(ctx, c.DB, c.UserID, c.roomID)
 		if err != nil {
 			return nil, err
 		}
@@ -184,8 +177,8 @@ func (c *Messages) openAttachment(_ context.Context, next func() error) error {
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 	render := appendPost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
-	payload, err := c.draft.Publish(ctx, c.DB, c.ref.Room, c.UserID, render)
-	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
+	payload, err := c.draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
+	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
 }
 
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
@@ -197,7 +190,7 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 	render := removePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	payload, err := c.ref.Destroy(ctx, c.DB, render)
-	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
+	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
 }
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
