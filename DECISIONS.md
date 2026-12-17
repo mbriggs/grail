@@ -3161,6 +3161,13 @@ worker polls when idle and conversion uses temporary disk. Build time,
 binary growth and peak memory remain unmeasured. The copy limit and
 PNG poster differ from Once. See [verification](COVERAGE.md#campfire-video-playback).
 
+Use Once’s five-second frame selection and ten-second poster deadline.
+Ignore cover art and convert H.264 outside yuv420p for browser playback.
+Unlike Once’s independent transcoding job, a failed poster leaves only
+the download. This keeps one worker call and one publication transaction
+but can cost an extra encode for unusual pixel formats. The public API,
+SQL and generated code stay unchanged.
+
 Once analyzes audio on upload. Use the same worker and reader for
 audio and video. An external shop can read `media.Prepare`'s duration
 in seconds without learning a second API. Campfire adds one queued
@@ -3329,7 +3336,7 @@ outer commit runs commit callbacks. [Creation faults](examples/once/domain/creat
 and [callback histories](record/history_test.go) check both rollback
 boundaries. Build time, artifact size and allocations remain unmeasured.
 
-## D121. Batch search labels by room and reference
+### D121. Batch search labels by room and reference
 
 Once preloads message presentation data. Rails groups signed attachments
 by model. In Grail, richtext.ScanMany already verifies repeated tokens

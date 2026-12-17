@@ -88,6 +88,10 @@ func TestMessageFileParts(t *testing.T) {
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
+	author := MessageRef{Viewer: 1, Room: 1, ID: 1}
+	if _, err := author.Update(ctx, db, Draft{Body: "new caption", Limit: 1}, render); err != nil {
+		t.Fatalf("lower upload limit blocked caption edit: %v", err)
+	}
 	ref := MessageRef{Viewer: 2, Room: 1, ID: 1}
 	_, src, err := ref.File(ctx, db)
 	if err != nil {

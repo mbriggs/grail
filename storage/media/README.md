@@ -24,7 +24,9 @@ the first audio stream or, for formats such as WebM, the container.
 An absent audio stream or unknown duration returns `media.ErrMedia`.
 Audio probing requires only ffprobe.
 
-For video, Prepare returns a PNG up to 1200 × 800. For H.264 with optional AAC
+For video, Prepare returns a PNG up to 1200 × 800. The poster uses the next keyframe, scene change or frame at five seconds,
+falling back to the first frame on short clips. Cover art is ignored.
+For 8-bit 4:2:0 H.264 (`yuv420p`) with optional AAC
 already in MP4, the player can use the original. Other containers with
 those codecs get a new MP4 without re-encoding. Other videos get an
 H.264 copy up to 1920 × 1920 with AAC when audio is present. Copies
@@ -32,7 +34,10 @@ use the first video and first audio track. Use `storage.Preview` and
 `storage.ServeMP4` for authorized requests for these generated files.
 
 The worker stages up to 256 MiB of input on temporary disk and rejects
-copies at or above 256 MiB. Tools share a 15-minute deadline. Give the
+copies at or above 256 MiB. Tools share a 15-minute deadline.
+Video frames are limited to 16 million pixels. Poster extraction has
+a ten-second deadline. If it expires, Prepare returns `media.ErrMedia`
+without a playback copy. Give the
 source reader its own cancellation path. Restrict worker memory, disk,
 CPU, network and filesystem access separately. Process flags limit
 formats, protocols and pixels but do not sandbox the codecs. A hard kill

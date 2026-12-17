@@ -10,11 +10,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPlayback(t *testing.T) {
-	h264 := stream{"video", "h264"}
-	aac := stream{"audio", "aac"}
+	h264 := stream{Kind: "video", Codec: "h264", Pixels: "yuv420p"}
+	aac := stream{Kind: "audio", Codec: "aac"}
 	for _, tc := range []struct {
 		kind   string
 		tracks []stream
@@ -25,8 +26,8 @@ func TestPlayback(t *testing.T) {
 		{"video/quicktime", []stream{h264}, "copy"},
 		{"video/quicktime", []stream{h264, aac}, "copy"},
 		{"video/mp4", []stream{h264, h264}, "libx264"},
-		{"video/mp4", []stream{h264, {"audio", "opus"}}, "libx264"},
-		{"video/quicktime", []stream{{"video", "hevc"}, aac}, "libx264"},
+		{"video/mp4", []stream{h264, {Kind: "audio", Codec: "opus"}}, "libx264"},
+		{"video/quicktime", []stream{{Kind: "video", Codec: "hevc"}, aac}, "libx264"},
 	} {
 		args, err := playback(tc.tracks, tc.kind)
 		if err != nil || tc.want == "" && len(args) != 0 || tc.want != "" && !slices.Contains(args, tc.want) {
@@ -54,10 +55,13 @@ func TestPrepare(t *testing.T) {
  *"-protocol_whitelist file -format_whitelist mov,matroska,ogg,avi"*) ;;
  *) exit 1 ;;
  esac
- echo '{"streams":[{"codec_type":"video","codec_name":"h264"}]}'`)
+ echo '{"streams":[{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p"}]}'`)
 	tool("ffmpeg", `for last do :; done
  case "$last" in
- pipe:1) printf poster ;;
+ pipe:1) case "$*" in
+ *"0:V:0"*"gt(scene,0.015)+gte(t,5)"*"trim=start_frame=1"*) printf poster ;;
+ *) exit 1 ;;
+ esac ;;
  *) printf playable > "$last" ;;
  esac`)
 	prepare := func(kind string) (Result, error) { return Prepare(t.Context(), strings.NewReader("input"), kind) }
@@ -123,5 +127,45 @@ func TestAudioDuration(t *testing.T) {
 		if r.Duration != tc.want || r.MP4 != nil || r.Poster != nil || (tc.want == 0 && !errors.Is(err, ErrMedia)) || (tc.want != 0 && err != nil) {
 			t.Fatalf("%s: %+v, %v", tc.probe, r, err)
 		}
+	}
+}
+
+func TestVideoTracks(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for _, tc := range []struct {
+		name, tracks string
+		want         error
+	}{
+		{"oversized", `{"codec_type":"video","width":4000,"height":4001}`, ErrMedia},
+		{"cover only", `{"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}`, ErrMedia},
+		{"4:4:4", `{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv444p"}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := "#!/bin/sh\necho '{\"streams\":[" + tc.tracks + "]}'"
+			if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			args, err := inspect(t.Context(), "input", "video/mp4")
+			if !errors.Is(err, tc.want) || err == nil && (!slices.Contains(args, "libx264") || !slices.Contains(args, "0:V:0")) {
+				t.Fatal(args, err)
+			}
+		})
+	}
+}
+
+func TestPreviewDeadline(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\nexec /bin/sleep 5"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := preview(t.Context(), "clip", 50*time.Millisecond); !errors.Is(err, ErrMedia) {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := preview(ctx, "clip", time.Second); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

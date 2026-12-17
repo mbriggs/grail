@@ -840,6 +840,8 @@ github.com/mbriggs/grail/examples/once/web.TestUploadTypes
 github.com/mbriggs/grail/examples/once/web.TestReplaceMessageFile
 github.com/mbriggs/grail/examples/once/web.TestVideoPlayback
 github.com/mbriggs/grail/storage/media.TestPlayback
+github.com/mbriggs/grail/storage/media.TestVideoTracks
+github.com/mbriggs/grail/storage/media.TestPreviewDeadline
 github.com/mbriggs/grail/storage/media.TestPrepare
 github.com/mbriggs/grail/storage/media.TestAudioDuration
 github.com/mbriggs/grail/examples/once/domain.TestAudioPublication

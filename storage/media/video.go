@@ -57,15 +57,11 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	var poster bytes.Buffer
-	err = run(ctx, "ffmpeg", path, &poster, 4<<20, "-map", "0:v:0", "-frames:v", "1", "-vf", fit(1200, 800), "-threads", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+	poster, err := preview(ctx, path, 10*time.Second)
 	if err != nil {
 		return Result{}, err
 	}
-	if poster.Len() == 0 {
-		return Result{}, ErrMedia
-	}
-	result := Result{Poster: poster.Bytes()}
+	result := Result{Poster: poster}
 	if len(plan) == 0 {
 		return result, nil
 	}
@@ -84,6 +80,23 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	// Unix keeps the descriptor readable after removing the temporary directory.
 	result.MP4, err = os.Open(output)
 	return result, err
+}
+
+func preview(parent context.Context, path string, limit time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, limit)
+	defer cancel()
+	// Once selects the next keyframe, scene change or frame at five
+	// seconds. Loop the first frame for clips with no second match.
+	const selectFrame = "select='eq(n,0)+eq(key,1)+gt(scene,0.015)+gte(t,5)',loop=loop=-1:size=2,trim=start_frame=1,"
+	var poster bytes.Buffer
+	err := run(ctx, "ffmpeg", path, &poster, 4<<20, "-map", "0:V:0", "-frames:v", "1", "-vf", selectFrame+fit(1200, 800), "-threads", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+	if parent.Err() != nil {
+		return nil, parent.Err()
+	}
+	if err == context.DeadlineExceeded || err == nil && poster.Len() == 0 {
+		return nil, ErrMedia
+	}
+	return poster.Bytes(), err
 }
 
 func stage(path string, src io.Reader) error {
@@ -107,13 +120,19 @@ func fit(w, h int) string {
 }
 
 type stream struct {
-	Kind  string `json:"codec_type"`
-	Codec string `json:"codec_name"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	Kind        string `json:"codec_type"`
+	Codec       string `json:"codec_name"`
+	Pixels      string `json:"pix_fmt"`
+	Disposition struct {
+		AttachedPic int `json:"attached_pic"`
+	} `json:"disposition"`
 }
 
 func inspect(ctx context.Context, path, media string) ([]string, error) {
 	var buf bytes.Buffer
-	if err := run(ctx, "ffprobe", path, &buf, 64<<10, "-show_entries", "stream=codec_type,codec_name", "-of", "json"); err != nil {
+	if err := run(ctx, "ffprobe", path, &buf, 64<<10, "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:stream_disposition=attached_pic", "-of", "json"); err != nil {
 		return nil, err
 	}
 	var probe struct {
@@ -131,8 +150,14 @@ func playback(streams []stream, media string) ([]string, error) {
 	for _, s := range streams {
 		switch s.Kind {
 		case "video":
+			if s.Disposition.AttachedPic != 0 {
+				continue
+			}
+			if s.Height > 0 && s.Width > 16_000_000/s.Height {
+				return nil, ErrMedia
+			}
 			videos++
-			compatible = compatible && s.Codec == "h264"
+			compatible = compatible && s.Codec == "h264" && s.Pixels == "yuv420p"
 		case "audio":
 			compatible = compatible && s.Codec == "aac"
 		}
@@ -140,7 +165,7 @@ func playback(streams []stream, media string) ([]string, error) {
 	if videos == 0 {
 		return nil, ErrMedia
 	}
-	args := []string{"-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1"}
+	args := []string{"-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1"}
 	if videos == 1 && compatible {
 		if media == "video/mp4" {
 			return nil, nil

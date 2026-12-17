@@ -7141,3 +7141,12 @@ measured five SQLite reads across 20 rooms, down from 62. Removing the
 room predicate exposed Grace in the second room and failed the test.
 TestSearchPlan confirmed indexed membership, file and emoji lookups.
 Chromium search and the Rails plain text comparison passed.
+
+### Campfire video tracks and posters
+
+Once passed 18 cases with 49 assertions. Before the fix, TestVideoTracks
+accepted cover art alone and skipped conversion for H.264 4:4:4. A separate
+Go client ran FFmpeg on Once’s MP4 and two MOV fixtures. Only the MOVs
+needed copies. A black-to-white 4:4:4 clip produced a white poster and
+a playback copy. Deadline, pixel, upload, edit, publication and Chromium
+media tests passed under race. The inventory maps 943 of 994 cases.
