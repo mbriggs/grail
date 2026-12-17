@@ -3030,6 +3030,12 @@ shares the tag and JSON parsing across applications. Campfire chooses
 which fields to trust and checks each URL against the request host.
 The normal submission path still requires a verified token.
 
+Once also extracts a User ID from an invalid Rails 7 signature after
+key rotation. Keep Rails Action Text's signature check for identities.
+An archived number alone cannot identify a user in the destination
+database. Render an unverified mention as `@someone` and reject it on
+submission. A trusted import must map users and issue fresh tokens.
+
 This adds one callback and one data type. It avoids a second Trix parser
 in Campfire and leaves the generated shop free to supply its own photo
 lookup. Archived previews incur an extra parse and signature on read

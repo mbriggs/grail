@@ -51,7 +51,6 @@ begin
     expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
     if kind == "lib"
       pending = %w[
-        rails_ext/action_text_attachables rails_ext/actiontext_opengraph_embeds
         web_push/connections web_push/persistent_request web_push/pool
       ].map { |suite| "test/lib/#{suite}_test.rb" }
       expected.reject! { |file, _| pending.include?(file) }

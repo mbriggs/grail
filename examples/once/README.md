@@ -545,7 +545,8 @@ remains usable.
 Type **@** and part of a name, then press Tab to mention a room
 member. The menu shows up to 20 active matches. Editing keeps the
 reference, while quoting copies just the visible name. Old messages
-show **@someone** when the referenced user leaves or becomes inactive.
+show **@someone** when the referenced user leaves, becomes inactive
+or the mention signature cannot be verified.
 A saved draft with an unavailable mention needs editing before sending.
 
 Unsent messages stay in local storage by account and room when available.

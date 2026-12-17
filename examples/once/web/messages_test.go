@@ -629,3 +629,29 @@ func TestMissingComposerRoom(t *testing.T) {
 		t.Fatal(any, err)
 	}
 }
+
+// Once accepts an invalid signature to recover historical User mentions.
+// A user ID in an old payload cannot establish identity in this database.
+func TestUnverifiedMentions(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://campfire.example")
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	csrf := webtest.Token(t, client.Get("/rooms/1", 200))
+	// Once's rails7_sgid_for fixture with gid://campfire/User/1.
+	const rails7 = "eyJfcmFpbHMiOnsibWVzc2FnZSI6IkJBaEpJaHBuYVdRNkx5OWpZVzF3Wm1seVpTOVZjMlZ5THpFR09nWkZWQT09IiwiZXhwIjpudWxsLCJwdXIiOiJhdHRhY2hhYmxlIn19--invalidsignature"
+	for i, sgid := range []string{rails7, "invalid"} {
+		body := `Archived <action-text-attachment sgid="` + sgid + `" content="impersonation"></action-text-attachment>`
+		client.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {body}}, 422)
+		if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,?,?)", body, fmt.Sprintf("old-%d", i), time.Now().UnixMicro()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := client.Get("/rooms/1", 200).Body.String()
+	if strings.Count(page, "Archived @someone") != 2 || strings.Contains(page, "impersonation") || strings.Contains(page, rails7) {
+		t.Fatal(page)
+	}
+}

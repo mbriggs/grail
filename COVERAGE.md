@@ -7040,3 +7040,8 @@ Before the fix, a one-second lookup ran to the caller's one-minute
 deadline, an empty reply looked blocked, IPv6 won on dual-stack hosts
 and the public NAT64 fixture failed. The OpenGraph deadline test also
 caught a seven-second default overriding the caller's ten-second budget.
+
+Once's two Action Text extension suites passed 14 tests and 171
+assertions. The archive matrix checks both encodings with independent
+image and link failures. Chromium opened archived previews. HTTP tests
+verified the Rails 7 signature exception in D107.
