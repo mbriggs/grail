@@ -338,6 +338,9 @@ func TestFileField(t *testing.T) {
 	}{
 		{nil, map[string][]*multipart.FileHeader{"input[photo]": {f}}, input{"old", f}, true},
 		{url.Values{"input[title]": {"new"}}, nil, input{"new", old.Photo}, true},
+		{url.Values{"input[title]": {"new"}, "input[photo]": {""}}, nil, input{"new", old.Photo}, true},
+		{url.Values{"input[title]": {"new"}, "input[photo]": {"", ""}}, nil, old, false},
+		{url.Values{"input[title]": {"new"}, "input[photo]": {""}, "input[photo][]": {""}}, nil, old, false},
 		{url.Values{"input[title]": {"new"}}, map[string][]*multipart.FileHeader{"input[photo]": {f, f}}, old, false},
 		{url.Values{"input[photo]": {""}}, map[string][]*multipart.FileHeader{"input[photo]": {f}}, old, false},
 		{url.Values{"input[photo]": {"fake"}}, nil, old, false},
@@ -348,6 +351,11 @@ func TestFileField(t *testing.T) {
 		if (err == nil) != tc.valid || got != tc.want {
 			t.Errorf("%+v got %+v, %v", tc, got, err)
 		}
+	}
+	empty := url.Values{"input[photo]": {""}}
+	got, err := selection.ApplyMultipart(old, &multipart.Form{Value: empty})
+	if issues, ok := errors.AsType[model.Errors[input]](err); !ok || !issues.HasCode(nil, "missing") || got != old || selection.Supplied(empty, photo) {
+		t.Fatalf("unselected control should be absent: %+v, %v", got, err)
 	}
 	for _, raw := range []string{"null", `{"Filename":"fake"}`} {
 		if got, err := selection.ApplyJSON(old, map[string]json.RawMessage{"photo": []byte(raw)}); err == nil || got != old {

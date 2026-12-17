@@ -15,8 +15,27 @@ import (
 	"example.com/shop/domain"
 	"example.com/shop/input"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 )
+
+func TestOptionalListingPhoto(t *testing.T) {
+	type listing struct {
+		Name  string                `db:"name"`
+		Photo *multipart.FileHeader `db:"photo"`
+	}
+	fields := params.Permit(model.Field[listing, string]("name"), model.Field[listing, *multipart.FileHeader]("photo")).Must()
+	r := webtest.Multipart(t, "/", url.Values{"listing[name]": {"Tea"}}, webtest.File{Field: "listing[photo]"})
+	if err := r.ParseMultipartForm(4096); err != nil {
+		t.Fatal(err)
+	}
+	defer r.MultipartForm.RemoveAll()
+	edit, err := web.Permitted(r, fields)
+	if err != nil || edit.Name != "Tea" || edit.Photo != nil {
+		t.Fatal(edit, err)
+	}
+}
 
 func TestListingEdit(t *testing.T) {
 	old := input.Listing{Name: "Coffee", Quantity: new(int64(3)), OwnerID: 12}

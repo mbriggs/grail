@@ -70,10 +70,10 @@ For a multipart operation input, declare a field of type
 `*multipart.FileHeader` from `mime/multipart` with the tag `db:"photo"`.
 Permit it with `model.Field[Listing, *multipart.FileHeader]("photo")`.
 A file alone satisfies the requirement for at least one permitted field.
-Repeated files, text under the same key and JSON substitutes reject the
-whole edit. An unselected browser control can submit an empty text part.
-Use [web.SingleFile](../web/README.md#files-and-secrets) when that should
-mean omission.
+An unselected control leaves the existing photo alone and doesn't count
+as a submitted field. A selected zero-byte file still counts. Repeated
+parts, mixed text and file parts, nonempty text and JSON substitutes
+reject the whole edit.
 
 Check ownership and `Photo.Size` before calling `web.ReadUpload(input.Photo)`
 or opening the file. A request owns the temporary file. Never store its

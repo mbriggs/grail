@@ -19,6 +19,27 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func TestOptionalAttachment(t *testing.T) {
+	db, ada, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := signedIn(t, app, ada)
+	fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}, "message[body]": {"Text without a file"}}
+	empty := webtest.File{Field: "message[attachment]"}
+	post := func(status int, files ...webtest.File) {
+		t.Helper()
+		author.Do(webtest.Multipart(t, "/rooms/1/messages", fields, files...), status)
+	}
+	post(400, empty, empty)
+	post(400, empty, webtest.File{Field: empty.Field, Name: "note.txt", Data: []byte("unexpected")})
+	post(303, empty)
+	if got := strings.Count(author.Get("/rooms/1", 200).Body.String(), "Text without a file"); got != 1 {
+		t.Fatalf("got %d copies of the message, want one", got)
+	}
+}
+
 func TestMessageFiles(t *testing.T) {
 	db, ada, pat := twoReaders(t)
 	app, err := web.Routes(db)

@@ -158,8 +158,9 @@ func (s Selection[T]) Apply(old T, values url.Values) (T, error) {
 
 // ApplyMultipart reads a parsed multipart body. A file under any permitted
 // scalar key invalidates the whole edit, even if the text part is missing.
-// A *multipart.FileHeader accepts one file and no text. Check its size
-// before opening it and finish reading within the request.
+// A *multipart.FileHeader accepts one file. An unselected browser control
+// leaves the old value alone. Check the size before opening a file and
+// finish reading within the request.
 func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	if form == nil {
 		form = &multipart.Form{}
@@ -167,8 +168,18 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	bad := alternateKeys(s.root, form.Value, nil)
 	bad = alternateKeys(s.root, form.File, bad)
 	return s.cast(old, func(f field[T]) value {
-		return value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
+		v := value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
+		if len(v.files) == 0 && unselected(f.column, v.form) {
+			v.form = nil
+		}
+		return v
 	})
+}
+
+// net/http parses a part with filename="" as a text field.
+func unselected[T any](column model.Attribute[T], values []string) bool {
+	_, file := column.(model.TypedField[T, *multipart.FileHeader])
+	return file && len(values) == 1 && values[0] == ""
 }
 
 // Rails groups keys like date(1i) under date. Flat forms cannot assign a
@@ -243,7 +254,7 @@ func (s Selection[T]) Supplied(values url.Values, column model.Attribute[T]) boo
 	}
 	raw := values[key]
 	if len(raw) == 1 {
-		return true
+		return !unselected(column, raw)
 	}
 	_, boolean := column.(model.TypedField[T, bool])
 	return boolean && checkedPair(raw)
