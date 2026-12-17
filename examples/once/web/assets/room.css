@@ -12,12 +12,29 @@ body {
   font: 1rem/1.35 system-ui, sans-serif;
 }
 main > h1 { display: none }
-main > h2 {
+.room-header {
   position: fixed;
-  top: 1rem;
-  left: var(--edge);
+  top: calc(.5rem + env(safe-area-inset-top));
+  left: calc(.625rem + env(safe-area-inset-left));
+  right: calc(var(--sidebar) + var(--edge) + env(safe-area-inset-right));
   z-index: 1;
-  max-width: calc(100% - var(--sidebar) - 10rem);
+  display: flex;
+  align-items: center;
+  gap: .3125rem;
+  pointer-events: none;
+}
+.room-header::before {
+  content: "";
+  position: fixed;
+  inset: 0 var(--sidebar) auto 0;
+  height: calc(4.25rem + env(safe-area-inset-top));
+  background: linear-gradient(var(--color-bg) 35%, transparent);
+  z-index: -1;
+}
+.room-header > * { pointer-events: auto; flex: none }
+.room-header .account-logo { object-fit: contain; border-radius: .5rem }
+.room-header h1 {
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -25,9 +42,12 @@ main > h2 {
   padding: .62rem 1.1rem;
   border-radius: .5rem;
   font-size: 1rem;
-  background: black;
-  color: white;
+  background: var(--color-text);
+  color: var(--color-text-reversed);
 }
+.ping-prefix { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+#room-settings { text-decoration: none; box-sizing: border-box }
+.involvement form, .involvement button { margin: 0 }
 main a { color: inherit }
 #room-menu {
   position: fixed;
@@ -73,13 +93,18 @@ main a { color: inherit }
 }
 #room-menu footer { display: flex; margin-top: auto; gap: 1rem }
 #menu-toggle { display: none }
+@media (width > 48rem) {
+  .room-header { top: calc(1rem + env(safe-area-inset-top)); left: calc(2vw + .625rem + env(safe-area-inset-left)) }
+  .room-header:has(.account-logo) { left: calc(5vw - 1.3125rem + env(safe-area-inset-left)) }
+}
 @media (max-width: 48rem) {
   :root { --sidebar: 0rem }
+  .room-header { right: calc(var(--edge) + 3rem + env(safe-area-inset-right)) }
   #menu-toggle {
     display: block;
     position: fixed;
-    top: .65rem;
-    right: var(--edge);
+    top: calc(.5rem + env(safe-area-inset-top));
+    right: calc(var(--edge) + env(safe-area-inset-right));
     z-index: 3;
     margin: 0;
     padding: .25rem;
@@ -278,31 +303,6 @@ main > form[inert] { opacity: .6 }
 .message:has(.lexxy-content[data-emoji-only="true"]) {
   background: transparent;
   border-radius: 0;
-}
-
-#room-settings {
-  position: fixed;
-  top: 1rem;
-  right: calc(var(--sidebar) + var(--edge) + 3rem);
-  z-index: 1;
-  padding: .6rem;
-  background: var(--color-bg);
-  border-radius: .5rem;
-  text-decoration: none;
-}
-.involvement {
-  position: fixed;
-  top: 1rem;
-  right: calc(var(--sidebar) + var(--edge));
-  z-index: 2;
-}
-.involvement form, .involvement button { margin: 0 }
-.involvement button { background: var(--color-bg); padding: .5rem; border-radius: .5rem }
-.involvement img { display: block }
-@media (max-width: 48rem) {
-  .involvement { right: calc(var(--edge) + 3rem) }
-  #room-settings { right: calc(var(--edge) + 6rem) }
-  main > h2 { max-width: calc(100% - 14rem) }
 }
 
 .og-embed {

@@ -42,10 +42,13 @@ try {
   await page.locator(".involvement button").waitFor()
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({width,height:844})
-    const title = await page.locator("main > h2").boundingBox()
+    const title = await page.locator(".room-header h1").boundingBox()
     const button = await settings.boundingBox()
     const bell = await page.locator(".involvement button").boundingBox()
-    assert.ok(title.x + title.width <= button.x && button.x + button.width <= bell.x, "overlapping room controls at "+width)
+    assert.ok(title.width > 40 && title.x + title.width <= button.x && button.x + button.width <= bell.x, "overlapping room controls at "+width)
+    assert.ok(button.x - title.x - title.width <= 10 && bell.x - button.x - button.width <= 10, "detached header controls at "+width)
+    const edge = await page.locator(width < 768 ? "#menu-toggle" : "#room-menu").boundingBox()
+    assert.ok(bell.x + bell.width <= edge.x, "room controls cross the menu at "+width)
     await settings.click({trial:true})
   }
   await page.setViewportSize({width:390,height:844})
@@ -85,7 +88,7 @@ try {
   await ping.press("Escape")
   await option("<em>Kevin</em>").waitFor({state:"hidden"})
   await submit.click()
-  await page.getByRole("heading",{name:"Jason",exact:true}).waitFor()
+  await page.getByRole("heading",{name:"Ping with Jason",level:1,exact:true}).waitFor()
   // A second tab starts a ping from the mobile sidebar. Both tabs must
   // replace the suggestion with the same direct room after the broadcast.
   const other = await context.newPage()
@@ -101,7 +104,7 @@ try {
   }
   await suggestion(other).click()
   await other.waitForURL("**/rooms/5")
-  await other.getByRole("heading",{name:"Mary Brown",exact:true}).waitFor()
+  await other.getByRole("heading",{name:"Ping with Mary Brown",level:1,exact:true}).waitFor()
   await page.locator('#rooms a[href="/rooms/5"]').waitFor()
   assert.equal(await suggestion(page).count(),0)
   assert.deepEqual(errors,[])

@@ -5630,13 +5630,17 @@ checks reconnects, overlapping tabs and sidebar updates. The
 nine assertions. Grail initially left the badge untouched on load.
 Both apps now count unread rooms and clear the badge on the last
 read. Chromium also checks the mobile menu dot and accessible name.
-Both 390 px captures show the dot on the menu. Once groups settings
-and the bell beside the title. Grail places them beside the menu.
+Both 390 px captures show the dot on the menu.
 These tests intercept the badge API. OS icon display remains unverified.
 
-Once passed
-33 model/channel cases and four presence system tests. Its six sidebar
-cases also passed. TestSidebarOrder checks direct recency through repeat
+The room header now groups the logo, title, settings and bell like
+Once. Tests caught the missing logo and detached controls before the
+change. The header query reads the logo version without fetching image
+bytes. Chromium checks long names and custom logos at 320, 390 and
+1280 px. A live Once system test used its moon fixture at the same widths.
+
+Once passed 33 model/channel cases, four presence system tests and six
+sidebar cases. TestSidebarOrder checks direct recency through repeat
 posts, edits and deletes. Chromium checks the live order and reload.
 
 Once’s three notification dismissal tests and Grail’s Chromium test

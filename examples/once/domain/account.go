@@ -95,9 +95,10 @@ type LoginPage struct {
 func SignInPage(ctx context.Context, db *sql.DB) (LoginPage, error) {
 	var page LoginPage
 	err := db.QueryRowContext(ctx, `SELECT coalesce((SELECT name FROM accounts WHERE id=1),''),
- coalesce((SELECT version FROM logos WHERE account_id=1),''),`+stylesVersion+`,
+ `+logoVersion+","+stylesVersion+`,
  EXISTS(SELECT 1 FROM users)`).Scan(&page.Name, &page.LogoVersion, &page.StylesVersion, &page.HasUsers)
 	return page, err
 }
 
+const logoVersion = "coalesce((SELECT version FROM logos WHERE account_id=1),'')"
 const stylesVersion = "coalesce((SELECT version FROM custom_styles WHERE account_id=1),'')"

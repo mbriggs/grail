@@ -71,7 +71,7 @@ try {
     await page.setViewportSize({width,height:844})
     await picture.locator("img").evaluate(img=>img.decode())
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
-    assert.equal(await page.locator("main > h2").count(),1)
+    assert.equal(await page.locator(".room-header h1").count(),1)
     const composer = await editor.boundingBox()
     assert.ok(composer.y>720 && composer.y+composer.height<=844)
     const box = await picture.locator("img").boundingBox()

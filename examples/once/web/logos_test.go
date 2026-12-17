@@ -57,6 +57,18 @@ func TestAccountLogo(t *testing.T) {
 	fields := func(client *webtest.Session, method string) url.Values {
 		return url.Values{"authenticity_token": {webtest.Token(t, client.Get("/users/me/profile", 200))}, "_method": {method}}
 	}
+	roomLogo := func(version string) {
+		t.Helper()
+		body := admin.Get("/rooms/1", 200).Body.String()
+		if version == "" {
+			if strings.Contains(body, `alt="Account logo"`) {
+				t.Fatal("room shows a placeholder for an absent logo")
+			}
+		} else if !strings.Contains(body, `src="/account/logo?size=small&amp;v=`+version+`"`) {
+			t.Fatal("room missing the current small account logo")
+		}
+	}
+	roomLogo("")
 	var jpg bytes.Buffer
 	if err := jpeg.Encode(&jpg, image.NewRGBA(image.Rect(0, 0, 640, 640)), nil); err != nil {
 		t.Fatal(err)
@@ -76,6 +88,7 @@ func TestAccountLogo(t *testing.T) {
 	if err != nil || brand.LogoVersion == "" {
 		t.Fatal(brand, err)
 	}
+	roomLogo(brand.LogoVersion)
 	login := guest.Get("/session/new", 200).Body.String()
 	if !strings.Contains(login, `src="/account/logo?v=`+brand.LogoVersion+`"`) ||
 		strings.Contains(login, "ada@example.org") || strings.Contains(login, "mailto:") ||
@@ -98,6 +111,7 @@ func TestAccountLogo(t *testing.T) {
 		}
 	}
 	admin.Post(path, fields(admin, "DELETE"), 302)
+	roomLogo("")
 	if logo("", 512) != stock || logo("?size=small", 192) != small {
 		t.Fatal("stock logo not restored")
 	}

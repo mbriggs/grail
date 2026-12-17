@@ -16,16 +16,16 @@ func LastRoom(ctx context.Context, db *sql.DB, user, preferred int64) (int64, er
 }
 
 type Header struct {
-	Name, ViewerName, Type      string
-	HasEmoji, VoiceNotesEnabled bool
+	Name, ViewerName, Type, LogoVersion string
+	HasEmoji, VoiceNotesEnabled         bool
 }
 
 func (h Header) Direct() bool { return h.Type == Direct }
 
 func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (Header, error) {
 	var h Header
-	const query = "SELECT " + roomTitle + ", viewer.name, r.type, EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
-	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.ViewerName, &h.Type, &h.HasEmoji, &h.VoiceNotesEnabled)
+	const query = "SELECT " + roomTitle + ", viewer.name, r.type, " + logoVersion + ", EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
+	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.ViewerName, &h.Type, &h.LogoVersion, &h.HasEmoji, &h.VoiceNotesEnabled)
 	return h, err
 }
 

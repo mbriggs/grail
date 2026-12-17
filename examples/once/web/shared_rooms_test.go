@@ -122,7 +122,7 @@ func TestRoomManagement(t *testing.T) {
 		if !strings.Contains(body, `href="/rooms/directs/3/edit" aria-label="Settings for this Ping`) {
 			t.Fatal("missing direct settings")
 		}
-		if !strings.Contains(body, "<h2>"+other+"</h2>") {
+		if !strings.Contains(body, `Ping with </span><span id="room-name">`+other+"</span>") {
 			t.Fatal("wrong direct participant")
 		}
 	}
