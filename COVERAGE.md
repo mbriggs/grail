@@ -6058,3 +6058,9 @@ and room counter suites passed 38 tests with 134 assertions.
 attachment while the codec runs. Before checking file identity, both the
 download and the codec read replacement bytes and the old poster attached
 to the new file. All three operations now stop at the replacement.
+
+[TestBotEdits](examples/once/web/bot_messages_test.go) forces broadcast
+failure on edit and deletion. Both leave the caption and file intact.
+Trusting the bot identity from before the body read in a Go overlay
+returned 200 after key rotation, where the test requires 403. Chromium
+observed the replacement and removal in an already open room.

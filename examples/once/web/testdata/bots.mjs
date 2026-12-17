@@ -44,6 +44,16 @@ try {
   const room = await context.newPage()
   await room.goto(url+"/rooms/1")
   assert.equal(await room.locator('article[data-creator="3"]').count(),4)
+  const message = (await history.json())[0]
+  const endpoint = first.split(" ").at(-1)+"/"+message.id
+  const article = room.locator("#message_"+message.id)
+  await room.waitForSelector("[data-connected]", {state:"attached",timeout:5000})
+  const editPost = await context.request.patch(endpoint,{data:"Deployed 🚀!"})
+  assert.equal(editPost.status(),200)
+  assert.equal((await editPost.json()).body.plain_text,"Deployed 🚀!")
+  await article.getByText("Deployed 🚀!",{exact:true}).waitFor({timeout:5000})
+  assert.equal((await context.request.delete(endpoint)).status(),204)
+  await article.waitFor({state:"detached",timeout:5000})
   await room.close()
   for (const [width,colorScheme] of [[1280,"light"],[375,"dark"]]) {
     await page.emulateMedia({colorScheme})

@@ -45,6 +45,11 @@ Follow the next link in `Link` for older posts, or start with `?after=42`
 to read forward from message 42. Send the header on each request.
 `X-Total-Count` counts the entire room at the time of that page.
 
+To edit a bot’s own post, PATCH `/rooms/1/bot/messages/42` with raw UTF-8
+text or a multipart `attachment`. Sending text keeps the file. Replacing
+the file keeps the caption. The response contains the updated post.
+DELETE the same URL to remove it. Both changes appear in open rooms.
+
 Prefer the bearer header because URLs can appear in access logs. Treat
 both forms of the command as credentials. Generating a new key invalidates
 the old one, including for uploads still in progress. The webhook field

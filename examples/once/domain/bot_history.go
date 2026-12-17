@@ -44,8 +44,8 @@ func (h History) BotPage(ctx context.Context, db *sql.DB, key string) (BotPage, 
 }
 
 func (h History) botPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
-	var page BotPage
-	err := sqlite.ScanRow(ctx, db, `SELECT r.messages_count FROM rooms r JOIN memberships m ON m.room_id=r.id WHERE r.id=? AND m.user_id=?`, []any{h.Room, h.Viewer}, &page.Total)
+	var total int64
+	err := sqlite.ScanRow(ctx, db, `SELECT r.messages_count FROM rooms r JOIN memberships m ON m.room_id=r.id WHERE r.id=? AND m.user_id=?`, []any{h.Room, h.Viewer}, &total)
 	if err != nil {
 		return BotPage{}, err
 	}
@@ -53,6 +53,19 @@ func (h History) botPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
 	if err != nil {
 		return BotPage{}, err
 	}
+	page, err := readBotPosts(ctx, db, h.Room, h.Host, rows)
+	if err != nil {
+		return BotPage{}, err
+	}
+	page.Total = total
+	if h.After == 0 {
+		slices.Reverse(page.Posts)
+	}
+	return page, nil
+}
+
+func readBotPosts(ctx context.Context, db sqlite.DB, room int64, host string, rows *sql.Rows) (BotPage, error) {
+	var page BotPage
 	defer rows.Close()
 	var sources []string
 	for rows.Next() {
@@ -68,10 +81,11 @@ func (h History) botPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
 			return BotPage{}, err
 		}
 		p.CreatedAt = time.UnixMicro(stamp).UTC()
-		p.Avatar, err = avatar.path(p.CreatorID, p.Name)
+		path, err := avatar.path(p.CreatorID, p.Name)
 		if err != nil {
 			return BotPage{}, err
 		}
+		p.Avatar = path
 		page.Posts = append(page.Posts, p)
 		sources = append(sources, source)
 	}
@@ -81,7 +95,7 @@ func (h History) botPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
 	if err := rows.Err(); err != nil {
 		return BotPage{}, err
 	}
-	bodies, err := messageBodies(ctx, db, h.Room, sources, h.Host)
+	bodies, err := messageBodies(ctx, db, room, sources, host)
 	if err != nil {
 		return BotPage{}, err
 	}
@@ -90,9 +104,6 @@ func (h History) botPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
 			b.content.Text = page.Posts[i].Body.Text
 		}
 		page.Posts[i].Body = b.content
-	}
-	if h.After == 0 {
-		slices.Reverse(page.Posts)
 	}
 	return page, nil
 }

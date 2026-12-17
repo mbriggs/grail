@@ -2,13 +2,11 @@ package web
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -48,11 +46,8 @@ func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
 		return status(400), nil
 	}
 	page, err := h.BotPage(ctx, c.DB, c.key)
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
-		return status(403), nil
-	}
 	if err != nil {
-		return nil, err
+		return botFailure(err)
 	}
 	c.Header().Set("X-Total-Count", strconv.FormatInt(page.Total, 10))
 	if page.More {

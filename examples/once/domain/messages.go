@@ -281,24 +281,42 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 var ErrForbidden = errors.New("operation forbidden")
 
 func (ref MessageRef) Update(ctx context.Context, db *sql.DB, input string, render func(Post) ([]byte, error)) ([]byte, error) {
-	return ref.change(ctx, db, func(tx *sqlite.Tx, p Post) ([]byte, error) {
-		body, err := prepareBody(ctx, tx, ref.Room, input)
-		if err != nil {
-			return nil, err
-		}
-		p.Body = body.display
-		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(body.markup)); err != nil {
-			return nil, err
-		}
-		if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
-			return nil, err
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
+		return ref.update(ctx, tx, Draft{Body: input}, MessageFile{}, render)
+	})
+}
+
+func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render func(Post) ([]byte, error)) ([]byte, error) {
+	return ref.change(ctx, tx, func(p Post) ([]byte, error) {
+		if file.Filename != "" {
+			if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
+				return nil, err
+			}
+		} else {
+			body, err := prepareBody(ctx, tx, ref.Room, d.Body)
+			if err != nil {
+				return nil, err
+			}
+			p.Body = body.display
+			if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(body.markup)); err != nil {
+				return nil, err
+			}
+			if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
+				return nil, err
+			}
 		}
 		return render(p)
 	})
 }
 
 func (ref MessageRef) Destroy(ctx context.Context, db *sql.DB, render func(Post) ([]byte, error)) ([]byte, error) {
-	return ref.change(ctx, db, func(tx *sqlite.Tx, p Post) ([]byte, error) {
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
+		return ref.destroy(ctx, tx, render)
+	})
+}
+
+func (ref MessageRef) destroy(ctx context.Context, tx *sqlite.Tx, render func(Post) ([]byte, error)) ([]byte, error) {
+	return ref.change(ctx, tx, func(p Post) ([]byte, error) {
 		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).DeleteAll(ctx, tx); err != nil {
 			return nil, err
 		}
@@ -306,21 +324,19 @@ func (ref MessageRef) Destroy(ctx context.Context, db *sql.DB, render func(Post)
 	})
 }
 
-func (ref MessageRef) change(ctx context.Context, db *sql.DB, write func(*sqlite.Tx, Post) ([]byte, error)) ([]byte, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		detail, err := ref.find(ctx, tx)
-		if err != nil {
-			return nil, err
-		}
-		if !detail.CanAdminister {
-			return nil, ErrForbidden
-		}
-		payload, err := write(tx, detail.Post)
-		if err != nil {
-			return nil, err
-		}
-		return payload, broadcastChange(ctx, tx, ref.Room, payload)
-	})
+func (ref MessageRef) change(ctx context.Context, tx *sqlite.Tx, write func(Post) ([]byte, error)) ([]byte, error) {
+	detail, err := ref.find(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if !detail.CanAdminister {
+		return nil, ErrForbidden
+	}
+	payload, err := write(detail.Post)
+	if err != nil {
+		return nil, err
+	}
+	return payload, broadcastChange(ctx, tx, ref.Room, payload)
 }
 
 // Only direct conversations are sorted by recent activity.

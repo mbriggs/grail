@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/web/webtest"
@@ -125,5 +127,113 @@ func TestBotRotationDuringPost(t *testing.T) {
 	}
 	if exists, err := domain.Messages.Exists(ctx, db); err != nil || exists {
 		t.Fatal("message committed after key rotation", err)
+	}
+}
+
+func TestBotEdits(t *testing.T) {
+	ctx := t.Context()
+	db, admin, _ := twoReaders(t)
+	if err := domain.CreateBot(ctx, db, 1, domain.BotEdit{Name: "Bender"}); err != nil {
+		t.Fatal(err)
+	}
+	bot, err := domain.BotCredentials.Find(ctx, db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const origin = "http://campfire.example"
+	client := webtest.New(t, app, origin)
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	const api = "/rooms/1/bot/messages"
+	path := "/rooms/1/" + bot.Key() + "/messages"
+	send := func(method, path, text string, code int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(text))
+		r.Header.Set("Authorization", "Bearer "+bot.Key())
+		return client.Do(r, code)
+	}
+	send("POST", api, "Deploying", 201)
+	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'unchanged','owner',1)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{"PATCH", "DELETE"} {
+		send(method, api+"/2", "foreign", 403)
+		send(method, "/rooms/2/bot/messages/1", "wrong room", 404)
+		send(method, api+"/999", "missing", 404)
+	}
+	send("PATCH", api+"/1", "   ", 422)
+	send("PATCH", api+"/1", "bad\xff", 400)
+	check := func(w *httptest.ResponseRecorder, text string) {
+		t.Helper()
+		var post struct {
+			ID      int64
+			Creator struct{ ID int64 }
+			Body    struct {
+				Text string `json:"plain_text"`
+			}
+			URL string
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &post); err != nil || post.ID != 1 || post.Creator.ID != 3 || post.Body.Text != text || post.URL != origin+"/rooms/1/messages/1" {
+			t.Fatal(post, err)
+		}
+	}
+	check(send("PATCH", api+"/1", "Deployed 🚀!", 200), "Deployed 🚀!")
+	attach := func(name string) {
+		t.Helper()
+		r := webtest.Multipart(t, path+"/1", nil, webtest.File{Field: "attachment", Name: name, Data: []byte(name)})
+		r.Method = "PUT"
+		check(client.Do(r, 200), "Deployed 🚀!")
+	}
+	attach("old.txt")
+	attach("new.txt")
+	ref := domain.MessageRef{Room: 1, ID: 1, Viewer: 1}
+	name, r, err := ref.File(ctx, db)
+	if err != nil || name != "new.txt" {
+		t.Fatal(name, err)
+	}
+	if b, err := io.ReadAll(r); err != nil || string(b) != "new.txt" {
+		t.Fatal(string(b), err)
+	}
+	if rows, err := domain.SearchMessages(ctx, db, 1, "Deployed", ""); err != nil || len(rows) != 1 || rows[0].ID != 1 {
+		t.Fatal(rows, err)
+	}
+	if _, err := db.Exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END"); err != nil {
+		t.Fatal(err)
+	}
+	send("PATCH", api+"/1", "should roll back", 500)
+	send("DELETE", api+"/1", "", 500)
+	if _, err := db.Exec("DROP TRIGGER offline"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := ref.Find(ctx, db); err != nil || p.Post.Body.Text != "Deployed 🚀!" || p.Post.Filename != "new.txt" {
+		t.Fatal("failed broadcast committed", err)
+	}
+	body := &onRead{strings.NewReader("stale"), func() {
+		if err := domain.ResetBotKey(ctx, db, 1, 3); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	req := httptest.NewRequest("PATCH", api+"/1", body)
+	req.Header.Set("Authorization", "Bearer "+bot.Key())
+	client.Do(req, 403)
+	if body.before != nil {
+		t.Fatal("rotation did not run")
+	}
+	bot, err = domain.BotCredentials.Find(ctx, db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path = "/rooms/1/" + bot.Key() + "/messages"
+	client.Do(httptest.NewRequest("DELETE", path+"/1", nil), 204)
+	send("DELETE", api+"/1", "", 404)
+	if posts, err := (domain.History{Room: 1, Viewer: 1}).Page(ctx, db); err != nil || len(posts) != 1 || posts[0].Body.Text != "unchanged" {
+		t.Fatal(posts, err)
+	}
+	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 10)
+	if err != nil || len(events) != 5 || !bytes.Contains(events[1].Payload, []byte("Deployed")) || !bytes.Contains(events[3].Payload, []byte("new.txt")) || !bytes.Contains(events[4].Payload, []byte(`action="remove"`)) {
+		t.Fatalf("unexpected retained changes (%d): %v", len(events), err)
 	}
 }

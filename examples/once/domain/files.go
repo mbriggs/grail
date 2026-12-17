@@ -158,3 +158,19 @@ func (p *parts) ReadAt(dst []byte, off int64) (int, error) {
 	}
 	return n, nil
 }
+
+// Replacing the file leaves any caption and its indexed references intact.
+func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *MessageFile) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM message_files WHERE message_id=?", p.ID); err != nil {
+		return err
+	}
+	if err := d.store(ctx, tx, p.ID, file); err != nil {
+		return err
+	}
+	p.Filename, p.MediaType, p.FileID = file.Filename, file.MediaType, file.FileID
+	p.HasPreview, p.HasPlayback = file.Preview != nil, false
+	if p.Body.Text == "" {
+		return indexMessage(ctx, tx, p.ID, "", file.Filename)
+	}
+	return nil
+}
