@@ -11,7 +11,7 @@
 .boost-delete { margin: 0 }
 .boost-delete button, .boost-form button { margin: 0; padding: .2rem .4rem; font-size: .85rem }
 .boost-form { position: relative; max-width: 100% }
-.boost-form input { width: 12ch; min-width: 0; margin: 0 }
+.boost-form input, .boost-draft { width: 12ch; min-width: 0; margin: 0 }
 .boost-form .lexxy-prompt-menu { position: absolute; inset: auto auto 100% 0; z-index: 3; max-height: 10rem; overflow-y: auto; background: white; color: black; list-style: none; padding: .3rem }
 .boost-form .lexxy-prompt-menu:empty { display: none }
 .boost-form [aria-selected=true] { background: #e6f1ed }

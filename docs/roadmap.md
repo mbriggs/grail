@@ -132,7 +132,9 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] When the lint and editor tools land, retain the no-input partial
   cases in the syntax checks and tree-sitter corpus.
-- [ ] Compare mobile keyboards. Record the live push provider and OS
+- [ ] Compare keyboard visibility on a phone for both boost links and
+  the composer. Local `xcrun simctl list devices available` could not
+  find `simctl`. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.
   Verify native share sheets on a phone.

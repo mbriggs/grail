@@ -1,5 +1,33 @@
 import "./frames.js"
 
+// Touch keyboards need focus during the tap. Let Turbo load the authorized
+// form as usual, carrying over anything typed while the request was in flight.
+document.addEventListener("click", event => {
+  if (event.pointerType !== "touch") return
+  const link = event.target.closest(".new-boost, .boost-add")
+  if (!link) return
+  const frame = link.closest("article").querySelector("turbo-frame[id^=new_boost_message_]")
+  if (!frame || frame.querySelector("input")) return
+  const draft = document.createElement("input")
+  draft.className = "boost-draft"
+  draft.setAttribute("aria-label", "Add a boost")
+  draft.maxLength = 16
+  draft.autocomplete = "off"
+  frame.append(draft)
+  draft.focus({preventScroll:true})
+})
+
+document.addEventListener("turbo:fetch-request-error", event => {
+  event.target.querySelector(":scope > .boost-draft")?.remove()
+})
+
+document.addEventListener("turbo:before-frame-render", event => {
+  const draft = event.target.querySelector(":scope > .boost-draft")
+  if (!draft) return
+  const input = event.detail.newFrame.querySelector(".boost-form input")
+  if (input) input.value = draft.value
+})
+
 // The same markup reaches every viewer through history and the live stream.
 customElements.define("message-boost", class extends HTMLElement {
   connectedCallback() {

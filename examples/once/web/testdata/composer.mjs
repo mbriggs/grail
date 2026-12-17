@@ -161,9 +161,24 @@ try {
   // Neither the presentation update nor the sibling boosts stream should
   // replace the reader’s open Turbo frame or reset its selection.
   await observed.getByRole("button",{name:"Message options"}).tap()
+  const loading = Promise.withResolvers()
+  await reader.route("**/boosts/new", async route => {
+    await loading.promise
+    await route.continue()
+  }, {times:1})
+  const boostRequest = reader.waitForRequest("**/boosts/new")
   await observed.getByRole("link",{name:"New boost"}).tap()
+  await boostRequest
+  try {
+    assert.ok(await observed.evaluate(article => article.contains(document.activeElement) && document.activeElement.matches("input:enabled")))
+    await reader.keyboard.type("Hey!")
+  } finally {
+    loading.resolve()
+  }
   const boostDraft = observed.getByRole("combobox",{name:"Add a boost"})
-  await boostDraft.fill("Hey!")
+  assert.equal(await boostDraft.inputValue(),"Hey!")
+  await reader.waitForFunction(() => document.activeElement.matches(".boost-form input"))
+  assert.equal(await observed.locator(".boost-draft").count(),0)
   await boostDraft.evaluate(input => input.setSelectionRange(1,3))
   async function checkDraft() {
     assert.deepEqual(await boostDraft.evaluate(input => [input.value,input.selectionStart,input.selectionEnd]),["Hey!",1,3])
@@ -285,6 +300,16 @@ try {
   await checkDraft()
   await observed.getByRole("button",{name:"Submit"}).tap()
   await post.locator(".boost").getByText("Hey!").waitFor()
+  const inlineBoost = observed.getByRole("link",{name:"Add a boost"})
+  await reader.route("**/boosts/new", route => route.abort(), {times:1})
+  const failedBoost = reader.waitForEvent("requestfailed", req => req.url().endsWith("/boosts/new"))
+  await inlineBoost.tap()
+  await failedBoost
+  await observed.locator(".boost-draft").waitFor({state:"detached"})
+  await inlineBoost.tap()
+  await boostDraft.waitFor()
+  await observed.getByRole("link",{name:"Cancel"}).tap()
+  await boostDraft.waitFor({state:"detached"})
   await observed.locator(".boost-content").tap()
   const deleteOnPhone = observed.getByRole("button",{name:"Delete this boost"})
   assert.ok(await deleteOnPhone.evaluate(button => document.activeElement === button))

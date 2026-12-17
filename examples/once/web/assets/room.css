@@ -101,7 +101,7 @@ message-meta { display: block; font-size: .8rem }
 :is([data-stream], #search-results) .message--me .message__avatar { left: auto; right: -1.8rem }
 .message--me message-meta { text-align: right }
 .message__avatar { text-decoration: none }
-.message__body + turbo-frame:not(:has(.boost, .boost-form)) { display: block; height: 0 }
+.message__body + turbo-frame:not(:has(.boost, .boost-form, .boost-draft)) { display: block; height: 0 }
 [data-stream] .message--threaded:not(.message--first-of-day) { margin-top: -1rem }
 .message--threaded :is(.message__avatar, .message__author) { display: none }
 [data-stream] .message--first-of-day { margin-top: 3.5rem }

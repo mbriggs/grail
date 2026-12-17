@@ -5765,6 +5765,11 @@ the frame insertion microtask reproduced a lost emoji lookup with
 Disconnecting the mobile reader during an edit and a quick reaction
 lost the boost form. [Reconnect](examples/once/web/testdata/composer.mjs)
 now checks the missed edit and reaction alongside the draft and selection.
+With touch enabled, live Once focused an invisible input before the
+boost field (9 Chromium assertions). Holding back the frame response
+reproduced missing focus in Grail. The composer test types during that
+wait and checks the submitted text. It also aborts an inline request
+and retries. This verifies focus and input, not OS keyboard visibility.
 [Portraits](examples/once/web/portraits_test.go) cover signed links,
 initials, bot fallback, PNG replacement and conditional reads. Omitting
 the version change failed the second upload. Chromium decodes the live

@@ -44,7 +44,7 @@ function messages(timeline, subscribe, signal) {
   const pageSize = 40
   const windowSize = 300
   const editing = ".message__body-content--editing"
-  const draftSelector = editing + ", .boost-form"
+  const draftSelector = editing + ", .boost-form, .boost-draft"
 
   // Turbo can remove a post before Cable delivers the deletion.
   const removals = new MutationObserver(changes => {
