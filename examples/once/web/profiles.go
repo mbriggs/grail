@@ -63,14 +63,9 @@ type profileField = model.Field[domain.ProfileEdit, string]
 var profileFields = params.Permit(profileField("name"), profileField("email_address"), profileField("bio"), profileField("password"), profileField("password_challenge")).WithRoot("user").Must()
 
 func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
-	edit, fieldsErr := web.Permitted(c.Request, profileFields)
-	// Avatar-only forms have no scalar fields. Reject malformed scalar
-	// values even when the request also carries a valid image.
-	if fieldsErr != nil {
-		issues, ok := errors.AsType[model.Errors[domain.ProfileEdit]](fieldsErr)
-		if !ok || !issues.HasCode(nil, "missing") {
-			return web.Head(400), nil
-		}
+	edit, err := userEdit(c.Request, profileFields)
+	if err != nil {
+		return web.Head(400), nil
 	}
 	if edit.Challenge != "" {
 		ok, err := c.allowAttempt(ctx, "profile")
@@ -83,9 +78,6 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 	}
 	if response, err := c.avatar(&edit.Avatar, profilePath); response != nil || err != nil {
 		return response, err
-	}
-	if fieldsErr != nil && edit.Avatar == nil {
-		return web.Head(400), nil
 	}
 	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionCookie.Token(c.Request), edit)
 	if err != nil {

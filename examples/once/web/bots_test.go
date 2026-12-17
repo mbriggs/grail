@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -78,6 +79,68 @@ func TestBotAdministration(t *testing.T) {
 	client.Post(path, fields, 403)
 	if _, err := domain.AuthenticateBot(ctx, db, key.Key()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBotPartialEdit(t *testing.T) {
+	db, admin, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, admin)
+	const path = "/account/bots"
+	const bot = path + "/3"
+	csrf := webtest.Token(t, client.Get(path+"/new", 200))
+	upload := func(target, fixture string, fields url.Values, status int) string {
+		t.Helper()
+		data, err := os.ReadFile(fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields.Set("authenticity_token", csrf)
+		if target == bot {
+			fields.Set("_method", "PUT")
+		}
+		file := webtest.File{Field: "user[avatar]", Name: "avatar.png", Data: data}
+		return client.Do(webtest.Multipart(t, target, fields, file), status).Header().Get("Location")
+	}
+	const oversized = "testdata/oversized.png"
+	fields := url.Values{"user[name]": {"Bender"}, "user[webhook_url]": {""}}
+	if got := upload(path, oversized, fields, 302); got != path+"/new" {
+		t.Fatal(got)
+	}
+	client.Post(path, fields, 302)
+	before, avatar, err := domain.BotForEdit(t.Context(), db, 1, 3)
+	if err != nil || before.Name != "Bender" || before.WebhookURL != "" {
+		t.Fatal(before, err)
+	}
+	if got := upload(bot, oversized, url.Values{}, 302); got != bot+"/edit" {
+		t.Fatal(got)
+	}
+	if !strings.Contains(client.Get(bot+"/edit", 200).Body.String(), "Avatar is too large") {
+		t.Fatal("missing avatar alert")
+	}
+	const icon = "assets/app-icon-192.png"
+	upload(bot, icon, url.Values{"user[name]": {"one", "two"}}, 400)
+	after, unchanged, err := domain.BotForEdit(t.Context(), db, 1, 3)
+	if err != nil || unchanged != avatar || after.Name != before.Name {
+		t.Fatal("invalid edit persisted", err)
+	}
+	if got := upload(bot, icon, url.Values{}, 302); got != path {
+		t.Fatal(got)
+	}
+	after, changed, err := domain.BotForEdit(t.Context(), db, 1, 3)
+	if err != nil || changed == avatar || after.Name != before.Name {
+		t.Fatal("avatar-only update", err)
+	}
+	fields.Del("user[webhook_url]")
+	fields.Set("_method", "PUT")
+	fields.Set("user[name]", "Bender's Friend")
+	client.Post(bot, fields, 302)
+	after, _, err = domain.BotForEdit(t.Context(), db, 1, 3)
+	if err != nil || after.Name != "Bender's Friend" {
+		t.Fatal(after, err)
 	}
 }
 

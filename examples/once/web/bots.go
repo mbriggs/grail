@@ -88,13 +88,14 @@ type botField = model.Field[domain.BotEdit, string]
 var botFields = params.Permit(botField("name"), botField("webhook_url")).WithRoot("user").Must()
 
 func (c *Bots) Save(ctx context.Context) (web.Response, error) {
-	edit, err := web.Permitted(c.Request, botFields)
+	edit, err := userEdit(c.Request, botFields)
 	if err != nil {
 		return web.Head(400), nil
 	}
 	path := c.Paths.New()
 	if c.ResourceID != 0 {
 		path = c.Paths.Edit(c.ResourceID)
+		edit.KeepName = !botFields.Supplied(c.Request.PostForm, botField("name"))
 	}
 	if response, err := c.avatar(&edit.Avatar, path); response != nil || err != nil {
 		return response, err

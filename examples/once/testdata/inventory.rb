@@ -54,6 +54,7 @@ begin
         first_runs_controller accounts/join_codes_controller users_controller users/email_verifications_controller
         accounts_controller accounts/logos_controller accounts/users_controller
         accounts/custom_emojis_controller accounts/custom_styles_controller
+        accounts/bots_controller accounts/bots/keys_controller
         users/profiles_controller users/avatars_controller
         sessions_controller sessions/transfers_controller sessions/password_resets_controller
       ].map { |suite| "test/controllers/#{suite}_test.rb" }

@@ -57,3 +57,6 @@ accounts/users_controller 8,17,26 | web.TestAccountSelfRemoval,web.TestAccountMe
 accounts/custom_emojis_controller 8,19,30,71,88 | web.TestCustomEmoji,web.TestBrowserCampfire | Order stickers by shortcode, explain empty lists and enforce creator and administrator controls on upload and removal.
 accounts/custom_emojis_controller 39,48,59 | web.TestCustomEmoji,web.TestEmojiNameRace,web.TestBrowserCampfire | A name conflict returns an alert in HTML or replaces just the Turbo error target. Retry with the original file.
 accounts/custom_styles_controller 8,17,26,36,45,50,59 | web.TestCustomStyles,web.TestBrowserCustomStyles | Serve inert public CSS and link only populated styles. Restrict edits to administrators.
+accounts/bots_controller 8,18,27,36,45 | web.TestBotAdministration,web.TestBotPartialEdit,web.TestBrowserBots | Exercise both command formats, blank webhook, rename and oversized images on creation and avatar-only updates.
+accounts/bots_controller 58,66 | web.TestBrowserBots,domain.TestBotCredentials | Remove the webhook without rotating credentials and revoke access on deactivation.
+accounts/bots/keys_controller 8 | web.TestBrowserBots,domain.TestBotCredentials | Confirm regeneration and reject the old key.

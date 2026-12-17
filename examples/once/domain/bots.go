@@ -18,6 +18,7 @@ type BotEdit struct {
 	Name       string `db:"name"`
 	WebhookURL string `db:"webhook_url"`
 	Avatar     []byte
+	KeepName   bool
 }
 
 var ErrBot = errors.New("Provide a name and an optional HTTP or HTTPS webhook URL.")
@@ -69,6 +70,9 @@ func changeBot(ctx context.Context, db *sql.DB, actor, id int64, change func(*sq
 
 func UpdateBot(ctx context.Context, db *sql.DB, actor, id int64, edit BotEdit) error {
 	return changeBot(ctx, db, actor, id, func(tx *sqlite.Tx, bot User) error {
+		if edit.KeepName {
+			edit.Name = bot.Name
+		}
 		if !edit.valid() {
 			return ErrBot
 		}

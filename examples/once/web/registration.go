@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -46,6 +47,18 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 	}
 
 	return c.avatar(&c.input.Avatar, c.FormPath())
+}
+
+// A file alone is a valid patch. A file alongside malformed fields must
+// never turn a rejected submission into a partial update.
+func userEdit[T any](r *http.Request, fields params.Selection[T]) (T, error) {
+	edit, err := web.Permitted(r, fields)
+	if err != nil && r.MultipartForm != nil && len(r.MultipartForm.File["user[avatar]"]) != 0 {
+		if issues, ok := errors.AsType[model.Errors[T]](err); ok && issues.Len() == 1 && issues.HasCode(nil, "missing") {
+			return edit, nil
+		}
+	}
+	return edit, err
 }
 
 func (c *ApplicationController) avatar(dst *[]byte, target string) (web.Response, error) {
