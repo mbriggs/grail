@@ -96,12 +96,14 @@ func TestMessageSearch(t *testing.T) {
 			t.Fatalf("query %q got %v want %v", q, got, want)
 		}
 	}
-	publish(Draft{Body: "<strong>Salt and eels</strong>"})
+	publish(Draft{Body: "<strong>Salt and eels</strong> Say hi, NOT bye"})
 	check("strong")
 	check("salt AND", 1)
+	check(`say "hi NOT`, 1)
+	check("AND", 1)
 	check("eel", 1)
 	check("OR")
-	check("NOT")
+	check("NOT", 1)
 	check("NEAR")
 	check("?!")
 	check("salt OR")
@@ -116,10 +118,28 @@ func TestMessageSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("eel")
+	check("NOT")
 	check("shark", 1)
 	publish(Draft{File: upload("moon.txt", []byte("secret"))})
 	check("moon", 2)
 	check("secret")
+	// Once asserts no index queries when adding or deleting a boost.
+	// Hide the table for both writes, including on a file-only post.
+	exec("ALTER TABLE message_search_index RENAME TO hidden_index")
+	reaction := func(Reaction) ([]byte, error) { return []byte("ok"), nil }
+	for _, id := range []int64{1, 2} {
+		target := BoostTarget{MessageID: id, Viewer: 2}
+		boost, err := target.Add(ctx, db, "Nice", reaction)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := target.Remove(ctx, db, boost.ID, reaction); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("ALTER TABLE hidden_index RENAME TO message_search_index")
+	check("shark", 1)
+	check("moon", 2)
 	exec("UPDATE message_files SET filename='pixel.txt' WHERE message_id=2")
 	check("moon")
 	check("pixel", 2)

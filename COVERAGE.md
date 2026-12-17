@@ -6069,7 +6069,21 @@ ungrouped search hits in the room's palette. The browser owns local
 time and grouping. Campfire selects portrait metadata with the author
 and keeps signing keys out of rendered posts. The [permalink checks](examples/once/domain/history_test.go)
 still require an indexed lookup and two reads in one snapshot.
-No generated code or framework API changed. Exact result spacing remains open.
+Single-line results measured 87 CSS pixels apart in Once at both
+375 and 1280 pixels. The replay failed at 78 in Grail and now checks
+within four pixels of Once, long query counts and keyboard clearing.
+No generated code or framework API changed.
+
+The seven Once SearchesController cases map to TestSearches and
+TestBrowserSearch. The eight Message::Searchable cases and MessageTest
+line 102 map to [TestMessageSearch and TestSearchPlan](examples/once/domain/search_test.go).
+Grail edits the message directly and tests filename replacement with
+SQL. There is no separate Action Text row. Renaming the FTS table during
+boost writes checks that text and file reactions leave the index alone.
+An overlay reading the index during a boost failed TestMessageSearch.
+The [reference commands](examples/once/README.md#repeat-the-rails-comparison)
+passed 21 tests including the five boost controller cases. On-screen
+keyboard behavior on real touch devices remains unverified.
 
 At 375 and 1280 pixels, live Once showed **Add a boost** only beside
 existing reactions in rooms and search. The replay submitted from search.

@@ -5,7 +5,7 @@
 {% render "messages/viewer", data %}
 <header class="search-tools">
 	{% if data.Query != "" %}
-		<h2>“{{ data.Query }}” · {{ data.Count() }}</h2>
+		<h2><span>“{{ data.Query }}”</span> {{ data.Count() }}</h2>
 	{% end %}
 	<nav id="recent" aria-label="Recent searches">
 		{% for search in data.Recent %}
@@ -13,7 +13,7 @@
 		{% end %}
 		{% if data.HasRecent() %}
 			{% render "shared/form", view.Submission("/searches/clear", "DELETE") do %}
-				<button aria-label="Clear recent searches" title="Clear recent searches"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 5h16M7 5V2h6v3M5 5l1 13h8l1-13M8 8v7m4-7v7"/></svg></button>
+				<button aria-label="Clear recent searches" title="Clear recent searches"><img src="/assets/broom.svg" alt="" width="20" height="20"></button>
 			{% end %}
 		{% end %}
 	</nav>
@@ -30,9 +30,12 @@
 	{% end %}
 </div>
 {% render "shared/form", view.Submission("/searches", "POST") do %}
-	<a href="/" aria-label="Exit search">←</a>
-	<input type="text" role="searchbox" aria-label="Search" autofocus required name="q" value="{{ data.Query }}">
-	<a href="/searches" aria-label="Clear search field">×</a>
-	<button type="submit" aria-label="Submit search">↑</button>
+	<a href="/" aria-label="Exit search"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""></a>
+	<div class="search-input">
+		<img src="/assets/search.svg" alt="" width="20" height="20">
+		<input type="text" role="searchbox" aria-label="Search" autofocus required name="q" value="{{ data.Query }}">
+		<button type="reset" aria-label="Clear search field"><img src="/assets/remove.svg" alt="" width="14" height="14"></button>
+		<button type="submit" aria-label="Submit search"><img src="/assets/arrow-up.svg" alt="" width="14" height="14"></button>
+	</div>
 {% end %}
 <script type="module" src="/assets/search.js"></script>

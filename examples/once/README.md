@@ -13,8 +13,9 @@ bin/grail server
 
 Choose **Search** beside the message field. Submit words to search
 your rooms and save the query. The newest 100 matches appear in message
-order. Follow the room name to open a message in context. Escape resets
-the field. **Clear recent searches** removes your ten most recent queries
+order. Follow the room name to open a message in context. Press Escape
+or choose **Clear search field** to reset the query without deleting
+history. **Clear recent searches** removes your ten most recent queries
 after confirmation. Visiting a shared search URL leaves history unchanged.
 
 For an existing database, run `go run ./cmd/reindex` after applying
@@ -509,6 +510,7 @@ bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
 bin/rails test test/models/user/transferable_test.rb test/controllers/{sessions/transfers,qr_code}_controller_test.rb
 bin/rails test test/controllers/accounts/custom_styles_controller_test.rb test/system/custom_styles_test.rb
 bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
+bin/rails test test/controllers/searches_controller_test.rb test/models/message/searchable_test.rb test/models/message_test.rb:102
 bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
 bundle exec ruby -Itest ../grail/examples/once/testdata/message_pages.rb
