@@ -2164,7 +2164,10 @@ check captured names and skipped bodies against ordinary Go loops. Run
 `GRAIL_RAILS_ROOT="$PWD/../rails" bundle exec go test -count=1 -run 'Partial|LoopScope' ./internal/view`
 from the repository root with `BUNDLE_GEMFILE` pointing to
 [the reference bundle](tools/reference/Gemfile). Grail requires a
-literal path, a single typed input and one yield site for a wrapper.
+literal path and one yield site for a wrapper. TestRailsPartialScope
+also compares a wrapper and nested icon without inputs. The yielded
+block retains its caller’s locals and escaping. TestPartialValidation
+rejects implicit access to the caller’s data inside a partial.
 
 [Partial tests](internal/view/partial_test.go) reject references to caller
 locals, recursion, missing or duplicate yields and invalid nested reloads.

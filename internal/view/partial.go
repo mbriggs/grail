@@ -13,8 +13,12 @@ func partialArgs(tag string) (literal, path, input string, wrap bool) {
 	raw, input, ok := strings.Cut(tag, ",")
 	raw = strings.TrimSpace(raw)
 	name, err := strconv.Unquote(raw)
-	if !ok || err != nil || raw[0] != '"' || !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\\x00") {
-		reject("expected render with a literal partial path and input")
+	if err != nil || raw[0] != '"' || !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\\x00") {
+		reject("expected render with a literal partial path")
+	}
+	input = strings.TrimSpace(input)
+	if ok && input == "" {
+		reject("expected partial input after comma")
 	}
 	return raw, name, input, wrap
 }
@@ -29,7 +33,6 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 	if c.read == nil {
 		reject("render requires a view set")
 	}
-	v := caller.expr(expression(strings.TrimSpace(input)))
 	name, src, err := c.read(name)
 	if err != nil {
 		return fmt.Errorf("%s: %w", c.location(), err)
@@ -40,10 +43,14 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 		}
 	}
 	child := compiler{name: name, src: src, read: c.read, parent: c, plain: c.plain}
-	// Bind once even for zero values. The partial cannot name caller locals.
-	local := fmt.Sprintf("$local%d", out.Len())
-	out.WriteString("{{" + local + " := " + v.code + "}}")
-	inner := scope{"data": {local, v.typ}}
+	// Only explicit input binds data. Caller locals stay in the yielded block.
+	inner := scope{}
+	if input != "" {
+		v := caller.expr(expression(input))
+		local := fmt.Sprintf("$local%d", out.Len())
+		out.WriteString("{{" + local + " := " + v.code + "}}")
+		inner["data"] = value{local, v.typ}
+	}
 	if receiver, ok := caller["view"]; ok {
 		inner["view"] = receiver
 	}

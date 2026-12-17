@@ -124,7 +124,10 @@ func formatDirective(body string, stack *[]string, tag *formatTag) string {
 		return "for " + binding(name) + " in " + formatExpression(input)
 	case "render":
 		path, _, value, wrap := partialArgs(rest)
-		result := "render " + path + ", " + formatExpression(value)
+		result := "render " + path
+		if value != "" {
+			result += ", " + formatExpression(value)
+		}
 		if wrap {
 			return result + " do"
 		}

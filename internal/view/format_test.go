@@ -4,6 +4,8 @@ import "testing"
 
 func TestFormat(t *testing.T) {
 	for _, tt := range []struct{ name, src, want string }{
+		{"page.html.grail", `{%render "logo"%}`, `{% render "logo" %}`},
+		{"mail.text.grail", `{%render "frame" do%}Hi{%end%}`, `{% render "frame" do %}Hi{% end %}`},
 		{"page.html.grail", `<main>
 {%if data.OK&&len(data.Items)>0%}
 {%for item in data.Items%}

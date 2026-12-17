@@ -543,6 +543,11 @@ Calling `render(product)` returns owned HTML bytes or an error with no
 partial output. Use a stateless helper. The function keeps its snapshot
 across reloads, so bind it per request or job to pick up edits.
 
+Use `{% render "shared/logo" %}` when a partial needs no input. It can
+use `view`, but referencing `data` fails at load time. A wrapping partial
+such as `{% render "page" do %}{{ data.Name }}{% end %}` sees the
+controller, while the yielded block keeps the caller’s scope.
+
 Inside Show, `{% render "card", data %}` uses the same file with the
 controller as receiver. Include underscore files in embed patterns.
 Dispatch pins the current snapshot before the action starts.

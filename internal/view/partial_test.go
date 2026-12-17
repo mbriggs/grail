@@ -48,10 +48,36 @@ func TestPartialScope(t *testing.T) {
 	}
 }
 
+func renderWithoutInput(t *testing.T) template.HTML {
+	t.Helper()
+	files := partialFiles(
+		`{% for g in data.Groups %}{% render "row" do %}{{ view.Title(g) }}{% end %}{% end %}`,
+		`{% render "icon" %}<b>{% yield %}</b>`)
+	files["items/_icon.html.grail"] = &fstest.MapFile{Data: []byte(`<i></i>`)}
+	set, err := Load(files, listPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := listPage.Render(set.Snapshot(), &helper{}, catalog{Groups: []group{{Name: "<A>"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestPartialWithoutInput(t *testing.T) {
+	if got := renderWithoutInput(t); got != "<i></i><b>&lt;A&gt;</b>" {
+		t.Fatal(got)
+	}
+}
+
 func TestPartialValidation(t *testing.T) {
 	const use = `{% for g in data.Groups %}{% render "row", g %}{% end %}`
 	const wrap = `{% render "row", data do %}inside{% end %}`
 	for _, tc := range []struct{ page, part, problem string }{
+		{`{% render "row" %}`, `{{ data }}`, "unknown name data"},
+		{`{% render "row", %}`, "", "expected partial input"},
+		{`{% render "row" %}`, `{% render "row" %}`, "recursive partial"},
 		{use, `{{ g.Name }}`, "unknown name g"},
 		{use, `{{ data.Show }}`, "unknown field Show"},
 		{use, `{{ view.Title(data.Name) }}`, "expects"},

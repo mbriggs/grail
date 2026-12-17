@@ -27,15 +27,18 @@ func TestRailsPartialScope(t *testing.T) {
 require "action_view"
 require "action_view/testing/resolvers"
 fixtures = ActionView::FixtureResolver.new(
+  "items/_frame.html.erb" => '<%= render "items/icon" %><b><%= yield %></b>',
+  "items/_icon.html.erb" => '<i></i>',
   "items/_row.html.erb" => '<section title="<%= title %>"><% unless title.empty? %><%= yield %><% end %><%= title %></section>',
   "shared/_label.html.erb" => '<%= text %><%= "<foo>" %>'
 )
 view = ActionView::Base.with_empty_template_cache.with_view_paths([fixtures])
 page = '<% groups.each do |name, items| %><%= render layout: "items/row", locals: { title: name } do %><% items.each do |item| %><%= render partial: "shared/label", locals: { text: item + name } %><% end %><% end %><% end %>'
 print view.render(inline: page, locals: { groups: [["A&", ["x","y"]], ["", ["hidden"]]] })
+print view.render(inline: '<%= render layout: "items/frame" do %><%= name %><% end %>', locals: {name: "<A>"})
 `
 	out := actionView(t, ruby)
-	if got := renderPartialScope(t); string(got) != out {
+	if got := string(renderPartialScope(t)) + string(renderWithoutInput(t)); got != out {
 		t.Fatalf("Grail %q, Rails %q", got, out)
 	}
 }
