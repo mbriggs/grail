@@ -22,3 +22,36 @@ export async function deleteFrom(page, session, path) {
   })
   if (![302,303].includes(response.status())) throw new Error(path + " " + response.status())
 }
+
+export function post(tab, text) {
+  return tab.evaluate(async body => {
+    const form = document.querySelector('form[action$="/messages"]')
+    const fields = new URLSearchParams(new FormData(form))
+    fields.set("message[body]",body)
+    const response = await fetch(form.action, {
+      method:"POST", body:fields, headers:{Accept:"text/vnd.turbo-stream.html"}
+    })
+    if (!response.ok) throw new Error("message rejected: " + response.status)
+    await response.text()
+  },text)
+}
+
+export async function replace(field, text) {
+  await field.press("ControlOrMeta+a")
+  await field.pressSequentially(text)
+}
+
+export async function readers(browser,url,ada,member) {
+  const reader = async (value, options) => {
+    const context = await browser.newContext({viewport:{width:1280,height:844},...options})
+    context.setDefaultTimeout(5000)
+    const tab = await context.newPage()
+    await tab.context().addCookies([{url,name:"session_token",value}])
+    await tab.goto(url+"/rooms/1")
+    await tab.waitForSelector("[data-connected]",{state:"attached"})
+    return tab
+  }
+  const page = await reader(ada)
+  const other = await reader(member,{colorScheme:"dark",reducedMotion:"reduce"})
+  return {page,other}
+}

@@ -30,31 +30,11 @@ func TestBrowserCampfire(t *testing.T) {
 	secret := strings.Repeat("de", 32)
 	t.Setenv("RESET_KEY", secret)
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	app, err := web.Routes(db)
-	if err != nil {
-		t.Fatal(err)
-	}
 	links, err := domain.NewInvitationsByMail(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only the test process can advance worker queues.
-	cleanup := domain.BannedContent(db, web.RenderRemoval())
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "POST" && r.URL.Path == "/moderation" {
-			if ok, err := cleanup(r.Context()); !ok || err != nil {
-				http.Error(w, "missing cleanup", 500)
-			}
-			return
-		}
-		if r.Method == "POST" && r.URL.Path == "/directory" {
-			if _, err := db.ExecContext(r.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1001)
- INSERT INTO users(name,email_address,password_digest)
- SELECT printf('Visitor %04d',n),n||'@example.org','unused' FROM seq`); err != nil {
-				http.Error(w, err.Error(), 500)
-			}
-			return
-		}
 		var link string
 		sender := domain.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
 			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
@@ -73,18 +53,45 @@ func TestBrowserCampfire(t *testing.T) {
 		_, _ = w.Write([]byte(link))
 	}))
 	defer inbox.Close()
-	server := httptest.NewServer(app)
-	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	defer app.Sockets.Shutdown(ctx)
-	cmd := exec.CommandContext(ctx, "node", "testdata/room.mjs", server.URL, inbox.URL)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runRoomBrowser(t, db, "room", inbox.URL)
+}
+
+func TestBrowserModeration(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := roomMembers(t, "Grace")
+	// Only the test process can advance worker queues.
+	cleanup := domain.BannedContent(db, web.RenderRemoval())
+	jobs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/moderation" {
+			if ok, err := cleanup(r.Context()); !ok || err != nil {
+				http.Error(w, "missing cleanup", 500)
+			}
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == "/directory" {
+			if _, err := db.ExecContext(r.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1001)
+ INSERT INTO users(name,email_address,password_digest)
+ SELECT printf('Visitor %04d',n),n||'@example.org','unused' FROM seq`); err != nil {
+				http.Error(w, err.Error(), 500)
+			}
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer jobs.Close()
+	runRoomBrowser(t, db, "moderation", token, second, jobs.URL)
 }
 
 func twoReaders(t testing.TB) (*sql.DB, string, string) {
+	t.Helper()
+	db, token, second := roomMembers(t, "<em>Kevin</em>")
+	if _, err := (domain.RoomChange{Type: domain.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	return db, token, second
+}
+
+func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	t.Helper()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	ctx := t.Context()
@@ -96,14 +103,23 @@ func twoReaders(t testing.TB) (*sql.DB, string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := (domain.InvitationsByMail{}).Join(ctx, db, invite.Code, "", domain.Registration{Name: "<em>Kevin</em>", Email: "pat@example.org", Password: "other secret"})
+	second, err := (domain.InvitationsByMail{}).Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (domain.RoomChange{Type: domain.Open, Name: "HQ"}).Save(ctx, db, 1, 0); err != nil {
-		t.Fatal(err)
-	}
 	return db, token, second
+}
+
+func TestBrowserMissedMessages(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "missed", token, second)
+}
+
+func TestBrowserDelivery(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "delivery", token, second)
 }
 
 func TestBrowserComposer(t *testing.T) {

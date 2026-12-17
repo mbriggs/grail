@@ -5639,7 +5639,7 @@ after editing and reloading, isolated both storage areas and cookies,
 and posted the browser subscription once after a real password change.
 That replay intercepts the registration POST before persistence.
 
-[Optimistic sends](examples/once/web/testdata/composer.mjs) hold a
+[Optimistic sends](examples/once/web/testdata/delivery.mjs) hold a
 POST before delivery and reuse its client ID from another account.
 Dropping the creator check in a Go overlay lost one of two pending
 posts. The browser checks replacement metacharacters, ordered delivery,
@@ -5763,7 +5763,7 @@ Synthetic push and click events check notification contents, badge count,
 focused navigation, opening a window and rejecting another origin.
 Once’s permission and resync system suites passed 25 assertions in four cases.
 
-[Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
+[Typing](examples/once/web/testdata/delivery.mjs) follows Once’s Lexxy
 change event, one-second throttle and five-second expiry. The upstream
 send-to-stop case passed eight assertions. Two Chromium contexts check
 literal names and stop before expiry. Removing membership checks in an
@@ -5971,7 +5971,8 @@ author and permalink. Without Campfire’s Lexxy citation node, sending
 dropped the cite. Both upstream browser tests passed (15 assertions).
 Grail confirms before replacing a draft. The browser now quotes a real mention as literal text.
 
-[Composer](examples/once/web/testdata/composer.mjs) covers per-account
+[Composer](examples/once/web/testdata/composer.mjs) and
+[delivery](examples/once/web/testdata/delivery.mjs) cover per-account
 and per-room drafts, denied storage, touch and desktop Enter, formatted
 edits, failed sends and a late acknowledgement. An overlay clearing the
 editor unconditionally lost “Next draft”. Four upstream composer tests
@@ -5982,7 +5983,7 @@ compression. Both forms use the same named input and server validation.
 Keyboard shortcuts and draft lifetime belong to Campfire. No new Go
 API or database query was needed.
 
-[Inline editing](examples/once/web/testdata/room.mjs) exercises cancel,
+[Inline editing](examples/once/web/testdata/missed.mjs) exercises cancel,
 invalid input, keyboard save and confirmed administrator deletion. All
 four upstream `catching_up_test.rb` cases passed in Chrome (30 assertions).
 The Grail browser checks focus, selection and scroll after 85 missed
@@ -5990,7 +5991,7 @@ messages and two drafts after another 220. Refreshing only the first
 draft’s page lost the second editor. A separate disconnect checks that
 deleting a neighboring post preserves the reader’s scroll position.
 Five more upstream system tests (41 assertions) covered Arrow Up, editing,
-deletion and two offline removals. TestBrowserCampfire replays ban
+deletion and two offline removals. TestBrowserModeration replays ban
 cleanup while a reader is disconnected.
 Go overlays discarding
 the editor or skipping the second window each lost the textarea.
@@ -6003,7 +6004,7 @@ allocation changes are unmeasured.
 missing anchors and both ends of a room. All four Once catching-up
 cases passed in Chrome (30 assertions). Separate Go overlays removing
 `NOT INDEXED`, reducing the forward limit to 40 or appending across a
-gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserCampfire
+gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserMissedMessages
 respectively. The browser observes the socket frame before checking the DOM.
 
 [TestBrowserCatchUp](examples/once/web/testdata/catch-up.mjs) sends from
@@ -6091,7 +6092,7 @@ The generated shop imported a Trix catalog photo through the public API.
 
 ### Campfire navigation during delivery
 
-[TestBrowserComposer](examples/once/web/testdata/composer.mjs) disconnects
+[TestBrowserDelivery](examples/once/web/testdata/delivery.mjs) disconnects
 Cable, withholds HTTP confirmation and changes rooms. Chromium lost
 the interrupted submission before the fix. Now a committed post appears
 once and an unsent post remains recoverable alongside a separate draft.
@@ -6261,7 +6262,7 @@ items as posts appear. Grail cleared a pending file on an empty 200
 stream. [Chromium](examples/once/web/testdata/files.mjs) now checks
 empty and stale replies, a rejected upload followed by a successful
 one, and real room deletion and logout during upload. The
-[composer](examples/once/web/testdata/composer.mjs) keeps the draft
+[delivery test](examples/once/web/testdata/delivery.mjs) keeps the draft
 when the client ID matches but the room or author differs. Removing
 the author check lost the draft in Chromium. Campfire owns these
 checks because its message template defines the identifiers.
@@ -6577,7 +6578,7 @@ and reuse of the replacement link. TestBrowserTransfers opens a direct
 conversation from a profile. TestPortrait compares signed URLs across
 the directory, profile and boosts after each photo change. Directory
 pages join version metadata after pagination and load portraits lazily.
-TestBrowserCampfire promotes and demotes a member without JavaScript.
+TestBrowserModeration promotes and demotes a member without JavaScript.
 An overlay exposing profile email to members failed TestPeopleVisibility.
 
 ### Campfire account settings

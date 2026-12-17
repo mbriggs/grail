@@ -1,0 +1,150 @@
+import {cableConnection} from "./connection.mjs"
+import {messageAction, post, readers, replace} from "./actions.mjs"
+import assert from "node:assert/strict"
+import {createRequire} from "node:module"
+
+const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
+const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+try {
+  const [url, ada, member] = process.argv.slice(2)
+  const {page,other} = await readers(browser,url,ada,member)
+  // Once's catching_up_test.rb misses 45 posts, more than one page.
+  // Hold the module until after the initial HTML but before subscribing.
+  await post(page, "Anchor")
+  await other.getByText("Anchor").waitFor()
+  let resume
+  const held = new Promise(resolve => { resume = resolve })
+  let pause
+  const paused = new Promise(resolve => { pause = resolve })
+  await other.route("**/assets/room.js",async route => {
+    pause()
+    await held
+    await route.continue()
+  },{times:1})
+  const loading = other.reload({timeout:15000})
+  await paused
+  try {
+    for (let i=0;i<45;i++) await post(page, "Missed " + i)
+  } finally {
+    resume()
+  }
+  await loading
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  const actual = await other.locator("article [dir=auto]").allTextContents()
+  assert.deepEqual(actual,["Anchor", ...Array.from({length:45},(_,i)=>"Missed " + i)])
+  // Follow the oldest message into a window which still has a gap.
+  const opening = other.waitForEvent("websocket")
+  await other.locator("article").first().locator(".permalink").click()
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  await other.locator("article.search-highlight").getByText("Anchor").waitFor()
+  assert.equal(await other.locator("article").count(),41)
+  const arrival = (await opening).waitForEvent("framereceived", {
+    predicate: frame => String(frame.payload).includes("Held until the gap closes")
+  })
+  await post(page, "Held until the gap closes")
+  await arrival
+  await other.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.equal(await other.getByText("Held until the gap closes").count(), 0)
+  await other.getByText("Later messages").scrollIntoViewIfNeeded()
+  await other.getByText("Held until the gap closes").waitFor()
+  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), [...actual,"Held until the gap closes"])
+  await other.reload()
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  await other.getByText("Jump to latest").click()
+  await other.waitForURL("**/rooms/1")
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  await other.getByText("Held until the gap closes").waitFor()
+  await other.getByText("Earlier messages").scrollIntoViewIfNeeded()
+  await other.getByText("Anchor",{exact:true}).waitFor()
+  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), [...actual,"Held until the gap closes"])
+  // Use the actual consumer to interrupt the reader without navigating.
+  await other.locator("article").last().getByRole("button",{name:"Message options"}).click()
+  assert.equal(await other.getByRole("link", {name:"Edit message"}).count(), 0)
+  await other.keyboard.press("Escape")
+  await post(other, "Before draft")
+  const own = other.locator("article").filter({hasText:"Before draft"})
+  await messageAction(own, "Edit message")
+  const draft = other.locator("article lexxy-editor [contenteditable=true]")
+  await draft.filter({hasText:"Before draft"}).waitFor()
+  await replace(draft, "Local draft")
+  await draft.press("Escape")
+  await own.getByText("Before draft").waitFor()
+  await post(page, "Someone else's newer post")
+  await other.getByText("Someone else's newer post").waitFor()
+  const composer = other.locator("#composer [contenteditable=true]")
+  await composer.pressSequentially("Unsent")
+  await composer.press("ArrowUp")
+  assert.equal(await composer.textContent(), "Unsent")
+  await composer.press("ControlOrMeta+a")
+  await composer.press("Backspace")
+  await other.waitForFunction(() => document.getElementById("composer").isBlank)
+  await composer.press("ArrowUp")
+  await draft.filter({hasText:"Before draft"}).waitFor()
+  assert.equal(await draft.textContent(), "Before draft")
+  await replace(draft, "   ")
+  await draft.press("Control+Enter")
+  await other.getByRole("alert").filter({hasText:"Enter a message."}).waitFor()
+  assert.equal(await draft.textContent(), "   ")
+  await replace(draft, "Local draft")
+  await draft.evaluate(field => {
+    const text = document.createTreeWalker(field,NodeFilter.SHOW_TEXT).nextNode()
+    getSelection().setBaseAndExtent(text,2,text,6)
+  })
+  const position = (await draft.boundingBox()).y
+  const interrupt = async whileAway => {
+    await cableConnection(other, "disconnect")
+    await whileAway()
+    await cableConnection(other, "connect")
+  }
+  // Post through the real controller without echoing the backlog to
+  // the sender. It will reopen the permalink after the interruption.
+  await cableConnection(page, "disconnect")
+  await interrupt(async () => {
+    for (let i=0;i<85;i++) await post(page, "Catch up " + i)
+  })
+  await other.getByText("Catch up 84").waitFor()
+  assert.equal(await draft.textContent(), "Local draft")
+  assert.deepEqual(await draft.evaluate(field => [field === document.activeElement, getSelection().anchorOffset, getSelection().focusOffset]), [true,2,6])
+  assert.ok(Math.abs((await draft.boundingBox()).y - position) < 2)
+  // The draft is now outside the newest 300 posts. A fresh window
+  // around it should retain the editor without pretending to be current.
+  const anchor = await draft.evaluate(field => field.closest("article").dataset.messageId)
+  await post(other, "Second editable post")
+  await other.getByText("Second editable post").waitFor()
+  await composer.press("ArrowUp")
+  await draft.nth(1).filter({hasText:"Second editable post"}).waitFor()
+  await replace(draft.nth(1), "Second draft")
+  await interrupt(async () => {
+    for (let i=0;i<220;i++) await post(page, "Overflow " + i)
+  })
+  assert.deepEqual(await draft.evaluateAll(fields => fields.map(field => field.textContent)), ["Local draft", "Second draft"])
+  await draft.nth(1).press("Escape")
+  await other.getByText("Second editable post").waitFor()
+  await page.goto(new URL("/rooms/1/@" + anchor, page.url()).href)
+  await page.waitForSelector("[data-connected]", {state:"attached"})
+  assert.equal(await draft.textContent(), "Local draft")
+  assert.ok(await other.getByText("Jump to latest").isVisible())
+  assert.equal(await other.getByText("Overflow 219").count(), 0)
+  await draft.press("Control+Enter")
+  for (const tab of [page,other]) await tab.locator("article [dir=auto]").filter({hasText:"Local draft"}).waitFor()
+  const moderated = page.locator("article").filter({hasText:"Local draft"})
+  await messageAction(moderated, "Edit message")
+  page.once("dialog", dialog => dialog.accept())
+  await page.getByRole("button", {name:"Delete message"}).click()
+  await other.getByText("Local draft").waitFor({state:"detached"})
+  await page.locator("article .message__body-content--editing").waitFor({state:"detached"})
+  const reading = other.getByText("Catch up 15", {exact:true})
+  await reading.evaluate(node => node.scrollIntoView({block:"center"}))
+  const beforeReconnect = (await reading.boundingBox()).y
+  await interrupt(async () => {
+    const deleted = page.locator("article").filter({hasText:"Catch up 16"})
+    await messageAction(deleted, "Edit message")
+    page.once("dialog", dialog => dialog.accept())
+    await page.getByRole("button", {name:"Delete message"}).click()
+    await page.locator("article .message__body-content--editing").waitFor({state:"detached"})
+  })
+  assert.ok(Math.abs((await reading.boundingBox()).y - beforeReconnect) < 2)
+  assert.equal(await other.getByText("Catch up 16", {exact:true}).count(), 0)
+} finally {
+  await browser.close()
+}
