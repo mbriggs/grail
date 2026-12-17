@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -60,6 +61,9 @@ func FuzzFormControls(f *testing.F) {
 	const name = model.Field[item, string]("name")
 	const active = model.Field[item, bool]("active")
 	edit := params.Permit(name, active).WithRoot("item")
+	// Only exact flat names can set these two controls. Reject a component
+	// or suffix even in the presence of a valid value for the same field.
+	alternate := regexp.MustCompile(`(?s)^item\[(name|active)(\([0-9]+[if]?\)\]|\].)`)
 	for _, body := range []string{"", "item[active]=0", "item[active]=0&item[active]=1&item[name]=Tea&item[admin]=1", "item[active]=1&item[active]=0", "item[active]=0&item[name]=a&item[name]=a", "item[name]=%00&item[active]=0", "item[name]=%FF&item[active]=0"} {
 		f.Add(body)
 	}
@@ -68,6 +72,12 @@ func FuzzFormControls(f *testing.F) {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if r.ParseForm() != nil {
 			return
+		}
+		flat := true
+		for key := range r.PostForm {
+			if alternate.MatchString(key) {
+				flat = false
+			}
 		}
 		form := web.Bind(edit, "/items", 7, r.PostForm)
 		title := web.Text(&form, name, "Name", "old")
@@ -78,7 +88,7 @@ func FuzzFormControls(f *testing.F) {
 		// Partial edits preserve omission and accept single boolean scalars.
 		old := item{Name: "old", Active: true}
 		want := old
-		partial := (len(names) > 0 || len(flags) > 0) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
+		partial := flat && (len(names) > 0 || len(flags) > 0) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
 		if len(names) > 0 {
 			want.Name = raw
 		}
@@ -98,7 +108,7 @@ func FuzzFormControls(f *testing.F) {
 		if (err == nil) != partial || got != want || partial && edit.Supplied(r.PostForm, active) != (len(flags) != 0) {
 			t.Fatalf("partial edit %q: %+v, %v", body, got, err)
 		}
-		valid := (on || slices.Equal(flags, []string{"0"})) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
+		valid := flat && (on || slices.Equal(flags, []string{"0"})) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
 		if form.Valid(model.Errors[item]{}) != valid || checked != on || valid && title != raw || len(form.Fields) != 2 || form.Fields[0].Value != raw {
 			t.Fatalf("body %q: fields %+v", body, form.Fields)
 		}

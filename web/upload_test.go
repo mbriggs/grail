@@ -77,7 +77,12 @@ func TestMultipartControls(t *testing.T) {
 	const active = model.Field[product, bool]("active")
 	const name = model.Field[product, string]("name")
 	submitted := url.Values{"product[active]": {"0", "1"}, "product[name]": {"Tea"}}
-	for _, key := range []string{"", "product[active]", "product[name]", "photo"} {
+	for _, tc := range []struct{ key, rejected string }{
+		{"", ""}, {"photo", ""}, {"product[other][]", ""},
+		{"product[active]", "product[active]"}, {"product[name]", "product[name]"},
+		{"product[name][0]", "product[name]"}, {"product[active(1i)]", "product[active]"},
+	} {
+		key := tc.key
 		f := web.NewForm[product]("product", "/products", 0, submitted)
 		web.Checkbox(&f, active, "Active", false)
 		web.Text(&f, name, "Name", "")
@@ -87,14 +92,14 @@ func TestMultipartControls(t *testing.T) {
 		}
 		f.CheckMultipart(parts)
 		for range 2 {
-			if f.Valid(model.Errors[product]{}) != (key == "" || key == "photo") {
+			if f.Valid(model.Errors[product]{}) != (tc.rejected == "") {
 				t.Fatal(key, f)
 			}
-			if (key == "product[active]" || key == "product[name]") && (len(f.Issues) != 1 || f.Issues[0].Code != "unexpected_file") {
+			if tc.rejected != "" && (len(f.Issues) != 1 || f.Issues[0].Code != "unexpected_file") {
 				t.Fatal(key, f.Issues)
 			}
 			for _, field := range f.Fields {
-				if (field.Error != "") != (field.Name == key) {
+				if (field.Error != "") != (field.Name == tc.rejected) {
 					t.Fatal(key, field)
 				}
 			}

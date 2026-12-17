@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/mbriggs/grail/internal/formkey"
 	"github.com/mbriggs/grail/params"
 )
 
@@ -111,9 +112,10 @@ func (f *Form[T]) CheckMultipart(form *multipart.Form) {
 	if form == nil || len(form.File) == 0 {
 		return
 	}
+	alternate := formkey.Alternates(f.scope, form.File, nil)
 	for i := range f.Fields {
 		field := &f.Fields[i]
-		if len(form.File[field.Name]) != 0 {
+		if len(form.File[field.Name]) != 0 || alternate[field.column] {
 			field.reject("unexpected_file", "Expected a text value.")
 		}
 	}

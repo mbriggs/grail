@@ -129,7 +129,9 @@ After `Valid`, `form.Issues` preserves each field, code and default message.
 A malformed quantity produces `not_an_integer` and suppresses model errors
 about the zero returned by the parser. Other control errors use `multiple`,
 `invalid_date`, `invalid_checkbox`, `invalid` or `unexpected_file`. A denied
-field adds `unpermitted` to the summary.
+field adds `unpermitted` to the summary. Use the exact name for a flat
+control. For example, submitting `product[name][]` or `product[name(1i)]`
+invalidates a bound `product[name]` even when the plain value is present.
 
 For translated redisplay, call `form.Localize(func(issue model.Issue) string { ... })`
 after validation. Use the field and code to choose a message. Return an empty

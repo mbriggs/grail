@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/internal/formkey"
 	"github.com/mbriggs/grail/model"
 )
 
@@ -175,8 +176,8 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	if form == nil {
 		form = &multipart.Form{}
 	}
-	bad := alternateKeys(s.root, form.Value, nil)
-	bad = alternateKeys(s.root, form.File, bad)
+	bad := formkey.Alternates(s.root, form.Value, nil)
+	bad = formkey.Alternates(s.root, form.File, bad)
 	return s.cast(old, func(f field[T]) value {
 		v := value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
 		if len(v.files) == 0 && unselected(f.column, v.form) {
@@ -190,32 +191,6 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 func unselected[T any](column model.Attribute[T], values []string) bool {
 	_, file := column.(model.TypedField[T, *multipart.FileHeader])
 	return file && len(values) == 1 && values[0] == ""
-}
-
-// Rails groups keys like date(1i) under date. Flat forms cannot assign a
-// component or a nested value. Collect their names so cast reports errors
-// in selection order and still ignores fields outside the allowlist.
-var component = regexp.MustCompile(`\([0-9]+[if]?\)$`)
-
-func alternateKeys[V any](root string, parts map[string]V, bad map[string]bool) map[string]bool {
-	for key := range parts {
-		raw, ok := strings.CutPrefix(key, root+"[")
-		if !ok {
-			continue
-		}
-		name, rest, closed := strings.Cut(raw, "]")
-		if !closed || rest == "" && !strings.HasSuffix(name, ")") {
-			continue
-		}
-		base := component.ReplaceAllString(name, "")
-		if rest != "" || name != base {
-			if bad == nil {
-				bad = make(map[string]bool)
-			}
-			bad[base] = true
-		}
-	}
-	return bad
 }
 
 // Must checks a static selection during application setup. It panics

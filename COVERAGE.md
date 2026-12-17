@@ -6982,3 +6982,13 @@ differences in token handling, file URLs and range delivery. Chromium
 saw a missing poster before the video worker and a PNG afterward.
 Bypassing the IP ban for POST in a Go overlay made TestBannedAddress
 return 200 where the test required 429.
+
+### Ambiguous flat controls
+
+FuzzFormControls found `item[active]0&item[active]=0`. The partial edit
+rejected the suffix but the complete form accepted it. The independent
+oracle now requires both to reject it. The saved input failed against
+the old binder. The shared key check passed 10,672 fuzz executions,
+multipart field attribution and Stockroom's product editor. Rails
+Strong Parameters permits numbered components for multiparameter
+assignment. A flat Go control has no such assignment.

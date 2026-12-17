@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mbriggs/grail/internal/formkey"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 )
@@ -21,7 +22,8 @@ func (f *Field) reject(code, message string) {
 
 // Form retains raw values independently of the model's parsed input.
 // A nil submission displays defaults. Only explicitly bound fields are read.
-// Valid rejects repeated scalars, invalid UTF-8 and NUL in those fields.
+// Valid rejects repeated scalars, nested or component keys, invalid UTF-8
+// and NUL in those fields.
 type Form[T any] struct {
 	ID        int64
 	Action    string
@@ -32,6 +34,7 @@ type Form[T any] struct {
 	key       func(model.Attribute[T]) (string, bool)
 	denied    bool
 	submitted url.Values
+	alternate map[string]bool
 }
 
 // Method is the intended submission method before HTML method override.
@@ -47,7 +50,7 @@ func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form
 	if id != 0 {
 		action = paths.Show(id)
 	}
-	return Form[T]{ID: id, Action: action, scope: scope, submitted: values}
+	return Form[T]{ID: id, Action: action, scope: scope, submitted: values, alternate: formkey.Alternates(scope, values, nil)}
 }
 
 // Bind restricts form controls to the controller's selection. Use NewForm
@@ -73,7 +76,11 @@ func (f *Form[T]) field(col model.Attribute[T], label, kind, display string) *Fi
 		key = f.scope + "[" + name + "]"
 	}
 	f.Fields = append(f.Fields, Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display})
-	return &f.Fields[len(f.Fields)-1]
+	field := &f.Fields[len(f.Fields)-1]
+	if f.alternate[name] {
+		field.reject("invalid", "Submit a single flat value.")
+	}
+	return field
 }
 
 // Checkbox requires a hidden 0 and accepts a following 1 when checked.
