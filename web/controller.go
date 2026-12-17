@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"net/http"
@@ -146,6 +148,17 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 		return err
 	}
 	return out.send(ctx, w, response)
+}
+
+// RenderJSON encodes data with encoding/json/v2 and stages the status,
+// headers and body together. Strings are JSON strings, even if they look
+// like encoded objects.
+func RenderJSON(data any, status int) Response {
+	return func(w http.ResponseWriter) error {
+		w.Header().Set("Content-Type", JSON)
+		w.WriteHeader(status)
+		return json.MarshalEncode(jsontext.NewEncoder(w, jsontext.EscapeForHTML(true)), data)
+	}
 }
 
 // Stream defers writing to the original HTTP writer until the action and

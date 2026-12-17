@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"mime"
-	"net/http"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -42,8 +41,5 @@ func (c *UnfurlLinks) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(w http.ResponseWriter) error {
-		w.Header().Set("Content-Type", web.JSON)
-		return json.MarshalWrite(w, card)
-	}, nil
+	return web.RenderJSON(card, 200), nil
 }

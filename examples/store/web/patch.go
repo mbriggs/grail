@@ -2,8 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
-
 	"errors"
 	"io"
 	"mime"
@@ -80,9 +78,5 @@ func patchFailure(format string, status int, issues model.Errors[inventory.Produ
 	if format != web.JSON {
 		return reject(status, issues.Error())
 	}
-	return func(w http.ResponseWriter) error {
-		w.Header().Set("Content-Type", web.JSON)
-		w.WriteHeader(status)
-		return json.NewEncoder(w).Encode(issues)
-	}
+	return web.RenderJSON(issues, status)
 }

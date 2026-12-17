@@ -454,6 +454,11 @@ c.Views = loadViews(show, newPage)
 mux.HandleFunc("GET /products/{id}", web.Action(c, show.Run))
 ```
 
+For a JSON response, return `web.RenderJSON(products, http.StatusOK), nil`.
+Grail stages the headers and body together, so an encoding error discards
+the partial response. It uses `encoding/json/v2` with HTML escaping. A nil
+slice encodes as `[]` and a string always encodes as a JSON string.
+
 For an HTML response such as autocomplete suggestions, register
 `web.Page("suggestions/index", (*Suggestions).Index).WithoutLayout()`.
 The action still returns typed data. Grail skips controller and application

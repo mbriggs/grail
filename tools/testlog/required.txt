@@ -514,6 +514,7 @@ github.com/mbriggs/grail/model.TestImportIssues
 github.com/mbriggs/grail/params.TestSelectionBoundary
 github.com/mbriggs/grail/params.TestCheckboxEdit
 github.com/mbriggs/grail/params.TestNullableCheckbox
+github.com/mbriggs/grail/web.TestRenderJSON
 github.com/mbriggs/grail/web.TestUploadSlots
 github.com/mbriggs/grail/web.TestSharedUploadLimit
 github.com/mbriggs/grail/web.TestMultipartEdit

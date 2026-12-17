@@ -104,3 +104,26 @@ func TestActionServer(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderJSON(t *testing.T) {
+	for _, tc := range []struct {
+		input any
+		want  string
+	}{
+		{nil, "null"},
+		{[]int(nil), "[]"},
+		{`{"key":1}`, `"{\"key\":1}"`},
+		{map[string]string{"name": "<bot>"}, `{"name":"\u003cbot\u003e"}`},
+	} {
+		w := httptest.NewRecorder()
+		if err := web.Send(t.Context(), w, web.RenderJSON(tc.input, 201)); err != nil || w.Code != 201 || w.Header().Get("Content-Type") != web.JSON || w.Body.String() != tc.want+"\n" {
+			t.Fatalf("JSON response %d %v %q: %v", w.Code, w.Header(), w.Body.String(), err)
+		}
+	}
+	w := httptest.NewRecorder()
+	w.Header().Set("Content-Type", "text/plain")
+	err := web.Send(t.Context(), w, web.RenderJSON([]any{"prefix", make(chan int)}, 201))
+	if err == nil || w.Code != 200 || w.Header().Get("Content-Type") != "text/plain" || w.Body.Len() != 0 {
+		t.Fatal("failed encoding published a response", err)
+	}
+}
