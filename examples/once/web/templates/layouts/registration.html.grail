@@ -9,6 +9,6 @@
 	</head>
 	<body class="signup">
 		<main id="main-content">{{ data }}</main>
-		{% render "shared/logo", view.Heading %}
+		{% render "shared/logo" %}
 	</body>
 </html>

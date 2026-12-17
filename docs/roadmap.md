@@ -132,8 +132,8 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare profiles and account administration in browsers and persisted
   state.
-- [ ] Remove dummy inputs to static partials (the Campfire logo and
-  hearth) across the compiler, formatter, linter and editor grammar.
+- [ ] When the lint and editor tools land, retain the no-input partial
+  cases in the syntax checks and tree-sitter corpus.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.

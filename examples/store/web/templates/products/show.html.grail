@@ -1,4 +1,4 @@
-{% render "detail", view.Title do %}
+{% render "detail" do %}
 	<h1>{{ data.Name }}</h1>
 	<section class="panel">
 		<dl class="facts">

@@ -1,4 +1,4 @@
-{% render "page", view.Title do %}
+{% render "page" do %}
 	<div class="row"><h1>Inventory</h1><a class="button" href="{{ view.Paths.New() }}">＋ New product</a></div>
 	<dl class="stats">
 		<div><dt>{% if data.Search != "" %}Matches{% else %}Products{% end %}</dt><dd>{{ len(data.Products) }}</dd></div>

@@ -1,4 +1,4 @@
-{% render "detail", view.Title do %}
+{% render "detail" do %}
 	<h1>Stop stock alerts?</h1>
 	{% render "panel", view.Submission(data, "POST") do %}
 		<p>Unsubscribe from future alerts for this product.</p>

@@ -9,7 +9,7 @@
 	</head>
 	<body>
 		<main id="main-content">{{ data }}</main>
-		{% render "shared/logo", view.Heading %}
+		{% render "shared/logo" %}
 		{% if view.UserID != 0 %}<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>{% end %}
 	</body>
 </html>
