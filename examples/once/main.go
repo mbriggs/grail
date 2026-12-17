@@ -28,6 +28,9 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	// Let room and search reads overlap posts on the WAL database.
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(4)
 	handler, err := web.ServerHandler(db, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 	if err != nil {
 		return err

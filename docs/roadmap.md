@@ -140,8 +140,6 @@ its required regressions until the replacement passes equivalent checks.
   Verify native share sheets on a phone.
 - [ ] Compare microphone capture and playback on Safari and Firefox.
   Check native playback of generated MP4s on both browsers.
-- [ ] Check writes and tail latency under [concurrent room and search reads](../COVERAGE.md#campfire-message-page-costs)
-  before changing SQLite pool defaults. Preserve membership and CSRF checks.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread

@@ -6131,9 +6131,28 @@ goroutines and uses the caller for the fourth request.
 
 Grail served 71/51 kB versus 188/169 kB in Once. These timings include
 different clients, thread costs and response sizes. They don't establish
-production throughput. Keep the current pool until a mixed workload
-checks write contention and tail latency. The four-reader benchmark
-also passed under the race detector.
+production throughput. The four-reader benchmark passed under the race detector.
+
+Two members posted while reading the same room and searching 40 stable
+hits. Both apps checked rich HTML and 1,000 committed posts per run.
+Times below are p50 / p95 / p99 in ms from the start of each burst of
+four, including scheduling. Grail used four logical processors and
+reports the median of five 500-burst runs. [Once](examples/once/testdata/mixed_pages.rb)
+ran once with caching enabled and passed 4,007 assertions. Its fixture,
+thread creation, request protection and background work differ.
+
+| Request | Once | Grail one connection | Grail four connections |
+| --- | --- | --- | --- |
+| Room | 25.66 / 62.76 / 90.08 | 1.77 / 2.27 / 2.66 | 1.28 / 1.56 / 1.69 |
+| Search | 47.16 / 69.30 / 80.18 | 1.16 / 1.93 / 2.33 | 0.98 / 1.18 / 1.38 |
+| Post | 32.51 / 59.84 / 78.01 | 1.07 / 1.69 / 2.13 | 1.11 / 1.71 / 2.06 |
+
+Use four connections in the Campfire web process. Both reads improved
+at p99, post timings overlapped and allocations stayed near 2.2 MB per
+burst. This adds up to three SQLite page caches. Leave worker and
+generator defaults alone. The Once port suite passed with a four-connection
+test pool overlay. Returning success HTML without publishing failed the
+count check at both sizes. The mixed benchmark passed under race detection.
 
 HTML5 fragment parsing accounted for 22% of allocated bytes in a combined
 500-request-per-path profile. Plain runs without tag or entity openers,

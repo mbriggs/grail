@@ -2,13 +2,16 @@ package web_test
 
 import (
 	"bytes"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
@@ -23,7 +26,7 @@ func BenchmarkMessagePages(b *testing.B) {
 }
 
 // Each iteration is a burst of four requests, as in message_pages.rb.
-// The shipped app uses one connection. Compare a wider pool on the same WAL file.
+// Compare the generated default with the web server's pool on the same WAL file.
 func BenchmarkRichMessagePages(b *testing.B) {
 	for _, connections := range []int{1, 4} {
 		b.Run(fmt.Sprintf("connections=%d", connections), func(b *testing.B) {
@@ -32,8 +35,7 @@ func BenchmarkRichMessagePages(b *testing.B) {
 	}
 }
 
-func benchmarkMessagePages(b *testing.B, readers, connections int) {
-	db, token, _ := twoReaders(b)
+func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections int) (*web.Application, string) {
 	db.SetMaxOpenConns(connections)
 	db.SetMaxIdleConns(connections)
 	ctx := b.Context()
@@ -43,8 +45,8 @@ func benchmarkMessagePages(b *testing.B, readers, connections int) {
 	}
 	for i := range 40 {
 		draft := domain.Draft{Body: fmt.Sprintf("Grailrender post %d", i)}
-		if readers > 1 {
-			draft.Body = "<p>" + draft.Body + " <strong>ready</strong> &amp; <em>checked</em></p><ul><li>Ship</li><li>Verify</li></ul>"
+		if rich {
+			draft.Body = richPost(draft.Body)
 		}
 		if _, err := draft.Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
 			b.Fatal(err)
@@ -54,7 +56,17 @@ func benchmarkMessagePages(b *testing.B, readers, connections int) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	for _, path := range []string{fmt.Sprintf("/rooms/%d", room.ID), "/searches?q=Grailrender"} {
+	return app, fmt.Sprintf("/rooms/%d", room.ID)
+}
+
+func richPost(text string) string {
+	return "<p>" + text + " <strong>ready</strong> &amp; <em>checked</em></p><ul><li>Ship</li><li>Verify</li></ul>"
+}
+
+func benchmarkMessagePages(b *testing.B, readers, connections int) {
+	db, token, _ := twoReaders(b)
+	app, room := messagePageFixture(b, db, readers > 1, connections)
+	for _, path := range []string{room, "/searches?q=Grailrender"} {
 		b.Run(path, func(b *testing.B) {
 			clients := make([]*webtest.Session, readers)
 			for i := range clients {
@@ -83,6 +95,81 @@ func benchmarkMessagePages(b *testing.B, readers, connections int) {
 			}
 			b.ReportMetric(float64(pages[0].Body.Len()), "bytes/page")
 		})
+	}
+}
+
+// Two members post concurrently while reading the latest room and a stable
+// set of search hits. New posts change the room but never match the query.
+func BenchmarkMixedMessagePages(b *testing.B) {
+	for _, connections := range []int{1, 4} {
+		b.Run(fmt.Sprintf("connections=%d", connections), func(b *testing.B) {
+			db, first, second := twoReaders(b)
+			app, room := messagePageFixture(b, db, true, connections)
+			const origin = "http://campfire.example"
+			var cookies [4][]*http.Cookie
+			var csrf [4]string
+			for i, token := range []string{first, second, first, second} {
+				session := &http.Cookie{Name: "session_token", Value: token}
+				client := webtest.New(b, app, origin)
+				client.SetCookie(session)
+				page := client.Get(room, 200)
+				cookies[i] = append(page.Result().Cookies(), session)
+				csrf[i] = webtest.Token(b, page)
+			}
+			var samples [4][]time.Duration
+			var round int
+			b.ReportAllocs()
+			for b.Loop() {
+				round++
+				var requests [4]*http.Request
+				requests[0] = httptest.NewRequest("GET", origin+room, nil)
+				requests[1] = httptest.NewRequest("GET", origin+"/searches?q=Grailrender", nil)
+				for i := 2; i < 4; i++ {
+					id := fmt.Sprintf("mixed-%d-%d", round, i)
+					fields := url.Values{"authenticity_token": {csrf[i]}, "message[body]": {richPost(id)}, "message[client_message_id]": {id}}
+					r := httptest.NewRequest("POST", origin+room+"/messages", strings.NewReader(fields.Encode()))
+					r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+					r.Header.Set("Accept", "text/vnd.turbo-stream.html")
+					requests[i] = r
+				}
+				var pages [4]*httptest.ResponseRecorder
+				var group sync.WaitGroup
+				start := time.Now()
+				for i, r := range requests {
+					group.Go(func() {
+						for _, cookie := range cookies[i] {
+							r.AddCookie(cookie)
+						}
+						pages[i] = httptest.NewRecorder()
+						app.ServeHTTP(pages[i], r)
+						samples[i] = append(samples[i], time.Since(start))
+					})
+				}
+				group.Wait()
+				for i, page := range pages {
+					want := 40
+					if i >= 2 {
+						want = 1
+					}
+					if page.Code != 200 || bytes.Count(page.Body.Bytes(), []byte("<strong>ready</strong>")) != want {
+						b.Fatalf("round %d request %d: status %d, expected %d rich posts", round, i, page.Code, want)
+					}
+				}
+			}
+			if n, err := domain.Messages.Count(b.Context(), db); err != nil || n != int64(40+2*round) {
+				b.Fatalf("stored %d messages after %d rounds: %v", n, round, err)
+			}
+			reportLatency(b, "room", samples[0])
+			reportLatency(b, "search", samples[1])
+			reportLatency(b, "post", append(samples[2], samples[3]...))
+		})
+	}
+}
+
+func reportLatency(b *testing.B, path string, elapsed []time.Duration) {
+	slices.Sort(elapsed)
+	for _, p := range []int{50, 95, 99} {
+		b.ReportMetric(float64(elapsed[(len(elapsed)*p-1)/100].Microseconds()), fmt.Sprintf("us/%s-p%d", path, p))
 	}
 }
 
