@@ -167,18 +167,18 @@ func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	})
 }
 
-func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
+const pageSize = 40
+
+// Browser and bot pages share one cursor order. A bot asks for an extra
+// row to determine whether to offer a continuation link.
+func (h History) window(ctx context.Context, db sqlite.DB, query string, limit int) (*sql.Rows, error) {
 	args := []any{h.Viewer, h.Room}
-	query := historyFields + historyAccess
-	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT 40"
-	if h.Around != 0 {
-		query, order = around, ""
-		args = append(args, h.Around)
-	} else if h.Before != 0 || h.After != 0 {
+	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT ?"
+	if h.Before != 0 || h.After != 0 {
 		cursor, op := h.Before, "<"
 		if h.After != 0 {
 			cursor, op = h.After, ">"
-			order = " ORDER BY m.created_at,m.id LIMIT 40"
+			order = " ORDER BY m.created_at,m.id LIMIT ?"
 		}
 		var stamp int64
 		err := sqlite.ScanRow(ctx, db, `SELECT m.created_at FROM messages m
@@ -190,7 +190,18 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 		query += " AND (m.created_at,m.id) " + op + " (?,?)"
 		args = append(args, stamp, cursor)
 	}
-	rows, err := db.QueryContext(ctx, query+order, args...)
+
+	return db.QueryContext(ctx, query+order, append(args, limit)...)
+}
+
+func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
+	var rows *sql.Rows
+	var err error
+	if h.Around != 0 {
+		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, h.Around)
+	} else {
+		rows, err = h.window(ctx, db, historyFields+historyAccess, pageSize)
+	}
 	if err != nil {
 		return nil, err
 	}

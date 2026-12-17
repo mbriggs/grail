@@ -6045,3 +6045,11 @@ identity returned 201 instead of 403. Removing the second administrator
 check independently exposed credentials after demotion in TestBotDirectory.
 A generated shop shared one upload slot between a batch import and browser
 forms. The form received 503 during the import and 201 after release.
+
+[Bot history](examples/once/web/bot_history_test.go) walks 82 messages
+with identical timestamps in both directions. Grail breaks ties by ID.
+Removing the extra row from the query lost the next link and failed the
+test. [A second WAL connection](examples/once/domain/history_test.go)
+deletes a post between the count and page reads. The first snapshot sees
+both and the next sees neither. Once's bot controller, message pagination
+and room counter suites passed 38 tests with 134 assertions.

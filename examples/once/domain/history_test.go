@@ -37,17 +37,17 @@ func TestPermalinkPlan(t *testing.T) {
 	}
 }
 
-// Delete on a separate WAL connection after reading the anchor but before
-// resolving its boosts. No committed state contains the anchor by itself.
-type deleteBeforeBoosts struct {
+// Commit a deletion on a second WAL connection between two reads.
+type deleteBeforeRead struct {
 	sqlite.DB
 	writer *sql.DB
 	reads  int
+	match  string
 }
 
-func (d *deleteBeforeBoosts) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+func (d *deleteBeforeRead) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
 	d.reads++
-	if strings.Contains(q, "FROM boosts b") {
+	if strings.Contains(q, d.match) {
 		if _, err := d.writer.ExecContext(ctx, "DELETE FROM messages WHERE id=1"); err != nil {
 			return nil, err
 		}
@@ -67,7 +67,7 @@ func TestPermalinkSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := History{Viewer: 1, Room: 1, Around: 1}
-	probe := &deleteBeforeBoosts{writer: db}
+	probe := &deleteBeforeRead{writer: db, match: "FROM boosts b"}
 	posts, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) ([]Post, error) {
 		probe.DB = reader
 		return h.page(ctx, probe)
@@ -77,5 +77,48 @@ func TestPermalinkSnapshot(t *testing.T) {
 	}
 	if posts, err := h.Page(ctx, db); err != nil || len(posts) != 0 {
 		t.Fatal("stale after commit", posts, err)
+	}
+}
+
+func TestRoomMessageCounts(t *testing.T) {
+	db, _ := presenceDB(t)
+	run := func(sql string) {
+		t.Helper()
+		if _, err := db.Exec(sql); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []int64{1, 2} {
+			var count, actual int64
+			err := db.QueryRow("SELECT messages_count,(SELECT count(*) FROM messages WHERE room_id=rooms.id) FROM rooms WHERE id=?", id).Scan(&count, &actual)
+			if err != nil || count != actual {
+				t.Fatalf("room %d counter %d, actual %d: %v", id, count, actual, err)
+			}
+		}
+	}
+	run("INSERT INTO rooms(name,type,creator_id) VALUES('Other','Rooms::Open',1)")
+	run(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'a','a',1),(1,1,'b','b',2),(2,1,'c','c',3)`)
+	run("UPDATE messages SET room_id=2 WHERE id>=2")
+	run("BEGIN; DELETE FROM messages; ROLLBACK")
+	run("DELETE FROM messages")
+}
+
+func TestBotHistorySnapshot(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(2)
+	if _, err := db.ExecContext(ctx, "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','1',1)"); err != nil {
+		t.Fatal(err)
+	}
+	h := History{Viewer: 1, Room: 1}
+	probe := &deleteBeforeRead{writer: db, match: "FROM messages m"}
+	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (BotPage, error) {
+		probe.DB = reader
+		return h.botPage(ctx, probe)
+	})
+	if err != nil || probe.reads != 2 || page.Total != 1 || len(page.Posts) != 1 || page.Posts[0].Body.Text != "hello" {
+		t.Fatalf("%d reads, page %v: %v", probe.reads, page, err)
+	}
+	if fresh, err := h.botPage(ctx, db); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
+		t.Fatal("stale after commit", fresh, err)
 	}
 }

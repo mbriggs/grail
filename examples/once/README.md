@@ -39,6 +39,12 @@ room. The text command sends the raw body. For files, replace
 `/path/to/file` with a local path. A successful post returns 201 and
 the message URL in `Location`.
 
+To read a room, send a GET to `/rooms/1/bot/messages` with the same bearer
+header. The response lists up to 40 messages in chronological order.
+Follow the next link in `Link` for older posts, or start with `?after=42`
+to read forward from message 42. Send the header on each request.
+`X-Total-Count` counts the entire room at the time of that page.
+
 Prefer the bearer header because URLs can appear in access logs. Treat
 both forms of the command as credentials. Generating a new key invalidates
 the old one, including for uploads still in progress. The webhook field

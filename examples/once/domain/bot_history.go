@@ -1,0 +1,98 @@
+package domain
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+// BotPost excludes client IDs, raw attachment tokens and private user fields.
+type BotPost struct {
+	ID, CreatorID      int64
+	Name, Role, Avatar string
+	CreatedAt          time.Time
+	Body               Body
+}
+
+type BotPage struct {
+	Posts []BotPost
+	Total int64
+	More  bool
+}
+
+const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''),u.id,u.name,u.role,` + avatarFields + `
+ FROM messages m JOIN users u ON u.id=m.creator_id` + avatarJoins + `
+ LEFT JOIN message_files f ON f.message_id=m.id
+ JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
+ WHERE m.room_id=?`
+
+// The credential, membership, total and posts must agree even when the
+// room changes while a client is fetching a page.
+func (h History) BotPage(ctx context.Context, db *sql.DB, key string) (BotPage, error) {
+	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (BotPage, error) {
+		id, err := AuthenticateBot(ctx, reader, key)
+		if err != nil {
+			return BotPage{}, err
+		}
+		h.Viewer = id
+		return h.botPage(ctx, reader)
+	})
+}
+
+func (h History) botPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
+	var page BotPage
+	err := sqlite.ScanRow(ctx, db, `SELECT r.messages_count FROM rooms r JOIN memberships m ON m.room_id=r.id WHERE r.id=? AND m.user_id=?`, []any{h.Room, h.Viewer}, &page.Total)
+	if err != nil {
+		return BotPage{}, err
+	}
+	rows, err := h.window(ctx, db, botHistoryFields, pageSize+1)
+	if err != nil {
+		return BotPage{}, err
+	}
+	defer rows.Close()
+	var sources []string
+	for rows.Next() {
+		if len(page.Posts) == pageSize {
+			page.More = true
+			break
+		}
+		var p BotPost
+		var stamp int64
+		var source string
+		var avatar avatarLink
+		if err := rows.Scan(&p.ID, &stamp, &source, &p.Body.Text, &p.CreatorID, &p.Name, &p.Role, &avatar.secret, &avatar.version); err != nil {
+			return BotPage{}, err
+		}
+		p.CreatedAt = time.UnixMicro(stamp).UTC()
+		p.Avatar, err = avatar.path(p.CreatorID, p.Name)
+		if err != nil {
+			return BotPage{}, err
+		}
+		page.Posts = append(page.Posts, p)
+		sources = append(sources, source)
+	}
+	if err := rows.Close(); err != nil {
+		return BotPage{}, err
+	}
+	if err := rows.Err(); err != nil {
+		return BotPage{}, err
+	}
+	bodies, err := messageBodies(ctx, db, h.Room, sources, h.Host)
+	if err != nil {
+		return BotPage{}, err
+	}
+	for i, b := range bodies {
+		if strings.TrimSpace(b.content.Text) == "" {
+			b.content.Text = page.Posts[i].Body.Text
+		}
+		page.Posts[i].Body = b.content
+	}
+	if h.After == 0 {
+		slices.Reverse(page.Posts)
+	}
+	return page, nil
+}

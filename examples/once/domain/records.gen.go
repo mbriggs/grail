@@ -2883,15 +2883,16 @@ func (opsPushSubscription) writePlan(row PushSubscription, collect bool) ([]any,
 }
 
 type Room struct {
-	revision    *Room        `db:"-" json:"-"`
-	ID          int64        `db:"id"`
-	Name        string       `db:"name"`
-	Type        string       `db:"type"`
-	CreatorID   int64        `db:"creator_id"`
-	UpdatedAt   int64        `db:"updated_at"`
-	Memberships []Membership `db:"-" json:"-"`
-	Messages    []Message    `db:"-" json:"-"`
-	Creator     *User        `db:"-" json:"-"`
+	revision      *Room        `db:"-" json:"-"`
+	ID            int64        `db:"id"`
+	Name          string       `db:"name"`
+	Type          string       `db:"type"`
+	CreatorID     int64        `db:"creator_id"`
+	UpdatedAt     int64        `db:"updated_at"`
+	MessagesCount int64        `db:"messages_count"`
+	Memberships   []Membership `db:"-" json:"-"`
+	Messages      []Message    `db:"-" json:"-"`
+	Creator       *User        `db:"-" json:"-"`
 }
 
 func snapshotRoom(row *Room) {
@@ -2914,37 +2915,42 @@ type opsRoom struct{}
 var batchesRoom = record.BatchSchema[Room]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*Room) any{
-	"id":         func(row *Room) any { return row.ID },
-	"name":       func(row *Room) any { return row.Name },
-	"type":       func(row *Room) any { return row.Type },
-	"creator_id": func(row *Room) any { return row.CreatorID },
-	"updated_at": func(row *Room) any { return row.UpdatedAt },
+	"id":             func(row *Room) any { return row.ID },
+	"name":           func(row *Room) any { return row.Name },
+	"type":           func(row *Room) any { return row.Type },
+	"creator_id":     func(row *Room) any { return row.CreatorID },
+	"updated_at":     func(row *Room) any { return row.UpdatedAt },
+	"messages_count": func(row *Room) any { return row.MessagesCount },
 }}
 
 func relationRoom() sqlite.Relation[Room] {
-	return sqlite.From[Room]("", "rooms", []string{"id", "name", "type", "creator_id", "updated_at"}, func(row *Room) []any { return []any{&row.ID, &row.Name, &row.Type, &row.CreatorID, &row.UpdatedAt} }).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom)
+	return sqlite.From[Room]("", "rooms", []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"}, func(row *Room) []any {
+		return []any{&row.ID, &row.Name, &row.Type, &row.CreatorID, &row.UpdatedAt, &row.MessagesCount}
+	}).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom)
 }
 
 type tableRoom struct {
 	sqlite.Relation[Room]
 	opsRoom
-	ID          arel.Number[*Room, int64, int64, float64]
-	Name        arel.SQLiteText[*Room]
-	Type        arel.SQLiteText[*Room]
-	CreatorID   arel.Number[*Room, int64, int64, float64]
-	UpdatedAt   arel.Number[*Room, int64, int64, float64]
-	Memberships childAssociation[Room, Membership]
-	Messages    childAssociation[Room, Message]
-	Creator     sqlite.Association[Room, User]
+	ID            arel.Number[*Room, int64, int64, float64]
+	Name          arel.SQLiteText[*Room]
+	Type          arel.SQLiteText[*Room]
+	CreatorID     arel.Number[*Room, int64, int64, float64]
+	UpdatedAt     arel.Number[*Room, int64, int64, float64]
+	MessagesCount arel.Number[*Room, int64, int64, float64]
+	Memberships   childAssociation[Room, Membership]
+	Messages      childAssociation[Room, Message]
+	Creator       sqlite.Association[Room, User]
 }
 
 var Rooms = tableRoom{
-	Relation:  relationRoom(),
-	ID:        arel.NumericColumn[*Room, int64, int64, float64]("id"),
-	Name:      arel.SQLiteTextColumn[*Room]("name"),
-	Type:      arel.SQLiteTextColumn[*Room]("type"),
-	CreatorID: arel.NumericColumn[*Room, int64, int64, float64]("creator_id"),
-	UpdatedAt: arel.NumericColumn[*Room, int64, int64, float64]("updated_at"),
+	Relation:      relationRoom(),
+	ID:            arel.NumericColumn[*Room, int64, int64, float64]("id"),
+	Name:          arel.SQLiteTextColumn[*Room]("name"),
+	Type:          arel.SQLiteTextColumn[*Room]("type"),
+	CreatorID:     arel.NumericColumn[*Room, int64, int64, float64]("creator_id"),
+	UpdatedAt:     arel.NumericColumn[*Room, int64, int64, float64]("updated_at"),
+	MessagesCount: arel.NumericColumn[*Room, int64, int64, float64]("messages_count"),
 	Memberships: childAssociation[Room, Membership]{sqlite.NewAssociation("Room.Memberships", relationMembership(), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Room, items []Membership) {
@@ -2978,13 +2984,14 @@ func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
 	record.Compare(&d, &Rooms.Type, before.Type, after.Type)
 	record.Compare(&d, &Rooms.CreatorID, before.CreatorID, after.CreatorID)
 	record.Compare(&d, &Rooms.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
 	return d
 }
 func defaultsRoom() Room {
-	return Room{UpdatedAt: 0}
+	return Room{UpdatedAt: 0, MessagesCount: 0}
 }
 
-var storeRoom = sqlite.NewStore[Room]("", "rooms", []string{"id"}, []string{"id", "name", "type", "creator_id", "updated_at"}, []string(nil), relationRoom()).WithCounterColumns([]string{"updated_at"}...)
+var storeRoom = sqlite.NewStore[Room]("", "rooms", []string{"id"}, []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"}, []string(nil), relationRoom()).WithCounterColumns([]string{"updated_at", "messages_count"}...)
 
 func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[*Room], error) {
 	return storeRoom.BuildInsert(rows, opts)
@@ -3085,6 +3092,7 @@ func (opsRoom) writePlan(row Room, collect bool) ([]any, record.Row[Room], error
 		record.AppendChange(&fields, &Rooms.Type, before.Type, row.Type, insert)
 		record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
 		record.AppendChange(&fields, &Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendChange(&fields, &Rooms.MessagesCount, before.MessagesCount, row.MessagesCount, false)
 	}
 	if insert {
 		return nil, fields, nil

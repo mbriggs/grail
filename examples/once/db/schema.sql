@@ -128,7 +128,7 @@ CREATE TABLE rooms (
     name TEXT NOT NULL,
     type TEXT NOT NULL,
     creator_id INTEGER NOT NULL REFERENCES users(id)
-, updated_at INTEGER NOT NULL DEFAULT 0)
+, updated_at INTEGER NOT NULL DEFAULT 0, messages_count INTEGER NOT NULL DEFAULT 0 CHECK(messages_count >= 0))
 ;
 CREATE TABLE memberships (
     room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
@@ -432,6 +432,23 @@ BEGIN
     UPDATE message_search_index SET body = NEW.filename WHERE rowid = NEW.message_id;
 END
 ;
+CREATE TRIGGER count_message AFTER INSERT ON messages
+BEGIN
+    UPDATE rooms SET messages_count = messages_count + 1 WHERE id = NEW.room_id;
+END
+;
+CREATE TRIGGER uncount_message AFTER DELETE ON messages
+BEGIN
+    UPDATE rooms SET messages_count = messages_count - 1 WHERE id = OLD.room_id;
+END
+;
+CREATE TRIGGER move_message AFTER UPDATE OF room_id ON messages
+WHEN OLD.room_id <> NEW.room_id
+BEGIN
+    UPDATE rooms SET messages_count = messages_count - 1 WHERE id = OLD.room_id;
+    UPDATE rooms SET messages_count = messages_count + 1 WHERE id = NEW.room_id;
+END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -473,3 +490,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216214500);
 INSERT INTO schema_migrations(version) VALUES (20261216215500);
 INSERT INTO schema_migrations(version) VALUES (20261216220500);
 INSERT INTO schema_migrations(version) VALUES (20261216222400);
+INSERT INTO schema_migrations(version) VALUES (20261216224700);

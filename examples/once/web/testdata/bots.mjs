@@ -36,6 +36,11 @@ try {
     else args.push("-F","attachment=@assets/campfire-icon.png")
     assert.equal(execFileSync("curl",[...args,target],{encoding:"utf8"}),"201")
   }
+  const history = await context.request.get(first.split(" ").at(-1))
+  assert.equal(history.status(),200)
+  assert.equal(history.headers()["x-total-count"],"4")
+  assert.deepEqual((await history.json()).map(p=>p.body.plain_text).sort(),
+    ["Hello!","Hello!","campfire-icon.png","campfire-icon.png"])
   const room = await context.newPage()
   await room.goto(url+"/rooms/1")
   assert.equal(await room.locator('article[data-creator="3"]').count(),4)

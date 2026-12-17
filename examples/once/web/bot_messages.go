@@ -22,9 +22,10 @@ import (
 // bot actions accept credentials outside the browser CSRF boundary.
 type BotAccess struct {
 	web.Controller
-	DB   *sql.DB
-	Room int64
-	key  string
+	DB       *sql.DB
+	Room     int64
+	key      string
+	byHeader bool
 }
 
 func (*BotAccess) Filters() web.Filters[*BotAccess] {
@@ -50,7 +51,7 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range []string{headerKey(c.Request), c.Request.PathValue("bot_key")} {
+	for i, key := range []string{headerKey(c.Request), c.Request.PathValue("bot_key")} {
 		if key == "" || key == "bot" {
 			continue
 		}
@@ -68,7 +69,7 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 		if !ok {
 			return nil, sql.ErrNoRows
 		}
-		c.Room, c.key = room, key
+		c.Room, c.key, c.byHeader = room, key, i == 0
 		return nil, nil
 	}
 	return c.Redirect("/session/new"), nil
@@ -82,7 +83,7 @@ type BotMessages struct {
 
 func (c BotMessages) actions() web.Actions {
 	c.Views = loadViews(appendPost)
-	return web.BindActions(c, web.Methods[*BotMessages]{Create: (*BotMessages).Create}, botRequests)
+	return web.BindActions(c, web.Methods[*BotMessages]{Index: (*BotMessages).Index, Create: (*BotMessages).Create}, botRequests)
 }
 
 func botRequests(next http.HandlerFunc) http.HandlerFunc {
@@ -170,7 +171,8 @@ func (c *BotMessages) publish(ctx context.Context, draft domain.Draft) (web.Resp
 }
 
 func absoluteURL(r *http.Request, path string) string {
-	u := url.URL{Scheme: "http", Host: r.Host, Path: path}
+	path, query, _ := strings.Cut(path, "?")
+	u := url.URL{Scheme: "http", Host: r.Host, Path: path, RawQuery: query}
 	if web.IsHTTPS(r) {
 		u.Scheme = "https"
 	}
