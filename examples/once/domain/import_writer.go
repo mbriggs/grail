@@ -159,7 +159,14 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 		return preparedBody{}, err
 	}
 	labels := map[string]string{}
-	markup, err := h.plan.Markup(m, func(p imports.Person) (string, error) {
+	tokens := make(map[string]string)
+	sign := func(p imports.Person) (string, error) {
+		if token, ok := tokens[p.ID]; ok {
+			return token, nil
+		}
+		if p.ID == "" {
+			return "", imports.ErrUnreadable
+		}
 		id, err := h.person(ctx, tx, p)
 		if err != nil {
 			return "", err
@@ -168,8 +175,18 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 		// Keep the signed slot even when Discord hasn't granted membership
 		// yet. Display always resolves visibility against current membership.
 		labels[ref] = "@"
-		return keys.user.Sign(ref, time.Time{})
-	})
+		token, err := keys.user.Sign(ref, time.Time{})
+		tokens[p.ID] = token
+		return token, err
+	}
+	// Discord can list people even when their names are missing from
+	// the exported text. Import their identities without granting access.
+	for _, p := range m.Mentions {
+		if _, err := sign(p); err != nil {
+			return preparedBody{}, err
+		}
+	}
+	markup, err := h.plan.Markup(m, sign)
 	if err != nil {
 		return preparedBody{}, err
 	}

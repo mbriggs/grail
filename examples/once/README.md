@@ -90,6 +90,12 @@ with no progress for ten minutes can be retried. Successful imports remove
 the archive and return you to the first room. Failed imports keep the
 archive in the database for retry, including when you choose another file.
 
+Discord channels become closed rooms for the importer and authors.
+Public threads join their parent room if it has already been imported.
+Private threads and threads without a known parent get separate rooms.
+A mention can create an account but grants no access to a closed room.
+New accounts join open rooms.
+
 Discord exports omit email addresses. Slack users with a matching address
 keep their account. For someone without an address, open their profile
 from **All people** as an administrator and share the auto-login link

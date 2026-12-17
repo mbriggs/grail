@@ -164,6 +164,10 @@ func TestImportAtomicity(t *testing.T) {
 	}
 	checkHistory(t, h.db, map[string]int{"users": 1, "messages": 0, "message_files": 0, "message_search_index": 0, "boosts": 0, "import_origins": 0})
 	exec("DROP TRIGGER stop_import")
+	if err := h.write(ctx, 1, imports.Message{Key: "slack/message/C01/empty", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, h.db, map[string]int{"messages": 0, "import_origins": 0})
 	// Force both callers past the fast check before either starts its transaction.
 	h.db.SetMaxOpenConns(2)
 	download := h.fetch
@@ -324,4 +328,54 @@ func TestImportAvatar(t *testing.T) {
 		t.Fatalf("got %d downloads", requests)
 	}
 	checkHistory(t, h.db, map[string]int{"avatars": 1, "avatars WHERE version=123 AND data=x'01'": 1, "messages": 10})
+}
+
+func TestDiscordAccess(t *testing.T) {
+	h := exportHistory(t, "discord")
+	load := func(channel, id string) {
+		t.Helper()
+		raw := `{"channel":{` + channel + `},"messages":[{"id":"` + id + `","timestamp":"2024-01-01T00:00:00Z","author":{"id":"4","name":"Pat"},"content":"hello","mentions":[{"id":"9","name":"Zed"}]}]}`
+		p, err := imports.Inspect(strings.NewReader(raw), int64(len(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ImportHistory(t.Context(), h.db, 1, p, 1024); err != nil {
+			t.Fatal(err)
+		}
+	}
+	load(`"id":"10","name":"general"`, "11")
+	load(`"id":"11","name":"public","type":"GuildPublicThread","categoryId":"10"`, "12")
+	load(`"id":"13","name":"private","type":"GuildPrivateThread","categoryId":"10"`, "14")
+	load(`"id":"15","name":"orphan","type":"GuildPublicThread","categoryId":"99"`, "16")
+	checkHistory(t, h.db, map[string]int{
+		"rooms WHERE name='general' AND messages_count=2":                                        1,
+		"rooms WHERE name IN ('private','orphan') AND type='Rooms::Closed' AND messages_count=1": 2,
+		"users WHERE name='Pat'": 1,
+		"users WHERE name='Zed'": 1,
+		"memberships JOIN users ON users.id=user_id WHERE users.name='Zed' AND room_id=1":  1,
+		"memberships JOIN users ON users.id=user_id WHERE users.name='Zed' AND room_id<>1": 0,
+		"memberships JOIN users ON users.id=user_id WHERE users.name='Pat' AND room_id<>1": 3,
+	})
+}
+
+func TestSlackDestination(t *testing.T) {
+	h := exportHistory(t, "slack")
+	jason := h.plan.Members["U01"]
+	jason.Email = strings.ToUpper(jason.Email)
+	h.plan.Members["U01"] = jason
+	ctx := t.Context()
+	if _, err := (Draft{Body: "first"}).Publish(ctx, h.db, 1, 1, func(Post) ([]byte, error) { return []byte("posted"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	h.fetch = func(context.Context, string, imports.File) (*storage.Upload, error) { return nil, nil }
+	if err := h.run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, h.db, map[string]int{
+		"import_origins WHERE key='slack/user/U01' AND user_id=1":   1,
+		"rooms WHERE id=1 AND messages_count=1":                     1,
+		"rooms WHERE name='general' AND id<>1 AND messages_count=7": 1,
+		"messages WHERE body LIKE '%notes.txt couldn%copied over%'": 1,
+		"messages WHERE body LIKE '%xoxe-123%'":                     0,
+	})
 }

@@ -7150,3 +7150,14 @@ Go client ran FFmpeg on Once’s MP4 and two MOV fixtures. Only the MOVs
 needed copies. A black-to-white 4:4:4 clip produced a white poster and
 a playback copy. Deadline, pixel, upload, edit, publication and Chromium
 media tests passed under race. The inventory maps 943 of 994 cases.
+
+### Campfire import comparisons
+
+Once passed 51 cases with 170 assertions. TestDiscordAccess first found
+no account for a person listed only in mention metadata. Both apps grant
+new accounts membership in open rooms. The regression verifies that
+account and excludes it from the imported rooms. The race run covered
+separate channel uploads, thread visibility, mixed-case Slack identity,
+broken downloads, retries and Chromium progress. The [inventory](examples/once/testdata/inventory.rb)
+checks all 994 case locations across 146 files against named tests.
+It checks mapping completeness only.

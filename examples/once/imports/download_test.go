@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 type downloadTransport func(*http.Request) (*http.Response, error)
@@ -70,5 +71,15 @@ func TestDownload(t *testing.T) {
 	cancel()
 	if _, err := (Plan{Source: "slack"}).Download(ctx, "", File{"notes", "https://example.org"}, 7); err != context.Canceled {
 		t.Fatal(err)
+	}
+}
+
+func TestDroppedDownload(t *testing.T) {
+	tr := downloadTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, ContentLength: 7, Body: io.NopCloser(io.MultiReader(strings.NewReader("Ship"), iotest.ErrReader(io.ErrUnexpectedEOF)))}, nil
+	})
+	if file := download(t.Context(), tr, File{"notes.txt", "https://example.org"}, 7); file != nil {
+		file.Close()
+		t.Fatal("kept incomplete file")
 	}
 }

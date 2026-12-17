@@ -876,12 +876,15 @@ github.com/mbriggs/grail/examples/once/imports.TestSlackResume
 github.com/mbriggs/grail/examples/once/imports.TestImportMarkup
 github.com/mbriggs/grail/examples/once/imports.TestImportMentions
 github.com/mbriggs/grail/examples/once/domain.TestImportHistory
+github.com/mbriggs/grail/examples/once/domain.TestDiscordAccess
+github.com/mbriggs/grail/examples/once/domain.TestSlackDestination
 github.com/mbriggs/grail/examples/once/domain.TestImportedSignIn
 github.com/mbriggs/grail/examples/once/domain.TestImportedFileQuote
 github.com/mbriggs/grail/examples/once/domain.TestImportAtomicity
 github.com/mbriggs/grail/examples/once/domain.TestImportBoundaries
 github.com/mbriggs/grail/examples/once/domain.TestResumeHistory
 github.com/mbriggs/grail/examples/once/imports.TestDownload
+github.com/mbriggs/grail/examples/once/imports.TestDroppedDownload
 github.com/mbriggs/grail/examples/once/domain.TestQueuedImport
 github.com/mbriggs/grail/examples/once/domain.TestStalledImport
 github.com/mbriggs/grail/examples/once/domain.TestImportFailures

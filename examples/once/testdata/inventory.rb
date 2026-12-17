@@ -20,6 +20,7 @@ begin
 
   root = File.expand_path("../../..", __dir__)
   packages = {
+    "imports" => "examples/once/imports",
     "boot" => "examples/once/internal/boot",
     "cache" => "cache", "view" => "internal/view", "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
     "sqlite" => "record/sqlite", "worker" => "examples/once/cmd/worker", "mailer" => "mailer",
@@ -39,6 +40,8 @@ begin
     "integration" => "integration-cases.txt", "script" => "script-cases.txt", "lib" => "lib-cases.txt",
     "models" => "model-cases.txt"
   }
+  unknown = cases.map { |file, *| file.split("/")[1] }.uniq - maps.keys
+  raise "Unmapped suites: #{unknown.join(', ')}" unless unknown.empty?
   maps.each do |kind, filename|
     mapped = []
     comparisons = []
@@ -51,12 +54,6 @@ begin
       comparisons.concat(tests.split(",").map { |test| kind == "system" ? "web.TestBrowser#{test}" : test })
     end
     expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
-    if kind == "models"
-      suites = mapped.map(&:first).uniq
-      pending = expected.reject { |file, _| suites.include?(file) }
-      raise "Unexpected remaining model cases" unless pending.size == 51
-      expected -= pending
-    end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered
     raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?

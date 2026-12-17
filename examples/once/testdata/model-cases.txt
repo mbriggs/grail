@@ -75,3 +75,18 @@ message/attachment 53 | domain.TestVideoRedelivery | An unreadable video stays d
 message/playable_video 6,25,33 | media.TestPlayback,domain.TestVideoPublication,web.TestVideoPlayback,web.TestBrowserMessageMedia | Encode HEVC, remux compatible MOV and keep compatible MP4. Serve authorized ranges on the copy and retain original bytes.
 message/playable_video 41,50 | domain.TestVideoRedelivery,domain.TestVideoPublication,domain.TestReplacedVideo | Skip failed conversion and discard a late copy on deletion or replacement.
 message/playable_video 61 | web.TestMessageFiles,media.TestAudioDuration | Images use local thumbnails and audio uses duration probing alone.
+import/archive 4,12,18 | imports.TestDiscovery,imports.TestExports | Ignore macOS metadata and unwrap a common folder. Accept standalone Discord JSON.
+import/archive 30,48,63 | imports.TestArchiveBounds | Bound decompression and reject damaged archives and invalid JSON.
+import/discord/text 4,10,15,19,26 | imports.TestImportMarkup,imports.TestImportMentions | Preserve formatting, links, code, emoji, quotes and longest whole-name matches using signed references.
+import/discord 9,40,50,56,65 | domain.TestDiscordAccess,domain.TestImportHistory,imports.TestDiscordMessages | Merge separately uploaded public threads with known parents. Isolate private and orphan threads. Import mentioned users without granting membership.
+import/discord 75,98,110 | imports.TestMessageOrder,imports.TestExports,domain.TestImportHistory,domain.TestImportBoundaries | Keep embeds and command replies, omit ordinary link previews, resolve bundled backslash paths and use fallback text for unavailable files.
+import/discord 118,124 | imports.TestDiscovery,imports.TestArchiveBounds,domain.TestImportFailures | Recognize a channel named messages and explain invalid input.
+import/download 8,15,21,29,41 | imports.TestDownload | Bound redirects and body size, reject private destinations, invalid addresses and login responses.
+import/download 35 | imports.TestDroppedDownload | Discard partial bytes on a broken response.
+import/origin 4,10 | domain.TestImportAtomicity,domain.TestResumeHistory | Race repeated writes and reconstruct deleted destinations.
+import/slack/people 4,12 | domain.TestImportHistory,domain.TestSlackDestination | Preserve guests without email and match mixed-case addresses to existing users.
+import/slack/text 9,16,23,27,32,36 | imports.TestImportMarkup,imports.TestImportMentions | Convert formatting, tokens, quotes and code. Preserve literal brackets.
+import/slack 10,57,65 | imports.TestSlackMessages,domain.TestImportHistory | Replay the export without duplicate records, notifications or unread markers.
+import/slack 73,83,94 | domain.TestSlackDestination,imports.TestSlackResume | Preserve existing history, omit private download tokens and skip link previews.
+import/writer 8,14,25 | domain.TestImportAtomicity,domain.TestImportedFileQuote,domain.TestImportHistory | Commit source identity with content, quote same-room messages, place files after text and omit empty posts.
+import 4,19,39,47,56 | domain.TestImportFailures,domain.TestWaitingImport,domain.TestStalledImport,web.TestOverlappingImports,web.TestBrowserImports | Retry a crash, serialize imports, reject duplicate claims and distinguish waiting from stalled work.
