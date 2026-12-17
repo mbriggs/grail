@@ -1,4 +1,4 @@
-package video
+package media
 
 import (
 	"bytes"
@@ -95,5 +95,33 @@ func TestPrepare(t *testing.T) {
 	}
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 2 {
 		t.Fatal(files, err)
+	}
+}
+
+func TestAudioDuration(t *testing.T) {
+	if _, err := Prepare(t.Context(), nil, "audio/webm"); !errors.Is(err, ErrMedia) {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for _, tc := range []struct {
+		probe string
+		want  float64
+	}{
+		{`{"streams":[{}],"format":{"duration":"2.008"}}`, 2.008},
+		{`{"streams":[{"duration":"2.04"}],"format":{"duration":"7"}}`, 2.04},
+		{`{"streams":[],"format":{"duration":"4"}}`, 0},
+		{`{"streams":[{"duration":"NaN"}],"format":{"duration":"+Inf"}}`, 0},
+		{`{"streams":[{"duration":"-1"}]}`, 0},
+		{"invalid", 0},
+	} {
+		script := "#!/bin/sh\ncase \"$*\" in *'-select_streams a:0'*) echo '" + tc.probe + "' ;; *) exit 1 ;; esac"
+		if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Prepare(t.Context(), strings.NewReader("input"), "audio/webm")
+		if r.Duration != tc.want || r.MP4 != nil || r.Poster != nil || (tc.want == 0 && !errors.Is(err, ErrMedia)) || (tc.want != 0 && err != nil) {
+			t.Fatalf("%s: %+v, %v", tc.probe, r, err)
+		}
 	}
 }

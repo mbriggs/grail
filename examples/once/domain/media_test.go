@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/storage/video"
+	"github.com/mbriggs/grail/storage/media"
 )
 
 func TestVideoPublication(t *testing.T) {
@@ -27,7 +27,7 @@ func TestVideoPublication(t *testing.T) {
 	playback := bytes.Repeat([]byte("video"), partSize/4)
 	deleted := false
 	calls := 0
-	process := func(ctx context.Context, src io.Reader, kind string) (video.Result, error) {
+	process := func(ctx context.Context, src io.Reader, kind string) (media.Result, error) {
 		calls++
 		if got, err := io.ReadAll(src); err != nil || !bytes.Equal(got, raw) || kind != "video/webm" {
 			t.Fatal(got, err, kind)
@@ -47,11 +47,11 @@ func TestVideoPublication(t *testing.T) {
 		if _, err := f.Write(playback); err != nil {
 			t.Fatal(err)
 		}
-		return video.Result{Poster: []byte("poster"), MP4: f}, nil
+		return media.Result{Poster: []byte("poster"), MP4: f}, nil
 	}
 	failure := errors.New("render")
 	reject := func(Post) ([]byte, error) { return nil, failure }
-	if err := prepareVideo(ctx, db, 1, reject, process); !errors.Is(err, failure) {
+	if err := prepareMedia(ctx, db, 1, reject, process); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	if _, err := ref.Playback(ctx, db); !errors.Is(err, sql.ErrNoRows) {
@@ -66,10 +66,10 @@ func TestVideoPublication(t *testing.T) {
 		}
 		return []byte("replace"), nil
 	}
-	if err := prepareVideo(ctx, db, 1, update, process); err != nil {
+	if err := prepareMedia(ctx, db, 1, update, process); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareVideo(ctx, db, 1, reject, process); err != nil || calls != 2 {
+	if err := prepareMedia(ctx, db, 1, reject, process); err != nil || calls != 2 {
 		t.Fatal(err, calls)
 	}
 	r, err := ref.Playback(ctx, db)
@@ -92,7 +92,7 @@ func TestVideoPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	deleted = true
-	if err := prepareVideo(ctx, db, 2, reject, process); err != nil || calls != 3 {
+	if err := prepareMedia(ctx, db, 2, reject, process); err != nil || calls != 3 {
 		t.Fatal(err, calls)
 	}
 	if _, err := db.Exec("DELETE FROM messages"); err != nil {
@@ -102,7 +102,7 @@ func TestVideoPublication(t *testing.T) {
 	if err := db.QueryRow("SELECT count(*) FROM message_video_parts").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	poll := PrepareVideos(db, reject)
+	poll := PrepareMedia(db, reject)
 	for _, want := range []bool{true, true, false} {
 		if ran, err := poll(ctx); err != nil || ran != want {
 			t.Fatal(ran, err)
@@ -129,16 +129,16 @@ func TestVideoRedelivery(t *testing.T) {
 		}
 		return []byte("replace"), nil
 	}
-	first := func(context.Context, io.Reader, string) (video.Result, error) {
-		return video.Result{Poster: []byte("first")}, nil
+	first := func(context.Context, io.Reader, string) (media.Result, error) {
+		return media.Result{Poster: []byte("first")}, nil
 	}
-	late := func(context.Context, io.Reader, string) (video.Result, error) {
-		if err := prepareVideo(ctx, db, 1, update, first); err != nil {
+	late := func(context.Context, io.Reader, string) (media.Result, error) {
+		if err := prepareMedia(ctx, db, 1, update, first); err != nil {
 			t.Fatal(err)
 		}
-		return video.Result{Poster: []byte("late")}, nil
+		return media.Result{Poster: []byte("late")}, nil
 	}
-	if err := prepareVideo(ctx, db, 1, update, late); err != nil {
+	if err := prepareMedia(ctx, db, 1, update, late); err != nil {
 		t.Fatal(err)
 	}
 	if poster, err := ref.Preview(ctx, db); err != nil || string(poster) != "first" || updates != 1 {
@@ -150,8 +150,8 @@ func TestVideoRedelivery(t *testing.T) {
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
-	broken := func(context.Context, io.Reader, string) (video.Result, error) { return video.Result{}, video.ErrMedia }
-	if err := prepareVideo(ctx, db, 2, update, broken); err != nil || updates != 1 {
+	broken := func(context.Context, io.Reader, string) (media.Result, error) { return media.Result{}, media.ErrMedia }
+	if err := prepareMedia(ctx, db, 2, update, broken); err != nil || updates != 1 {
 		t.Fatal(err, updates)
 	}
 	ref.ID = 2
@@ -179,7 +179,7 @@ func TestReplacedVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	err = prepareVideo(ctx, db, 1, render, func(_ context.Context, src io.Reader, _ string) (video.Result, error) {
+	err = prepareMedia(ctx, db, 1, render, func(_ context.Context, src io.Reader, _ string) (media.Result, error) {
 		called = true
 		if _, err := db.Exec(`DELETE FROM message_files WHERE message_id=1;
 INSERT INTO message_files(message_id,filename,byte_size,media_type) VALUES(1,'new.webm',8,'video/webm');
@@ -191,7 +191,7 @@ INSERT INTO message_file_parts VALUES(1,0,x'1a45dfa36e657721')`); err != nil {
 				t.Errorf("read replacement %x: %v", got, err)
 			}
 		}
-		return video.Result{Poster: []byte("stale")}, nil
+		return media.Result{Poster: []byte("stale")}, nil
 	})
 	if err != nil || !called {
 		t.Fatal("video processing", err)
@@ -199,4 +199,51 @@ INSERT INTO message_file_parts VALUES(1,0,x'1a45dfa36e657721')`); err != nil {
 	if got, err := ref.Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("published stale poster %q: %v", got, err)
 	}
+}
+
+func TestAudioPublication(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	ref := MessageRef{Viewer: 1, Room: 1, ID: 1}
+	d := Draft{File: upload("note.mp3", []byte("ID3recording"))}
+	render := func(p Post) ([]byte, error) {
+		if p.Duration != 0 {
+			t.Errorf("new attachment inherited duration %v", p.Duration)
+		}
+		return []byte("posted"), nil
+	}
+	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+		t.Fatal(err)
+	}
+	reject := func(Post) ([]byte, error) { return nil, errors.New("worker replaced an active player") }
+	check := func(seconds float64) {
+		t.Helper()
+		detail, err := ref.Find(ctx, db)
+		if err != nil || detail.Post.Duration != seconds || !detail.Post.Audio() {
+			t.Fatal(detail, err)
+		}
+	}
+	process := func(ctx context.Context, src io.Reader, kind string) (media.Result, error) {
+		if kind != "audio/mpeg" {
+			t.Fatal(kind)
+		}
+		return media.Result{Duration: 2.04}, nil
+	}
+	if err := prepareMedia(ctx, db, 1, reject, process); err != nil {
+		t.Fatal(err)
+	}
+	check(2.04)
+	if _, err := ref.Update(ctx, db, d, render); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	stale := func(ctx context.Context, src io.Reader, kind string) (media.Result, error) {
+		_, err := ref.Update(ctx, db, d, render)
+		return media.Result{Duration: 7}, err
+	}
+	if err := prepareMedia(ctx, db, 1, reject, stale); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
 }

@@ -247,7 +247,7 @@ CREATE TABLE "message_files" (
     playable_size INTEGER CHECK (playable_size > 0),
     file_id TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16))))
         CHECK (length(file_id) = 32 AND file_id NOT GLOB '*[^0-9a-f]*')
-)
+, duration REAL CHECK (duration > 0))
 ;
 CREATE TABLE searches (
     id INTEGER PRIMARY KEY,
@@ -570,3 +570,4 @@ INSERT INTO schema_migrations(version) VALUES (20261217002500);
 INSERT INTO schema_migrations(version) VALUES (20261217005500);
 INSERT INTO schema_migrations(version) VALUES (20261217022000);
 INSERT INTO schema_migrations(version) VALUES (20261217030000);
+INSERT INTO schema_migrations(version) VALUES (20261217151000);

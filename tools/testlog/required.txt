@@ -806,8 +806,10 @@ github.com/mbriggs/grail/examples/once/web.TestOptionalAttachment
 github.com/mbriggs/grail/examples/once/web.TestUploadTypes
 github.com/mbriggs/grail/examples/once/web.TestReplaceMessageFile
 github.com/mbriggs/grail/examples/once/web.TestVideoPlayback
-github.com/mbriggs/grail/storage/video.TestPlayback
-github.com/mbriggs/grail/storage/video.TestPrepare
+github.com/mbriggs/grail/storage/media.TestPlayback
+github.com/mbriggs/grail/storage/media.TestPrepare
+github.com/mbriggs/grail/storage/media.TestAudioDuration
+github.com/mbriggs/grail/examples/once/domain.TestAudioPublication
 github.com/mbriggs/grail/examples/once/domain.TestVideoPublication
 github.com/mbriggs/grail/examples/once/domain.TestReplacedVideo
 github.com/mbriggs/grail/examples/once/domain.TestVideoRedelivery

@@ -1,5 +1,5 @@
-// Package video prepares posters and browser playback copies with FFmpeg.
-package video
+// Package media measures audio duration and prepares posters and browser playback copies with FFmpeg.
+package media
 
 import (
 	"bytes"
@@ -11,19 +11,21 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
-// Result contains a PNG poster and, when needed, an open H.264 MP4.
+// Result contains audio duration in seconds or a video PNG poster and, when needed, an open H.264 MP4.
 // The caller must close MP4 after saving it.
 type Result struct {
-	Poster []byte
-	MP4    *os.File
+	Duration float64
+	Poster   []byte
+	MP4      *os.File
 }
 
-// ErrMedia indicates an unsupported, unreadable or over-budget video.
+// ErrMedia indicates an unsupported, unreadable or over-budget file.
 // Keep the original available for download.
-var ErrMedia = errors.New("video: cannot prepare media")
+var ErrMedia = errors.New("media: cannot prepare media")
 
 const maxBytes = 256 << 20
 
@@ -34,9 +36,12 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+	if src == nil {
+		return Result{}, ErrMedia
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	dir, err := os.MkdirTemp("", "grail-video-")
+	dir, err := os.MkdirTemp("", "grail-media-")
 	if err != nil {
 		return Result{}, err
 	}
@@ -44,6 +49,9 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	path := filepath.Join(dir, "original")
 	if err := stage(path, src); err != nil {
 		return Result{}, err
+	}
+	if strings.HasPrefix(media, "audio/") {
+		return audio(ctx, path)
 	}
 	plan, err := inspect(ctx, path, media)
 	if err != nil {
@@ -155,7 +163,7 @@ func (w limitedOutput) Write(p []byte) (int, error) {
 }
 
 func run(ctx context.Context, tool, path string, out *bytes.Buffer, max int, args ...string) error {
-	input := []string{"-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,ogg,avi", "-max_pixels", "16000000", "-threads", "2", "-i", path}
+	input := []string{"-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,ogg,avi,mp3,wav,flac,aac", "-max_pixels", "16000000", "-threads", "2", "-i", path}
 	cmd := exec.CommandContext(ctx, tool, append(input, args...)...)
 	// The codec processes have no use for application credentials.
 	cmd.Env = []string{"LC_ALL=C"}

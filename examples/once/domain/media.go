@@ -11,22 +11,22 @@ import (
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/storage/video"
+	"github.com/mbriggs/grail/storage/media"
 )
 
-const videos sqlitejob.Queue[int64] = "messages.video"
+const mediaJobs sqlitejob.Queue[int64] = "messages.media"
 
-func PrepareVideos(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
-	return videos.Poll(db, func(ctx context.Context, _ int64, id int64) error {
-		return prepareVideo(ctx, db, id, render, video.Prepare)
+func PrepareMedia(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
+	return mediaJobs.Poll(db, func(ctx context.Context, _ int64, id int64) error {
+		return prepareMedia(ctx, db, id, render, media.Prepare)
 	})
 }
 
 // Pin the original across replacement. Run codecs without a transaction or a pool slot.
-func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) ([]byte, error), prepare func(context.Context, io.Reader, string) (video.Result, error)) error {
+func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) ([]byte, error), prepare func(context.Context, io.Reader, string) (media.Result, error)) error {
 	var size int64
 	var kind, fileID string
-	err := sqlite.ScanRow(ctx, db, "SELECT byte_size,media_type,file_id FROM message_files WHERE message_id=? AND preview IS NULL AND media_type LIKE 'video/%'", []any{id}, &size, &kind, &fileID)
+	err := sqlite.ScanRow(ctx, db, "SELECT byte_size,media_type,file_id FROM message_files WHERE message_id=? AND preview IS NULL AND duration IS NULL AND (media_type LIKE 'video/%' OR media_type LIKE 'audio/%')", []any{id}, &size, &kind, &fileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -42,11 +42,17 @@ func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	if errors.Is(err, video.ErrMedia) {
-		report.Send(ctx, err, report.Options{Source: "campfire.video"})
+	if errors.Is(err, media.ErrMedia) {
+		report.Send(ctx, err, report.Options{Source: "campfire.media"})
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	// Leave any player already in use alone. Fresh reads can show the
+	// duration even before the browser requests the original.
+	if result.Duration > 0 {
+		_, err := db.ExecContext(ctx, "UPDATE message_files SET duration=? WHERE message_id=? AND file_id=? AND duration IS NULL", result.Duration, id, fileID)
 		return err
 	}
 	var length *int64

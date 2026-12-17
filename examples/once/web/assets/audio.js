@@ -6,11 +6,8 @@ const visiblePlayers = new IntersectionObserver(entries => {
     visiblePlayers.unobserve(target)
     const audio = target.querySelector("audio")
     audio.preload = "metadata"
-    // WebKit needs a typed source for fragmented MP4. Let the browser
-    // sniff types it doesn't recognize (e.g. audio/wave in Chromium).
     const source = audio.querySelector("source")
     if (source && audio.readyState === 0 && audio.paused) {
-      if (!audio.canPlayType(source.type)) source.removeAttribute("type")
       audio.load()
     }
   }
@@ -26,7 +23,12 @@ export function audioTime(seconds) {
 customElements.define("campfire-audio", class extends HTMLElement {
   connectedCallback() {
     const audio = this.querySelector("audio")
-    visiblePlayers.observe(this)
+    // WebKit needs a typed source for fragmented MP4. Let the browser
+    // sniff types it doesn't recognize (e.g. audio/wave in Chromium).
+    const source = audio.querySelector("source")
+    if (source?.type && !audio.canPlayType(source.type)) source.removeAttribute("type")
+    const measured = Number(this.dataset.duration) || 0
+    if (!measured) visiblePlayers.observe(this)
     if (!audio.controls) return
 
     const toggle = document.createElement("button")
@@ -43,7 +45,7 @@ customElements.define("campfire-audio", class extends HTMLElement {
       toggle.ariaLabel = toggle.textContent + " " + this.dataset.name
     }
     const update = () => {
-      const duration = Number.isFinite(audio.duration) ? audio.duration : 0
+      const duration = Number.isFinite(audio.duration) ? audio.duration : measured
       position.max = duration
       position.value = audio.currentTime
       position.ariaValueText = audioTime(audio.currentTime)

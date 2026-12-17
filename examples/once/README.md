@@ -12,7 +12,7 @@ bin/grail server --worker ./cmd/worker
 ```
 
 One terminal runs HTTP, Cable and the [worker](cmd/worker/main.go).
-The worker handles cleanup, imports, webhooks and video preparation.
+The worker handles cleanup, imports, webhooks and media preparation.
 Ctrl-C stops both processes. For separate supervision, run the server
 without `--worker` and start `go run ./cmd/worker` in a second terminal
 with the same database and environment.
@@ -518,12 +518,14 @@ notes use the same file limit as uploads. The browser uses
 [fix-webm-duration 1.0.6](FIX-WEBM-DURATION-LICENSE) for WebM recordings.
 
 Install FFmpeg with libx264 and ffprobe on the worker PATH. The
-[video worker](../../storage/video/README.md) prepares a poster and,
+[media worker](../../storage/media/README.md) prepares a poster and,
 when needed, an MP4 while the main worker continues handling messages
 and mail. The player updates in the room when the job finishes.
 Videos above 256 MiB or with unsupported codecs keep their original
 download and depend on browser playback support.
-Audio controls load metadata when the message comes into view. Use
+The same worker measures audio duration. On the next page load, the
+player can show it without fetching the file. Until then, visible
+players request metadata from the original. Use
 Download to save the original even if the browser cannot play it.
 The app identifies files during upload and uses the browser's declared
 type to distinguish audio and video in shared containers. This hint

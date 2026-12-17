@@ -3122,11 +3122,11 @@ size still use `storage.Thumbnail`. The two Campfire emoji handlers
 drop their separate format probes. No new dependency, generated code
 or query. See [account tests and allocation costs](COVERAGE.md#account-settings-and-logo-variants).
 
-### D112. Where does video preparation run?
+### D112. Where does media preparation run?
 
 [Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/models/message/playable_video.rb)
 schedules a copy and selects codecs in its model. Rails extracts a
-poster in Active Storage. Put both operations in [storage/video](storage/video/README.md)
+poster in Active Storage. Put both operations in [storage/media](storage/media/README.md)
 so Campfire and a generated shop can pass one reader. Keep ffmpeg out
 of the HTTP process. The SQLite supervisor runs a separate serial video
 worker so a long encode leaves mail and cleanup free to progress.
@@ -3138,6 +3138,18 @@ The immutable parts table adds about 220 generated lines. The extra
 worker polls when idle and conversion uses temporary disk. Build time,
 binary growth and peak memory remain unmeasured. The copy limit and
 PNG poster differ from Once. See [verification](COVERAGE.md#campfire-video-playback).
+
+Once analyzes audio on upload. Use the same worker and reader for
+audio and video. An external shop can read `media.Prepare`'s duration
+in seconds without learning a second API. Campfire adds one queued
+job per audio upload, one lookup, a read per MiB and a conditional
+update keyed by file identity. No new timeline query or idle poller.
+Players already on screen can use browser metadata without a playback
+reset. A busy encoder can delay duration display in a new session.
+
+The shared package adds 43 production lines. Campfire adds about ten
+handwritten lines and nine generated lines for one nullable column.
+Build size, compile time and allocations remain unmeasured.
 
 ### D113. Who checkpoints a SQLite application database?
 

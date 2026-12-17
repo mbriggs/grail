@@ -24,7 +24,7 @@ begin
     "sqlite" => "record/sqlite", "worker" => "examples/once/cmd/worker", "mailer" => "mailer",
     "web" => "examples/once/web", "domain" => "examples/once/domain",
     "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
-    "publichttp" => "publichttp", "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
+    "publichttp" => "publichttp", "actioncable" => "actioncable", "storage" => "storage", "media" => "storage/media", "inventory" => "examples/sqlite"
   }
   registered = packages.flat_map do |package, path|
     Dir[File.join(root, path, "*_test.go")].flat_map do |file|
@@ -52,7 +52,6 @@ begin
     if kind == "lib"
       pending = %w[
         rails_ext/action_text_attachables rails_ext/actiontext_opengraph_embeds
-        rails_ext/container_duration_audio_analyzer
         restricted_http/private_network_guard
         web_push/connections web_push/persistent_request web_push/pool
       ].map { |suite| "test/lib/#{suite}_test.rb" }

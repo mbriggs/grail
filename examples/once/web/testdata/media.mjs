@@ -69,7 +69,7 @@ try {
   const preview = new URL(raw, url)
   preview.search = "?preview"
   assert.equal((await context.request.get(preview.href)).status(),404)
-  assert.equal((await context.request.get(worker)).status(),200)
+  for (const kind of ["audio","video"]) assert.equal((await context.request.get(worker)).status(),200,kind)
   await page.locator('video[poster][src$="?playable"]').waitFor()
   const poster = await context.request.get(url+await video.getAttribute("poster"))
   assert.equal(poster.headers()["content-type"],"image/png")
@@ -84,7 +84,14 @@ try {
     assert.equal(await video.evaluate(node => node.videoWidth),64)
   }
   assert.deepEqual(await (await context.request.get(url+raw)).body(),Buffer.from(clip))
+  assert.ok(await paused.evaluate(node => node.isConnected))
   await page.reload()
+  await audio.getByText("0:02").waitFor()
+  assert.equal(Number(await audio.getAttribute("data-duration")),2)
+  assert.equal(await audio.locator("audio").getAttribute("preload"),"none")
+  assert.equal(await audio.locator("input").getAttribute("max"),"2")
+  await play.click()
+  await page.getByRole("button",{name:"Pause tone.wav"}).click()
   await play.waitFor()
   await page.locator('video[poster][src$="?playable"]').waitFor()
   await page.goto(url+(await download.getAttribute("href")).replace("/attachment",""))

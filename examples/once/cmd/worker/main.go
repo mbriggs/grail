@@ -47,7 +47,7 @@ func run(args []string) error {
 	imports := job.Worker{Queues: []job.Poll{domain.ImportJobs(db, limit)}}
 	bots := job.Worker{Queues: []job.Poll{domain.Webhooks(db, limit, web.RenderCreation())}}
 	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
-	videos := job.Worker{Queues: []job.Poll{domain.PrepareVideos(db, web.RenderUpdate())}}
+	media := job.Worker{Queues: []job.Poll{domain.PrepareMedia(db, web.RenderUpdate())}}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
 		poll, err := pushMessages(db, key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 		if err != nil {
@@ -68,7 +68,7 @@ func run(args []string) error {
 		worker.Queues = append(worker.Queues, polls...)
 	}
 	supervisor := job.Supervisor{}
-	processes := []job.Process{worker.Process("default"), videos.Process("transcoding"), bots.Process("webhooks"), imports.Process("imports")}
+	processes := []job.Process{worker.Process("default"), media.Process("transcoding"), bots.Process("webhooks"), imports.Process("imports")}
 	if check {
 		if err := supervisor.CheckSQLite(processes...); err != nil {
 			return err

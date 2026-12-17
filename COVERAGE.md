@@ -6392,7 +6392,7 @@ A generated shop used Once's clip.mp4, clip-hevc.mov and alpha-centuri.mov.
 The MP4 needed no copy, ffprobe found H.264 and AAC after conversion,
 and remuxing preserved the encoded video checksum. A playlist failed.
 
-[SQLite](examples/once/domain/video_test.go) covers edits and deletion
+[SQLite](examples/once/domain/media_test.go) covers edits and deletion
 during conversion, failed rendering, revocation between parts and
 competing deliveries. Removing the final preview guard in a Go overlay
 replaced the winning poster and rendered twice. The regression failed.
@@ -6560,7 +6560,7 @@ deletes a post between the count and page reads. The first snapshot sees
 both and the next sees neither. Once's bot controller, message pagination
 and room counter suites passed 38 tests with 134 assertions.
 
-[TestReplacedVideo](examples/once/domain/video_test.go) swaps a same-size
+[TestReplacedVideo](examples/once/domain/media_test.go) swaps a same-size
 attachment while the codec runs. Before checking file identity, both the
 download and the codec read replacement bytes and the old poster attached
 to the new file. All three operations now stop at the replacement.
@@ -7028,3 +7028,9 @@ Once image loaders (config/initializers/vips.rb) passed 16 cases.
 `bin/rails test test/lib/vips_loader_policy_test.rb -v` skipped NIfTI
 because libvips lacks niftiload. Before explicit codec selection, importing
 BMP and TIFF enabled both and a foreign header parser ran on uploads.
+
+Once's two audio analyzer tests passed. The external shop measured
+2.008 s for voice-note.webm and 2.024 s for tone.mp3 and rejected a
+playlist. Removing the container fallback failed TestAudioDuration.
+TestAudioPublication replaces a file during analysis on a one-connection
+pool and checks that the late duration never appears.

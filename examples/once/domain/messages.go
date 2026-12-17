@@ -49,6 +49,7 @@ type Post struct {
 	Body                        Body
 	Filename, MediaType, FileID string
 	HasPreview, HasPlayback     bool
+	Duration                    float64
 	Boosts                      []*Reaction
 }
 
@@ -205,7 +206,7 @@ type History struct {
 	Before, After, Around int64
 }
 
-const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.file_id,''),m.created_at,` + avatarFields
+const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.duration,0),coalesce(f.file_id,''),m.created_at,` + avatarFields
 const historyFields = postFields + ",'' FROM messages m"
 const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + avatarJoins + `
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
@@ -434,7 +435,7 @@ type postRow struct {
 
 func (r *postRow) fields(last any) []any {
 	return []any{&r.ID, &r.RoomID, &r.source, &r.ClientID, &r.Author, &r.CreatorID, &r.Filename, &r.MediaType,
-		&r.HasPreview, &r.HasPlayback, &r.FileID, &r.CreatedAt, &r.photo.secret, &r.photo.version, last}
+		&r.HasPreview, &r.HasPlayback, &r.Duration, &r.FileID, &r.CreatedAt, &r.photo.secret, &r.photo.version, last}
 }
 
 func (r *postRow) post() (Post, error) {

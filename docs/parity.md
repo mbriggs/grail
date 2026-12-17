@@ -835,9 +835,12 @@ the microphone and preview UI. [TestBrowserVoiceNotes](../examples/once/web/test
 feeds a Web Audio tone to Chromium's MediaRecorder, checks permission
 races and track release, and plays the stored clip. Disabling WebM repair
 failed the duration check. Once's five recording tests passed 48 assertions.
-[Video preparation](../storage/video/README.md) generates a PNG poster
+[Audio duration](../storage/media/audio.go) uses the first audio stream
+or the container. Once analyzes an attachment when posting. Grail runs
+ffprobe in the media worker and shows the result on subsequent reads.
+[Video preparation](../storage/media/README.md) generates a PNG poster
 and an optional MP4. Once uses a WebP poster. Campfire publishes both
-in a [background job](../examples/once/domain/video.go) with the
+in a [background job](../examples/once/domain/media.go) with the
 replacement stream. [Verification](../COVERAGE.md#campfire-video-playback)
 covers the original, remux and transcode paths. Physical microphones,
 Safari and Firefox remain unverified.

@@ -59,7 +59,7 @@ if err != nil {
 return saveRecording(ctx, file, kind)
 ```
 
-For video posters and browser playback copies, see [video](video/README.md).
+For audio duration, video posters and browser playback copies, see [media](media/README.md).
 
 ### Image previews
 

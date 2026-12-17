@@ -1,6 +1,6 @@
 <message-file data-file="{{ data.FileID }}" data-type="{{ data.MediaType }}">
 	{% if data.Audio() %}
-		<campfire-audio data-name="{{ data.Filename }}">
+		<campfire-audio data-duration="{{ data.Duration }}" data-name="{{ data.Filename }}">
 			<audio controls preload="none"><source type="{{ data.MediaType }}" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment"></audio>
 		</campfire-audio>
 	{% end %}

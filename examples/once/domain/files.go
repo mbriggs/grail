@@ -46,8 +46,8 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFil
 	if err := sqlite.ScanRow(ctx, tx, "INSERT INTO message_files(message_id,filename,byte_size,preview,media_type) VALUES(?,?,?,?,?) RETURNING file_id", []any{id, f.Filename, f.ByteSize, f.Preview, f.MediaType}, &f.FileID); err != nil {
 		return err
 	}
-	if strings.HasPrefix(f.MediaType, "video/") {
-		if err := videos.Enqueue(ctx, tx, id); err != nil {
+	if strings.HasPrefix(f.MediaType, "video/") || strings.HasPrefix(f.MediaType, "audio/") {
+		if err := mediaJobs.Enqueue(ctx, tx, id); err != nil {
 			return err
 		}
 	}
@@ -168,7 +168,7 @@ func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *Me
 		return err
 	}
 	p.Filename, p.MediaType, p.FileID = file.Filename, file.MediaType, file.FileID
-	p.HasPreview, p.HasPlayback = file.Preview != nil, false
+	p.HasPreview, p.HasPlayback, p.Duration = file.Preview != nil, false, 0
 	if d.Body == "" && !d.ClearCaption && p.Body.Text == "" {
 		return indexMessage(ctx, tx, p.ID, "", file.Filename)
 	}

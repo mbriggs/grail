@@ -1,13 +1,16 @@
-# Video previews and playback
+# Audio duration and video playback
 
-Run `video.Prepare` in a background worker with FFmpeg and ffprobe on
+Run `media.Prepare` in a background worker with FFmpeg and ffprobe on
 its PATH. Use a build with libx264, AAC and PNG support. Keep the
 original available for download, including when conversion fails.
 
 ```go
-result, err := video.Prepare(ctx, original, mediaType)
+result, err := media.Prepare(ctx, original, mediaType)
 if err != nil {
     return err
+}
+if result.Duration > 0 {
+    return saveAudioSeconds(ctx, messageID, result.Duration)
 }
 if result.MP4 != nil {
     defer result.MP4.Close()
@@ -16,7 +19,12 @@ return publish(ctx, messageID, result.Poster, result.MP4)
 ```
 
 Pass a reader positioned at the start and the detected media type.
-Prepare returns a PNG up to 1200 × 800. For H.264 with optional AAC
+For an `audio/` type, Prepare returns the duration in seconds from
+the first audio stream or, for formats such as WebM, the container.
+An absent audio stream or unknown duration returns `media.ErrMedia`.
+Audio probing requires only ffprobe.
+
+For video, Prepare returns a PNG up to 1200 × 800. For H.264 with optional AAC
 already in MP4, the player can use the original. Other containers with
 those codecs get a new MP4 without re-encoding. Other videos get an
 H.264 copy up to 1920 × 1920 with AAC when audio is present. Copies
@@ -31,7 +39,7 @@ formats, protocols and pixels but do not sandbox the codecs. A hard kill
 can leave temporary files. Use a private temporary directory with cleanup
 on worker restart.
 
-[Campfire](../../examples/once/domain/video.go) treats `video.ErrMedia`
+[Campfire](../../examples/once/domain/media.go) treats `media.ErrMedia`
 as a failed conversion, reports it and keeps the original. This includes
 a nonzero codec exit. Check installed encoders if many files fail.
 Missing executables and storage errors propagate to job retries.
