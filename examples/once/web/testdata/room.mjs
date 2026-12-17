@@ -1,3 +1,4 @@
+import {messageAction} from "./actions.mjs"
 import {readFileSync} from "node:fs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
@@ -163,10 +164,12 @@ try {
   await other.getByText("Anchor",{exact:true}).waitFor()
   assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), [...actual,"Held until the gap closes"])
   // Use the actual consumer to interrupt the reader without navigating.
+  await other.locator("article").last().getByRole("button",{name:"Message options"}).click()
   assert.equal(await other.getByRole("link", {name:"Edit message"}).count(), 0)
+  await other.keyboard.press("Escape")
   await post("Before draft", other)
-  const own = other.locator("article").last()
-  await own.getByRole("link", {name:"Edit message"}).click()
+  const own = other.locator("article").filter({hasText:"Before draft"})
+  await messageAction(own, "Edit message")
   const draft = other.locator("article lexxy-editor [contenteditable=true]")
   const replace = async (field, text) => {
     await field.press("ControlOrMeta+a")
@@ -240,7 +243,7 @@ try {
   await draft.press("Control+Enter")
   for (const tab of [page,other]) await tab.locator("article [dir=auto]").filter({hasText:"Local draft"}).waitFor()
   const moderated = page.locator("article").filter({hasText:"Local draft"})
-  await moderated.getByRole("link", {name:"Edit message"}).click()
+  await messageAction(moderated, "Edit message")
   page.once("dialog", dialog => dialog.accept())
   await page.getByRole("button", {name:"Delete message"}).click()
   await other.getByText("Local draft").waitFor({state:"detached"})
@@ -250,7 +253,7 @@ try {
   const beforeReconnect = (await reading.boundingBox()).y
   await interrupt(async () => {
     const deleted = page.locator("article").filter({hasText:"Catch up 16"})
-    await deleted.getByRole("link", {name:"Edit message"}).click()
+    await messageAction(deleted, "Edit message")
     page.once("dialog", dialog => dialog.accept())
     await page.getByRole("button", {name:"Delete message"}).click()
     await page.locator("article .message__body-content--editing").waitFor({state:"detached"})

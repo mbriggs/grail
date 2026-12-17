@@ -11,6 +11,61 @@ customElements.define("message-content", class extends HTMLElement {
   }
 })
 
+// The browser owns dismissal, focus restoration and positioning. A message
+// carries no reaction forms until its options are requested.
+customElements.define("message-actions", class extends HTMLElement {
+  connectedCallback() {
+    this.onclick = event => {
+      if (event.target.matches(".reply, .edit-message, .new-boost")) this.hidePopover()
+    }
+    this.onbeforetoggle = event => {
+      if (event.newState === "closed") return this.dispose?.()
+      const article = this.closest("article")
+      if (!this.querySelector("form")) {
+        this.append(document.getElementById("quick-boosts").content.cloneNode(true))
+        const menu = this.querySelector(".message__actions-menu")
+        menu.append(this.querySelector(".edit-message"))
+        if (article.querySelector("message-file")) menu.querySelector(".reply").remove()
+        const form = menu.querySelector("form")
+        form.dataset.turboFrame = "boosting_message_" + article.dataset.messageId
+        form.action = "/messages/" + article.dataset.messageId + "/boosts"
+        const boost = form.querySelector(".new-boost")
+        boost.href = form.action + "/new"
+        boost.dataset.turboFrame = "new_boost_message_" + article.dataset.messageId
+        form.onsubmit = () => this.hidePopover()
+      }
+      const copy = this.querySelector(".copy-link")
+      copy.textContent = "Copy link"
+      copy.onclick = async () => {
+        const link = article.querySelector(".permalink")
+        try {
+          await navigator.clipboard.writeText(link.href)
+          copy.textContent = "Copied"
+        } catch {
+          window.prompt("Copy link", link.href)
+        }
+      }
+      const file = article.querySelector("message-file a.message-file")
+      if (file) {
+        const download = document.createElement("a")
+        download.href = file.href
+        download.download = file.download
+        download.textContent = "Download"
+        copy.after(download)
+        const cancel = shareButton(download, "Share", file.closest("message-file").dataset.type)
+        this.dispose = () => {
+          cancel?.()
+          download.remove()
+        }
+      }
+    }
+  }
+
+  disconnectedCallback() {
+    this.dispose?.()
+  }
+})
+
 // Leave the download link usable without script or a native share sheet.
 customElements.define("message-file", class extends HTMLElement {
   connectedCallback() {
@@ -44,9 +99,8 @@ customElements.define("message-file", class extends HTMLElement {
   }
 })
 
-function shareButton(link, label) {
+function shareButton(link, label, type = link.closest("message-file").dataset.type) {
   const name = link.download
-  const type = link.closest("message-file").dataset.type
   if (!navigator.canShare?.({files:[new File([], name, {type})]})) return
 
   const button = document.createElement("button")

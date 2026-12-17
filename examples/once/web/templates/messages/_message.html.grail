@@ -3,9 +3,12 @@
 		<strong class="message__author">{{ data.Author }}</strong>
 		{% render "messages/presentation", data %}
 		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
-		<a class="edit-message" hidden href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit message</a>
 		<a class="permalink" data-turbo="false" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
-		<button type="button" class="reply" hidden>Reply</button>
+		{% if data.Filename != "" %}<button type="button" class="reply" hidden>Reply</button>{% end %}
+		<button type="button" class="message__options-btn" aria-label="Message options" popovertarget="actions_{{ data.ID }}">•••</button>
+		<message-actions popover id="actions_{{ data.ID }}">
+			<a class="edit-message" hidden href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit message</a>
+		</message-actions>
 	</turbo-frame>
 	{% render "boosts/list", data %}
 </article>

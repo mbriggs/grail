@@ -1,7 +1,7 @@
 <link rel="stylesheet" href="/assets/lexxy-content.css">
 <link rel="stylesheet" href="/assets/room.css">
 <link rel="stylesheet" href="/assets/search.css">
-{% render "boosts/controls", view.Reactions() %}
+{% render "boosts/controls" %}
 {% render "messages/viewer", data %}
 <header class="search-tools">
 	{% if data.Query != "" %}

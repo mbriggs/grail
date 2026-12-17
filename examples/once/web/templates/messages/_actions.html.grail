@@ -1,0 +1,12 @@
+<template id="quick-boosts">
+	<div class="message__actions-menu">
+		<form method="post" class="quick-boosts">
+			{% for reaction in data %}
+				<button type="submit" name="boost[content]" value="{{ reaction.Emoji }}" title="{{ reaction.Name }}" aria-label="{{ reaction.Name }}">{{ reaction.Emoji }}</button>
+			{% end %}
+			<a class="new-boost" aria-label="New boost" title="New boost">＋</a>
+		</form>
+		<button type="button" class="reply" hidden>Reply</button>
+		<button type="button" class="copy-link">Copy link</button>
+	</div>
+</template>

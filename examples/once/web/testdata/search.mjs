@@ -28,6 +28,7 @@ try {
   await page.waitForURL(url+"/searches?q=salt+AND")
   await posts.last().waitFor()
   assert.equal(await posts.count(),12)
+  assert.equal(await page.getByRole("button",{name:"Message options"}).count(),0)
   assert.equal(await recent.count(),1)
   assert.match(await posts.last().textContent(),/Salt and pepper 11/)
   await page.waitForFunction(() => document.querySelector("#search-results").lastElementChild.getBoundingClientRect().bottom <= document.querySelector("main > form").getBoundingClientRect().top)

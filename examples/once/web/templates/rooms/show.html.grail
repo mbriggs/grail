@@ -13,7 +13,8 @@
 <link rel="stylesheet" href="/assets/lexxy-editor.css">
 <link rel="stylesheet" href="/assets/lexxy-content.css">
 <link rel="stylesheet" href="/assets/room.css">
-{% render "boosts/controls", view.Reactions() %}
+{% render "boosts/controls" %}
+{% render "messages/actions", view.Reactions() %}
 {% render "messages/viewer", data %}
 <style>
 	[data-stream] [data-creator="{{ view.UserID }}"] { margin-left: auto }

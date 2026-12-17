@@ -1,3 +1,4 @@
+import {messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -48,7 +49,7 @@ try {
     assert.ok(box.x >= 0 && box.x+box.width <= width+1)
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"preview-"+width+".png"})
   }
-  await post.getByRole("button",{name:"Reply"}).click()
+  await messageAction(post, "Reply")
   assert.equal(await field.locator("blockquote").textContent(),card.url)
   assert.equal(await field.locator(".og-embed").count(),0)
 
@@ -58,7 +59,7 @@ try {
     const article = page.locator("article").filter({hasText:title})
     await article.locator(".og-embed__title").waitFor()
     assert.equal(await article.locator("[dir=auto] a").count(),1)
-    await article.getByRole("link",{name:"Edit message"}).click()
+    await messageAction(article, "Edit message")
     const edit = page.locator("article lexxy-editor [contenteditable=true]")
     await edit.locator(".og-embed").filter({hasText:title}).waitFor()
     await edit.press("Control+Enter")

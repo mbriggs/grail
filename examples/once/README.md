@@ -309,8 +309,12 @@ emoji appears as ☒ in saved messages, even if someone reuses its name.
 A literal shortcode such as `:wave:` follows the current image for that
 name. Inside code blocks and inline code it stays text.
 
-Choose **Quick boost** for a reaction or **New boost** for up to 16
-characters. In a boost, type `:` to find an emoji. Arrow keys change the
+Open **Message options** (•••) in a room to react, copy a link or
+reply to text. Authors and administrators can edit from the same menu.
+For files, the menu offers a download and, on supported devices, sharing.
+Choose **Reply** beside a file to quote it.
+
+Choose **New boost** (+) for up to 16 characters. In a boost, type `:` to find an emoji. Arrow keys change the
 selection, Enter or Tab inserts it, and Escape closes the list. Only the
 person who sent a boost can delete it. Select your reaction or press
 Enter to reveal its delete button. Select the portrait to visit the
@@ -500,6 +504,7 @@ bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
 bin/rails test test/models/user/transferable_test.rb test/controllers/{sessions/transfers,qr_code}_controller_test.rb
 bin/rails test test/controllers/accounts/custom_styles_controller_test.rb test/system/custom_styles_test.rb
 bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
+bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
 ```
 

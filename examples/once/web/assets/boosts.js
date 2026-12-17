@@ -17,15 +17,6 @@ customElements.define("message-boost", class extends HTMLElement {
   }
 })
 
-// Materialize the shared reaction menu only when opened.
-document.addEventListener("toggle", event => {
-  const menu = event.target
-  if (!menu.matches(".quick-menu[open]") || menu.querySelector("form")) return
-  const form = document.getElementById("quick-boosts").content.firstElementChild.cloneNode(true)
-  form.action = "/messages/" + menu.closest("article").dataset.messageId + "/boosts"
-  menu.append(form)
-}, true)
-
 // A frame can accept input before Turbo announces its load. Bind on
 // first focus so each field owns its request and selection immediately.
 document.addEventListener("focusin", event => {

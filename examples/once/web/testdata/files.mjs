@@ -1,3 +1,4 @@
+import {messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -60,6 +61,22 @@ try {
     const box = await picture.locator("img").boundingBox()
     assert.ok(box.x>=0 && box.x+box.width<=width+1)
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"attachment-"+width+".png"})
+    await page.getByRole("button",{name:"Message options"}).click()
+    const menu = page.locator(".message__actions-menu")
+    await menu.waitFor()
+    assert.equal(await menu.getByRole("link",{name:"Download"}).evaluate(a=>a.href),await picture.evaluate(a=>a.href))
+    assert.equal(await menu.getByRole("button",{name:"Reply"}).count(),0)
+    const menuShare = menu.getByRole("button",{name:"Share",exact:true})
+    await menuShare.click({trial:true})
+    const bounds = await menu.boundingBox()
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 844)
+    if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"menu-"+width+".png"})
+    await menuShare.click()
+    await page.waitForFunction(() => shares.length === 1)
+    assert.deepEqual(Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await shares[0].arrayBuffer())))),icon)
+    await page.evaluate(() => { finishShare(); shares.length = 0 })
+    await page.keyboard.press("Escape")
+    await menu.waitFor({state:"hidden"})
   }
   const viewer = page.getByRole("dialog",{name:/Image Viewer/})
   const share = viewer.getByRole("button",{name:"Share file",exact:true})
@@ -155,7 +172,7 @@ try {
   assert.match(await preview.getAttribute("src"), /attachment\?preview&file=[a-f0-9]{32}$/)
   const pinned = await preview.getAttribute("src")
   const quoted = page.locator("article").filter({has:page.locator(".quoted-file")})
-  await quoted.getByRole("link",{name:"Edit message"}).click()
+  await messageAction(quoted, "Edit message")
   const edit = page.locator("article lexxy-editor [contenteditable=true]")
   await edit.locator("blockquote").filter({hasText:"picture.png"}).waitFor()
   await edit.press("Control+End")
