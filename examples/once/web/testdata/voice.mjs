@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {engine,launch} from "./media-browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
+const filename = engine === "webkit" ? "Voice note.m4a" : "Voice note.webm"
 try {
   const context = await browser.newContext({viewport:{width:390,height:844}})
   await context.addCookies([{url,name:"session_token",value:token}])
@@ -11,17 +11,17 @@ try {
   page.setDefaultTimeout(8000)
   const errors = []
   page.on("pageerror", error => errors.push(error))
-  await page.addInitScript(() => {
+  await page.addInitScript(engine => {
     // Force the duration repair path even on browsers with MP4 support.
     const supports = MediaRecorder.isTypeSupported.bind(MediaRecorder)
-    MediaRecorder.isTypeSupported = type => type === "audio/webm" && supports(type)
+    if (engine === "chromium") MediaRecorder.isTypeSupported = type => type === "audio/webm" && supports(type)
     // Supply a real MediaStream without depending on a host audio device.
     const source = new AudioContext()
     const tone = source.createOscillator()
     tone.start()
     window.tracks = []
     window.calls = 0
-    navigator.mediaDevices.getUserMedia = async options => {
+    MediaDevices.prototype.getUserMedia = async options => {
       window.calls++
       if (window.deny) throw new DOMException("Denied","NotAllowedError")
       if (!options.audio) throw new Error("Expected audio")
@@ -33,7 +33,7 @@ try {
       if (window.delay) await new Promise(resolve => window.allow = resolve)
       return stream
     }
-  })
+  },engine)
   await page.goto(url+"/rooms/1")
   const button = name => page.getByRole("button",{name,exact:true})
   const record = button("Record a voice note")
@@ -56,8 +56,8 @@ try {
   if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"record-390.png"})
   await stop.click()
   await released()
-  await drafts.getByRole("button",{name:"Play Voice note.webm"}).click()
-  await drafts.getByRole("button",{name:"Pause Voice note.webm"}).click()
+  await drafts.getByRole("button",{name:"Play "+filename}).click()
+  await drafts.getByRole("button",{name:"Pause "+filename}).click()
   assert.equal(await posted.count(),0)
   await send.click()
   await posted.first().waitFor()
@@ -66,9 +66,9 @@ try {
     return seconds >= 1.9 && seconds < 5
   })
   assert.equal(await drafts.locator("audio").count(),0)
-  await posted.first().getByRole("button",{name:"Play Voice note.webm"}).click()
+  await posted.first().getByRole("button",{name:"Play "+filename}).click()
   await page.waitForFunction(() => document.querySelector("article audio").currentTime > 0)
-  await posted.first().getByRole("button",{name:"Pause Voice note.webm"}).click()
+  await posted.first().getByRole("button",{name:"Pause "+filename}).click()
   await record.click()
   await page.locator("#recording time").filter({hasText:"0:01"}).waitFor()
   await editor.fill("Listen to this")
@@ -83,7 +83,7 @@ try {
   await page.locator("#record").evaluate(button => button.form.inert = true)
   await released()
   await page.locator("#record").evaluate(button => button.form.inert = false)
-  await button("Remove Voice note.webm").click()
+  await button("Remove "+filename).click()
   assert.equal(await drafts.locator("audio").count(),0)
   await record.click()
   await stop.waitFor()
@@ -116,7 +116,7 @@ try {
   await page.goto(url+"/rooms/1")
   await editor.waitFor()
   assert.equal(await page.locator("#record, #recording").count(),0)
-  await posted.first().getByRole("button",{name:"Play Voice note.webm"}).click()
+  await posted.first().getByRole("button",{name:"Play "+filename}).click()
   await page.waitForFunction(() => document.querySelector("article audio").currentTime > 0)
   await editor.fill("Recording disabled")
   await send.click()

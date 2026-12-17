@@ -489,6 +489,23 @@ of membership between enqueue and delivery. A final socket write can
 still race revocation. Stream names are scoped to one server process.
 Restarting requires refreshing the page. There is no retention sweep yet.
 
+## Check media playback
+
+With FFmpeg and ffprobe on PATH, set `GRAIL_PLAYWRIGHT` to the installed
+Playwright module path. Install its Firefox and WebKit builds and run
+from Grail's root on a host with H.264 playback support.
+
+```sh
+for engine in firefox webkit; do
+  ONCE_MEDIA_BROWSER=$engine go test -count=1 ./examples/once/web \
+    -run '^TestBrowser(MessageMedia|VoiceNotes)$' || exit 1
+done
+```
+
+The tests use a synthetic microphone and the browser's own recorder.
+They play the uploaded audio and the worker's MP4. The default Chromium
+run checks WebM playback and MP4 byte ranges.
+
 ## Repeat the Rails comparison
 
 Use a disposable checkout of the pinned upstream revision, its locked

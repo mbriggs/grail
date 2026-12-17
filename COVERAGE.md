@@ -6032,6 +6032,16 @@ SQLite and PostgreSQL with authorization before reading the draft.
 
 ### Campfire video playback
 
+[Media tests](examples/once/README.md#check-media-playback) play the
+worker's MP4 in Firefox and Playwright WebKit. A Web Audio tone exercises
+native recording, draft playback and replay after posting. WebKit exposed
+an ISO5 recording classified as a download, then failed playback without
+a typed source and explicit load. Chromium caught the WAV regression
+when the player trusted every type. Original responses stay binary.
+Once's five recording tests passed 48 assertions with a synthetic tone
+and 300 ms permission delay. The stock fake device failed four cases,
+and immediate synthetic permission failed the pending double-click case.
+
 [Chromium](examples/once/web/testdata/media.mjs) plays a WebM, receives
 the replacement without a reload and requests the poster and an MP4
 byte range. It checks the original bytes twice and reloads the room.

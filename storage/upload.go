@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"encoding/binary"
 	"errors"
 	"io"
 	"math"
@@ -104,6 +105,13 @@ func mediaType(data []byte, hint string) string {
 				return "video/quicktime"
 			case "ftypM4A ":
 				return "audio/mp4"
+			case "ftypiso5":
+				// WebKit records fragmented MP4 without an mp4* brand.
+				// ISO5 alone does not distinguish audio from video.
+				size := binary.BigEndian.Uint32(data)
+				if declared == "audio/mp4" && size >= 16 && size%4 == 0 && size <= uint32(len(data)) {
+					return declared
+				}
 			}
 		}
 	}

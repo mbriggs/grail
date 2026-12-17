@@ -20,12 +20,16 @@ func upload(name string, data []byte) *storage.Upload {
 
 func TestMessageMediaType(t *testing.T) {
 	const webm = "\x1a\x45\xdf\xa3"
+	const webkit = "\x00\x00\x00\x20ftypiso5\x00\x00\x00\x01isomiso5hlsfcmfc"
 	const mp4 = "\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42"
 	for _, tc := range []struct{ prefix, declared, want string }{
 		{"<script>alert(1)</script>", "audio/mp4", "text/html"},
 		{"ID3", "video/webm", "audio/mpeg"},
 		{webm, "audio/webm; codecs=opus", "audio/webm"},
 		{webm, "audio/mp4", "video/webm"},
+		{webkit, "audio/mp4", "audio/mp4"},
+		{webkit, "", "application/octet-stream"},
+		{webkit[:12], "audio/mp4", "application/octet-stream"},
 		{mp4, "audio/mp4", "audio/mp4"},
 		{mp4, "audio/webm", "video/mp4"},
 		{"OggS\x00", "audio/ogg", "audio/ogg"},

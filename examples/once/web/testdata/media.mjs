@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {engine,launch} from "./media-browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, token, worker] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const context = await browser.newContext()
   await context.addCookies([{url, name:"session_token", value:token}])
@@ -71,6 +70,11 @@ try {
   assert.equal(range.status(),206)
   assert.equal(range.headers()["content-type"],"video/mp4")
   assert.equal((await range.body()).toString(),"ftyp")
+  if (engine !== "chromium") {
+    await video.evaluate(async node => { node.muted = true; await node.play() })
+    await page.waitForFunction(() => document.querySelector("video").currentTime > 0)
+    assert.equal(await video.evaluate(node => node.videoWidth),64)
+  }
   assert.deepEqual(await (await context.request.get(url+raw)).body(),Buffer.from(clip))
   await page.reload()
   await play.waitFor()

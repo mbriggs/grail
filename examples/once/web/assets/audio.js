@@ -4,7 +4,15 @@ const visiblePlayers = new IntersectionObserver(entries => {
   for (const {target, isIntersecting} of entries) {
     if (!isIntersecting || !target.isConnected) continue
     visiblePlayers.unobserve(target)
-    target.querySelector("audio").preload = "metadata"
+    const audio = target.querySelector("audio")
+    audio.preload = "metadata"
+    // WebKit needs a typed source for fragmented MP4. Let the browser
+    // sniff types it doesn't recognize (e.g. audio/wave in Chromium).
+    const source = audio.querySelector("source")
+    if (source && audio.readyState === 0 && audio.paused) {
+      if (!audio.canPlayType(source.type)) source.removeAttribute("type")
+      audio.load()
+    }
   }
 })
 

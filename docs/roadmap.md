@@ -137,8 +137,11 @@ its required regressions until the replacement passes equivalent checks.
   find `simctl`. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Verify native share sheets on a phone.
-- [ ] Compare microphone capture and playback on Safari and Firefox.
-  Check native playback of generated MP4s on both browsers.
+- [ ] Check real microphone capture on Firefox and Safari, and voice
+  and MP4 playback in Safari. `safaridriver` refused a WebDriver session
+  because Allow Remote Automation is disabled. [Synthetic capture and
+  playback](../examples/once/README.md#check-media-playback) cover
+  Firefox and Playwright WebKit.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread
