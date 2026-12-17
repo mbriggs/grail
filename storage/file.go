@@ -6,13 +6,16 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	_ "image/gif"
-	_ "image/jpeg"
+	"image/gif"
+	"image/jpeg"
 	"image/png"
+	"io"
+	"net/http"
 	"strings"
 	"unicode"
 
 	"golang.org/x/image/draw"
+	"golang.org/x/image/webp"
 )
 
 // Filename is for display and Content-Disposition only. Never use it as a path.
@@ -35,14 +38,43 @@ type Image struct {
 	orientation int
 }
 
-// DecodeImage returns the first frame of GIF and animated WebP images.
+type imageLoader struct {
+	format string
+	config func(io.Reader) (image.Config, error)
+	decode func(io.Reader) (image.Image, error)
+}
+
+// Avoid image.DecodeConfig and image.Decode. An unrelated import can
+// register a new parser for untrusted bytes, even for an existing format.
+func loader(data []byte) imageLoader {
+	switch http.DetectContentType(data) {
+	case "image/png":
+		return imageLoader{"png", png.DecodeConfig, png.Decode}
+	case "image/jpeg":
+		return imageLoader{"jpeg", jpeg.DecodeConfig, jpeg.Decode}
+	case "image/gif":
+		return imageLoader{"gif", gif.DecodeConfig, gif.Decode}
+	case "image/webp":
+		return imageLoader{"webp", webp.DecodeConfig, webp.Decode}
+	}
+	return imageLoader{}
+}
+
+// DecodeImage supports PNG, JPEG, GIF and WebP regardless of other codecs
+// registered with image.RegisterFormat.
+// It returns the first frame of GIF and animated WebP images.
 // For WebP it checks up to 512 frames with a combined 16 million pixels.
 // DecodeImage preserves stored pixel order. Thumbnail applies JPEG orientation.
 // DecodeImage accepts up to 16 million pixels and 16,384 per axis.
 // A 16-bit PNG may use eight bytes per pixel, so allow half as many.
 // These limits do not include decoder scratch space or concurrent requests.
 func DecodeImage(data []byte) (*Image, error) {
-	c, format, err := image.DecodeConfig(bytes.NewReader(data))
+	decoder := loader(data)
+	if decoder.config == nil {
+		return nil, image.ErrFormat
+	}
+	format := decoder.format
+	c, err := decoder.config(bytes.NewReader(data))
 	if err != nil || !validDimensions(c, format) {
 		return nil, errors.New("invalid image dimensions")
 	}
@@ -50,7 +82,7 @@ func DecodeImage(data []byte) (*Image, error) {
 	if format == "webp" && len(data) >= 30 && string(data[12:16]) == "VP8X" && data[20]&2 != 0 {
 		img, err = webpAnimation(data, c)
 	} else {
-		img, _, err = image.Decode(bytes.NewReader(data))
+		img, err = decoder.decode(bytes.NewReader(data))
 	}
 	if err != nil {
 		return nil, err

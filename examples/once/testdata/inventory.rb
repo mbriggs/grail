@@ -53,7 +53,7 @@ begin
       pending = %w[
         rails_ext/action_text_attachables rails_ext/actiontext_opengraph_embeds
         rails_ext/container_duration_audio_analyzer
-        restricted_http/private_network_guard vips_loader_policy
+        restricted_http/private_network_guard
         web_push/connections web_push/persistent_request web_push/pool
       ].map { |suite| "test/lib/#{suite}_test.rb" }
       expected.reject! { |file, _| pending.include?(file) }

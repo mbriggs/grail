@@ -63,6 +63,10 @@ For video posters and browser playback copies, see [video](video/README.md).
 
 ### Image previews
 
+Grail checks the file bytes and uses only the PNG, JPEG, GIF and WebP
+decoders. Importing another image codec cannot enable it for uploads.
+For other formats, offer the original as a download or reject the upload.
+
 For several sizes, decode once. Each thumbnail uses the original pixels
 and JPEG orientation. Keep the decoded image only while making the variants.
 

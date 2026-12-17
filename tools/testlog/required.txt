@@ -590,6 +590,8 @@ github.com/mbriggs/grail/storage.TestSpoolUpload
 github.com/mbriggs/grail/storage.TestInterruptedDownload
 github.com/mbriggs/grail/storage.TestImageLimits
 github.com/mbriggs/grail/storage.TestAnimatedWebP
+github.com/mbriggs/grail/storage.TestImageLoaderIsolation
+github.com/mbriggs/grail/storage.TestImageLoaders
 github.com/mbriggs/grail/storage.TestImageVariants
 github.com/mbriggs/grail/storage.TestThumbnailFit
 github.com/mbriggs/grail/storage.TestPhoneOrientation

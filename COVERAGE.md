@@ -7023,3 +7023,8 @@ A fresh SQLite shop and Campfire checked local and SMTP worker setup.
 The five Action Mailer comparisons passed. Returning the QUIT error
 after successful submission failed the loopback test with EOF.
 No live provider or inbox was involved.
+
+Once image loaders (config/initializers/vips.rb) passed 16 cases.
+`bin/rails test test/lib/vips_loader_policy_test.rb -v` skipped NIfTI
+because libvips lacks niftiload. Before explicit codec selection, importing
+BMP and TIFF enabled both and a foreign header parser ran on uploads.

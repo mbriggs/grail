@@ -26,9 +26,17 @@ import (
 // Photos owns a private local directory shared by all handles to one shop.
 // Use Open for the shop. Attach and Sweep rely on immediate writer transactions.
 type Photos struct {
-	DB    *sql.DB
-	Files *os.Root
-	Links *signed.Verifier[string]
+	DB     *sql.DB
+	Files  *os.Root
+	Links  *signed.Verifier[string]
+	decode func([]byte) (*storage.Image, error)
+}
+
+func (p Photos) decodeImage(data []byte) (*storage.Image, error) {
+	if p.decode != nil {
+		return p.decode(data)
+	}
+	return storage.DecodeImage(data)
 }
 
 type Photo struct {
@@ -92,7 +100,7 @@ func (p Photos) publish(ctx context.Context, src io.Reader, grant photoUpload) e
 		if sha256.Sum256(data) != grant.Digest || grant.Media != "" && http.DetectContentType(data) != grant.Media {
 			return errInvalidPhoto
 		}
-		if _, err := storage.DecodeImage(data); err != nil {
+		if _, err := p.decodeImage(data); err != nil {
 			return errInvalidPhoto
 		}
 		return nil
@@ -202,7 +210,11 @@ func (p Photos) thumbnail(ctx context.Context, key string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data := storage.Thumbnail(src, 256, 256)
+	img, err := p.decodeImage(src)
+	if err != nil {
+		return nil, fs.ErrNotExist
+	}
+	data := img.Thumbnail(256, 256)
 	if data == nil {
 		return nil, fs.ErrNotExist
 	}

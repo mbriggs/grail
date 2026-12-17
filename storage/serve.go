@@ -3,7 +3,6 @@ package storage
 import (
 	"bytes"
 	"errors"
-	"image"
 	"io"
 	"mime"
 	"net/http"
@@ -41,8 +40,13 @@ func ServePNG(w http.ResponseWriter, r *http.Request, src io.ReadSeeker) {
 // It returns nil for an unrecognized or unreadable header. The caller must
 // authorize access, keep data immutable and never pass arbitrary uploads.
 func Preview(data []byte) http.HandlerFunc {
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "png" && format != "webp") || !validDimensions(cfg, format) {
+	decoder := loader(data)
+	format := decoder.format
+	if format != "png" && format != "webp" {
+		return nil
+	}
+	cfg, err := decoder.config(bytes.NewReader(data))
+	if err != nil || !validDimensions(cfg, format) {
 		return nil
 	}
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -14,7 +14,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"testing/iotest"
@@ -48,7 +47,7 @@ func photoShop(t testing.TB) (Photos, Photos) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { db.Close() })
-		return Photos{db, root, links}
+		return Photos{DB: db, Files: root, Links: links}
 	}
 	a, b := open(), open()
 	for _, name := range []string{"Tea", "Tea refill"} {
@@ -427,8 +426,7 @@ func TestPhotoDecodeBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	magic := rand.Text()
-	if err := a.Files.WriteFile(original.key+"/original", []byte(magic), 0600); err != nil {
+	if err := a.Files.WriteFile(original.key+"/original", data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Test(t, func(t *testing.T) {
@@ -437,14 +435,15 @@ func TestPhotoDecodeBudget(t *testing.T) {
 		var decodes sync.WaitGroup
 		defer decodes.Wait()
 		defer close(release)
-		image.RegisterFormat("budget", magic, func(io.Reader) (image.Image, error) {
+		a.decode = func(data []byte) (*storage.Image, error) {
 			entered <- struct{}{}
 			<-release
-			return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil
-		}, func(io.Reader) (image.Config, error) { return image.Config{Width: 1, Height: 1}, nil })
+			return storage.DecodeImage(data)
+		}
+		b.decode = a.decode
 		for range 2 {
 			decodes.Go(func() {
-				if _, err := a.Upload(t.Context(), strings.NewReader(magic), sha256.Sum256([]byte(magic))); err != nil {
+				if _, err := a.Upload(t.Context(), bytes.NewReader(data), sha256.Sum256(data)); err != nil {
 					t.Error(err)
 				}
 			})
