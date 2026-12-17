@@ -13,6 +13,7 @@ import (
 )
 
 func TestInvitation(t *testing.T) {
+	t.Setenv("RESET_KEY", "")
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	app, err := web.Routes(db)
@@ -41,14 +42,23 @@ func TestInvitation(t *testing.T) {
 	if !strings.Contains(setup.Body.String(), path) {
 		t.Fatal("missing invitation")
 	}
-	admin.Get(path, 302)
+	if got := admin.Get(path, 302).Header().Get("Location"); got != "/" {
+		t.Fatal(got)
+	}
 	guest := webtest.New(t, app, origin)
 	guest.Get("/join/invalid", 404)
 	fields := url.Values{"user[name]": {"Grace"}, "user[password]": {"secret123456"}, "user[email_address]": {"grace@example.org"}, "user[role]": {"administrator"}}
 	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
-	admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, setup)}}, 302)
+	rejectOversizedAvatar(t, guest, path, fields)
+	if got := admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, setup)}}, 302).Header().Get("Location"); got != "/account/edit" {
+		t.Fatal(got)
+	}
 	guest.Post(path, fields, 404)
 	guest.Get(path, 404)
+	// A verification requirement must not lock everyone out when mail is disabled.
+	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
+		t.Fatal(err)
+	}
 	path = link()
 	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
 	guest.Post(path, fields, 302)

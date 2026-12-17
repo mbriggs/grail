@@ -1,11 +1,8 @@
 package web_test
 
 import (
-	"context"
 	"encoding/base64"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,7 +10,6 @@ import (
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -107,23 +103,7 @@ func TestTransferReports(t *testing.T) {
 	client := webtest.New(t, app, "http://campfire.example")
 	path := "/session/transfers/" + token
 	csrf := webtest.Token(t, client.Get(path, 200))
-	if _, err := db.Exec("CREATE TRIGGER fail_transfer BEFORE INSERT ON sessions BEGIN SELECT raise(ABORT,'unavailable'); END"); err != nil {
-		t.Fatal(err)
-	}
 	fields := url.Values{"authenticity_token": {csrf}, "_method": {"PUT"}}
-	checkLinkFailure(t, client, "/session/transfers/", token, fields)
+	checkLinkFailure(t, db, client, path, "/session/transfers/{token}", fields, token)
 	client.Get("/session", 302)
-}
-
-func checkLinkFailure(t *testing.T, client *webtest.Session, prefix, token string, fields url.Values) {
-	t.Helper()
-	var events []report.Event
-	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
-	req := httptest.NewRequestWithContext(ctx, "POST", prefix+token, strings.NewReader(fields.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := client.Do(req, 500)
-	if len(events) != 1 || !strings.Contains(events[0].Fields["route"], prefix+"{token}") ||
-		strings.Contains(fmt.Sprint(events[0].Fields), token) || strings.Contains(w.Body.String(), token) || w.Header().Get("Referrer-Policy") != "no-referrer" {
-		t.Fatal("link failure must report the route pattern without a bearer token")
-	}
 }

@@ -17,7 +17,6 @@ func (*Invited) Filters() web.Filters[*Invited] {
 		{Skip: "session"},
 		{Before: (*Invited).requireGuest},
 		{Before: (*Invited).verifyJoinCode},
-		{Before: (*Invited).loginPage, Only: []string{"Show"}},
 	}
 }
 
@@ -50,8 +49,8 @@ func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response,
 
 func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 	c.Joining = true
-	code := c.Request.PathValue("code")
-	_, err := domain.Invitations.Where(domain.Invitations.Code.Eq(code)).First(ctx, c.DB)
+	page, err := domain.JoinPage(ctx, c.DB, c.Request.PathValue("code"))
+	c.Brand, c.StylesVersion = page, page.StylesVersion
 	return nil, err
 }
 
@@ -63,10 +62,9 @@ func (c *Users) Create(ctx context.Context) (web.Response, error) {
 	return c.registered(token, err)
 }
 
-func (c *Users) verifyEmail(ctx context.Context) (web.Response, error) {
-	required, err := c.verificationRequired(ctx)
-	if err != nil || !required {
-		return nil, err
+func (c *Users) verifyEmail(context.Context) (web.Response, error) {
+	if !c.verificationRequired() {
+		return nil, nil
 	}
 	token := c.Request.URL.Query().Get("verification_token")
 	c.VerifiedEmail = c.Invites.Address(c.Request.PathValue("code"), token)

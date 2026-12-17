@@ -30,3 +30,11 @@ sessions/transfers_controller 29,40,55 | domain.TestTransfer,domain.TestTransfer
 sessions/password_resets_controller 4,35,46,54,77,85,95 | web.TestPasswordRecovery | Use the configured origin, hide account existence and reject malformed, deactivated and spent links. Check token disclosure on failed session writes.
 sessions/password_resets_controller 65 | domain.TestResetExpiry | Check both username lookup and reset at the exact 15-minute expiry boundary.
 sessions/password_resets_controller 105,120,128 | web.TestResetAccess | Check recipient eligibility, first run and disabled reset routes.
+first_runs_controller 10,15,22,34 | web.TestFirstRun | Only an empty installation offers setup. Reject an over-budget PNG before creating the account, administrator, first room or session.
+first_runs_controller 43 | domain.TestSetupRace,domain.TestSetupRollback | Five writers enter setup together on SQLite. Only the winner gets a session. A failed session insert rolls back setup.
+accounts/join_codes_controller 8,15 | web.TestInvitation,domain.TestInvitationRecheck | Only administrators rotate links. Reject stale forms and recheck the code inside the signup transaction.
+users_controller 8 | web.TestSessionTransfer | View a user as an administrator or member.
+users_controller 14,19,26,31,43,52,109 | web.TestInvitation | Reject signed-in visitors, invalid links and oversized avatars. Join open rooms only. Duplicates need login. Disabled mail bypasses the verification setting.
+users_controller 60,72,88,100,123 | web.TestVerifiedSignup,domain.TestVerificationExpiry | Use only the verified address, retain it on form errors, reject expired proofs and check error reports for link secrets.
+users/email_verifications_controller 9,14,23,32,42,53 | web.TestVerifiedSignup | Check normalized recipients, one mailbox per request, indistinguishable notices and address limits. Grail picks the template at delivery.
+users/email_verifications_controller 62,72,81 | web.TestVerifiedSignup | Check invalid code, disabled verification and signed-in access before enqueueing.

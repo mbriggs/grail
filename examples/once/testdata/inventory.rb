@@ -51,6 +51,7 @@ begin
     if kind == "controllers"
       suites = %w[
         fragment_cache messages_caching messages/by_bots_controller messages/boosts/by_bots_controller
+        first_runs_controller accounts/join_codes_controller users_controller users/email_verifications_controller
         sessions_controller sessions/transfers_controller sessions/password_resets_controller
       ].map { |suite| "test/controllers/#{suite}_test.rb" }
       expected.select! { |file, _| suites.include?(file) }

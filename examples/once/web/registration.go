@@ -24,6 +24,8 @@ type userField = model.Field[domain.Registration, string]
 
 var userFields = params.Permit(userField("name"), userField("email_address"), userField("password")).WithRoot("user").Must()
 
+var verifiedFields = params.Permit(userField("name"), userField("password")).WithRoot("user").Must()
+
 func (c *Registration) FormPath() string {
 	path := c.Request.URL.EscapedPath()
 	if c.token != "" {
@@ -33,15 +35,16 @@ func (c *Registration) FormPath() string {
 }
 
 func (c *Registration) userParams(context.Context) (web.Response, error) {
+	fields := userFields
+	if c.VerifiedEmail != "" {
+		fields = verifiedFields
+	}
 	var err error
-	c.input, err = web.Permitted(c.Request, userFields)
+	c.input, err = web.FormEdit(c.Request, fields)(domain.Registration{Email: c.VerifiedEmail})
 	if err != nil {
 		return c.redirectAlert(c.FormPath(), domain.ErrRegistration.Error())
 	}
 
-	if c.VerifiedEmail != "" {
-		c.input.Email = c.VerifiedEmail
-	}
 	return c.avatar(&c.input.Avatar, c.FormPath())
 }
 

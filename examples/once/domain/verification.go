@@ -74,25 +74,21 @@ func (m AccountMailer) VerificationPoll(db *sql.DB, invites InvitationsByMail) (
 	}
 	return verifications.Poll(db, func(ctx context.Context, id int64, v verification) error {
 		// A rotated invitation must not result in fresh mail for a stale link.
-		account, err := Accounts.Find(ctx, db, 1)
-		if err != nil || !account.VerifyEmailAddresses {
-			return err
-		}
-		_, err = Invitations.Where(Invitations.Code.Eq(v.Code)).First(ctx, db)
+		var page accountMail
+		err := db.QueryRowContext(ctx, "SELECT a.name"+invitedAccount+" AND a.verify_email_addresses", v.Code).Scan(&page.Account)
 		if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		page := accountMail{Account: account.Name}
 		key := fmt.Sprintf("verify-%d", id)
 		user, err := activePeople().Where(Users.EmailAddress.Eq(v.Address)).First(ctx, db)
 		if err == nil {
 			page.FirstName = firstName(user.Name)
 			page.Link = origin + "/session/new?email_address=" + url.QueryEscape(v.Address)
 			page.ResetLink = origin + "/session/password_resets/new"
-			return m.send(ctx, existing, page, key, v.Address, "You already have an account on "+account.Name)
+			return m.send(ctx, existing, page, key, v.Address, "You already have an account on "+page.Account)
 		}
 		if !report.Single(err) || !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -102,6 +98,6 @@ func (m AccountMailer) VerificationPoll(db *sql.DB, invites InvitationsByMail) (
 			return err
 		}
 		page.Link = origin + "/join/" + v.Code + "?verification_token=" + token
-		return m.send(ctx, join, page, key, v.Address, "Finish joining "+account.Name)
+		return m.send(ctx, join, page, key, v.Address, "Finish joining "+page.Account)
 	}), nil
 }

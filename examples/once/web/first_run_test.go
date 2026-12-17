@@ -26,6 +26,7 @@ func TestFirstRun(t *testing.T) {
 	}
 	fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ADA@example.org"}, "user[password]": {"secret123456"}, "account[name]": {"Other"}, "user[role]": {"bot"}}
 	fields.Set("authenticity_token", webtest.Token(t, s.Get("/first_run", 200)))
+	rejectOversizedAvatar(t, s, "/first_run", fields)
 	req := webtest.Multipart(t, "/first_run", fields, webtest.File{Field: "user[avatar]", Name: "bad.png", Data: []byte("not a picture")})
 	if got := s.Do(req, 302).Header().Get("Location"); got != "/first_run" {
 		t.Fatal(got)
@@ -57,6 +58,21 @@ func TestFirstRun(t *testing.T) {
  AND r.type='Rooms::Open' AND r.name='All Talk' AND m.involvement='mentions'`).Scan(&count)
 	if err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+func rejectOversizedAvatar(t *testing.T, client *webtest.Session, path string, fields url.Values) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/oversized.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := webtest.Multipart(t, path, fields, webtest.File{Field: "user[avatar]", Name: "oversized.png", Data: data})
+	if got := client.Do(req, 302).Header().Get("Location"); got != path {
+		t.Fatal(got)
+	}
+	if !strings.Contains(client.Get(path, 200).Body.String(), "Avatar is too large or can&#39;t be read") {
+		t.Fatal("missing oversized avatar alert")
 	}
 }
 

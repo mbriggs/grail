@@ -114,15 +114,9 @@ func checkResetRejection(t *testing.T, client *webtest.Session, db *sql.DB, path
 		t.Fatal(err)
 	}
 	csrf := webtest.Token(t, client.Get(path, 200))
-	if _, err := db.Exec("CREATE TRIGGER fail_reset BEFORE INSERT ON sessions BEGIN SELECT raise(ABORT,'unavailable'); END"); err != nil {
-		t.Fatal(err)
-	}
-	checkLinkFailure(t, client, prefix, strings.TrimPrefix(path, prefix), url.Values{
+	checkLinkFailure(t, db, client, path, prefix+"{token}", url.Values{
 		"authenticity_token": {csrf}, "_method": {"PATCH"}, "password": {"attempted password"},
-	})
-	if _, err := db.Exec("DROP TRIGGER fail_reset"); err != nil {
-		t.Fatal(err)
-	}
+	}, strings.TrimPrefix(path, prefix))
 }
 
 func TestResetAccess(t *testing.T) {

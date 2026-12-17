@@ -25,20 +25,15 @@ func (*EmailVerifications) Filters() web.Filters[*EmailVerifications] {
 	}
 }
 
-func (c *Invited) verificationRequired(ctx context.Context) (bool, error) {
-	if !c.Invites.Enabled() {
-		return false, nil
-	}
-	account, err := domain.Accounts.Find(ctx, c.DB, 1)
-	return account.VerifyEmailAddresses, err
+func (c *Invited) verificationRequired() bool {
+	return c.Invites.Enabled() && c.Brand.VerifyEmailAddresses
 }
 
-func (c *EmailVerifications) ensureEnabled(ctx context.Context) (web.Response, error) {
-	required, err := c.verificationRequired(ctx)
-	if err == nil && !required {
+func (c *EmailVerifications) ensureEnabled(context.Context) (web.Response, error) {
+	if !c.verificationRequired() {
 		return c.found("/join/" + url.PathEscape(c.Request.PathValue("code"))), nil
 	}
-	return nil, err
+	return nil, nil
 }
 
 func (c *EmailVerifications) Show(context.Context) (linkForm, error) {

@@ -33,6 +33,17 @@ func RotateInvite(ctx context.Context, db *sql.DB, user int64) error {
  AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='active' AND role='administrator')`, joinCode(), user))
 }
 
+const invitedAccount = " FROM accounts a JOIN invitations i ON i.account_id=a.id WHERE a.id=1 AND i.code=?"
+
+// JoinPage reads the invitation, branding and verification policy in one
+// snapshot. Join checks the invitation and policy again under the write lock.
+func JoinPage(ctx context.Context, db *sql.DB, code string) (LoginPage, error) {
+	var page LoginPage
+	err := db.QueryRowContext(ctx, `SELECT a.name,a.verify_email_addresses,`+logoVersion+","+stylesVersion+invitedAccount, code).
+		Scan(&page.Name, &page.VerifyEmailAddresses, &page.LogoVersion, &page.StylesVersion)
+	return page, err
+}
+
 func (m InvitationsByMail) Join(ctx context.Context, db *sql.DB, code, token string, input Registration) (string, error) {
 	address, digest, err := input.credentials()
 	if err != nil {
@@ -41,14 +52,11 @@ func (m InvitationsByMail) Join(ctx context.Context, db *sql.DB, code, token str
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
 		// BEGIN IMMEDIATE serializes code rotation, duplicate signups and
 		// creation of open rooms with these checks and membership grants.
-		if _, err := Invitations.Where(Invitations.Code.Eq(code)).First(ctx, tx); err != nil {
+		var verify bool
+		if err := tx.QueryRowContext(ctx, "SELECT a.verify_email_addresses"+invitedAccount, code).Scan(&verify); err != nil {
 			return "", err
 		}
-		account, err := Accounts.Find(ctx, tx, 1)
-		if err != nil {
-			return "", err
-		}
-		if account.VerifyEmailAddresses && m.Enabled() && m.Address(code, token) != address {
+		if verify && m.Enabled() && m.Address(code, token) != address {
 			return "", ErrRegistration
 		}
 		exists, err := Users.Where(Users.EmailAddress.Eq(address)).Exists(ctx, tx)

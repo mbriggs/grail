@@ -1,7 +1,9 @@
 package web_test
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +13,7 @@ import (
 
 	domain "github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/crypto/bcrypt"
@@ -152,5 +155,28 @@ func TestSessions(t *testing.T) {
 	}
 	if body := client.Post("/session", values, 429).Body.String(); !strings.Contains(body, `name="return_to" value="/session?tab=security"`) {
 		t.Fatal("rate limit lost the return path")
+	}
+}
+
+func checkLinkFailure(t *testing.T, db *sql.DB, client *webtest.Session, path, route string, fields url.Values, secrets ...string) {
+	t.Helper()
+	if _, err := db.Exec("CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT raise(ABORT,'unavailable'); END"); err != nil {
+		t.Fatal(err)
+	}
+	var events []report.Event
+	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
+	req := httptest.NewRequestWithContext(ctx, "POST", path, strings.NewReader(fields.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := client.Do(req, 500)
+	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || !strings.Contains(events[0].Fields["route"], route) || w.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("link failure must report the route pattern and suppress referrers")
+	}
+	for _, secret := range secrets {
+		if strings.Contains(fmt.Sprint(events[0].Fields), secret) || strings.Contains(w.Body.String(), secret) {
+			t.Fatal("link failure exposed a bearer token")
+		}
 	}
 }

@@ -89,7 +89,7 @@ func Styles(ctx context.Context, db *sql.DB) (string, error) {
 // LoginPage reads only public branding and setup state, even before the first account exists.
 type LoginPage struct {
 	Name, LogoVersion, StylesVersion string
-	HasUsers                         bool
+	HasUsers, VerifyEmailAddresses   bool
 }
 
 func SignInPage(ctx context.Context, db *sql.DB) (LoginPage, error) {

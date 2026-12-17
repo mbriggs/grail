@@ -48,7 +48,13 @@ func TestVerifiedSignup(t *testing.T) {
 	const origin = "http://campfire.example"
 	admin := signedIn(t, app, token)
 	guest := webtest.New(t, app, origin)
-	guest.Get(verify, 302)
+	if got := guest.Get(verify, 302).Header().Get("Location"); got != path {
+		t.Fatal(got)
+	}
+	requestAddress := url.Values{"authenticity_token": {webtest.Token(t, guest.Get(path, 200))}, "email_address": {"no-mail@example.org"}}
+	if got := guest.Post(verify, requestAddress, 302).Header().Get("Location"); got != path {
+		t.Fatal(got)
+	}
 	settings := url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[verify_email_addresses]": {"0", "1"}}
 	admin.Post("/account", settings, 302)
 	rename := url.Values{"_method": {"PUT"}, "authenticity_token": settings["authenticity_token"], "account[name]": {"Team & Co"}}
@@ -77,7 +83,10 @@ func TestVerifiedSignup(t *testing.T) {
 	if !strings.Contains(expired, "That link has expired") || !strings.Contains(expired, "panel shake") {
 		t.Fatal("invalid token did not prompt for a fresh link")
 	}
-	admin.Get(verify, 302)
+	guest.Post("/join/invalid/email_verification", requestAddress, 404)
+	if got := admin.Get(verify, 302).Header().Get("Location"); got != "/" {
+		t.Fatal(got)
+	}
 	var message mailer.Message
 	sender := domain.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
 	links, err := domain.NewInvitationsByMail(secret)
@@ -107,6 +116,7 @@ func TestVerifiedSignup(t *testing.T) {
 			t.Fatal(ok, err)
 		}
 	}
+	drain(false)
 	for _, bad := range []string{"a@example.org,b@example.org", "John <j@example.org>", "bogus"} {
 		request(bad, "Enter an email")
 		drain(false)
@@ -144,7 +154,12 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	fields.Set("authenticity_token", webtest.Token(t, retry))
 	fields.Set("user[name]", "Grace")
-	guest.Post(link, fields, 302)
+	// Once omits the address from permitted fields once a link proves it.
+	fields.Add("user[email_address]", "second@example.org")
+	checkLinkFailure(t, db, guest, link, "/join/{code}", fields, invite.Code, strings.TrimPrefix(link, path+"?verification_token="))
+	if got := guest.Post(link, fields, 302).Header().Get("Location"); got != "/" {
+		t.Fatal("unpermitted email fields interfered with verified registration")
+	}
 	guest.Get(link, 302)
 	// The token verifies an address. It cannot sign in to an existing account.
 	replay := webtest.New(t, app, origin)
