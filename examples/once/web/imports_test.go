@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -106,6 +107,10 @@ func TestImportUpload(t *testing.T) {
 	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
 	submit(importsPath, "", 403, false)
 	submit("/rooms/1/messages", csrf, 413, false)
+	fields := url.Values{"authenticity_token": {csrf}}
+	file := webtest.File{Field: "import[export]", Name: "export.json", Data: []byte(archive)}
+	client.Do(webtest.Multipart(t, importsPath, fields, file), 413)
+	client.Post(importsPath, url.Values{"authenticity_token": {csrf}, "export": {archive}}, 413)
 	submit(importsPath, csrf, 302, true)
 	submit(importsPath, csrf, 302, false)
 	if worked, err := domain.ImportJobs(db, 1024)(t.Context()); !worked || err != nil {
@@ -113,6 +118,65 @@ func TestImportUpload(t *testing.T) {
 	}
 	if loc := client.Get(importsPath+"/1", 302).Header().Get("Location"); loc != "/rooms/1" {
 		t.Fatal(loc)
+	}
+}
+
+// Pause after the first byte, once filters have run and the upload owns a slot.
+type duringUpload func()
+
+func (f duringUpload) Read([]byte) (int, error) {
+	f()
+	return 0, io.EOF
+}
+
+func TestOverlappingImports(t *testing.T) {
+	db, admin, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://once.test")
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
+	submit := func(body io.Reader, code int) http.Header {
+		t.Helper()
+		r := httptest.NewRequest("POST", importsPath, body)
+		r.Header.Set("Content-Type", "application/octet-stream")
+		r.Header.Set("X-CSRF-Token", csrf)
+		return client.Do(r, code).Header()
+	}
+	body := func(name string, next duringUpload) io.Reader {
+		return io.MultiReader(strings.NewReader("a"), next, strings.NewReader(name))
+	}
+	role := func(actor, user int64, role string) {
+		t.Helper()
+		if err := domain.ChangeRole(t.Context(), db, actor, user, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	role(1, 2, "administrator")
+	submit(body(" revoked upload", func() { role(2, 1, "member") }), 403)
+	role(2, 1, "administrator")
+	second := body(" faster upload", func() {
+		unread := strings.NewReader("busy")
+		if h := submit(unread, 503); h.Get("Retry-After") != "1" || unread.Len() != 4 {
+			t.Fatal(h, unread.Len())
+		}
+	})
+	first := body(" slower upload", func() {
+		if h := submit(second, 302); h.Get("Location") != importsPath+"/1" {
+			t.Fatal(h)
+		}
+	})
+	if h := submit(first, 302); h.Get("Location") != importsPath+"/1" {
+		t.Fatal(h)
+	}
+	var runs, jobs int
+	var archive string
+	err = db.QueryRow(`SELECT (SELECT count(*) FROM import_runs), group_concat(data, ''),
+ (SELECT count(*) FROM grail_jobs_pending WHERE queue='campfire.import') FROM import_parts`).Scan(&runs, &archive, &jobs)
+	if err != nil || runs != 1 || archive != "a faster upload" || jobs != 1 {
+		t.Fatal(runs, archive, jobs, err)
 	}
 }
 

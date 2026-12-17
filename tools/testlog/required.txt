@@ -774,6 +774,7 @@ github.com/mbriggs/grail/examples/once/domain.TestWaitingImport
 github.com/mbriggs/grail/examples/once/domain.TestImportAvatar
 github.com/mbriggs/grail/examples/once/web.TestImportAdministration
 github.com/mbriggs/grail/examples/once/web.TestImportUpload
+github.com/mbriggs/grail/examples/once/web.TestOverlappingImports
 github.com/mbriggs/grail/examples/once/web.TestImportSubscription
 github.com/mbriggs/grail/actioncable.TestForward
 github.com/mbriggs/grail/examples/sqlite.TestStockChannel

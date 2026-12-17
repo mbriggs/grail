@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/storage"
@@ -44,11 +45,15 @@ func (c *Imports) running(ctx context.Context) (web.Response, error) {
 	return c.found(web.Paths(importsPath).Show(run.ID)), nil
 }
 
+func importStream(r *http.Request) bool {
+	return r.Header.Get("Content-Type") == "application/octet-stream"
+}
+
 func (c *Imports) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	var file *storage.Upload
 	var err error
-	if r.Header.Get("Content-Type") == "application/octet-stream" {
+	if importStream(r) {
 		release, ok := c.uploads.Try()
 		if !ok {
 			c.Header().Set("Retry-After", "1")
@@ -79,10 +84,7 @@ func (c *Imports) Retry(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Imports) progress(id int64, err error) (web.Response, error) {
-	if err != nil {
-		return nil, err
-	}
-	return c.found(web.Paths(importsPath).Show(id)), nil
+	return c.moderated(web.Paths(importsPath).Show(id), err)
 }
 
 func (c *Imports) Show(ctx context.Context) (web.Response, error) {

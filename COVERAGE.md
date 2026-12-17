@@ -6227,6 +6227,20 @@ destinations after HTML decoding. Three 5,000-iteration BenchmarkParse
 reply samples on Go 1.27.5 darwin/arm64 held at 35 allocations and
 6,272 bytes per operation with the default policy.
 
+### Overlapping archive uploads
+
+Once's import controller and model passed 10 tests with 41 assertions.
+Once and SQLite Inventory authorize a direct upload with a signed grant.
+Campfire streams a session-bound POST with CSRF protection. Keep that
+route in the app because only administrator archives may exceed the
+form limit. TestImportUpload checks both form encodings and unrelated
+POSTs. TestOverlappingImports changes roles after the first byte. This
+reproduced a 500 before the controller reused its moderation response
+for a 403. With two uploads in progress a third gets 503 without a body
+read. The first commit wins the archive, job and both redirects.
+Disabling the in-transaction check by overlay sent the slower tab to
+`/account/imports/2` and failed the test.
+
 ### Retained topic authorization
 
 Once checks membership on subscription. Its 31 channel tests passed

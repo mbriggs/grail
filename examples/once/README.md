@@ -45,6 +45,8 @@ multipart form limit applies. Individual attachments follow
 `MAX_ATTACHMENT_SIZE`. Imported profile photos use the 1 MiB profile limit.
 
 Opening another import while one is running returns to its progress page.
+If two uploads overlap, the first to commit wins. Both tabs show that
+import. The server checks administrator access again before saving.
 **Try again** resumes a stopped import, skipping committed messages. A run
 with no progress for ten minutes can be retried. Successful imports remove
 the archive and return you to the first room. Failed imports keep the

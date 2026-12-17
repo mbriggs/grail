@@ -174,9 +174,10 @@ func Routes(db *sql.DB) (*Application, error) {
 	public.Handle("/", regular)
 	// Only opaque exports bypass the form size limit. The action authenticates
 	// the administrator before reading the stream. Multipart keeps its cap.
-	stream := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: math.MaxInt64}.Handler(browser)
+	forms.MaxBytes = math.MaxInt64
+	stream := forms.Handler(browser)
 	public.HandleFunc("POST "+importsPath, func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Content-Type") == "application/octet-stream" {
+		if importStream(r) {
 			stream.ServeHTTP(w, r)
 			return
 		}

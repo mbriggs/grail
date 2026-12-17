@@ -133,8 +133,8 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
 - [ ] Compare administrator imports in both browsers against Once. Check
-  concurrent requests, stalls, retries, avatars and archive cleanup.
-  Revisit the separate raw upload route against a second application.
+  stalls, retries, avatars and archive cleanup. Compare browser progress
+  and redirects with the [overlapping upload checks](../COVERAGE.md#overlapping-archive-uploads).
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.
