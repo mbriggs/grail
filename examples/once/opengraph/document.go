@@ -4,6 +4,7 @@ package opengraph
 import (
 	"bytes"
 	"cmp"
+	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -69,6 +70,15 @@ func metadata(z *html.Tokenizer) (string, string) {
 	}
 }
 
+const c1 = "[\u0080-\u009f]"
+
+// UTF-8 read as Latin-1 can leave a lead byte followed by C1 controls.
+// Drop those fragments without discarding other non-ASCII text.
+var brokenText = regexp.MustCompile(
+	"[\u00c2-\u00df]" + c1 + "|" +
+		"[\u00e0-\u00ef]" + c1 + "{2}|" +
+		"[\u00f0-\u00f4]" + c1 + "{3}|" + c1)
+
 // Metadata can itself contain entity-encoded markup. Extract only text,
 // even inside script elements, as Action View's strip_tags does.
 func plain(value string) string {
@@ -77,7 +87,8 @@ func plain(value string) string {
 	for {
 		switch z.Next() {
 		case html.ErrorToken:
-			return strings.TrimSpace(strings.ToValidUTF8(b.String(), ""))
+			text := strings.ToValidUTF8(b.String(), "")
+			return strings.TrimSpace(brokenText.ReplaceAllString(text, ""))
 		case html.TextToken:
 			b.Write(z.Text())
 		}

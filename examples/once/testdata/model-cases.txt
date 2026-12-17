@@ -15,3 +15,10 @@ response_cache 34,53 | cache.TestMemory,view.TestFragmentCollection,web.TestMess
 room/messages_count 9,15,33,57,69,82 | domain.TestRoomMessageCounts,domain.TestBotHistorySnapshot,boot.TestCountRecovery | SQL triggers alone cover seed data, bulk writes, moves, deletes and rollback. Bot pages read totals and posts in one snapshot.
 room/messages_count_lifecycle 24,41,64,92,128,165,196 | boot.TestCountRecovery,boot.TestCountRepairTransaction | Recheck all three definitions inside the writer transaction. Race two repairs and a writer, fail during recount, then write through the original connection.
 room/messages_count_tasks 47,73,87,110 | boot.TestCountRecovery,boot.TestCountRepairTransaction | D118. Each command targets one SQLite file. Native snapshots carry triggers before seeds. Repair after out-of-band DDL runs at application startup or worker check, including with no new migration.
+opengraph/document 4,14,24 | opengraph.TestPreviewDocument | Accept property and name. Drop broken text while preserving valid Unicode without a charset declaration.
+opengraph/fetch 10,17,24,95,125 | opengraph.TestPreview,opengraph.TestPreviewBounds,opengraph.TestRedirectTargets | Check document and image types and bound redirect chains.
+opengraph/fetch 34,47,60,77 | publichttp.TestPinnedRedirect,publichttp.TestDestinations | Pin the checked address despite proxy settings and repeat validation on each hop.
+opengraph/fetch 104,111,118 | opengraph.TestPreviewResponseLimits | Bound actual reads even with missing or misleading Content-Length.
+opengraph/location 5,16,24,32,46,57,65 | opengraph.TestPreviewBounds,publichttp.TestAddressPolicy,publichttp.TestLookupPolicy,opengraph.TestPreview | Reject local URLs and private destinations including mapped IPv4.
+opengraph/metadata 4,28,36,56,77,82,87,173 | opengraph.TestPreview,opengraph.TestOptionalPreviewFields,opengraph.TestPreviewBounds,opengraph.TestRedirectTargets | Fall back to the submitted URL and omit unsuitable images including SVG.
+opengraph/metadata 108,129,150 | opengraph.TestPreviewDocument,opengraph.TestPreviewBounds | Extract text after decoding entities and reject missing required text.

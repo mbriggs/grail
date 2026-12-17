@@ -144,6 +144,21 @@ func TestPreviewResponseLimits(t *testing.T) {
 			t.Fatalf("%+v got %v", tc, p)
 		}
 	}
+	// Enforce the read limit independently of the advertised size.
+	oversized := tags + strings.Repeat(" ", maxBody-len(tags)+1)
+	for _, length := range []int64{-1, 1, maxBody} {
+		p := fetch(t.Context(), raw, fixture(func(r *http.Request) *http.Response {
+			if r.Method != "GET" {
+				t.Fatal("requested image for oversized page")
+			}
+			res := response("text/html", oversized)
+			res.ContentLength = length
+			return res
+		}))
+		if p != nil {
+			t.Errorf("accepted oversized body with content length %d", length)
+		}
+	}
 	// The final byte matters even when the server omits Content-Length.
 	input := tags + strings.Repeat(" ", maxBody-len(tags))
 	p := fetch(t.Context(), raw, fixture(func(r *http.Request) *http.Response {

@@ -795,7 +795,10 @@ github.com/mbriggs/grail/publichttp.TestAddressPolicy
 github.com/mbriggs/grail/publichttp.TestLookupPolicy
 github.com/mbriggs/grail/publichttp.TestLookupDeadline
 github.com/mbriggs/grail/publichttp.TestPinnedRedirect
+github.com/mbriggs/grail/examples/once/opengraph.TestOptionalPreviewFields
 github.com/mbriggs/grail/examples/once/opengraph.TestPreview
+github.com/mbriggs/grail/examples/once/opengraph.TestPreviewDocument
+github.com/mbriggs/grail/examples/once/opengraph.TestPreviewResponseLimits
 github.com/mbriggs/grail/examples/once/opengraph.TestPreviewDeadline
 github.com/mbriggs/grail/examples/once/opengraph.TestPreviewRedirectDeadline
 github.com/mbriggs/grail/examples/once/opengraph.TestPreviewDNSDeadline

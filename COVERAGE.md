@@ -7078,3 +7078,11 @@ TestCountRecovery checks the SQL restore before boot and the repair
 after a foreign write. TestCountRepairTransaction caught an overlay
 that checked names alone. Five race runs and three after tightening
 the restore check passed, along with the server and worker boot tests.
+
+### Campfire link previews
+
+Once passed 33 Open Graph tests with 89 assertions. Without a charset
+its document parser reduced `café 茶 🐦` to `caf` plus spaces. Grail
+keeps the text. TestPreviewDocument caught the malformed description
+from Once before cleanup. TestPreviewResponseLimits rejects one byte
+over the limit even when the server advertises one byte.

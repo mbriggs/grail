@@ -3033,6 +3033,10 @@ paths on darwin/arm64. DNS, HTTP, build and binary costs are unmeasured.
 [Verification](COVERAGE.md#public-http-destinations) covers a changed
 DNS answer and stalled reads.
 
+For preview text, keep valid UTF-8 even when the page omits its charset.
+Once drops non-ASCII bytes in that case, including names and emoji.
+Strip invalid bytes and Latin-1 fragments containing C1 controls.
+
 ### D107. Where can an unsigned attachment become a signed one?
 
 Only an explicit archive reader can call [richtext.Import](richtext/import.go)
