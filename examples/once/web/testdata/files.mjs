@@ -25,6 +25,7 @@ try {
   const input = page.locator("#files")
   const editor = page.locator("#composer [contenteditable=true]")
   const send = page.getByRole("button",{name:"Send",exact:true})
+  const status = page.locator("main form > [role=status]")
   await editor.waitFor()
   const icon = await (await context.request.get(url+"/assets/campfire-icon.png")).body()
   const file = name => ({name,mimeType:"image/png",buffer:icon})
@@ -36,6 +37,10 @@ try {
   }
   const picture = page.locator('article a.message-file[download="picture.png"]')
   await picture.locator("img").evaluate(img=>img.decode())
+  for (const name of ["bad.png","big.png"]) {
+    await page.locator(".message--failed").filter({hasText:name}).getByRole("button",{name:"Dismiss"}).click()
+    assert.equal((await status.textContent()).includes("Could not confirm delivery"),name==="bad.png")
+  }
   assert.equal(uploads,2)
   assert.equal(await page.locator("article").count(),1)
   const original = await context.request.get(url+await picture.getAttribute("href"))
@@ -218,6 +223,7 @@ try {
     await send.click()
     const failed = page.locator(".message--failed").filter({hasText:name})
     await failed.getByRole("button",{name:"Dismiss"}).click()
+    assert.equal(await status.textContent(),"")
     assert.equal(page.url(),url+"/rooms/1")
   }
   // A second client adds a file while this reader has the text menu open.
@@ -237,6 +243,30 @@ try {
   await options.click()
   await menu.getByRole("link",{name:"Download"}).waitFor()
   assert.equal(await menu.getByRole("button",{name:"Reply"}).count(),0)
+  await menu.getByRole("link",{name:"Edit message"}).click()
+  const panel = page.locator(".message__body-content--editing")
+  await panel.getByRole("button",{name:"Delete message"}).waitFor()
+  assert.equal(await panel.locator("textarea, lexxy-editor, .reply:visible").count(),0)
+  await panel.locator('a[download="added.png"] img').waitFor()
+  await panel.locator("img").evaluateAll(images=>Promise.all(images.map(img=>img.decode())))
+  for (const width of [390,1280]) {
+    await page.setViewportSize({width,height:844})
+    const remove = panel.getByRole("button",{name:"Delete message"})
+    await remove.click({trial:true})
+    const panelImage = panel.locator("img.message__attachment")
+    for (const control of [remove,panel.locator(".edit-close"),panelImage]) {
+      const bounds = await control.boundingBox()
+      if (control !== panelImage) assert.ok(bounds.width >= 40 && bounds.width <= 48, JSON.stringify(bounds))
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify(bounds))
+    }
+    if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"editor-"+width+".png"})
+  }
+  await panel.getByRole("link",{name:"Close editor and discard changes"}).click()
+  await quoted.locator('a[download="added.png"]').waitFor()
+  await editor.press("ArrowUp")
+  await panel.locator('a[download="other.png"]').waitFor()
+  await editor.press("ArrowUp")
+  assert.ok(await panel.getByRole("link",{name:"Close editor and discard changes"}).evaluate(a=>a===document.activeElement))
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

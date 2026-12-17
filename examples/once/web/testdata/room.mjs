@@ -98,7 +98,7 @@ try {
   }
   await page.getByRole("link",{name:"View message"}).click()
   await page.getByRole("link",{name:"Edit message"}).click()
-  await page.getByLabel("Message").fill("Edited <em>live</em>")
+  await page.getByLabel("Message",{exact:true}).fill("Edited <em>live</em>")
   await page.getByRole("button",{name:"Save message"}).click()
   await other.locator("article em").getByText("live").waitFor()
   await page.getByRole("button",{name:"Delete message"}).click()

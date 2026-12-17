@@ -368,7 +368,10 @@ indicator disappears after five seconds. Typing events carry the
 author’s ID and name. Draft text stays in the browser.
 Choose **Edit message** on your post to edit in place. When caught up,
 press Arrow Up in the empty composer to edit your last visible post.
-Press Escape to discard the draft or Control/Command + Enter to save. Administrators can
+For text, press Escape to discard the draft or Control/Command + Enter
+to save. For an attachment, the editor shows the file with controls to
+close the editor or delete the message. A multipart PATCH can replace
+the file and change the caption independently. Administrators can
 also edit and delete another member’s post. The server checks access
 again on each write. **View message** works without JavaScript.
 

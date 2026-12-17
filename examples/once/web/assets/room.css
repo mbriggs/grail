@@ -46,7 +46,7 @@ main a { color: inherit }
 #room-menu a { text-decoration: none }
 #room-menu a:hover { text-decoration: underline }
 #rooms > div { margin-bottom: .5rem }
-#rooms a:first-child, #room-menu > a, main > button, main > form > button, .message form > button {
+#rooms a:first-child, #room-menu > a, main > button, main > form > button, .message form > button:not(.btn) {
   display: inline-block;
   width: fit-content;
   padding: .54rem 1rem;
@@ -120,6 +120,9 @@ message-meta { display: block; font-size: .8rem }
 }
 .message--me::before { left: auto; right: -2rem }
 .message__body { display: block }
+.message__body-content--editing .message__attachment { max-height: 10rem; object-fit: contain }
+.message__edit-btns { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem }
+.message__edit-btns .btn, .message__edit-btns form { margin: 0 }
 .message__body > a { font-size: .75rem; color: var(--color-text-subtle); margin-right: .5rem }
 .lexxy-content {
   --lexxy-color-ink: var(--color-text);
@@ -188,8 +191,8 @@ main > form > [role=status]:not(:empty) {
 form:not(.formatting) #composer lexxy-toolbar { display: none }
 #latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }
 
-[data-replies] .message .reply { display: inline }
-[data-replies] message-file > .reply {
+[data-replies] message-actions .reply { display: inline }
+[data-replies] message-content message-file > .reply {
   display: inline;
   margin: 0;
   padding: 0;

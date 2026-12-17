@@ -5983,9 +5983,14 @@ or a full quota. The check covers the visible history only.
 ### Campfire message files
 
 [Once attachment edits](examples/once/testdata/grail_attachment_edit_test.rb)
-passed 12 assertions. TestReplaceMessageFile checks omitted, changed and
+passed 21 assertions. TestReplaceMessageFile checks omitted, changed and
 cleared captions, filename indexing, permissions and rollback on broadcast
 failure. Chromium caught an open text menu surviving a streamed file edit.
+The Once browser check passed 11 assertions. At 390 and 1280 pixels,
+both editors show the file with close and delete controls. Grail's
+Chromium check caught an empty text editor and a stale delivery warning
+covering Delete. It checks button size, clickability and keyboard focus.
+Room styling and control placement still differ.
 
 Once's size parser, attachment model and upload browser suites passed
 19 tests with 70 assertions, including video cases still open in Grail.

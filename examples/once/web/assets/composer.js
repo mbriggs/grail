@@ -101,7 +101,7 @@ export function compose(timeline, receive, signal) {
       const message = mine[mine.length - 1]
       if (!message) return
       event.preventDefault()
-      const draft = message.querySelector("textarea, lexxy-editor")
+      const draft = message.querySelector("textarea, lexxy-editor, .edit-close")
       if (draft) draft.focus()
       else message.querySelector(".edit-message").click()
     }
@@ -119,6 +119,7 @@ export function compose(timeline, receive, signal) {
 function deliver(timeline, editor, form, status, receive, signal, resetToolbar) {
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
+  const deliveryWarning = "Could not confirm delivery. Check the room before resending."
   const pending = new Map()
   new MutationObserver(records => {
     if (!pending.size) return
@@ -130,8 +131,11 @@ function deliver(timeline, editor, form, status, receive, signal, resetToolbar) 
   }).observe(timeline, {childList:true})
 
   function acknowledge(id) {
-    pending.get(id)?.item.remove()
+    const entry = pending.get(id)
+    if (!entry) return
+    entry.item.remove()
     pending.delete(id)
+    if (status.textContent === deliveryWarning && !outbox.querySelector(".message--failed")) status.textContent = ""
   }
 
   function show(id, submitted, text) {
@@ -144,7 +148,7 @@ function deliver(timeline, editor, form, status, receive, signal, resetToolbar) 
   }
 
   function failed(id, item, submitted) {
-    status.textContent = "Could not confirm delivery. Check the room before resending."
+    status.textContent = deliveryWarning
     item.classList.add("message--failed")
     const [restore, dismiss] = item.querySelectorAll("button")
     dismiss.hidden = false

@@ -1,14 +1,1 @@
-<message-content data-turbo="false" class="lexxy-content" dir="auto" data-emoji-only="{{ data.Body.OnlyEmoji }}" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}{% if data.Filename != "" %}
-		<message-file data-file="{{ data.FileID }}" data-type="{{ data.MediaType }}">
-			{% if data.Audio() %}
-				<campfire-audio data-name="{{ data.Filename }}">
-					<audio controls preload="none"><source type="{{ data.MediaType }}" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment"></audio>
-				</campfire-audio>
-			{% end %}
-			{% if data.Video() %}
-				<video controls playsinline preload="none" aria-label="{{ data.Filename }}" {% if data.HasPreview %}poster="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview"{% end %} src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment{% if data.HasPlayback %}?playable{% end %}"></video>
-			{% end %}
-			<a class="message-file" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment" download="{{ data.Filename }}">{% if data.Image() %}<img class="message__attachment" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
-			<button type="button" class="reply" hidden>Reply</button>
-		</message-file>
-	{% end %}</message-content>
+<message-content data-turbo="false" class="lexxy-content" dir="auto" data-emoji-only="{{ data.Body.OnlyEmoji }}" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}{% if data.Filename != "" %}{% render "messages/attachment", data %}{% end %}</message-content>

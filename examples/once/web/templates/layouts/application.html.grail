@@ -5,6 +5,7 @@
 	{% if view.UserID != 0 %}<meta name="session" content="{{ view.PushSession() }}" data-turbo-track="reload">{% end %}
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	{% render "shared/appearance" %}
+	<link rel="stylesheet" href="/assets/buttons.css">
 	<title>{{ view.Heading }}</title>
 	<style>
 body { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; color: var(--color-text); background-color: var(--color-bg) }

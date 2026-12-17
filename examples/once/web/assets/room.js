@@ -253,7 +253,7 @@ function messages(timeline, subscribe, signal) {
     event.preventDefault()
     event.stopPropagation()
     if (save) editor.closest("form").requestSubmit()
-    else editor.closest("turbo-frame").querySelector("a").click()
+    else editor.closest("turbo-frame").querySelector(".edit-close").click()
   }, true)
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
