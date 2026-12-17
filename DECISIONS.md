@@ -2935,6 +2935,30 @@ and cancellable writes. On darwin/arm64 the stripped Once build grew
 neither peak memory nor a bound on concurrent uploads. The base storage
 package does not compile the encoder.
 
+### D105. Who owns offline notifications?
+
+Use [webpush](webpush/README.md) for Web Push encryption, VAPID and
+pinned HTTPS delivery. Once delegates those tasks to the web-push gem
+and WebPush::Connections. Grail uses the Go standard library. The
+application approves a fresh address on every send, chooses urgency
+and manages subscription expiry. The transport pools by IP and host,
+preserves TLS hostname checks and never follows redirects.
+
+A generated SQLite shop prepared a stock alert with New and Request.
+Campfire adds Send, current membership and signed mention checks,
+browser badges and session revocation. Its worker keeps the private
+key out of the web process, so even the test button queues a job.
+Message publication checks for devices once and enqueues one job in
+the same transaction when present. A worker reads up to 100 devices
+per snapshot and releases it before sending. Provider failures are
+reported per device. A worker crash can repeat a delivery.
+
+The package adds 255 production lines and no generator changes. The
+worker adapter takes 41 lines. There was no previous delivery path in
+the replacement. A 300-byte preview took 16,519 B and 173 allocations
+per request on darwin/arm64, an invalid key 161 B and three allocations.
+Build and binary deltas remain unmeasured.
+
 ## Pending
 
 None.

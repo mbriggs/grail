@@ -687,3 +687,6 @@ github.com/mbriggs/grail/examples/once/web.TestPushSubscriptions
 github.com/mbriggs/grail/examples/once/domain.TestPushRegistration
 github.com/mbriggs/grail/examples/once/domain.TestPushEndpoint
 github.com/mbriggs/grail/examples/once/domain.TestPushRevocation
+github.com/mbriggs/grail/webpush.TestWebPushVector
+github.com/mbriggs/grail/webpush.TestSignedRequest
+github.com/mbriggs/grail/webpush.TestPinnedPush

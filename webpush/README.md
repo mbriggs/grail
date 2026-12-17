@@ -1,0 +1,38 @@
+# Web Push
+
+Use one sender per worker process. Give the browser the result of
+`sender.PublicKey()` as its PushManager application server key. Keep the
+unpadded base64url P-256 private scalar in the worker’s secret store.
+
+```go
+sender, err := webpush.New(privateKey, "mailto:ops@example.org")
+if err != nil {
+    return err
+}
+```
+
+Authorize each delivery against current account and device state. Resolve
+the HTTPS endpoint again, allow only trusted provider hosts and ports,
+and reject private and special-purpose addresses. Pass the approved
+`netip.Addr` and the browser’s subscription keys to the sender.
+
+```go
+ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+defer cancel()
+req, err := sender.Request(ctx, endpoint, p256dh, auth, payload)
+if err != nil {
+    return err
+}
+req.Header.Set("Urgency", "high")
+return sender.Send(req, ip)
+```
+
+The encrypted body fits one 4096-byte record with up to 3993 payload
+bytes. The default TTL is four weeks. Send pins the approved address,
+checks TLS against the original hostname and ignores redirects and
+proxy settings. Keep request URLs, keys and headers out of logs.
+On ErrExpired, remove the subscription only if it has not been renewed.
+A lost response can mean the provider already accepted the notification.
+
+See [Campfire’s worker](../examples/once/domain/provider.go) and
+[endpoint checks](../examples/once/domain/push.go).
