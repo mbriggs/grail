@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"html/template"
 	"mime/multipart"
 	"net/http"
 
+	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
@@ -35,6 +37,13 @@ var messageFields = params.Permit(
 	model.Field[messageInput, string]("client_message_id"),
 	model.Field[messageInput, *multipart.FileHeader]("attachment"),
 ).WithRoot("message").Must()
+var messageCard = web.Fragment[ApplicationHelper, domain.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
+var messageCards = cache.NewMemory[template.HTML](32 << 20)
+
+func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML, error) {
+	return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, domain.Post.PresentationKey)
+}
+
 var messageList = web.View[*Messages, []domain.Post]("messages/index.html.grail")
 var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
 var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
@@ -44,7 +53,7 @@ func (c Messages) actions() web.Actions {
 	c.Heading, c.Paths = "Message", "/rooms"
 	show := web.Page("messages/show", (*Messages).Show)
 	edit := web.Page("messages/edit", (*Messages).Show)
-	c.Views = loadViews(show, edit, messageList, appendPost, replacePost, removePost)
+	c.Views = loadViews(show, edit, messageList, messageCard, appendPost, replacePost, removePost)
 	return web.BindActions(c, web.Methods[*Messages]{
 		Index:   (*Messages).Index,
 		Show:    show.Run,

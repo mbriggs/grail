@@ -43,6 +43,12 @@ func TestPreview(t *testing.T) {
 		}
 	}
 
+	items := []domain.Product{{Name: "A & B"}, {Name: "New"}, {Name: "A & B"}}
+	cards, err := card.Collection(s, store, items, func(p domain.Product) string { return "name/" + p.Name })
+	if err != nil || cards != "<b>A &amp; B</b><b>New</b><b>A &amp; B</b>" {
+		t.Fatal(cards, err)
+	}
+
 	digest, err := card.Digest(s)
 	if err != nil {
 		t.Fatal(err)

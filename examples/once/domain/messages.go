@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"html/template"
 	"slices"
@@ -26,7 +27,7 @@ type Body struct {
 // Key the final pass by the exact sanitized, emoji-expanded markup. An
 // edit or emoji replacement changes the key even without a timestamp bump.
 // Signed slots always go through the live room and attachment checks.
-var presentations = cache.NewMemory[template.HTML](64 << 20)
+var presentations = cache.NewMemory[template.HTML](32 << 20)
 
 func (b Body) Linked() template.HTML {
 	if !b.ordinary || len(b.HTML) > 1<<20 {
@@ -49,6 +50,19 @@ type Post struct {
 	Filename, MediaType, FileID string
 	HasPreview, HasPlayback     bool
 	Boosts                      []*Reaction
+}
+
+// PresentationKey covers the complete card, including the creator and
+// ordered boosts. SQL writers need not update the message timestamp.
+func (p Post) PresentationKey() string {
+	if !p.Body.ordinary || p.Filename != "" || len(p.Body.HTML) > 1<<20 {
+		return ""
+	}
+	data, err := json.Marshal(p)
+	if err != nil || len(data) > 1<<20 {
+		return ""
+	}
+	return string(data)
 }
 
 func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":messages" }

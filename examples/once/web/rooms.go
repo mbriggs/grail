@@ -39,7 +39,7 @@ type Rooms struct {
 func (c Rooms) actions() web.Actions {
 	c.Heading, c.Paths = "Campfire", "/rooms"
 	show := web.Page("rooms/show", (*Rooms).Show)
-	c.Views = loadViews(show, emptyRooms)
+	c.Views = loadViews(show, emptyRooms, messageCard)
 	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run, Destroy: (*Rooms).Destroy}, web.HTMLOnly)
 }
 

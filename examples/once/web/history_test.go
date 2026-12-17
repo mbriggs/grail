@@ -100,3 +100,58 @@ func TestMessageHistory(t *testing.T) {
 	client.Get(path+"?around=42", 404)
 	conditional(404)
 }
+
+func TestMessageCards(t *testing.T) {
+	db, first, second := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author, reader := signedIn(t, app, first), signedIn(t, app, second)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Cached','a',1);
+	INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,2,'Hi',1)`)
+	cardKey := func(viewer int64) string {
+		t.Helper()
+		posts, err := (domain.History{Room: 1, Viewer: viewer}).Page(t.Context(), db)
+		if err != nil || len(posts) != 1 || posts[0].PresentationKey() == "" {
+			t.Fatal("missing shared card", err)
+		}
+		return posts[0].PresentationKey()
+	}
+	key := cardKey(1)
+	page := author.Get("/rooms/1", 200).Body.String()
+	if !strings.Contains(page, `data-viewer="1"`) || !strings.Contains(page, `id="boost_1"`) {
+		t.Fatal("missing author or boost")
+	}
+	exec("UPDATE rooms SET name='Unrelated' WHERE id=2")
+	if cardKey(2) != key {
+		t.Fatal("unrelated room or different viewer invalidated the message card")
+	}
+	page = reader.Get("/rooms/1", 200).Body.String()
+	if !strings.Contains(page, `data-viewer="2"`) || strings.Contains(page, `data-viewer="1"`) || !strings.Contains(page, `id="boost_1"`) {
+		t.Fatal("wrong viewer or missing boost")
+	}
+	const path = "/rooms/1/messages"
+	check := func(want, absent string) {
+		t.Helper()
+		page := reader.Get(path, 200).Body.String()
+		if !strings.Contains(page, want) || strings.Contains(page, absent) {
+			t.Fatalf("want %q without %q in %s", want, absent, page)
+		}
+	}
+	exec("UPDATE users SET name='Edited' WHERE id=2")
+	check("Edited boosted Hi", "Kevin")
+	exec("UPDATE boosts SET content='Bye' WHERE id=1")
+	check("Edited boosted Bye", "boosted Hi")
+	exec("DELETE FROM boosts")
+	check("Cached", `id="boost_1"`)
+	exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2")
+	reader.Get(path, 404)
+	author.Get(path, 200)
+}

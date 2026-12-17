@@ -37,17 +37,17 @@ func TestPermalinkPlan(t *testing.T) {
 	}
 }
 
-// Commit a deletion on a second WAL connection between two reads.
-type deleteBeforeRead struct {
+// Count page reads and optionally commit a deletion on a second WAL connection.
+type historyProbe struct {
 	sqlite.DB
 	writer *sql.DB
 	reads  int
 	match  string
 }
 
-func (d *deleteBeforeRead) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+func (d *historyProbe) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
 	d.reads++
-	if strings.Contains(q, d.match) {
+	if d.writer != nil && strings.Contains(q, d.match) {
 		if _, err := d.writer.ExecContext(ctx, "DELETE FROM messages WHERE id=1"); err != nil {
 			return nil, err
 		}
@@ -67,7 +67,7 @@ func TestPermalinkSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := History{Viewer: 1, Room: 1, Around: 1}
-	probe := &deleteBeforeRead{writer: db, match: "FROM boosts b"}
+	probe := &historyProbe{writer: db, match: "FROM boosts b"}
 	posts, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) ([]Post, error) {
 		probe.DB = reader
 		return h.page(ctx, probe)
@@ -110,7 +110,7 @@ func TestBotHistorySnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := History{Viewer: 1, Room: 1}
-	probe := &deleteBeforeRead{writer: db, match: "FROM messages m"}
+	probe := &historyProbe{writer: db, match: "FROM messages m"}
 	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (BotPage, error) {
 		probe.DB = reader
 		return h.botPage(ctx, probe)
@@ -120,5 +120,29 @@ func TestBotHistorySnapshot(t *testing.T) {
 	}
 	if fresh, err := h.botPage(ctx, db); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
 		t.Fatal("stale after commit", fresh, err)
+	}
+}
+
+func TestHistoryPreviews(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	_, err := db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<40)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT i,1,1,'caption','file-'||i,i FROM n;
+ INSERT INTO message_files(message_id,filename,media_type,preview)
+ SELECT id,'file-'||id,CASE WHEN id%2=0 THEN 'video/mp4' ELSE 'image/png' END,
+ CASE WHEN id%4<2 THEN x'01' END FROM messages`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := &historyProbe{DB: db}
+	posts, err := (History{Viewer: 1, Room: 1}).page(ctx, probe)
+	if err != nil || len(posts) != 40 || probe.reads != 2 {
+		t.Fatalf("%d posts, %d reads: %v", len(posts), probe.reads, err)
+	}
+	for _, post := range posts {
+		if post.Video() != (post.ID%2 == 0) || post.HasPreview != (post.ID%4 < 2) || post.PresentationKey() != "" {
+			t.Fatalf("unexpected media card %+v", post)
+		}
 	}
 }

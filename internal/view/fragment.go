@@ -53,14 +53,54 @@ func (f Fragment[C, D]) tree(s *Snapshot) (renderTree, error) {
 // Cached supplies the zero helper on misses. The caller's key must cover
 // every input that affects output. The template tree has its own digest.
 func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (template.HTML, error) {
-	t, err := f.tree(s)
+	t, err := f.cacheTree(s, store)
 	if err != nil {
 		return "", err
 	}
+	return f.cached(t, store, key, data)
+}
+
+// Collection renders items in order, including duplicates. The key must
+// cover every rendered value. Return an empty key to bypass the store
+// for one item. An error discards the output of the whole collection.
+func (f Fragment[C, D]) Collection(s *Snapshot, store Store, items []D, key func(D) string) (template.HTML, error) {
+	t, err := f.cacheTree(s, store)
+	if err != nil {
+		return "", err
+	}
+	if key == nil {
+		return "", fmt.Errorf("missing collection key for fragment %s", f.Entry)
+	}
+	var out strings.Builder
+	for _, item := range items {
+		var body template.HTML
+		if k := key(item); k != "" {
+			body, err = f.cached(t, store, k, item)
+		} else {
+			var helper C
+			body, err = capture(t.body, frame{Data: item, View: helper})
+		}
+		if err != nil {
+			return "", err
+		}
+		out.WriteString(string(body))
+	}
+	return template.HTML(out.String()), nil
+}
+
+func (f Fragment[C, D]) cacheTree(s *Snapshot, store Store) (renderTree, error) {
+	t, err := f.tree(s)
+	if err != nil {
+		return renderTree{}, err
+	}
 	v := reflect.ValueOf(store)
 	if store == nil || (v.Kind() == reflect.Pointer && v.IsNil()) {
-		return "", fmt.Errorf("missing store for fragment %s", f.Entry)
+		return renderTree{}, fmt.Errorf("missing store for fragment %s", f.Entry)
 	}
+	return t, nil
+}
+
+func (f Fragment[C, D]) cached(t renderTree, store Store, key string, data D) (template.HTML, error) {
 	key = fragmentKey(t.digest, key)
 	if html, ok := store.Get(key); ok {
 		return html, nil

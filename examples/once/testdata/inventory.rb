@@ -20,7 +20,7 @@ begin
 
   root = File.expand_path("../../..", __dir__)
   packages = {
-    "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
+    "view" => "internal/view", "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
     "web" => "examples/once/web", "domain" => "examples/once/domain",
     "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
     "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
@@ -31,7 +31,7 @@ begin
     end
   end
   maps = {
-    "helpers" => "helper-cases.txt",
+    "controllers" => "controller-cases.txt", "helpers" => "helper-cases.txt",
     "bin" => "boot-cases.txt", "system" => "system-cases.txt", "channels" => "channel-cases.txt",
     "mailers" => "mailer-cases.txt", "middleware" => "middleware-cases.txt",
     "integration" => "integration-cases.txt", "script" => "script-cases.txt"
@@ -48,6 +48,10 @@ begin
       comparisons.concat(tests.split(",").map { |test| kind == "system" ? "web.TestBrowser#{test}" : test })
     end
     expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
+    if kind == "controllers"
+      suites = %w[fragment_cache messages_caching].map { |suite| "test/controllers/#{suite}_test.rb" }
+      expected.select! { |file, _| suites.include?(file) }
+    end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered
     raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?

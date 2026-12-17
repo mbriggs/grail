@@ -1,0 +1,11 @@
+# Once controller suite and lines | Grail package.Test | comparison and limits
+fragment_cache 28 | view.TestFragmentCollection,web.TestMessageCards | The shared store holds cards rendered with stateless helpers. Page state stays outside it.
+fragment_cache 46,56,66 | web.TestMessageHistory | Revalidate rendered bytes after direct body and author changes without touching timestamps.
+fragment_cache 75,90 | web.TestMessageCards,view.TestFragmentCollection | Another room's rename and a reader switch leave the card key unchanged. The page identifies the current reader.
+fragment_cache 110 | domain.TestPermalinkSnapshot,web.TestMessageHistory | Reads use one SQLite snapshot. A subsequent read sees the foreign edit. Once also checks a write between capture and lookup.
+fragment_cache 123 | web.TestBrowserMissedMessages,web.TestMessageCards | Reconnect and paginated reads cover changed cards. Compare the refresh stream separately.
+fragment_cache 138 | web.TestBotHistory,domain.TestBotHistorySnapshot | Bot JSON has its own authenticated snapshot. It still renders on every request.
+fragment_cache 163 | web.TestMessageDelivery | Broadcasts render the transaction's post without reading shared cards. Grail does not reload a detached record.
+messages_caching 11 | web.TestMessageHistory,domain.TestPermalinkSnapshot | Editing replaces a previously rendered card. Grail still loads current presentation data before reuse.
+messages_caching 30,56 | web.TestMessageCards,domain.TestPermalinkSnapshot | Load boosts in order in one query and include them in the card key. An edit or deletion changes the rendered card.
+messages_caching 70 | web.TestMessageFiles,web.TestVideoPlayback,domain.TestHistoryPreviews | Forty images and videos with and without previews take two reads including boosts. Files bypass shared cards.

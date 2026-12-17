@@ -5609,7 +5609,8 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks 47 [helper cases](examples/once/testdata/helper-cases.txt),
+tests in 146 files. It checks 14 [message cache cases](examples/once/testdata/controller-cases.txt),
+47 [helper cases](examples/once/testdata/helper-cases.txt),
 7 [boot cases](examples/once/testdata/boot-cases.txt),
 92 [system cases](examples/once/testdata/system-cases.txt),
 31 [channel cases](examples/once/testdata/channel-cases.txt),
@@ -5625,6 +5626,13 @@ page ETag. Allowing signed slots into the cache in an overlay failed
 `TestPresentationReuse`. On an M5 Pro, `BenchmarkPresentation` measured
 3.9 µs for the linking pass and 37 ns on a hit. Parsing, permission
 checks and emoji resolution still run before that pass.
+
+Once passed 31 tests for fragments, message caching and complete responses.
+Grail shares ordered message cards across readers after membership checks.
+An ID-only key in a Go overlay returned a false 304 after a body edit
+and kept the old booster name. Forty mixed-media messages took two
+reads including boosts. Both generated shops rendered repeated cards in
+order. Whole-response caching and bot JSON reuse remain open.
 
 All 11 upstream script policy tests passed. Chromium loaded the composer
 and worker and blocked inline and attachment scripts. Removing the page policy in an overlay failed

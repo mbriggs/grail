@@ -1,1 +1,1 @@
-{% for post in data %}{% render "messages/message", post %}{% end %}
+{{ view.MessageCards(data) }}

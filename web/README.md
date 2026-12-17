@@ -724,6 +724,26 @@ the template and literal partials in its digest. Bump Revision when Go
 helper behavior changes. See the [generated shop preview](../cmd/grail/testdata/preview.go)
 and [Campfire card](../examples/campfire/web/message_view.go).
 
+### Shared message cards
+
+Use `Collection` to render a slice in order, including repeated items.
+Return an empty key for an item to render it without reading or writing
+the store. A render error discards the combined output. Each successful
+card can be reused independently.
+
+```go
+func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML, error) {
+    return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, domain.Post.PresentationKey)
+}
+```
+
+Register the fragment alongside every page that calls
+`{{ view.MessageCards(data.Posts) }}`. [Campfire](../examples/once/web/messages.go)
+uses the same card for the initial room and older messages. Its
+[key](../examples/once/domain/messages.go) includes the author and
+ordered boosts because either can change without touching the message.
+Keep viewer-specific state outside the fragment.
+
 ### Database-backed fragments
 
 For PostgreSQL or SQLite, use the fragment digest with `cache.Typed`.

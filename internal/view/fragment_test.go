@@ -308,3 +308,44 @@ func TestMissingRenderInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestFragmentCollection(t *testing.T) {
+	files := labelFiles()
+	files["items/_row.html.grail"].Data = []byte(`{% if data == "" %}{{ view.Fail() }}{% else %}{% render "text", data %}{% end %}`)
+	set, err := view.Load(files, label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := set.Snapshot()
+	store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+	key := func(item string) string {
+		if strings.HasPrefix(item, "private") {
+			return ""
+		}
+		return "label/" + item
+	}
+	render := func(items []string, want template.HTML, writes int) {
+		t.Helper()
+		got, err := label.Collection(s, store, items, key)
+		if err != nil || want != got || store.writes != writes {
+			t.Fatalf("got %q, %v, %d writes", got, err, store.writes)
+		}
+	}
+	render(nil, "", 0)
+	render([]string{"<A>", "private 1", "<A>"}, "<b>&lt;A&gt;</b><b>private 1</b><b>&lt;A&gt;</b>", 1)
+	render([]string{"B", "<A>", "private 2"}, "<b>B</b><b>&lt;A&gt;</b><b>private 2</b>", 2)
+	for _, k := range []func(string) string{key, func(string) string { return "" }, nil} {
+		if got, err := label.Collection(s, store, []string{"B", ""}, k); err == nil || got != "" || store.writes != 2 {
+			t.Fatal(got, err, store.writes)
+		}
+	}
+	files["items/_text.html.grail"].Data = []byte(`<i>{{ data }}</i>`)
+	if err := set.Reload(files); err != nil {
+		t.Fatal(err)
+	}
+	render([]string{"B"}, "<b>B</b>", 2)
+	got, err := label.Collection(set.Snapshot(), store, []string{"B"}, key)
+	if err != nil || got != "<i>B</i>" || store.writes != 3 {
+		t.Fatal(got, err, store.writes)
+	}
+}

@@ -23,7 +23,7 @@
 {% render "rooms/header", data %}
 <button id="earlier" hidden>Earlier messages</button>
 <section data-emoji="{{ data.HasEmoji }}" data-viewer="{{ view.UserID }}" data-anchor="{{ data.Anchor }}" id="messages_room_{{ data.ID }}" aria-label="Messages" data-room="{{ data.ID }}" data-history="{{ data.Action }}" data-stream="{{ data.Stream }}">
-	{% for post in data.Posts %}{% render "messages/message", post %}{% end %}
+	{{ view.MessageCards(data.Posts) }}
 </section>
 <button id="later" hidden>Later messages</button>
 <a id="latest" href="/rooms/{{ data.ID }}" hidden>Jump to latest</a>
