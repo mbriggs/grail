@@ -16,13 +16,32 @@ const (
 // the client excludes HTML. Pass it to BindActions for HTML controllers.
 func HTMLOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Add("Vary", "Accept")
+		varyAccept(w.Header())
 		if Negotiate(r, HTML) == "" {
 			w.WriteHeader(http.StatusNotAcceptable)
 			return
 		}
 		next(w, r)
 	}
+}
+
+// Negotiate selects a response format like the package function and
+// stages Vary: Accept during dispatch, even when no offer matches.
+func (c *Controller) Negotiate(offers ...string) string {
+	varyAccept(c.Header())
+	return Negotiate(c.Request, offers...)
+}
+
+func varyAccept(h http.Header) {
+	for _, line := range h.Values("Vary") {
+		for field := range strings.SplitSeq(line, ",") {
+			name := strings.Trim(field, " \t")
+			if name == "*" || strings.EqualFold(name, "Accept") {
+				return
+			}
+		}
+	}
+	h.Add("Vary", "Accept")
 }
 
 // Negotiate selects one of the offered bare media types from Accept.

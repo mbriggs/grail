@@ -76,6 +76,20 @@ require "active_support"
 require "action_dispatch"
 require "action_controller"
 require "json"
+class VaryController < ActionController::Base
+  def index
+    response.headers["Vary"] = request.headers["X-Existing"]
+    render plain: "ok"
+  end
+end
+["Origin", "Origin, aCCept", "*"].each do |existing|
+  env = Rack::MockRequest.env_for("/", "HTTP_ACCEPT" => "text/plain", "HTTP_X_EXISTING" => existing)
+  status, headers, body = VaryController.action(:index).call(env)
+  body.close if body.respond_to?(:close)
+  vary = headers["vary"].downcase.split(",").map(&:strip)
+  expected = existing == "*" ? ["*"] : ["origin", "accept", "x-requested-with"]
+  raise "unexpected Vary: #{vary.inspect}" unless status == 200 && vary == expected
+end
 offers = [Mime[:html], Mime[:json], Mime[:xml]]
 puts JSON.generate(JSON.parse(STDIN.read).map do |header|
   [true, false].map do |strict|

@@ -10,6 +10,7 @@ github.com/mbriggs/grail/web.TestLogicalAsset
 github.com/mbriggs/grail/web.TestSharedViewContracts
 github.com/mbriggs/grail/web.TestRenderContract
 github.com/mbriggs/grail/web.TestRequestIDs
+github.com/mbriggs/grail/web.TestNegotiatedVary
 github.com/mbriggs/grail/web.TestMinimumVersions
 github.com/mbriggs/grail/web.TestDirectReport
 github.com/mbriggs/grail/web.TestDeliveryFailure

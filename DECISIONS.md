@@ -595,7 +595,11 @@ Respect Accept quality weights, exclusions and wildcards. Preserve a
 distinct no-match result so the controller can return 406. Rendering and
 fallback policy belong to the controller.
 
-For a route with no explicit format:
+In a controller, use `c.Negotiate(web.HTML, web.JSON)`. The controller
+stages `Vary: Accept` once, preserving other fields and wildcards as
+Rails does in `_set_vary_header`. Only Accept affects Grail's selector.
+Stockroom and Campfire keep different rejection bodies and status
+policies. A plain HTTP handler owns its headers.
 
 ```go
 w.Header().Add("Vary", "Accept")

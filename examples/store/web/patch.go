@@ -17,8 +17,7 @@ import (
 
 func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	c.Header().Add("Vary", "Accept")
-	format := web.Negotiate(r, "text/plain", web.JSON)
+	format := c.Negotiate("text/plain", web.JSON)
 	if format == "" {
 		return reject(http.StatusNotAcceptable, "Expected text/plain or application/json."), nil
 	}

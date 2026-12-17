@@ -416,8 +416,8 @@ before publication. Around methods wrap later declarations, call
 panic. Returning an error discards the buffered result.
 
 Actions and filters can edit the staged response through `c.Header()`.
-For example, a before filter can call `c.Header().Add("Vary", "Accept")`
-before negotiating a format. Pass the controller to cookie helpers as
+Use [c.Negotiate](#response-formats) to select a format and stage
+`Vary: Accept`. Pass the controller to cookie helpers as
 in [Stockroom](../examples/store/web/products.go).
 
 ```go
@@ -796,6 +796,14 @@ HTML so the browser receives its acceptable fallback.
 
 Offer bare media types in default order. The selector reads Accept only.
 A route that fixes a format can skip negotiation and its Vary entry.
+
+In an action or filter, `format := c.Negotiate(web.HTML, web.TurboStream)`
+stages `Vary: Accept` even when no offer matches. It preserves existing
+fields, including `Vary: *`. Choose the fallback or return 406 before
+writing to the database. [Campfire](../examples/once/web/messages.go)
+offers HTML alone for edits inside a Turbo frame.
+
+In a plain HTTP handler, set the header yourself.
 
 ```go
 w.Header().Add("Vary", "Accept")

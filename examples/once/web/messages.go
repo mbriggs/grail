@@ -79,7 +79,6 @@ func (c *Messages) setMessage(context.Context) (web.Response, error) {
 }
 
 func (c *Messages) negotiate(context.Context) (web.Response, error) {
-	c.Header().Add("Vary", "Accept")
 	offers := []string{web.HTML, web.TurboStream}
 	switch c.Request.Method {
 	case "GET", "HEAD":
@@ -93,7 +92,7 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 			offers = offers[:1]
 		}
 	}
-	c.format = web.Negotiate(c.Request, offers...)
+	c.format = c.Negotiate(offers...)
 	if c.format == "" {
 		return status(406), nil
 	}

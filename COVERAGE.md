@@ -2294,6 +2294,16 @@ and matches application/* against application types only. The caller
 chooses a fallback or 406. [Weight permutations and fuzz tests](web/negotiate_test.go)
 exercise repeated fields, quoted commas and raw headers.
 
+[Controller negotiation](web/negotiate_test.go) preserves existing Vary
+fields. The previous HTML wrapper duplicated mixed-case Accept and
+appended to a wildcard. Live Rails also varies on X-Requested-With,
+which Grail ignores. Stockroom's PostgreSQL patch and Campfire's SQLite
+message and emoji actions now use one call in place of two. No generated
+code or queries changed. [Message administration](examples/once/web/messages_test.go)
+rejects a stream-only editor frame before writing and compares a successful
+standalone edit with the broadcast. Eight Once edit and deletion tests
+passed 46 assertions.
+
 On Go 1.27.3 darwin/arm64, an in-place comparison to the old Prefers
 helper used the three BenchmarkNegotiate headers, three 300 ms samples
 each. Median JSON selection fell from 63 to 42 ns and one allocation to

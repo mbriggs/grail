@@ -1,8 +1,11 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -155,6 +158,51 @@ func BenchmarkNegotiate(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestNegotiatedVary(t *testing.T) {
+	for _, tc := range []struct {
+		before, want []string
+	}{
+		{nil, []string{"Accept"}},
+		{[]string{"Accept-Language"}, []string{"Accept-Language", "Accept"}},
+		{[]string{"Origin", "Accept-Encoding, aCCept "}, []string{"Origin", "Accept-Encoding, aCCept "}},
+		{[]string{"*"}, []string{"*"}},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("Accept", JSON)
+		w := httptest.NewRecorder()
+		for _, value := range tc.before {
+			w.Header().Add("Vary", value)
+		}
+		HTMLOnly(func(http.ResponseWriter, *http.Request) { t.Fatal("unexpected dispatch") })(w, r)
+		if w.Code != 406 || !slices.Equal(w.Result().Header.Values("Vary"), tc.want) {
+			t.Errorf("HTMLOnly: got %d %v, want 406 %v", w.Code, w.Header(), tc.want)
+		}
+		w = httptest.NewRecorder()
+		w.Header()["Vary"] = slices.Clone(tc.before)
+		err := Dispatch(w, r, Controller{}, func(c *Controller, _ context.Context) (Response, error) {
+			if c.Negotiate(HTML) != "" || c.Negotiate(HTML, JSON) != JSON {
+				t.Fatal("changed negotiation result")
+			}
+			return func(w http.ResponseWriter) error { w.WriteHeader(204); return nil }, nil
+		})
+		if err != nil || !slices.Equal(w.Result().Header.Values("Vary"), tc.want) {
+			t.Errorf("controller: got %v %v, want %v", w.Header(), err, tc.want)
+		}
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/", nil)
+	failed := errors.New("failed render")
+	err := Dispatch(w, r, Controller{}, func(c *Controller, _ context.Context) (Response, error) {
+		if c.Negotiate(HTML, JSON) != HTML {
+			t.Fatal("lost default")
+		}
+		return nil, failed
+	})
+	if !errors.Is(err, failed) || w.Header().Get("Vary") != "" {
+		t.Fatalf("leaked headers %v, err %v", w.Header(), err)
 	}
 }
 

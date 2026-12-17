@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -195,6 +196,28 @@ func TestMessageAdministration(t *testing.T) {
 		}
 	}
 	check("original")
+	// A stream-only request cannot replace the whole editor frame. Reject
+	// it before writing, and distinguish the same request outside a frame.
+	edit := func(frame string, want int) []byte {
+		t.Helper()
+		fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}, "message[body]": {"stream edit"}}
+		r := httptest.NewRequest("PATCH", path, strings.NewReader(fields.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
+		if frame != "" {
+			r.Header.Set("Turbo-Frame", frame)
+		}
+		w := author.Do(r, want)
+		vary := w.Result().Header.Values("Vary")
+		if !slices.Contains(vary, "Accept") || !slices.Contains(vary, "Turbo-Frame") {
+			t.Fatal(vary)
+		}
+		return w.Body.Bytes()
+	}
+	edit("edit_message_1", 406)
+	check("original")
+	stream := edit("", 200)
+	check("stream edit")
 	write(author, "PUT", path, "edited<script>bad()</script>", 302)
 	check("edited")
 	write(admin, "PATCH", path, "moderated", 302)
@@ -204,10 +227,13 @@ func TestMessageAdministration(t *testing.T) {
 	write(admin, "DELETE", path, "", 303)
 	reader.Get(path, 404)
 	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 10)
-	if err != nil || len(events) != 4 {
+	if err != nil || len(events) != 5 {
 		t.Fatalf("events=%d, %v", len(events), err)
 	}
-	for i, action := range []string{"append", "replace", "replace", "remove"} {
+	if !bytes.Equal(events[1].Payload, stream) || !bytes.Contains(stream, []byte("stream edit")) {
+		t.Fatal("edit response differs from broadcast")
+	}
+	for i, action := range []string{"append", "replace", "replace", "replace", "remove"} {
 		payload := string(events[i].Payload)
 		if !strings.Contains(payload, `action="`+action+`"`) || strings.Contains(payload, "authenticity_token") {
 			t.Fatal(payload)

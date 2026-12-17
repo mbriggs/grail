@@ -71,8 +71,7 @@ func (c *CustomEmojis) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
-	c.Header().Add("Vary", "Accept")
-	format := web.Negotiate(c.Request, web.HTML, web.TurboStream)
+	format := c.Negotiate(web.HTML, web.TurboStream)
 	if format == "" {
 		return status(406), nil
 	}
