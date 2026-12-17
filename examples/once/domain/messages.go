@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"html/template"
 	"slices"
 	"strconv"
 	"time"
@@ -19,6 +20,8 @@ type Body struct {
 	richtext.Content
 	OnlyEmoji bool
 }
+
+func (b Body) Linked() template.HTML { return messageLinks.AutoLink(b.HTML) }
 
 type Post struct {
 	RoomName, Avatar            string

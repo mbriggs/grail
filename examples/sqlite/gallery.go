@@ -373,7 +373,7 @@ func (g Gallery) Render(ctx context.Context, source string) (richtext.Content, e
 	if err != nil {
 		return richtext.Content{}, err
 	}
-	content.HTML = template.HTML(markup)
+	content.HTML = galleryLinks.AutoLink(template.HTML(markup))
 	return content, nil
 }
 

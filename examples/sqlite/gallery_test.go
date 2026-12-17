@@ -29,6 +29,11 @@ func TestProductGallery(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := Gallery{Photos: a, References: refs, Visible: func(int64) bool { return true }}
+	const prose = "https://example.org me@example.org"
+	shown, err := g.Render(ctx, prose)
+	if err != nil || shown.Text != prose || !strings.Contains(string(shown.HTML), `href="https://example.org"`) || strings.Contains(string(shown.HTML), "mailto:") {
+		t.Fatal(shown, err)
+	}
 	original := a.upload(t, 32)
 	original.Filename = "tea.png"
 	a.attach(t, 1, original)

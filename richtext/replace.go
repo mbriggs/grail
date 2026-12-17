@@ -3,6 +3,7 @@ package richtext
 import (
 	"html/template"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -13,6 +14,10 @@ import (
 // receives decoded text. An empty result leaves the match as text.
 // Attribute values and inserted fragments are never searched.
 func ReplaceText(markup template.HTML, pattern *regexp.Regexp, render func(string) template.HTML) template.HTML {
+	return replaceOutside(markup, pattern, render, "pre", "code")
+}
+
+func replaceOutside(markup template.HTML, pattern *regexp.Regexp, render func(string) template.HTML, excluded ...string) template.HTML {
 	tokens := html.NewTokenizer(strings.NewReader(string(markup)))
 	var out strings.Builder
 	depth := 0
@@ -25,7 +30,7 @@ func ReplaceText(markup template.HTML, pattern *regexp.Regexp, render func(strin
 		switch kind {
 		case html.StartTagToken, html.EndTagToken:
 			name, _ := tokens.TagName()
-			if string(name) == "pre" || string(name) == "code" {
+			if slices.Contains(excluded, string(name)) {
 				if kind == html.StartTagToken {
 					depth++
 				} else {

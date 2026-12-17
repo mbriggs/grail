@@ -20,6 +20,7 @@ begin
 
   root = File.expand_path("../../..", __dir__)
   packages = {
+    "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
     "web" => "examples/once/web", "domain" => "examples/once/domain",
     "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
     "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
@@ -30,6 +31,7 @@ begin
     end
   end
   maps = {
+    "helpers" => "helper-cases.txt",
     "bin" => "boot-cases.txt", "system" => "system-cases.txt", "channels" => "channel-cases.txt",
     "mailers" => "mailer-cases.txt", "middleware" => "middleware-cases.txt",
     "integration" => "integration-cases.txt", "script" => "script-cases.txt"

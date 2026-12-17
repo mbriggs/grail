@@ -1,6 +1,7 @@
 package richtext
 
 import (
+	"html/template"
 	"net/url"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func TestLinkPolicy(t *testing.T) {
 }
 
 func FuzzLinkPolicy(f *testing.F) {
-	for _, href := range []string{"/rooms/1/@4", "/%2Fexample.org", "/&#92;other", "mailto:a+b@example.org", "mailto:ab@example.org?bcc=x@y", "mailto:a%0ab@b", "java&#x73;cript:alert(1)"} {
+	for _, href := range []string{"o'brien@example.org", "https://example.org/a(b)?c=3&d=4.", "/rooms/1/@4", "/%2Fexample.org", "/&#92;other", "mailto:a+b@example.org", "mailto:ab@example.org?bcc=x@y", "mailto:a%0ab@b", "java&#x73;cript:alert(1)"} {
 		f.Add(href)
 	}
 	links := LinkPolicy{LocalPaths: true, Mailto: true}
@@ -71,6 +72,11 @@ func FuzzLinkPolicy(f *testing.F) {
 	f.Fuzz(func(t *testing.T, href string) {
 		if len(href) > 2048 || strings.Contains(href, `"`) {
 			return
+		}
+		plain := template.HTML(html.EscapeString(href))
+		linked := links.AutoLink(plain)
+		if links.AutoLink(linked) != linked {
+			t.Fatal("linked twice", linked)
 		}
 		// Leave entities intact so the HTML tokenizer decodes them before policy checks.
 		input := `<a href="` + href + `">go</a>`
@@ -103,4 +109,24 @@ func FuzzLinkPolicy(f *testing.F) {
 			t.Fatal(target)
 		}
 	})
+}
+
+func TestAutoLink(t *testing.T) {
+	const anchor = `<a href="https://example.com">https://example.org</a>`
+	const attr = `<span title="a> me@example.org <em>b</em>">c</span>`
+	const input = anchor + attr + "<pre>\n\nSee https://example.org/a?b=1&amp;c=2, or write to o'brien@example.org.</pre>" +
+		` (www.example.org/a(b)). &lt;img onerror=x&gt; https://user@example.org xhttps://bad.example`
+	p := LinkPolicy{Mailto: true}
+	got := p.AutoLink(input)
+	for _, want := range []string{anchor + attr + "<pre>\n\nSee ", `href="https://example.org/a?b=1&amp;c=2"`, `href="mailto:o%27brien@example.org"`, `>o&#39;brien@example.org</a>.</pre>`, `href="http://www.example.org/a(b)"`, `</a>). &lt;img onerror=x&gt;`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	if strings.Count(string(got), "<a ") != 4 || strings.Count(string(got), `target="_blank"`) != 3 || p.AutoLink(got) != got {
+		t.Fatal(got)
+	}
+	if got := (LinkPolicy{}).AutoLink("me@example.org"); got != "me@example.org" {
+		t.Fatal(got)
+	}
 }

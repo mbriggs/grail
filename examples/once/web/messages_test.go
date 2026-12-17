@@ -572,3 +572,28 @@ func TestPrivateRoomStreams(t *testing.T) {
 		t.Fatal("expected one private sidebar refresh for the recipient alone")
 	}
 }
+
+func TestMessageLinks(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://campfire.example")
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	const body = "See https://example.org, or write to me@example.org."
+	const path = "/rooms/1/messages/1"
+	client.Post("/rooms/1/messages", url.Values{"authenticity_token": {webtest.Token(t, client.Get("/rooms/1", 200))}, "message[body]": {body}}, 303)
+	shown := client.Get(path, 200).Body.String()
+	if !strings.Contains(shown, `href="https://example.org"`) || !strings.Contains(shown, `href="mailto:me@example.org"`) {
+		t.Fatal(shown)
+	}
+	edit := client.Get(path+"/edit", 200).Body.String()
+	if !strings.Contains(edit, body) {
+		t.Fatal(edit)
+	}
+	post, err := domain.Messages.Find(t.Context(), db, 1)
+	if err != nil || post.Body != body {
+		t.Fatal(post.Body, err)
+	}
+}

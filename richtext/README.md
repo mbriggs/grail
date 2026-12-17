@@ -30,6 +30,11 @@ the same rules as `web.LocalPath`. The destination still checks access.
 `Mailto` accepts a single bare address such as `mailto:lee@example.org`.
 Headers, recipient lists and percent escapes are excluded.
 
+Use `links.AutoLink(post.HTML)` for display to make plain HTTP, HTTPS and
+www addresses clickable. Enable `Mailto` to link email addresses too.
+Existing links stay intact. Pass only trusted, rendered fragments and
+keep the original for editing and search.
+
 Use the same policy for `Parse`, `Import`, `Scan` and `ScanMany` on every
 read and write. Each document retains its policy for storage, display
 and editing. A later scan cannot recover a link removed on write.

@@ -34,6 +34,10 @@ func TestEmbed(t *testing.T) {
 	if !p.Matches("https://x.com/u/status/1?s=20") || p.Matches("https://x.com/u/status/2") || p.Matches("See "+p.URL) {
 		t.Fatal("solo link")
 	}
+	p.Image = "https://pbs.twimg.com/media/image.jpg"
+	if strings.Contains(string(p.HTML()), "og-embed--twitter-avatar") {
+		t.Fatal("content image rendered as an avatar")
+	}
 	p.URL = "https://news.example/a?b=1"
 	if p.Matches("https://news.example/a?b=2") {
 		t.Fatal("dropped query")
