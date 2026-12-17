@@ -39,7 +39,7 @@ func TestBulkLabelRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (Stock{DB: db}).Adjust(ctx, 1, 10); err != nil {
+	if _, err := (Stock{}).Adjust(ctx, db, 1, 10); err != nil {
 		t.Fatal(err)
 	}
 	var printed []StockChange
@@ -91,8 +91,8 @@ func TestRecurringShelfLabels(t *testing.T) {
 	if n, err := s.Tick(ctx, db); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	stock := Stock{DB: db}
-	if _, err := stock.Adjust(ctx, 3, 7); err != nil {
+	stock := Stock{}
+	if _, err := stock.Adjust(ctx, db, 3, 7); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
@@ -104,7 +104,7 @@ func TestRecurringShelfLabels(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DROP TRIGGER offline"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := stock.Adjust(ctx, 3, 2); err != nil {
+	if _, err := stock.Adjust(ctx, db, 3, 2); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []int{1, 0} {
@@ -178,7 +178,7 @@ func TestPrintRequest(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB
 	request := PrintRequest()
-	p, err := (Stock{DB: db}).Adjust(ctx, 1, 10)
+	p, err := (Stock{}).Adjust(ctx, db, 1, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

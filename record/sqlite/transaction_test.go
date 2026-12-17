@@ -47,7 +47,7 @@ func TestSavepointCallbacks(t *testing.T) {
 		must(t, sqlite.AfterCommit(tx, add("outer")))
 		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES(1)")
 		must(t, err)
-		val, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+		val, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			closed = sp
 			_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(2)")
 			must(t, err)
@@ -73,11 +73,11 @@ func TestSavepointCallbacks(t *testing.T) {
 		if val != 1 {
 			t.Fatal("parent changed", val)
 		}
-		_, err = sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+		_, err = sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(3)")
 			must(t, err)
 			must(t, sqlite.AfterCommit(sp, add("inner")))
-			return sqlite.Savepoint(ctx, sp, func(child *sqlite.Tx) (int, error) {
+			return sqlite.Transaction(ctx, sp, func(child *sqlite.Tx) (int, error) {
 				return 1, sqlite.AfterCommit(child, add("deep"))
 			})
 		})
@@ -131,7 +131,7 @@ func TestRollback(t *testing.T) {
 			}()
 			got, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 				must(t, sqlite.AfterRollback(tx, func() { calls = append(calls, "parent") }))
-				_, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+				_, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 					_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(1)")
 					must(t, err)
 					must(t, sqlite.AfterCommit(sp, func() { t.Error("false commit") }))
@@ -211,15 +211,15 @@ func TestFailedSavepointCleanup(t *testing.T) {
 		parent = tx
 		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES (1)")
 		must(t, err)
-		return sqlite.Savepoint(ctx, tx, func(tx *sqlite.Tx) (int, error) {
-			_, failure := sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (int, error) {
+		return sqlite.Transaction(ctx, tx, func(tx *sqlite.Tx) (int, error) {
+			_, failure := sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
 				_, err := child.ExecContext(ctx, "INSERT OR ROLLBACK INTO items VALUES (1)")
 				return 0, err
 			})
 			if failure == nil {
 				t.Fatal("expected failed savepoint cleanup")
 			}
-			_, cause = sqlite.Savepoint(ctx, tx, func(*sqlite.Tx) (int, error) {
+			_, cause = sqlite.Transaction(ctx, tx, func(*sqlite.Tx) (int, error) {
 				t.Fatal("entered another savepoint")
 				return 0, nil
 			})
@@ -280,5 +280,30 @@ func TestTransactionFunc(t *testing.T) {
 	must(t, db.QueryRow("SELECT count(*), min(id) FROM items").Scan(&count, &id))
 	if count != 1 || id != 0 {
 		t.Fatal(count, id)
+	}
+}
+
+func TestTransactionHandles(t *testing.T) {
+	ctx := t.Context()
+	db := open(t)
+	raw, err := db.BeginTx(ctx, nil)
+	must(t, err)
+	defer raw.Rollback()
+	for _, tc := range []struct {
+		db   sqlite.DB
+		want error
+	}{
+		{raw, record.ErrUnmanagedTransaction},
+		{nil, record.ErrUnmanagedTransaction},
+		{(*sql.DB)(nil), sql.ErrConnDone},
+		{(*sqlite.Tx)(nil), sql.ErrTxDone},
+		{new(sqlite.Tx), sql.ErrTxDone},
+	} {
+		if err := sqlite.TransactionFunc(ctx, tc.db, func(*sqlite.Tx) error {
+			t.Fatal("ran work on an invalid transaction handle")
+			return nil
+		}); !errors.Is(err, tc.want) {
+			t.Fatalf("%T: got %v, want %v", tc.db, err, tc.want)
+		}
 	}
 }

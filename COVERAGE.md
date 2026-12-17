@@ -7122,3 +7122,14 @@ race runs checked catalog changes on existing messages, creator removal
 and D107's rejection of unverified references. Upload and duplicate name
 tests passed under race. The older 14b7f40 external run failed on push
 delivery and involvement. The current push browser check passed twice.
+
+### Composing SQLite writes
+
+Once passed ten creation, mention and pagination cases with 60 assertions.
+Replacing the nested savepoint with a direct callback left one message,
+file, part, search row and counter increment after the unread write failed.
+TestMessageCreation detected all five before the parent committed. The
+unmodified run also verified rollback after successful release. Both
+engine histories, SQLite inventory, schema, record and job suites passed
+under race. Chromium recovered missed messages and paged across reconnects.
+The involvement check that failed at 14b7f40 passed on the current tree.

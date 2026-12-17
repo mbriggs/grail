@@ -163,7 +163,7 @@ func TestTemporalTouchKeys(t *testing.T) {
 		if err := a.TouchLater(ctx, tx, start, end, 2); err != nil {
 			return Appointment{}, err
 		}
-		return sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (Appointment, error) {
+		return sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (Appointment, error) {
 			return a.Destroy(ctx, child, got.StartsAt, got.EndsAt, 2)
 		})
 	})

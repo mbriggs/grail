@@ -134,31 +134,30 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 // Take the writer and verify ownership before calling application code.
 // Only a clean savepoint rollback lets us park a failed callback.
 func (r Runner) stop(ctx context.Context, db *sql.DB, c Claim, d *jobrun.Decision) error {
-	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if err := c.Renew(ctx, tx); err != nil {
-			return struct{}{}, err
+			return err
 		}
 		if err := c.watchCommit(tx, d); err != nil {
-			return struct{}{}, err
+			return err
 		}
-		_, err := sqlite.Savepoint(ctx, tx, func(work *sqlite.Tx) (_ struct{}, err error) {
+		err := sqlite.TransactionFunc(ctx, tx, func(work *sqlite.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
 					err = &workFailure{fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())}
 				}
 			}()
 			if err := r.Stop(ctx, work, c, *d); err != nil {
-				return struct{}{}, &workFailure{err}
+				return &workFailure{err}
 			}
-			return struct{}{}, nil
+			return nil
 		})
 		if failed, ok := err.(*workFailure); ok {
 			d.Discard = false
 			d.Cause = errors.Join(d.Cause, failed.error)
 		} else if err != nil {
-			return struct{}{}, err
+			return err
 		}
-		return struct{}{}, c.applyDecision(ctx, tx, *d)
+		return c.applyDecision(ctx, tx, *d)
 	})
-	return err
 }

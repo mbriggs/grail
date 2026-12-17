@@ -98,7 +98,7 @@ func TestBinaryTouchCancellation(t *testing.T) {
 			store := sqlite.NewStore("", "blobs", []string{"id"}, stamps, stamps, q).WithLockVersion()
 			_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 				must(t, store.TouchLater(ctx, tx, []any{[]byte{1}, int64(1)}))
-				return sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+				return sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 					id := []byte{1}
 					key := []any{id, int64(1)}
 					var err error

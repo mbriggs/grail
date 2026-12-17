@@ -58,7 +58,7 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 		embedded(t, store, db, func(parent sqlite.DB, fn func(sqlite.DB) error) error {
 			run := func(tx *sqlite.Tx) (int, error) { return 0, fn(tx) }
 			if tx, ok := parent.(*sqlite.Tx); ok {
-				_, err := sqlite.Savepoint(ctx, tx, run)
+				_, err := sqlite.Transaction(ctx, tx, run)
 				return err
 			}
 			_, err := sqlite.Transaction(ctx, db, run)

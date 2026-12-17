@@ -33,7 +33,7 @@ func TestBatchLifecycle(t *testing.T) {
 	}
 	stop := errors.New("rollback")
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-		_, err := StartBatchTx(ctx, tx, opts, func(child *sqlite.Tx, id job.BatchID) error {
+		_, err := StartBatch(ctx, tx, opts, func(child *sqlite.Tx, id job.BatchID) error {
 			if err := add(child, id); err != nil {
 				return err
 			}
@@ -42,7 +42,7 @@ func TestBatchLifecycle(t *testing.T) {
 		if !errors.Is(err, stop) {
 			t.Fatal(err)
 		}
-		_, err = StartBatchTx(ctx, tx, opts, add)
+		_, err = StartBatch(ctx, tx, opts, add)
 		mustOK(t, err)
 		return 0, stop
 	})
@@ -313,7 +313,7 @@ func TestBatchEventRollback(t *testing.T) {
 	opts := BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "audit"}}
 	stop := errors.New("rollback")
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (job.BatchID, error) {
-		id, err := StartBatchTx(ctx, tx, opts, nil)
+		id, err := StartBatch(ctx, tx, opts, nil)
 		if err != nil {
 			return 0, err
 		}

@@ -143,9 +143,9 @@ The [association tests](associations_test.go) cover filtered and nested loading,
 
 ## Live stock displays
 
-[UpdateStock](stock.go) writes a product edit and a retained stock notification in one SQLite transaction. The generated `Products.Diff` compares the loaded and returned rows. A name-only edit advances the lock version without publishing a stock notification. A stale edit or failed broadcast rolls back the transaction. Use `Stock.UpdateIn` inside a larger managed transaction. A failed publication rolls back its savepoint so the caller can continue. A later outer rollback discards both the successful edit and its notification.
+[UpdateStock](stock.go) writes a product edit and a retained stock notification in one SQLite transaction. The generated `Products.Diff` compares the loaded and returned rows. A name-only edit advances the lock version without publishing a stock notification. A stale edit or failed broadcast rolls back the transaction. Use `stock.Update(ctx, db, product, count)` on a pool or pass the enclosing transaction in place of `db`. A failed publication rolls back its savepoint so the caller can continue. A later outer rollback discards both the successful edit and its notification.
 
-For a relative change use `stock.Adjust(ctx, productID, delta)`. A sale supplies a negative delta and a shipment supplies a positive one. The [adjustment test](counters_test.go) checks the resulting counts, stale form rejection and rollback when broadcasting fails. The database enforces stock bounds. Zero is rejected by the application.
+For a relative change use `stock.Adjust(ctx, db, productID, delta)`. A sale supplies a negative delta and a shipment supplies a positive one. The [adjustment test](counters_test.go) checks the resulting counts, stale form rejection and rollback when broadcasting fails. The database enforces stock bounds. Zero is rejected by the application.
 
 Set `Stock.OnChange` to refresh an in-process display synchronously after commit. This [transaction callback](../../ACTIVE_RECORD.md#transaction-callbacks) can read the saved stock through the same single-connection pool. It runs once for a changed count and never on a stale edit, failed broadcast or unchanged count. Use the retained feed for recovery across restarts.
 
@@ -155,7 +155,7 @@ Create one `StockFeed(db)` per process and call `feed.Subscribe(ctx, StockTopic)
 
 For a live Action Cable display, return `actioncable.Forward[json.RawMessage](ctx, feed, StockTopic, checkAccess)` from the subscription. The [channel test](stock_test.go) revokes access between two stock updates. Refresh inventory after confirmation and on reconnect because the channel starts at the current position.
 
-For [encrypted retained messages](../../cable/README.md#encrypted-retained-messages), construct `stock := Stock{DB: db, Encryption: &config}` and use `stock.Feed()` and `stock.Update(ctx, product, count)` together. The standalone helpers use plaintext. The [encrypted replay test](stock_test.go) reads across a fixed plaintext cutoff and a key rotation, then verifies that a failed encryption rolls back the stock edit. Encryption covers the notification payload only. Inventory rows remain readable in the same file.
+For [encrypted retained messages](../../cable/README.md#encrypted-retained-messages), construct `stock := Stock{Encryption: &config}` and use `stock.Feed(db)` and `stock.Update(ctx, db, product, count)` together. The standalone helpers use plaintext. The [encrypted replay test](stock_test.go) reads across a fixed plaintext cutoff and a key rotation, then verifies that a failed encryption rolls back the stock edit. Encryption covers the notification payload only. Inventory rows remain readable in the same file.
 
 The application owns retention. Use [bounded trimming](../../cable/README.md#batching-and-retention) to keep the log within budget and reload inventory after a gap.
 
@@ -227,7 +227,7 @@ stopping printer finishes its current job. After a crash,
 becomes eligible when its own lease expires. Use `worker.Run(ctx)`
 to poll without registering.
 
-Set `stock := Stock{DB: db, LabelAt: &due}` to schedule printing on each
+Set `stock := Stock{LabelAt: &due}` to schedule printing on each
 change. Nil disables printing. Zero time means immediate. The shop uses
 `Labels.EnqueueAt(ctx, tx, change, due)` alongside the edit and broadcast.
 A second connection cannot see the job until commit. [A rejected label](queue_test.go)
@@ -408,7 +408,7 @@ rejects the run. The [printer test](label_run_test.go) shows how a
 printer reservation, an urgent request and a future delivery interact.
 The printed count comes from the selected product revision.
 
-Use `StartBatchTx` inside a stock transaction. Register
+Pass the stock transaction to `StartBatch`. Register
 `sqlitejob.BatchMaintenance(db)` alongside `Labels.Poll(db, printLabel)`
 and `audit.Poll(db, recordAudit)`. A drained batch waits for maintenance
 unless it drained during creation. The worker enqueues `OnSuccess` or
@@ -500,8 +500,8 @@ registration and leaves jobs already queued intact.
 
 Each `Tick` attempts one due occurrence per task and advances from its
 scheduled time. A backlog catches up over successive ticks. Each task
-uses a separate writer transaction. `TickTx` uses savepoints inside an
-application transaction. Set a busy timeout appropriate for your other
+uses a separate writer transaction. When passed an application transaction,
+`Tick` uses one savepoint per occurrence. Set a busy timeout appropriate for your other
 writers. A failed write leaves that occurrence due. `Run` reports tick
 errors and continues. Set `OnError` for application-specific handling.
 
@@ -1253,8 +1253,8 @@ requires choosing the file again.
 it behind authorization for the product and **all** listed warehouses.
 
 ```go
-stock := Stock{DB: db, LabelAt: new(time.Time)}
-mux.Handle("/products/{id}/locations", staffOnly(stock.Locations()))
+stock := Stock{LabelAt: new(time.Time)}
+mux.Handle("/products/{id}/locations", staffOnly(stock.Locations(db)))
 ```
 
 Open `/products/1/locations` with products and warehouses in the shop.

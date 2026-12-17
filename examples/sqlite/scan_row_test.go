@@ -25,7 +25,7 @@ func TestScanCatalogRow(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, "UPDATE products SET name='Temporary' WHERE id=1"); err != nil {
 			return err
 		}
-		name, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (string, error) {
+		name, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (string, error) {
 			closed = sp
 			return read(sp)
 		})

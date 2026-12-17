@@ -96,7 +96,7 @@ func sheetTrace(t *testing.T) string {
 	must(Sheets.Enqueue(ctx, db, order))
 	for i, want := range []error{offline, busy, nil, nil} {
 		if i == 2 {
-			_, err := (Stock{DB: db}).Adjust(ctx, 1, 2)
+			_, err := (Stock{}).Adjust(ctx, db, 1, 2)
 			must(err)
 		}
 		if i == 3 {
@@ -174,7 +174,7 @@ func TestResolveReference(t *testing.T) {
 	if ok, err := poll(ctx); !ok || !errors.Is(err, temp) || !errors.Is(err, job.ErrDeserialization) {
 		t.Fatal(ok, err)
 	}
-	if _, err := (Stock{DB: db}).Adjust(ctx, 1, 10); err != nil {
+	if _, err := (Stock{}).Adjust(ctx, db, 1, 10); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {

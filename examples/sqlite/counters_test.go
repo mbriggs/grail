@@ -30,9 +30,9 @@ func TestAdjustStock(t *testing.T) {
 		t.Fatal("foreign key accepted as a counter")
 	}
 	var changes []StockChange
-	stock := Stock{DB: db, OnChange: func(c StockChange) { changes = append(changes, c) }}
+	stock := Stock{OnChange: func(c StockChange) { changes = append(changes, c) }}
 	for _, delta := range []int64{3, -2} {
-		if _, err := stock.Adjust(ctx, first.ID, delta); err != nil {
+		if _, err := stock.Adjust(ctx, db, first.ID, delta); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -42,13 +42,13 @@ func TestAdjustStock(t *testing.T) {
 	if _, err := inv.Products.Update(ctx, db, first.ID, first.LockVersion, p.InventoryCount.Set(30)); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
-	if _, err := stock.Adjust(ctx, first.ID, -6); err == nil {
+	if _, err := stock.Adjust(ctx, db, first.ID, -6); err == nil {
 		t.Fatal("negative stock")
 	}
 	if _, err := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := stock.Adjust(ctx, first.ID, 3); err == nil {
+	if _, err := stock.Adjust(ctx, db, first.ID, 3); err == nil {
 		t.Fatal("failed broadcast should roll back stock")
 	}
 	if n, err := (cable.SQLite{DB: db}).Head(ctx, StockTopic); err != nil || n != 2 || len(changes) != 2 {

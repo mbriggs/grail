@@ -51,7 +51,7 @@ func checkDeferred(t *testing.T, want string) {
 		q := deferredQueue[*sqlite.Tx]{
 			root: func(f func(*sqlite.Tx) error) error { _, err := sqlite.Transaction(ctx, db, run(f)); return err },
 			nested: func(tx *sqlite.Tx, f func(*sqlite.Tx) error) error {
-				_, err := sqlite.Savepoint(ctx, tx, run(f))
+				_, err := sqlite.Transaction(ctx, tx, run(f))
 				return err
 			},
 			scope: func(tx *sqlite.Tx) record.TransactionCallbacks { return sqlite.Callbacks(tx) },

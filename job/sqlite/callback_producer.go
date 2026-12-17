@@ -132,7 +132,7 @@ func enqueuePair(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, env []by
 		if err != nil {
 			return err
 		}
-		_, err = sqlite.Savepoint(inner, tx, func(work *sqlite.Tx) (struct{}, error) { return struct{}{}, p.run(inner, work, c, b) })
+		err = sqlite.TransactionFunc(inner, tx, func(work *sqlite.Tx) error { return p.run(inner, work, c, b) })
 		if err != nil && err != jobrun.ErrHookSkipped {
 			return err
 		}

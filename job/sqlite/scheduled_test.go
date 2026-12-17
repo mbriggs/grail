@@ -150,7 +150,7 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 	setDue(t, db, time.Now().Add(-time.Minute))
 	rollback := errors.New("outer rollback")
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-		n, err := s.TickTx(ctx, tx)
+		n, err := s.Tick(ctx, tx)
 		if err != nil || n != 1 {
 			t.Fatal(n, err)
 		}

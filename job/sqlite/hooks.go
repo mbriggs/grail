@@ -44,11 +44,15 @@ func (p Producer[T]) EnqueueWith(ctx context.Context, db sqlite.Execer, value T,
 	report := observeEnqueue(ctx, string(p.Queue), db, 0)
 	defer report(&opts, &err)
 	entry := Entry[T]{Value: value, Options: opts}
-	run := func(tx *sqlite.Tx) (struct{}, error) {
+	handle, ok := db.(sqlite.DB)
+	if !ok {
+		return errors.New("sqlitejob: producer requires *sql.DB or *sqlite.Tx")
+	}
+	return sqlite.TransactionFunc(ctx, handle, func(tx *sqlite.Tx) error {
 		if _, pool := db.(*sql.DB); pool && observer(ctx) != nil {
 			// Observe a durable insert even if a later commit callback panics.
 			if err := sqlite.AfterCommit(tx, func() { report(&opts, &err) }); err != nil {
-				return struct{}{}, err
+				return err
 			}
 		}
 		err := p.AroundEnqueue.run(ctx, tx, &entry, func(inner context.Context) error {
@@ -58,20 +62,8 @@ func (p Producer[T]) EnqueueWith(ctx context.Context, db sqlite.Execer, value T,
 		if err == jobrun.ErrHookSkipped {
 			err = job.ErrAborted
 		}
-		return struct{}{}, err
-	}
-	switch db := db.(type) {
-	case *sql.DB:
-		if db == nil {
-			return sql.ErrConnDone
-		}
-		_, err = sqlite.Transaction(ctx, db, run)
-	case *sqlite.Tx:
-		_, err = sqlite.Savepoint(ctx, db, run)
-	default:
-		return errors.New("sqlitejob: producer requires *sql.DB or *sqlite.Tx")
-	}
-	return err
+		return err
+	})
 }
 
 func (r Runner[T]) perform(ctx context.Context, tx *sqlite.Tx, id int64, value *T, fn func(context.Context, *sqlite.Tx, int64, T) error) error {

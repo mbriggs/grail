@@ -87,7 +87,7 @@ func (p ScheduledProducer) enqueue(ctx context.Context, commit transaction, o oc
 		if err := sqlite.AfterCommit(tx, func() { committed = task.inserted }); err != nil {
 			return 0, err
 		}
-		_, err = sqlite.Savepoint(ctx, tx, func(work *sqlite.Tx) (struct{}, error) { return struct{}{}, p.run(ctx, work, &task) })
+		err = sqlite.TransactionFunc(ctx, tx, func(work *sqlite.Tx) error { return p.run(ctx, work, &task) })
 		if err == jobrun.ErrHookSkipped {
 			return 0, nil
 		}

@@ -1082,8 +1082,8 @@ Each started attempt normally emits one outcome after acknowledgement. Duration 
 
 SQLite schedulers report `EnqueueRecurring` for each attempted occurrence.
 A stale schedule, existing marker or concurrency discard sets `Skipped`.
-A failed occurrence sets `Err` and leaves the job ID zero. `TickTx` reports
-provisional results until the caller commits.
+A failed occurrence sets `Err` and leaves the job ID zero. When passed a
+managed transaction, `Tick` reports provisional results until the caller commits.
 
 SQLite reports `ReleaseBlocked` after commit for each waiter promoted
 during dispatch, a sweep, worker polling, acknowledgement or a queue

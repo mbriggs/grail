@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -53,20 +54,20 @@ func TestStockDisplays(t *testing.T) {
 		}()
 	}
 	var changes []StockChange
-	stock := Stock{DB: db, OnChange: func(change StockChange) {
+	stock := Stock{OnChange: func(change StockChange) {
 		current, err := inventory.Products.Find(ctx, db, change.ProductID)
 		if err != nil || current.InventoryCount != change.Count || current.LockVersion != change.Revision {
 			t.Fatal(current, err)
 		}
 		changes = append(changes, change)
 	}}
-	if _, err := stock.Update(ctx, p, 3); err != nil {
+	if _, err := stock.Update(ctx, db, p, 3); err != nil {
 		t.Fatal(err)
 	}
 	// The savepoint can succeed while a later step aborts the entire change.
 	abort := errors.New("order cancelled")
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
-		saved, err := stock.UpdateIn(ctx, tx, p, 6)
+		saved, err := stock.Update(ctx, tx, p, 6)
 		if err != nil {
 			return saved, err
 		}
@@ -78,11 +79,11 @@ func TestStockDisplays(t *testing.T) {
 	if !errors.Is(err, abort) || len(changes) != 0 {
 		t.Fatal(err, changes)
 	}
-	updated, err := stock.Update(ctx, p, 8)
+	updated, err := stock.Update(ctx, db, p, 8)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := stock.Update(ctx, p, 7); !errors.Is(err, record.ErrStale) {
+	if _, err := stock.Update(ctx, db, p, 7); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -96,7 +97,7 @@ func TestStockDisplays(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-		if _, err := stock.UpdateIn(ctx, tx, updated, 9); err == nil {
+		if _, err := stock.Update(ctx, tx, updated, 9); err == nil {
 			t.Fatal("accepted edit without notification")
 		}
 		current, err := inventory.Products.Find(ctx, tx, updated.ID)
@@ -150,13 +151,13 @@ func TestEncryptedStockReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 		e = e.WithPlaintextThrough(StockTopic, cutoff)
-		return Stock{DB: shop, Encryption: &e}
+		return Stock{Encryption: &e}
 	}
-	product, err = stock(newKey, old).Update(ctx, product, 2)
+	product, err = stock(newKey, old).Update(ctx, shop, product, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	product, err = stock(old, newKey).Update(ctx, product, 3)
+	product, err = stock(old, newKey).Update(ctx, shop, product, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +170,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 			t.Fatal("unexpected plaintext at", i)
 		}
 	}
-	sub, err := stock(old, newKey).Feed().Resume(StockTopic, 0)
+	sub, err := stock(old, newKey).Feed(shop).Resume(StockTopic, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +184,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 	}
 	limited := stock(newKey)
 	limited.Encryption.MaxBytes = 1
-	if _, err := limited.Update(ctx, product, 4); !errors.Is(err, cable.ErrTooLarge) {
+	if _, err := limited.Update(ctx, shop, product, 4); !errors.Is(err, cable.ErrTooLarge) {
 		t.Fatal(err)
 	}
 	if unchanged, err := inventory.Products.Find(ctx, shop, product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
@@ -200,7 +201,7 @@ func TestTwoStoreRefresh(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	openStore := func() (Stock, inventory.Product) {
+	openStore := func() (*sql.DB, inventory.Product) {
 		db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
 		if err != nil {
 			t.Fatal(err)
@@ -210,12 +211,12 @@ func TestTwoStoreRefresh(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Stock{DB: db}, p
+		return db, p
 	}
 	a, teaA := openStore()
 	b, teaB := openStore()
-	read := func(s Stock, p inventory.Product) inventory.Product {
-		current, err := inventory.Products.Find(ctx, s.DB, p.ID)
+	read := func(db *sql.DB, p inventory.Product) inventory.Product {
+		current, err := inventory.Products.Find(ctx, db, p.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,12 +226,12 @@ func TestTwoStoreRefresh(t *testing.T) {
 	refresh := func() { displays = append(displays, read(a, teaA).InventoryCount+read(b, teaB).InventoryCount) }
 	abort := errors.New("cancel store A")
 	for _, cancelA := range []bool{true, false} {
-		_, err := sqlite.Transaction(ctx, a.DB, func(left *sqlite.Tx) (int, error) {
-			if _, err := a.UpdateIn(ctx, left, teaA, 5); err != nil {
+		_, err := sqlite.Transaction(ctx, a, func(left *sqlite.Tx) (int, error) {
+			if _, err := UpdateStock(ctx, left, teaA, 5); err != nil {
 				return 0, err
 			}
-			_, err := sqlite.Transaction(ctx, b.DB, func(right *sqlite.Tx) (int, error) {
-				if _, err := b.UpdateIn(ctx, right, teaB, teaB.InventoryCount+1); err != nil {
+			_, err := sqlite.Transaction(ctx, b, func(right *sqlite.Tx) (int, error) {
+				if _, err := UpdateStock(ctx, right, teaB, teaB.InventoryCount+1); err != nil {
 					return 0, err
 				}
 				return 0, record.AfterAllTransactionsCommit(refresh, sqlite.Callbacks(left), sqlite.Callbacks(right))
@@ -270,8 +271,8 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stock := Stock{DB: db, OnChange: func(StockChange) { t.Error("unexpected stock change") }}
-	saved, err := stock.Update(ctx, old, 3)
+	stock := Stock{OnChange: func(StockChange) { t.Error("unexpected stock change") }}
+	saved, err := stock.Update(ctx, db, old, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +316,7 @@ func TestEncryptedStockBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stock := Stock{DB: shop, Encryption: &enc}
+	stock := Stock{Encryption: &enc}
 	batch := make([]cable.Broadcast, 1025)
 	for i := range batch {
 		payload, err := json.Marshal(StockChange{ProductID: int64(i + 1), Count: 8, Revision: 1})
@@ -372,13 +373,13 @@ func TestDeferredPrinter(t *testing.T) {
 	}
 	var handoff error
 	var sent []StockChange
-	stock := Stock{DB: shop.DB, OnChange: func(change StockChange) {
+	stock := Stock{OnChange: func(change StockChange) {
 		sent = append(sent, change)
 		handoff = Labels.Enqueue(ctx, printer, change)
 	}}
 	abort := errors.New("cancel stock edit")
 	_, err = sqlite.Transaction(ctx, shop.DB, func(tx *sqlite.Tx) (int, error) {
-		if _, err := stock.UpdateIn(ctx, tx, old, 10); err != nil {
+		if _, err := stock.Update(ctx, tx, old, 10); err != nil {
 			return 0, err
 		}
 		return 0, abort
@@ -386,14 +387,14 @@ func TestDeferredPrinter(t *testing.T) {
 	if err != abort || len(sent) != 0 {
 		t.Fatal(err, sent)
 	}
-	saved, err := stock.Update(ctx, old, 11)
+	saved, err := stock.Update(ctx, shop.DB, old, 11)
 	if err != nil || handoff != nil || len(sent) != 1 {
 		t.Fatal(err, handoff, sent)
 	}
 	if _, err := printer.ExecContext(ctx, "PRAGMA query_only=ON"); err != nil {
 		t.Fatal(err)
 	}
-	current, err := stock.Update(ctx, saved, 12)
+	current, err := stock.Update(ctx, shop.DB, saved, 12)
 	if err != nil || handoff == nil || len(sent) != 2 {
 		t.Fatal(err, handoff, sent)
 	}

@@ -45,7 +45,7 @@ func TestAllTransactionsCommit(t *testing.T) {
 		var closed record.TransactionCallbacks
 		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 			outer := sqlite.Callbacks(tx)
-			_, err := sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (int, error) {
+			_, err := sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
 				closed = sqlite.Callbacks(child)
 				if err := record.AfterAllTransactionsCommit(count, outer, closed, outer); err != nil {
 					return 0, err

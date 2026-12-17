@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -22,10 +23,11 @@ import (
 
 // Locations edits stock, pack sizes and warehouse aisles. Mount behind
 // staff authorization for the product and all warehouses in this shop.
-func (s Stock) Locations() http.Handler {
+func (s Stock) Locations(db *sql.DB) http.Handler {
+	handle := func(w http.ResponseWriter, r *http.Request) { s.locations(db, w, r) }
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /products/{id}/locations", s.locations)
-	mux.HandleFunc("POST /products/{id}/locations", s.locations)
+	mux.HandleFunc("GET /products/{id}/locations", handle)
+	mux.HandleFunc("POST /products/{id}/locations", handle)
 	return web.Forms(mux)
 }
 
@@ -76,7 +78,7 @@ func hasLocationFile(r *http.Request) bool {
 	return false
 }
 
-func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
+func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 	id, err := web.ID(r)
 	if err != nil {
 		web.Failure(w, r, err)
@@ -96,7 +98,7 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Unexpected file in location edit.", http.StatusBadRequest)
 			return
 		}
-		err = sqlite.TransactionFunc(ctx, s.DB, func(tx *sqlite.Tx) error {
+		err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 			product, err := page.load(ctx, tx, id)
 			if err != nil {
 				return err
@@ -130,7 +132,7 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var product inventory.Product
-		product, err = page.load(ctx, s.DB, id)
+		product, err = page.load(ctx, db, id)
 		if err == nil {
 			err = page.bind(product, nil)
 		}

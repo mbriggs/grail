@@ -96,13 +96,9 @@ func (cb BatchCallback) spec() (callback, error) {
 }
 
 // StartBatch creates the batch and all initial members atomically.
-func StartBatch(ctx context.Context, db *sql.DB, opts BatchOptions, add func(*sqlite.Tx, job.BatchID) error) (job.BatchID, error) {
+// Inside a managed transaction it uses a savepoint.
+func StartBatch(ctx context.Context, db sqlite.DB, opts BatchOptions, add func(*sqlite.Tx, job.BatchID) error) (job.BatchID, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (job.BatchID, error) { return start(ctx, tx, opts, add) })
-}
-
-// StartBatchTx uses a savepoint within the caller's transaction.
-func StartBatchTx(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqlite.Tx, job.BatchID) error) (job.BatchID, error) {
-	return sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (job.BatchID, error) { return start(ctx, child, opts, add) })
 }
 
 func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqlite.Tx, job.BatchID) error) (job.BatchID, error) {
@@ -191,8 +187,8 @@ func finishBatch(ctx context.Context, tx *sqlite.Tx, id job.BatchID, producers m
 	if b.Failed > 0 {
 		outcome = specs[1]
 	}
-	_, err = sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (bool, error) {
-		return true, enqueuePair(ctx, child, b, env, producers, outcome, specs[2])
+	err = sqlite.TransactionFunc(ctx, tx, func(child *sqlite.Tx) error {
+		return enqueuePair(ctx, child, b, env, producers, outcome, specs[2])
 	})
 	if err == nil {
 		return completion{finished: true}, observeBatchFinish(ctx, tx, b, "")

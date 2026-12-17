@@ -186,3 +186,44 @@ func TestEmojiAttachments(t *testing.T) {
 		t.Fatal("replayed deleted emoji", err)
 	}
 }
+
+func TestMovedMention(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	probe := &historyProbe{DB: db}
+	bodies, err := messageBodies(ctx, probe, 1, []string{"<p>Fish &amp; chips 🌍</p>"}, "")
+	if err != nil || probe.reads != 0 || len(bodies) != 1 || len(bodies[0].labels) != 0 {
+		t.Fatal("ordinary body", probe.reads, err)
+	}
+	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	if err != nil || len(list.Users) != 1 {
+		t.Fatal(list, err)
+	}
+	d := Draft{Body: `Hey <action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`}
+	if _, err := d.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("sent"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	check := func(room int64, want string) {
+		t.Helper()
+		ref := MessageRef{Room: room, Viewer: 1, ID: 1}
+		detail, err := ref.Find(ctx, db)
+		if err != nil || detail.Post.Body.Text != "Hey "+want {
+			t.Fatal(detail.Post.Body.Text, err)
+		}
+	}
+	check(1, "Grace")
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
+ INSERT INTO memberships(room_id,user_id) VALUES(2,1);
+ UPDATE messages SET room_id=2 WHERE id=1`)
+	check(2, "@someone")
+	exec("INSERT INTO memberships(room_id,user_id) VALUES(2,2)")
+	check(2, "Grace")
+	exec("DELETE FROM memberships WHERE room_id=2 AND user_id=2")
+	check(2, "@someone")
+}

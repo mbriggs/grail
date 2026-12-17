@@ -98,7 +98,7 @@ func checkDeferredCategories(t *testing.T, missing, repair int) {
 			if missing&(1<<i) != 0 {
 				id = int64(10 + i)
 			}
-			product, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (inv.Product, error) {
+			product, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (inv.Product, error) {
 				if err := sqlite.AfterCommit(sp, func() { committed[i]++ }); err != nil {
 					return inv.Product{}, err
 				}

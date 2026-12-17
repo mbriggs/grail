@@ -20,17 +20,10 @@ type occurrence struct {
 
 // Tick tries each due task once. Each occurrence commits independently.
 // A failed occurrence stays due and does not prevent later tasks running.
-func (s Scheduler) Tick(ctx context.Context, db *sql.DB) (int, error) {
+// With *sqlite.Tx each occurrence gets a savepoint and the count is provisional.
+func (s Scheduler) Tick(ctx context.Context, db sqlite.DB) (int, error) {
 	return s.tick(ctx, db, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
 		return sqlite.Transaction(ctx, db, run)
-	})
-}
-
-// TickTx isolates each occurrence in a savepoint. The count remains
-// provisional until the caller commits the transaction.
-func (s Scheduler) TickTx(ctx context.Context, tx *sqlite.Tx) (int, error) {
-	return s.tick(ctx, tx, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
-		return sqlite.Savepoint(ctx, tx, run)
 	})
 }
 

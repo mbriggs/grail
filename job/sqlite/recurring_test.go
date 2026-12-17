@@ -44,7 +44,7 @@ func TestRecurringClaims(t *testing.T) {
 	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) { events = append(events, e) })
 	rollback := errors.New("rollback")
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-		n, err := s.TickTx(ctx, tx)
+		n, err := s.Tick(ctx, tx)
 		if n != 1 || err != nil {
 			t.Fatal(n, err)
 		}

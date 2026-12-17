@@ -90,7 +90,7 @@ func movePlacement(v url.Values, from, to int) {
 func TestSparseLocations(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
-	c := locationsClient{t: t, h: Stock{DB: db.DB}.Locations()}
+	c := locationsClient{t: t, h: Stock{}.Locations(db.DB)}
 	for _, index := range []string{"", "00", "-1", "0][id", "1.5"} {
 		v := c.get()
 		for key, values := range v {
@@ -141,7 +141,7 @@ func TestSparseLocations(t *testing.T) {
 func TestLocationFileCollisions(t *testing.T) {
 	t.Parallel()
 	_, db := catalog(t)
-	c := locationsClient{t: t, h: Stock{DB: db.DB}.Locations()}
+	c := locationsClient{t: t, h: Stock{}.Locations(db.DB)}
 	before := c.get()
 	for _, key := range []string{"product[inventory_count]", "product[lock_version]", placementKey(0, "original"), placementKey(0, "id"), placementKey(0, "aisle"), placementKey(0, "_destroy"), placementKey(99, "aisle"), packInput(88, "units"), packInput(0, "id"), barcodeInput(99, 1, "code"), barcodeInput(0, 0, "id")} {
 		v := c.get()
@@ -167,8 +167,8 @@ func TestLocationEdits(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	var changes []StockChange
-	s := Stock{DB: db.DB, LabelAt: new(time.Time), OnChange: func(c StockChange) { changes = append(changes, c) }}
-	c := locationsClient{t: t, h: s.Locations()}
+	s := Stock{LabelAt: new(time.Time), OnChange: func(c StockChange) { changes = append(changes, c) }}
+	c := locationsClient{t: t, h: s.Locations(db.DB)}
 	const count = "product[inventory_count]"
 	v := c.get()
 	if v.Get(placementKey(0, "id")) != "1" || v.Get(placementKey(2, "id")) != "2" {
@@ -245,7 +245,7 @@ func TestLocationEdits(t *testing.T) {
 func TestBrowserLocations(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	_, db := catalog(t)
-	server := httptest.NewServer(Stock{DB: db.DB, LabelAt: new(time.Time)}.Locations())
+	server := httptest.NewServer(Stock{LabelAt: new(time.Time)}.Locations(db.DB))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -262,7 +262,7 @@ func TestRailsLocations(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	pg := testdb.Postgres(t)
 	ctx, db := catalog(t)
-	client := locationsClient{t: t, h: Stock{DB: db.DB}.Locations()}
+	client := locationsClient{t: t, h: Stock{}.Locations(db.DB)}
 	v := client.get()
 	submitted := url.Values{}
 	for key, values := range v {

@@ -66,10 +66,10 @@ func TestStockSnapshotLag(t *testing.T) {
 		return row
 	}
 	var old *sql.DB
-	stock := Stock{DB: writer, LabelAt: &time.Time{}}
+	stock := Stock{LabelAt: &time.Time{}}
 	abort := errors.New("cancel shipment")
 	_, err = sqlite.Transaction(ctx, writer, func(tx *sqlite.Tx) (inventory.Product, error) {
-		row, err := stock.UpdateIn(ctx, tx, original, 7)
+		row, err := stock.Update(ctx, tx, original, 7)
 		if err != nil {
 			return row, err
 		}
@@ -81,11 +81,11 @@ func TestStockSnapshotLag(t *testing.T) {
 		t.Fatal(err)
 	}
 	read(writer, 0, 0)
-	if _, err := stock.Update(ctx, original, 4); err != nil {
+	if _, err := stock.Update(ctx, writer, original, 4); err != nil {
 		t.Fatal(err)
 	}
 	stale := read(old, 0, 0)
-	if _, err := stock.Update(ctx, stale, 9); !errors.Is(err, record.ErrStale) {
+	if _, err := stock.Update(ctx, writer, stale, 9); !errors.Is(err, record.ErrStale) {
 		t.Fatalf("stale edit: %v", err)
 	}
 	read(writer, 4, 1)

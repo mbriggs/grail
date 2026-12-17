@@ -545,8 +545,8 @@ whether any of those changes survive.
 Rails `active_record/transaction.rb` transfers callbacks to enclosing
 transactions. Compare Grail's [savepoint histories](../record/history_test.go)
 and [SQLite commit failures](../record/sqlite/transaction_test.go).
-Grail's managed nested PostgreSQL calls create savepoints. SQLite has
-explicit Savepoint. In Rails a nested transaction normally joins its
+Passing a managed transaction to `record.Transaction` or
+`sqlite.Transaction` creates a savepoint. In Rails a nested transaction normally joins its
 parent unless the caller requests a separate scope.
 
 Ecto.Multi exposes a named plan and can return a failed step with earlier

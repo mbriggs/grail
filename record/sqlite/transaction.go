@@ -12,7 +12,7 @@ import (
 )
 
 // Tx is a SQLite transaction or savepoint. Use it synchronously inside
-// Transaction or Savepoint. Grail owns the commit and rollback boundaries.
+// Transaction or TransactionFunc. Grail owns the commit and rollback boundaries.
 type Tx struct {
 	*transactionState
 	hooks  txhooks.Hooks
@@ -95,10 +95,19 @@ func Callbacks(db DB) record.TransactionCallbacks {
 	return txhooks.New(hooks, sql.ErrTxDone)
 }
 
-// Transaction starts a database/sql transaction and returns a result only
-// after commit. Use Savepoint to nest work inside an existing Tx.
-func Transaction[T any](ctx context.Context, db *sql.DB, run func(*Tx) (T, error)) (T, error) {
-	return TransactionTx(ctx, db, nil, run)
+// Transaction opens a transaction on *sql.DB or a savepoint on *Tx.
+// Success in a nested scope remains subject to the outer commit.
+// Other handles, including *sql.Tx, return record.ErrUnmanagedTransaction.
+func Transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T, error) {
+	switch db := db.(type) {
+	case *sql.DB:
+		return TransactionTx(ctx, db, nil, run)
+	case *Tx:
+		return savepoint(ctx, db, run)
+	default:
+		var zero T
+		return zero, record.ErrUnmanagedTransaction
+	}
 }
 
 // Snapshot runs related reads in one transaction. The first read pins
@@ -109,7 +118,7 @@ func Snapshot[T any](ctx context.Context, db *sql.DB, read func(DB) (T, error)) 
 }
 
 // TransactionFunc is Transaction for work that returns only an error.
-func TransactionFunc(ctx context.Context, db *sql.DB, run func(*Tx) error) error {
+func TransactionFunc(ctx context.Context, db DB, run func(*Tx) error) error {
 	_, err := Transaction(ctx, db, func(tx *Tx) (struct{}, error) { return struct{}{}, run(tx) })
 	return err
 }
@@ -117,6 +126,9 @@ func TransactionFunc(ctx context.Context, db *sql.DB, run func(*Tx) error) error
 // TransactionTx accepts the transaction options supported by the driver.
 func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, run func(*Tx) (T, error)) (result T, err error) {
 	var zero T
+	if db == nil {
+		return zero, sql.ErrConnDone
+	}
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return zero, err
@@ -178,9 +190,9 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	return result, nil
 }
 
-// Savepoint rolls back just the nested work on error. Successful release
+// savepoint rolls back just the nested work on error. Successful release
 // transfers callbacks to the parent in registration order.
-func Savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error)) (result T, err error) {
+func savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error)) (result T, err error) {
 	var zero T
 	if err := parent.check(); err != nil {
 		return zero, err

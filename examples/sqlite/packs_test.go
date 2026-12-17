@@ -29,7 +29,7 @@ func packShop(t *testing.T) (locationsClient, *countedDB) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO barcodes(pack_id,code) VALUES(1,'001'),(2,'002'),(3,'003')"); err != nil {
 		t.Fatal(err)
 	}
-	return locationsClient{t: t, h: Stock{DB: db.DB, LabelAt: new(time.Time)}.Locations()}, db
+	return locationsClient{t: t, h: Stock{LabelAt: new(time.Time)}.Locations(db.DB)}, db
 }
 
 func packCases() []url.Values {
@@ -149,7 +149,7 @@ func TestPackEdits(t *testing.T) {
 func TestPackLimit(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
-	c := locationsClient{t: t, h: Stock{DB: db.DB}.Locations()}
+	c := locationsClient{t: t, h: Stock{}.Locations(db.DB)}
 	v := c.get()
 	for i := range maxPacks {
 		v.Set(packInput(i, "label"), fmt.Sprintf("Box %d", i+1))

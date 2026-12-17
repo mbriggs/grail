@@ -29,10 +29,9 @@ type StockChange struct {
 	Revision  int64 `json:"revision"`
 }
 
-// Stock pairs a shop connection with the payload policy used for both
+// Stock configures the payload policy used for both
 // reading and publishing its stock changes. Nil selects plaintext.
 type Stock struct {
-	DB         *sql.DB
 	Encryption *cable.Encryption
 	// OnChange refreshes an in-process display after a committed change.
 	OnChange func(StockChange)
@@ -53,30 +52,22 @@ func (s Stock) log(db cable.SQLite) stockLog {
 	return db
 }
 
-func (s Stock) Feed() *cable.Listener {
-	return (cable.Stream{Source: s.log(cable.SQLite{DB: s.DB})}).Shared()
+func (s Stock) Feed(db *sql.DB) *cable.Listener {
+	return (cable.Stream{Source: s.log(cable.SQLite{DB: db})}).Shared()
 }
 
 // StockFeed serves all live displays in this process.
 func StockFeed(db *sql.DB) *cable.Listener {
-	return Stock{DB: db}.Feed()
+	return Stock{}.Feed(db)
 }
 
 // UpdateStock publishes the new count in the same transaction as the edit.
-func UpdateStock(ctx context.Context, db *sql.DB, product inventory.Product, count int64) (inventory.Product, error) {
-	return Stock{DB: db}.Update(ctx, product, count)
+func UpdateStock(ctx context.Context, db sqlite.DB, product inventory.Product, count int64) (inventory.Product, error) {
+	return Stock{}.Update(ctx, db, product, count)
 }
 
-func (s Stock) Update(ctx context.Context, product inventory.Product, count int64) (inventory.Product, error) {
-	return sqlite.Transaction(ctx, s.DB, func(tx *sqlite.Tx) (inventory.Product, error) {
-		return s.update(ctx, tx, product, count)
-	})
-}
-
-// UpdateIn groups an edit and its broadcast inside a larger stock operation.
-// A failed broadcast rolls back this edit even if the caller continues.
-func (s Stock) UpdateIn(ctx context.Context, parent *sqlite.Tx, product inventory.Product, count int64) (inventory.Product, error) {
-	return sqlite.Savepoint(ctx, parent, func(tx *sqlite.Tx) (inventory.Product, error) {
+func (s Stock) Update(ctx context.Context, db sqlite.DB, product inventory.Product, count int64) (inventory.Product, error) {
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
 		return s.update(ctx, tx, product, count)
 	})
 }
@@ -92,11 +83,11 @@ func (s Stock) update(ctx context.Context, tx *sqlite.Tx, product inventory.Prod
 
 // Adjust applies a relative count, including a sale or a shipment, without
 // reading a potentially stale product. The table enforces inventory bounds.
-func (s Stock) Adjust(ctx context.Context, id, delta int64) (inventory.Product, error) {
+func (s Stock) Adjust(ctx context.Context, db sqlite.DB, id, delta int64) (inventory.Product, error) {
 	if delta == 0 {
 		return inventory.Product{}, errors.New("stock adjustment must be nonzero")
 	}
-	return sqlite.Transaction(ctx, s.DB, func(tx *sqlite.Tx) (inventory.Product, error) {
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
 		p := inventory.Products
 		updated, err := inventory.Products.UpdateCounters(ctx, tx, id, record.Add(p.InventoryCount, delta), record.Touch(p.UpdatedAt))
 		if err != nil {

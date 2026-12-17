@@ -50,12 +50,12 @@ func (q Queue[T]) bulk(ctx context.Context, tx *sqlite.Tx, n int, opts Options, 
 	if err != nil {
 		return err
 	}
-	_, err = sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (struct{}, error) {
+	return sqlite.TransactionFunc(ctx, tx, func(sp *sqlite.Tx) error {
 		now, err := clock(ctx, sp)
 		if err != nil {
-			return struct{}{}, err
+			return err
 		}
-		err = engine.EnqueueMany(ctx, sp, string(q), env, n, func(i int) (engine.Submission, error) {
+		return engine.EnqueueMany(ctx, sp, string(q), env, n, func(i int) (engine.Submission, error) {
 			e := entry(i)
 			payload, err := jobrun.Encode(e.Value)
 			o := e.Options
@@ -64,7 +64,5 @@ func (q Queue[T]) bulk(ctx context.Context, tx *sqlite.Tx, n int, opts Options, 
 			}
 			return engine.Submission{Payload: payload, At: o.At, Priority: o.Priority, Limit: jobrun.Concurrency(o.Concurrency), Batch: int64(o.Batch)}, err
 		})
-		return struct{}{}, err
 	})
-	return err
 }

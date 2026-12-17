@@ -146,7 +146,7 @@ func TestSQLiteHistories(t *testing.T) {
 			_, err := sqlite.Transaction(ctx, db, work)
 			return err
 		}
-		_, err := sqlite.Savepoint(ctx, tx, work)
+		_, err := sqlite.Transaction(ctx, tx, work)
 		return err
 	}
 	exec := func(tx *sqlite.Tx, s string) error {

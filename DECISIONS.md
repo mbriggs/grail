@@ -3306,6 +3306,29 @@ on delivery because publication cannot confirm socket closure.
 No generator or dependency changes. Large-room latency and allocation
 costs remain unmeasured.
 
+### D120. How does SQLite compose a domain write?
+
+Once tests message creation inside a transaction that later rolls back.
+Rails normally joins a nested transaction. Its `requires_new: true`
+option isolates a failed step with a savepoint. Use the latter behavior
+for both Grail engines so a caller can recover and keep working.
+
+Call `sqlite.Transaction(ctx, db, run)` for a pool and pass the managed
+transaction as `db` to nest. The same rule covers `TransactionFunc`,
+inventory edits, Campfire posts, job batches and scheduler ticks.
+This removes the separate Savepoint, UpdateIn, StartBatchTx and TickTx
+entry points. Keep explicit transaction options on the pool. A savepoint
+cannot change isolation. The existing query interface admits native
+transactions and wrappers at compile time, so reject unmanaged handles
+before running the callback.
+
+The application changes remove seven production lines overall, the
+framework ten. No generated code changes. Both paths reuse the same
+transaction and savepoint SQL, without probing the connection. Only the
+outer commit runs commit callbacks. [Creation faults](examples/once/domain/creation_test.go)
+and [callback histories](record/history_test.go) check both rollback
+boundaries. Build time, artifact size and allocations remain unmeasured.
+
 ## Pending
 
 None.

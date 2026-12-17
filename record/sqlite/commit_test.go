@@ -85,7 +85,7 @@ func TestDeferredCommitReply(t *testing.T) {
 			}
 			rolled := 0
 			n, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-				return sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (int, error) {
+				return sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
 					must(t, sqlite.AfterCommit(child, func() { t.Error("announced unconfirmed commit") }))
 					must(t, sqlite.AfterRollback(child, func() { rolled++ }))
 					_, err := child.ExecContext(ctx, "INSERT INTO children VALUES(1)")

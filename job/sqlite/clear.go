@@ -38,7 +38,7 @@ func (q Queue[T]) ClearReady(ctx context.Context, db sqlite.Execer) (n int64, er
 	case *sql.DB:
 		return sqlite.Transaction(ctx, tx, run)
 	case *sqlite.Tx:
-		return sqlite.Savepoint(ctx, tx, run)
+		return sqlite.Transaction(ctx, tx, run)
 	default:
 		return work(db)
 	}

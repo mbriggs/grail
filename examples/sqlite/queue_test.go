@@ -166,8 +166,8 @@ func TestStockJobs(t *testing.T) {
 	due := time.Date(2050, 1, 1, 9, 0, 0, 1, time.FixedZone("shop", -5*3600))
 	submit := func(outcome error) error {
 		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-			stock := Stock{DB: db, LabelAt: &due}
-			if _, err := stock.UpdateIn(ctx, tx, item, 5); err != nil {
+			stock := Stock{LabelAt: &due}
+			if _, err := stock.Update(ctx, tx, item, 5); err != nil {
 				return struct{}{}, err
 			}
 			var visible int
@@ -497,9 +497,9 @@ func TestLabelEnqueueRejection(t *testing.T) {
  BEGIN SELECT RAISE(ABORT,'label rejected'); END`); err != nil {
 		t.Fatal(err)
 	}
-	stock := Stock{DB: db, LabelAt: new(time.Time), OnChange: func(StockChange) { t.Error("published rolled back stock") }}
+	stock := Stock{LabelAt: new(time.Time), OnChange: func(StockChange) { t.Error("published rolled back stock") }}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-		if _, err := stock.UpdateIn(ctx, tx, item, 5); err == nil || !strings.Contains(err.Error(), "label rejected") {
+		if _, err := stock.Update(ctx, tx, item, 5); err == nil || !strings.Contains(err.Error(), "label rejected") {
 			t.Fatal(err)
 		}
 		return struct{}{}, nil
@@ -528,7 +528,7 @@ func TestStockJobEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stock := Stock{DB: db, LabelAt: new(time.Time)}
+	stock := Stock{LabelAt: new(time.Time)}
 	var output bytes.Buffer
 	log := job.LogEvents(slog.New(slog.NewJSONHandler(&output, nil)))
 	var events []job.Event
@@ -545,7 +545,7 @@ func TestStockJobEvents(t *testing.T) {
 	rollback := errors.New("rollback")
 	const count = 937241
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-		if _, err := stock.UpdateIn(ctx, tx, item, count); err != nil {
+		if _, err := stock.Update(ctx, tx, item, count); err != nil {
 			return struct{}{}, err
 		}
 		return struct{}{}, rollback
@@ -573,7 +573,7 @@ func TestStockJobEvents(t *testing.T) {
 	if worked, err := poll(worker); worked || err != nil {
 		t.Fatal("rollback", worked, err)
 	}
-	if _, err := stock.Update(ctx, item, count); err != nil {
+	if _, err := stock.Update(ctx, db, item, count); err != nil {
 		t.Fatal(err)
 	}
 	if worked, err := poll(worker); !worked || !errors.Is(err, offline) {

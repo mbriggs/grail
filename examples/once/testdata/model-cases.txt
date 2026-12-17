@@ -53,3 +53,8 @@ custom_emoji 41,57 | domain.TestEmojiCatalog,domain.TestLiteralEmoji,domain.Test
 custom_emoji 66 | domain.TestEmojiAttachments | Match literal substrings, prefer prefixes and limit suggestions to 20. A blank filter lists all names up to that limit.
 custom_emoji 75 | domain.TestEmojiCatalog | Deleting a creator clears ownership and preserves the image.
 action_text_attachment 8,18,26 | domain.TestRoomMentions,domain.TestEmojiAttachments | Missing and unverified identities render as placeholders. Reject them on submission, including unsigned user IDs that Once recovers after key rotation (D107).
+message/creation 11,29 | domain.TestMessageCreation,domain.TestMessageSearch,domain.TestRoomMentions | Index plain text after storing attachments. Use filenames for file-only posts and placeholders for mentions so revoked names cannot leak through search.
+message/creation 43,53,67 | domain.TestMessageCreation | Fail index insertion, fail unread updates inside a recoverable savepoint and undo a successful post through outer rollback. Check messages, files, parts, index, count, unread state, jobs and broadcasts.
+message/creation 79,112 | domain.TestMessageCreation,domain.TestRoomPush | Publish marks unread and queues the push inside the message transaction when subscriptions exist. Once enqueues after commit. No separate receive call is needed.
+message/mentionee 4,24 | domain.TestMovedMention | Plain text needs no lookup. Recheck a moved mention as membership in the destination changes.
+message/pagination 4 | web.TestMessageHistory,web.TestBrowserMissedMessages,web.TestBrowserCatchUp | Rebuild authorized history on reconnect without a client clock. Editing across the newest page boundary preserves creation order.

@@ -70,6 +70,7 @@ github.com/mbriggs/grail/record/sqlite.TestBinaryTouchCancellation
 github.com/mbriggs/grail/record/sqlite.TestGroupedKeyCollation
 github.com/mbriggs/grail/record/sqlite.TestFailedSavepointCleanup
 github.com/mbriggs/grail/record/sqlite.TestTransactionFunc
+github.com/mbriggs/grail/record/sqlite.TestTransactionHandles
 github.com/mbriggs/grail/record/sqlite.TestSavepointCallbacks
 github.com/mbriggs/grail/record/sqlite.TestDeferredCommitReply
 github.com/mbriggs/grail/examples/store.TestRestockCommitBoundary
@@ -745,6 +746,8 @@ github.com/mbriggs/grail/richtext.TestMissingReferenceText
 github.com/mbriggs/grail/richtext.TestEditorAttachment
 github.com/mbriggs/grail/examples/sqlite.TestGalleryEditorAttachment
 github.com/mbriggs/grail/examples/once/domain.TestRoomMentions
+github.com/mbriggs/grail/examples/once/domain.TestMovedMention
+github.com/mbriggs/grail/examples/once/domain.TestMessageCreation
 github.com/mbriggs/grail/examples/once/domain.TestOnlyEmoji
 github.com/mbriggs/grail/examples/once/domain.TestLiteralEmoji
 github.com/mbriggs/grail/examples/once/domain.TestPresentationReuse

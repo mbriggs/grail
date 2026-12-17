@@ -23,7 +23,7 @@ func TestDeferredCatalogTouch(t *testing.T) {
 	rollback := errors.New("rollback")
 	var closed *sqlite.Tx
 	_, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
-		_, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+		_, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			closed = sp
 			at := stamp
 			cols := record.Timestamps[inv.Product]{p.CreatedAt}
@@ -35,7 +35,7 @@ func TestDeferredCatalogTouch(t *testing.T) {
 		if err != nil {
 			return 0, err
 		}
-		_, err = sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+		_, err = sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			if err := inv.Products.TouchLater(ctx, sp, 1, 0); err != nil {
 				return 0, err
 			}
@@ -165,7 +165,7 @@ func TestScopedDeferredTouches(t *testing.T) {
 					return 0, err
 				}
 			}
-			_, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+			_, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 				rows, err := inv.Products.UpdateCountersWhere(ctx, sp, p.Where(p.ID.In(1, 2)), record.Add(p.InventoryCount, 1))
 				if err != nil || len(rows) != 2 {
 					t.Fatal(rows, err)

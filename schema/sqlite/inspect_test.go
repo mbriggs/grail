@@ -22,7 +22,7 @@ func TestInspectManagedSavepoint(t *testing.T) {
 	ctx := t.Context()
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		var closed *sqlite.Tx
-		_, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+		_, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			closed = sp
 			_, err := sp.ExecContext(ctx, "CREATE TABLE assets(region TEXT,digest BLOB,PRIMARY KEY(region,digest)) WITHOUT ROWID")
 			if err != nil {

@@ -88,8 +88,11 @@ func TestMessageHistory(t *testing.T) {
 		return client.Do(r, want).Body.String()
 	}
 	conditional(304)
-	exec("UPDATE messages SET body='See https://example.org/edited' WHERE id=84")
-	if body := conditional(200); !strings.Contains(body, `href="https://example.org/edited"`) {
+	// Edit across the page boundary in a different order from creation.
+	for _, id := range []int{84, 44, 45} {
+		exec(fmt.Sprintf("UPDATE messages SET body='See https://example.org/edited/%d' WHERE id=%d", id, id))
+	}
+	if body := conditional(200); !strings.Contains(body, `href="https://example.org/edited/84"`) || !strings.Contains(body, `href="https://example.org/edited/45"`) || strings.Contains(body, "edited/44") {
 		t.Fatal("foreign edit did not replace the cached presentation")
 	}
 	tag = check("", 45)

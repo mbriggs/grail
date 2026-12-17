@@ -85,13 +85,13 @@ type Draft struct {
 
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
-func (d Draft) Publish(ctx context.Context, db *sql.DB, room, user int64, render func(Post) ([]byte, error)) ([]byte, error) {
+func (d Draft) Publish(ctx context.Context, db sqlite.DB, room, user int64, render func(Post) ([]byte, error)) ([]byte, error) {
 	return d.publish(ctx, db, room, user, "", render)
 }
 
 // PublishAsBot rechecks the presented key after file preparation under
 // the same writer lock as membership, insertion and broadcast.
-func (d Draft) PublishAsBot(ctx context.Context, db *sql.DB, room int64, key string, render func(Post) ([]byte, error)) (int64, error) {
+func (d Draft) PublishAsBot(ctx context.Context, db sqlite.DB, room int64, key string, render func(Post) ([]byte, error)) (int64, error) {
 	var id int64
 	_, err := d.publish(ctx, db, room, 0, key, func(post Post) ([]byte, error) {
 		id = post.ID
@@ -103,7 +103,7 @@ func (d Draft) PublishAsBot(ctx context.Context, db *sql.DB, room int64, key str
 	return id, nil
 }
 
-func (d Draft) publish(ctx context.Context, db *sql.DB, room, user int64, key string, render func(Post) ([]byte, error)) ([]byte, error) {
+func (d Draft) publish(ctx context.Context, db sqlite.DB, room, user int64, key string, render func(Post) ([]byte, error)) ([]byte, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return nil, err
@@ -352,7 +352,7 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 
 var ErrForbidden = errors.New("operation forbidden")
 
-func (ref MessageRef) Update(ctx context.Context, db *sql.DB, d Draft, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render func(Post) ([]byte, error)) ([]byte, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return nil, err
@@ -387,7 +387,7 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 	})
 }
 
-func (ref MessageRef) Destroy(ctx context.Context, db *sql.DB, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render func(Post) ([]byte, error)) ([]byte, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
 		return ref.destroy(ctx, tx, render)
 	})
