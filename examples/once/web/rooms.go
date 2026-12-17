@@ -98,7 +98,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 
 type Sidebars struct{ ApplicationController }
 
-var sidebar = web.View[ApplicationHelper, []domain.DirectoryEntry]("rooms/sidebar.html.grail")
+var sidebar = web.View[*Sidebars, []domain.DirectoryEntry]("rooms/sidebar.html.grail")
 
 func (c Sidebars) actions() web.Actions {
 	c.Views = loadViews(sidebar)
@@ -110,12 +110,5 @@ func (c *Sidebars) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	html, err := sidebar.Render(c.ViewSnapshot(), c.ApplicationHelper, rooms)
-	if err != nil {
-		return nil, err
-	}
-	return func(w http.ResponseWriter) error {
-		web.ServePrivate(w, c.Request, "text/html; charset=utf-8", []byte(html))
-		return nil
-	}, nil
+	return web.RenderPrivate(c, sidebar, rooms), nil
 }

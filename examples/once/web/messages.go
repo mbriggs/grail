@@ -35,7 +35,7 @@ var messageFields = params.Permit(
 	model.Field[messageInput, string]("client_message_id"),
 	model.Field[messageInput, *multipart.FileHeader]("attachment"),
 ).WithRoot("message").Must()
-var messageList = web.View[ApplicationHelper, []domain.Post]("messages/index.html.grail")
+var messageList = web.View[*Messages, []domain.Post]("messages/index.html.grail")
 var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
 var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, domain.Post]("messages/destroy.html.grail")
@@ -112,14 +112,7 @@ func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	if len(posts) == 0 {
 		return status(204), nil
 	}
-	html, err := messageList.Render(c.ViewSnapshot(), c.ApplicationHelper, posts)
-	if err != nil {
-		return nil, err
-	}
-	return func(w http.ResponseWriter) error {
-		web.ServePrivate(w, c.Request, "text/html; charset=utf-8", []byte(html))
-		return nil
-	}, nil
+	return web.RenderPrivate(c, messageList, posts), nil
 }
 
 func (c *Messages) load(ctx context.Context) (web.Response, error) {

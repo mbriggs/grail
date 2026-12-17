@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -106,6 +107,20 @@ func (p PageAction[P, D]) Run(c P, ctx context.Context) (Response, error) {
 // controller and data types even when the action can also redirect.
 func RenderView[C controller, D any](c C, entry View[C, D], data D, status int) Response {
 	return renderHTML(c, string(entry), data, status)
+}
+
+// RenderPrivate renders an authorized HTML view and checks the request
+// against the resulting bytes. Clients must revalidate before reuse.
+func RenderPrivate[C controller, D any](c C, entry View[C, D], data D) Response {
+	snapshot, request := c.ViewSnapshot(), c.currentRequest()
+	return func(w http.ResponseWriter) error {
+		var body bytes.Buffer
+		if err := entry.Execute(&body, snapshot, c, data); err != nil {
+			return err
+		}
+		ServePrivate(w, request, "text/html; charset=utf-8", body.Bytes())
+		return nil
+	}
 }
 
 // Render selects an already declared page without invoking its action.

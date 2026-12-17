@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -59,8 +60,29 @@ func TestRoomManagement(t *testing.T) {
 	creator.Get(closed+"/2/edit", 200)
 	post(creator, "PATCH", open+"/2", 302)
 	guest.Get("/rooms/2", 200)
+	const path = "/users/me/sidebar"
+	frame := func(tag string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Turbo-Frame", "user_sidebar")
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		return guest.Do(r, want)
+	}
+	page := frame("", 200)
+	tag := page.Header().Get("ETag")
+	if tag == "" || !strings.Contains(page.Body.String(), "Private") {
+		t.Fatal("open room missing from sidebar or missing validator")
+	}
+	if hit := frame(tag, 304); hit.Body.Len() != 0 || hit.Header().Get("ETag") != tag {
+		t.Fatal("sidebar revalidation changed the validator or sent a body")
+	}
 	post(guest, "PUT", closed+"/2", 403, "3")
 	post(admin, "PUT", closed+"/2", 302, "1", "2")
+	if stale := frame(tag, 200); stale.Header().Get("ETag") == tag || strings.Contains(stale.Body.String(), "Private") {
+		t.Fatal("sidebar retained the room after membership revocation")
+	}
 	guest.Get("/rooms/2", 404)
 	if got := post(creator, "POST", direct, 302, "1", "1"); got != "/rooms/3" {
 		t.Fatal(got)

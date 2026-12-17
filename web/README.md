@@ -722,6 +722,21 @@ Authorize the request before testing a validator. If the response bytes
 are already available, `web.ServePrivate(w, r, mediaType, body)` hashes
 them and lets net/http check the request.
 
+For a typed HTML view, register the entry with your controller's view
+set and return it after checking access. For example, a price visible
+only to members can depend on the viewer's discount and the template.
+
+```go
+var price = web.View[*Products, string]("products/price.html.grail")
+
+// In the action, after loading the authorized price:
+return web.RenderPrivate(c, price, formattedPrice), nil
+```
+
+Every request renders the view. The browser can reuse the previous
+response if the HTML still matches. Keep sensitive pages that must
+never be stored on the default form protection policy.
+
 For an expensive render, return a `web.Private` response from the action.
 The version must change whenever the bytes could change. For example,
 a page made entirely from one authorized, immutable text revision can use

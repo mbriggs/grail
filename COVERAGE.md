@@ -5980,6 +5980,22 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Private HTML revalidation
+
+Once's `MessagesController#index` renders before Rails' `fresh_when`.
+Its cached response suite passed 17 tests and 94 assertions. Grail's
+sidebar and history now each replace eight lines of rendering and
+response handling with one [typed return](web/README.md#private-conditional-responses).
+Both still authorize and render each request. There is no extra query
+or retained page. Allocation and build costs remain unmeasured.
+
+TestRoomManagement checks a sidebar frame before and after revocation.
+TestMessageHistory checks a creator rename and loss of access. Replacing
+the HTML digest with a constant made TestPrivateView fail with a false
+304 on a changed price. A separate generated SQLite shop returned escaped
+HTML then an empty 304. These tests do not establish gzip or server-side
+page reuse.
+
 ### Generated template formatting
 
 Rails' ERB scaffold writes indented view templates. Grail formats the

@@ -355,3 +355,42 @@ func BenchmarkBoundRenderer(b *testing.B) {
 		}
 	}
 }
+
+func TestPrivateView(t *testing.T) {
+	entry := web.View[*catalogController, string]("catalog/price.html.grail")
+	views, err := web.LoadViews(fstest.MapFS{
+		string(entry): {Data: []byte("Price {{ data }}")},
+	}, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	render := func(method, tag, price string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, "/price", nil)
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		w := httptest.NewRecorder()
+		err := web.Dispatch(w, r, catalogController{Controller: web.Controller{Views: views}}, func(c *catalogController, _ context.Context) (web.Response, error) {
+			return web.RenderPrivate(c, entry, price), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	first := render("GET", "", "<10")
+	tag := first.Header().Get("ETag")
+	if first.Code != 200 || first.Body.String() != "Price &lt;10" || tag == "" || first.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatal(first)
+	}
+	if w := render("HEAD", "", "<10"); w.Code != 200 || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {
+		t.Fatal(w)
+	}
+	if w := render("GET", tag, "<10"); w.Code != 304 || w.Body.Len() != 0 {
+		t.Fatal(w)
+	}
+	if w := render("GET", tag, "20"); w.Code != 200 || w.Body.String() != "Price 20" || w.Header().Get("ETag") == tag {
+		t.Fatal(w)
+	}
+}
