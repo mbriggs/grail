@@ -7344,3 +7344,9 @@ current user's avatar. A third boost from another author leaves the index
 query count unchanged. Both frames return 404 after membership removal.
 TestBrowserComposer passed in Chromium and Once passed five boost tests
 with 84 assertions.
+
+TestMessageFanout counted 11 SQLite calls to post with either one or
+1,025 recipients. Replacing the directory batch with individual writes
+raised the latter to 1,035 and failed the test. One push job delivered
+once per remaining device and skipped a membership removed during the
+first batch. Once passed 21 push, creation and mention tests.

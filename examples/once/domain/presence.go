@@ -85,25 +85,17 @@ func (v Visit) Leave(ctx context.Context, db *sql.DB) error {
 // Shared rooms preserve the first unread timestamp. Direct conversations
 // refresh the sidebar on every unread post. Notify only changed memberships.
 func (m Message) markUnread(ctx context.Context, tx *sqlite.Tx) error {
-	rows, err := tx.QueryContext(ctx, `UPDATE memberships SET unread_at=?1
+	batch, err := sqlite.Collect(ctx, tx, `UPDATE memberships SET unread_at=?1
  WHERE room_id=?2 AND user_id<>?3 AND involvement<>'invisible'
  AND (unread_at IS NULL OR (SELECT type FROM rooms WHERE id=?2)='Rooms::Direct')
  AND NOT EXISTS (SELECT 1 FROM visits v JOIN sessions s ON s.id=v.session_id
  WHERE v.room_id=?2 AND v.user_id=memberships.user_id AND v.present_until>=?1 AND s.expires_at>?4)
- RETURNING user_id`, m.CreatedAt, m.RoomID, m.CreatorID, m.CreatedAt/1_000_000)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var batch []cable.Broadcast
-	for rows.Next() {
+ RETURNING user_id`, []any{m.CreatedAt, m.RoomID, m.CreatorID, m.CreatedAt / 1_000_000}, func(row sqlite.Row) (cable.Broadcast, error) {
 		var user int64
-		if err := rows.Scan(&user); err != nil {
-			return err
-		}
-		batch = append(batch, cable.Broadcast{Topic: DirectoryTopic(user), Payload: []byte("refresh")})
-	}
-	if err := rows.Err(); err != nil {
+		err := row.Scan(&user)
+		return directoryRefresh(user), err
+	})
+	if err != nil {
 		return err
 	}
 	return (cable.SQLite{DB: tx}).BroadcastBatch(ctx, batch)

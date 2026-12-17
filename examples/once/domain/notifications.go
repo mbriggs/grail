@@ -123,23 +123,14 @@ func (m Message) destinations(ctx context.Context, db sqlite.DB, after int64, me
 }
 
 func destinations(ctx context.Context, db sqlite.DB, where string, args ...any) ([]destination, error) {
-	rows, err := db.QueryContext(ctx, `SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,
+	return sqlite.Collect(ctx, db, `SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,
  (SELECT count(*) FROM memberships WHERE user_id=p.user_id AND unread_at IS NOT NULL)
  FROM push_subscriptions p JOIN users u ON u.id=p.user_id
-`+where, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var devices []destination
-	for rows.Next() {
+`+where, args, func(row sqlite.Row) (destination, error) {
 		var d destination
-		if err := rows.Scan(&d.ID, &d.UserID, &d.Endpoint, &d.P256dhKey, &d.AuthKey, &d.UpdatedAt, &d.badge); err != nil {
-			return nil, err
-		}
-		devices = append(devices, d)
-	}
-	return devices, rows.Err()
+		err := row.Scan(&d.ID, &d.UserID, &d.Endpoint, &d.P256dhKey, &d.AuthKey, &d.UpdatedAt, &d.badge)
+		return d, err
+	})
 }
 
 type pushDelivery func(context.Context, PushSubscription, []byte) error

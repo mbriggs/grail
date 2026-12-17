@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -213,5 +214,77 @@ func TestPushBadgeBatch(t *testing.T) {
 				t.Fatalf("user %d received badge %d", d.UserID, d.badge)
 			}
 		}
+	}
+}
+
+// Posting uses one batch of directory refreshes even when Cable switches
+// from bound values to packed input. Push reads access again for each page.
+func TestMessageFanout(t *testing.T) {
+	small := checkFanout(t, 1)
+	large := checkFanout(t, 1025)
+	if small != large {
+		t.Fatalf("publishing grew from %d to %d database calls", small, large)
+	}
+	t.Logf("publishing to 1 and 1025 recipients used %d calls each", small)
+}
+
+func checkFanout(t *testing.T, recipients int) int64 {
+	t.Helper()
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if _, err := db.ExecContext(ctx, `WITH RECURSIVE people(id) AS (
+ SELECT 3 WHERE ?1>=3 UNION ALL SELECT id+1 FROM people WHERE id<?1
+ ) INSERT INTO users(id,name,password_digest) SELECT id,'Member','x' FROM people`, recipients+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id) SELECT 1,id FROM users WHERE id>2;
+ UPDATE memberships SET involvement='everything';
+ INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ SELECT id,id,'device-'||id,'key','auth','agent',1,1 FROM users`); err != nil {
+		t.Fatal(err)
+	}
+	pool, takeCount := testdb.SQLiteQueries(t, db)
+	takeCount()
+	if _, err := (Draft{Body: "Hello"}).Publish(ctx, pool, 1, 1, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	calls := takeCount()
+	var refreshed int
+	if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT m.user_id) FROM memberships m JOIN grail_cable_messages c
+ ON c.topic='user:'||m.user_id||':rooms' WHERE m.unread_at IS NOT NULL AND m.user_id<>1 AND CAST(c.payload AS TEXT)='refresh'`).Scan(&refreshed); err != nil || refreshed != recipients {
+		t.Fatalf("%d of %d unread directories refreshed, err=%v", refreshed, recipients, err)
+	}
+	checkFanoutDelivery(t, pool, recipients)
+	return calls
+}
+
+func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
+	t.Helper()
+	var mu sync.Mutex
+	seen := make(map[int64]bool)
+	last := int64(recipients + 1)
+	revoke := recipients > batchSize
+	poll := PushMessages(db, func(ctx context.Context, s PushSubscription, _ []byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(seen) == 0 && revoke {
+			if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=?", last); err != nil {
+				t.Error(err)
+			}
+		}
+		if seen[s.UserID] || s.UserID == 1 || (revoke && s.UserID == last) {
+			t.Errorf("unexpected push to user %d", s.UserID)
+		}
+		seen[s.UserID] = true
+		return nil
+	})
+	if revoke {
+		recipients--
+	}
+	if ok, err := poll(t.Context()); err != nil || !ok || len(seen) != recipients {
+		t.Fatalf("delivered to %d of %d recipients, processed=%v err=%v", len(seen), recipients, ok, err)
+	}
+	if ok, err := poll(t.Context()); err != nil || ok {
+		t.Fatalf("extra push job, processed=%v err=%v", ok, err)
 	}
 }

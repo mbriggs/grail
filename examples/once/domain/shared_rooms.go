@@ -27,6 +27,10 @@ var ErrRoomInput = errors.New("invalid room name or members")
 
 func DirectoryTopic(user int64) string { return fmt.Sprintf("user:%d:rooms", user) }
 
+func directoryRefresh(user int64) cable.Broadcast {
+	return cable.Broadcast{Topic: DirectoryTopic(user), Payload: []byte("refresh")}
+}
+
 // A direct room has a different display name for each participant.
 const roomTitle = `
  CASE WHEN r.type='Rooms::Direct' THEN coalesce(
@@ -309,7 +313,7 @@ func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []int6
 	}
 	batch := make([]cable.Broadcast, 0, len(users))
 	for user, retained := range users {
-		batch = append(batch, cable.Broadcast{Topic: DirectoryTopic(user), Payload: []byte("refresh")})
+		batch = append(batch, directoryRefresh(user))
 		if !retained {
 			command, err := RemoteUser(user).DisconnectCommand(true)
 			if err != nil {

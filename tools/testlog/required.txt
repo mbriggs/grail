@@ -771,6 +771,7 @@ github.com/mbriggs/grail/examples/sqlite.TestGalleryEditorAttachment
 github.com/mbriggs/grail/examples/once/domain.TestRoomMentions
 github.com/mbriggs/grail/examples/once/domain.TestMovedMention
 github.com/mbriggs/grail/examples/once/domain.TestMessageCreation
+github.com/mbriggs/grail/examples/once/domain.TestMessageFanout
 github.com/mbriggs/grail/examples/once/domain.TestOnlyEmoji
 github.com/mbriggs/grail/examples/once/domain.TestLiteralEmoji
 github.com/mbriggs/grail/examples/once/domain.TestPresentationReuse
