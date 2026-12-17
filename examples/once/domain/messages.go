@@ -61,16 +61,15 @@ func (d Draft) Publish(ctx context.Context, db *sql.DB, room, user int64, render
 		if err != nil {
 			return nil, err
 		}
-		var markup string
-		var body Body
+		var body preparedBody
 		if d.Body != "" || file.Filename == "" {
-			markup, body, err = prepareBody(ctx, tx, room, d.Body)
+			body, err = prepareBody(ctx, tx, room, d.Body)
 			if err != nil {
 				return nil, err
 			}
 		}
 		m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
-			Messages.ClientMessageID.Set(clientID), Messages.Body.Set(markup), Messages.CreatedAt.Set(time.Now().UnixMicro()))
+			Messages.ClientMessageID.Set(clientID), Messages.Body.Set(body.markup), Messages.CreatedAt.Set(time.Now().UnixMicro()))
 		if err != nil {
 			return nil, err
 		}
@@ -79,13 +78,16 @@ func (d Draft) Publish(ctx context.Context, db *sql.DB, room, user int64, render
 				return nil, err
 			}
 		}
+		if err := indexMessage(ctx, tx, m.ID, body.indexText, file.Filename); err != nil {
+			return nil, err
+		}
 		if err := m.markUnread(ctx, tx); err != nil {
 			return nil, err
 		}
 		if err := m.enqueuePush(ctx, tx); err != nil {
 			return nil, err
 		}
-		payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body, FileID: file.FileID, Filename: file.Filename, MediaType: file.MediaType, HasPreview: file.Preview != nil})
+		payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body.display, FileID: file.FileID, Filename: file.Filename, MediaType: file.MediaType, HasPreview: file.Preview != nil})
 		if err != nil {
 			return nil, err
 		}
@@ -102,8 +104,8 @@ type History struct {
 	Before, After, Around int64
 }
 
-const historyFields = `SELECT m.id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.file_id,'')
- FROM messages m`
+const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.file_id,'')`
+const historyFields = postFields + " FROM messages m"
 const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
  WHERE m.room_id=?`
@@ -160,19 +162,8 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var posts []Post
-	var sources []string
-	for rows.Next() {
-		p := Post{RoomID: h.Room}
-		var body string
-		if err := rows.Scan(&p.ID, &body, &p.ClientID, &p.Author, &p.CreatorID, &p.Filename, &p.MediaType, &p.HasPreview, &p.HasPlayback, &p.FileID); err != nil {
-			return nil, err
-		}
-		sources = append(sources, body)
-		posts = append(posts, p)
-	}
-	if err := rows.Err(); err != nil {
+	posts, sources, err := readPosts(rows)
+	if err != nil {
 		return nil, err
 	}
 	if len(posts) == 0 {
@@ -248,12 +239,15 @@ var ErrForbidden = errors.New("operation forbidden")
 
 func (ref MessageRef) Update(ctx context.Context, db *sql.DB, input string, render func(Post) ([]byte, error)) ([]byte, error) {
 	return ref.change(ctx, db, func(tx *sqlite.Tx, p Post) ([]byte, error) {
-		markup, body, err := prepareBody(ctx, tx, ref.Room, input)
+		body, err := prepareBody(ctx, tx, ref.Room, input)
 		if err != nil {
 			return nil, err
 		}
-		p.Body = body
-		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(markup)); err != nil {
+		p.Body = body.display
+		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(body.markup)); err != nil {
+			return nil, err
+		}
+		if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
 			return nil, err
 		}
 		return render(p)
@@ -293,4 +287,23 @@ func broadcastChange(ctx context.Context, tx *sqlite.Tx, room int64, payload []b
 	}
 	_, err := (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(room), payload)
 	return err
+}
+
+func readPosts(rows *sql.Rows) ([]Post, []string, error) {
+	defer rows.Close()
+	var posts []Post
+	var sources []string
+	for rows.Next() {
+		var p Post
+		var body string
+		if err := rows.Scan(&p.ID, &p.RoomID, &body, &p.ClientID, &p.Author, &p.CreatorID, &p.Filename, &p.MediaType, &p.HasPreview, &p.HasPlayback, &p.FileID); err != nil {
+			return nil, nil, err
+		}
+		sources = append(sources, body)
+		posts = append(posts, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return posts, sources, nil
 }

@@ -138,12 +138,9 @@ its required regressions until the replacement passes equivalent checks.
   Verify native share sheets on a phone.
 - [ ] Compare microphone capture and playback on Safari and Firefox.
   Check native playback of generated MP4s on both browsers.
-- [ ] Wire recent searches to the search page. Index message text and
-  filenames, including existing rows. Verify that private matches cannot
-  hide older accessible results or leak through edits and revocation.
-  Extend [ban cleanup](../examples/once/web/moderation_test.go) and
-  [room cleanup](../examples/once/domain/destroy_room_test.go) to
-  search results and check their removal after a retry.
+- [ ] Wire recent searches and full-text results to the search page.
+  Compare navigation, cache revalidation, clearing history and access
+  changes in the browser with Once.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread

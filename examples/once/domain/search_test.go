@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -62,4 +63,112 @@ func TestRecentSearches(t *testing.T) {
 	}
 	check(2)
 	check(1, "mine")
+}
+
+func TestMessageSearch(t *testing.T) {
+	db, _ := presenceDB(t)
+	ctx := t.Context()
+	db.SetMaxOpenConns(1)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
+	publish := func(d Draft) {
+		t.Helper()
+		if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(q string, want ...int64) {
+		t.Helper()
+		posts, err := SearchMessages(ctx, db, 2, q, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, p := range posts {
+			got = append(got, p.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("query %q got %v want %v", q, got, want)
+		}
+	}
+	publish(Draft{Body: "<strong>Salt and eels</strong>"})
+	check("strong")
+	check("salt AND", 1)
+	check("eel", 1)
+	check("OR")
+	check("NOT")
+	check("NEAR")
+	check("?!")
+	check("salt OR")
+	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	fail := func(Post) ([]byte, error) { return nil, errors.New("render") }
+	if _, err := ref.Update(ctx, db, "sharks", fail); err == nil {
+		t.Fatal("accepted failed edit")
+	}
+	check("eel", 1)
+	check("shark")
+	if _, err := ref.Update(ctx, db, "sharks", render); err != nil {
+		t.Fatal(err)
+	}
+	check("eel")
+	check("shark", 1)
+	publish(Draft{File: upload("moon.txt", []byte("secret"))})
+	check("moon", 2)
+	check("secret")
+	exec("UPDATE message_files SET filename='pixel.txt' WHERE message_id=2")
+	check("moon")
+	check("pixel", 2)
+	if _, err := ref.Destroy(ctx, db, render); err != nil {
+		t.Fatal(err)
+	}
+	check("shark")
+	exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
+ WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<101)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT 1,1,'<b>needle</b>','public-'||n,n FROM seq;
+ WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1100)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT 2,1,'pixel needle','private-'||n,n FROM seq`)
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	check("pixel", 2)
+	want := make([]int64, 100)
+	for i := range want {
+		want[i] = int64(i + 4)
+	}
+	check("needle", want...)
+	exec("DELETE FROM memberships WHERE user_id=2")
+	check("pixel")
+	check("needle")
+}
+
+func TestSearchPlan(t *testing.T) {
+	db, _ := presenceDB(t)
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+searchSQL, 1, "cat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan += detail + "\n"
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(plan)
+	if strings.Contains(plan, "TEMP B-TREE") || !strings.Contains(plan, "VIRTUAL TABLE INDEX") || !strings.Contains(plan, "SEARCH m USING INTEGER PRIMARY KEY") {
+		t.Fatal("expected ordered FTS scan with primary key lookups")
+	}
 }

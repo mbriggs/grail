@@ -256,6 +256,8 @@ CREATE TABLE searches (
     UNIQUE(user_id, query)
 )
 ;
+CREATE VIRTUAL TABLE message_search_index USING fts5(body, tokenize=porter)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -413,6 +415,17 @@ BEGIN
     );
 END
 ;
+CREATE TRIGGER forget_message AFTER DELETE ON messages
+BEGIN
+    DELETE FROM message_search_index WHERE rowid = OLD.id;
+END
+;
+CREATE TRIGGER rename_indexed_file AFTER UPDATE OF filename ON message_files
+WHEN (SELECT body FROM messages WHERE id = NEW.message_id) = ''
+BEGIN
+    UPDATE message_search_index SET body = NEW.filename WHERE rowid = NEW.message_id;
+END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -452,3 +465,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216211500);
 INSERT INTO schema_migrations(version) VALUES (20261216213500);
 INSERT INTO schema_migrations(version) VALUES (20261216214500);
 INSERT INTO schema_migrations(version) VALUES (20261216215500);
+INSERT INTO schema_migrations(version) VALUES (20261216220500);

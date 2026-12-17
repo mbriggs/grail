@@ -348,21 +348,26 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 	return bodies, expandShortcodes(ctx, db, contents)
 }
 
+type preparedBody struct {
+	markup, indexText string
+	display           Body
+}
+
 // Resolve and authorize submitted references inside the message transaction.
-func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (string, Body, error) {
+func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (preparedBody, error) {
 	bodies, err := messageBodies(ctx, tx, room, []string{input}, "")
 	if err != nil {
-		return "", Body{}, err
+		return preparedBody{}, err
 	}
 	body := bodies[0]
 	for _, id := range body.doc.References() {
 		if body.labels[id] == "" {
-			return "", Body{}, ErrBody
+			return preparedBody{}, ErrBody
 		}
 	}
 	if strings.TrimSpace(body.content.Text) == "" {
-		return "", Body{}, ErrBody
+		return preparedBody{}, ErrBody
 	}
-	markup, _, err := body.doc.Stored(body.labels, "@someone", "@")
-	return markup, body.content, err
+	markup, text, err := body.doc.Stored(body.labels, "@someone", "@")
+	return preparedBody{markup, text, body.content}, err
 }

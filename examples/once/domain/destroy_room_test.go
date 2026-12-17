@@ -37,6 +37,9 @@ func TestRoomCleanup(t *testing.T) {
 	exec(`INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'🔥',1 FROM messages`)
 	exec("INSERT INTO message_files(message_id,filename,byte_size) SELECT id,'file',1 FROM messages")
 	exec("INSERT INTO message_file_parts SELECT id,0,x'01' FROM messages")
+	if err := domain.ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	exec("CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'offline'); END")
 	if err := domain.DestroyRoom(ctx, db, 1, 1, ""); err == nil {
 		t.Fatal("accepted failed enqueue")
@@ -85,6 +88,7 @@ func TestRoomCleanup(t *testing.T) {
 	rows("boosts", 3)
 	rows("message_files", 3)
 	rows("message_file_parts", 3)
+	rows("message_search_index", 3)
 	rows("rooms", 1)
 	rows("grail_jobs_pending", 1)
 	if err := domain.DestroyRoom(ctx, db, 1, 1, ""); !errors.Is(err, sql.ErrNoRows) {
@@ -110,6 +114,7 @@ func TestRoomCleanup(t *testing.T) {
 	rows("boosts", 2)
 	rows("message_files", 2)
 	rows("message_file_parts", 2)
+	rows("message_search_index", 2)
 	rows("rooms", 1)
 	exec("DROP TRIGGER interrupt")
 	exec("UPDATE grail_jobs_pending SET available_at=0")
@@ -121,5 +126,6 @@ func TestRoomCleanup(t *testing.T) {
 	rows("boosts", 0)
 	rows("message_files", 0)
 	rows("message_file_parts", 0)
+	rows("message_search_index", 0)
 	rows("grail_jobs_pending", 0)
 }

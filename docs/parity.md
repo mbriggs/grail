@@ -829,8 +829,16 @@ Safari and Firefox remain unverified.
 Once finds or creates a row and touches its timestamp. SQLite instead
 replaces a unique user and query pair in one statement and trims to ten
 by insertion order. This works because no other record refers to a
-history entry. Grail skips blank queries. The search page and full-text
-index are still pending.
+history entry. Grail skips blank queries. The search page is pending.
+
+[Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/models/message/searchable.rb)
+probes 1,000 matches and falls back to a scoped query. Grail walks
+FTS5 in descending row ID order, checks membership before taking 100
+hits, then displays those in ascending order. Both use Porter stemming
+and quote operator words. Grail indexes stored text with placeholders
+for signed slots so a name cannot survive revocation in the index.
+File-only messages use the filename. [Existing rows](../examples/once/README.md)
+need a separate backfill.
 
 ## Campfire link previews
 

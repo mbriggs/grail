@@ -11,6 +11,12 @@ go test -race ./...
 bin/grail server
 ```
 
+For an existing database, run `go run ./cmd/reindex` after applying
+the message search migration or bulk importing messages. Use the same
+`GRAIL_SQLITE_PATH` as the server. The command processes 100 messages
+per transaction and is safe to repeat after interruption. New posts,
+edits and deletions update the index in their own write transactions.
+
 Open http://127.0.0.1:3000/ and register the first administrator. Keep
 the listener on loopback during setup. The first successful visitor owns
 the account. Set GRAIL_SQLITE_PATH to choose another database.

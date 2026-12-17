@@ -5892,8 +5892,8 @@ and second-message delete errors. With the writer released between deletes,
 the retry has two messages left. Three temporary Go overlays broke the
 tests as expected. Keeping the room open admitted later signups, treating
 a shared room as direct removed a protected room, and batching the deletes
-left all three messages after interruption. Search and file cleanup
-remain unverified in the new port.
+left all three messages after interruption. The retry also clears the matching
+search entries, file metadata and file parts.
 
 The domain owns room policy and per-message cleanup. SQLite now shares
 PostgreSQL’s error-only TransactionFunc convention. Three callers across
@@ -5999,3 +5999,15 @@ tests passed 113 assertions across 33 tests. The SQLite regression also
 checks per-user clearing, rollback and deactivation. Removing the active
 account predicate with a Go overlay let a late request save a search
 after deactivation and failed the regression.
+
+### Campfire message search
+
+[TestMessageSearch and TestSearchPlan](examples/once/domain/search_test.go)
+check the last 100 reachable matches, an older filename behind 1,100
+private hits, revocation, rollback, replacement text and literal operator
+words. SQLite used an ordered FTS5 scan, covering membership index and
+primary-key lookups without a temporary sort. Removing the membership
+join returned 100 private messages instead of the single visible file
+and failed the regression. [Mentions](examples/once/domain/mentions_test.go)
+check label privacy before and after reindexing. [Ban cleanup](examples/once/web/moderation_test.go)
+checks the index count at failure, retry and completion.

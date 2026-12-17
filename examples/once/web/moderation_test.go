@@ -111,6 +111,9 @@ func TestModeration(t *testing.T) {
 	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages WHERE body='after'")
 	exec("INSERT INTO message_files(message_id,filename,byte_size) SELECT id,'file',1 FROM messages")
 	exec("INSERT INTO message_file_parts SELECT id,0,x'01' FROM messages")
+	if err := domain.ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	poll := domain.BannedContent(db, web.RenderRemoval())
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	if ok, err := poll(ctx); !ok || err == nil {
@@ -120,6 +123,7 @@ func TestModeration(t *testing.T) {
 	count("boosts", 53)
 	count("message_files", 53)
 	count("message_file_parts", 53)
+	count("message_search_index", 53)
 	exec("DROP TRIGGER fail")
 	exec("UPDATE grail_jobs_pending SET available_at=0")
 	for _, want := range []int{3, 2} {
@@ -130,6 +134,7 @@ func TestModeration(t *testing.T) {
 		count("boosts", want)
 		count("message_files", want)
 		count("message_file_parts", want)
+		count("message_search_index", want)
 	}
 	count("boosts WHERE booster_id=2", 1)
 	count("grail_jobs_pending", 0)

@@ -57,6 +57,15 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal("stored presentation", m.Body, err)
 	}
 	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	checkSearch := func() {
+		t.Helper()
+		for _, query := range []string{"Давид", "New", "sgid", "impostor"} {
+			if hits, err := SearchMessages(ctx, db, 1, query, ""); err != nil || len(hits) != 0 {
+				t.Fatal(query, hits, err)
+			}
+		}
+	}
+	checkSearch()
 	exec("UPDATE users SET name='<em>New</em>' WHERE id=2")
 	detail, err := ref.Find(ctx, db)
 	if err != nil || !strings.Contains(detail.Editor, token) || !strings.Contains(string(detail.Post.Body.HTML), "&lt;em&gt;New&lt;/em&gt;") {
@@ -75,6 +84,13 @@ func TestRoomMentions(t *testing.T) {
 	detail, err = ref.Find(ctx, db)
 	if err != nil || detail.Editor != "Hello @someone" {
 		t.Fatal("revoked", detail, err)
+	}
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	checkSearch()
+	if hits, err := SearchMessages(ctx, db, 1, "hello", ""); err != nil || len(hits) != 1 || hits[0].Body.Text != "Hello @someone" {
+		t.Fatal(hits, err)
 	}
 	if _, err := ref.Update(ctx, db, "replay "+tag, render); !errors.Is(err, ErrBody) {
 		t.Fatal("stale edit", err)
