@@ -42,7 +42,9 @@ func (input Registration) create(ctx context.Context, tx *sqlite.Tx, address, di
 			return User{}, err
 		}
 	}
-	return user, nil
+	_, err = tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id)
+ SELECT id,? FROM rooms WHERE type='Rooms::Open'`, user.ID)
+	return user, err
 }
 
 // SetUp returns an empty token if another visitor completed setup first.

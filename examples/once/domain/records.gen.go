@@ -763,6 +763,176 @@ func (opsBoost) writePlan(row Boost, collect bool) ([]any, record.Row[Boost], er
 	return []any{before.ID}, fields, nil
 }
 
+type BotCredential struct {
+	revision   *BotCredential `db:"-" json:"-"`
+	UserID     int64          `db:"user_id"`
+	Token      string         `db:"token"`
+	WebhookURL string         `db:"webhook_url"`
+	User       *User          `db:"-" json:"-"`
+}
+
+func snapshotBotCredential(row *BotCredential) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsBotCredential) Original(row BotCredential) (BotCredential, bool) {
+	if row.revision == nil {
+		return BotCredential{}, false
+	}
+	baseline := *row.revision
+	snapshotBotCredential(&baseline)
+	return *baseline.revision, true
+}
+
+type opsBotCredential struct{}
+
+var batchesBotCredential = record.BatchSchema[BotCredential]{Keys: []record.BatchKey{
+	{Columns: []string{"user_id"}, Primary: true},
+}, Columns: map[string]func(*BotCredential) any{
+	"user_id":     func(row *BotCredential) any { return row.UserID },
+	"token":       func(row *BotCredential) any { return row.Token },
+	"webhook_url": func(row *BotCredential) any { return row.WebhookURL },
+}}
+
+func relationBotCredential() sqlite.Relation[BotCredential] {
+	return sqlite.From[BotCredential]("", "bot_credentials", []string{"user_id", "token", "webhook_url"}, func(row *BotCredential) []any { return []any{&row.UserID, &row.Token, &row.WebhookURL} }).WithBatchSchema(&batchesBotCredential).WithSnapshot(snapshotBotCredential)
+}
+
+type tableBotCredential struct {
+	sqlite.Relation[BotCredential]
+	opsBotCredential
+	UserID     arel.Number[*BotCredential, int64, int64, float64]
+	Token      arel.SQLiteText[*BotCredential]
+	WebhookURL arel.SQLiteText[*BotCredential]
+	User       sqlite.Association[BotCredential, User]
+}
+
+var BotCredentials = tableBotCredential{
+	Relation:   relationBotCredential(),
+	UserID:     arel.NumericColumn[*BotCredential, int64, int64, float64]("user_id"),
+	Token:      arel.SQLiteTextColumn[*BotCredential]("token"),
+	WebhookURL: arel.SQLiteTextColumn[*BotCredential]("webhook_url"),
+	User: sqlite.NewAssociation("BotCredential.User", relationUser(), []string{"id"}, func(row *BotCredential) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *BotCredential, items []User) {
+		row.User = nil
+		if len(items) > 0 {
+			row.User = &items[0]
+		}
+	}).WithForeignKeys([]string{"user_id"}).WithInverse("User.BotCredential", func(child *User, owner *BotCredential) { child.BotCredential = owner }),
+}
+
+func (opsBotCredential) Diff(before, after *BotCredential) record.Diff[BotCredential] {
+	var d record.Diff[BotCredential]
+	record.Compare(&d, &BotCredentials.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &BotCredentials.Token, before.Token, after.Token)
+	record.Compare(&d, &BotCredentials.WebhookURL, before.WebhookURL, after.WebhookURL)
+	return d
+}
+func defaultsBotCredential() BotCredential {
+	return BotCredential{WebhookURL: ""}
+}
+
+var storeBotCredential = sqlite.NewStore[BotCredential]("", "bot_credentials", []string{"user_id"}, []string{"user_id", "token", "webhook_url"}, []string(nil), relationBotCredential())
+
+func (opsBotCredential) BuildInsert(rows []record.Row[BotCredential], opts record.InsertOptions[BotCredential]) (arel.Mutation[*BotCredential], error) {
+	return storeBotCredential.BuildInsert(rows, opts)
+}
+
+func (opsBotCredential) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[BotCredential], opts record.InsertOptions[BotCredential]) ([]BotCredential, error) {
+	return storeBotCredential.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsBotCredential) BuildUpsert(rows []record.Row[BotCredential], opts record.UpsertOptions[BotCredential]) (arel.Mutation[*BotCredential], error) {
+	return storeBotCredential.BuildUpsert(rows, opts)
+}
+
+func (opsBotCredential) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[BotCredential], opts record.UpsertOptions[BotCredential]) ([]BotCredential, error) {
+	return storeBotCredential.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsBotCredential) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[BotCredential]) (BotCredential, bool, error) {
+	return storeBotCredential.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsBotCredential) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[BotCredential]) (BotCredential, bool, error) {
+	return storeBotCredential.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsBotCredential) Key(keyUserID int64) record.Key[BotCredential] {
+	return record.NewKey[BotCredential](arel.Arg("", "INTEGER", keyUserID))
+}
+
+func (opsBotCredential) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[BotCredential]) (BotCredential, error) {
+	return storeBotCredential.Create(ctx, db, fields...)
+}
+
+func (opsBotCredential) Find(ctx context.Context, db sqlite.DB, keyUserID int64) (BotCredential, error) {
+	return storeBotCredential.Find(ctx, db, keyUserID)
+}
+
+func (opsBotCredential) Update(ctx context.Context, db sqlite.DB, keyUserID int64, fields ...record.Assignment[BotCredential]) (BotCredential, error) {
+	return storeBotCredential.Update(ctx, db, []any{keyUserID}, fields...)
+}
+
+func (opsBotCredential) Destroy(ctx context.Context, db sqlite.DB, keyUserID int64) (BotCredential, error) {
+	return storeBotCredential.Destroy(ctx, db, keyUserID)
+}
+
+var draftBotCredential = defaultsBotCredential()
+
+func (opsBotCredential) New() BotCredential {
+	row := defaultsBotCredential()
+	row.revision = &draftBotCredential
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsBotCredential) Changes(row BotCredential) record.Diff[BotCredential] {
+	if row.revision == nil {
+		return record.Diff[BotCredential]{}
+	}
+	before := row.revision
+	if row.revision != &draftBotCredential {
+		row.UserID = before.UserID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsBotCredential) Save(ctx context.Context, db sqlite.DB, row BotCredential) (BotCredential, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return BotCredential{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeBotCredential.Update(ctx, db, keys, fields...)
+}
+
+func (opsBotCredential) writePlan(row BotCredential, collect bool) ([]any, record.Row[BotCredential], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked BotCredential: use New or load a full record")
+	}
+	insert := before == &draftBotCredential
+	var fields record.Row[BotCredential]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &BotCredentials.UserID, before.UserID, row.UserID, false)
+		}
+		record.AppendChange(&fields, &BotCredentials.Token, before.Token, row.Token, insert)
+		record.AppendChange(&fields, &BotCredentials.WebhookURL, before.WebhookURL, row.WebhookURL, false)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.UserID}, fields, nil
+}
+
 type CustomEmoji struct {
 	revision    *CustomEmoji `db:"-" json:"-"`
 	ID          int64        `db:"id"`
@@ -3312,6 +3482,7 @@ type User struct {
 	Avatar            *Avatar            `db:"-" json:"-"`
 	Bans              []Ban              `db:"-" json:"-"`
 	Boosts            []Boost            `db:"-" json:"-"`
+	BotCredential     *BotCredential     `db:"-" json:"-"`
 	CustomEmojis      []CustomEmoji      `db:"-" json:"-"`
 	Memberships       []Membership       `db:"-" json:"-"`
 	Messages          []Message          `db:"-" json:"-"`
@@ -3370,6 +3541,7 @@ type tableUser struct {
 	Avatar            childAssociation[User, Avatar]
 	Bans              childAssociation[User, Ban]
 	Boosts            childAssociation[User, Boost]
+	BotCredential     childAssociation[User, BotCredential]
 	CustomEmojis      childAssociation[User, CustomEmoji]
 	Memberships       childAssociation[User, Membership]
 	Messages          childAssociation[User, Message]
@@ -3412,6 +3584,14 @@ var Users = tableUser{
 		}
 		row.Boosts = items
 	}).WithParent("users", []string{"id"}).WithInverse("Boost.Booster", func(child *Boost, owner *User) { child.Booster = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
+	BotCredential: childAssociation[User, BotCredential]{sqlite.NewAssociation("User.BotCredential", relationBotCredential(), []string{"user_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []BotCredential) {
+		row.BotCredential = nil
+		if len(items) > 0 {
+			row.BotCredential = &items[0]
+		}
+	}).WithParent("users", []string{"id"}).WithInverse("BotCredential.User", func(child *BotCredential, owner *User) { child.User = owner }), &storeBotCredential, childPlanner[BotCredential](opsBotCredential{}).writePlan},
 	CustomEmojis: childAssociation[User, CustomEmoji]{sqlite.NewAssociation("User.CustomEmojis", relationCustomEmoji(), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []CustomEmoji) {

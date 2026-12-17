@@ -82,11 +82,8 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 		if err != nil {
 			return "", err
 		}
-		if edit.Avatar != nil {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data,version) VALUES(?,?,random())
- ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,version=excluded.version`, id, edit.Avatar); err != nil {
-				return "", err
-			}
+		if err := saveAvatar(ctx, tx, id, edit.Avatar); err != nil {
+			return "", err
 		}
 		if hash == nil {
 			return "", nil
@@ -94,4 +91,13 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 		user.PasswordDigest, user.EmailAddress = digest, email
 		return replaceSessions(ctx, db, tx, user)
 	})
+}
+
+func saveAvatar(ctx context.Context, tx *sqlite.Tx, id int64, data []byte) error {
+	if data == nil {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data,version) VALUES(?,?,random())
+ ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,version=excluded.version`, id, data)
+	return err
 }

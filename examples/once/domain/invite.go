@@ -62,10 +62,6 @@ func (m InvitationsByMail) Join(ctx context.Context, db *sql.DB, code, token str
 		if err != nil {
 			return "", err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id)
- SELECT id,? FROM rooms WHERE type='Rooms::Open'`, user.ID); err != nil {
-			return "", err
-		}
 		return issueSession(ctx, tx, user, "")
 	})
 }

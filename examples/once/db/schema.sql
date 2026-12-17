@@ -258,6 +258,12 @@ CREATE TABLE searches (
 ;
 CREATE VIRTUAL TABLE message_search_index USING fts5(body, tokenize=porter)
 ;
+CREATE TABLE bot_credentials (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL CHECK (length(token) > 0),
+    webhook_url TEXT NOT NULL DEFAULT ''
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -466,3 +472,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216213500);
 INSERT INTO schema_migrations(version) VALUES (20261216214500);
 INSERT INTO schema_migrations(version) VALUES (20261216215500);
 INSERT INTO schema_migrations(version) VALUES (20261216220500);
+INSERT INTO schema_migrations(version) VALUES (20261216222400);

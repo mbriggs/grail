@@ -156,22 +156,27 @@ func Deactivate(ctx context.Context, db *sql.DB, actor, user int64) error {
 		if err != nil {
 			return err
 		}
-		if err := signOutAll(ctx, tx, user); err != nil {
-			return err
-		}
-		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id=? AND room_id IN
- (SELECT id FROM rooms WHERE type<>?)`, user, Direct); err != nil {
-			return err
-		}
-		if err := ClearSearches(ctx, tx, user); err != nil {
-			return err
-		}
-		person.Status = "deactivated"
-		person.EmailAddress = strings.Replace(person.EmailAddress, "@", "-deactivated-"+rand.Text()+"@", 1)
-		_, err = Users.Save(ctx, tx, person)
-		return err
+		return deactivate(ctx, tx, person)
 	})
+}
+
+func deactivate(ctx context.Context, tx *sqlite.Tx, person User) error {
+	user := person.ID
+	if err := signOutAll(ctx, tx, user); err != nil {
+		return err
+	}
+	if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id=? AND room_id IN
+ (SELECT id FROM rooms WHERE type<>?)`, user, Direct); err != nil {
+		return err
+	}
+	if err := ClearSearches(ctx, tx, user); err != nil {
+		return err
+	}
+	person.Status = "deactivated"
+	person.EmailAddress = strings.Replace(person.EmailAddress, "@", "-deactivated-"+rand.Text()+"@", 1)
+	_, err := Users.Save(ctx, tx, person)
+	return err
 }
