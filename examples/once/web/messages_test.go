@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,6 +24,32 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func socketFor(t *testing.T, app *web.Application, token string) actioncable.Connection {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "http://campfire.example/cable", nil)
+	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+	conn, err := app.Sockets.Connect(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(conn.Remote.Close)
+	return conn
+}
+
+func signedRoom(t *testing.T, page string) string {
+	t.Helper()
+	matches := regexp.MustCompile(`data-stream="([^"]+)"`).FindStringSubmatch(page)
+	if len(matches) != 2 {
+		t.Fatal("missing signed stream")
+	}
+	return matches[1]
+}
+
+func streamID(name string) json.RawMessage {
+	ident, _ := json.Marshal(map[string]string{"signed_stream_name": name})
+	return ident
+}
+
 func TestMessageDelivery(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	app, err := web.Routes(db)
@@ -38,20 +65,11 @@ func TestMessageDelivery(t *testing.T) {
 	cookie := &http.Cookie{Name: "session_token", Value: token}
 	client.SetCookie(cookie)
 	page := client.Get("/rooms/1", 200)
-	matches := regexp.MustCompile(`data-stream="([^"]+)"`).FindStringSubmatch(page.Body.String())
-	if len(matches) != 2 {
-		t.Fatal("missing signed stream")
-	}
-	req := httptest.NewRequest("GET", origin+"/cable", nil)
-	req.AddCookie(cookie)
-	conn, err := app.Sockets.Connect(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Remote.Close()
+	name := signedRoom(t, page.Body.String())
+	ident := streamID(name)
+	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["RoomMessagesChannel"]
-	ident, _ := json.Marshal(map[string]string{"signed_stream_name": matches[1]})
-	for _, raw := range []string{`{}`, `{"signed_stream_name":1}`, `{"signed_stream_name":"` + matches[1] + `x"}`} {
+	for _, raw := range []string{`{}`, `{"signed_stream_name":1}`, string(streamID(name + "x"))} {
 		if _, err := subscribe(t.Context(), json.RawMessage(raw)); !errors.Is(err, actioncable.ErrReject) {
 			t.Fatalf("invalid stream: %v", err)
 		}
@@ -251,13 +269,7 @@ func TestSidebarIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
-	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
-	conn, err := app.Sockets.Connect(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Remote.Close()
+	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["SidebarChannel"]
 	ident := json.RawMessage(`{"channel":"SidebarChannel","user_id":2,"topic":"user:2:rooms"}`)
 	sub, err := subscribe(ctx, ident)
@@ -378,13 +390,7 @@ func TestTypingIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
-	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
-	conn, err := app.Sockets.Connect(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Remote.Close()
+	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["TypingNotificationsChannel"]
 	for _, v := range []string{`{}`, `{"room_id":0}`, `{"room_id":2}`} {
 		if _, err := subscribe(ctx, json.RawMessage(v)); !errors.Is(err, actioncable.ErrReject) {
@@ -446,13 +452,7 @@ func TestPresenceIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
-	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
-	conn, err := app.Sockets.Connect(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Remote.Close()
+	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["PresenceChannel"]
 	for _, raw := range []string{`{}`, `{"room_id":"1"}`, `{"room_id":3}`} {
 		if _, err := subscribe(ctx, json.RawMessage(raw)); !errors.Is(err, actioncable.ErrReject) {
@@ -487,5 +487,88 @@ func TestPresenceIdentity(t *testing.T) {
 	}
 	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("revoked subscription: %v", err)
+	}
+}
+
+func TestSocketSession(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	reject := func(value string) {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
+		if value != "" {
+			req.AddCookie(&http.Cookie{Name: "session_token", Value: value})
+		}
+		if c, err := app.Sockets.Connect(req); !errors.Is(err, actioncable.ErrUnauthorized) || c.Check != nil || c.Remote != nil {
+			t.Fatalf("rejected socket retained state or wrong error: %v", err)
+		}
+	}
+	reject("")
+	reject("invalid")
+	for _, change := range []string{"UPDATE users SET status='banned' WHERE id=1", "UPDATE users SET status='deactivated' WHERE id=1", "DELETE FROM sessions WHERE user_id=1"} {
+		conn := socketFor(t, app, token)
+		if conn.CheckInterval != time.Minute || conn.Check(ctx) != nil {
+			t.Fatal("expected an active session checked every minute")
+		}
+		if _, ok := conn.Channels["Turbo::StreamsChannel"]; ok {
+			t.Fatal("generic stream subscription bypasses room authorization")
+		}
+		// Bypass remote disconnects to simulate a missed notification.
+		if _, err := db.Exec(change); err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.Check(ctx); !errors.Is(err, actioncable.ErrUnauthorized) {
+			t.Fatalf("%s: %v", change, err)
+		}
+		reject(token)
+		if _, err := db.Exec("UPDATE users SET status='active' WHERE id=1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestPrivateRoomStreams(t *testing.T) {
+	db, member, outsider := twoReaders(t)
+	ctx := t.Context()
+	if _, err := db.Exec("INSERT INTO users(name,email_address,password_digest) VALUES('Grace','g@example.org','g')"); err != nil {
+		t.Fatal(err)
+	}
+	room, err := (domain.RoomChange{Type: domain.Direct, Users: []int64{3}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := domain.Member(ctx, db, 2, room.ID); err != nil || ok {
+		t.Fatalf("expected an outsider, member=%t err=%v", ok, err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://campfire.example")
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	page := client.Get(fmt.Sprintf("/rooms/%d", room.ID), 200)
+	conn := socketFor(t, app, outsider)
+	if _, err := conn.Channels["RoomMessagesChannel"](ctx, streamID(signedRoom(t, page.Body.String()))); !errors.Is(err, actioncable.ErrReject) {
+		t.Fatalf("outsider replayed member's signed name: %v", err)
+	}
+	log := cable.SQLite{DB: db}
+	head := func(user int64) int64 {
+		t.Helper()
+		n, err := log.Head(ctx, domain.DirectoryTopic(user))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before, other := head(1), head(2)
+	if _, err := (domain.Draft{Body: "Private"}).Publish(ctx, db, room.ID, 3, web.RenderRemoval()); err != nil {
+		t.Fatal(err)
+	}
+	if head(1) != before+1 || head(2) != other {
+		t.Fatal("expected one private sidebar refresh for the recipient alone")
 	}
 }

@@ -122,21 +122,20 @@ func TestCableSessionCheck(t *testing.T) {
 	for i, stmt := range []string{"DELETE FROM sessions WHERE id=$1", "UPDATE users SET status='deactivated' WHERE id=$1"} {
 		id := int64(i + 1)
 		c := applicationConnection{app: &app{db: db}, session: chat.Session{ID: id, UserID: id}}
-		if err := c.check(ctx); err != nil {
+		conn := c.connection()
+		if conn.CheckInterval != time.Minute {
+			t.Fatal(conn.CheckInterval)
+		}
+		if err := conn.Check(ctx); err != nil {
 			t.Fatal(err)
 		}
-		last := c.checked
 		if _, err := db.Exec(ctx, stmt, id); err != nil {
 			t.Fatal(err)
-		}
-		if err := c.check(ctx); err != nil || c.checked != last {
-			t.Fatal("unexpected early check", err)
 		}
 		if err := c.activeSession(ctx); err != actioncable.ErrUnauthorized {
 			t.Fatal("sidebar missed revocation", err)
 		}
-		c.checked = last.Add(-time.Minute)
-		if err := c.check(ctx); err != actioncable.ErrUnauthorized {
+		if err := conn.Check(ctx); err != actioncable.ErrUnauthorized {
 			t.Fatal("heartbeat missed revocation", err)
 		}
 	}

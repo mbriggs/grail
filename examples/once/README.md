@@ -629,6 +629,12 @@ For two concurrent posts alongside a room read and search, run
 `go test ./examples/once/web -run '^$' -cpu=4 -bench '^BenchmarkMixedMessagePages$' -benchtime=500x -count=5`.
 Each run checks that all 1,000 posts committed.
 
+The [channel case map](testdata/channel-cases.txt) pairs Once channel tests
+with Grail tests by package. Run `bin/rails test test/channels` in the
+pinned Once checkout. Both Grail ports check idle sessions once a minute.
+Room streams still check access on subscription and delivery. The SQLite
+port sends private sidebar refreshes in place of Once's unread payloads.
+
 The [system case map](testdata/system-cases.txt) pairs each Once source
 line with the suffix of a Grail `TestBrowser` test and describes the scope
 of the comparison. The inventory checks the mapping without running the

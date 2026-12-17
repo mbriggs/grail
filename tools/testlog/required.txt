@@ -35,6 +35,8 @@ github.com/mbriggs/grail/web.TestResourceRoutes
 github.com/mbriggs/grail/web.TestResourcePaths
 github.com/mbriggs/grail/web.TestResourceHelpers
 github.com/mbriggs/grail/web.TestResourceDeclarations
+github.com/mbriggs/grail/actioncable.TestHeartbeat
+github.com/mbriggs/grail/actioncable.TestSessionCheckInterval
 github.com/mbriggs/grail/actioncable.TestOriginAndProtocol
 github.com/mbriggs/grail/actioncable.TestRemoteRetention
 github.com/mbriggs/grail/actioncable.TestStreamFrom
@@ -646,6 +648,8 @@ github.com/mbriggs/grail/job/sqlite.TestSQLiteExecSupervisor
 github.com/mbriggs/grail/examples/once/domain.TestSetupRace
 github.com/mbriggs/grail/examples/once/domain.TestSetupRollback
 github.com/mbriggs/grail/examples/once/web.TestFirstRun
+github.com/mbriggs/grail/examples/once/web.TestPrivateRoomStreams
+github.com/mbriggs/grail/examples/once/web.TestSocketSession
 github.com/mbriggs/grail/examples/once/web.TestPresenceIdentity
 github.com/mbriggs/grail/examples/once/web.TestRegistrationFields
 github.com/mbriggs/grail/examples/once/web.TestSessions

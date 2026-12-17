@@ -55,10 +55,21 @@ type Server struct {
 // Connection is private to one socket. Check runs on heartbeats.
 // Close runs after every channel has stopped.
 type Connection struct {
-	Remote   *cable.Subscription // Optional private disconnect commands, one subscription per socket.
-	Channels map[string]Subscribe
-	Check    func(context.Context) error
-	Close    func()
+	Remote        *cable.Subscription // Optional private disconnect commands, one subscription per socket.
+	Channels      map[string]Subscribe
+	Check         func(context.Context) error
+	CheckInterval time.Duration // Minimum between checks, starting at welcome. Zero checks every heartbeat.
+	Close         func()
+}
+
+// Only the socket loop schedules checks. A delayed heartbeat must not
+// trigger a burst of catch-up queries.
+func (c Connection) checkSession(ctx context.Context, last *time.Time) error {
+	if c.Check == nil || time.Since(*last) < c.CheckInterval {
+		return nil
+	}
+	*last = time.Now()
+	return c.Check(ctx)
 }
 
 // The WebSocket library waits for a close acknowledgement even if the
@@ -329,6 +340,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	if err = c.write(map[string]string{"type": "welcome"}); err != nil {
 		return err
 	}
+	checked := time.Now()
 	tick := time.NewTicker(period)
 	defer tick.Stop()
 	for {
@@ -339,10 +351,8 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 			if cause := context.Cause(c.ctx); cause != nil {
 				return cause
 			}
-			if conn.Check != nil {
-				if err := conn.Check(c.ctx); err != nil {
-					return err
-				}
+			if err := conn.checkSession(c.ctx, &checked); err != nil {
+				return err
 			}
 			if err := c.write(map[string]any{"type": "ping", "message": now.Unix()}); err != nil {
 				return err

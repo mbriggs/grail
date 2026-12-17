@@ -39,7 +39,7 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 		remote.Close()
 		return actioncable.Connection{}, err
 	}
-	return actioncable.Connection{Remote: remote, Check: connection.check, Channels: map[string]actioncable.Subscribe{
+	return actioncable.Connection{Remote: remote, Check: connection.check, CheckInterval: time.Minute, Channels: map[string]actioncable.Subscribe{
 		"RoomMessagesChannel":        connection.subscribeRoom,
 		"TypingNotificationsChannel": inRoom(connection.subscribeTyping),
 		"PresenceChannel":            inRoom(connection.subscribePresence),

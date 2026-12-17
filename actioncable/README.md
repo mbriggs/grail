@@ -72,7 +72,6 @@ Allocate state for each room inside the subscription callback. For example,
 type applicationConnection struct {
     *app
     session chat.Session
-    checked time.Time
 }
 
 type roomChannel struct {
@@ -84,7 +83,8 @@ type roomChannel struct {
 
 Connect authenticates the cookie and subscribes to remote disconnects.
 It checks the session again before welcome to cover a logout during setup.
-The heartbeat owns `checked`. Channel producers can read the session
+Set `Check: c.activeSession, CheckInterval: time.Minute` to limit idle sockets
+to one lookup per minute. Channel producers can still check the session
 concurrently. Each room gets a fresh visit tied to its original membership.
 [Messages](../examples/campfire/web/message_stream.go) check that visit
 again after rendering, including when another viewer populated the cache.
@@ -134,7 +134,7 @@ and `null` origins fail before either callback. Both paths require
 
 ## Lifecycle and access control
 
-- The selected connection callback runs after the upgrade and before welcome. Return ErrUnauthorized to deny access without reconnecting. Check runs before each three-second heartbeat by default. Applications can use it to periodically revalidate a session.
+- The selected connection callback runs after the upgrade and before welcome. Return ErrUnauthorized to deny access without reconnecting. Check runs before each three-second heartbeat by default. With a positive `CheckInterval`, the first check runs on the first heartbeat at or after that interval from welcome. Each check restarts the interval. Remote disconnects and channel authorization remain immediate.
 - Subscribe receives the complete identifier object as JSON. Validate all parameters, authorize the channel and register any sources before returning. The server confirms only after setup succeeds. The exact identifier string distinguishes subscriptions. Duplicate subscribe commands are ignored. Unknown channels and subscriptions over the limit receive a rejection.
 - Each socket serializes commands. Actions receive the JSON inside the command’s data string. The default action is receive. Only names in Actions are callable. A non-nil return value goes to that subscription. Unknown actions and messages to absent subscriptions are ignored.
 - Stream starts after confirmation and can run concurrently with actions. Call `send(ctx, value)` with the context passed to the producer. Transmit marshals before handing off to the serial writer. It waits for the socket write result unless canceled. A sequential producer can then check access for the next message. Cancellation cannot retract a write in progress. Success gives no delivery acknowledgement. See the [slow subscriber tests](pressure_test.go). Returning nil ends the producer and leaves the subscription active. ErrReject removes the subscription. Other errors close the connection, with reconnect enabled unless the error is ErrUnauthorized.

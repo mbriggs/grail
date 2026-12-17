@@ -20,12 +20,11 @@ func sessionID(id int64) actioncable.RemoteID {
 	return actioncable.RemoteID(fmt.Sprintf("campfire/session/%d", id))
 }
 
-// One per authenticated socket. Only the serial heartbeat updates checked.
+// One per authenticated socket.
 // Subscription producers can recheck the immutable identity concurrently.
 type applicationConnection struct {
 	*app
 	session chat.Session
-	checked time.Time
 }
 
 func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
@@ -50,9 +49,13 @@ func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
 		remote.Close()
 		return actioncable.Connection{}, err
 	}
-	c.checked = time.Now()
+	conn := c.connection()
+	conn.Remote = remote
+	return conn, nil
+}
+
+func (c *applicationConnection) connection() actioncable.Connection {
 	return actioncable.Connection{
-		Remote: remote,
 		Channels: map[string]actioncable.Subscribe{
 			"RoomMessagesChannel":        c.roomSubscription("messages"),
 			"Turbo::StreamsChannel":      c.sidebar,
@@ -62,16 +65,8 @@ func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
 			"ReadRoomsChannel":           c.roomNotices(false),
 			"UnreadRoomsChannel":         c.roomNotices(true),
 		},
-		Check: c.check,
-	}, nil
-}
-
-func (c *applicationConnection) check(ctx context.Context) error {
-	if time.Since(c.checked) < time.Minute {
-		return nil
+		Check: c.activeSession, CheckInterval: time.Minute,
 	}
-	c.checked = time.Now()
-	return c.activeSession(ctx)
 }
 
 func (c *applicationConnection) activeSession(ctx context.Context) error {

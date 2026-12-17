@@ -18,24 +18,30 @@ begin
   sources = cases.map(&:first).uniq
   raise "Missing or unexpected test sources" unless sources == files.sort
 
-  mapped = []
-  browsers = []
-  File.foreach(File.join(__dir__, "system-cases.txt"), chomp: true) do |row|
-    next if row.start_with?("#")
-    target, tests, scope = row.split(" | ", 3)
-    raise "Incomplete system comparison: #{row}" if tests.to_s.empty? || scope.to_s.empty?
-    suite, lines = target.split
-    lines.split(",").each { |line| mapped << ["test/system/#{suite}_test.rb", Integer(line)] }
-    browsers.concat(tests.split(",").map { |test| "TestBrowser#{test}" })
+  root = File.expand_path("../../..", __dir__)
+  packages = { "web" => "examples/once/web", "domain" => "examples/once/domain", "actioncable" => "actioncable" }
+  registered = packages.flat_map do |package, path|
+    Dir[File.join(root, path, "*_test.go")].flat_map do |file|
+      File.read(file).scan(/^func (Test\w+)\(t \*testing\.T\)/).flatten.map { |name| "#{package}.#{name}" }
+    end
   end
-  system_cases = cases.select { |file, *| file.start_with?("test/system/") }.map { |row| row.first(2) }
-  raise "Missing, duplicate or stale system cases" unless mapped.sort == system_cases.sort
-  registered = Dir[File.join(__dir__, "../web/*_test.go")].flat_map do |path|
-    File.read(path).scan(/^func (TestBrowser\w+)\(t \*testing\.T\)/).flatten
+  { "system" => "system-cases.txt", "channels" => "channel-cases.txt" }.each do |kind, filename|
+    mapped = []
+    comparisons = []
+    File.foreach(File.join(__dir__, filename), chomp: true) do |row|
+      next if row.start_with?("#")
+      target, tests, scope = row.split(" | ", 3)
+      raise "Incomplete #{kind} comparison: #{row}" if tests.to_s.empty? || scope.to_s.empty?
+      suite, lines = target.split
+      lines.split(",").each { |line| mapped << ["test/#{kind}/#{suite}_test.rb", Integer(line)] }
+      comparisons.concat(tests.split(",").map { |test| kind == "system" ? "web.TestBrowser#{test}" : test })
+    end
+    expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
+    raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
+    missing = comparisons.uniq - registered
+    raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?
+    warn "#{mapped.size} #{kind} cases mapped to #{comparisons.uniq.size} Grail tests"
   end
-  missing = browsers.uniq - registered
-  raise "Missing Go browser tests: #{missing.join(", ")}" unless missing.empty?
-  warn "#{mapped.size} system cases mapped to #{browsers.uniq.size} Grail browser tests"
 
   output = cases.map { |row| row.join("\t") + "\n" }.join
   warn "#{cases.size} tests in #{files.size} files, SHA256 #{Digest::SHA256.hexdigest(output)}"

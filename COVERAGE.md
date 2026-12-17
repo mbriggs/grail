@@ -5609,8 +5609,12 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks all 92 [system cases](examples/once/testdata/system-cases.txt)
-against their source lines and Grail test names. Removing a case in memory
+tests in 146 files. It checks 92 [system cases](examples/once/testdata/system-cases.txt)
+and 31 [channel cases](examples/once/testdata/channel-cases.txt) against their
+source lines and Grail test names. Once passed 53 channel assertions. Grail
+checked silent session loss on PostgreSQL and SQLite and direct-message
+isolation on SQLite. Bypassing the minute interval with a Go overlay failed
+`TestSessionCheckInterval` on the first heartbeat. Removing a case in memory
 failed the comparison. All 16 mapped Grail tests passed in Chromium.
 The inventory itself runs no tests. A mapping can cover only part of a case.
 The TSV SHA256 is `7d1addcfd45ac46594daca765c20602e27c9d6d26615906daac8d5f4e7a1f314`.
