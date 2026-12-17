@@ -162,15 +162,17 @@ func TestStandaloneLayout(t *testing.T) {
 
 func TestStandaloneControllerForms(t *testing.T) {
 	var c web.Controller
-	f := c.Forms()
-	if f.Token != "" || web.Token(nil) != "" {
+	if c.CSRFToken() != "" || web.Token(nil) != "" {
 		t.Fatal("unexpected request token")
 	}
-	if sub, err := f.Submission("/orders", "GET"); err != nil || sub.Hidden != "" {
+	if sub, err := c.Submission("/orders", "GET"); err != nil || sub.Hidden != "" {
 		t.Fatal(sub, err)
 	}
-	if sub, err := f.Submission("/orders", "POST"); err == nil || sub.Hidden != "" {
+	if sub, err := c.Submission("/orders", "POST"); err == nil || sub.Hidden != "" {
 		t.Fatal(sub, err)
+	}
+	if button, err := c.ButtonTo("Buy", "/orders", "POST"); err == nil || button != "" {
+		t.Fatal(button, err)
 	}
 }
 

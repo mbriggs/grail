@@ -26,7 +26,7 @@ func (*Transfers) Filters() web.Filters[*Transfers] {
 }
 
 func (c *Transfers) Show(context.Context) (web.Submission, error) {
-	return c.Forms().Submission(c.Request.URL.EscapedPath(), "PUT")
+	return c.Submission(c.Request.URL.EscapedPath(), "PUT")
 }
 
 func (c *Transfers) Update(ctx context.Context) (web.Response, error) {

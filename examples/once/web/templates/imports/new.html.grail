@@ -8,7 +8,7 @@
 		<p class="margin-none txt-subtle">Move your channels, people and messages over from Slack or Discord.</p>
 	</header>
 	<form id="import" action="/account/imports" method="post" enctype="multipart/form-data">
-		{{ view.Forms().Submission("/account/imports", "POST").Hidden }}
+		{{ view.Submission("/account/imports", "POST").Hidden }}
 		<label class="import__drop">
 			<input type="file" name="import[export]" accept=".zip,.json" required>
 			{% render "imports/hearth", view.Heading %}

@@ -1,7 +1,7 @@
 <a href="/account/edit">Account settings</a>
 {% if data.CanAdd %}
 	<form action="/account/custom_emojis" method="post" enctype="multipart/form-data" data-turbo="true" id="add-emoji">
-		{{ view.Forms().Submission("/account/custom_emojis", "POST").Hidden }}
+		{{ view.Submission("/account/custom_emojis", "POST").Hidden }}
 		<label class="custom-emoji__preview">
 			<img width="64" alt="" hidden>
 			Choose an image<input type="file" name="custom_emoji[image]" accept="image/png,image/jpeg,image/gif,image/webp" required>
@@ -23,7 +23,7 @@
 				<img class="custom-emoji" width="48" src="/account/custom_emojis/{{ emoji.ID }}" alt="{{ emoji.Shortcode() }}" loading="lazy">
 				{{ emoji.Shortcode() }}
 				{% if emoji.Removable %}
-					{% render "shared/form", view.Forms().Submission(view.Paths.Show(emoji.ID), "DELETE") do %}
+					{% render "shared/form", view.Submission(view.Paths.Show(emoji.ID), "DELETE") do %}
 						<button data-confirm="Remove {{ emoji.Shortcode() }}?">Remove {{ emoji.Shortcode() }}</button>
 					{% end %}
 				{% end %}

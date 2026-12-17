@@ -2,7 +2,7 @@
 <body class="settings"><main>
 		<a href="/rooms/{{ data.RoomID }}">← Back to room</a>
 		<form class="panel" method="post" action="/rooms/{{ data.RoomID }}/involvement">
-			{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="PUT">
+			{% render "csrf", view.CSRFToken() %}<input type="hidden" name="_method" value="PUT">
 			<h1>Room notifications</h1>
 			<label>Notify me
 				<select name="involvement">

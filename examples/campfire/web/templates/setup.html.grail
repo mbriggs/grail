@@ -3,7 +3,7 @@
 	<main class="nametag">
 		<img class="lanyard" src="{{ view.Asset("lanyard.svg") }}" alt="">
 		<form class="panel" action="{% if data.JoinPath != "" %}{{ data.JoinPath }}{% else %}/first_run{% end %}" method="post" enctype="multipart/form-data">
-			{% render "csrf", view.Forms().Token %}
+			{% render "csrf", view.CSRFToken() %}
 			{% if data.JoinPath != "" %}<h1>Join {{ data.Name }}</h1>
 				{% if data.VerificationToken != "" %}<input type="hidden" name="verification_token" value="{{ data.VerificationToken }}">{% end %}
 			{% else %}<h1>Set up Campfire</h1>{% end %}

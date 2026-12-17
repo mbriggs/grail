@@ -6249,6 +6249,25 @@ read. The first commit wins the archive, job and both redirects.
 Disabling the in-transaction check by overlay sent the slower tab to
 `/account/imports/2` and failed the test.
 
+### Controller form helpers
+
+TestRailsButtonTo compares all five verbs with Action View.
+TestControllerSubmissions checks local actions, rejection and the current
+request token. TestNewApp exercised generated shops on both engines.
+Stockroom's status fixture initially supplied neither a subscription
+action nor a request. TestStockStatusAcrossPages now checks each form's
+token count and the delete override.
+
+In three 500-iteration BenchmarkBoostButtons samples on Go 1.27.5
+darwin/arm64, 50 custom buttons took 137 µs and 1,775 allocations with
+the partial, 237 µs and 3,969 with a Go block capturing HTML and executing
+a second template. Direct controller methods replace Forms() with two
+net additional exports and ten Go lines. Generated templates lose one
+call per submission. Stockroom's BenchmarkCreateRejected (three samples
+of 4,000) went from 295 to 290 allocations and 16,242 to 16,106 bytes.
+Median time rose from 22.7 to 23.6 µs under concurrent verification.
+No SQL changed. Build time and binary size were not measured.
+
 ### Retained topic authorization
 
 Once checks membership on subscription. Its 31 channel tests passed

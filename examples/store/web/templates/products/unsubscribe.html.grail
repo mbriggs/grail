@@ -1,8 +1,7 @@
 {% render "detail", view.Title do %}
 	<h1>Stop stock alerts?</h1>
-	<form class="panel" method="post" action="{{ data }}">
-		{% render "csrf", view.Forms().Token %}
+	{% render "panel", view.Submission(data, "POST") do %}
 		<p>Unsubscribe from future alerts for this product.</p>
 		<button>Unsubscribe</button>
-	</form>
+	{% end %}
 {% end %}

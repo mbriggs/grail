@@ -7,7 +7,7 @@
 	</section>
 {% else %}
 	<form class="panel" method="post" action="{{ data.Form.Action }}">
-		{% render "csrf", view.Forms().Token %}
+		{% render "csrf", view.CSRFToken() %}
 		{% for issue in data.Form.Summary %}<p role="alert">{{ issue }}</p>{% end %}
 		{% if data.Form.ID != 0 %}<input type="hidden" name="_method" value="PATCH">{% end %}
 		{% if data.Direct() %}<h1>New conversation</h1>
@@ -51,6 +51,6 @@
 	<details class="panel"><summary>Delete for everyone</summary>
 		<p>This permanently removes access for everyone in the room.</p>
 		<form method="post" action="/rooms/{% if data.Direct() %}directs/{% end %}{{ data.Room.ID }}">
-			{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="DELETE"><button>Delete room</button>
+			{% render "csrf", view.CSRFToken() %}<input type="hidden" name="_method" value="DELETE"><button>Delete room</button>
 		</form></details>
 {% end %}

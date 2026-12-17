@@ -4,10 +4,9 @@
 		<h1 class="margin-none pad-inline-double">The import stopped</h1>
 		<p class="margin-none">{{ view.Reason(data.Failure).English }}</p>
 		<div class="flex align-center gap center">
-			<form action="{{ view.RetryPath(data.ID) }}" method="post">
-				{{ view.Forms().Submission(view.RetryPath(data.ID), "POST").Hidden }}
+			{% render "shared/form", view.Submission(view.RetryPath(data.ID), "POST") do %}
 				<button class="btn btn--reversed">Try again</button>
-			</form>
+			{% end %}
 			<a class="btn" href="/account/imports/new">Try another export</a>
 		</div>
 	{% else %}

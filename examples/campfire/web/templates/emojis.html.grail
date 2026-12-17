@@ -5,7 +5,7 @@
 			<h1>Custom emoji</h1>
 			{% if data.CanCreate %}
 				<form method="post" enctype="multipart/form-data" action="/account/custom_emojis" id="add-emoji">
-					{% render "csrf", view.Forms().Token %}
+					{% render "csrf", view.CSRFToken() %}
 					<div id="custom_emoji_errors">{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}</div>
 					<label>Image (up to 128 KB) <input type="file" name="custom_emoji[image]" accept="image/png,image/jpeg,image/gif,image/webp" required></label>
 					<img width="48" height="48" alt="Preview" hidden>
@@ -19,7 +19,7 @@
 					<span>:{{ item.Name }}:</span>
 					{% if item.ManagedBy(data.Viewer) %}
 						<form method="post" action="/account/custom_emojis/{{ item.ID }}" class="remove-emoji">
-							{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="DELETE">
+							{% render "csrf", view.CSRFToken() %}<input type="hidden" name="_method" value="DELETE">
 							<button aria-label="Remove :{{ item.Name }}:">Remove</button>
 						</form>
 					{% end %}

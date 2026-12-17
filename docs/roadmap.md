@@ -137,7 +137,6 @@ its required regressions until the replacement passes equivalent checks.
   downloads, archive cleanup and the fallback refresh after a disconnect.
 - [ ] Remove dummy inputs to static partials (the Campfire logo and
   hearth) across the compiler, formatter, linter and editor grammar.
-  Revisit the styled retry button that repeats its action URL.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.

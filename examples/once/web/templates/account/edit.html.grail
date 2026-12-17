@@ -11,30 +11,29 @@
 	<a href="/account/custom_styles/edit">Custom CSS</a>
 	<a href="/account/imports/new">Import from Slack or Discord</a>
 	<a href="/account/bots">Chat bots</a>
-	<form action="/account" method="post" enctype="multipart/form-data">
-		{{ view.Forms().Submission("/account", "PATCH").Hidden }}
+	{% render "shared/upload", view.Submission("/account", "PATCH") do %}
 		<label>Account logo<input name="account[logo]" type="file" accept="image/*" required></label>
 		<button>Upload logo</button>
-	</form>
-	{% if data.LogoVersion != "" %}{{ view.Forms().ButtonTo("Delete logo", "/account/logo", "DELETE") }}{% end %}
-	{{ view.Forms().ButtonTo("Regenerate join link", "/account/join_code", "POST") }}
-	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+	{% end %}
+	{% if data.LogoVersion != "" %}{{ view.ButtonTo("Delete logo", "/account/logo", "DELETE") }}{% end %}
+	{{ view.ButtonTo("Regenerate join link", "/account/join_code", "POST") }}
+	{% render "shared/form", view.Submission("/account", "PATCH") do %}
 		<label>Account name<input name="account[name]" required value="{{ data.Name }}"></label>
 		<button>Save name</button>
 	{% end %}
 	{% if view.Invites.Enabled() %}
-		{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+		{% render "shared/form", view.Submission("/account", "PATCH") do %}
 			<input type="hidden" name="account[verify_email_addresses]" value="0">
 			<label><input type="checkbox" name="account[verify_email_addresses]" value="1" {% if data.VerifyEmailAddresses %}checked{% end %}>Verify email addresses on signup</label>
 			<button>Save settings</button>
 		{% end %}
 	{% end %}
-	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+	{% render "shared/form", view.Submission("/account", "PATCH") do %}
 		<input type="hidden" name="account[restrict_room_creation]" value="0">
 		<label><input type="checkbox" name="account[restrict_room_creation]" value="1" {% if data.RestrictRoomCreation %}checked{% end %}>Only administrators can create shared rooms</label>
 		<button>Save room permissions</button>
 	{% end %}
-	{% render "shared/form", view.Forms().Submission("/account", "PATCH") do %}
+	{% render "shared/form", view.Submission("/account", "PATCH") do %}
 		<input type="hidden" name="account[restrict_custom_emoji_to_administrators]" value="0">
 		<label><input type="checkbox" name="account[restrict_custom_emoji_to_administrators]" value="1" {% if data.RestrictEmoji %}checked{% end %}>Only administrators can add custom emoji</label>
 		<button>Save emoji permissions</button>

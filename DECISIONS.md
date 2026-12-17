@@ -966,14 +966,14 @@ without exposing the translation machinery.
 
 ### D41. How should a one-button form share submission behavior?
 
-Use a short helper for the common case and a form partial for
-custom button markup. Both use one implementation of method override,
+Use the controller helpers directly in views. Use a form partial when
+the button needs custom markup. Both paths use the same method override,
 action validation and CSRF protection. Keep ordinary anchors in HTML.
 
 ```jinja
 {{ view.ButtonTo("Sign out", "/session", "DELETE") }}
 
-{% render "web/form", view.Submission(data.DeletePath, "DELETE") do %}
+{% render "shared/form", view.Submission(data.DeletePath, "DELETE") do %}
   <button class="boost-delete" data-action="boost-delete#perform">
     <span aria-hidden="true">−</span>
     <span class="for-screen-reader">Delete this boost</span>
@@ -981,11 +981,11 @@ action validation and CSRF protection. Keep ordinary anchors in HTML.
 {% end %}
 ```
 
-A wrapper alone saves a public method and adds ceremony to every simple
-button. A single helper with attribute maps has to describe two elements
-and arbitrary child content. Compare both with the [application examples](docs/view-study.md#first-comparison)
-before settling names. Verify GET omits tokens, writes require a token,
-overrides occur once, and external actions never receive a local token.
+Rails captures a block for custom buttons. Grail compiles a partial and
+its body together. A [callback trial](COVERAGE.md#controller-form-helpers)
+more than doubled allocations for 50 buttons. Keep CSS classes, data
+attributes and accessible labels in the template. Standalone renders
+can supply a masked token explicitly with `web.FormHelpers`.
 
 ### D43. How does an explicit render declare its types?
 

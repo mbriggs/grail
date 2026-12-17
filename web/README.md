@@ -849,7 +849,21 @@ may log panic details independently.
 
 ## Browser tokens
 
-On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. In a controller view, use `{{ view.Forms().Token }}` for the hidden field value. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
+For one button, use `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`.
+For custom markup, pass the destination and verb once to the generated
+`shared/form` partial. It renders the action, browser method and hidden fields.
+
+```jinja
+{% render "shared/form", view.Submission(view.RetryPath(data.ID), "POST") do %}
+  <button class="btn btn--reversed">Try again</button>
+{% end %}
+```
+
+Both helpers require a local action. GET omits the token. Writes fail
+without one. For file inputs, use a [multipart partial](../examples/once/web/templates/shared/_upload.html.grail)
+with the same submission.
+
+On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. In a controller view, use `{{ view.CSRFToken() }}` for the hidden field value. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
 
 For same-origin JavaScript requests, pass the masked request token and
 any CSP nonce to the layout. Keep these tags out of shared caches.

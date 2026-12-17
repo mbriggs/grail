@@ -1,6 +1,6 @@
 
 <h1>{{ view.Title }}</h1>
-{% render "panel", view.Forms().Submission(data.Form.Action, data.Form.Method()) do %}
+{% render "panel", view.Submission(data.Form.Action, data.Form.Method()) do %}
 	{% if data.Version != "" %}<input type="hidden" name="version" value="{{ data.Version }}">{% end %}
 	{% render "fields", data.Form %}
 	{% if view.Alert != "" %}<a href="{{ view.ReloadPath }}">{{ view.Reload }}</a>{% else %}

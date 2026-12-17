@@ -1,5 +1,5 @@
 {% if data.Editable %}
-	{% render "shared/form", view.Forms().Submission(data.Action, data.Method) do %}
+	{% render "shared/form", view.Submission(data.Action, data.Method) do %}
 		{% if data.Direct %}<h2>Direct conversation</h2>{% else %}
 			<label>Room name <input name="room[name]" value="{{ data.Name }}" required></label>
 		{% end %}
@@ -13,7 +13,7 @@
 	{% for user in data.People %}<strong>{{ user.Name }}</strong>{% end %}
 {% end %}
 {% if data.Deletable %}
-	{% render "shared/form", view.Forms().Submission(data.DeletePath, "DELETE") do %}
+	{% render "shared/form", view.Submission(data.DeletePath, "DELETE") do %}
 		<button data-confirm="Delete this room and all its messages? This cannot be undone.">Delete room</button>
 	{% end %}
 	<script type="module" src="/assets/confirm.js"></script>

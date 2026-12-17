@@ -1,5 +1,5 @@
 <p>Signed in as {{ data }}</p>
-{% render "shared/form", view.Forms().Submission("/session", "DELETE") do %}
+{% render "shared/form", view.Submission("/session", "DELETE") do %}
 	<input type="hidden" name="push_subscription_endpoint" id="push-endpoint">
 	<button>Sign out</button>
 {% end %}

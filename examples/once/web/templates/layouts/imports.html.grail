@@ -10,6 +10,6 @@
 	<body>
 		<main id="main-content">{{ data }}</main>
 		{% render "shared/logo", view.Heading %}
-		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.Forms().Token }}"></script>
+		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>
 	</body>
 </html>

@@ -10,18 +10,18 @@
 		<a class="button" href="{{ view.Paths.Edit(data.ID) }}">Edit product</a>
 	</section>
 	{% if !data.InStock() %}
-		<form class="panel" method="post" action="{{ view.Subscription.Action }}" novalidate>
+		{% render "panel", view.Submission(view.Subscription.Action, "POST") do %}
 			<h2>Back-in-stock alert</h2>
 			<p class="hint">Get an email when this product is available again.</p>
-			{% render "csrf", view.Forms().Token %}
 			{% render "fields", view.Subscription %}
 			<button>Notify me</button>
-		</form>
+		{% end %}
 	{% end %}
 	<details><summary>Delete product</summary>
 		<p>Remove this product permanently from inventory?</p>
-		<form action="{{ view.Paths.Show(data.ID) }}" method="post">
-			{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="DELETE">
+		{% render "form", view.Submission(view.Paths.Show(data.ID), "DELETE") do %}
 			<input type="hidden" name="version" value="{{ data.LockVersion }}">
-			<button class="danger">Yes, delete product</button></form></details>
+			<button class="danger">Yes, delete product</button>
+		{% end %}
+	</details>
 {% end %}

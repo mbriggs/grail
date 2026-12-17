@@ -8,11 +8,11 @@
 {% end %}
 {% if data.CanBan %}
 	{% if data.Banned %}
-		{% render "shared/form", view.Forms().Submission(view.BanPath(data.ID), "DELETE") do %}
+		{% render "shared/form", view.Submission(view.BanPath(data.ID), "DELETE") do %}
 			<button data-confirm="Remove this ban?">Remove ban</button>
 		{% end %}
 	{% else %}
-		{% render "shared/form", view.Forms().Submission(view.BanPath(data.ID), "POST") do %}
+		{% render "shared/form", view.Submission(view.BanPath(data.ID), "POST") do %}
 			<button data-confirm="Ban this user? This logs them out, deletes their messages and blocks writes from their public IP addresses.">Ban {{ data.Name }}</button>
 		{% end %}
 	{% end %}

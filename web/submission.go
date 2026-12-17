@@ -58,5 +58,15 @@ func (f FormHelpers) ButtonTo(label, action, method string) (template.HTML, erro
 	return template.HTML(out.String()), nil
 }
 
-// Forms supplies local form helpers with the current request's token.
-func (c *Controller) Forms() FormHelpers { return FormHelpers{Token: Token(c.Request)} }
+// CSRFToken returns the masked token for the current request.
+func (c *Controller) CSRFToken() string { return Token(c.Request) }
+
+// Submission prepares a local form with the current request's token.
+func (c *Controller) Submission(action, method string) (Submission, error) {
+	return FormHelpers{Token: c.CSRFToken()}.Submission(action, method)
+}
+
+// ButtonTo renders a local one-button form with the current request's token.
+func (c *Controller) ButtonTo(label, action, method string) (template.HTML, error) {
+	return FormHelpers{Token: c.CSRFToken()}.ButtonTo(label, action, method)
+}

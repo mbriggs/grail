@@ -20,6 +20,6 @@ button[hidden] { display: none }
 		{{ data }}
 	</main>
 	{% if view.UserID != 0 %}
-		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.Forms().Token }}"></script>
+		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>
 	{% end %}
 </html>

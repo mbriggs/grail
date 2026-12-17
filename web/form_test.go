@@ -236,9 +236,29 @@ func TestBoundForm(t *testing.T) {
 func TestControllerSubmissions(t *testing.T) {
 	h := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := web.Controller{Request: r}
+		token := web.Token(r)
+		if token == "" || c.CSRFToken() != token {
+			t.Fatal("controller lost the request token")
+		}
+		for _, target := range rejected {
+			if body, err := c.ButtonTo("Buy", target, "POST"); err == nil || body != "" {
+				t.Fatalf("rendered button for %q", target)
+			}
+			if sub, err := c.Submission(target, "POST"); err == nil || sub.Hidden != "" {
+				t.Fatalf("rendered submission for %q", target)
+			}
+		}
 		for _, id := range []int64{0, 7} {
 			f := web.NewForm[struct{}]("item", "/items", id, nil)
-			submission, err := c.Forms().Submission(f.Action, f.Method())
+			button, err := c.ButtonTo("Save", f.Action, f.Method())
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed := parseButton(t, string(button))
+			if parsed.action != f.Action || parsed.values.Get("authenticity_token") != token {
+				t.Fatal("button lost its action or request token")
+			}
+			submission, err := c.Submission(f.Action, f.Method())
 			if err != nil {
 				t.Fatal(err)
 			}

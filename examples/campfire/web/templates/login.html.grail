@@ -1,5 +1,5 @@
 {{ view.Title("Sign in") }}<form class="panel" method="post" action="/session">
-	{% render "csrf", view.Forms().Token %}
+	{% render "csrf", view.CSRFToken() %}
 	<img class="icon" src="{{ view.Asset("campfire-icon.png") }}" alt="">
 	<h1>Campfire</h1>
 	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}

@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="/assets/boosts.css">
-<meta name="csrf-token" content="{{ view.Forms().Token }}">
+<meta name="csrf-token" content="{{ view.CSRFToken() }}">
 <span hidden id="boost-delete-help">Press Enter to show the delete button.</span>
 <template id="quick-boosts">
 	<form method="post" class="quick-boosts">

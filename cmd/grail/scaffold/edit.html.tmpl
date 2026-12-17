@@ -1,7 +1,7 @@
 <h2>Edit <%.Model%></h2>
-<%if .LockType%>{% render "shared/form", view.Forms().Submission(data.Form.Action, data.Form.Method()) do %}
+<%if .LockType%>{% render "shared/form", view.Submission(data.Form.Action, data.Form.Method()) do %}
   <input type="hidden" name="version" value="{{ data.Version }}">
-  {% render "shared/fields", data.Form %}<%else%>{% render "shared/form", view.Forms().Submission(data.Action, data.Method()) do %}
+  {% render "shared/fields", data.Form %}<%else%>{% render "shared/form", view.Submission(data.Action, data.Method()) do %}
   {% render "shared/fields", data %}<%end%>
   <button>Save <%.Model%></button>
 {% end %}

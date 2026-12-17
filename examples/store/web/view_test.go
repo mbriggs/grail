@@ -119,6 +119,9 @@ func TestStockStatusAcrossPages(t *testing.T) {
 	// The same partial receives a loop variable on Index and a record on Show.
 	snapshot := productViews.Snapshot()
 	c := &productsController{Paths: "/products"}
+	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		c.Request = r
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/products", nil))
 	var list productIndex
 	var labels []string
 	for i, tc := range []struct {
@@ -129,9 +132,18 @@ func TestStockStatusAcrossPages(t *testing.T) {
 		list.Products = append(list.Products, productSummary{ID: id, InventoryCount: tc.count})
 		label := ">" + tc.label + "</span>"
 		labels = append(labels, label)
-		body, err := showProduct.Render(snapshot, c, inventory.Product{ID: id, InventoryCount: tc.count})
+		product := inventory.Product{ID: id, InventoryCount: tc.count}
+		forms := 1 // delete
+		if !product.InStock() {
+			c.Subscription, _ = subscriptionForm(c.Paths, id, nil)
+			forms++
+		}
+		body, err := showProduct.Render(snapshot, c, product)
 		if err != nil || !strings.Contains(string(body), label) {
 			t.Fatal(tc, err, body)
+		}
+		if strings.Count(string(body), `name="authenticity_token"`) != forms || strings.Count(string(body), `name="_method" type="hidden" value="DELETE"`) != 1 {
+			t.Fatal("wrong submission fields", body)
 		}
 	}
 	body, err := index.Render(snapshot, c, &list)

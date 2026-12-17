@@ -12,10 +12,10 @@
 				<details>
 					<summary>Replace the join link</summary>
 					<p>Anyone with the old link will need the new one. Existing members keep their access.</p>
-					<form method="post" action="/account/join_code">{% render "csrf", view.Forms().Token %}<button>Regenerate join link</button></form>
+					<form method="post" action="/account/join_code">{% render "csrf", view.CSRFToken() %}<button>Regenerate join link</button></form>
 				</details>
 				<form class="policy" method="post" action="/account">
-					{% render "csrf", view.Forms().Token %}
+					{% render "csrf", view.CSRFToken() %}
 					<input type="hidden" name="_method" value="PATCH">
 					{% if !data.MailDisabled %}
 						<input type="hidden" name="account[settings][verify_email_addresses]" value="0" autocomplete="off">

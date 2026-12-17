@@ -143,7 +143,7 @@ on the existing form protection wrapper. Append this to
 
 ```html
 <form action="/portrait" method="post" enctype="multipart/form-data">
-<input type="hidden" name="authenticity_token" value="{{ view.Forms().Token }}">
+<input type="hidden" name="authenticity_token" value="{{ view.CSRFToken() }}">
 <input type="file" name="portrait">
 <button>Upload</button>
 </form>

@@ -307,7 +307,7 @@ func TestNewApp(t *testing.T) {
 			installExample(t, guide, "Prepare the shop", filepath.Join(app, "web", "portrait.go"))
 			route := guideBlock(t, guide, "Register the actions and form", "go")
 			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
-			const signout = `{{ view.Forms().ButtonTo("Sign out", "/session", "DELETE") }}`
+			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
 			edit("web/templates/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Register the actions and form", "html"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")

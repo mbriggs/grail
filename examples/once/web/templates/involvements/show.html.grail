@@ -1,5 +1,5 @@
 <turbo-frame id="involvement_room_{{ data.RoomID }}">
-	{% render "shared/form", view.Forms().Submission(view.Request.URL.EscapedPath(), "PUT") do %}
+	{% render "shared/form", view.Submission(view.Request.URL.EscapedPath(), "PUT") do %}
 		<input type="hidden" name="involvement" value="{{ data.Next() }}">
 		<button title="{{ view.Label(data.Mode) }}" aria-label="{{ view.Label(data.Mode) }}"><img alt="" width="20" height="20" src="/assets/notification-bell-{{ data.Mode }}.svg"></button>
 	{% end %}

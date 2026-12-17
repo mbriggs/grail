@@ -1,10 +1,9 @@
 {% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
 {% if data.Avatar %}
 	<img src="/users/me/avatar" alt="Your avatar" width="96">
-	{{ view.Forms().ButtonTo("Remove avatar", "/users/me/avatar", "DELETE") }}
+	{{ view.ButtonTo("Remove avatar", "/users/me/avatar", "DELETE") }}
 {% end %}
-<form action="/users/me/profile" method="post" enctype="multipart/form-data">
-	{{ view.Forms().Submission("/users/me/profile", "PATCH").Hidden }}
+{% render "shared/upload", view.Submission("/users/me/profile", "PATCH") do %}
 	<label>Name <input name="user[name]" value="{{ data.Name }}" required></label>
 	<label>Avatar <input name="user[avatar]" type="file" accept="image/*"></label>
 	<label>Bio <textarea name="user[bio]">{{ data.Bio }}</textarea></label>
@@ -12,6 +11,6 @@
 	<label>New password <input name="user[password]" type="password" autocomplete="new-password"></label>
 	<label>Current password <input name="user[password_challenge]" type="password" autocomplete="current-password"></label>
 	<button>Save profile</button>
-</form>
+{% end %}
 <a href="/users/me/push_subscriptions">Push notification subscriptions</a>
 {% render "shared/transfer", data.Transfer %}
