@@ -321,6 +321,21 @@ type messageBody struct {
 	content Body
 }
 
+// Plain quotes and webhook text include @names. Only a webhook omits
+// its recipient, identified by the signed slot rather than its label.
+func plainMessage(doc richtext.Document, labels map[string]string, omit string) (string, error) {
+	content, err := doc.WithPlainText(func(id, label string) string {
+		if id == omit || strings.HasPrefix(id, "preview:") {
+			return ""
+		}
+		if !strings.Contains(id, ":") {
+			return "@" + label
+		}
+		return label
+	}).Display(labels, "@someone")
+	return content.Text, err
+}
+
 func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
 	cards := previews{}
 	a := attachments{cards, make(map[string]string)}

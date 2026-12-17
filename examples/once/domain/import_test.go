@@ -132,8 +132,9 @@ func TestImportHistory(t *testing.T) {
 			})
 			if source == "slack" {
 				checkHistory(t, h.db, map[string]int{
-					"users WHERE name='Mira Lund' AND email_address='mira@example.com'": 1,
-					"users WHERE name='Pia Guest' AND email_address IS NULL":            1,
+					"messages WHERE body LIKE '%<blockquote><div>Morning team, the plan is here. @Mira Lund can you look? 🎉</div></blockquote>%'": 1,
+					"users WHERE name='Mira Lund' AND email_address='mira@example.com'":                                                           1,
+					"users WHERE name='Pia Guest' AND email_address IS NULL":                                                                      1,
 					"messages": 10, "rooms": 4, "boosts": 3, "users": 6, "rooms WHERE id=1 AND messages_count=7": 1,
 					"memberships JOIN rooms ON rooms.id=room_id WHERE rooms.name='leadership'":                                 2,
 					"memberships JOIN rooms ON rooms.id=room_id WHERE rooms.type='Rooms::Direct' AND involvement='everything'": 2,
@@ -143,7 +144,8 @@ func TestImportHistory(t *testing.T) {
 				})
 			} else {
 				checkHistory(t, h.db, map[string]int{
-					"users WHERE name IN ('Mira Lund','Otto','CI') AND email_address IS NULL": 3,
+					"messages WHERE body LIKE '%<blockquote><div>Morning team, @Otto can you look at snake_case_names? spoiler</div></blockquote>%'": 2,
+					"users WHERE name IN ('Mira Lund','Otto','CI') AND email_address IS NULL":                                                        3,
 					"messages": 5, "rooms": 2, "users": 4, "boosts": 2, "rooms WHERE name='general' AND type='Rooms::Closed' AND messages_count=5": 1,
 					"memberships WHERE room_id=2": 4, "import_origins WHERE room_id=2": 2,
 					"messages WHERE body LIKE '%Thread reply%' AND body LIKE '%Morning team%'": 1,
@@ -249,6 +251,20 @@ func TestImportAtomicity(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkHistory(t, h.db, map[string]int{"messages": 2, "boosts": 1})
+}
+
+func TestImportedFileQuote(t *testing.T) {
+	h := exportHistory(t, "slack")
+	ctx := t.Context()
+	file := imports.Message{Key: "slack/message/C01/1", CreatedAt: time.Now(), Files: []imports.File{{Name: "a&b.txt"}}}
+	if err := h.write(ctx, 1, file); err != nil {
+		t.Fatal(err)
+	}
+	reply := imports.Message{Key: "slack/message/C01/2", CreatedAt: time.Now(), ReplyTo: file.Key, Parts: []string{"received"}}
+	if err := h.write(ctx, 1, reply); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, h.db, map[string]int{"messages WHERE body LIKE '%<blockquote><div>a&amp;b.txt</div></blockquote>%'": 1})
 }
 
 func TestImportBoundaries(t *testing.T) {

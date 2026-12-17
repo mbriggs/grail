@@ -6210,6 +6210,13 @@ context and saves a bio with no email. The optional email migration
 round-trips on an empty database. Restoring NOT NULL requires every
 account to have an address.
 
+Once uses Action Text's attachment text for mentions and falls back to
+the filename on an empty message. Quoting now shares the webhook text
+policy while retaining the room check. Restoring the previous writer
+by overlay dropped the @ in both TestImportHistory fixtures and the
+escaped filename in TestImportedFileQuote. Local citation links are
+still filtered out.
+
 ### Retained topic authorization
 
 Once checks membership on subscription. Its 31 channel tests passed

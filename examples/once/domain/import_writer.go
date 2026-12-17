@@ -193,21 +193,30 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 // from a different room into this room's history.
 func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (string, error) {
 	var id int64
-	var body, name string
-	err := tx.QueryRowContext(ctx, `SELECT m.id,m.body,u.name FROM import_origins o
+	var body, filename, name string
+	err := tx.QueryRowContext(ctx, `SELECT m.id,m.body,coalesce(f.filename,''),u.name FROM import_origins o
  JOIN messages m ON m.id=o.message_id JOIN users u ON u.id=m.creator_id
- WHERE o.key=? AND m.room_id=?`, key, room).Scan(&id, &body, &name)
+ LEFT JOIN message_files f ON f.message_id=m.id
+ WHERE o.key=? AND m.room_id=?`, key, room).Scan(&id, &body, &filename, &name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	bodies, err := messageBodies(ctx, tx, room, []string{body}, "")
+	a := attachments{previews{}, make(map[string]string)}
+	docs, labels, err := a.resolve(ctx, tx, room, []string{body}, "")
 	if err != nil {
 		return "", err
 	}
-	text := []rune(bodies[0].content.Text)
+	plain, err := plainMessage(docs[0], labels, "")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(plain) == "" {
+		plain = filename
+	}
+	text := []rune(plain)
 	if len(text) > 1000 {
 		text = append(text[:997], '.', '.', '.')
 	}

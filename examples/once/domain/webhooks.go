@@ -111,19 +111,11 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 		// Remove the recipient's signed slots without deleting ordinary
 		// occurrences of their name or another user's identical label.
 		recipient := strconv.FormatInt(bot.UserID, 10)
-		content, err := body.doc.WithPlainText(func(id, label string) string {
-			if id == recipient || strings.HasPrefix(id, "preview:") {
-				return ""
-			}
-			if !strings.Contains(id, ":") {
-				return "@" + label
-			}
-			return label
-		}).Display(body.labels, "@someone")
+		content, err := plainMessage(body.doc, body.labels, recipient)
 		if err != nil {
 			return webhookRequest{}, err
 		}
-		p.Message.Body.Plain = strings.TrimSpace(content.Text)
+		p.Message.Body.Plain = strings.TrimSpace(content)
 	}
 	return req, nil
 }

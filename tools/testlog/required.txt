@@ -761,6 +761,7 @@ github.com/mbriggs/grail/examples/once/imports.TestImportMarkup
 github.com/mbriggs/grail/examples/once/imports.TestImportMentions
 github.com/mbriggs/grail/examples/once/domain.TestImportHistory
 github.com/mbriggs/grail/examples/once/domain.TestImportedSignIn
+github.com/mbriggs/grail/examples/once/domain.TestImportedFileQuote
 github.com/mbriggs/grail/examples/once/domain.TestImportAtomicity
 github.com/mbriggs/grail/examples/once/domain.TestImportBoundaries
 github.com/mbriggs/grail/examples/once/domain.TestResumeHistory
