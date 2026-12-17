@@ -1,3 +1,4 @@
+import {cableConnection} from "./connection.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -45,12 +46,7 @@ try {
   }
   async function reconnect() {
     for (const action of ["disconnect","connect"]) {
-      await tab.evaluate(async action => {
-        const {cable} = await import("/assets/turbo.min.js")
-        const consumer = await cable.getConsumer()
-        consumer[action]()
-      },action)
-      await tab.locator("[data-connected]").waitFor({state:action==="connect"?"attached":"detached"})
+      await cableConnection(tab,action)
       await count(action==="connect"?1:0)
     }
   }

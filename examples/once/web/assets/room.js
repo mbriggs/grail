@@ -74,6 +74,14 @@ function messages(timeline, subscribe, signal) {
     }
   }
 
+  // Compare server markup before custom elements localize times and mount
+  // players. Replacing the content in a live edit invalidates its snapshot.
+  const bodies = new WeakMap()
+  function remember(article) {
+    bodies.set(article.querySelector("message-content"), article.querySelector(".message__body").innerHTML)
+    return article
+  }
+
   function apply(stream) {
     const target = document.getElementById(stream.getAttribute("target"))
     if (!target || !timeline.contains(target)) return
@@ -87,7 +95,7 @@ function messages(timeline, subscribe, signal) {
         // paging forward, including any edits and deletes made in the meantime.
         if (!later.hidden) return
         const nearEnd = timeline.getBoundingClientRect().bottom <= innerHeight + 100
-        timeline.append(node)
+        timeline.append(remember(node))
         node.querySelector("message-sound")?.play()
         trim("after")
         if (nearEnd) node.scrollIntoView({block:"nearest"})
@@ -107,7 +115,7 @@ function messages(timeline, subscribe, signal) {
     const response = await fetch(url, {signal, cache:"no-cache"})
     if (response.redirected || !response.ok) return null
     if (response.status === 204) return []
-    return [...parser.parseFromString(await response.text(), "text/html").body.children]
+    return [...parser.parseFromString(await response.text(), "text/html").body.children].map(remember)
   }
 
   // Reconnect from the newest page until we overlap the old window.
@@ -161,27 +169,26 @@ function messages(timeline, subscribe, signal) {
     const drafts = editors()
     const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0] || reader
     const top = reading?.getBoundingClientRect().top
-    if (drafts.length) {
-      const keep = new Set(history.map(article => article.id))
-      for (const article of [...timeline.children]) {
-        if (!drafts.includes(article) || !keep.has(article.id)) article.remove()
+    const remaining = new Map([...timeline.children].map(post => [post.id, post]))
+    for (const [i, article] of history.entries()) {
+      const post = remaining.get(article.id)
+      if (!post) continue
+      const original = bodies.get(post.querySelector("message-content"))
+      const unchanged = original === bodies.get(article.querySelector("message-content"))
+      if (!unchanged && !drafts.includes(post)) continue
+      if (!unchanged && !post.querySelector(editing)) {
+        post.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))
       }
-      let next = timeline.firstElementChild
-      for (const article of history) {
-        if (article.id !== next?.id) {
-          timeline.insertBefore(article, next)
-          continue
-        }
-        group(next)
-        // Refresh missed changes around either editor without detaching it.
-        if (!next.querySelector(editing)) {
-          next.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))
-        }
-        next.querySelector(".boosts").replaceWith(article.querySelector(".boosts"))
-        next = next.nextElementSibling
-      }
-    } else {
-      timeline.replaceChildren(...history)
+      post.querySelector(".boosts").replaceWith(article.querySelector(".boosts"))
+      remaining.delete(post.id)
+      history[i] = post
+    }
+    for (const post of remaining.values()) post.remove()
+    let next = timeline.firstElementChild
+    for (const article of history) {
+      if (article !== next) timeline.insertBefore(article, next)
+      else next = next.nextElementSibling
+      group(article)
     }
     const anchor = drafts.length ? timeline.dataset.anchor : reader?.dataset.messageId || timeline.dataset.anchor
     const at = history.findIndex(article => article.dataset.messageId === anchor)

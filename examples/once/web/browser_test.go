@@ -283,11 +283,11 @@ func TestBrowserAppearance(t *testing.T) {
 
 func TestBrowserCatchUp(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db, token, _ := twoReaders(t)
+	db, token, second := twoReaders(t)
 	if _, err := db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<120)
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  SELECT 1,2,'Earlier '||n,'old-'||n,n FROM seq`); err != nil {
 		t.Fatal(err)
 	}
-	runRoomBrowser(t, db, "catch-up", token)
+	runRoomBrowser(t, db, "catch-up", token, second)
 }

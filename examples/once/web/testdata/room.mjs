@@ -1,3 +1,4 @@
+import {cableConnection} from "./connection.mjs"
 import {messageAction} from "./actions.mjs"
 import {readFileSync} from "node:fs"
 import assert from "node:assert/strict"
@@ -204,19 +205,14 @@ try {
     getSelection().setBaseAndExtent(text,2,text,6)
   })
   const position = (await draft.boundingBox()).y
-  const disconnect = async tab => {
-    await tab.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).disconnect())
-    await tab.locator("[data-connected]").waitFor({state:"detached"})
-  }
   const interrupt = async whileAway => {
-    await disconnect(other)
+    await cableConnection(other, "disconnect")
     await whileAway()
-    await other.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
-    await other.waitForSelector("[data-connected]", {state:"attached"})
+    await cableConnection(other, "connect")
   }
   // Post through the real controller without echoing the backlog to
   // the sender. It will reopen the permalink after the interruption.
-  await disconnect(page)
+  await cableConnection(page, "disconnect")
   await interrupt(async () => {
     for (let i=0;i<85;i++) await post("Catch up " + i)
   })
@@ -422,7 +418,7 @@ try {
   await post("Spam one",other)
   await post("Spam two",other)
   for (const reader of [page,sleeping]) await reader.getByText("Spam two").waitFor()
-  await disconnect(sleeping)
+  await cableConnection(sleeping, "disconnect")
   const admin = await context.newPage()
   await admin.goto(new URL("/account/users",page.url()).href)
   await admin.getByRole("link",{name:"Grace"}).click()
@@ -438,8 +434,7 @@ try {
   assert.ok((await context.request.post(process.argv[3]+"/moderation")).ok())
   await page.getByText("Spam two").waitFor({state:"detached"})
   assert.ok(await sleeping.getByText("Spam two").isVisible())
-  await sleeping.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
-  await sleeping.waitForSelector("[data-connected]",{state:"attached"})
+  await cableConnection(sleeping, "connect")
   for (const reader of [page,sleeping]) {
     assert.equal(await reader.getByText(/^Spam (one|two)$/).count(),0)
     await reader.getByText("Still here").waitFor()

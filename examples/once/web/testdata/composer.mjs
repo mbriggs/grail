@@ -1,3 +1,4 @@
+import {cableConnection} from "./connection.mjs"
 import {messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
@@ -13,14 +14,6 @@ try {
   const tab = await context.newPage()
   tab.on("pageerror", err => console.error(err))
   const field = tab.locator("#composer [contenteditable=true]")
-  async function cableConnection(page, action) {
-    await page.evaluate(async action => {
-      const {cable} = await import("/assets/turbo.min.js")
-      const consumer = await cable.getConsumer()
-      consumer[action]()
-    },action)
-    await page.locator("[data-connected]").waitFor({state:action === "connect" ? "attached" : "detached"})
-  }
   const room = async id => {
     await tab.goto(url + "/rooms/" + id)
     await tab.waitForSelector("[data-connected]", {state:"attached"})
@@ -611,8 +604,7 @@ try {
   assert.ok(await recovery.locator("#offline").isVisible())
   assert.equal(await connected.count(),0)
   assert.equal(await recovery.locator("form:has(#composer)").evaluate(node => node.inert),true)
-  await recovery.evaluate(async () => (await (await import("/assets/turbo.min.js")).cable.getConsumer()).connect())
-  await connected.waitFor({state:"attached"})
+  await cableConnection(recovery,"connect")
   assert.equal(await recovery.locator("form:has(#composer)").evaluate(node => node.inert),false)
   assert.equal(await draft.textContent(),"Keep this draft")
   await recovery.close()

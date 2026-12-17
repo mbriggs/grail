@@ -1,3 +1,4 @@
+import {cableConnection} from "./connection.mjs"
 import assert from "node:assert/strict"
 import {engine,launch} from "./media-browser.mjs"
 
@@ -48,6 +49,10 @@ try {
     input.dispatchEvent(new Event("input"))
   })
   await audio.getByText("0:01").waitFor()
+  const paused = await audio.locator("audio").elementHandle()
+  await cableConnection(page,"disconnect")
+  await cableConnection(page,"connect")
+  assert.ok(await paused.evaluate(node=>node.isConnected && node.currentTime===1))
   await play.click()
   await page.getByRole("button",{name:"Pause tone.wav"}).click()
   await play.waitFor()
