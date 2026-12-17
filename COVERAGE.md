@@ -7261,3 +7261,18 @@ Both ports retried a room deletion blocked by a boost foreign key
 with the original HTTP request ID. PostgreSQL rolled back both deletes.
 SQLite followed Once Room#destroy_one_message_at_a_time, committing
 the first delete and resuming at the blocked message.
+
+### Room navigation and notification settings
+
+TestHistoryAccess reproduced post-ban room IDs from both redirects
+and a successful shared-room lookup. A single active-membership
+relation now scopes all three. TestRoomPublication failed the boosts
+read after staging last_room and observed neither the cookie nor
+the private article. The PostgreSQL publication test passed too.
+
+SQLite matched the PostgreSQL two-read session and settings path.
+TestInvolvementCommit observed the refresh inside a caller transaction
+only, then rolled back the preference and refresh together. The Once
+welcome, room, involvement and bot controllers passed 28 tests with
+175 assertions. TestBotAdministration verifies HTTP deactivation,
+rejection of a human target and invalidation of the old key.

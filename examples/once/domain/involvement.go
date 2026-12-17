@@ -2,7 +2,6 @@ package domain
 
 import (
 	"context"
-	"database/sql"
 	"slices"
 
 	"github.com/mbriggs/grail/record/sqlite"
@@ -32,7 +31,7 @@ func RoomInvolvement(ctx context.Context, db sqlite.DB, user, room int64) (Invol
 	return i, err
 }
 
-func ChangeInvolvement(ctx context.Context, db *sql.DB, user, room int64, mode string) error {
+func ChangeInvolvement(ctx context.Context, db sqlite.DB, user, room int64, mode string) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		old, err := RoomInvolvement(ctx, tx, user, room)
 		if err != nil {

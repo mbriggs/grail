@@ -208,6 +208,17 @@ func TestHistoryAccess(t *testing.T) {
 	if ok, err := Member(ctx, db, viewer.UserID, 1); err != nil || ok {
 		t.Error("banned viewer admitted", ok, err)
 	}
+	if id, err := NewestRoom(ctx, db, viewer.UserID); !errors.Is(err, sql.ErrNoRows) {
+		t.Error("room index exposed", id, err)
+	}
+	for _, preferred := range []int64{0, 1, 999} {
+		if id, err := LastRoom(ctx, db, viewer.UserID, preferred); !errors.Is(err, sql.ErrNoRows) {
+			t.Error("welcome exposed", id, err)
+		}
+	}
+	if _, err := SharedRoom(ctx, db, viewer.UserID, 1); !errors.Is(err, sql.ErrNoRows) {
+		t.Error("shared room exposed", err)
+	}
 	for _, h := range []History{{}, {Around: 1}, {Before: 2}, {After: 1}, {After: 2}} {
 		h.Viewer, h.Room = viewer.UserID, 1
 		if posts, err := h.Page(ctx, db); !errors.Is(err, sql.ErrNoRows) || len(posts) != 0 {

@@ -272,3 +272,35 @@ func TestMessageSnapshot(t *testing.T) {
 		t.Fatal("stale response")
 	}
 }
+
+// The last history read fails after the controller stages last_room.
+// A failed render must publish neither the cookie nor the private article.
+func TestRoomPublication(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ VALUES(1,1,'private article','a',1)`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(status int, want bool) {
+		t.Helper()
+		response := signedIn(t, app, token).Get("/rooms/1", status)
+		var visit string
+		for _, cookie := range response.Result().Cookies() {
+			if cookie.Name == "last_room" {
+				visit = cookie.Value
+			}
+		}
+		if strings.Contains(response.Body.String(), "private article") != want || (want && visit != "1") || (!want && visit != "") {
+			t.Fatalf("status %d, last_room %q, unexpected article visibility", status, visit)
+		}
+	}
+	check(200, true)
+	if _, err := db.Exec("ALTER TABLE boosts RENAME TO offline_boosts"); err != nil {
+		t.Fatal(err)
+	}
+	check(500, false)
+}

@@ -191,11 +191,8 @@ func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]D
 const canCreateRooms = "(role='administrator' OR EXISTS (SELECT 1 FROM accounts WHERE id=1 AND NOT restrict_room_creation))"
 
 func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
-	member, err := Memberships.Find(ctx, db, id, user)
-	if err != nil {
-		return Room{}, err
-	}
-	return Rooms.Where(Rooms.Type.In(Open, Closed), Rooms.ID.Eq(member.RoomID)).First(ctx, db)
+	access := activeMemberships(user).Where(Memberships.RoomID.Eq(id))
+	return Rooms.Where(Rooms.Type.In(Open, Closed), Rooms.ID.InQuery(Memberships.RoomID.SelectFrom(access.Query()))).First(ctx, db)
 }
 
 type RoomChange struct {
