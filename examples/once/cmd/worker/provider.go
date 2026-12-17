@@ -1,4 +1,4 @@
-package domain
+package main
 
 import (
 	"context"
@@ -9,13 +9,14 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/webpush"
 )
 
-// PushMessages signs notifications with the same identity the browser
+// pushMessages signs notifications with the same identity the browser
 // subscribed to. The private key stays in the delivery worker.
-func PushMessages(db *sql.DB, public, private, contact string) (job.Poll, error) {
+func pushMessages(db *sql.DB, public, private, contact string) (job.Poll, error) {
 	sender, err := webpush.New(private, contact)
 	if err != nil {
 		return nil, err
@@ -28,15 +29,15 @@ func PushMessages(db *sql.DB, public, private, contact string) (job.Poll, error)
 
 type provider struct {
 	sender *webpush.Sender
-	lookup lookupIP
+	lookup func(context.Context, string, string) ([]netip.Addr, error)
 	send   func(*http.Request, netip.Addr) error
 }
 
 func (p provider) poll(db *sql.DB) job.Poll {
-	return pushDelivery(func(ctx context.Context, s PushSubscription, payload []byte) error {
+	return domain.PushMessages(db, func(ctx context.Context, s domain.PushSubscription, payload []byte) error {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		ip, err := s.resolve(ctx, p.lookup)
+		ip, err := s.Resolve(ctx, p.lookup)
 		if err != nil {
 			return err
 		}
@@ -49,5 +50,5 @@ func (p provider) poll(db *sql.DB) job.Poll {
 		}
 		req.Header.Set("Urgency", "high")
 		return p.send(req, ip)
-	}).poll(db)
+	})
 }

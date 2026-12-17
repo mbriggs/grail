@@ -5627,7 +5627,7 @@ check deleted a resynced device. Both regressions failed as expected.
 [Web Push](webpush/request_test.go) matches RFC 8291 Appendix A and
 verifies ES256 signatures. A [local TLS service](webpush/send_test.go)
 received six requests over two connections across two approved addresses.
-[Chromium](examples/once/domain/testdata/delivery.mjs) generates its own
+[Chromium](examples/once/cmd/worker/testdata/delivery.mjs) generates its own
 P-256 key pair and decrypts the worker’s encrypted test and room payloads
 with Web Crypto. A synthetic PushEvent reaches the installed service worker.
 Opening the room in another browser clears its unread dot and removes only

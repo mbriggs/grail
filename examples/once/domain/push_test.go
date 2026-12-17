@@ -16,12 +16,12 @@ func TestPushEndpoint(t *testing.T) {
 	ctx := t.Context()
 	for _, host := range []string{"jmt17.google.com", "fcm.googleapis.com", "Updates.Push.Services.Mozilla.com", "web.push.apple.com:443", "db.notify.windows.com"} {
 		s := PushSubscription{Endpoint: "https://" + host + "/receive"}
-		if ip, err := s.resolve(ctx, publicAnswer); err != nil || ip.String() != "8.8.8.8" {
+		if ip, err := s.Resolve(ctx, publicAnswer); err != nil || ip.String() != "8.8.8.8" {
 			t.Fatal(host, ip, err)
 		}
 	}
 	for _, endpoint := range []string{"", "http://fcm.googleapis.com", "https://badfcm.googleapis.com", "https://fcm.googleapis.com.example.org", "https://x@fcm.googleapis.com", "https://fcm.googleapis.com:444", "https://fcm.googleapis.com/#secret"} {
-		_, err := (PushSubscription{Endpoint: endpoint}).resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
+		_, err := (PushSubscription{Endpoint: endpoint}).Resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
 			t.Fatal("looked up", endpoint)
 			return nil, nil
 		})
@@ -30,7 +30,7 @@ func TestPushEndpoint(t *testing.T) {
 		}
 	}
 	for _, answer := range []string{"", "127.0.0.1", "169.254.169.254", "168.63.129.16", "100.64.0.1", "192.168.0.1", "::1", "::ffff:10.1.1.1", "fc00::1", "2001:db8::1", "fe80::1%en0"} {
-		_, err := (PushSubscription{Endpoint: "https://web.push.apple.com/x"}).resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
+		_, err := (PushSubscription{Endpoint: "https://web.push.apple.com/x"}).Resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
 			if answer == "" {
 				return nil, errors.New("not found")
 			}

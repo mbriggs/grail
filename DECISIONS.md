@@ -2954,7 +2954,7 @@ per snapshot and releases it before sending. Provider failures are
 reported per device. A worker crash can repeat a delivery.
 
 The package adds 255 production lines and no generator changes. The
-worker adapter takes 41 lines. There was no previous delivery path in
+worker adapter takes 54 lines including injectable DNS and delivery. There was no previous delivery path in
 the replacement. A 300-byte preview took 16,519 B and 173 allocations
 per request on darwin/arm64, an invalid key 161 B and three allocations.
 Build and binary deltas remain unmeasured.

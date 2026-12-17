@@ -17,7 +17,7 @@ var ErrPushEndpoint = errors.New("invalid push subscription")
 
 type lookupIP func(context.Context, string, string) ([]netip.Addr, error)
 
-func (s PushSubscription) resolve(ctx context.Context, lookup lookupIP) (netip.Addr, error) {
+func (s PushSubscription) Resolve(ctx context.Context, lookup lookupIP) (netip.Addr, error) {
 	u, err := url.Parse(s.Endpoint)
 	if err != nil || u.Scheme != "https" || u.User != nil || strings.Contains(s.Endpoint, "#") || strings.HasSuffix(u.Host, ":") || (u.Port() != "" && u.Port() != "443") {
 		return netip.Addr{}, ErrPushEndpoint
@@ -70,7 +70,7 @@ func (s PushSubscription) register(ctx context.Context, db *sql.DB, token string
 	if s.P256dhKey == "" || s.AuthKey == "" || len(s.Endpoint) > 4096 || len(s.P256dhKey) > 512 || len(s.AuthKey) > 512 {
 		return ErrPushEndpoint
 	}
-	if _, err := s.resolve(ctx, lookup); err != nil {
+	if _, err := s.Resolve(ctx, lookup); err != nil {
 		return err
 	}
 	// DNS can take seconds. Only reserve the writer after it finishes, then

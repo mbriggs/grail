@@ -34,5 +34,5 @@ proxy settings. Keep request URLs, keys and headers out of logs.
 On ErrExpired, remove the subscription only if it has not been renewed.
 A lost response can mean the provider already accepted the notification.
 
-See [Campfire’s worker](../examples/once/domain/provider.go) and
+See [Campfire’s worker](../examples/once/cmd/worker/provider.go) and
 [endpoint checks](../examples/once/domain/push.go).

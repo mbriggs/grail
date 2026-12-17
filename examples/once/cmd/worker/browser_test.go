@@ -1,4 +1,4 @@
-package domain_test
+package main
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 
 func TestBrowserPushDelivery(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	check := func(err error) {
@@ -54,7 +54,10 @@ func TestBrowserPushDelivery(t *testing.T) {
 	defer app.Sockets.Shutdown(ctx)
 	const endpoint = "https://web.push.apple.com/browser"
 	captured := make(chan []byte, 1)
-	poll := domain.CapturePush(db, sender, func(req *http.Request, ip netip.Addr) error {
+	lookup := func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}
+	poll := provider{sender, lookup, func(req *http.Request, ip netip.Addr) error {
 		defer req.Body.Close()
 		if req.URL.String() != endpoint || ip.String() != "8.8.8.8" || req.Header.Get("Urgency") != "high" || req.Header.Get("Authorization") == "" {
 			t.Error("unexpected delivery")
@@ -69,13 +72,14 @@ func TestBrowserPushDelivery(t *testing.T) {
 			t.Error("duplicate delivery")
 		}
 		return nil
-	})
+	}}.poll(db)
 	// The browser owns the private key. Only its public subscription and
 	// the provider's encrypted request cross this test boundary.
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /device", func(w http.ResponseWriter, r *http.Request) {
-		sub := domain.PushSubscription{Endpoint: endpoint, P256dhKey: r.PostFormValue("key"), AuthKey: r.PostFormValue("auth"), UserAgent: "Chromium"}
-		if err := domain.RegisterBrowser(r.Context(), db, ada, sub); err != nil {
+		_, err := db.ExecContext(r.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,?,?,?,'Chromium',1,1)`, endpoint, r.PostFormValue("key"), r.PostFormValue("auth"))
+		if err != nil {
 			http.Error(w, err.Error(), 500)
 		}
 	})

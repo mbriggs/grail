@@ -27,7 +27,7 @@ func TestRoomPush(t *testing.T) {
  UPDATE memberships SET involvement='everything' WHERE user_id=2`)
 	var mu sync.Mutex
 	var sent []notification
-	poll := pushDelivery(func(ctx context.Context, s PushSubscription, p []byte) error {
+	poll := PushMessages(db, func(ctx context.Context, s PushSubscription, p []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if s.UserID != 1 {
@@ -39,7 +39,7 @@ func TestRoomPush(t *testing.T) {
 		}
 		sent = append(sent, n)
 		return nil
-	}).poll(db)
+	})
 	drain := func(work bool, want int) {
 		t.Helper()
 		sent = nil
@@ -130,7 +130,7 @@ func TestDeviceExpiry(t *testing.T) {
 	_, err := db.Exec("UPDATE push_subscriptions SET updated_at=1")
 	check(err)
 	var attempts atomic.Int32
-	poll := pushDelivery(func(ctx context.Context, device PushSubscription, p []byte) error {
+	poll := PushMessages(db, func(ctx context.Context, device PushSubscription, p []byte) error {
 		var n notification
 		if err := json.Unmarshal(p, &n); err != nil || n.Title != "Campfire Test" || n.Options.Body == "" || n.Options.Data.Path != "/users/me/push_subscriptions" || device.ID != 1 {
 			t.Error("test payload", n, err)
@@ -142,7 +142,7 @@ func TestDeviceExpiry(t *testing.T) {
 			}
 		}
 		return webpush.ErrExpired
-	}).poll(db)
+	})
 	for _, keep := range []bool{true, false} {
 		check(TestNotification(ctx, db, 1, 1))
 		if ok, err := poll(ctx); !ok || err != nil {

@@ -135,7 +135,7 @@ func destinations(ctx context.Context, db sqlite.DB, where string, args ...any) 
 
 type pushDelivery func(context.Context, PushSubscription, []byte) error
 
-func (deliver pushDelivery) poll(db *sql.DB) job.Poll {
+func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 	return pushes.Poll(db, func(ctx context.Context, _ int64, j pushJob) error {
 		var after int64
 		for {
