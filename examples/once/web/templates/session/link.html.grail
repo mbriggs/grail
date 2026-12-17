@@ -1,5 +1,6 @@
+{% if view.Joining %}{% render "shared/sign_in", "/session/new" %}{% end %}
 {% render "session/panel", data.Error do %}
-	{% render "session/form", view.Submission("/session/password_resets", "POST") do %}
+	{% render "session/form", view.Submission(data.Action, "POST") do %}
 		<p class="margin-none" role="status">{{ data.Prompt() }}</p>
 		{% render "session/email", "" %}
 		<button class="btn btn--reversed center txt-large" type="submit">

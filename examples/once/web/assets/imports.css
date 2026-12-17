@@ -195,12 +195,6 @@
   }
 }
 
-#nav {
-  position: fixed;
-  top: calc(env(safe-area-inset-top) + var(--block-space));
-  left: calc(env(safe-area-inset-left) + 1.5 * var(--inline-space));
-  z-index: 2;
-}
 .panel { view-transition-name: import }
 .import__title { color: inherit; text-decoration: none }
 .import__name { overflow-wrap: anywhere; max-inline-size: 100% }

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -30,7 +29,7 @@ const resetPage web.View[*PasswordResets, resetForm] = "passwords/show.html.grai
 
 func (c PasswordResets) actions() web.Actions {
 	c.Heading = "Reset your password"
-	start := web.Page("passwords/new", (*PasswordResets).New).WithLayout("layouts/panel")
+	start := web.Page("session/link", (*PasswordResets).New).WithLayout("layouts/panel")
 	c.Views = loadViews(start, web.WithLayout(resetPage, "layouts/panel"))
 	return web.BindActions(c, web.Methods[*PasswordResets]{
 		New:    start.Run,
@@ -49,17 +48,10 @@ func privateHTML(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-type recoveryForm struct{ Message, Error string }
+const resetPath = "/session/password_resets"
 
-func (f recoveryForm) Prompt() string {
-	return cmp.Or(f.Error, f.Message, "We'll email you a link to choose a new password.")
-}
-
-func (c *PasswordResets) New(context.Context) (recoveryForm, error) {
-	flash := c.Alerts.Load(c.Request)
-	message, _ := flash.Get("notice")
-	alert, _ := flash.Get("alert")
-	return recoveryForm{Message: message, Error: alert}, c.Alerts.Commit(c, c.Request, flash)
+func (c *PasswordResets) New(context.Context) (linkForm, error) {
+	return c.linkForm(resetPath, "We'll email you a link to choose a new password.")
 }
 
 func (c *PasswordResets) reject(message string) (web.Response, error) {
@@ -79,7 +71,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	email, err := web.FormText(r, "email_address")
 	if err != nil {
-		return web.Render(c, "passwords/new", recoveryForm{Error: "Check your email address."}, http.StatusBadRequest), nil
+		return web.Render(c, "session/link", linkForm{Action: resetPath, Error: "Check your email address."}, http.StatusBadRequest), nil
 	}
 	address, err := domain.NormalizeEmail(email)
 	if err != nil {
@@ -94,9 +86,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	if err := domain.RequestReset(ctx, c.DB, email); err != nil {
 		return nil, err
 	}
-	flash := c.Alerts.Load(r)
-	flash.Set("notice", "Check your email for a link to choose a new password.")
-	return c.found("/session/password_resets/new"), c.Alerts.Commit(c, r, flash)
+	return c.redirectNotice(resetPath+"/new", "Check your email for a link to choose a new password.")
 }
 
 type resetForm struct{ Action, Email, Error string }

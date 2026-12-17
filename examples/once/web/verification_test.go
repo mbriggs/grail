@@ -60,7 +60,13 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Fatal(got)
 	}
 	guest.Get(path+"?verification_token=invalid", 302)
-	guest.Get("/join/invalid/email_verification", 404)
+	if bad := guest.Get("/join/invalid/email_verification", 404); bad.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("missing referrer policy on invalid invitation")
+	}
+	expired := guest.Get(verify, 200).Body.String()
+	if !strings.Contains(expired, "That link has expired") || !strings.Contains(expired, "panel shake") {
+		t.Fatal("invalid token did not prompt for a fresh link")
+	}
 	admin.Get(verify, 302)
 	var message mailer.Message
 	sender := domain.PasswordMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
@@ -76,8 +82,12 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Helper()
 		csrf := webtest.Token(t, guest.Get(verify, 200))
 		guest.Post(verify, url.Values{"authenticity_token": {csrf}, "email_address": {address}}, 302)
-		if !strings.Contains(guest.Get(verify, 200).Body.String(), want) {
+		body := guest.Get(verify, 200).Body.String()
+		if !strings.Contains(body, want) {
 			t.Fatalf("expected %q", want)
+		}
+		if strings.Contains(body, "panel shake") != (want != "Check your email") {
+			t.Fatalf("wrong alert style for %q", want)
 		}
 	}
 	drain := func(expected bool) {
@@ -112,7 +122,25 @@ func TestVerifiedSignup(t *testing.T) {
 	if !strings.Contains(page.Body.String(), "grace@example.org") || page.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("unverified page")
 	}
-	guest.Post(link, url.Values{"authenticity_token": {webtest.Token(t, page)}, "user[email_address]": {"other@example.org"}, "user[name]": {"Grace"}, "user[password]": {"secret123456"}}, 302)
+	fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "user[email_address]": {"other@example.org"}, "user[name]": {" "}, "user[password]": {"secret123456"}}
+	if got := guest.Post(link, fields, 302).Header().Get("Location"); got != link {
+		t.Fatal("rejected signup lost its token")
+	}
+	retry := guest.Get(link, 200)
+	if !strings.Contains(retry.Body.String(), "grace@example.org") {
+		t.Fatal("verified email lost after validation failure")
+	}
+	fields.Set("authenticity_token", webtest.Token(t, retry))
+	fields.Set("user[name]", "Grace")
+	guest.Post(link, fields, 302)
+	guest.Get(link, 302)
+	// The token verifies an address. It cannot sign in to an existing account.
+	replay := webtest.New(t, app, origin)
+	fields.Set("authenticity_token", webtest.Token(t, replay.Get(link, 200)))
+	if got := replay.Post(link, fields, 302).Header().Get("Location"); got != "/session/new?email_address=grace%40example.org" {
+		t.Fatal("replay did not require sign-in with the verified address")
+	}
+	replay.Get("/rooms/1", 302)
 	user, err := domain.Users.Find(ctx, db, 2)
 	if err != nil || user.Email() != "grace@example.org" {
 		t.Fatal("address substitution", err)

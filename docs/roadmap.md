@@ -130,8 +130,8 @@ Once Campfire checkout at `8a58768a38d3`. Derive each workflow from the
 Rails routes, implementation and tests. Retain the PostgreSQL port and
 its required regressions until the replacement passes equivalent checks.
 
-- [ ] Compare setup, sessions, invitations, profiles and account
-  administration in both browsers and persisted state.
+- [ ] Compare setup, sessions, profiles and account administration in both
+  browsers and persisted state.
 - [ ] Remove dummy inputs to static partials (the Campfire logo and
   hearth) across the compiler, formatter, linter and editor grammar.
 - [ ] Compare mobile keyboards. Record the live push provider and OS

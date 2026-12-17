@@ -14,7 +14,7 @@ import (
 )
 
 type Registration struct {
-	ApplicationController
+	Access
 	input         domain.Registration
 	VerifiedEmail string
 	token         string

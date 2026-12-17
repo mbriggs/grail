@@ -34,13 +34,13 @@ type Application struct {
 func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords, uploads *web.UploadLimit, public *http.ServeMux) http.Handler {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
-	registration := Registration{ApplicationController: base}
-	invited := Invited{registration}
+	access := newAccess(base)
+	registration := Registration{Access: access}
 	root.Resource("first_run", FirstRuns{registration}.actions())
+	invited := Invited{registration}
 	join := root.Resource("join/{code}", Users{invited}.actions())
 	join.Resource("email_verification", EmailVerifications{invited}.actions())
 
-	access := newAccess(base)
 	session := root.Resource("session", Sessions{access}.actions())
 	session.Resources("transfers", "token", Transfers{base}.actions())
 	if base.Invites.Enabled() {

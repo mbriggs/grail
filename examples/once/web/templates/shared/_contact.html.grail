@@ -1,0 +1,8 @@
+{% if data != "" %}
+	<div class="txt-align-center margin-block-double full-width">
+		<a class="btn center" href="mailto:{{ data }}" title="Email support">
+			<img src="/assets/lifebuoy.svg" alt=""><span>{{ data }}</span>
+		</a>
+		<div class="txt-align-center center margin-block txt-subtle">Campfire™ version <span class="version-badge">{{ view.Version }}</span></div>
+	</div>
+{% end %}

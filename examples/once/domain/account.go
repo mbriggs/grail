@@ -98,10 +98,4 @@ func SignInPage(ctx context.Context, db *sql.DB) (LoginPage, error) {
 	return page, err
 }
 
-func StylesVersion(ctx context.Context, db *sql.DB) (string, error) {
-	var version string
-	err := db.QueryRowContext(ctx, "SELECT "+stylesVersion).Scan(&version)
-	return version, err
-}
-
 const stylesVersion = "coalesce((SELECT version FROM custom_styles WHERE account_id=1),'')"

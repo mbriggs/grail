@@ -13,10 +13,10 @@ import (
 type EmailVerifications struct{ Invited }
 
 func (c EmailVerifications) actions() web.Actions {
-	c.Heading, c.Paths = "Verify your email", "/"
-	show := web.Page("verifications/show", (*EmailVerifications).alert)
+	c.Heading = "Sign up"
+	show := web.Page("session/link", (*EmailVerifications).Show).WithLayout("layouts/panel")
 	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*EmailVerifications]{Show: show.Run, Create: (*EmailVerifications).Create}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*EmailVerifications]{Show: show.Run, Create: (*EmailVerifications).Create}, privateHTML)
 }
 
 func (*EmailVerifications) Filters() web.Filters[*EmailVerifications] {
@@ -39,6 +39,10 @@ func (c *EmailVerifications) ensureEnabled(ctx context.Context) (web.Response, e
 		return c.found("/join/" + url.PathEscape(c.Request.PathValue("code"))), nil
 	}
 	return nil, err
+}
+
+func (c *EmailVerifications) Show(context.Context) (linkForm, error) {
+	return c.linkForm(c.FormPath(), "We'll email you a link to finish signing up.")
 }
 
 func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
@@ -67,5 +71,5 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	if err := domain.RequestVerification(ctx, c.DB, r.PathValue("code"), address); err != nil {
 		return nil, err
 	}
-	return c.redirectAlert(target, "Check your email for a link to finish signing up.")
+	return c.redirectNotice(target, "Check your email for a link to finish signing up.")
 }

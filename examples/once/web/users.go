@@ -15,9 +15,9 @@ type Invited struct{ Registration }
 func (*Invited) Filters() web.Filters[*Invited] {
 	return web.Filters[*Invited]{
 		{Skip: "session"},
-		{Before: (*Invited).guestStyles, Only: []string{"Show"}},
 		{Before: (*Invited).requireGuest},
 		{Before: (*Invited).verifyJoinCode},
+		{Before: (*Invited).loginPage, Only: []string{"Show"}},
 	}
 }
 
@@ -27,7 +27,7 @@ func (c Users) actions() web.Actions {
 	c.Heading = "Sign up"
 	show := web.Page("registration/show", (*Users).alert)
 	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*Users]{Show: show.Run, Create: (*Users).Create}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*Users]{Show: show.Run, Create: (*Users).Create}, privateHTML)
 }
 
 func (*Users) Filters() web.Filters[*Users] {
@@ -49,7 +49,7 @@ func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response,
 }
 
 func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
-	c.Header().Set("Referrer-Policy", "no-referrer")
+	c.Joining = true
 	code := c.Request.PathValue("code")
 	_, err := domain.Invitations.Where(domain.Invitations.Code.Eq(code)).First(ctx, c.DB)
 	return nil, err

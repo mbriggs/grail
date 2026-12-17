@@ -18,6 +18,7 @@ type Access struct {
 	web.ViewContent
 	Brand                 domain.LoginPage
 	SupportEmail, Version string
+	Joining               bool
 }
 
 func newAccess(base ApplicationController) Access {
@@ -105,4 +106,21 @@ func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	return c.transition("", "/"), nil
+}
+
+type linkForm struct{ Action, Message, Error string }
+
+func (f linkForm) Prompt() string { return cmp.Or(f.Error, f.Message) }
+
+func (c *Access) linkForm(action, prompt string) (linkForm, error) {
+	flash := c.Alerts.Load(c.Request)
+	notice, _ := flash.Get("notice")
+	alert, _ := flash.Get("alert")
+	return linkForm{action, cmp.Or(notice, prompt), alert}, c.Alerts.Commit(c, c.Request, flash)
+}
+
+func (c *Access) redirectNotice(target, message string) (web.Response, error) {
+	flash := c.Alerts.Load(c.Request)
+	flash.Set("notice", message)
+	return c.found(target), c.Alerts.Commit(c, c.Request, flash)
 }

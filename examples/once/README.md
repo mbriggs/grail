@@ -264,7 +264,9 @@ rooms only. Administrators can rotate the invitation link. Anyone with
 the link can register. With the local mail worker configured, an administrator can enable
 **Verify email addresses on signup**. Open the link in the captured
 email within one day. The link fixes the email address and invitation
-code. Existing members receive a sign-in link instead. Rotating the code
+code. You can correct a rejected signup without requesting another link.
+Reopening a used link in another browser still requires sign-in. Existing
+members receive a sign-in link instead. Rotating the code
 invalidates outstanding signup links. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.

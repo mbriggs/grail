@@ -1,4 +1,5 @@
-<form class="center max-width" action="{{ view.FormPath() }}" method="post" enctype="multipart/form-data">
+{% if view.Joining %}{% render "shared/sign_in", "/session/new" %}{% end %}
+<form class="center{% if !view.Joining %} max-width{% end %}" action="{{ view.FormPath() }}" method="post" enctype="multipart/form-data">
 	{{ view.Submission(view.FormPath(), "POST").Hidden }}
 	<section class="nametag u-relative">
 		<div class="flex justify-center align-center pad-block">
@@ -6,7 +7,14 @@
 		</div>
 		<div class="nametag__inner flex flex-column gap">
 			<fieldset class="flex flex-column center-block">
-				<legend class="txt-large txt-align-center"><strong>{{ view.Heading }}</strong></legend>
+				{% if view.Joining %}
+					<legend class="txt-align-center flex gap">
+						<figure class="account-logo avatar"><img src="/account/logo?v={{ view.Brand.LogoVersion }}" alt="Account logo" width="300" height="300"></figure>
+						<strong class="txt-large">{{ view.Brand.Name }}</strong>
+					</legend>
+				{% else %}
+					<legend class="txt-large txt-align-center"><strong>{{ view.Heading }}</strong></legend>
+				{% end %}
 				<label class="align-center center avatar__form gap">
 					<span class="btn input--file">
 						<img src="/assets/camera.svg" alt="">
@@ -23,18 +31,14 @@
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.NameHelp() %}
 				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					<input class="input" name="user[name]" type="text" autocomplete="name" placeholder="Name" aria-label="Name" required autofocus>
+					<input class="input" name="user[name]" type="text" autocomplete="name" data-1p-ignore="true" placeholder="Name" aria-label="Name" required autofocus>
 					<img src="/assets/person.svg" alt="" width="24" height="24" class="colorize--black">
 				</label>
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.EmailHelp() %}
 				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					{% if view.VerifiedEmail != "" %}
-						<span aria-label="Verified email">{{ view.VerifiedEmail }}</span>
-					{% else %}
-						<input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required>
-					{% end %}
+					<input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required{% if view.VerifiedEmail != "" %} value="{{ view.VerifiedEmail }}" readonly{% end %}>
 					<img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
 				</label>
 			</div>
@@ -46,8 +50,9 @@
 				</label>
 			</div>
 			<button class="btn btn--reversed center txt-large" type="submit">
-				<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Save</span>
+				{% if view.Joining %}<img src="/assets/check.svg" alt="">{% else %}<img src="/assets/arrow-right.svg" alt="">{% end %}<span class="for-screen-reader">Save</span>
 			</button>
 		</div>
 	</section>
 </form>
+{% if view.Joining %}{% render "shared/contact", view.SupportEmail %}{% end %}

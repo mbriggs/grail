@@ -1,0 +1,3 @@
+<nav id="nav">
+	<a class="btn flex-item-justify-end" href="{{ data }}"><img src="/assets/login-keys.svg" alt=""><span class="for-screen-reader">Sign in</span></a>
+</nav>

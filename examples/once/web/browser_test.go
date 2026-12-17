@@ -24,6 +24,8 @@ import (
 )
 
 func TestBrowserCampfire(t *testing.T) {
+	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
+	t.Setenv("APP_VERSION", "0")
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	secret := strings.Repeat("de", 32)
 	t.Setenv("RESET_KEY", secret)

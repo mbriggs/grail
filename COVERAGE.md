@@ -6281,6 +6281,18 @@ rejected Create while Show retained the default. Ignoring the override
 by overlay made TestPageWithoutLayout load the broken default. Build
 and allocation deltas unmeasured.
 
+### Invitation signup
+
+Once’s users and verification controllers plus a Chromium signup probe
+passed 23 tests with 84 assertions. In both apps, enabling verification
+while a guest filled out the open form required email confirmation on
+submit. With matching support and version settings, dark 390 × 844
+screens matched for open signup, the email prompt and verified signup.
+At 1280 × 844 normalized RMSE was 0.000059, zero and 0.000005 respectively.
+TestVerifiedSignup covers retries, forged addresses, replay from a
+second client and rotation before mail delivery. Restoring the error
+flash for a successful request by overlay failed that test.
+
 ### Overlapping archive uploads
 
 Once's import controller and model passed 10 tests with 41 assertions.

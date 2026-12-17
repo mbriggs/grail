@@ -134,9 +134,3 @@ func (c *ApplicationController) requireAdmin(context.Context) (web.Response, err
 	c.Header().Set("Referrer-Policy", "no-referrer")
 	return nil, nil
 }
-
-func (c *ApplicationController) guestStyles(ctx context.Context) (web.Response, error) {
-	version, err := domain.StylesVersion(ctx, c.DB)
-	c.StylesVersion = version
-	return nil, err
-}
