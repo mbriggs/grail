@@ -53,6 +53,8 @@ begin
         fragment_cache messages_caching messages/by_bots_controller messages/boosts/by_bots_controller
         messages/boosts_controller
         autocompletable/users_controller autocompletable/custom_emojis_controller
+        active_storage_authentication active_storage_processed_representations ranged_downloads video_playback
+        concerns/block_banned_requests fetch_metadata
         first_runs_controller accounts/join_codes_controller users_controller users/email_verifications_controller
         accounts_controller accounts/logos_controller accounts/users_controller
         accounts/custom_emojis_controller accounts/custom_styles_controller

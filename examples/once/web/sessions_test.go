@@ -180,3 +180,40 @@ func checkLinkFailure(t *testing.T, db *sql.DB, client *webtest.Session, path, r
 		}
 	}
 }
+
+func TestFormMetadata(t *testing.T) {
+	db, _, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, origin := range []string{"http://campfire.example", "https://campfire.example"} {
+		guest := webtest.New(t, app, origin)
+		read := httptest.NewRequest("GET", "/session/new", nil)
+		read.Header.Set("Sec-Fetch-Site", "cross-site")
+		csrf := webtest.Token(t, guest.Do(read, 200))
+		for _, tc := range []struct{ site, origin, token string }{
+			{"same-origin", origin, ""}, {"same-site", origin, ""}, {"", origin, "old token"},
+			{"cross-site", origin, csrf}, {"garbage", origin, csrf},
+			{"same-site", "https://foreign.example", csrf}, {"same-site", "null", csrf},
+			{"none", origin, ""},
+		} {
+			form := url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}, "authenticity_token": {tc.token}}
+			req := httptest.NewRequest("POST", "/session", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Origin", tc.origin)
+			if tc.site != "" {
+				req.Header.Set("Sec-Fetch-Site", tc.site)
+			}
+			guest.Do(req, 403)
+		}
+		guest.Post("/session", url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}, "authenticity_token": {csrf}}, 302)
+		page := guest.Get("/rooms/1", 200)
+		fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "_method": {"DELETE"}}
+		req := httptest.NewRequest("POST", "/rooms/1", strings.NewReader(fields.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		guest.Do(req, 403)
+		guest.Get("/rooms/1", 200)
+	}
+}

@@ -104,3 +104,12 @@ autocompletable/users_controller 8,15,34,41 | web.TestPingSuggestions,web.TestMe
 autocompletable/users_controller 25 | web.TestPingSuggestions,web.TestBrowserRoomPeople,web.TestMentionPicker | Once returns HTML entities in JSON. Grail preserves names as text for DOM insertion and escapes the HTML prompt.
 autocompletable/custom_emojis_controller 8 | web.TestCustomEmoji | Check the signed prompt, image alt text and plain text shortcode.
 autocompletable/custom_emojis_controller 20,28 | domain.TestEmojiAttachments | Check the 20-result cap and prefix matches before substring matches.
+active_storage_authentication 8,19,29 | web.TestAttachmentAccess,web.TestMessageFiles | Once protects otherwise unused Active Storage metadata and PUT routes. Grail mounts neither. Only an authenticated room member can commit the multipart upload.
+active_storage_authentication 44 | web.TestAttachmentAccess,web.TestVideoPlayback | Once allows public reads of a signed disk URL. Grail checks current membership on every file request, including resumed playback.
+active_storage_processed_representations 4,13,54 | web.TestMessageFiles | Serve the stored image thumbnail directly. An absent preview returns 404.
+active_storage_processed_representations 23,32,42 | web.TestBrowserMessageMedia,domain.TestVideoPublication,web.TestVideoPlayback | The video worker publishes the resized poster and playback copy in one transaction. A failed render exposes neither. No intermediate frame URL exists.
+ranged_downloads 16,24,36 | web.TestAttachmentAccess,web.TestLargeMessageFile | GET and HEAD serve the same range metadata. SQLite streams chunks directly, so there is no whole-file handoff to Thruster.
+video_playback 9 | web.TestVideoPlayback | Resume the same URL after two hours and deny it after membership removal.
+concerns/block_banned_requests 11,19,27 | web.TestBannedAddress,web.TestModeration | An IP ban blocks posting but allows reading. The same signed-in user can post from another address.
+fetch_metadata 17,29,42,71 | web.TestFormMetadata,web.TestSessions,framework.TestMaskedSessionToken | Once relies on browser headers with a plain HTTP fallback. Grail requires masked form tokens on both schemes, even with same-origin metadata.
+fetch_metadata 50,62,77 | web.TestFormMetadata | Cross-site reads work. Reject cross-site method overrides, invalid metadata and foreign or null origins with 403. Fetch site none alone cannot authenticate a write.

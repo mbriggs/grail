@@ -390,3 +390,36 @@ func TestUploadTypes(t *testing.T) {
 		t.Fatalf("application script served as %v", h)
 	}
 }
+
+func TestAttachmentAccess(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest := webtest.New(t, app, "http://campfire.example")
+	author := signedIn(t, app, token)
+	const path = "/rooms/1/messages/1/attachment"
+	upload := func(client *webtest.Session, form string, status int) {
+		t.Helper()
+		fields := url.Values{"authenticity_token": {webtest.Token(t, client.Get(form, 200))}}
+		file := webtest.File{Field: "message[attachment]", Name: "clip.txt", Data: []byte("0123456789")}
+		client.Do(webtest.Multipart(t, "/rooms/1/messages", fields, file), status)
+	}
+	upload(guest, "/session/new", 303)
+	author.Get(path, 404)
+	upload(author, "/rooms/1", 303)
+	guest.Get(path, 302)
+	for _, method := range []string{"GET", "HEAD"} {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("Range", "bytes=2-5")
+		res := author.Do(req, 206)
+		want := "2345"
+		if method == "HEAD" {
+			want = ""
+		}
+		if res.Body.String() != want || res.Header().Get("Content-Range") != "bytes 2-5/10" || res.Header().Get("Content-Length") != "4" {
+			t.Fatal(method, res.Header(), res.Body)
+		}
+	}
+}

@@ -6972,3 +6972,13 @@ Four 200-iteration SQLite samples per version on Go 1.27.5 darwin/arm64
 measured 195 allocations per subscribe, broadcast, receive and close
 before and after, 9,348–9,386 bytes and 143–149 µs across both.
 Edit time and production binary size remain unmeasured.
+
+### Campfire file and request access
+
+Once passed 24 controller tests with 85 assertions. Grail checks the
+session on multipart writes and membership on each range read. The
+[case map](examples/once/testdata/controller-cases.txt) records the
+differences in token handling, file URLs and range delivery. Chromium
+saw a missing poster before the video worker and a PNG afterward.
+Bypassing the IP ban for POST in a Go overlay made TestBannedAddress
+return 200 where the test required 429.

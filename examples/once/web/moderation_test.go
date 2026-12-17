@@ -321,3 +321,32 @@ func TestAccountSelfRemoval(t *testing.T) {
 		t.Fatal("expected only the surviving administrator")
 	}
 }
+
+func TestBannedAddress(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	if _, err := db.Exec("INSERT INTO bans(user_id,ip_address) VALUES(2,'203.0.113.1')"); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := signedIn(t, app, token)
+	const path = "/rooms/1/messages"
+	const banned = "203.0.113.1:20"
+	fields := url.Values{"authenticity_token": {webtest.Token(t, actor.Get("/rooms/1", 200))}, "message[body]": {"Hello"}}
+	post := func(address string, status int) {
+		t.Helper()
+		req := httptest.NewRequest("POST", path, strings.NewReader(fields.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Accept", "text/vnd.turbo-stream.html")
+		req.RemoteAddr = address
+		actor.Do(req, status)
+	}
+	post(banned, 429)
+	actor.Get(path, 204)
+	post("203.0.113.99:20", 200)
+	read := httptest.NewRequest("GET", path, nil)
+	read.RemoteAddr = banned
+	actor.Do(read, 200)
+}

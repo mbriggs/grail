@@ -66,6 +66,9 @@ try {
   const raw = await video.getAttribute("src")
   const source = await context.request.get(url+raw)
   assert.deepEqual(await source.body(),Buffer.from(clip))
+  const preview = new URL(raw, url)
+  preview.search = "?preview"
+  assert.equal((await context.request.get(preview.href)).status(),404)
   assert.equal((await context.request.get(worker)).status(),200)
   await page.locator('video[poster][src$="?playable"]').waitFor()
   const poster = await context.request.get(url+await video.getAttribute("poster"))
