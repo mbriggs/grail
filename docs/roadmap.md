@@ -132,9 +132,12 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Compare administrator imports in both browsers against Once. Check
-  stalls, retries, avatars and archive cleanup. Compare browser progress
-  and redirects with the [overlapping upload checks](../COVERAGE.md#overlapping-archive-uploads).
+- [ ] Compare completed administrator imports against Once through the
+  worker, room redirect and stored data. Include stale jobs, avatar
+  downloads, archive cleanup and the fallback refresh after a disconnect.
+- [ ] Remove dummy inputs to static partials (the Campfire logo and
+  hearth) across the compiler, formatter, linter and editor grammar.
+  Revisit the styled retry button that repeats its action URL.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.

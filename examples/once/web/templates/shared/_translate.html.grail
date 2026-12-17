@@ -1,0 +1,14 @@
+<details class="position-relative">
+	<summary class="btn" aria-label="Translate"><img class="color-icon" src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
+	<div class="language-list-menu shadow">
+		<dl class="language-list">
+			<dt>🇺🇸</dt><dd class="margin-none" lang="en">{{ data.English }}</dd>
+			<dt>🇪🇸</dt><dd class="margin-none" lang="es">{{ data.Spanish }}</dd>
+			<dt>🇫🇷</dt><dd class="margin-none" lang="fr">{{ data.French }}</dd>
+			<dt>🇮🇳</dt><dd class="margin-none" lang="hi">{{ data.Hindi }}</dd>
+			<dt>🇩🇪</dt><dd class="margin-none" lang="de">{{ data.German }}</dd>
+			<dt>🇧🇷</dt><dd class="margin-none" lang="pt-BR">{{ data.Portuguese }}</dd>
+			<dt>🇯🇵</dt><dd class="margin-none" lang="ja">{{ data.Japanese }}</dd>
+		</dl>
+	</div>
+</details>

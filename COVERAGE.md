@@ -6146,9 +6146,9 @@ reader only.
 Once’s Slack and Discord text suites passed 11 tests and 18 assertions.
 TestImportMarkup replays the 18 comparisons with deterministic local
 tokens. TestImportMentions checks signed identities and revoked visibility
-through richtext.Scan. Conversion preserves mailto links, while Grail’s
-display policy strips their href. FuzzImportMarkup checks tags and signer
-counts before sanitization (8 KiB input cap, 682,422 executions in 30s).
+through richtext.Scan. Campfire opts into mail links for display.
+FuzzImportMarkup checks tags and signer counts before sanitization
+(8 KiB input cap, 682,422 executions in 30s).
 Removing escaping by overlay failed four seeds including a forged slot.
 
 SQLite replay of the same fixtures produced ten Slack messages and five
@@ -6182,11 +6182,19 @@ retry, stalls and access. TestImportUpload streams a 2 MiB export past
 the 1 MiB attachment limit. Rejected streams leave the body unread.
 TestBrowserImports exercises a failed upload, unreadable archive, retry,
 replacement JSON export, room redirect and imported message in Chromium
-at 390 × 844. The test advances the SQLite worker explicitly. Its deadline
-excludes the 60 second fallback refresh. Removing delivery authorization
+at 390 pixels wide. The test advances the SQLite worker explicitly.
+Its deadline excludes the 60 second fallback refresh. Removing delivery authorization
 by overlay let TestImportSubscription receive a queued refresh after
-demotion. The import channel carries no record data. Browser comparisons
-with Once and large archive measurements are still open.
+demotion. The import channel carries no record data.
+
+Once's live system test uploaded the Discord ZIP, marked the run
+unreadable and retried. With dark mode and reduced motion, the picker,
+reading and stopped screens matched Grail's six Chromium captures
+at 390 × 844 and 1280 × 844 (ImageMagick RMSE 0). Run TestBrowserImports
+with ONCE_CAPTURE set to a file prefix to capture the Grail side.
+It also checks all seven menu languages, mobile bounds and Escape.
+Registration shares the menu and document head. The comparison excludes
+open menus, animations and the two different upload protocols.
 
 Once redirects completed imports from Show. Grail's Show now chooses the
 redirect or a typed `RenderView` in one action. Passing `run.ID` in place

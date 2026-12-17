@@ -5,13 +5,43 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token,worker] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
-  const context = await browser.newContext({viewport:{width:390,height:844}})
+  const context = await browser.newContext({
+    viewport:{width:390,height:844},
+    ...(process.env.ONCE_CAPTURE && {colorScheme:"dark",reducedMotion:"reduce"})
+  })
   await context.addCookies([{url,name:"session_token",value:token}])
   const page = await context.newPage()
   page.setDefaultTimeout(8500)
   const errors = []
   page.on("pageerror", error => errors.push(error))
   const path = url + "/account/imports"
+  const panel = async (state, heading, help) => {
+    const title = page.getByRole("heading",{level:1})
+    await title.waitFor()
+    assert.equal(await title.innerText(),heading)
+    for (const width of [390,1280]) {
+      await page.setViewportSize({width,height:844})
+      const box = await page.locator(".panel").boundingBox()
+      assert.ok(Math.abs(box.x*2 + box.width - width) < 2)
+      // The desktop panel is 50ch in the system font. Mobile uses the viewport.
+      if (width === 390) assert.equal(box.width,width)
+      else assert.ok(box.width >= 400 && box.width <= 600, JSON.stringify(box))
+      assert.equal(await page.locator("#app-logo").isVisible(),width === 1280)
+      if (process.env.ONCE_CAPTURE) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        await page.screenshot({path:process.env.ONCE_CAPTURE+state+"-"+width+".png",fullPage:true})
+      }
+    }
+    await page.setViewportSize({width:390,height:844})
+    await page.locator("summary[aria-label=Translate]").click()
+    const menu = page.locator("details[open]")
+    assert.deepEqual(await menu.locator("dd").evaluateAll(rows => rows.map(row => row.lang)),["en","es","fr","hi","de","pt-BR","ja"])
+    assert.match(await menu.locator("dd[lang=en]").innerText(),help)
+    const box = await menu.locator(".language-list-menu").boundingBox()
+    assert.ok(box.x >= 0 && box.x + box.width <= 390)
+    await page.keyboard.press("Escape")
+    await menu.waitFor({state:"hidden"})
+  }
   const choose = async data => {
     await page.locator("#import button[hidden]").waitFor({state:"attached"})
     await page.locator("#import input[type=file]").setInputFiles({
@@ -23,6 +53,7 @@ try {
   await page.getByText("Import from Slack or Discord").click()
   await page.waitForURL(path + "/new")
   assert.equal(await page.locator("h1 a").getAttribute("href"),"/account/edit")
+  await panel("new","Bring your past conversations",/Slack or Discord/)
   await page.route(path, route => route.fulfill({status:503}), {times:1})
   await choose("bad")
   await page.getByText(/Upload failed/).waitFor()
@@ -30,8 +61,10 @@ try {
   await page.waitForURL(path + "/1")
   await page.getByText(/Reading the export/).waitFor()
   await page.locator("[role=status][data-connected]").waitFor()
+  await panel("reading","Bringing your conversations over",/All Talk/)
   await poll()
-  await page.getByText(/isn't a Slack or Discord export/).waitFor()
+  await page.locator("p").filter({hasText:/isn't a Slack or Discord export/}).waitFor()
+  await panel("stopped","The import stopped",/isn't a Slack or Discord export/)
   await page.getByRole("button",{name:"Try again"}).click()
   await page.getByText(/Reading the export/).waitFor()
   await page.locator("[role=status][data-connected]").waitFor()

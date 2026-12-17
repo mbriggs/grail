@@ -1,5 +1,3 @@
-import "./avatar-preview.js"
-
 function closeMenus(outside) {
   for (const menu of document.querySelectorAll("details[open]")) {
     if (!outside || !menu.contains(outside)) menu.open = false

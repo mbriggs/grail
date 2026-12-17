@@ -1,16 +1,24 @@
-<link rel="stylesheet" href="/assets/imports.css">
-{% if data.Failure != "" %}
-	<h2>The import stopped</h2>
-	<p>{{ view.Reason(data.Failure) }}</p>
-	{{ view.Forms().ButtonTo("Try again", view.RetryPath(data.ID), "POST") }}
-	<a href="/account/imports/new">Try another export</a>
-{% else %}
-	<h2>Bringing your conversations over</h2>
-	<div class="hearth--burning">{% render "imports/hearth", view.Heading %}</div>
-	<p role="status">
-		{% if data.RoomsTotal == 0 %}Reading the export…{% else %}
-			{{ data.RoomsImported }} of {{ view.RoomCount(data.RoomsTotal) }} done
-		{% end %}
-	</p>
-	<script type="module" src="/assets/import-progress.js"></script>
-{% end %}
+<section class="panel flex flex-column gap txt-align-center position-relative">
+	{% if data.Failure != "" %}
+		<div class="panel__button">{% render "shared/translate", view.Reason(data.Failure) %}</div>
+		<h1 class="margin-none pad-inline-double">The import stopped</h1>
+		<p class="margin-none">{{ view.Reason(data.Failure).English }}</p>
+		<div class="flex align-center gap center">
+			<form action="{{ view.RetryPath(data.ID) }}" method="post">
+				{{ view.Forms().Submission(view.RetryPath(data.ID), "POST").Hidden }}
+				<button class="btn btn--reversed">Try again</button>
+			</form>
+			<a class="btn" href="/account/imports/new">Try another export</a>
+		</div>
+	{% else %}
+		<div class="panel__button">{% render "shared/translate", view.ProgressHelp() %}</div>
+		<h1 class="margin-none pad-inline-double">Bringing your conversations over</h1>
+		<div class="hearth--burning">{% render "imports/hearth", view.Heading %}</div>
+		<p class="margin-none txt-subtle" role="status">
+			{% if data.RoomsTotal == 0 %}Reading the export…{% else %}
+				{{ data.RoomsImported }} of {{ view.RoomCount(data.RoomsTotal) }} done
+			{% end %}
+		</p>
+		<script type="module" src="/assets/import-progress.js"></script>
+	{% end %}
+</section>

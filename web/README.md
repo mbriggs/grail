@@ -477,7 +477,7 @@ Dispatch checks this explicit render at response time. A mismatch discards
 the staged response.
 
 When an action can redirect or render its own page, declare the view once
-and register it with `loadViews(web.WithLayout(progress, "layouts/application"))`.
+and register it with `loadViews(web.WithLayout(progress, "layouts/imports"))`.
 Go checks both arguments against the view when you call `RenderView`.
 
 ```go

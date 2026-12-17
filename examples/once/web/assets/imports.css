@@ -195,23 +195,18 @@
   }
 }
 
-
-
-main {
-  --color-text: #152d35;
-  --color-text-reversed: white;
-  --color-border: #e9eeee;
-  --color-border-darker: #879b9f;
-  --color-text-subtle: #50666c;
-  --color-message-bg: #f3f5f5;
-  --color-link: #075e62;
-  --block-space-half: .5rem;
-  --block-space-double: 2rem;
-  --inline-space: 1rem;
-  text-align: center;
-  view-transition-name: import;
+#nav {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + var(--block-space));
+  left: calc(env(safe-area-inset-left) + 1.5 * var(--inline-space));
+  z-index: 2;
 }
-main h1 a { color: inherit; text-decoration: none }
-.import__sources { margin-top: 2rem; text-align: left }
-.import__drop input { box-sizing: border-box }
-main button { margin: 1rem auto }
+.panel { view-transition-name: import }
+.import__title { color: inherit; text-decoration: none }
+.import__name { overflow-wrap: anywhere; max-inline-size: 100% }
+#import [role=alert]:empty { display: none }
+.language-list-menu {
+  max-inline-size: min(40ch, 100vw - 4rem);
+  max-block-size: 65dvh;
+  overflow: auto;
+}

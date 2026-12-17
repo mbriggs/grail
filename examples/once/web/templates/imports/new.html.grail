@@ -1,22 +1,29 @@
-<link rel="stylesheet" href="/assets/imports.css">
-<a href="/account/edit">Back to account settings</a>
-<p>Move your channels, people and messages over from Slack or Discord.</p>
-<form id="import" action="/account/imports" method="post" enctype="multipart/form-data">
-	{{ view.Forms().Submission("/account/imports", "POST").Hidden }}
-	<label class="import__drop">
-		<input type="file" name="import[export]" accept=".zip,.json" required>
-		{% render "imports/hearth", view.Heading %}
-		<strong class="import__prompt">Drop your export here, or choose a file</strong>
-		<span class="import__name"></span>
-		<span class="import__bar" aria-hidden="true"><span></span></span>
-	</label>
-	<p role="alert">{{ data }}</p>
-	<button>Import</button>
-</form>
-<dl class="import__sources">
-	<dt>Slack</dt>
-	<dd>In Workspace settings, open Import/Export Data and export your workspace. You’ll get a .zip.</dd>
-	<dt>Discord</dt>
-	<dd>Export your channels as JSON with <a href="https://github.com/Tyrrrz/DiscordChatExporter" target="_blank" rel="noopener">DiscordChatExporter</a>, with “Download assets” on so files come along, then upload a file or a .zip of them.</dd>
-</dl>
+<nav id="nav">
+	<a class="btn" href="/account/edit"><img src="/assets/arrow-left.svg" alt="" width="20" height="20"><span class="for-screen-reader">Back to account settings</span></a>
+</nav>
+<section class="panel import flex flex-column gap position-relative">
+	<div class="panel__button">{% render "shared/translate", view.ImportHelp() %}</div>
+	<header class="import__header txt-align-center pad-inline-double">
+		<h1 class="margin-none"><a class="import__title" href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
+		<p class="margin-none txt-subtle">Move your channels, people and messages over from Slack or Discord.</p>
+	</header>
+	<form id="import" action="/account/imports" method="post" enctype="multipart/form-data">
+		{{ view.Forms().Submission("/account/imports", "POST").Hidden }}
+		<label class="import__drop">
+			<input type="file" name="import[export]" accept=".zip,.json" required>
+			{% render "imports/hearth", view.Heading %}
+			<strong class="import__prompt">Drop your export here, or choose a file</strong>
+			<span class="import__name"></span>
+			<span class="import__bar" aria-hidden="true"><span></span></span>
+		</label>
+		<p role="alert" class="txt-negative">{{ data }}</p>
+		<button class="btn btn--reversed">Import</button>
+	</form>
+	<dl class="import__sources txt-small">
+		<dt>Slack</dt>
+		<dd>In Workspace settings, open Import/Export Data and export your workspace. You’ll get a .zip.</dd>
+		<dt>Discord</dt>
+		<dd>Export your channels as JSON with <a href="https://github.com/Tyrrrz/DiscordChatExporter" target="_blank" rel="noopener">DiscordChatExporter</a>, with “Download assets” on so files come along, then upload a file or a .zip of them.</dd>
+	</dl>
+</section>
 <script type="module" src="/assets/imports.js"></script>

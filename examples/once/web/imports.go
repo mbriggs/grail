@@ -23,7 +23,7 @@ type Imports struct {
 func (c Imports) actions() web.Actions {
 	c.Paths, c.Heading = "/account/edit", "Bring your past conversations"
 	newPage := web.Page("imports/new", (*Imports).alert)
-	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
+	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/imports"))
 	return web.BindActions(c, web.Methods[*Imports]{
 		New: newPage.Run, Create: (*Imports).Create, Show: (*Imports).Show,
 		Custom: web.Custom[*Imports]{"Retry": (*Imports).Retry},
@@ -111,19 +111,6 @@ func (c *Imports) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Imports) RetryPath(id int64) string { return web.Paths(importsPath).Show(id) + "/retry" }
-
-func (c *Imports) Reason(failure string) string {
-	switch failure {
-	case "unreadable":
-		return "This isn't a Slack or Discord export"
-	case "too_large":
-		return "One of the files in this export is too large to read"
-	case "stalled":
-		return "The import stopped making progress. Try again to pick up where it left off."
-	default:
-		return "Something went wrong while importing. Try again to pick up where it left off."
-	}
-}
 
 func (c *Imports) RoomCount(n int64) string {
 	if n == 1 {
