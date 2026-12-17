@@ -1,0 +1,70 @@
+package web_test
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"slices"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestRoomCleanupDependentFailure(t *testing.T) {
+	db, admin, _, _ := roomActors(t)
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ VALUES(1,1,'first','first',1),(1,1,'second','second',2);
+ INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'yes',1 FROM messages;
+ CREATE TABLE retained_boosts(boost_id INTEGER REFERENCES boosts(id));
+ INSERT INTO retained_boosts SELECT max(id) FROM boosts`); err != nil {
+		t.Fatal(err)
+	}
+	token := webtest.Token(t, admin.Get("/rooms/1", 200))
+	response := admin.Post("/rooms/1", url.Values{"_method": {"DELETE"}, "authenticity_token": {token}}, 302)
+	id := response.Header().Get("X-Request-ID")
+	var attempts []string
+	worker := job.WithObserver(t.Context(), func(ctx context.Context, event job.Event) {
+		if event.Kind == job.Started {
+			attempts = append(attempts, job.CurrentEnvironment(ctx).RequestID)
+		}
+	})
+	poll := domain.RoomCleanup(db)
+	var constraint interface{ Code() int }
+	const foreignKey = 787 // SQLITE_CONSTRAINT_FOREIGNKEY
+	if ok, err := poll(worker); !ok || !errors.As(err, &constraint) || constraint.Code() != foreignKey {
+		t.Fatalf("expected blocked cascade, got %v %v", ok, err)
+	}
+	// Once deletes one message at a time. The first delete commits, but
+	// the restriction on the second boost must preserve its parent.
+	check := func(want int) {
+		t.Helper()
+		var rooms, messages, boosts, jobs, members int
+		if err := db.QueryRow(`SELECT (SELECT count(*) FROM rooms WHERE id=1 AND type='Rooms::Closed'),
+ (SELECT count(*) FROM messages),(SELECT count(*) FROM boosts),
+ (SELECT count(*) FROM grail_jobs_pending WHERE queue='rooms.destroy'),
+ (SELECT count(*) FROM memberships WHERE room_id=1)`).Scan(&rooms, &messages, &boosts, &jobs, &members); err != nil {
+			t.Fatal(err)
+		}
+		if rooms != want || messages != want || boosts != want || jobs != want || members != 0 {
+			t.Fatalf("rooms %d messages %d boosts %d jobs %d memberships %d", rooms, messages, boosts, jobs, members)
+		}
+	}
+	check(1)
+	result, err := db.Exec(`DELETE FROM retained_boosts;
+ UPDATE grail_jobs_pending SET available_at=0 WHERE queue='rooms.destroy' AND attempts=1 AND token IS NULL AND failed_at IS NULL AND last_error IS NOT NULL`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("expected one retry, got %d: %v", n, err)
+	}
+	if ok, err := poll(worker); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	check(0)
+	if id == "" || !slices.Equal(attempts, []string{id, id}) {
+		t.Fatalf("request %q reached attempts %q", id, attempts)
+	}
+}

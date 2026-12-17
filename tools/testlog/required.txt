@@ -719,11 +719,14 @@ github.com/mbriggs/grail/examples/once/web.TestModeration
 github.com/mbriggs/grail/examples/once/web.TestPeopleVisibility
 github.com/mbriggs/grail/examples/once/domain.TestHistoryPreviews
 github.com/mbriggs/grail/examples/once/domain.TestHistoryAccess
+github.com/mbriggs/grail/examples/once/domain.TestLargeRoomMembership
+github.com/mbriggs/grail/examples/once/domain.TestRoomGrantRollback
 github.com/mbriggs/grail/examples/once/web.TestMessageCards
 github.com/mbriggs/grail/examples/once/web.TestMessageSnapshot
 github.com/mbriggs/grail/examples/once/web.TestTimelineDuringReload
 github.com/mbriggs/grail/examples/once/web.TestMessageHistory
 github.com/mbriggs/grail/examples/once/web.TestRoomManagement
+github.com/mbriggs/grail/examples/once/web.TestRoomCleanupDependentFailure
 github.com/mbriggs/grail/examples/once/web.TestRoomBroadcasts
 github.com/mbriggs/grail/examples/once/web.TestRoomSelfRemoval
 github.com/mbriggs/grail/examples/once/web.TestWelcome

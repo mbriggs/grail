@@ -7247,3 +7247,17 @@ overlay that read the latest card template mid-request, returning 200
 instead of 304. Targeted SQLite and PostgreSQL timeline tests passed
 under race. Once cached response and fragment tests passed all 173
 assertions across 27 cases.
+
+### Room grants and cleanup
+
+Once lists active users but accepts IDs through User.where. Grail
+rejects stale selections atomically. Before the fix, a retained
+membership let a banned grantee pass validation and commit a rename.
+Both ports passed grant rollback and 65,536-member edits under race.
+SQLite also passed 504 room transitions. The live Once room model and
+closed controller passed 20 tests with 73 assertions.
+
+Both ports retried a room deletion blocked by a boost foreign key
+with the original HTTP request ID. PostgreSQL rolled back both deletes.
+SQLite followed Once Room#destroy_one_message_at_a_time, committing
+the first delete and resuming at the blocked message.

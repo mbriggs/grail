@@ -44,12 +44,12 @@ func ChangeInvolvement(ctx context.Context, db *sql.DB, user, room int64, mode s
 		if old.Mode == mode {
 			return nil
 		}
-		member, err := Memberships.Update(ctx, tx, room, user, Memberships.Involvement.Set(mode))
+		_, err = Memberships.Update(ctx, tx, room, user, Memberships.Involvement.Set(mode))
 		if err != nil {
 			return err
 		}
 		if !old.Direct && (mode == "invisible" || old.Mode == "invisible") {
-			return refreshDirectories(ctx, tx, nil, []Membership{member})
+			return refreshDirectories(ctx, tx, nil, []int64{user})
 		}
 		return nil
 	})

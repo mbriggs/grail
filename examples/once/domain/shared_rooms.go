@@ -274,14 +274,20 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 }
 
 func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) error {
-	before, err := Memberships.Where(Memberships.RoomID.Eq(id)).All(ctx, tx)
+	members := Memberships.Where(Memberships.RoomID.Eq(id))
+	before, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members.Query()))
 	if err != nil {
 		return err
 	}
 	if err := change.applyMembers(ctx, tx, id); err != nil {
 		return err
 	}
-	after, err := Memberships.Where(Memberships.RoomID.Eq(id)).All(ctx, tx)
+	// A ban retains memberships. Count only active grantees so a stale
+	// selection fails even when the banned user was already a member.
+	if change.Type != Open {
+		members = members.Join(Memberships.User.Where(Users.Status.Eq("active")).Join("grantee"))
+	}
+	after, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members.Query()))
 	if err != nil {
 		return err
 	}
@@ -295,14 +301,14 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) er
 	return refreshDirectories(ctx, tx, before, after)
 }
 
-func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []Membership) error {
+func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []int64) error {
 	// Only notify former and current members. The payload carries no room data.
 	users := map[int64]bool{}
-	for _, m := range before {
-		users[m.UserID] = false
+	for _, user := range before {
+		users[user] = false
 	}
-	for _, m := range after {
-		users[m.UserID] = true
+	for _, user := range after {
+		users[user] = true
 	}
 	batch := make([]cable.Broadcast, 0, len(users))
 	for user, retained := range users {
