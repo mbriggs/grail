@@ -17,13 +17,7 @@ func observeRequests(next http.Handler, logger *slog.Logger) http.Handler {
 	return web.RequestIDs(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		id := web.RequestID(r.Context())
-		env := job.CurrentEnvironment(r.Context())
-		env.RequestID = id
-		ctx, err := job.WithEnvironment(r.Context(), env)
-		if err != nil {
-			web.Failure(w, r, err)
-			return
-		}
+		ctx := r.Context()
 		next.ServeHTTP(w, r.WithContext(job.WithObserver(ctx, observe)))
 		logger.InfoContext(ctx, "request", "request_id", id, "duration", time.Since(start))
 	}))

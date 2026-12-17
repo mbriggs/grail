@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/calendar"
+	"github.com/mbriggs/grail/internal/requestid"
 )
 
 // Environment carries application settings and an optional request identifier across enqueue.
@@ -29,7 +30,8 @@ type environmentKey struct{}
 
 type environmentState struct {
 	Environment
-	location *time.Location
+	location       *time.Location
+	requestAtScope string
 }
 
 // WithEnvironment scopes future submissions to env, including nested jobs.
@@ -44,12 +46,18 @@ func WithEnvironment(ctx context.Context, env Environment) (context.Context, err
 	if err != nil {
 		return ctx, fmt.Errorf("job: invalid time zone: %w", err)
 	}
-	return context.WithValue(ctx, environmentKey{}, environmentState{env, location}), nil
+	return context.WithValue(ctx, environmentKey{}, environmentState{env, location, requestid.Get(ctx)}), nil
 }
 
 // CurrentEnvironment returns a copy of the current settings.
 func CurrentEnvironment(ctx context.Context) Environment {
 	state, _ := ctx.Value(environmentKey{}).(environmentState)
+	// A new HTTP request supersedes any outer correlation ID. An explicit
+	// environment inside that request wins, even when restoring a job
+	// with no ID on a worker running in the request context.
+	if id := requestid.Get(ctx); id != state.requestAtScope {
+		state.RequestID = id
+	}
 	return state.Environment
 }
 

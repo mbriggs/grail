@@ -808,8 +808,8 @@ outside this middleware. Incoming IDs are ignored so callers cannot
 choose a log key. Mount public cacheable files separately so a shared
 response cannot replay a previous request's ID.
 
-To correlate background work, copy the identifier into the
-[enqueue environment](../job/README.md#request-correlation).
+Jobs enqueued with the request context inherit the identifier in their
+[environment](../job/README.md#request-correlation).
 [Stockroom](../examples/store/observe.go) attaches its own logger
 and times queries through pgx.
 

@@ -160,19 +160,15 @@ Batch callbacks capture settings at `StartBatch`. Recurring jobs capture them wh
 
 ## Request correlation
 
-When a job originates in a browser request, opt in before enqueueing.
+With [web.RequestIDs](../web/README.md#request-ids) mounted, pass the
+request context to enqueue. The job inherits the server-generated ID.
 
 ```go
-env := job.CurrentEnvironment(ctx)
-env.RequestID = web.RequestID(ctx)
-ctx, err := job.WithEnvironment(ctx, env)
-if err != nil {
-    return err
-}
 return reports.Enqueue(ctx, tx, reportID)
 ```
 
-Use a server-generated identifier. The optional field accepts up to
+An explicit `WithEnvironment` replaces that ID. Use only server-generated
+values. The optional field accepts up to
 128 ASCII letters, digits, underscores or hyphens. Both engines store the ID
 with the locale and time zone and include it in attempt error reports.
 PostgreSQL also includes it in `job.LogEvents`. Copy the current environment when changing

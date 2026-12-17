@@ -1996,10 +1996,14 @@ sanitized caller IDs. A customer could deliberately reuse someone
 else's correlation key, so Grail generates its own even behind a proxy.
 A trusted ingress can keep its own identifier separately.
 
-Stockroom copies `web.RequestID(ctx)` into `job.Environment.RequestID`
-before dispatch. This adds a small JSON field per PostgreSQL job. The
-worker restores it alongside locale and time zone. A job ID identifies
-one subscriber's delivery, while the request ID groups every delivery
+Once calls `PasswordsMailer.reset(user).deliver_later`. Active Job
+serializes locale and time zone and Solid Queue stores that payload.
+Grail also carries the server-generated ID into jobs on both engines.
+Mounting `web.RequestIDs` opts in. A private context key removes the
+copy step from Campfire, Stockroom and generated password controllers
+without a dependency between web and job. A later `WithEnvironment`
+can replace or clear the ID. Each correlated job stores one JSON field.
+A job ID identifies one subscriber's delivery, while the request ID groups every delivery
 from the edit. Store neither the request context nor its cancellation,
 headers or arbitrary report fields. An unrelated nested attempt clears
 the outer request field.

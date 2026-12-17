@@ -359,6 +359,7 @@ github.com/mbriggs/grail/job/sqlite.TestCheckpointGraceExpiry
 github.com/mbriggs/grail/job.TestSubmissionTimes
 github.com/mbriggs/grail/job.TestContinuationSequence
 github.com/mbriggs/grail/job.TestEnvironmentAttempts
+github.com/mbriggs/grail/job.TestRequestEnvironment
 github.com/mbriggs/grail/job/sqlite.TestEnvironmentAttempts
 github.com/mbriggs/grail/job/sqlite.TestEnvironmentBatchAndSchedule
 github.com/mbriggs/grail/job/sqlite.TestEnvironmentUpgrade

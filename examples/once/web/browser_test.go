@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -237,7 +238,8 @@ func TestBrowserLogin(t *testing.T) {
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var path string
-		worker := domain.PasswordMailer{Passwords: links, Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
+		worker := domain.PasswordMailer{Passwords: links, Origin: "https://campfire.example", From: "team@example.org", Deliver: func(ctx context.Context, m mailer.Message) error {
+			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
 			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
 				return fmt.Errorf("wrong reset recipient")
 			}

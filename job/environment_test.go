@@ -3,6 +3,8 @@ package job
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/web"
 )
 
 var eastern = Environment{Locale: "fr", TimeZone: "Eastern Time (US & Canada)"}
@@ -35,6 +38,37 @@ func TestEnvironment(t *testing.T) {
 		if offset != want*3600 {
 			t.Fatal(month, offset)
 		}
+	}
+}
+
+func TestRequestEnvironment(t *testing.T) {
+	t.Parallel()
+	outer := eastern
+	outer.RequestID = "outer"
+	parent, err := WithEnvironment(t.Context(), outer)
+	check(t, err)
+	r := httptest.NewRequestWithContext(parent, "GET", "/", nil)
+	r.Header.Set("X-Request-ID", "caller")
+	web.RequestIDs(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		want := eastern
+		want.RequestID = w.Header().Get("X-Request-ID")
+		if want.RequestID == "" || want.RequestID == "outer" || want.RequestID == "caller" || CurrentEnvironment(ctx) != want {
+			t.Fatalf("request settings %+v, want %+v", CurrentEnvironment(ctx), want)
+		}
+		explicit, err := WithEnvironment(ctx, outer)
+		check(t, err)
+		if CurrentEnvironment(explicit) != outer || web.RequestID(explicit) != want.RequestID {
+			t.Fatal("job override changed the HTTP ID or lost the explicit ID")
+		}
+		plain, err := restoreEnvironment(ctx, []byte("{}"))
+		check(t, err)
+		if CurrentEnvironment(plain) != (Environment{}) || CurrentEnvironment(ctx) != want {
+			t.Fatal("worker and plain job shared settings")
+		}
+	})).ServeHTTP(httptest.NewRecorder(), r)
+	if CurrentEnvironment(parent) != outer {
+		t.Fatal("request changed parent")
 	}
 }
 

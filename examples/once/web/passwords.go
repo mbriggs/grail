@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
-	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
@@ -91,12 +90,6 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	} else if !ok {
 		return c.reject("Too many requests. Try again in a few minutes.")
-	}
-	env := job.CurrentEnvironment(ctx)
-	env.RequestID = web.RequestID(ctx)
-	ctx, err = job.WithEnvironment(ctx, env)
-	if err != nil {
-		return nil, err
 	}
 	if err := domain.RequestReset(ctx, c.DB, email); err != nil {
 		return nil, err
