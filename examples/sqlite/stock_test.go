@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
 )
 
 func TestStockDisplays(t *testing.T) {
@@ -470,5 +471,24 @@ func TestStockChannel(t *testing.T) {
 	})
 	if err != actioncable.ErrReject || len(got) != 1 || got[0] != (StockChange{tea.ID, 8, saved.LockVersion}) {
 		t.Fatal(got, err)
+	}
+}
+
+func TestStockQueries(t *testing.T) {
+	ctx, shop := catalog(t)
+	product, err := inventory.Products.Find(ctx, shop.DB, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, takeCount := testdb.SQLiteQueries(t, shop.DB)
+	// BEGIN, guarded update, broadcast and COMMIT.
+	saved, err := UpdateStock(ctx, db, product, 8)
+	if count := takeCount(); err != nil || saved.InventoryCount != 8 || count != 4 {
+		t.Fatalf("update used %d calls, count %d, error %v", count, saved.InventoryCount, err)
+	}
+	// A stale writer rolls back without publishing.
+	_, err = UpdateStock(ctx, db, product, 9)
+	if count := takeCount(); !errors.Is(err, record.ErrStale) || count != 3 {
+		t.Fatalf("stale update used %d calls, error %v", count, err)
 	}
 }

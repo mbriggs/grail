@@ -1,0 +1,158 @@
+package testdb
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"sync/atomic"
+	"testing"
+
+	"github.com/mbriggs/grail/internal/sqlitefile"
+)
+
+// SQLiteQueries opens a separate pool on the same SQLite test file.
+// Pass the pool to the application. Calling the returned function takes
+// the count since the previous call and resets it to zero. Cleanup closes
+// the pool. Use the original pool for setup and independent checks.
+//
+// Counts driver calls for queries and executions (including prepared
+// statements), begin, commit and rollback. One SQL script counts once.
+// Preparation, connection setup and trigger bodies are excluded. The count
+// includes failed calls and all goroutines using the returned pool.
+// Requires the modernc.org/sqlite driver registered by the application.
+func SQLiteQueries(t testing.TB, db *sql.DB) (*sql.DB, func() int64) {
+	t.Helper()
+	var path string
+	if err := db.QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	if path == "" {
+		t.Fatal("testdb: SQLiteQueries needs a file-backed database")
+	}
+	dsn, err := sqlitefile.ApplicationDSN(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter := &queryCounter{base: db.Driver(), dsn: dsn}
+	pool := sql.OpenDB(counter)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() {
+		if err := pool.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := pool.PingContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return pool, func() int64 { return counter.count.Swap(0) }
+}
+
+type queryCounter struct {
+	base  driver.Driver
+	dsn   string
+	count atomic.Int64
+}
+
+func (q *queryCounter) Driver() driver.Driver { return q.base }
+
+func (q *queryCounter) Connect(ctx context.Context) (driver.Conn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	conn, err := q.base.Open(q.dsn)
+	if err != nil {
+		return nil, err
+	}
+	c, ok := conn.(sqliteConn)
+	if !ok {
+		return nil, errors.Join(errors.New("testdb: SQLiteQueries requires modernc.org/sqlite"), conn.Close())
+	}
+	return countedConn{c, &q.count}, nil
+}
+
+// Keep database/sql's context-aware execution, cancellation and pool checks.
+type sqliteConn interface {
+	driver.Conn
+	driver.ConnBeginTx
+	driver.ConnPrepareContext
+	driver.ExecerContext
+	driver.QueryerContext
+	driver.Pinger
+	driver.SessionResetter
+	driver.Validator
+}
+
+type countedConn struct {
+	sqliteConn
+	count *atomic.Int64
+}
+
+func (c countedConn) Unwrap() driver.Conn { return c.sqliteConn }
+
+func (c countedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.count.Add(1)
+	return c.sqliteConn.QueryContext(ctx, query, args)
+}
+
+func (c countedConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	c.count.Add(1)
+	return c.sqliteConn.ExecContext(ctx, query, args)
+}
+
+func (c countedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	c.count.Add(1)
+	tx, err := c.sqliteConn.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return countedTx{tx, c.count}, nil
+}
+
+type countedTx struct {
+	driver.Tx
+	count *atomic.Int64
+}
+
+func (tx countedTx) Commit() error {
+	tx.count.Add(1)
+	return tx.Tx.Commit()
+}
+
+func (tx countedTx) Rollback() error {
+	tx.count.Add(1)
+	return tx.Tx.Rollback()
+}
+
+type sqliteStmt interface {
+	driver.Stmt
+	driver.StmtExecContext
+	driver.StmtQueryContext
+}
+
+type countedStmt struct {
+	sqliteStmt
+	count *atomic.Int64
+}
+
+func (c countedConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	stmt, err := c.sqliteConn.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	s, ok := stmt.(sqliteStmt)
+	if !ok {
+		return nil, errors.Join(errors.New("testdb: SQLiteQueries needs context-aware statements"), stmt.Close())
+	}
+	return countedStmt{s, c.count}, nil
+}
+
+func (s countedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	s.count.Add(1)
+	return s.sqliteStmt.ExecContext(ctx, args)
+}
+
+func (s countedStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	s.count.Add(1)
+	return s.sqliteStmt.QueryContext(ctx, args)
+}

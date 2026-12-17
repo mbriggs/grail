@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -106,4 +107,77 @@ func TestPostgres(t *testing.T) {
 	if err := admin.QueryRow(ctx, "SELECT count(*) FROM pg_database WHERE datname=ANY($1)", names).Scan(&left); err != nil || left != 0 || len(names) != 2 {
 		t.Fatal(names, left, err)
 	}
+}
+
+func TestSQLiteQueries(t *testing.T) {
+	ctx := t.Context()
+	setup := testdb.SQLite(t, migrations)
+	db, take := testdb.SQLiteQueries(t, setup)
+	check := func(want int64) {
+		t.Helper()
+		if n := take(); n != want {
+			t.Fatalf("got %d driver calls, want %d", n, want)
+		}
+	}
+	if _, err := setup.Exec("INSERT INTO items VALUES(1)"); err != nil {
+		t.Fatal(err)
+	}
+	put, err := db.PrepareContext(ctx, "INSERT INTO orders VALUES(?)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer put.Close()
+	get, err := db.Prepare("SELECT count(*) FROM orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer get.Close()
+	check(0)
+	for _, id := range []int{1, 2, 1} {
+		if _, err := put.ExecContext(ctx, id); (err != nil) != (id == 2) {
+			t.Fatalf("item %d: %v", id, err)
+		}
+	}
+	var n int
+	if err := get.QueryRow().Scan(&n); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	check(4)
+	for _, commit := range []bool{true, false} {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(1)
+		if _, err := tx.Exec("INSERT INTO orders VALUES(1)"); err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		if commit {
+			err = tx.Commit()
+		} else {
+			err = tx.Rollback()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(2)
+	}
+	if err := setup.QueryRow("SELECT count(*) FROM orders").Scan(&n); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	check(0)
+	db.SetMaxOpenConns(4)
+	var group sync.WaitGroup
+	for range 32 {
+		group.Go(func() {
+			var id int
+			if err := db.QueryRowContext(ctx, "SELECT id FROM items").Scan(&id); err != nil || id != 1 {
+				t.Error(id, err)
+			}
+		})
+	}
+	group.Wait()
+	check(32)
+	check(0)
 }

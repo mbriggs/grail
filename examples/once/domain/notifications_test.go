@@ -2,7 +2,6 @@ package domain
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -190,34 +190,23 @@ func TestDeviceExpiry(t *testing.T) {
 	}
 }
 
-type badgeQueries struct {
-	*sql.DB
-	count int
-}
-
-func (db *badgeQueries) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	db.count++
-	return db.DB.QueryContext(ctx, query, args...)
-}
-
 func TestPushBadgeBatch(t *testing.T) {
 	pool, _ := presenceDB(t)
-	db := &badgeQueries{DB: pool}
-	if _, err := db.Exec("UPDATE memberships SET unread_at=1 WHERE user_id=1"); err != nil {
+	db, takeCount := testdb.SQLiteQueries(t, pool)
+	if _, err := pool.Exec("UPDATE memberships SET unread_at=1 WHERE user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 4; i++ {
-		if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+		if _, err := pool.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(?,?,'key','auth','agent',1,1)`, 1+i%2, fmt.Sprint(i)); err != nil {
 			t.Fatal(err)
 		}
 		if i%2 != 0 {
 			continue
 		}
-		db.count = 0
 		devices, err := destinations(t.Context(), db, " ORDER BY p.id")
-		if err != nil || len(devices) != i || db.count != 1 {
-			t.Fatalf("%d devices in %d queries: %v", len(devices), db.count, err)
+		if count := takeCount(); err != nil || len(devices) != i || count != 1 {
+			t.Fatalf("%d devices in %d queries: %v", len(devices), count, err)
 		}
 		for _, d := range devices {
 			if d.badge != int(2-d.UserID) {

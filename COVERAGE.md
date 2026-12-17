@@ -7329,6 +7329,11 @@ failure. The SQLite login previously loaded account branding even on
 success. TestSessionQueries counted six statements before and five
 after deferring that read, including the address check, credential
 lookup, BEGIN, guarded insert and COMMIT. The form uses one statement,
-a rejected login three and the signed-in account two. The counter
-observes direct driver calls and counts both boundaries per successful
-BeginTx. Once passed 19 session tests with 59 assertions.
+a rejected login three and the signed-in account two. Once passed
+19 session tests with 59 assertions.
+
+TestSQLiteQueries counts each transaction boundary when it runs,
+prepared executions, failed writes and 32 concurrent reads. TestStockQueries
+observed four calls on commit and three on a stale edit. Omitting rollback
+in an overlay failed both tests. TestReleasedShop ran the SQLite guide
+twice and passed the PostgreSQL rehearsal too.

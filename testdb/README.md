@@ -198,3 +198,43 @@ go test -count=2 -run '^TestResetDelivery$' ./web
 This checks two immediate polls after a successful enqueue. It cannot
 rule out a second job scheduled for later or a transport retry after an
 ambiguous delivery. No provider sees the message.
+
+## Count SQLite calls
+
+Use the original database for fixtures and a second pool for the operation
+under test. Both pools see committed changes to the same file. Both close
+automatically. In the SQLite shop above, save this as `web/queries_test.go`.
+
+```go
+package web_test
+
+import (
+    "testing"
+
+    "example.com/shop/domain"
+    "github.com/mbriggs/grail/testdb"
+)
+
+func TestUserCount(t *testing.T) {
+    setup := privateDB(t)
+    db, takeCount := testdb.SQLiteQueries(t, setup)
+    if _, err := domain.Users.Count(t.Context(), db); err != nil {
+        t.Fatal(err)
+    }
+    if n := takeCount(); n != 1 {
+        t.Fatalf("counting users used %d calls", n)
+    }
+}
+```
+
+Each call to `takeCount()` resets the count. It includes queries, writes,
+prepared statement executions and transaction boundaries, even on failure.
+One call that sends several SQL statements counts once. Preparing a statement
+and work inside triggers add nothing. All goroutines using the measured pool
+contribute, so run unrelated workers on the setup pool. No SQL or argument
+values are collected.
+
+See [Campfire sign-in](../examples/once/web/session_queries_test.go) for a
+request budget and [Inventory](../examples/sqlite/stock_test.go) for a stale
+write that rolls back. The helper requires a file and the application's
+registered `modernc.org/sqlite` driver.

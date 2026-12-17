@@ -773,6 +773,12 @@ injects a local capture function into the generated mailer and calls its
 poll function explicitly. This covers delivery through the real queue
 on both engines. Provider acceptance remains outside that check.
 
+Rails counts SQL events inside an assertion block. Grail's
+[SQLite query counter](../testdb/README.md#count-sqlite-calls) counts
+driver calls on one test pool across request handlers and transactions.
+A script sent in one call counts once. PostgreSQL tests can use the
+native pgx query tracer.
+
 [SQLite capture](../COVERAGE.md#sqlite-mail-capture) compares the same
 sequential deliveries with Action Mailer's test helper. Like PostgreSQL,
 SQLite commits each message with its job and lists by job ID. Rails

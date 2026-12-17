@@ -233,7 +233,10 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	}
 	checkImports()
 	env = append(env, "SHOP_TEST_ADMIN_URL="+os.Getenv("GRAIL_TEST_URL"), "GRAIL_APP_TEST_URL=", "DATABASE_URL=invalid")
-	out := run("go", "test", "-v", "-count=2", "-run", "^TestResetDelivery$", "./web")
+	out := run("go", "test", "-v", "-count=2", "-run", "^Test(ResetDelivery|UserCount)$", "./web")
+	if backend == "sqlite" && strings.Count(out, "--- PASS: TestUserCount (") != 2 {
+		t.Fatal(out)
+	}
 	if strings.Count(out, "--- PASS: TestResetDelivery (") != 2 || strings.Contains(out, "--- SKIP:") {
 		t.Fatal(out)
 	}
@@ -242,6 +245,9 @@ func releasedShop(t *testing.T, backend string, env []string) {
 // Compile the actual code blocks so a stale example fails the rehearsal.
 func installGuide(t *testing.T, dir, backend string) {
 	t.Helper()
+	if backend == "sqlite" {
+		installExample(t, "../../testdb/README.md", "Count SQLite calls", filepath.Join(dir, "web", "queries_test.go"))
+	}
 	engine := map[string]string{"postgres": "PostgreSQL", "sqlite": "SQLite"}[backend]
 	for file, heading := range map[string]string{"database_test.go": engine, "reset_delivery_test.go": "Delivery and sign-in"} {
 		installExample(t, "../../testdb/README.md", heading, filepath.Join(dir, "web", file))

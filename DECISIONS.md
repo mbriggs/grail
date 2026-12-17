@@ -3374,6 +3374,26 @@ Successful reads and writes add no queries. Net changes are 32 framework
 lines, 16 application lines and 80 test lines. Generated code is unchanged.
 Build costs and allocations remain unmeasured.
 
+### D123. Count SQLite calls on a dedicated test pool
+
+Once counts SQL during boosts and search through Active Support
+notifications. Grail can isolate a request by passing a measured
+`*sql.DB` to the application and leaving fixture writes on the original
+pool. Use `testdb.SQLiteQueries` for file-backed SQLite tests. Each
+call to the returned function takes the count and starts a new interval.
+Keep pgx tracing for PostgreSQL. No global subscriber or SQL capture is
+needed. Tests that inspect bind widths or inject faults still own those
+probes.
+
+The generated shop counts one read. Campfire removes 88 lines across
+three tests, including the driver wrapper and two query-only counters.
+Inventory checks the commit and rollback paths. The helper adds 158
+framework lines and one optional function. Application binaries and
+generated code are unchanged. Opening the measured pool adds one file
+lookup and connection setup outside the count. It cannot see another
+pool's uncommitted state or distinguish statements within one script.
+Test build costs and allocation changes remain unmeasured.
+
 ## Pending
 
 None.

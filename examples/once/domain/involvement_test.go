@@ -1,14 +1,13 @@
 package domain
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
 )
 
 func TestInvolvementCommit(t *testing.T) {
@@ -44,30 +43,20 @@ func TestInvolvementCommit(t *testing.T) {
 	}
 }
 
-type settingsReads struct {
-	sessionDB
-	count int
-}
-
-func (d *settingsReads) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	d.count++
-	return d.sessionDB.QueryContext(ctx, query, args...)
-}
-
 func TestInvolvementSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
-	reads := &settingsReads{sessionDB: db}
-	viewer, err := currentViewer(ctx, reads, token, time.Now())
+	reads, takeCount := testdb.SQLiteQueries(t, db)
+	viewer, err := CurrentViewer(ctx, reads, token)
 	if err != nil {
 		t.Fatal(err)
 	}
 	settings, err := RoomInvolvement(ctx, reads, viewer.UserID, 1)
-	if err != nil || settings.Mode != "mentions" || settings.Direct || reads.count != 2 {
-		t.Fatalf("session and settings took %d reads: %+v %v", reads.count, settings, err)
+	if count := takeCount(); err != nil || settings.Mode != "mentions" || settings.Direct || count != 2 {
+		t.Fatalf("session and settings took %d reads: %+v %v", count, settings, err)
 	}
 	// A second request resolves the same session just before revocation.
-	viewer, err = currentViewer(ctx, reads, token, time.Now())
+	viewer, err = CurrentViewer(ctx, reads, token)
 	if err != nil {
 		t.Fatal(err)
 	}
