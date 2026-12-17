@@ -145,6 +145,22 @@ try {
   })
   assert.ok(Math.abs((await reading.boundingBox()).y - beforeReconnect) < 2)
   assert.equal(await other.getByText("Catch up 16", {exact:true}).count(), 0)
+
+  // One full page in an empty room must replace even a stale article
+  // from another room. Never trust the client's list of visible IDs.
+  const stale = await other.locator("article").first().evaluate(article => article.outerHTML)
+  for (const tab of [page,other]) {
+    await tab.goto(url+"/rooms/2")
+    await tab.waitForSelector("[data-connected]",{state:"attached"})
+    assert.equal(await tab.locator("article").count(),0)
+  }
+  await cableConnection(page, "disconnect")
+  const exact = Array.from({length:40},(_,i)=>"Full page "+i)
+  await interrupt(async () => {
+    await other.locator("#messages_room_2").evaluate((room,html) => room.insertAdjacentHTML("beforeend",html), stale)
+    for (const body of exact) await post(page,body)
+  })
+  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(),exact)
 } finally {
   await browser.close()
 }

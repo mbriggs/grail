@@ -78,3 +78,7 @@ rooms/closeds_controller 18,42,53,58 | web.TestRoomBroadcasts,web.TestRoomManage
 rooms/closeds_controller 69,81 | web.TestRoomManagement,domain.TestRoomMatrix,web.TestRoomSelfRemoval | Reject direct conversion. After self-removal redirect straight home with the same alert. Direct visits to inaccessible rooms return 404.
 rooms/directs_controller 8,17 | web.TestRoomManagement,domain.TestDirectRoomRace | Include the requester and reuse the conversation for the same set of participants.
 rooms/directs_controller 24,35,45,55 | web.TestRoomManagement,domain.TestRoomCleanup | Allow a participant to delete a direct conversation. Reject outsiders and attempts to delete shared rooms through this route. Run cleanup to verify deletion.
+rooms/involvements_controller 8,13,29,38,47 | web.TestInvolvement,web.TestInvolvementRace | Check every mode transition, including non-admin updates. Refresh only the member crossing the shared room visibility boundary.
+rooms/refreshes_controller 8,23,32 | web.TestBrowserMissedMessages,web.TestBrowserCatchUp,web.TestMessageHistory | Rebuild from authorized history instead of taking shown IDs and a client clock. Remove deleted and foreign posts and reconcile edits with new arrivals.
+rooms/refreshes_controller 57 | web.TestMessageHistory | Recheck membership before honoring a history validator or returning a page.
+rooms/refreshes_controller 65,77 | web.TestBrowserMissedMessages | Recover exactly 40 and 45 missed posts. Page backward to overlap the previous window instead of sending a Turbo incomplete marker.
