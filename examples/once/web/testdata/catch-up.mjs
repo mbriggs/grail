@@ -100,11 +100,17 @@ try {
   // Another interruption, this time with an edit next to the kept post.
   await posts.filter({hasText:"Newest before"}).waitFor()
   await cableConnection(tab,"disconnect")
-  await messageAction(other.locator("article").filter({hasText:"Newest before"}),"Edit message")
-  const edit = other.locator("article lexxy-editor [contenteditable=true]")
-  await edit.press("ControlOrMeta+a")
-  await edit.pressSequentially("Updated neighbor")
-  await edit.press("Control+Enter")
+  async function revise(text, replacement) {
+    const article = other.locator("article").filter({hasText:text})
+    await messageAction(article,"Edit message")
+    const edit = other.locator("article lexxy-editor [contenteditable=true]")
+    await edit.filter({hasText:text}).waitFor()
+    await edit.press("ControlOrMeta+a")
+    await edit.pressSequentially(replacement)
+    assert.equal(await edit.textContent(),replacement)
+    await edit.press("Control+Enter")
+  }
+  await revise("Newest before","Updated neighbor")
   await other.locator("article message-content").filter({hasText:"Updated neighbor"}).waitFor()
   await send(other,"Missed again")
   await cableConnection(tab,"connect")
@@ -156,6 +162,51 @@ try {
   assert.deepEqual((await posts.allTextContents()).slice(-2),["While hidden","Still connected"])
   assert.equal(await field.textContent(),"Draft on return")
   assert.ok(await seen.evaluate(node=>node.isConnected))
+
+  // Keep the reader's place when an earlier post grows or disappears.
+  // Exercise both native scroll anchoring and browsers without it.
+  for (const width of [390,1280]) {
+    await tab.setViewportSize({width,height:844})
+    await field.press("ControlOrMeta+a")
+    await send(tab,"Separator "+width)
+    const text = "First in group "+width
+    await send(other,text)
+    await send(other,"Reading "+width)
+    const reading = posts.filter({hasText:"Reading "+width})
+    const offset = () => reading.evaluate(node => node.getBoundingClientRect().top)
+    await reading.waitFor()
+    // Leave room below the reader so scroll clamping cannot hide a jump.
+    for (let i=0;i<7;i++) await send(other,"Later "+width+" "+i)
+    await posts.filter({hasText:"Later "+width+" 6"}).waitFor()
+    await tab.evaluate(() => {
+      document.documentElement.style.overflowAnchor = innerWidth < 500 ? "none" : "auto"
+    })
+    await reading.evaluate(node => node.scrollIntoView({block:"center"}))
+    const article = other.locator("article").filter({hasText:text})
+    const target = tab.locator("article").filter({hasText:text})
+    const top = await offset()
+    const stable = async change => {
+      const delta = await offset() - top
+      assert.ok(Math.abs(delta) < 2, change+" shifted the reader by "+delta+"px at "+width)
+    }
+    await revise(text,text+" expanded".repeat(15))
+    await target.filter({hasText:"expanded"}).waitFor()
+    await stable("edit")
+    await article.getByRole("button",{name:"Message options"}).click()
+    await article.getByRole("button",{name:"Thumbs up"}).click()
+    await target.locator(".boost-content").waitFor()
+    await stable("boost")
+    await messageAction(article,"Edit message")
+    other.once("dialog",dialog => dialog.accept())
+    await other.getByRole("button",{name:"Delete message"}).click()
+    await target.waitFor({state:"detached"})
+    await stable("deletion")
+    const below = "Later "+width+" 6"
+    assert.ok(await posts.filter({hasText:below}).evaluate(node => node.getBoundingClientRect().top >= innerHeight))
+    await revise(below,below+" beneath".repeat(15))
+    await posts.filter({hasText:below+" beneath"}).waitFor()
+    await stable("edit below the viewport")
+  }
 } finally {
   await browser.close()
 }

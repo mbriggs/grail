@@ -82,6 +82,15 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     return article
   }
 
+  // Keep the content below a live change in place. Measure the remaining
+  // shift after layout so native scroll anchoring never compensates twice.
+  function keepScroll(target, change) {
+    if (target.getBoundingClientRect().top >= innerHeight) return change()
+    const bottom = timeline.getBoundingClientRect().bottom
+    change()
+    window.scrollBy(0, timeline.getBoundingClientRect().bottom - bottom)
+  }
+
   function apply(stream) {
     const target = document.getElementById(stream.getAttribute("target"))
     if (!target || !timeline.contains(target)) return
@@ -89,7 +98,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     switch (stream.getAttribute("action")) {
       case "append":
         if (!node || document.getElementById(node.id)) return
-        if (target.matches(".boosts") && node.matches(".boost")) return target.append(node)
+        if (target.matches(".boosts") && node.matches(".boost")) return keepScroll(target, () => target.append(node))
         if (target !== timeline) return
         // An older window has a gap. Read arrivals in database order when
         // paging forward, including any edits and deletes made in the meantime.
@@ -102,10 +111,16 @@ function messages(timeline, subscribe, signal, refreshRooms) {
         else latest.hidden = false
         break
       case "replace":
-        if (node?.id === target.id && target !== timeline) target.replaceWith(node)
+        if (node?.id === target.id && target !== timeline) keepScroll(target, () => target.replaceWith(node))
         break
       case "remove":
-        if (target !== timeline) target.remove()
+        if (target !== timeline) keepScroll(target, () => {
+          const next = target.nextElementSibling
+          target.remove()
+          // Regroup before measuring. Revealing the next author's name
+          // changes the height before the removal observer runs.
+          group(next)
+        })
     }
   }
 

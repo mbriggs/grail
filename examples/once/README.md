@@ -546,7 +546,15 @@ reconnect it keeps the first visible post in place for a reader scrolled
 back in history. Unchanged posts keep their players and playback
 position. Message and boost drafts stay attached for posts still
 in the authorized window. Missed edits and boosts refresh around the
-open draft. Drafts live in the page and are lost on reload.
+open draft. Drafts live in the page and are lost on reload. Removing
+a post also removes its open editor when the reader reconnects.
+
+For live edits and boosts, [Once](testdata/grail_scroll_test.rb) keeps
+the content below the change in place. The [room](web/assets/room.js)
+also does this for deletions. It measures the shift after the browser
+lays out the change, including any newly visible author heading. The
+[browser check](web/testdata/catch-up.mjs) covers 390 and 1280 pixel
+viewports and changes below the visible area.
 
 [The delivery test](web/messages_test.go) checks identical HTTP and
 retained Turbo Stream payloads, rollback on broadcast failure, and loss
@@ -583,7 +591,7 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 ```sh
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
-for probe in setup_trace room_routes attachment_edit sound sound_browser badge ping visibility; do
+for probe in setup_trace room_routes attachment_edit sound sound_browser badge ping visibility scroll; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb
@@ -599,7 +607,7 @@ bin/rails test test/controllers/accounts/custom_styles_controller_test.rb test/s
 bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
 bin/rails test test/controllers/searches_controller_test.rb test/models/message/searchable_test.rb test/models/message_test.rb:102
 bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
-bin/rails test test/system/{message_id_spoofing,reconnecting,catching_up_after_a_dropped_connection}_test.rb
+bin/rails test test/system/{message_id_spoofing,reconnecting,catching_up_after_a_dropped_connection,messages_removed_while_away}_test.rb
 bin/rails test test/system/sending_messages_test.rb:68:88
 bin/rails test test/system/sharing_files_test.rb test/controllers/messages_controller_test.rb:86
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
