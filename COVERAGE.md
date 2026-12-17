@@ -6134,3 +6134,11 @@ per Discord JSON file. Full entry reads enforce 512 MiB and asset callers
 can lower that bound. Removing the extra byte check by Go overlay made
 TestArchiveBounds accept an understated stream. These are per-entry limits.
 Discovery does not validate message bodies or write rooms.
+
+The message readers replay Once’s six Slack general posts and three
+Discord channel posts plus a thread reply before attachment expansion.
+The example owns both export formats. It uses the same source keys for
+replies, preserves decimal Slack timestamps and sorts a day or channel
+at a time. Disabling the sort by overlay failed TestMessageOrder and
+TestSlackResume. The latter verifies interruption and replay of the
+reader only. Rendering, durable deduplication and delivery remain open.

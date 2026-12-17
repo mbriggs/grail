@@ -10,9 +10,10 @@ import (
 )
 
 type Plan struct {
-	Source string
-	Rooms  []Room
-	files  archive
+	Source  string
+	Members map[string]Person
+	Rooms   []Room
+	files   archive
 }
 
 type Room struct {
@@ -20,6 +21,7 @@ type Room struct {
 	General           bool `json:"is_general"`
 	Members           []string
 	Kind              string   `json:"-"`
+	Thread            bool     `json:"-"`
 	Parent            string   `json:"-"`
 	Files             []string `json:"-"`
 }
@@ -46,7 +48,11 @@ func (a archive) slack() (Plan, error) {
 			days[path.Dir(name)] = append(days[path.Dir(name)], name)
 		}
 	}
-	p := Plan{Source: "slack", files: a}
+	members, err := a.members()
+	if err != nil {
+		return Plan{}, err
+	}
+	p := Plan{Source: "slack", files: a, Members: members}
 	for _, list := range []string{"channels", "groups", "mpims", "dms"} {
 		name := list + ".json"
 		if a[name].open == nil {
@@ -82,10 +88,11 @@ func (a archive) discord() (Plan, error) {
 		}
 		r := Room{ID: c.ID, Name: cmp.Or(c.Name, "Discord"), Kind: c.Type, Files: []string{name}}
 		switch c.Type {
-		case "GuildPublicThread", "GuildNewsThread":
-			r.Parent = c.CategoryID
-			threads = append(threads, r)
-		case "GuildPrivateThread":
+		case "GuildPublicThread", "GuildNewsThread", "GuildPrivateThread":
+			r.Thread = true
+			if c.Type != "GuildPrivateThread" {
+				r.Parent = c.CategoryID
+			}
 			threads = append(threads, r)
 		default:
 			p.Rooms = append(p.Rooms, r)
