@@ -790,14 +790,19 @@ requires a published tag.
 
 Rails Strong Parameters allows UploadedFile. [params](../params/README.md#file-fields)
 accepts one explicitly permitted multipart header and [web](../web/README.md#files-and-secrets)
-reads it after size checks. [Campfire](../examples/once/domain/files.go)
+supports streaming after size checks. [Campfire](../examples/once/domain/files.go)
 owns the room membership query, size policy and SQLite file table.
 History loads the name and preview flag in the message query. Originals
 and PNG previews use [storage](../storage/README.md) for range handling.
 Campfire owns its image viewer and native file sharing controls.
 TestBrowserMessageFiles uses real Chromium downloads with a simulated
 share sheet. Once’s six sharing tests passed with 28 assertions.
-The SQLite example currently caps files at 1 MiB and quotes a filename.
+[Upload limits](../examples/once/README.md) accept Once's decimal
+sizes and explicit zero. Grail defaults to 1 MiB and rejects invalid
+configuration. Once defaults to unlimited and logs invalid values.
+Grail rejects a file over the configured limit with 400 or an oversized
+request with 413. Once returns 422 for a rejected attachment.
+Replies still quote a filename.
 [Media playback](../examples/once/web/testdata/media.mjs) exercises
 seeking and playback in Chromium with WAV and WebM. Once's audio,
 video and message helper tests passed 114 assertions. Campfire owns

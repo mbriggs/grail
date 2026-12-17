@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"context"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/web/webtest"
@@ -86,4 +88,68 @@ func TestMessageFiles(t *testing.T) {
 	reader.Get(path, 404)
 	reader.Get(preview, 404)
 	author.Get(path, 200)
+}
+
+func TestLargeMessageFile(t *testing.T) {
+	db, ada, pat := twoReaders(t)
+	t.Setenv("MAX_ATTACHMENT_SIZE", "2.5 MB")
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := webtest.New(t, app, "http://campfire.example")
+	s.SetCookie(&http.Cookie{Name: "session_token", Value: ada})
+	page := s.Get("/rooms/1", 200)
+	if !strings.Contains(page.Body.String(), `data-limit="2621440" data-limit-label="2.5 MiB"`) {
+		t.Fatal("missing limit")
+	}
+	token := webtest.Token(t, page)
+	post := func(data []byte, code int) {
+		t.Helper()
+		r := webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {token}}, webtest.File{Field: "message[attachment]", Name: "original", Data: data})
+		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
+		s.Do(r, code)
+	}
+	data := bytes.Repeat([]byte{1, 2, 3, 4, 5}, 1<<19)
+	post(append(data, 1), 400)
+	post(data, 200)
+	req := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
+	req.Header.Set("Range", "bytes=1048572-1048581")
+	got := s.Do(req, 206)
+	if !bytes.Equal(got.Body.Bytes(), data[1048572:1048582]) || got.Header().Get("Content-Range") != "bytes 1048572-1048581/2621440" {
+		t.Fatal(got.Header())
+	}
+
+	// The HTTP writer stalls after accepting the first bytes. Revocation
+	// must get the only database connection before delivery resumes.
+	db.SetMaxOpenConns(1)
+	req = httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
+	req.AddCookie(&http.Cookie{Name: "session_token", Value: pat})
+	dst := &firstWrite{ResponseRecorder: httptest.NewRecorder(), run: func() {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	defer func() {
+		if v := recover(); v != http.ErrAbortHandler || dst.Code != 200 || !bytes.Equal(dst.Body.Bytes(), data[:1<<20]) {
+			t.Fatalf("revoked download: panic %v, status %d, bytes %d", v, dst.Code, dst.Body.Len())
+		}
+	}()
+	app.ServeHTTP(dst, req)
+}
+
+type firstWrite struct {
+	*httptest.ResponseRecorder
+	run func()
+}
+
+func (w *firstWrite) Write(p []byte) (int, error) {
+	n, err := w.ResponseRecorder.Write(p)
+	if w.run != nil {
+		w.run()
+		w.run = nil
+	}
+	return n, err
 }

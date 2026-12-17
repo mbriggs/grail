@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/base64"
 	"errors"
+	"math"
 	"net/http"
 	"os"
 	"time"
@@ -114,7 +115,11 @@ func Routes(db *sql.DB) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	base := ApplicationController{DB: db, Alerts: alerts, Invites: invites, Limits: cache.NewMemoryCounters(1 << 20)}
+	limit, err := domain.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
+	if err != nil {
+		return nil, err
+	}
+	base := ApplicationController{FileLimit: limit, DB: db, Alerts: alerts, Invites: invites, Limits: cache.NewMemoryCounters(1 << 20)}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(key)
 		if err != nil {
@@ -141,7 +146,12 @@ func Routes(db *sql.DB) (*Application, error) {
 		http.ServeFileFS(w, r, worker, "service-worker.js")
 	})
 	public.Handle("GET /cable", sockets)
-	public.Handle("/", web.FormProtection{SessionCookie: sessionCookie, MaxUploads: 2, MaxBytes: (1 << 20) + (64 << 10)}.Handler(web.RequestIDs(web.ReportErrors(handler))))
+	forms := web.FormProtection{SessionCookie: sessionCookie, MaxUploads: 2, MaxBytes: (1 << 20) + (64 << 10)}
+	forms.MaxMultipartBytes = max(forms.MaxBytes, int64(limit)+(64<<10))
+	if limit == 0 {
+		forms.MaxMultipartBytes = math.MaxInt64
+	}
+	public.Handle("/", forms.Handler(web.RequestIDs(web.ReportErrors(handler))))
 	return &Application{public, sockets}, nil
 }
 

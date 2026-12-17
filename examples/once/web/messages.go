@@ -16,10 +16,11 @@ import (
 
 type Messages struct {
 	ApplicationController
-	ref    domain.MessageRef
-	format string
-	detail domain.MessageDetail
-	draft  domain.Draft
+	ref        domain.MessageRef
+	format     string
+	detail     domain.MessageDetail
+	draft      domain.Draft
+	attachment *multipart.FileHeader
 }
 
 type messageInput struct {
@@ -165,7 +166,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	}
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
 		part := input.Attachment
-		if r.Method != "POST" || len(r.MultipartForm.File) != 1 || part == nil || part.Size > domain.FileLimit {
+		if r.Method != "POST" || len(r.MultipartForm.File) != 1 || part == nil || c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
 			return status(400), nil
 		}
 		// Avoid decoding an outsider's upload. Publish rechecks under the
@@ -179,13 +180,21 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 		}
 		c.draft.Filename = part.Filename
 		c.draft.DeclaredType = part.Header.Get("Content-Type")
-		c.draft.File, err = web.ReadUpload(part)
-		return nil, err
+		c.draft.Size, c.draft.Limit = part.Size, int64(c.FileLimit)
+		c.attachment = part
 	}
 	return nil, nil
 }
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+	if c.attachment != nil {
+		file, err := c.attachment.Open()
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		c.draft.File = file
+	}
 	render := appendPost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	payload, err := c.draft.Publish(ctx, c.DB, c.ref.Room, c.UserID, render)
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))

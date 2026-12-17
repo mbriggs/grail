@@ -303,3 +303,44 @@ func TestReadUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestMultipartLimit(t *testing.T) {
+	h := web.FormProtection{MaxBytes: 128, MaxMultipartBytes: 2048}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			w.Write([]byte(web.Token(r)))
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, httptest.NewRequest("GET", "/", nil))
+	check := func(r *http.Request, want int) {
+		t.Helper()
+		r.AddCookie(first.Result().Cookies()[0])
+		r.Header.Set("X-CSRF-Token", first.Body.String())
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: %d, want %d", r.Header.Get("Content-Type"), w.Code, want)
+		}
+	}
+	for _, unknown := range []bool{false, true} {
+		for _, n := range []int{512, 4096} {
+			r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "a.png", Data: make([]byte, n)})
+			if unknown {
+				r.ContentLength = -1
+			}
+			want := 204
+			if n > 2048 {
+				want = 413
+			}
+			check(r, want)
+		}
+		r := httptest.NewRequest("POST", "/", bytes.NewReader(make([]byte, 512)))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if unknown {
+			r.ContentLength = -1
+		}
+		check(r, 413)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io"
 	"slices"
 	"strconv"
 	"time"
@@ -41,7 +42,9 @@ type Draft struct {
 	Body                   string
 	ClientMessageID        string
 	Filename, DeclaredType string
-	File                   []byte
+	File                   io.ReaderAt
+	Size                   int64
+	Limit                  int64
 }
 
 // Publish renders once inside the transaction so a failed render or
@@ -74,7 +77,7 @@ func (d Draft) Publish(ctx context.Context, db *sql.DB, room, user int64, render
 			return nil, err
 		}
 		if file.Filename != "" {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO message_files(message_id,filename,original,preview,media_type) VALUES(?,?,?,?,?)", m.ID, file.Filename, file.Original, file.Preview, file.MediaType); err != nil {
+			if err := d.store(ctx, tx, m.ID, file); err != nil {
 				return nil, err
 			}
 		}

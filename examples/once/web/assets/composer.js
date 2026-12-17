@@ -203,8 +203,9 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
     body.set("message[client_message_id]", id)
     const item = show(id, submitted, file?.name ?? editor.querySelector("[contenteditable=true]").innerText)
     item.scrollIntoView({block:"nearest"})
-    if (file && file.size > Number(form.querySelector("#files").dataset.limit)) {
-      item.querySelector(".lexxy-content").textContent += " is larger than 1 MiB"
+    const {limit, limitLabel} = form.querySelector("#files").dataset
+    if (file && Number(limit) > 0 && file.size > Number(limit)) {
+      item.querySelector(".lexxy-content").textContent += " is larger than " + limitLabel
       failed(id, item, null)
       return
     }

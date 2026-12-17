@@ -56,7 +56,7 @@
 </template>
 {% render "shared/form", view.Forms().Submission(data.Action, "POST") do %}
 	<button type="button" id="attach" aria-label="Attach files" hidden>+</button>
-	<input type="file" id="files" data-limit="{{ data.FileLimit }}" multiple hidden>
+	<input type="file" id="files" data-limit="{{ data.FileLimit }}" data-limit-label="{{ data.FileLimit.Label() }}" multiple hidden>
 	<div id="pending-files">
 		<div id="recording" hidden>
 			<canvas width="200" height="32" aria-hidden="true"></canvas>

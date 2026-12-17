@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"net/http"
@@ -24,18 +23,22 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 	}
 	preview := c.Request.URL.Query().Has("preview")
 	ref := domain.MessageRef{Viewer: c.UserID, Room: room, ID: id}
-	name, data, err := ref.File(ctx, c.DB, preview)
-	if err != nil {
-		return nil, err
-	}
 	if preview {
+		data, err := ref.Preview(ctx, c.DB)
+		if err != nil {
+			return nil, err
+		}
 		serve := storage.Preview(data)
 		if serve == nil {
 			return nil, sql.ErrNoRows
 		}
 		return web.Stream(func(w http.ResponseWriter) { serve(w, c.Request) }), nil
 	}
+	name, src, err := ref.File(ctx, c.DB)
+	if err != nil {
+		return nil, err
+	}
 	return web.Stream(func(w http.ResponseWriter) {
-		storage.ServeDownload(w, c.Request, name, bytes.NewReader(data))
+		storage.ServeDownload(w, c.Request, name, src)
 	}), nil
 }

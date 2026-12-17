@@ -20,9 +20,11 @@ const tokenCookie = "grail_csrf"
 type FormProtection struct {
 	// MaxUploads limits concurrent handlers with uploaded files after form
 	// parsing and authentication of the CSRF token. Zero leaves it unlimited.
-	MaxUploads    int
-	MaxBytes      int64
-	SessionCookie string
+	MaxUploads int
+	MaxBytes   int64
+	// MaxMultipartBytes overrides MaxBytes for multipart forms, including framing.
+	MaxMultipartBytes int64
+	SessionCookie     string
 }
 
 func Forms(next http.Handler) http.Handler { return FormProtection{}.Handler(next) }
@@ -110,12 +112,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, p.MaxBytes)
-		if r.ContentLength > p.MaxBytes {
-			http.Error(w, "Request too large.", 413)
-			return
-		}
-		err := parseBrowserForm(r, p.MaxBytes)
+		err := p.parseBrowserForm(w, r)
 		if r.MultipartForm != nil {
 			defer r.MultipartForm.RemoveAll()
 		}
@@ -164,8 +161,16 @@ func csrfSecret(r *http.Request) []byte {
 
 func rejectToken(w http.ResponseWriter) { http.Error(w, "Reload the form and try again.", 403) }
 
-func parseBrowserForm(r *http.Request, limit int64) error {
+func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request) error {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	limit := p.MaxBytes
+	if err == nil && media == "multipart/form-data" && p.MaxMultipartBytes != 0 {
+		limit = p.MaxMultipartBytes
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if r.ContentLength > limit {
+		return &http.MaxBytesError{Limit: limit}
+	}
 	if err != nil && r.Header.Get("Content-Type") != "" {
 		return err
 	}

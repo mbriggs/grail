@@ -5932,8 +5932,8 @@ or a full quota. The check covers the visible history only.
 
 ### Campfire message files
 
-Once's attachment model and upload browser suites passed 17 tests
-with 57 assertions, including video cases still open in Grail.
+Once's size parser, attachment model and upload browser suites passed
+19 tests with 70 assertions, including video cases still open in Grail.
 [Chromium](examples/once/web/testdata/files.mjs) exercises selection,
 paste, drop, mixed failures, progress completion, download, filename
 replies and layout at 390 and 1280 pixels. [SQLite](examples/once/web/attachments_test.go)
@@ -5942,7 +5942,16 @@ membership join with an unrestricted join in a Go overlay failed on
 the revoked reader's GET with 200 instead of 404. Room and ban cleanup
 tests count surviving files across retries. TestRoomPush checks the
 filename fallback and caption precedence. A generated SQLite shop
-accepted a photo-only form using a typed multipart header.
+accepted a photo-only form using a typed multipart header. It also
+accepted 2 MiB with a 3 MiB multipart budget and rejected a 129-byte
+ordinary body under a 128-byte limit. [File parts](examples/once/domain/files_test.go)
+cover second-insert failure, exact reads across boundaries and revoked
+membership between reads. With one database connection, TestLargeMessageFile
+revoked access during a slow HTTP write and stopped at 1 MiB. Bypassing
+the viewer check in an overlay sent all 2.5 MiB and failed the test.
+SQLite 3.53.1 preserved empty and binary
+originals across two migration round trips and rejected a downgrade
+above 1 MiB.
 
 ### Reading small uploads
 

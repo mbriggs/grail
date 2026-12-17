@@ -3027,3 +3027,22 @@ longer copies the body. Build and binary costs are unmeasured.
 [TestStreamDispatch](web/stream_test.go) checks the original writer,
 flush, filter cleanup, cancellation and failed filters. An external
 generated shop served bytes 8–9 of a 15-byte catalog with HTTP 206.
+
+### D110. How large can a Campfire upload be?
+
+[Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/config/initializers/max_attachment_size.rb)
+defaults to unlimited files and logs malformed limits. Keep the SQLite
+port's 1 MiB default, reject invalid configuration at startup and accept
+explicit zero. Multipart parsing can consume temporary disk before the
+application checks membership. A typo should never silently remove
+the operator's disk budget. One optional FormProtection field keeps
+large multipart requests separate from ordinary form bodies.
+
+Campfire owns the SQLite schema. A [part](examples/once/domain/files.go)
+is at most 1 MiB. This adds one generated table and a statement per
+part on write and sequential read. It preserves atomic message creation,
+broadcast and cleanup without a separate object store. A slow reader
+holds one part between reads and releases its database connection.
+A large write still occupies SQLite's single writer. See the
+[upload tests](COVERAGE.md#campfire-message-files). Peak RSS, build
+cost and binary growth remain unmeasured.

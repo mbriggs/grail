@@ -5,7 +5,7 @@ const formats = {"audio/mp4":"m4a", "audio/webm":"webm", "audio/ogg":"ogg"}
 export function voiceNotes(form, add) {
   const button = form.querySelector("#record")
   const display = form.querySelector("#recording")
-  const limit = Number(form.querySelector("#files").dataset.limit)
+  const limit = Number(form.querySelector("#files").dataset.limit) || Infinity
   const status = form.querySelector("[role=status]")
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return
   const mimeType = Object.keys(formats).find(type => MediaRecorder.isTypeSupported(type))

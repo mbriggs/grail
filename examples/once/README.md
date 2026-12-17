@@ -209,10 +209,21 @@ title and description stable across edits. Replies quote the link
 without copying the card.
 
 Use **Attach files**, drop files in the room or paste them into the
-composer. Each file becomes a separate message when you send. The
-SQLite app currently accepts up to 1 MiB per file. A failed upload
-leaves the other files in the queue. Pick the file again to retry.
+composer. Each file becomes a separate message when you send. A failed
+upload leaves the other files in the queue. Pick the file again to retry.
 The browser saves text drafts only.
+
+Set `MAX_ATTACHMENT_SIZE=25MB` before startup to change the 1 MiB
+default. Units use powers of 1024. Fractions such as `1.5 GB` round
+down to whole bytes. Invalid settings stop startup. An explicit `0`
+removes the application size limit. Budget proxy limits, temporary
+disk, SQLite writer time and browser memory before raising it. The
+browser upload timeout is 60 seconds. Voice recording and sharing
+hold the file in browser memory.
+
+SQLite stores originals in 1 MiB parts and checks membership before
+loading each part. The server attempts image previews for inputs up
+to 8 MiB. Larger images remain downloadable.
 
 Click a preview to open the original in the image viewer. Use Download
 file to save it or Escape to close. Other files download directly.

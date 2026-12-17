@@ -16,7 +16,13 @@ Set `MaxUploads` to bound expensive work such as image decoding. Each
 constructed handler admits that many requests with file parts at once
 after parsing and CSRF checks. Busy uploads get 503 and `Retry-After: 1`.
 Text-only forms can still run. Zero leaves concurrency unlimited. Use
-`MaxBytes` separately to bound each body, including multipart overhead.
+`MaxBytes` separately to bound each body. Set `MaxMultipartBytes` to
+allow a different request size for multipart forms, including framing.
+Zero inherits `MaxBytes`. For example, a 2 MiB photo can use a 3 MiB
+multipart budget while ordinary posts keep the default 64 KiB limit.
+Still check the file size with `SingleFile` or a permitted file header.
+Go may spool multipart files to disk before CSRF validation. Set a
+matching request limit at the proxy and budget temporary storage.
 
 ## Public assets
 

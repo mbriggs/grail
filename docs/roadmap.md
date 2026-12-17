@@ -134,7 +134,7 @@ its required regressions until the replacement passes equivalent checks.
   administration in both browsers and persisted state.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
-- [ ] Match Once's configurable upload limits and larger transfers.
+- [ ] Measure large transfers under concurrent writes and slow clients.
   Verify native share sheets on a phone. Compare filename replies with
   Once and preserve D73's signed file identity for inline quotes.
 - [ ] Compare microphone capture and playback on Safari and Firefox.

@@ -21,13 +21,14 @@ type ApplicationController struct {
 	web.Controller
 	ApplicationHelper
 	web.Paths
-	DB      *sql.DB
-	UserID  int64
-	Alerts  *web.FlashStore[string]
-	Invites domain.InvitationsByMail
-	Limits  web.Counter
-	Heading string
-	PushKey string
+	DB        *sql.DB
+	UserID    int64
+	Alerts    *web.FlashStore[string]
+	Invites   domain.InvitationsByMail
+	Limits    web.Counter
+	FileLimit domain.AttachmentLimit
+	Heading   string
+	PushKey   string
 }
 
 //go:embed templates/*/*.html.grail

@@ -573,6 +573,7 @@ github.com/mbriggs/grail/web.TestFilterBypass
 github.com/mbriggs/grail/web.TestInheritedSelector
 github.com/mbriggs/grail/web.TestFilterTraces
 github.com/mbriggs/grail/web.TestStreamDispatch
+github.com/mbriggs/grail/web.TestMultipartLimit
 github.com/mbriggs/grail/web.TestForwardingBoundary
 github.com/mbriggs/grail/web.TestMaskedSessionToken
 github.com/mbriggs/grail/examples/sqlite.TestPhotoDecodeBudget
@@ -703,6 +704,9 @@ github.com/mbriggs/grail/examples/once/domain.TestLinkPreview
 github.com/mbriggs/grail/richtext.TestImportAttachments
 github.com/mbriggs/grail/examples/once/domain.TestArchivedPreviews
 github.com/mbriggs/grail/examples/once/domain.TestMessageMediaType
+github.com/mbriggs/grail/examples/once/domain.TestAttachmentSize
+github.com/mbriggs/grail/examples/once/domain.TestMessageFileParts
+github.com/mbriggs/grail/examples/once/web.TestLargeMessageFile
 github.com/mbriggs/grail/web.TestReadUpload
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
