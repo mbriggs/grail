@@ -22,11 +22,11 @@ func PrepareVideos(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
 	})
 }
 
-// Originals are immutable. Run codecs without a transaction or a pool slot.
+// Pin the original across replacement. Run codecs without a transaction or a pool slot.
 func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) ([]byte, error), prepare func(context.Context, io.Reader, string) (video.Result, error)) error {
 	var size int64
-	var kind string
-	err := sqlite.ScanRow(ctx, db, "SELECT byte_size,media_type FROM message_files WHERE message_id=? AND preview IS NULL", []any{id}, &size, &kind)
+	var kind, fileID string
+	err := sqlite.ScanRow(ctx, db, "SELECT byte_size,media_type,file_id FROM message_files WHERE message_id=? AND preview IS NULL AND media_type LIKE 'video/%'", []any{id}, &size, &kind, &fileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -35,7 +35,7 @@ func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 	}
 	src := partReader(size, func(index int64) ([]byte, error) {
 		var data []byte
-		err := sqlite.ScanRow(ctx, db, "SELECT data FROM message_file_parts WHERE message_id=? AND position=?", []any{id, index}, &data)
+		err := sqlite.ScanRow(ctx, db, "SELECT data FROM message_file_parts JOIN message_files USING(message_id) WHERE message_id=? AND position=? AND file_id=?", []any{id, index, fileID}, &data)
 		return data, err
 	})
 	result, err := prepare(ctx, src, kind)
@@ -60,8 +60,8 @@ func prepareVideo(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 	}
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		// A deleted message or another delivery that published first wins.
-		var name, fileID string
-		err := sqlite.ScanRow(ctx, tx, "UPDATE message_files SET preview=?,playable_size=? WHERE message_id=? AND preview IS NULL RETURNING filename,file_id", []any{result.Poster, length, id}, &name, &fileID)
+		var name string
+		err := sqlite.ScanRow(ctx, tx, "UPDATE message_files SET preview=?,playable_size=? WHERE message_id=? AND file_id=? AND preview IS NULL RETURNING filename", []any{result.Poster, length, id, fileID}, &name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

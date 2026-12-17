@@ -93,31 +93,33 @@ func (ref MessageRef) preview(ctx context.Context, db *sql.DB, file *string) ([]
 	return data, err
 }
 
-// File returns a request-local reader. Immutable parts and non-reused
-// message IDs let us release the database connection between reads.
+// File returns a request-local reader. Pin the file identity so
+// replacing an attachment between reads cannot splice in new bytes.
 func (ref MessageRef) File(ctx context.Context, db *sql.DB) (string, io.ReadSeeker, error) {
-	var name string
+	var name, fileID string
 	var size int64
-	err := sqlite.ScanRow(ctx, db, "SELECT f.filename,f.byte_size FROM message_files f"+fileAccess, []any{ref.Room, ref.ID, ref.Viewer}, &name, &size)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.filename,f.byte_size,f.file_id FROM message_files f"+fileAccess, []any{ref.Room, ref.ID, ref.Viewer}, &name, &size, &fileID)
 	if err != nil {
 		return "", nil, err
 	}
-	return name, ref.reader(ctx, db, size, "SELECT f.data FROM message_file_parts f"), nil
+	return name, ref.reader(ctx, db, size, fileID, "message_file_parts"), nil
 }
 
 func (ref MessageRef) Playback(ctx context.Context, db *sql.DB) (io.ReadSeeker, error) {
 	var size int64
-	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size FROM message_files f"+fileAccess+" AND f.playable_size IS NOT NULL", []any{ref.Room, ref.ID, ref.Viewer}, &size)
+	var fileID string
+	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size,f.file_id FROM message_files f"+fileAccess+" AND f.playable_size IS NOT NULL", []any{ref.Room, ref.ID, ref.Viewer}, &size, &fileID)
 	if err != nil {
 		return nil, err
 	}
-	return ref.reader(ctx, db, size, "SELECT f.data FROM message_video_parts f"), nil
+	return ref.reader(ctx, db, size, fileID, "message_video_parts"), nil
 }
 
-func (ref MessageRef) reader(ctx context.Context, db *sql.DB, size int64, query string) io.ReadSeeker {
+func (ref MessageRef) reader(ctx context.Context, db *sql.DB, size int64, fileID, table string) io.ReadSeeker {
+	query := "SELECT p.data FROM " + table + " p JOIN message_files f USING(message_id)" + fileAccess + " AND p.position=? AND f.file_id=?"
 	return partReader(size, func(index int64) ([]byte, error) {
 		var data []byte
-		err := sqlite.ScanRow(ctx, db, query+fileAccess+" AND f.position=?", []any{ref.Room, ref.ID, ref.Viewer, index}, &data)
+		err := sqlite.ScanRow(ctx, db, query, []any{ref.Room, ref.ID, ref.Viewer, index, fileID}, &data)
 		return data, err
 	})
 }

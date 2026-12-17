@@ -6053,3 +6053,8 @@ test. [A second WAL connection](examples/once/domain/history_test.go)
 deletes a post between the count and page reads. The first snapshot sees
 both and the next sees neither. Once's bot controller, message pagination
 and room counter suites passed 38 tests with 134 assertions.
+
+[TestReplacedVideo](examples/once/domain/video_test.go) swaps a same-size
+attachment while the codec runs. Before checking file identity, both the
+download and the codec read replacement bytes and the old poster attached
+to the new file. All three operations now stop at the replacement.

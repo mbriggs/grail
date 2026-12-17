@@ -163,3 +163,40 @@ func TestVideoRedelivery(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestReplacedVideo(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	d := Draft{File: upload("old.webm", []byte("\x1a\x45\xdf\xa3clip"))}
+	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
+	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+		t.Fatal(err)
+	}
+	ref := MessageRef{Room: 1, Viewer: 1, ID: 1}
+	_, download, err := ref.File(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	err = prepareVideo(ctx, db, 1, render, func(_ context.Context, src io.Reader, _ string) (video.Result, error) {
+		called = true
+		if _, err := db.Exec(`DELETE FROM message_files WHERE message_id=1;
+INSERT INTO message_files(message_id,filename,byte_size,media_type) VALUES(1,'new.webm',8,'video/webm');
+INSERT INTO message_file_parts VALUES(1,0,x'1a45dfa36e657721')`); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range []io.Reader{download, src} {
+			if got, err := io.ReadAll(r); len(got) != 0 || !errors.Is(err, sql.ErrNoRows) {
+				t.Errorf("read replacement %x: %v", got, err)
+			}
+		}
+		return video.Result{Poster: []byte("stale")}, nil
+	})
+	if err != nil || !called {
+		t.Fatal("video processing", err)
+	}
+	if got, err := ref.Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("published stale poster %q: %v", got, err)
+	}
+}

@@ -722,6 +722,7 @@ github.com/mbriggs/grail/examples/once/web.TestMessageFiles
 github.com/mbriggs/grail/storage/video.TestPlayback
 github.com/mbriggs/grail/storage/video.TestPrepare
 github.com/mbriggs/grail/examples/once/domain.TestVideoPublication
+github.com/mbriggs/grail/examples/once/domain.TestReplacedVideo
 github.com/mbriggs/grail/examples/once/domain.TestVideoRedelivery
 github.com/mbriggs/grail/examples/once/domain.TestQuotedFileIdentity
 github.com/mbriggs/grail/examples/once/domain.TestRecentSearches
