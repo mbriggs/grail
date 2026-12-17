@@ -9,6 +9,10 @@ try {
     const page = await browser.newPage()
     page.setDefaultTimeout(5000)
     await page.context().addCookies([{url, name:"session_token", value}])
+    if (room === 2) await page.addInitScript(() => {
+      navigator.setAppBadge = async n => { window.appBadge = n }
+      navigator.clearAppBadge = async () => { window.appBadge = 0 }
+    })
     await page.clock.install()
     await page.goto(url + "/rooms/" + room)
     await page.locator("[data-connected]").waitFor({state:"attached"})
@@ -18,6 +22,10 @@ try {
   const sidebar = await visit(ada,2)
   const sender = await visit(pat,1)
   const badge = sidebar.locator('#rooms [data-room="1"] .unread')
+  const menu = sidebar.locator("#menu-toggle")
+  const dot = () => menu.evaluate(button => getComputedStyle(button, "::after").content !== "none")
+  await sidebar.locator('#rooms [data-room="1"]').waitFor()
+  assert.equal(await sidebar.evaluate(() => window.appBadge), 0)
   async function count(expected) {
     const deadline = Date.now() + 5000
     for (;;) {
@@ -57,6 +65,16 @@ try {
   await field.pressSequentially("Away")
   await field.press("Enter")
   await badge.waitFor()
+  assert.equal(await sidebar.evaluate(() => window.appBadge), 1)
+  await sidebar.setViewportSize({width:390,height:844})
+  assert.ok(await dot())
+  assert.equal(await menu.getAttribute("aria-label"), "Room menu, unread messages")
+  if (process.env.ONCE_CAPTURE) await sidebar.screenshot({path:process.env.ONCE_CAPTURE+"unread.png"})
+  await menu.click()
+  assert.ok(!await dot())
+  await badge.waitFor()
+  await sidebar.keyboard.press("Escape")
+  assert.ok(await dot())
   // Once's ClosingNotificationsTest supplies a service worker registration.
   // Use the actual read event from another browser with the same account.
   await sidebar.evaluate(() => {
@@ -74,6 +92,10 @@ try {
   await sidebar.waitForFunction(() => window.closedNotifications.length > 0)
   assert.deepEqual(await sidebar.evaluate(() => window.closedNotifications), [[1, 1]])
   await badge.waitFor({state:"detached"})
+  assert.equal(await sidebar.evaluate(() => window.appBadge), 0)
+  assert.ok(!await dot())
+  assert.equal(await menu.getAttribute("aria-label"), "Room menu")
+  await sidebar.setViewportSize({width:1280,height:844})
   await sidebar.evaluate(() => window.notifyAgain())
   await reconnect()
   await sidebar.waitForFunction(() => window.closedNotifications.length > 1)
@@ -95,8 +117,30 @@ try {
   await field.press("Enter")
   const newest = sidebar.locator('#rooms > [data-room="3"]:first-child .unread')
   await newest.waitFor()
+  await field.pressSequentially("Another direct")
+  await field.press("Enter")
+  await sender.getByText("Another direct", {exact:true}).first().waitFor()
   await sidebar.reload()
   await newest.waitFor()
+  assert.equal(await sidebar.evaluate(() => window.appBadge), 1)
+  await visibility("hidden")
+  await tab.clock.fastForward(5100)
+  await count(0)
+  await sender.goto(url + "/rooms/1")
+  await sender.locator("[data-connected]").waitFor({state:"attached"})
+  await field.pressSequentially("Another room")
+  await field.press("Enter")
+  await badge.waitFor()
+  assert.equal(await sidebar.evaluate(() => window.appBadge), 2)
+  await visibility("visible")
+  await tab.clock.fastForward(5100)
+  await badge.waitFor({state:"detached"})
+  assert.equal(await sidebar.evaluate(() => window.appBadge), 1)
+  await sidebar.locator('#rooms [data-room="3"] a').click()
+  await sidebar.waitForURL("**/rooms/3")
+  await sidebar.waitForFunction(() => window.appBadge === 0)
+  await sidebar.locator('#rooms [data-room="3"] a').waitFor()
+  await newest.waitFor({state:"detached"})
 } finally {
   await browser.close()
 }

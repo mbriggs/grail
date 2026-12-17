@@ -89,6 +89,19 @@ main a { color: inherit }
   }
   #room-menu { width: min(100%,20rem); padding-top: 4rem; box-shadow: 0 0 2rem #0002 }
   #menu-toggle[aria-expanded=false] + #room-menu { display: none }
+  #menu-toggle[aria-expanded=false]:has(+ #room-menu .unread)::after {
+    content: "";
+    position: absolute;
+    inset: -.15rem -.15rem auto auto;
+    width: .85rem;
+    height: .85rem;
+    background: var(--color-negative);
+    border: 2px solid var(--color-bg);
+    border-radius: 50%;
+  }
+  @media (forced-colors: active) {
+    #menu-toggle { --color-negative: CanvasText }
+  }
 }
 .message {
   width: fit-content;

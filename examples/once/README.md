@@ -290,8 +290,12 @@ expired subscriptions and reports failed deliveries. A provider failure
 on one device does not retry the entire room.
 
 The sidebar lists direct conversations by recent activity, followed by
-shared rooms in alphabetical order. A dot marks rooms with unread messages. Open a room to clear its dot
-on your other devices. After five seconds in the background a tab stops
+shared rooms in alphabetical order. A dot marks each unread room. On a
+phone the closed room menu also shows a dot. Browsers that support app
+badges can show the number of unread rooms on the app icon. Opening a
+room clears its dot on your other devices.
+
+After five seconds in the background a tab stops
 marking that room as read. A second visible tab keeps the room active.
 
 [Room forms](web/room_forms.go) take their room type from the route.

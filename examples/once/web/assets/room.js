@@ -365,6 +365,10 @@ function sidebar(rooms, timeline, subscribe, signal) {
     }
     if (current !== revision) return
     rooms.replaceChildren(...list.children)
+    const unread = rooms.querySelectorAll(".unread").length
+    const menu = document.getElementById("menu-toggle")
+    if (menu) menu.setAttribute("aria-label", unread ? "Room menu, unread messages" : "Room menu")
+    updateBadge(unread).catch(error => console.warn("Updating room badge", error))
     if (!timeline) return
     // Invisible memberships keep room access without a sidebar link.
     const active = rooms.querySelector(`[data-room="${timeline.dataset.room}"]`)
@@ -378,6 +382,11 @@ function sidebar(rooms, timeline, subscribe, signal) {
     document.querySelector("#room-settings").href = active.dataset.settings
     document.querySelector("h2").textContent = active.dataset.name ?? active.querySelector("a").textContent
   }
+  async function updateBadge(unread) {
+    if (unread) await navigator.setAppBadge?.(unread)
+    else await navigator.clearAppBadge?.()
+  }
+
   async function dismissNotifications({room_id, at}) {
     if (!navigator.serviceWorker || !window.Notification) return
     const registration = await navigator.serviceWorker.getRegistration(location.origin)

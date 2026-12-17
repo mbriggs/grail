@@ -5625,7 +5625,16 @@ preference. Browser push delivery remains open.
 transitions across room types, notification modes, senders, prior state
 and the microseconds around expiry. Expiring at equality broke the
 boundary cases. [Chromium](examples/once/web/testdata/presence.mjs)
-checks reconnects, overlapping tabs and sidebar updates. Once passed
+checks reconnects, overlapping tabs and sidebar updates. The
+[Once badge probe](examples/once/testdata/grail_badge_test.rb) passed
+nine assertions. Grail initially left the badge untouched on load.
+Both apps now count unread rooms and clear the badge on the last
+read. Chromium also checks the mobile menu dot and accessible name.
+Both 390 px captures show the dot on the menu. Once groups settings
+and the bell beside the title. Grail places them beside the menu.
+These tests intercept the badge API. OS icon display remains unverified.
+
+Once passed
 33 model/channel cases and four presence system tests. Its six sidebar
 cases also passed. TestSidebarOrder checks direct recency through repeat
 posts, edits and deletes. Chromium checks the live order and reload.
