@@ -21,11 +21,32 @@ func OpenExisting(path string) (*sql.DB, error) {
 }
 
 func open(path, mode string) (*sql.DB, error) {
-	path, err := filepath.Abs(path)
+	dsn, err := fileURI(path, url.Values{"mode": {mode}})
 	if err != nil {
 		return nil, err
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
-	u.RawQuery = "mode=" + mode
-	return sql.Open("sqlite", u.String())
+	return sql.Open("sqlite", dsn)
+}
+
+// ApplicationDSN applies the same writer settings on every physical
+// connection. Test pools keep SQLite's own automatic checkpoints.
+func ApplicationDSN(path string, background bool) (string, error) {
+	options := url.Values{
+		"mode":    {"rw"},
+		"_pragma": {"busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)", "journal_size_limit(67108864)"},
+		"_txlock": {"immediate"},
+	}
+	if background {
+		options.Add("_pragma", "wal_autocheckpoint(0)")
+	}
+	return fileURI(path, options)
+}
+
+func fileURI(path string, options url.Values) (string, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: options.Encode()}
+	return uri.String(), nil
 }

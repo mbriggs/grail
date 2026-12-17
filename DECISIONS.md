@@ -3123,3 +3123,22 @@ The immutable parts table adds about 220 generated lines. The extra
 worker polls when idle and conversion uses temporary disk. Build time,
 binary growth and peak memory remain unmeasured. The copy limit and
 PNG poster differ from Once. See [verification](COVERAGE.md#campfire-video-playback).
+
+### D113. Who checkpoints a SQLite application database?
+
+Use `sqlite.Open` in generated apps and testdb. Campfire explicitly
+chooses `sqlite.OpenWithBackgroundCheckpoints`. Both return a standard
+`*sql.DB`. One call replaces the URI, connection settings and startup
+probe in each caller. SQLite retains FULL synchronization in both modes.
+
+Once extends Rails' WAL defaults with a leader thread and a lock file
+to coordinate across forks. Grail starts independent processes. Each
+opted-in pool owns one extra connection, tries PASSIVE every 250 ms
+and backs off on errors. SQLite serializes checkpoint work. This costs
+four attempts per second per idle pool but adds no application query
+per write. Close joins the worker and attempts one last checkpoint.
+
+The [write trial](COVERAGE.md#sqlite-checkpoint-ownership) improved p99
+at the cost of median latency and substantially more disk during bursts.
+The 64 MiB reuse limit cannot bound live WAL growth. Build size, memory
+and performance on production traffic remain unmeasured.

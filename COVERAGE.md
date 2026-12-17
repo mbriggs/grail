@@ -5980,6 +5980,25 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### SQLite checkpoint ownership
+
+Once's `test/lib/sqlite_wal_checkpoint_test.rb` passed 16 tests and 55
+assertions. Its fork and leader handoff tests exercise Ruby process
+management. Grail's [pool tests](record/sqlite/open_test.go) check three
+physical connections per mode, a pinned reader, an occupied application
+connection, surviving another process exiting without Close, final flush
+and retry timing. Replacing PASSIVE with NOOP left two frames uncopied
+and failed TestPassiveCheckpoint.
+
+On an M5 Pro with Go 1.27.5 and SQLite 3.54.1, each fresh file took
+2,400 sequential 64 KiB autocommit inserts on one connection with FULL
+synchronization. In automatic, background, background, automatic order,
+p99 was 3,682, 290, 317 and 4,044 µs. Background medians rose from
+89–91 to 136–141 µs and one write took 29 ms. Background WAL reached
+171 MiB versus 4 MiB automatic. All 43,502 frames had copied 600 ms
+after the burst. Shortening the interval to 25, 50 or 100 ms in the
+prototype did not reduce peak size. This measures one synthetic workload.
+
 ### Repeated form IDs
 
 Both Campfires replaced their membership loops with [FormIDs](web/upload.go).

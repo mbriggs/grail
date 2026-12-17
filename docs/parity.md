@@ -786,6 +786,13 @@ without a checkout replacement. The rehearsal includes a prior Grail revision,
 captured mail, edited files and pending jobs. Public registry resolution
 requires a published tag.
 
+## Campfire SQLite checkpoints
+
+Campfire opts into [background checkpoints](../record/sqlite/README.md)
+for server and worker pools. SQLite coordinates concurrent attempts.
+Once elects a leader across forked processes. Generated shops keep
+automatic checkpoints given the [measured disk cost](../COVERAGE.md#sqlite-checkpoint-ownership).
+
 ## Campfire sounds
 
 Campfire owns the [sound catalog](../examples/once/web/sounds.go) and

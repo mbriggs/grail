@@ -5,7 +5,6 @@ package testdb
 import (
 	"database/sql"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // Postgres creates a random database on the server at adminURL, migrates
@@ -43,9 +43,7 @@ func SQLite(t testing.TB, sources ...fs.FS) *sql.DB {
 	if err := runner.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	options := url.Values{"mode": {"rw"}, "_pragma": {"busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)"}, "_txlock": {"immediate"}}
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: options.Encode()}
-	db, err := sql.Open("sqlite", uri.String())
+	db, err := sqlite.Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,9 +52,5 @@ func SQLite(t testing.TB, sources ...fs.FS) *sql.DB {
 			t.Error(err)
 		}
 	})
-	db.SetMaxOpenConns(1)
-	if err := db.PingContext(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	return db
 }

@@ -9,8 +9,8 @@ import (
 
  <%if .SQLite%>
  "database/sql"
- "net/url"
  "path/filepath"
+ "github.com/mbriggs/grail/record/sqlite"
  _ "modernc.org/sqlite"
  <%else%>
  "github.com/jackc/pgx/v5/pgxpool"
@@ -30,12 +30,7 @@ func Database(ctx context.Context)(<%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%e
  if _,err:=os.Stat(dbPath);os.IsNotExist(err){return nil,errors.New("check GRAIL_SQLITE_PATH or run bin/grail db:prepare")}
  runner:=migrate.Runner{SQLitePath:dbPath,Sources:[]fs.FS{os.DirFS("db/migrate")}}
  if err:=runner.Check(startup);err!=nil{return nil,err}
- options:=url.Values{"mode":{"rw"},"_pragma":{"busy_timeout(5000)","foreign_keys(1)","journal_mode(WAL)"},"_txlock":{"immediate"}}
- uri:=url.URL{Scheme:"file",Path:filepath.ToSlash(dbPath),RawQuery:options.Encode()}
- db,err:=sql.Open("sqlite",uri.String())
- if err!=nil{return nil,err}
- db.SetMaxOpenConns(1)
- if err:=db.PingContext(startup);err!=nil{db.Close();return nil,err}
+ return sqlite.Open(startup,dbPath)
  <%else%>
  dsn:=os.Getenv("DATABASE_URL")
  if dsn==""{return nil,errors.New("set DATABASE_URL and run bin/grail db:prepare")}
@@ -45,6 +40,6 @@ func Database(ctx context.Context)(<%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%e
  if err:=db.Ping(startup);err!=nil{db.Close();return nil,err}
  runner:=migrate.Runner{URL:dsn,Sources:[]fs.FS{os.DirFS("db/migrate")}}
  if err:=runner.Check(startup);err!=nil{db.Close();return nil,err}
- <%end%>
  return db,nil
+ <%end%>
 }

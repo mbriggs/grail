@@ -28,6 +28,11 @@ Open http://127.0.0.1:3000/ and register the first administrator. Keep
 the listener on loopback during setup. The first successful visitor owns
 the account. Set GRAIL_SQLITE_PATH to choose another database.
 
+The server, worker and reindex command use [background WAL
+checkpoints](../../record/sqlite/README.md#moving-checkpoints-off-the-writer).
+Budget one additional SQLite connection per process and room for the WAL
+to grow during imports and long reads.
+
 The public sign-in page shows the account name and logo. Set
 `SUPPORT_EMAIL` to a public mailbox to add a help link and version
 badge. The badge uses `APP_VERSION`, then `GIT_REVISION`, then `0`.

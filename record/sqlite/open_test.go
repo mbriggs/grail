@@ -1,0 +1,228 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	osexec "os/exec"
+	"path/filepath"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/mbriggs/grail/internal/sqlitefile"
+	_ "modernc.org/sqlite"
+)
+
+func TestWALPool(t *testing.T) {
+	t.Run("automatic", func(t *testing.T) { checkPool(t, Open, "1000") })
+	t.Run("background", func(t *testing.T) { checkPool(t, OpenWithBackgroundCheckpoints, "0") })
+}
+
+func checkPool(t *testing.T, open func(context.Context, string) (*sql.DB, error), auto string) {
+	path := filepath.Join(t.TempDir(), "shop ?#&%.sqlite3")
+	if db, err := open(t.Context(), path); err == nil {
+		db.Close()
+		t.Fatal("opened a missing database")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("missing file was created: %v", err)
+	}
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	db, err := open(ctx, path)
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if db.Stats().MaxOpenConnections != 1 {
+		t.Fatal(db.Stats())
+	}
+	db.SetMaxOpenConns(3)
+	for range 3 {
+		c, err := db.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		for key, want := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "busy_timeout": "5000", "wal_autocheckpoint": auto, "synchronous": "2", "journal_size_limit": "67108864"} {
+			var got string
+			if err := c.QueryRowContext(t.Context(), "PRAGMA "+key).Scan(&got); err != nil || got != want {
+				t.Fatalf("%s=%q want %q: %v", key, got, want, err)
+			}
+		}
+	}
+}
+
+// Observe the WAL without moving the checkpoint. Pin a snapshot while both
+// independent application pools write, then leave only the second pool alive.
+func TestPassiveCheckpoint(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		start := func() *sql.DB {
+			db, err := OpenWithBackgroundCheckpoints(t.Context(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := db.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			return db
+		}
+		exec := func(db *sql.DB, statement string) {
+			if _, err := db.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+		server := start()
+		exec(server, "CREATE TABLE items(id INTEGER PRIMARY KEY)")
+		worker := start()
+		reader, err := sqlitefile.OpenExisting(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		reader.SetMaxOpenConns(1)
+		progress := func(done bool) {
+			t.Helper()
+			var busy, frames, copied int
+			err := reader.QueryRow("PRAGMA wal_checkpoint(NOOP)").Scan(&busy, &frames, &copied)
+			if err != nil || busy != 0 || frames <= 0 || copied < 0 || (frames == copied) != done {
+				t.Fatalf("expected complete=%t, frames=%d copied=%d busy=%d: %v", done, frames, copied, busy, err)
+			}
+		}
+		synctest.Wait()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		progress(true)
+		exec(reader, "BEGIN; SELECT * FROM items")
+		exec(server, "INSERT INTO items VALUES(1)")
+		exec(worker, "INSERT INTO items VALUES(2)")
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if err := server.Close(); err != nil {
+			t.Fatal(err)
+		}
+		exec(reader, "ROLLBACK")
+		progress(false)
+		// The checkpoint must run even with the only app connection leased.
+		conn, err := worker.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		progress(true)
+		if err := conn.Close(); err != nil {
+			t.Fatal(err)
+		}
+		exec(worker, "INSERT INTO items VALUES(3)")
+		progress(false)
+		if err := worker.Close(); err != nil {
+			t.Fatal(err)
+		}
+		progress(true)
+	})
+}
+
+func TestCheckpointBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stop := make(chan struct{})
+		calls := make(chan time.Time, 5)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			attempt := 0
+			checkpointLoop(stop, func() error {
+				attempt++
+				calls <- time.Now()
+				if attempt == 3 {
+					return nil
+				}
+				return errors.New("injected failure")
+			})
+		}()
+		last := time.Now()
+		for _, delay := range []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 250 * time.Millisecond} {
+			select {
+			case now := <-calls:
+				if now.Sub(last) != delay {
+					t.Fatalf("waited %s, want %s", now.Sub(last), delay)
+				}
+				last = now
+			case <-time.After(2 * time.Second):
+				t.Fatal("missing checkpoint")
+			}
+		}
+		close(stop)
+		<-done
+		if time.Since(last) != 0 || len(calls) != 0 {
+			t.Fatal("stop waited for retry")
+		}
+	})
+}
+
+// The helper exits without Close. The other process must continue copying
+// frames even when there is no opportunity for an exit checkpoint.
+func TestCheckpointProcess(t *testing.T) {
+	const key = "GRAIL_WAL_TEST_CHILD"
+	if path := os.Getenv(key); path != "" {
+		db, err := OpenWithBackgroundCheckpoints(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO items VALUES(1)"); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	path := filepath.Join(t.TempDir(), "shared.sqlite3")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := OpenWithBackgroundCheckpoints(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE items(id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	cmd := osexec.CommandContext(ctx, os.Args[0], "-test.run=^TestCheckpointProcess$")
+	cmd.Env = append(os.Environ(), key+"="+path)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, output)
+	}
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM items").Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	if _, err := db.Exec("INSERT INTO items VALUES(2)"); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		var busy, frames, copied int
+		if err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(NOOP)").Scan(&busy, &frames, &copied); err != nil {
+			t.Fatal(err)
+		}
+		if busy == 0 && frames > 0 && frames == copied {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("checkpoint stalled: %d/%d", copied, frames)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}

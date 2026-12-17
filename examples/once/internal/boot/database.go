@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 
@@ -34,17 +34,5 @@ func Database(ctx context.Context) (*sql.DB, error) {
 	if err := runner.Check(startup); err != nil {
 		return nil, err
 	}
-	options := url.Values{"mode": {"rw"}, "_pragma": {"busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)"}, "_txlock": {"immediate"}}
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(dbPath), RawQuery: options.Encode()}
-	db, err := sql.Open("sqlite", uri.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if err := db.PingContext(startup); err != nil {
-		db.Close()
-		return nil, err
-	}
-
-	return db, nil
+	return sqlite.OpenWithBackgroundCheckpoints(startup, dbPath)
 }
