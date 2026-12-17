@@ -124,7 +124,7 @@ func (ref MessageRef) reader(ctx context.Context, db *sql.DB, size int64, fileID
 	})
 }
 
-func partReader(size int64, read func(int64) ([]byte, error)) io.ReadSeeker {
+func partReader(size int64, read func(int64) ([]byte, error)) *io.SectionReader {
 	return io.NewSectionReader(&parts{size: size, index: -1, read: read}, 0, size)
 }
 

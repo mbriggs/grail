@@ -42,6 +42,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	imports := job.Worker{Queues: []job.Poll{domain.ImportJobs(db, limit)}}
 	bots := job.Worker{Queues: []job.Poll{domain.Webhooks(db, limit, web.RenderCreation())}}
 	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
 	videos := job.Worker{Queues: []job.Poll{domain.PrepareVideos(db, web.RenderUpdate())}}
@@ -69,7 +70,7 @@ func run(args []string) error {
 		worker.Queues = append(worker.Queues, polls...)
 	}
 	supervisor := job.Supervisor{}
-	processes := []job.Process{worker.Process("default"), videos.Process("transcoding"), bots.Process("webhooks")}
+	processes := []job.Process{worker.Process("default"), videos.Process("transcoding"), bots.Process("webhooks"), imports.Process("imports")}
 	if check {
 		if err := supervisor.CheckSQLite(processes...); err != nil {
 			return err

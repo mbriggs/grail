@@ -287,6 +287,28 @@ CREATE TABLE import_origins (
     CHECK ((user_id IS NOT NULL) + (room_id IS NOT NULL) + (message_id IS NOT NULL) = 1)
 )
 ;
+CREATE TABLE import_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    creator_id INTEGER NOT NULL REFERENCES users(id),
+    byte_size INTEGER NOT NULL CHECK(byte_size >= 0),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK(status IN ('pending','processing','completed','failed')),
+    source TEXT NOT NULL DEFAULT '',
+    failure TEXT NOT NULL DEFAULT '',
+    rooms_total INTEGER NOT NULL DEFAULT 0,
+    rooms_imported INTEGER NOT NULL DEFAULT 0,
+    attempt INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    CHECK((status='failed') = (failure<>'') AND rooms_imported BETWEEN 0 AND rooms_total)
+)
+;
+CREATE TABLE import_parts (
+    import_run_id INTEGER NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY(import_run_id,position)
+) WITHOUT ROWID
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -349,6 +371,8 @@ CREATE INDEX imported_users ON import_origins(user_id)
 CREATE INDEX imported_rooms ON import_origins(room_id)
 ;
 CREATE INDEX imported_messages ON import_origins(message_id)
+;
+CREATE INDEX active_imports ON import_runs(status,updated_at)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -542,3 +566,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216224700);
 INSERT INTO schema_migrations(version) VALUES (20261216234000);
 INSERT INTO schema_migrations(version) VALUES (20261216235500);
 INSERT INTO schema_migrations(version) VALUES (20261217000500);
+INSERT INTO schema_migrations(version) VALUES (20261217002500);

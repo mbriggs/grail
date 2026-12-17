@@ -11,9 +11,9 @@ import (
 )
 
 func (h history) run(ctx context.Context) error {
-	for _, source := range h.plan.Rooms {
+	for index, source := range h.plan.Rooms {
 		var id int64
-		err := administer(ctx, h.db, h.creator, func(tx *sqlite.Tx) error {
+		err := h.change(ctx, func(tx *sqlite.Tx) error {
 			var err error
 			id, err = h.room(ctx, tx, source)
 			return err
@@ -26,7 +26,15 @@ func (h history) run(ctx context.Context) error {
 		}); err != nil {
 			return err
 		}
-		if _, err := Rooms.Update(ctx, h.db, id, Rooms.UpdatedAt.Set(time.Now().UnixMicro())); err != nil {
+		if err := sqlite.TransactionFunc(ctx, h.db, func(tx *sqlite.Tx) error {
+			if h.claim != nil {
+				if err := h.claim.progress(ctx, tx, ImportRuns.RoomsImported.Set(int64(index+1))); err != nil {
+					return err
+				}
+			}
+			_, err := Rooms.Update(ctx, tx, id, Rooms.UpdatedAt.Set(time.Now().UnixMicro()))
+			return err
+		}); err != nil {
 			return err
 		}
 	}

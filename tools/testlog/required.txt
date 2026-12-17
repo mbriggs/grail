@@ -764,3 +764,7 @@ github.com/mbriggs/grail/examples/once/domain.TestImportAtomicity
 github.com/mbriggs/grail/examples/once/domain.TestImportBoundaries
 github.com/mbriggs/grail/examples/once/domain.TestResumeHistory
 github.com/mbriggs/grail/examples/once/imports.TestDownload
+github.com/mbriggs/grail/examples/once/domain.TestQueuedImport
+github.com/mbriggs/grail/examples/once/domain.TestStalledImport
+github.com/mbriggs/grail/examples/once/domain.TestImportFailures
+github.com/mbriggs/grail/examples/once/domain.TestWaitingImport

@@ -6127,7 +6127,7 @@ native sharing, build size and allocations remain unmeasured.
 
 ### Campfire export discovery
 
-Once at 8a58768a38d3 passed 64 import tests (210 assertions, zero skips).
+Once at 8a58768a38d3 passed 59 import tests (204 assertions, zero skips).
 Grail replays its two original ZIP fixtures for Slack room and day order,
 Discord thread parents and bundled assets. Discovery reads at most 64 KiB
 per Discord JSON file. Full entry reads enforce 512 MiB and asset callers
@@ -6160,5 +6160,12 @@ made TestImportAtomicity fail with a duplicate key after two downloads
 crossed the same barrier. TestResumeHistory interrupts between commits,
 replays and recreates a deleted room. Source keys cascade on deletion.
 Quotes only copy same-room text. Accounts without an address currently
-use a random imports.invalid address and no password. The import worker,
-administrator UI and avatar transfer remain unverified.
+use a random imports.invalid address and no password.
+
+TestQueuedImport races two submissions by one admin and forces enqueue
+failure to check rollback of the receipt and archive. TestStalledImport
+expires a processing attempt, retries it and rejects late progress and
+completion. Removing the attempt predicate by overlay lets the old worker
+write. TestWaitingImport and TestImportFailures cover serialization and
+archive retention on failure. The administrator UI and avatar transfer
+remain unverified.

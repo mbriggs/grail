@@ -1533,6 +1533,416 @@ func (opsImportOrigin) writePlan(row ImportOrigin, collect bool) ([]any, record.
 	return []any{before.Key}, fields, nil
 }
 
+type ImportPart struct {
+	revision    *ImportPart `db:"-" json:"-"`
+	ImportRunID int64       `db:"import_run_id"`
+	Position    int64       `db:"position"`
+	Data        []byte      `db:"data"`
+	ImportRun   *ImportRun  `db:"-" json:"-"`
+}
+
+func snapshotImportPart(row *ImportPart) {
+	original := *row
+	original.Data = slices.Clone(original.Data)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsImportPart) Original(row ImportPart) (ImportPart, bool) {
+	if row.revision == nil {
+		return ImportPart{}, false
+	}
+	baseline := *row.revision
+	snapshotImportPart(&baseline)
+	return *baseline.revision, true
+}
+
+type opsImportPart struct{}
+
+var batchesImportPart = record.BatchSchema[ImportPart]{Keys: []record.BatchKey{
+	{Columns: []string{"import_run_id", "position"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+}, Columns: map[string]func(*ImportPart) any{
+	"import_run_id": func(row *ImportPart) any { return row.ImportRunID },
+	"position":      func(row *ImportPart) any { return row.Position },
+	"data":          func(row *ImportPart) any { return row.Data },
+}}
+
+func relationImportPart() sqlite.Relation[ImportPart] {
+	return sqlite.From[ImportPart]("", "import_parts", []string{"import_run_id", "position", "data"}, func(row *ImportPart) []any { return []any{&row.ImportRunID, &row.Position, &row.Data} }).WithBatchSchema(&batchesImportPart).WithSnapshot(snapshotImportPart)
+}
+
+type tableImportPart struct {
+	sqlite.Relation[ImportPart]
+	opsImportPart
+	ImportRunID arel.Number[*ImportPart, int64, int64, float64]
+	Position    arel.Number[*ImportPart, int64, int64, float64]
+	Data        arel.Column[*ImportPart, []byte]
+	ImportRun   sqlite.Association[ImportPart, ImportRun]
+}
+
+var ImportParts = tableImportPart{
+	Relation:    relationImportPart(),
+	ImportRunID: arel.NumericColumn[*ImportPart, int64, int64, float64]("import_run_id"),
+	Position:    arel.NumericColumn[*ImportPart, int64, int64, float64]("position"),
+	Data:        "data",
+	ImportRun: sqlite.NewAssociation("ImportPart.ImportRun", relationImportRun(), []string{"id"}, func(row *ImportPart) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ImportRunID)}
+	}, func(row *ImportPart, items []ImportRun) {
+		row.ImportRun = nil
+		if len(items) > 0 {
+			row.ImportRun = &items[0]
+		}
+	}).WithForeignKeys([]string{"import_run_id"}),
+}
+
+func (opsImportPart) Diff(before, after *ImportPart) record.Diff[ImportPart] {
+	var d record.Diff[ImportPart]
+	record.Compare(&d, &ImportParts.ImportRunID, before.ImportRunID, after.ImportRunID)
+	record.Compare(&d, &ImportParts.Position, before.Position, after.Position)
+	record.Compare(&d, &ImportParts.Data, before.Data, after.Data)
+	return d
+}
+func defaultsImportPart() ImportPart {
+	return ImportPart{}
+}
+
+var storeImportPart = sqlite.NewStore[ImportPart]("", "import_parts", []string{"import_run_id", "position"}, []string{"import_run_id", "position", "data"}, []string(nil), relationImportPart()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_import_parts_1", Columns: []string{"import_run_id", "position"}, Dialect: arel.SQLite, TargetSQL: "(\"import_run_id\" COLLATE \"BINARY\", \"position\" COLLATE \"BINARY\")"},
+)
+
+func (opsImportPart) BuildInsert(rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
+	return storeImportPart.BuildInsert(rows, opts)
+}
+
+func (opsImportPart) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) ([]ImportPart, error) {
+	return storeImportPart.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportPart) BuildUpsert(rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
+	return storeImportPart.BuildUpsert(rows, opts)
+}
+
+func (opsImportPart) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) ([]ImportPart, error) {
+	return storeImportPart.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportPart) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
+	return storeImportPart.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsImportPart) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
+	return storeImportPart.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsImportPart) Key(keyImportRunID int64, keyPosition int64) record.Key[ImportPart] {
+	return record.NewKey[ImportPart](arel.Arg("", "INTEGER", keyImportRunID), arel.Arg("", "INTEGER", keyPosition))
+}
+
+func (opsImportPart) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportPart]) (ImportPart, error) {
+	return storeImportPart.Create(ctx, db, fields...)
+}
+
+func (opsImportPart) Find(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64) (ImportPart, error) {
+	return storeImportPart.Find(ctx, db, keyImportRunID, keyPosition)
+}
+
+func (opsImportPart) Update(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64, fields ...record.Assignment[ImportPart]) (ImportPart, error) {
+	return storeImportPart.Update(ctx, db, []any{keyImportRunID, keyPosition}, fields...)
+}
+
+func (opsImportPart) Destroy(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64) (ImportPart, error) {
+	return storeImportPart.Destroy(ctx, db, keyImportRunID, keyPosition)
+}
+
+var draftImportPart = defaultsImportPart()
+
+func (opsImportPart) New() ImportPart {
+	row := defaultsImportPart()
+	row.revision = &draftImportPart
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsImportPart) Changes(row ImportPart) record.Diff[ImportPart] {
+	if row.revision == nil {
+		return record.Diff[ImportPart]{}
+	}
+	before := row.revision
+	if row.revision != &draftImportPart {
+		row.ImportRunID = before.ImportRunID
+	}
+	if row.revision != &draftImportPart {
+		row.Position = before.Position
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsImportPart) Save(ctx context.Context, db sqlite.DB, row ImportPart) (ImportPart, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return ImportPart{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeImportPart.Update(ctx, db, keys, fields...)
+}
+
+func (opsImportPart) writePlan(row ImportPart, collect bool) ([]any, record.Row[ImportPart], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked ImportPart: use New or load a full record")
+	}
+	insert := before == &draftImportPart
+	var fields record.Row[ImportPart]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &ImportParts.ImportRunID, before.ImportRunID, row.ImportRunID, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &ImportParts.Position, before.Position, row.Position, insert)
+		}
+		record.AppendChange(&fields, &ImportParts.Data, before.Data, row.Data, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ImportRunID, before.Position}, fields, nil
+}
+
+type ImportRun struct {
+	revision      *ImportRun   `db:"-" json:"-"`
+	ID            int64        `db:"id"`
+	CreatorID     int64        `db:"creator_id"`
+	ByteSize      int64        `db:"byte_size"`
+	Status        string       `db:"status"`
+	Source        string       `db:"source"`
+	Failure       string       `db:"failure"`
+	RoomsTotal    int64        `db:"rooms_total"`
+	RoomsImported int64        `db:"rooms_imported"`
+	Attempt       int64        `db:"attempt"`
+	UpdatedAt     int64        `db:"updated_at"`
+	ImportParts   []ImportPart `db:"-" json:"-"`
+	Creator       *User        `db:"-" json:"-"`
+}
+
+func snapshotImportRun(row *ImportRun) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsImportRun) Original(row ImportRun) (ImportRun, bool) {
+	if row.revision == nil {
+		return ImportRun{}, false
+	}
+	baseline := *row.revision
+	snapshotImportRun(&baseline)
+	return *baseline.revision, true
+}
+
+type opsImportRun struct{}
+
+var batchesImportRun = record.BatchSchema[ImportRun]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*ImportRun) any{
+	"id":             func(row *ImportRun) any { return row.ID },
+	"creator_id":     func(row *ImportRun) any { return row.CreatorID },
+	"byte_size":      func(row *ImportRun) any { return row.ByteSize },
+	"status":         func(row *ImportRun) any { return row.Status },
+	"source":         func(row *ImportRun) any { return row.Source },
+	"failure":        func(row *ImportRun) any { return row.Failure },
+	"rooms_total":    func(row *ImportRun) any { return row.RoomsTotal },
+	"rooms_imported": func(row *ImportRun) any { return row.RoomsImported },
+	"attempt":        func(row *ImportRun) any { return row.Attempt },
+	"updated_at":     func(row *ImportRun) any { return row.UpdatedAt },
+}}
+
+func relationImportRun() sqlite.Relation[ImportRun] {
+	return sqlite.From[ImportRun]("", "import_runs", []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at"}, func(row *ImportRun) []any {
+		return []any{&row.ID, &row.CreatorID, &row.ByteSize, &row.Status, &row.Source, &row.Failure, &row.RoomsTotal, &row.RoomsImported, &row.Attempt, &row.UpdatedAt}
+	}).WithBatchSchema(&batchesImportRun).WithSnapshot(snapshotImportRun)
+}
+
+type tableImportRun struct {
+	sqlite.Relation[ImportRun]
+	opsImportRun
+	ID            arel.Number[*ImportRun, int64, int64, float64]
+	CreatorID     arel.Number[*ImportRun, int64, int64, float64]
+	ByteSize      arel.Number[*ImportRun, int64, int64, float64]
+	Status        arel.SQLiteText[*ImportRun]
+	Source        arel.SQLiteText[*ImportRun]
+	Failure       arel.SQLiteText[*ImportRun]
+	RoomsTotal    arel.Number[*ImportRun, int64, int64, float64]
+	RoomsImported arel.Number[*ImportRun, int64, int64, float64]
+	Attempt       arel.Number[*ImportRun, int64, int64, float64]
+	UpdatedAt     arel.Number[*ImportRun, int64, int64, float64]
+	ImportParts   childAssociation[ImportRun, ImportPart]
+	Creator       sqlite.Association[ImportRun, User]
+}
+
+var ImportRuns = tableImportRun{
+	Relation:      relationImportRun(),
+	ID:            arel.NumericColumn[*ImportRun, int64, int64, float64]("id"),
+	CreatorID:     arel.NumericColumn[*ImportRun, int64, int64, float64]("creator_id"),
+	ByteSize:      arel.NumericColumn[*ImportRun, int64, int64, float64]("byte_size"),
+	Status:        arel.SQLiteTextColumn[*ImportRun]("status"),
+	Source:        arel.SQLiteTextColumn[*ImportRun]("source"),
+	Failure:       arel.SQLiteTextColumn[*ImportRun]("failure"),
+	RoomsTotal:    arel.NumericColumn[*ImportRun, int64, int64, float64]("rooms_total"),
+	RoomsImported: arel.NumericColumn[*ImportRun, int64, int64, float64]("rooms_imported"),
+	Attempt:       arel.NumericColumn[*ImportRun, int64, int64, float64]("attempt"),
+	UpdatedAt:     arel.NumericColumn[*ImportRun, int64, int64, float64]("updated_at"),
+	ImportParts: childAssociation[ImportRun, ImportPart]{sqlite.NewAssociation("ImportRun.ImportParts", relationImportPart(), []string{"import_run_id"}, func(row *ImportRun) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *ImportRun, items []ImportPart) {
+		if items == nil {
+			items = []ImportPart{}
+		}
+		row.ImportParts = items
+	}).WithParent("import_runs", []string{"id"}).WithInverse("ImportPart.ImportRun", func(child *ImportPart, owner *ImportRun) { child.ImportRun = owner }), &storeImportPart, childPlanner[ImportPart](opsImportPart{}).writePlan},
+	Creator: sqlite.NewAssociation("ImportRun.Creator", relationUser(), []string{"id"}, func(row *ImportRun) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.CreatorID)}
+	}, func(row *ImportRun, items []User) {
+		row.Creator = nil
+		if len(items) > 0 {
+			row.Creator = &items[0]
+		}
+	}).WithForeignKeys([]string{"creator_id"}),
+}
+
+func (opsImportRun) Diff(before, after *ImportRun) record.Diff[ImportRun] {
+	var d record.Diff[ImportRun]
+	record.Compare(&d, &ImportRuns.ID, before.ID, after.ID)
+	record.Compare(&d, &ImportRuns.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &ImportRuns.ByteSize, before.ByteSize, after.ByteSize)
+	record.Compare(&d, &ImportRuns.Status, before.Status, after.Status)
+	record.Compare(&d, &ImportRuns.Source, before.Source, after.Source)
+	record.Compare(&d, &ImportRuns.Failure, before.Failure, after.Failure)
+	record.Compare(&d, &ImportRuns.RoomsTotal, before.RoomsTotal, after.RoomsTotal)
+	record.Compare(&d, &ImportRuns.RoomsImported, before.RoomsImported, after.RoomsImported)
+	record.Compare(&d, &ImportRuns.Attempt, before.Attempt, after.Attempt)
+	record.Compare(&d, &ImportRuns.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	return d
+}
+func defaultsImportRun() ImportRun {
+	return ImportRun{Status: "pending", Source: "", Failure: "", RoomsTotal: 0, RoomsImported: 0, Attempt: 0}
+}
+
+var storeImportRun = sqlite.NewStore[ImportRun]("", "import_runs", []string{"id"}, []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at"}, []string(nil), relationImportRun()).WithCounterColumns([]string{"byte_size", "rooms_total", "rooms_imported", "attempt", "updated_at"}...)
+
+func (opsImportRun) BuildInsert(rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
+	return storeImportRun.BuildInsert(rows, opts)
+}
+
+func (opsImportRun) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) ([]ImportRun, error) {
+	return storeImportRun.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportRun) BuildUpsert(rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
+	return storeImportRun.BuildUpsert(rows, opts)
+}
+
+func (opsImportRun) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) ([]ImportRun, error) {
+	return storeImportRun.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportRun) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
+	return storeImportRun.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsImportRun) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
+	return storeImportRun.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsImportRun) Key(keyID int64) record.Key[ImportRun] {
+	return record.NewKey[ImportRun](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsImportRun) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[ImportRun]) (ImportRun, error) {
+	return storeImportRun.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsImportRun) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*ImportRun], updates ...record.CounterUpdate[ImportRun]) ([]ImportRun, error) {
+	return storeImportRun.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsImportRun) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
+	return storeImportRun.Create(ctx, db, fields...)
+}
+
+func (opsImportRun) Find(ctx context.Context, db sqlite.DB, keyID int64) (ImportRun, error) {
+	return storeImportRun.Find(ctx, db, keyID)
+}
+
+func (opsImportRun) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
+	return storeImportRun.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsImportRun) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (ImportRun, error) {
+	return storeImportRun.Destroy(ctx, db, keyID)
+}
+
+var draftImportRun = defaultsImportRun()
+
+func (opsImportRun) New() ImportRun {
+	row := defaultsImportRun()
+	row.revision = &draftImportRun
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsImportRun) Changes(row ImportRun) record.Diff[ImportRun] {
+	if row.revision == nil {
+		return record.Diff[ImportRun]{}
+	}
+	before := row.revision
+	if row.revision != &draftImportRun {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsImportRun) Save(ctx context.Context, db sqlite.DB, row ImportRun) (ImportRun, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return ImportRun{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeImportRun.Update(ctx, db, keys, fields...)
+}
+
+func (opsImportRun) writePlan(row ImportRun, collect bool) ([]any, record.Row[ImportRun], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked ImportRun: use New or load a full record")
+	}
+	insert := before == &draftImportRun
+	var fields record.Row[ImportRun]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &ImportRuns.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &ImportRuns.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, &ImportRuns.ByteSize, before.ByteSize, row.ByteSize, insert)
+		record.AppendChange(&fields, &ImportRuns.Status, before.Status, row.Status, false)
+		record.AppendChange(&fields, &ImportRuns.Source, before.Source, row.Source, false)
+		record.AppendChange(&fields, &ImportRuns.Failure, before.Failure, row.Failure, false)
+		record.AppendChange(&fields, &ImportRuns.RoomsTotal, before.RoomsTotal, row.RoomsTotal, false)
+		record.AppendChange(&fields, &ImportRuns.RoomsImported, before.RoomsImported, row.RoomsImported, false)
+		record.AppendChange(&fields, &ImportRuns.Attempt, before.Attempt, row.Attempt, false)
+		record.AppendChange(&fields, &ImportRuns.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
 type Invitation struct {
 	revision  *Invitation `db:"-" json:"-"`
 	AccountID int64       `db:"account_id"`
@@ -3939,6 +4349,7 @@ type User struct {
 	BotCredential     *BotCredential     `db:"-" json:"-"`
 	CustomEmojis      []CustomEmoji      `db:"-" json:"-"`
 	ImportOrigins     []ImportOrigin     `db:"-" json:"-"`
+	ImportRuns        []ImportRun        `db:"-" json:"-"`
 	Memberships       []Membership       `db:"-" json:"-"`
 	Messages          []Message          `db:"-" json:"-"`
 	PushSubscriptions []PushSubscription `db:"-" json:"-"`
@@ -3999,6 +4410,7 @@ type tableUser struct {
 	BotCredential     childAssociation[User, BotCredential]
 	CustomEmojis      childAssociation[User, CustomEmoji]
 	ImportOrigins     childAssociation[User, ImportOrigin]
+	ImportRuns        childAssociation[User, ImportRun]
 	Memberships       childAssociation[User, Membership]
 	Messages          childAssociation[User, Message]
 	PushSubscriptions childAssociation[User, PushSubscription]
@@ -4064,6 +4476,14 @@ var Users = tableUser{
 		}
 		row.ImportOrigins = items
 	}).WithParent("users", []string{"id"}).WithInverse("ImportOrigin.User", func(child *ImportOrigin, owner *User) { child.User = owner }), &storeImportOrigin, childPlanner[ImportOrigin](opsImportOrigin{}).writePlan},
+	ImportRuns: childAssociation[User, ImportRun]{sqlite.NewAssociation("User.ImportRuns", relationImportRun(), []string{"creator_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []ImportRun) {
+		if items == nil {
+			items = []ImportRun{}
+		}
+		row.ImportRuns = items
+	}).WithParent("users", []string{"id"}).WithInverse("ImportRun.Creator", func(child *ImportRun, owner *User) { child.Creator = owner }), &storeImportRun, childPlanner[ImportRun](opsImportRun{}).writePlan},
 	Memberships: childAssociation[User, Membership]{sqlite.NewAssociation("User.Memberships", relationMembership(), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Membership) {

@@ -1,0 +1,206 @@
+package domain
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/examples/once/imports"
+	"github.com/mbriggs/grail/storage"
+)
+
+func importArchive(t *testing.T) *storage.Upload {
+	t.Helper()
+	raw, err := os.ReadFile("../testdata/discord_export.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := storage.SpoolUpload(bytes.NewReader(raw), "channels.zip", "application/zip", int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { file.Close() })
+	return file
+}
+
+func TestQueuedImport(t *testing.T) {
+	db := exportHistory(t, "discord").db
+	ctx := t.Context()
+	file := importArchive(t)
+	if _, err := StartImport(ctx, db, 2, file); !errors.Is(err, ErrForbidden) {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TRIGGER stop_queue BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'no queue'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartImport(ctx, db, 1, file); err == nil || !strings.Contains(err.Error(), "no queue") {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"import_runs": 0, "import_parts": 0})
+	if _, err := db.Exec("DROP TRIGGER stop_queue"); err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(2)
+	done := make(chan error, 2)
+	for range 2 {
+		go func() {
+			id, err := StartImport(ctx, db, 1, file)
+			if err == nil && id != 1 {
+				err = errors.New("different import IDs")
+			}
+			done <- err
+		}()
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkHistory(t, db, map[string]int{"import_runs": 1, "import_parts": 1, "grail_jobs_pending": 1})
+	poll := ImportJobs(db, 1024)
+	if ok, err := poll(ctx); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	r, err := ImportProgress(ctx, db, 1)
+	if err != nil || r.Status != "completed" || r.Source != "discord" || r.RoomsTotal != 2 || r.RoomsImported != 2 {
+		t.Fatal(r, err)
+	}
+	if _, err := RetryImport(ctx, db, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"import_parts": 0, "grail_jobs_pending": 0, "messages": 5})
+}
+
+func TestStalledImport(t *testing.T) {
+	h := exportHistory(t, "discord")
+	db, ctx := h.db, t.Context()
+	id, err := StartImport(ctx, db, 1, importArchive(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := func() {
+		t.Helper()
+		if _, err := db.Exec("UPDATE import_runs SET updated_at=0 WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+		r, err := ImportProgress(ctx, db, id)
+		if err != nil || r.Failure != "stalled" {
+			t.Fatal(r, err)
+		}
+	}
+	stale()
+	first, err := claimImport(ctx, db, id)
+	if err != nil || first.Attempt != 1 {
+		t.Fatal(first, err)
+	}
+	if duplicate, err := claimImport(ctx, db, id); err != nil || duplicate.ID != 0 {
+		t.Fatal(duplicate, err)
+	}
+	stale()
+	if err := first.progress(ctx, db); !errors.Is(err, errSuperseded) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if got, err := RetryImport(ctx, db, 1, id); err != nil || got != id {
+			t.Fatal(got, err)
+		}
+	}
+	checkHistory(t, db, map[string]int{"grail_jobs_pending": 2})
+	second, err := claimImport(ctx, db, id)
+	if err != nil || second.Attempt != 2 {
+		t.Fatal(second, err)
+	}
+	if err := first.progress(ctx, db, ImportRuns.Source.Set("slack")); !errors.Is(err, errSuperseded) {
+		t.Fatalf("superseded attempt wrote progress: %v", err)
+	}
+	h.claim = &first
+	if err := h.run(ctx); !errors.Is(err, errSuperseded) {
+		t.Fatal(err)
+	}
+	if err := first.finish(ctx, db, nil); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"rooms": 1, "import_parts": 1, "import_runs WHERE status='processing' AND attempt=2": 1})
+	if err := second.process(ctx, db, 1024); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.finish(ctx, db, nil); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"messages": 5, "import_parts": 0, "import_runs WHERE status='completed'": 1})
+}
+
+func TestImportFailures(t *testing.T) {
+	db := exportHistory(t, "discord").db
+	ctx := t.Context()
+	file, err := storage.SpoolUpload(strings.NewReader("not an export"), "bad.json", "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	id, err := StartImport(ctx, db, 1, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := ImportJobs(db, 1024)(ctx); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	checkHistory(t, db, map[string]int{"import_parts": 1, "import_runs WHERE failure='unreadable'": 1, "grail_jobs_pending": 0})
+	if _, err := RetryImport(ctx, db, 2, id); !errors.Is(err, ErrForbidden) {
+		t.Fatal(err)
+	}
+	crash := errors.New("lost archive")
+	for _, tc := range []struct {
+		cause  error
+		reason string
+		want   error
+	}{{imports.ErrTooLarge, "too_large", nil}, {crash, "crashed", crash}} {
+		if _, err := RetryImport(ctx, db, 1, id); err != nil {
+			t.Fatal(err)
+		}
+		run, err := claimImport(ctx, db, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := run.finish(ctx, db, tc.cause); err != tc.want {
+			t.Fatal(err)
+		}
+		r, err := ImportProgress(ctx, db, id)
+		if err != nil || r.Status != "failed" || r.Failure != tc.reason {
+			t.Fatal(r, err)
+		}
+	}
+}
+
+func TestWaitingImport(t *testing.T) {
+	db := exportHistory(t, "discord").db
+	ctx := t.Context()
+	id, err := StartImport(ctx, db, 1, importArchive(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := claimImport(ctx, db, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := ImportRuns.Create(ctx, db, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(0), ImportRuns.UpdatedAt.Set(time.Now().Add(-2*stalledAfter).UnixMicro()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other, err := claimImport(ctx, db, waiting.ID); err != nil || other.ID != 0 {
+		t.Fatal(other, err)
+	}
+	if w, err := ImportProgress(ctx, db, waiting.ID); err != nil || w.Failure != "" {
+		t.Fatal(w, err)
+	}
+	if err := r.finish(ctx, db, imports.ErrUnreadable); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"grail_jobs_pending": 2})
+	if w, err := ImportProgress(ctx, db, waiting.ID); err != nil || w.Failure != "stalled" {
+		t.Fatal(w, err)
+	}
+}

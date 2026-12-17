@@ -24,6 +24,7 @@ func ImportHistory(ctx context.Context, db *sql.DB, creator int64, plan imports.
 }
 
 type history struct {
+	claim   *ImportRun
 	db      *sql.DB
 	creator int64
 	plan    imports.Plan
@@ -70,7 +71,7 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 		}
 		files = append(files, importedFile{draft, info, src.Name})
 	}
-	return administer(ctx, h.db, h.creator, func(tx *sqlite.Tx) error {
+	return h.change(ctx, func(tx *sqlite.Tx) error {
 		if exists, err := seen.Exists(ctx, tx); err != nil || exists {
 			return err
 		}
