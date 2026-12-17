@@ -51,6 +51,9 @@ func TestWorkerCheck(t *testing.T) {
 	t.Setenv("VAPID_PUBLIC_KEY", "")
 	t.Setenv("VAPID_PRIVATE_KEY", "")
 	t.Setenv("RESET_KEY", "")
+	t.Setenv("SMTP_ADDRESS", "")
+	t.Setenv("TLS_DOMAIN", "")
+	t.Setenv("SMTP_ENABLED", "")
 	t.Setenv("MAX_ATTACHMENT_SIZE", "1MB")
 	if err := run([]string{"check"}); err != nil {
 		t.Fatal(err)
@@ -67,6 +70,37 @@ func TestWorkerCheck(t *testing.T) {
 	defer func() { os.Args = args }()
 	os.Args = []string{args[0], "check"}
 	main()
+	t.Run("relay", func(t *testing.T) {
+		t.Setenv("SMTP_ADDRESS", "smtp.example.org")
+		if err := run([]string{"check"}); err == nil {
+			t.Fatal("accepted local and remote delivery together")
+		}
+		t.Setenv("SMTP_ENABLED", "false")
+		if err := run([]string{"check"}); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("SMTP_ENABLED", "")
+		t.Setenv("RESET_OUTBOX", "")
+		t.Setenv("SMTP_PORT", "2525")
+		t.Setenv("SMTP_DOMAIN", "")
+		t.Setenv("SMTP_USERNAME", "campfire")
+		t.Setenv("SMTP_PASSWORD", "secret")
+		t.Setenv("SMTP_TLS", "false")
+		t.Setenv("RESET_FROM", "Campfire <campfire@example.org>")
+		t.Setenv("RESET_ORIGIN", "")
+		t.Setenv("TLS_DOMAIN", "campfire.example, other.example")
+		if err := run([]string{"check"}); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("RESET_ORIGIN", "invalid")
+		if err := run([]string{"check"}); err == nil {
+			t.Fatal("ignored an invalid explicit public origin")
+		}
+		t.Setenv("RESET_ORIGIN", "https://campfire.example:8443")
+		if err := run([]string{"check"}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	for _, name := range []string{"MAX_ATTACHMENT_SIZE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "RESET_FROM", "RESET_ORIGIN", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, "invalid")

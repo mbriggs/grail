@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/internal/boot"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -138,7 +139,7 @@ func Routes(db *sql.DB) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	secret := os.Getenv("RESET_KEY")
+	secret := boot.MailKey()
 	invites, err := domain.NewInvitationsByMail(secret)
 	if err != nil {
 		return nil, err

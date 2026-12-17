@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/mail"
 	"net/url"
 	"os"
 	"strings"
@@ -46,7 +47,7 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var delivery mailer.Message
-	worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: "noreply@example.org", Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
+	worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Name: "Campfire", Address: "noreply@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
 	poll, err := worker.ResetPoll(db)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +60,7 @@ func TestPasswordRecovery(t *testing.T) {
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if len(delivery.To) != 1 || delivery.To[0].Address != "ada@example.org" {
+	if delivery.From.Name != "Campfire" || len(delivery.To) != 1 || delivery.To[0].Address != "ada@example.org" {
 		t.Fatal("wrong recipient")
 	}
 	_, tail, ok := strings.Cut(delivery.Body, "https://campfire.example/session/password_resets/")
@@ -132,6 +133,13 @@ func TestResetAccess(t *testing.T) {
 	webtest.New(t, app, origin).Get(path+"/new", 404)
 	secret := strings.Repeat("ac", 32)
 	t.Setenv("RESET_KEY", secret)
+	t.Setenv("SMTP_ENABLED", "false")
+	app, err = web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	webtest.New(t, app, origin).Get(path+"/new", 404)
+	t.Setenv("SMTP_ENABLED", "")
 	app, err = web.Routes(db)
 	if err != nil {
 		t.Fatal(err)

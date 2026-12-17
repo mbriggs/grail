@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/mail"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -53,17 +55,13 @@ func run(args []string) error {
 		}
 		worker.Queues = append(worker.Queues, poll)
 	}
-	if os.Getenv("RESET_KEY") != "" {
-		dir := os.Getenv("RESET_OUTBOX")
-		if dir == "" {
-			return errors.New("set RESET_OUTBOX to a private directory for local mail")
-		}
-		outbox, err := os.OpenRoot(dir)
+	if key := boot.MailKey(); key != "" {
+		outbox, err := mailer.OpenDelivery(os.Getenv, "RESET_OUTBOX")
 		if err != nil {
 			return err
 		}
 		defer outbox.Close()
-		polls, err := mailQueues(db, outbox)
+		polls, err := mailQueues(db, key, outbox)
 		if err != nil {
 			return err
 		}
@@ -91,18 +89,26 @@ func trimCable(db *sql.DB) job.Poll {
 	})
 }
 
-func mailQueues(db *sql.DB, outbox *os.Root) ([]job.Poll, error) {
-	passwords, err := domain.NewPasswords(os.Getenv("RESET_KEY"))
+func mailQueues(db *sql.DB, key string, outbox *mailer.Delivery) ([]job.Poll, error) {
+	passwords, err := domain.NewPasswords(key)
 	if err != nil {
 		return nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
 	}
-	// For production replace local capture with your delivery provider.
-	delivery := domain.AccountMailer{Passwords: passwords, Origin: os.Getenv("RESET_ORIGIN"), From: os.Getenv("RESET_FROM"), Deliver: mailer.FileDelivery(outbox)}
+	from, err := mail.ParseAddress(os.Getenv("RESET_FROM"))
+	if err != nil {
+		return nil, errors.New("set RESET_FROM to a single sender address")
+	}
+	origin := os.Getenv("RESET_ORIGIN")
+	if origin == "" {
+		host, _, _ := strings.Cut(os.Getenv("TLS_DOMAIN"), ",")
+		origin = "https://" + strings.TrimSpace(host)
+	}
+	delivery := domain.AccountMailer{Passwords: passwords, Origin: origin, From: *from, Deliver: outbox.Send}
 	poll, err := delivery.ResetPoll(db)
 	if err != nil {
 		return nil, err
 	}
-	invites, err := domain.NewInvitationsByMail(os.Getenv("RESET_KEY"))
+	invites, err := domain.NewInvitationsByMail(key)
 	if err != nil {
 		return nil, err
 	}

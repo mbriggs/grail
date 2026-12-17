@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"os"
 	"os/exec"
 	"strings"
@@ -36,7 +37,7 @@ func TestBrowserCampfire(t *testing.T) {
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var link string
-		sender := domain.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
+		sender := domain.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(_ context.Context, m mailer.Message) error {
 			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
 			link, _, _ = strings.Cut(tail, "\n")
 			return nil
@@ -275,7 +276,7 @@ func TestBrowserLogin(t *testing.T) {
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var path string
-		worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: "team@example.org", Deliver: func(ctx context.Context, m mailer.Message) error {
+		worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error {
 			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
 			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
 				return fmt.Errorf("wrong reset recipient")

@@ -269,12 +269,18 @@ password or email change cancels the reset.
 ### Through email
 
 Set the same random 32-byte hex `RESET_KEY` for the server and worker.
-Set `RESET_FROM` to a plain address, `RESET_ORIGIN` to the public HTTPS
-origin and `RESET_OUTBOX` to a private directory outside the checkout.
-From this directory run `go run ./cmd/worker check`, then
-restart `bin/grail server --worker ./cmd/worker` and request
-a link at `/session/password_resets/new`. The worker writes local email
-files. On loopback, open the path from the email on the local server.
+Leave the key unset or set `SMTP_ENABLED=false` on both to disable
+account mail. Configure the worker with `RESET_FROM` (for example,
+`Campfire <team@example.org>`) and `RESET_ORIGIN` (for example,
+`https://chat.example.org:8443`). Without an explicit origin the first
+host in `TLS_DOMAIN` supplies the public HTTPS address.
+
+Choose one [delivery destination](../../mailer/README.md#smtp-submission).
+Set `RESET_OUTBOX` to a private directory outside the checkout for local
+mail, or set `SMTP_ADDRESS` for a TLS relay. Run `go run ./cmd/worker check`
+to validate settings, then restart `bin/grail server --worker ./cmd/worker`
+and request a link at `/session/password_resets/new`. For local delivery
+open the path from the saved email on the loopback server.
 
 [Recovery](web/passwords_test.go) exercises the queue, link, password
 replacement, revocation of prior sessions and immediate sign-in.

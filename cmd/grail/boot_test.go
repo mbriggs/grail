@@ -21,7 +21,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	env = append(env,
-		"RESET_KEY="+strings.Repeat("ab", 32), "RESET_OUTBOX="+t.TempDir(),
+		"SMTP_ADDRESS=", "RESET_KEY="+strings.Repeat("ab", 32), "RESET_OUTBOX="+t.TempDir(),
 		"RESET_ORIGIN=https://shop.example", "RESET_FROM=reset@shop.example",
 		"GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=")
 	command := func(name string, override ...string) *exec.Cmd {
@@ -47,6 +47,11 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	check := command("passwords")
 	check.Args = append(check.Args, "check")
 	if out, err := check.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Password worker configuration is valid." {
+		t.Fatal(err, string(out))
+	}
+	relay := command("passwords", "RESET_OUTBOX=", "SMTP_ADDRESS=smtp.example.org", "SMTP_PORT=2525", "SMTP_TLS=true", "SMTP_DOMAIN=", "SMTP_USERNAME=", "SMTP_PASSWORD=")
+	relay.Args = append(relay.Args, "check")
+	if out, err := relay.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	invalid := command("passwords", "RESET_ORIGIN=http://private-credential")

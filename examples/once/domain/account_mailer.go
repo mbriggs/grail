@@ -20,13 +20,14 @@ import (
 var accountMailFiles embed.FS
 
 type AccountMailer struct {
-	Passwords    Passwords
-	Origin, From string
-	Deliver      func(context.Context, mailer.Message) error
+	Passwords Passwords
+	Origin    string
+	From      mail.Address
+	Deliver   func(context.Context, mailer.Message) error
 }
 
 func (m AccountMailer) origin() (string, error) {
-	if m.Deliver == nil || !mailer.ValidAddress(m.From) {
+	if m.Deliver == nil || !mailer.ValidAddress(m.From.Address) {
 		return "", errors.New("invalid account mailer configuration")
 	}
 	return mailer.HTTPSOrigin(m.Origin)
@@ -41,9 +42,9 @@ func accountViews(action string) (*mailer.Views[struct{}, accountMail], error) {
 }
 
 func (m AccountMailer) send(ctx context.Context, views *mailer.Views[struct{}, accountMail], page accountMail, id, to, subject string) error {
-	_, host, _ := strings.Cut(m.From, "@")
+	_, host, _ := strings.Cut(m.From.Address, "@")
 	message, err := views.Render(struct{}{}, page, mailer.Message{
-		ID: id + "@" + host, From: mail.Address{Address: m.From}, To: []mail.Address{{Address: to}}, Subject: subject,
+		ID: id + "@" + host, From: m.From, To: []mail.Address{{Address: to}}, Subject: subject,
 	})
 	if err != nil {
 		return err
