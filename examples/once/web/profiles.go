@@ -3,11 +3,10 @@ package web
 import (
 	"context"
 	"errors"
+	"mime/multipart"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/domain"
-	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -58,15 +57,19 @@ func (p profilePage) AvatarControl() photoControl {
 	return control
 }
 
-type profileField = model.Field[domain.ProfileEdit, string]
+type profileInput struct {
+	domain.ProfileEdit
+	Photo *multipart.FileHeader `db:"avatar"`
+}
 
-var profileFields = params.Permit(profileField("name"), profileField("email_address"), profileField("bio"), profileField("password"), profileField("password_challenge")).WithRoot("user").Must()
+var profileFields = userFields[profileInput]("name", "email_address", "bio", "password", "password_challenge")
 
 func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
-	edit, err := userEdit(c.Request, profileFields)
+	input, err := web.Permitted(c.Request, profileFields)
 	if err != nil {
 		return web.Head(400), nil
 	}
+	edit := input.ProfileEdit
 	if edit.Challenge != "" {
 		ok, err := c.allowAttempt(ctx, "profile")
 		if err != nil {
@@ -76,7 +79,7 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 			return c.redirectAlert(profilePath, "Too many attempts. Try again in a few minutes.")
 		}
 	}
-	if response, err := c.avatar(&edit.Avatar, profilePath); response != nil || err != nil {
+	if response, err := c.avatar(input.Photo, &edit.Avatar, profilePath); response != nil || err != nil {
 		return response, err
 	}
 	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionCookie.Token(c.Request), edit)

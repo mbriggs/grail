@@ -2,11 +2,11 @@ package web
 
 import (
 	"context"
+	"mime/multipart"
 	"regexp"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -83,21 +83,25 @@ func (c *Bots) Edit(ctx context.Context) (botForm, error) {
 	return botForm{BotEdit: edit, Action: c.Paths.Show(c.ResourceID), KeyPath: c.Paths.Show(c.ResourceID) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: alert}, err
 }
 
-type botField = model.Field[domain.BotEdit, string]
+type botInput struct {
+	domain.BotEdit
+	Photo *multipart.FileHeader `db:"avatar"`
+}
 
-var botFields = params.Permit(botField("name"), botField("webhook_url")).WithRoot("user").Must()
+var botFields = userFields[botInput]("name", "webhook_url")
 
 func (c *Bots) Save(ctx context.Context) (web.Response, error) {
-	edit, err := userEdit(c.Request, botFields)
+	input, err := web.Permitted(c.Request, botFields)
 	if err != nil {
 		return web.Head(400), nil
 	}
+	edit := input.BotEdit
 	path := c.Paths.New()
 	if c.ResourceID != 0 {
 		path = c.Paths.Edit(c.ResourceID)
-		edit.KeepName = !botFields.Supplied(c.Request.PostForm, botField("name"))
+		edit.KeepName = !botFields.Supplied(c.Request.PostForm, model.Field[botInput, string]("name"))
 	}
-	if response, err := c.avatar(&edit.Avatar, path); response != nil || err != nil {
+	if response, err := c.avatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
 		return response, err
 	}
 	if c.ResourceID == 0 {

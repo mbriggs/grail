@@ -204,11 +204,13 @@ func TestProfileParameterShapes(t *testing.T) {
 	client := signedIn(t, app, token)
 	const path = "/users/me/profile"
 	csrf := webtest.Token(t, client.Get(path, 200))
-	for _, key := range []string{"user[password(1)]", "user[password][]", "user[password_challenge][nested]"} {
+	for _, key := range []string{"user[password(1)]", "user[password][]", "user[password_challenge][nested]", "user[avatar][]"} {
 		form := url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "user[name]": {"Changed"}, key: {"new secret"}}
 		client.Post(path, form, 400)
 		client.Do(webtest.Multipart(t, path, form), 400)
 	}
+	form := url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "user[name]": {"Changed"}}
+	client.Do(webtest.Multipart(t, path, form, webtest.File{Field: "user[avatar][]", Name: "avatar.png"}), 400)
 	for _, value := range []string{"false", "[]", "{}", "0"} {
 		body := `{"user":{"name":"Changed","password":"new secret","password_challenge":` + value + `}}`
 		r := httptest.NewRequest("PATCH", path, strings.NewReader(body))

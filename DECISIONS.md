@@ -3055,6 +3055,16 @@ the message transaction. History needs no extra statement. The SQLite
 file table adds 191 net generated lines. Build, binary and allocation
 costs remain unmeasured. See [verification](COVERAGE.md#campfire-message-files).
 
+Once permits an avatar alongside the user fields. The Go HTTP input
+embeds the domain edit by value and adds a file header. Only explicitly
+selected fields participate. Following an embedded pointer could change
+the original on a failed edit. The [shop example](params/README.md#file-fields)
+and Campfire registration, profiles and bots use the same rule. This
+removes the controller's exception for a missing scalar edit and rejects
+malformed avatar keys before saving siblings. It adds ten net framework
+lines and five application lines, with no new public API, generated code
+or database operations. Build and allocation changes are unmeasured.
+
 ## Pending
 
 None.

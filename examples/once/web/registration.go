@@ -3,7 +3,7 @@ package web
 import (
 	"context"
 	"errors"
-	"net/http"
+	"mime/multipart"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -21,11 +21,22 @@ type Registration struct {
 	token         string
 }
 
-type userField = model.Field[domain.Registration, string]
+type registrationInput struct {
+	domain.Registration
+	Photo *multipart.FileHeader `db:"avatar"`
+}
 
-var userFields = params.Permit(userField("name"), userField("email_address"), userField("password")).WithRoot("user").Must()
+var registrationFields = userFields[registrationInput]("name", "email_address", "password")
 
-var verifiedFields = params.Permit(userField("name"), userField("password")).WithRoot("user").Must()
+var verifiedFields = userFields[registrationInput]("name", "password")
+
+func userFields[T any](names ...string) params.Selection[T] {
+	fields := []model.Attribute[T]{model.Field[T, *multipart.FileHeader]("avatar")}
+	for _, name := range names {
+		fields = append(fields, model.Field[T, string](name))
+	}
+	return params.Permit(fields...).WithRoot("user").Must()
+}
 
 func (c *Registration) FormPath() string {
 	path := c.Request.URL.EscapedPath()
@@ -36,46 +47,33 @@ func (c *Registration) FormPath() string {
 }
 
 func (c *Registration) userParams(context.Context) (web.Response, error) {
-	fields := userFields
+	fields := registrationFields
 	if c.VerifiedEmail != "" {
 		fields = verifiedFields
 	}
-	var err error
-	c.input, err = web.FormEdit(c.Request, fields)(domain.Registration{Email: c.VerifiedEmail})
+	initial := registrationInput{Registration: domain.Registration{Email: c.VerifiedEmail}}
+	input, err := web.FormEdit(c.Request, fields)(initial)
 	if err != nil {
 		return c.redirectAlert(c.FormPath(), domain.ErrRegistration.Error())
 	}
 
-	return c.avatar(&c.input.Avatar, c.FormPath())
+	c.input = input.Registration
+	return c.avatar(input.Photo, &c.input.Avatar, c.FormPath())
 }
 
-// A file alone is a valid patch. A file alongside malformed fields must
-// never turn a rejected submission into a partial update.
-func userEdit[T any](r *http.Request, fields params.Selection[T]) (T, error) {
-	edit, err := web.Permitted(r, fields)
-	if err != nil && r.MultipartForm != nil && len(r.MultipartForm.File["user[avatar]"]) != 0 {
-		if issues, ok := errors.AsType[model.Errors[T]](err); ok && issues.Len() == 1 && issues.HasCode(nil, "missing") {
-			return edit, nil
-		}
-	}
-	return edit, err
-}
-
-func (c *ApplicationController) avatar(dst *[]byte, target string) (web.Response, error) {
-	r := c.Request
+func (c *ApplicationController) avatar(file *multipart.FileHeader, dst *[]byte, target string) (web.Response, error) {
 	const invalid = "Avatar is too large or can't be read"
-	file, ok := web.SingleFile(r, "user[avatar]", 1<<20)
-	if !ok {
-		return c.redirectAlert(target, invalid)
-	}
 	if file == nil {
 		return nil, nil
+	}
+	if file.Size > 1<<20 {
+		return c.redirectAlert(target, invalid)
 	}
 	data, err := web.ReadUpload(file)
 	if err != nil {
 		return nil, err
 	}
-	*dst, err = webp.Thumbnail(r.Context(), data, 512, 512)
+	*dst, err = webp.Thumbnail(c.Request.Context(), data, 512, 512)
 	if err != nil {
 		return nil, err
 	}
