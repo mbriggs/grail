@@ -57,13 +57,13 @@ type AccountDetails struct {
 	Admin, VoiceNotesEnabled, VerifyEmailAddresses, RestrictRoomCreation, RestrictEmoji bool
 }
 
-func SettingsFor(ctx context.Context, db *sql.DB, viewer int64) (AccountDetails, error) {
+func (v Viewer) AccountSettings(ctx context.Context, db *sql.DB) (AccountDetails, error) {
 	var a AccountDetails
-	err := db.QueryRowContext(ctx, `SELECT a.name,i.code,coalesce(l.version,''),u.role='administrator',
+	err := db.QueryRowContext(ctx, `SELECT a.name,i.code,coalesce(l.version,''),? AND u.role='administrator',
  a.voice_notes_enabled,a.verify_email_addresses,a.restrict_room_creation,a.restrict_custom_emoji_to_administrators
  FROM accounts a JOIN invitations i ON i.account_id=a.id
  JOIN users u ON u.id=? AND u.status='active'
- LEFT JOIN logos l ON l.account_id=a.id WHERE a.id=1`, viewer).
+ LEFT JOIN logos l ON l.account_id=a.id WHERE a.id=1`, v.Administrator, v.UserID).
 		Scan(&a.Name, &a.JoinCode, &a.LogoVersion, &a.Admin, &a.VoiceNotesEnabled, &a.VerifyEmailAddresses, &a.RestrictRoomCreation, &a.RestrictEmoji)
 	return a, err
 }

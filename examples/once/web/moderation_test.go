@@ -261,7 +261,7 @@ func TestAccountMembers(t *testing.T) {
 	}
 	check := func(restricted, voice bool) {
 		t.Helper()
-		a, err := domain.SettingsFor(ctx, db, 1)
+		a, err := (domain.Viewer{UserID: 1, Administrator: true}).AccountSettings(ctx, db)
 		if err != nil || a.RestrictRoomCreation != restricted || a.VoiceNotesEnabled != voice {
 			t.Fatalf("room restriction %t, voice notes %t: %v", a.RestrictRoomCreation, a.VoiceNotesEnabled, err)
 		}

@@ -7206,3 +7206,15 @@ revocation. TestMessageCreation reads an upload inside the transaction
 while a second connection sees neither file nor side effects. Both
 passed under race, as did stalled transfers. A populated rollback and
 rebuild kept the visit, unread timestamp and involvement with no FK errors.
+
+### Campfire account and directory authorization
+
+Once uses Current.user.can_administer? for account controls, banned
+people and email visibility. Its account, session and user controllers
+passed 38 cases with 138 assertions. SQLite TestSessionSnapshot reproduced
+a member request gaining controls and email access after revocation
+and promotion. Viewer reads now require both the authenticated role and
+the live role in the same queries. Demotion, promotion, session activity,
+directory and Chromium moderation and account settings passed under race.
+The PostgreSQL session tests remain required for joined record revisions
+and statement counts. The SQLite viewer is a read-only projection.

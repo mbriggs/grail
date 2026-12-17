@@ -119,7 +119,7 @@ func TestImportedSignIn(t *testing.T) {
 	if err != nil || user.EmailAddress != nil {
 		t.Fatal(user.ID, err)
 	}
-	person, err := PersonFor(ctx, h.db, h.creator, user.ID)
+	person, err := (Viewer{UserID: h.creator, Administrator: true}).Person(ctx, h.db, user.ID)
 	if err != nil || person.Email != "" {
 		t.Fatal(person.Email, err)
 	}

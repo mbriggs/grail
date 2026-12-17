@@ -39,7 +39,7 @@ func (a accountPage) LogoControl() photoControl {
 }
 
 func (c *Account) Edit(ctx context.Context) (accountPage, error) {
-	details, err := domain.SettingsFor(ctx, c.DB, c.UserID)
+	details, err := c.Viewer.AccountSettings(ctx, c.DB)
 	if err != nil {
 		return accountPage{}, err
 	}
@@ -47,7 +47,7 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 	if err != nil {
 		return accountPage{}, err
 	}
-	people, err := domain.People(ctx, c.DB, c.UserID, 1)
+	people, err := c.Viewer.People(ctx, c.DB, 1)
 	return accountPage{AccountDetails: details, feedback: messages, People: people}, err
 }
 

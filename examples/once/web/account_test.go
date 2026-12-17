@@ -21,7 +21,7 @@ func TestAccountSwitches(t *testing.T) {
 	admin := signedIn(t, app, token)
 	read := func() domain.AccountDetails {
 		t.Helper()
-		details, err := domain.SettingsFor(t.Context(), db, 1)
+		details, err := (domain.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
 		if err != nil {
 			t.Fatal(err)
 		}

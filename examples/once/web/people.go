@@ -34,7 +34,7 @@ func (c *People) Index(ctx context.Context) (domain.PeoplePage, error) {
 	if err != nil {
 		return domain.PeoplePage{}, err
 	}
-	return domain.People(ctx, c.DB, c.UserID, int64(page))
+	return c.Viewer.People(ctx, c.DB, int64(page))
 }
 
 func pageNumber(q url.Values) (int32, error) {
@@ -54,7 +54,7 @@ type personPage struct {
 }
 
 func (c *People) Show(ctx context.Context) (personPage, error) {
-	person, err := domain.PersonFor(ctx, c.DB, c.UserID, c.ResourceID)
+	person, err := c.Viewer.Person(ctx, c.DB, c.ResourceID)
 	c.Heading = person.Name
 	page := personPage{Person: person}
 	if err == nil && c.Administrator && !person.Banned {

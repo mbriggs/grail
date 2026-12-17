@@ -172,3 +172,53 @@ func TestProfileRotation(t *testing.T) {
 		}
 	}
 }
+
+// A promotion committed after authentication cannot grant new privileges
+// to a request carrying the old session. Demotion must take effect too.
+func TestSessionSnapshot(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("ALTER TABLE sessions ADD COLUMN extra TEXT; ALTER TABLE users ADD COLUMN extra TEXT")
+	exec("INSERT INTO users(name,password_digest,status) VALUES('Banned','x','banned')")
+	admin, err := CurrentViewer(ctx, db, token)
+	if err != nil || !admin.Administrator {
+		t.Fatal(admin, err)
+	}
+	check := func(viewer Viewer) {
+		t.Helper()
+		settings, err := viewer.AccountSettings(ctx, db)
+		if err != nil || settings.Admin {
+			t.Error("admin controls", settings.Admin, err)
+		}
+		person, err := viewer.Person(ctx, db, 2)
+		if err != nil || person.Email != "" || person.CanBan {
+			t.Error("privileged profile", person.Email != "", person.CanBan, err)
+		}
+		page, err := viewer.People(ctx, db, 1)
+		if err != nil || len(page.Members) == 0 {
+			t.Fatal(err)
+		}
+		for _, member := range page.Members {
+			if member.Manage || member.Banned {
+				t.Error("privileged directory", member.ID)
+			}
+		}
+	}
+	exec("UPDATE users SET role='member' WHERE id=1")
+	check(admin)
+	member, err := CurrentViewer(ctx, db, token)
+	if err != nil || member.Administrator {
+		t.Fatal(member, err)
+	}
+	exec("BEGIN; DELETE FROM sessions; UPDATE users SET role='administrator' WHERE id=1; COMMIT")
+	check(member)
+	if _, err := CurrentViewer(ctx, db, token); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal(err)
+	}
+}

@@ -327,7 +327,7 @@ func TestBrowserAccountSettings(t *testing.T) {
 	t.Setenv("RESET_KEY", strings.Repeat("da", 32))
 	db, admin, _ := twoReaders(t)
 	runRoomBrowser(t, db, "account-settings", admin)
-	settings, err := domain.SettingsFor(t.Context(), db, 1)
+	settings, err := (domain.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
 	if err != nil || !settings.RestrictRoomCreation || settings.VoiceNotesEnabled || settings.VerifyEmailAddresses || settings.Name != "Our chat" {
 		t.Fatal(settings, err)
 	}

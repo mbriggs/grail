@@ -158,8 +158,9 @@ func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPe
    (SELECT room_id FROM participants WHERE user_id<>?1)
  UNION ALL SELECT NULL,id FROM suggestions
 )
-SELECT p.room_id,u.id,u.name,`+avatarFields+peopleFrom+avatarJoins+`
- JOIN people p ON p.user_id=u.id ORDER BY p.room_id,u.id`, []any{viewer, viewer}, func(row sqlite.Row) (sidebarPerson, error) {
+SELECT p.room_id,u.id,u.name,`+avatarFields+`
+ FROM users u JOIN users viewer ON viewer.id=?1 AND viewer.status='active'`+avatarJoins+`
+ JOIN people p ON p.user_id=u.id ORDER BY p.room_id,u.id`, []any{viewer}, func(row sqlite.Row) (sidebarPerson, error) {
 		var p sidebarPerson
 		var photo avatarLink
 		if err := row.Scan(&p.room, &p.ID, &p.Name, &photo.secret, &photo.version); err != nil {
