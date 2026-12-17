@@ -1,0 +1,8 @@
+<div class="hearth" aria-hidden="true">
+	<span class="hearth__bubble hearth__bubble--slack" style="--x:-78px;--y:-30px;--i:0"></span>
+	<span class="hearth__bubble hearth__bubble--discord" style="--x:70px;--y:-44px;--i:1"></span>
+	<span class="hearth__bubble" style="--x:-58px;--y:34px;--i:2"></span>
+	<span class="hearth__bubble" style="--x:82px;--y:22px;--i:3"></span>
+	<span class="hearth__bubble" style="--x:4px;--y:-62px;--i:4"></span>
+	<img src="/assets/campfire-icon.png" class="hearth__fire" width="64" height="54" alt="">
+</div>

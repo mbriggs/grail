@@ -132,10 +132,11 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Connect administrator uploads and progress updates to the Slack and
-  Discord worker. Compare concurrent requests, stalls, retries, avatars and
-  archive cleanup with Once end to end. Compare quoted mentions, local links
-  and accounts without email in both browsers.
+- [ ] Compare administrator imports in both browsers against Once. Check
+  concurrent requests, stalls, retries, avatars, archive cleanup, quoted
+  mentions, local links and accounts without email. Revisit the separate
+  raw upload route, page redirect filter and per-delivery stream checks
+  against a second application.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.

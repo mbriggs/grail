@@ -30,7 +30,7 @@ func (h history) run(ctx context.Context) error {
 		}
 		if err := sqlite.TransactionFunc(ctx, h.db, func(tx *sqlite.Tx) error {
 			if h.claim != nil {
-				if err := h.claim.progress(ctx, tx, ImportRuns.RoomsImported.Set(int64(index+1))); err != nil {
+				if err := h.claim.publish(ctx, tx, ImportRuns.RoomsImported.Set(int64(index+1))); err != nil {
 					return err
 				}
 			}

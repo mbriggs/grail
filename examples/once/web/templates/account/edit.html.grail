@@ -9,6 +9,7 @@
 <script type="module" src="/assets/share-link.js"></script>
 {% if data.Admin %}
 	<a href="/account/custom_styles/edit">Custom CSS</a>
+	<a href="/account/imports/new">Import from Slack or Discord</a>
 	<a href="/account/bots">Chat bots</a>
 	<form action="/account" method="post" enctype="multipart/form-data">
 		{{ view.Forms().Submission("/account", "PATCH").Hidden }}

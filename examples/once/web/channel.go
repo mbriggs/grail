@@ -44,6 +44,7 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 		"TypingNotificationsChannel": inRoom(connection.subscribeTyping),
 		"PresenceChannel":            inRoom(connection.subscribePresence),
 		"SidebarChannel":             connection.subscribeSidebar,
+		"ImportsChannel":             connection.subscribeImports,
 	}}, nil
 }
 
@@ -72,7 +73,7 @@ func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return actioncable.Channel{}, actioncable.ErrReject
 	}
-	return c.streamFrom(ctx, domain.Topic(room), room, textMessage)
+	return c.streamFrom(ctx, domain.Topic(room), c.roomAccess(room), textMessage)
 }
 
 func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error)) actioncable.Subscribe {
@@ -122,7 +123,7 @@ func (c applicationConnection) subscribePresence(ctx context.Context, room int64
 }
 
 func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) (actioncable.Channel, error) {
-	ch, err := c.streamFrom(ctx, domain.TypingTopic(room), room, func(b []byte) any { return json.RawMessage(b) })
+	ch, err := c.streamFrom(ctx, domain.TypingTopic(room), c.roomAccess(room), func(b []byte) any { return json.RawMessage(b) })
 	if err != nil {
 		return actioncable.Channel{}, err
 	}
@@ -137,22 +138,37 @@ func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) 
 
 func textMessage(b []byte) any { return string(b) }
 
-// streamFrom subscribes before confirmation. Recheck access on delivery
-// because a committed event may outlive the session or room membership.
-func (c applicationConnection) streamFrom(ctx context.Context, topic string, room int64, decode func([]byte) any) (actioncable.Channel, error) {
-	authorize := func(ctx context.Context) error {
+func (c applicationConnection) roomAccess(room int64) func(context.Context) error {
+	return func(ctx context.Context) error {
 		if err := c.check(ctx); err != nil {
 			return err
 		}
-		if room != 0 {
-			ok, err := domain.Member(ctx, c.db, c.user, room)
-			if err == nil && !ok {
-				return actioncable.ErrReject
-			}
-			return err
+		ok, err := domain.Member(ctx, c.db, c.user, room)
+		if err == nil && !ok {
+			return actioncable.ErrReject
 		}
-		return nil
+		return err
 	}
+}
+
+func (c applicationConnection) subscribeImports(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
+	return c.streamFrom(ctx, domain.ImportTopic, c.adminAccess, textMessage)
+}
+
+func (c applicationConnection) adminAccess(ctx context.Context) error {
+	viewer, err := domain.CurrentViewer(ctx, c.db, c.token)
+	if err != nil {
+		return roomError(err)
+	}
+	if viewer.UserID != c.user || !viewer.Administrator {
+		return actioncable.ErrReject
+	}
+	return nil
+}
+
+// Authorize before confirmation and on each delivery. A committed
+// event may outlive a session, administrator role or membership.
+func (c applicationConnection) streamFrom(ctx context.Context, topic string, authorize func(context.Context) error, decode func([]byte) any) (actioncable.Channel, error) {
 	if err := authorize(ctx); err != nil {
 		return actioncable.Channel{}, err
 	}
@@ -166,5 +182,5 @@ func (c applicationConnection) streamFrom(ctx context.Context, topic string, roo
 
 // The client never selects the user whose room list it observes.
 func (c applicationConnection) subscribeSidebar(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
-	return c.streamFrom(ctx, domain.DirectoryTopic(c.user), 0, textMessage)
+	return c.streamFrom(ctx, domain.DirectoryTopic(c.user), c.check, textMessage)
 }

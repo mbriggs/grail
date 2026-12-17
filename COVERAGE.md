@@ -6174,5 +6174,16 @@ Discord files bundled with backslash paths. TestImportAvatar interrupts
 after posts commit, resumes with a single SQLite connection and changes a
 password and profile photo during downloads. Removing the final eligibility
 check by overlay caused a duplicate avatar insert. Grail applies the same
-1 MiB input and 512 pixel bounds as profile uploads. Live CDN delivery and
-the administrator UI remain unverified.
+1 MiB input and 512 pixel bounds as profile uploads. Live CDN delivery
+remains unverified.
+
+TestImportAdministration covers multipart forms, duplicate requests,
+retry, stalls and access. TestImportUpload streams a 2 MiB export past
+the 1 MiB attachment limit. Rejected streams leave the body unread.
+TestBrowserImports exercises a failed upload, unreadable archive, retry,
+replacement JSON export, room redirect and imported message in Chromium
+at 390 × 844. The test advances the SQLite worker explicitly. Its deadline
+excludes the 60 second fallback refresh. Removing delivery authorization
+by overlay let TestImportSubscription receive a queued refresh after
+demotion. The import channel carries no record data. Browser comparisons
+with Once and large archive measurements are still open.

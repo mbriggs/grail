@@ -1,0 +1,16 @@
+<link rel="stylesheet" href="/assets/imports.css">
+{% if data.Failure != "" %}
+	<h2>The import stopped</h2>
+	<p>{{ view.Reason(data.Failure) }}</p>
+	{{ view.Forms().ButtonTo("Try again", view.RetryPath(data.ID), "POST") }}
+	<a href="/account/imports/new">Try another export</a>
+{% else %}
+	<h2>Bringing your conversations over</h2>
+	<div class="hearth--burning">{% render "imports/hearth", view.Heading %}</div>
+	<p role="status">
+		{% if data.RoomsTotal == 0 %}Reading the export…{% else %}
+			{{ data.RoomsImported }} of {{ view.RoomCount(data.RoomsTotal) }} done
+		{% end %}
+	</p>
+	<script type="module" src="/assets/import-progress.js"></script>
+{% end %}

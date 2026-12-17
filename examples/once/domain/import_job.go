@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/imports"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
@@ -39,7 +40,9 @@ func (r ImportRun) process(ctx context.Context, db *sql.DB, limit AttachmentLimi
 	if err != nil {
 		return err
 	}
-	if err := r.progress(ctx, db, ImportRuns.Source.Set(plan.Source), ImportRuns.RoomsTotal.Set(int64(len(plan.Rooms)))); err != nil {
+	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		return r.publish(ctx, tx, ImportRuns.Source.Set(plan.Source), ImportRuns.RoomsTotal.Set(int64(len(plan.Rooms))))
+	}); err != nil {
 		return err
 	}
 	return (history{db: db, creator: r.CreatorID, plan: plan, limit: int64(limit), claim: &r}).run(ctx)
@@ -53,6 +56,18 @@ func (r ImportRun) progress(ctx context.Context, db sqlite.Execer, fields ...rec
 	if err == nil && n != 1 {
 		return errSuperseded
 	}
+	return err
+}
+
+// ImportTopic carries invalidations only. One account-wide topic keeps
+// the number of retained cursors independent of the number of imports.
+const ImportTopic = "imports"
+
+func (r ImportRun) publish(ctx context.Context, tx *sqlite.Tx, fields ...record.Assignment[ImportRun]) error {
+	if err := r.progress(ctx, tx, fields...); err != nil {
+		return err
+	}
+	_, err := (cable.SQLite{DB: tx}).Broadcast(ctx, ImportTopic, []byte("refresh"))
 	return err
 }
 
@@ -70,7 +85,7 @@ func (r ImportRun) finish(ctx context.Context, db *sql.DB, cause error) error {
 		}
 	}
 	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if err := r.progress(ctx, tx, ImportRuns.Status.Set(status), ImportRuns.Failure.Set(reason)); err != nil {
+		if err := r.publish(ctx, tx, ImportRuns.Status.Set(status), ImportRuns.Failure.Set(reason)); err != nil {
 			return err
 		}
 		if cause == nil {

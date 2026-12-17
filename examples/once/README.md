@@ -31,6 +31,25 @@ The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.
 
+## Import Slack or Discord history
+
+Run `go run ./cmd/worker` against the server’s database. As an administrator,
+open **Account settings → Import from Slack or Discord**. Choose a Slack
+workspace ZIP, a DiscordChatExporter JSON file or a ZIP of Discord channels.
+Include the downloaded assets folders to keep local attachments.
+
+The browser streams the archive after authorization. This upload has no
+application size cap. Allow space for a temporary copy, the SQLite archive,
+its write log and the imported history. Without JavaScript the regular
+multipart form limit applies. Individual attachments follow
+`MAX_ATTACHMENT_SIZE`. Imported profile photos use the 1 MiB profile limit.
+
+Opening another import while one is running returns to its progress page.
+**Try again** resumes a stopped import, skipping committed messages. A run
+with no progress for ten minutes can be retried. Successful imports remove
+the archive and return you to the first room. Failed imports keep the
+archive in the database for retry, including when you choose another file.
+
 ## Change the account stylesheet
 
 As an administrator, open **Account settings → Custom CSS**. Save with

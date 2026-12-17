@@ -31,7 +31,7 @@ type Application struct {
 	Sockets *actioncable.Server
 }
 
-func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords, public *http.ServeMux) http.Handler {
+func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords, uploads *web.UploadLimit, public *http.ServeMux) http.Handler {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	registration := Registration{ApplicationController: base}
@@ -59,6 +59,8 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
+	imports := Imports{ApplicationController: base, uploads: uploads}.actions()
+	settings.Resources("imports", "id", imports).Member("POST", "retry", imports.Custom("Retry"))
 	settings.Resources("custom_emojis", "id", CustomEmojis{ApplicationController: base}.actions())
 	bots := Bots{ApplicationController: base}.actions()
 	settings.Resources("bots", "id", bots).Resource("key", web.Actions{Update: bots.Custom("ResetKey")})
@@ -147,8 +149,8 @@ func Routes(db *sql.DB) (*Application, error) {
 		}
 	}
 	public := http.NewServeMux()
-	handler := routes(base, names, passwords, public)
 	uploads := web.NewUploadLimit(2)
+	handler := routes(base, names, passwords, uploads, public)
 	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: limit, uploads: uploads}
 	boosts := BotBoosts{BotAccess: bots.BotAccess}
 	web.NewRoutes(public).Scope("rooms/{room}/{bot_key}").
@@ -167,7 +169,19 @@ func Routes(db *sql.DB) (*Application, error) {
 	if limit == 0 {
 		forms.MaxMultipartBytes = math.MaxInt64
 	}
-	public.Handle("/", forms.Handler(uploads.Handler(web.RequestIDs(web.ReportErrors(handler)))))
+	browser := uploads.Handler(web.RequestIDs(web.ReportErrors(handler)))
+	regular := forms.Handler(browser)
+	public.Handle("/", regular)
+	// Only opaque exports bypass the form size limit. The action authenticates
+	// the administrator before reading the stream. Multipart keeps its cap.
+	stream := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: math.MaxInt64}.Handler(browser)
+	public.HandleFunc("POST "+importsPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Content-Type") == "application/octet-stream" {
+			stream.ServeHTTP(w, r)
+			return
+		}
+		regular.ServeHTTP(w, r)
+	})
 	return &Application{public, sockets}, nil
 }
 
