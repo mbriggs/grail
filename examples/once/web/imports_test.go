@@ -66,6 +66,10 @@ func TestImportAdministration(t *testing.T) {
 			t.Fatal(loc)
 		}
 	}
+	run, err := domain.ImportRuns.Find(ctx, db, 1)
+	if err != nil || run.CreatorID != 1 || run.Status != "pending" || run.Failure != "" || run.Attempt != 1 {
+		t.Fatal("retry did not requeue the original import", run, err)
+	}
 	var n int
 	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending WHERE queue='campfire.import'").Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
@@ -75,6 +79,13 @@ func TestImportAdministration(t *testing.T) {
 	}
 	if !strings.Contains(client.Get(show, 200).Body.String(), "stopped making progress") {
 		t.Fatal("missing stalled retry")
+	}
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	run, err = domain.ImportRuns.Find(ctx, db, run.ID)
+	if err != nil || run.Status != "failed" || run.Failure != "unreadable" || run.Attempt != 2 {
+		t.Fatal("retry did not process the same archive", run, err)
 	}
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
 	fields.Set("authenticity_token", webtest.Token(t, client.Get("/users/me/profile", 200)))
