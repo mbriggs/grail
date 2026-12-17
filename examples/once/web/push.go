@@ -1,0 +1,78 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
+)
+
+type PushSubscriptions struct{ ApplicationController }
+
+const pushPath = "/users/me/push_subscriptions"
+
+var pushFields = params.Permit(domain.PushSubscriptions.Endpoint, domain.PushSubscriptions.P256dhKey, domain.PushSubscriptions.AuthKey).Must()
+
+func (c PushSubscriptions) actions() web.Actions {
+	c.Paths, c.Heading = pushPath, "Push Notification Subscriptions"
+	index := web.Page("push_subscriptions/index", (*PushSubscriptions).Index)
+	c.Views = loadViews(index)
+	return web.BindActions(c, web.Methods[*PushSubscriptions]{Index: index.Run, Create: (*PushSubscriptions).Create, Destroy: (*PushSubscriptions).Destroy})
+}
+
+func (c *PushSubscriptions) Index(ctx context.Context) ([]domain.PushSubscription, error) {
+	return domain.PushSubscriptions.Where(domain.PushSubscriptions.UserID.Eq(c.UserID)).Order(domain.PushSubscriptions.ID.Asc()).All(ctx, c.DB)
+}
+
+func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	var sub domain.PushSubscription
+	var err error
+	switch media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media {
+	case web.JSON:
+		body, readErr := io.ReadAll(r.Body)
+		if readErr != nil {
+			return nil, readErr
+		}
+		obj, ok := params.JSONObject(body)
+		if !ok {
+			return status(400), nil
+		}
+		fields, ok := params.JSONObject(obj[pushFields.Root()])
+		if !ok {
+			return status(400), nil
+		}
+		sub, err = pushFields.ApplyJSON(sub, fields)
+	case "application/x-www-form-urlencoded", "multipart/form-data":
+		sub, err = web.Permitted(r, pushFields)
+	default:
+		return status(415), nil
+	}
+	if err != nil {
+		return status(400), nil
+	}
+	sub.UserAgent = r.UserAgent()
+	err = sub.Register(ctx, c.DB, sessionToken(r))
+	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+		return status(401), nil
+	}
+	if report.Single(err) && errors.Is(err, domain.ErrPushEndpoint) {
+		return status(422), nil
+	}
+	return status(http.StatusOK), err
+}
+
+func (c *PushSubscriptions) Destroy(ctx context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	if err != nil {
+		return nil, err
+	}
+	_, err = domain.PushSubscriptions.Where(domain.PushSubscriptions.UserID.Eq(c.UserID), domain.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
+	return c.Redirect(pushPath), err
+}

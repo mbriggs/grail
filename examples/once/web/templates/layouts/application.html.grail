@@ -17,4 +17,7 @@ button[hidden] { display: none }
 		<h1><a href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
 		{{ data }}
 	</main>
+	{% if view.UserID != 0 %}
+		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.Forms().Token }}"></script>
+	{% end %}
 </html>

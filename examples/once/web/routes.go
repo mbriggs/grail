@@ -41,6 +41,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	me := root.Scope("users/me")
 	me.Resource("sidebar", Sidebars{base}.actions())
 	me.Resource("profile", Profiles{base}.actions())
+	me.Resources("push_subscriptions", "id", PushSubscriptions{base}.actions())
 	avatars := Avatars{base}.actions()
 	me.Resource("avatar", web.Actions{Destroy: avatars.Destroy})
 	public.HandleFunc("GET /users/{token}/avatar", avatars.Show)

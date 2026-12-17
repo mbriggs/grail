@@ -118,7 +118,7 @@ func TestMessageDelivery(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO memberships(user_id,room_id,involvement) VALUES(1,1,'mentions')"); err != nil {
 		t.Fatal(err)
 	}
-	if err := domain.SignOut(ctx, db, token); err != nil {
+	if err := domain.SignOut(ctx, db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if msg, err := conn.Remote.Next(ctx); err != nil || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
@@ -258,7 +258,7 @@ func TestSidebarIdentity(t *testing.T) {
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
-	if err := domain.SignOut(ctx, db, token); err != nil {
+	if err := domain.SignOut(ctx, db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrUnauthorized) {
@@ -408,7 +408,7 @@ func TestTypingIdentity(t *testing.T) {
 	if err != nil || len(events) != 1 {
 		t.Fatalf("events %v, %v", events, err)
 	}
-	if err := domain.SignOut(ctx, db, token); err != nil {
+	if err := domain.SignOut(ctx, db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ch.Actions["start"](ctx, nil); !errors.Is(err, actioncable.ErrUnauthorized) {

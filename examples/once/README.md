@@ -96,7 +96,11 @@ Use the bell to cycle between mentions, all messages, off and hidden.
 Hiding a room removes the sidebar link on your other devices. You can
 still open the room by URL and use the bell to restore the link. Direct
 conversations switch between all messages and off. The preference is
-saved. Browser push delivery is pending.
+saved. Under **Edit profile**, open **Push notification subscriptions**
+to inspect or remove devices. A browser with an existing subscription
+and notification permission can register again after a password change.
+Signing out removes that browser’s endpoint. Changing the password removes
+every device. Permission prompts and push delivery are pending.
 
 The sidebar lists direct conversations by recent activity, followed by
 shared rooms in alphabetical order. A dot marks rooms with unread messages. Open a room to clear its dot

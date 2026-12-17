@@ -1,0 +1,150 @@
+package domain
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"testing"
+	"time"
+)
+
+func publicAnswer(context.Context, string, string) ([]netip.Addr, error) {
+	return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+}
+
+func TestPushEndpoint(t *testing.T) {
+	ctx := t.Context()
+	for _, host := range []string{"jmt17.google.com", "fcm.googleapis.com", "Updates.Push.Services.Mozilla.com", "web.push.apple.com:443", "db.notify.windows.com"} {
+		s := PushSubscription{Endpoint: "https://" + host + "/receive"}
+		if ip, err := s.resolve(ctx, publicAnswer); err != nil || ip.String() != "8.8.8.8" {
+			t.Fatal(host, ip, err)
+		}
+	}
+	for _, endpoint := range []string{"", "http://fcm.googleapis.com", "https://badfcm.googleapis.com", "https://fcm.googleapis.com.example.org", "https://x@fcm.googleapis.com", "https://fcm.googleapis.com:444", "https://fcm.googleapis.com/#secret"} {
+		_, err := (PushSubscription{Endpoint: endpoint}).resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
+			t.Fatal("looked up", endpoint)
+			return nil, nil
+		})
+		if !errors.Is(err, ErrPushEndpoint) {
+			t.Fatal(endpoint, err)
+		}
+	}
+	for _, answer := range []string{"", "127.0.0.1", "169.254.169.254", "168.63.129.16", "100.64.0.1", "192.168.0.1", "::1", "::ffff:10.1.1.1", "fc00::1", "2001:db8::1", "fe80::1%en0"} {
+		_, err := (PushSubscription{Endpoint: "https://web.push.apple.com/x"}).resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
+			if answer == "" {
+				return nil, errors.New("not found")
+			}
+			return []netip.Addr{netip.MustParseAddr(answer)}, nil
+		})
+		if !errors.Is(err, ErrPushEndpoint) {
+			t.Fatal(answer, err)
+		}
+	}
+}
+
+func TestPushRegistration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, token := presenceDB(t)
+	db.SetMaxOpenConns(4)
+	s := PushSubscription{Endpoint: "https://fcm.googleapis.com/test", P256dhKey: "123", AuthKey: "456", UserAgent: "first"}
+	// Both tabs have started validation before either can take the writer.
+	waiting := make(chan struct{}, 2)
+	resume := make(chan struct{})
+	results := make(chan error, 2)
+	lookup := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+		waiting <- struct{}{}
+		select {
+		case <-resume:
+			return publicAnswer(ctx, network, host)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	for range 2 {
+		go func() { results <- s.register(ctx, db, token, lookup) }()
+	}
+	for range 2 {
+		select {
+		case <-waiting:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	close(resume)
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec("UPDATE push_subscriptions SET updated_at=1"); err != nil {
+		t.Fatal(err)
+	}
+	s.UserAgent = "second"
+	if err := s.register(ctx, db, token, publicAnswer); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := PushSubscriptions.All(ctx, db)
+	if err != nil || len(rows) != 1 || rows[0].UserAgent != "first" || rows[0].UpdatedAt <= 1 || rows[0].UserID != 1 {
+		t.Fatal("duplicate or replaced subscription", err)
+	}
+	// The logout must finish inside the resolver, before the save. The same
+	// request must neither touch the old endpoint nor add a new one.
+	stale := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+		if err := SignOut(ctx, db, token, ""); err != nil {
+			t.Fatal(err)
+		}
+		return publicAnswer(ctx, network, host)
+	}
+	if err := s.register(ctx, db, token, stale); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal(err)
+	}
+	s.Endpoint += "/other"
+	if err := s.register(ctx, db, token, publicAnswer); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal(err)
+	}
+	after, err := PushSubscriptions.All(ctx, db)
+	if err != nil || len(after) != 1 || after[0].UpdatedAt != rows[0].UpdatedAt {
+		t.Fatal("stale registration", err)
+	}
+}
+
+func TestPushRevocation(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	s := PushSubscription{Endpoint: "https://web.push.apple.com/one", P256dhKey: "public", AuthKey: "auth"}
+	if err := s.register(ctx, db, token, publicAnswer); err != nil {
+		t.Fatal(err)
+	}
+	s.Endpoint += "/two"
+	if err := s.register(ctx, db, token, publicAnswer); err != nil {
+		t.Fatal(err)
+	}
+	if err := SignOut(ctx, db, token, s.Endpoint); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := PushSubscriptions.All(ctx, db)
+	if err != nil || len(rows) != 1 || rows[0].Endpoint == s.Endpoint {
+		t.Fatal("device logout", err)
+	}
+	token, err = SignIn(ctx, db, "ada@example.org", "secret", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateProfile(ctx, db, 1, token, ProfileEdit{Password: "new secret", Challenge: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if any, err := PushSubscriptions.Exists(ctx, db); err != nil || any {
+		t.Fatal("password rotation", err)
+	}
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(2,'https://web.push.apple.com/x','key','auth','test',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Deactivate(ctx, db, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if any, err := PushSubscriptions.Exists(ctx, db); err != nil || any {
+		t.Fatal("deactivation", err)
+	}
+}

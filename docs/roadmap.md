@@ -132,13 +132,14 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Connect the room bell to browser permission, subscription and
-  delivery. Compare offline mentions and bans against Once. Recheck unread
-  badges and dismissal across devices with service worker notifications.
+- [ ] Connect the room bell to browser permission, a new PushManager
+  subscription and delivery. Wire test notifications and revalidate the
+  provider address at delivery. Compare offline mentions and bans against Once.
+  Recheck unread badges and dismissal across devices with service worker
+  notifications.
 - [ ] Compare quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
-  Extend member deactivation to saved searches and push subscriptions
-  when those features land.
+  Extend member deactivation to saved searches when search lands.
   Extend [ban cleanup](../examples/once/web/moderation_test.go) to
   attachments and search as they land.
   Extend the [room cleanup regression](../examples/once/domain/destroy_room_test.go)

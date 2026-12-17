@@ -134,7 +134,7 @@ func administer(ctx context.Context, db *sql.DB, actor int64, change func(*sqlit
 }
 
 func revokeAccess(ctx context.Context, tx *sqlite.Tx, user int64) error {
-	if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
+	if err := signOutAll(ctx, tx, user); err != nil {
 		return err
 	}
 	return RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false)

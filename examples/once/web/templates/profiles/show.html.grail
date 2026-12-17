@@ -13,3 +13,4 @@
 	<label>Current password <input name="user[password_challenge]" type="password" autocomplete="current-password"></label>
 	<button>Save profile</button>
 </form>
+<a href="/users/me/push_subscriptions">Push notification subscriptions</a>

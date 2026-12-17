@@ -682,3 +682,8 @@ github.com/mbriggs/grail/examples/once/domain.TestPermalinkSnapshot
 github.com/mbriggs/grail/examples/sqlite.TestCatalogSnapshot
 github.com/mbriggs/grail/examples/once/web.TestPortrait
 github.com/mbriggs/grail/web.TestBoundRenderer
+github.com/mbriggs/grail/params.TestJSONObject
+github.com/mbriggs/grail/examples/once/web.TestPushSubscriptions
+github.com/mbriggs/grail/examples/once/domain.TestPushRegistration
+github.com/mbriggs/grail/examples/once/domain.TestPushEndpoint
+github.com/mbriggs/grail/examples/once/domain.TestPushRevocation

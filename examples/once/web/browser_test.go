@@ -166,3 +166,16 @@ func runRoomBrowser(t *testing.T, db *sql.DB, script string, args ...string) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+func TestBrowserPushRegistration(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(2,'https://web.push.apple.com/abc','abc','xyz','test',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "push", token, second)
+	if any, err := domain.PushSubscriptions.Exists(t.Context(), db); err != nil || any {
+		t.Fatal("device subscription survived sign out", err)
+	}
+}

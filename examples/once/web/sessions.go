@@ -76,7 +76,8 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
-	if err := domain.SignOut(ctx, c.DB, sessionToken(c.Request)); err != nil {
+	endpoint, _ := web.FormText(c.Request, "push_subscription_endpoint")
+	if err := domain.SignOut(ctx, c.DB, sessionToken(c.Request), endpoint); err != nil {
 		return nil, err
 	}
 	return c.transition("", "/"), nil

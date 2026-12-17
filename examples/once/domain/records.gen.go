@@ -1899,6 +1899,219 @@ func (opsMessage) writePlan(row Message, collect bool) ([]any, record.Row[Messag
 	return []any{before.ID}, fields, nil
 }
 
+type PushSubscription struct {
+	revision  *PushSubscription `db:"-" json:"-"`
+	ID        int64             `db:"id"`
+	UserID    int64             `db:"user_id"`
+	Endpoint  string            `db:"endpoint"`
+	P256dhKey string            `db:"p256dh_key"`
+	AuthKey   string            `db:"auth_key"`
+	UserAgent string            `db:"user_agent"`
+	CreatedAt int64             `db:"created_at"`
+	UpdatedAt int64             `db:"updated_at"`
+	User      *User             `db:"-" json:"-"`
+}
+
+func snapshotPushSubscription(row *PushSubscription) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsPushSubscription) Original(row PushSubscription) (PushSubscription, bool) {
+	if row.revision == nil {
+		return PushSubscription{}, false
+	}
+	baseline := *row.revision
+	snapshotPushSubscription(&baseline)
+	return *baseline.revision, true
+}
+
+type opsPushSubscription struct{}
+
+var batchesPushSubscription = record.BatchSchema[PushSubscription]{Keys: []record.BatchKey{
+	{Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Collations: []string{"BINARY", "BINARY", "BINARY", "BINARY"}},
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*PushSubscription) any{
+	"id":         func(row *PushSubscription) any { return row.ID },
+	"user_id":    func(row *PushSubscription) any { return row.UserID },
+	"endpoint":   func(row *PushSubscription) any { return row.Endpoint },
+	"p256dh_key": func(row *PushSubscription) any { return row.P256dhKey },
+	"auth_key":   func(row *PushSubscription) any { return row.AuthKey },
+	"user_agent": func(row *PushSubscription) any { return row.UserAgent },
+	"created_at": func(row *PushSubscription) any { return row.CreatedAt },
+	"updated_at": func(row *PushSubscription) any { return row.UpdatedAt },
+}}
+
+func relationPushSubscription() sqlite.Relation[PushSubscription] {
+	return sqlite.From[PushSubscription]("", "push_subscriptions", []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "user_agent", "created_at", "updated_at"}, func(row *PushSubscription) []any {
+		return []any{&row.ID, &row.UserID, &row.Endpoint, &row.P256dhKey, &row.AuthKey, &row.UserAgent, &row.CreatedAt, &row.UpdatedAt}
+	}).WithBatchSchema(&batchesPushSubscription).WithSnapshot(snapshotPushSubscription)
+}
+
+type tablePushSubscription struct {
+	sqlite.Relation[PushSubscription]
+	opsPushSubscription
+	ID        arel.Number[*PushSubscription, int64, int64, float64]
+	UserID    arel.Number[*PushSubscription, int64, int64, float64]
+	Endpoint  arel.SQLiteText[*PushSubscription]
+	P256dhKey arel.SQLiteText[*PushSubscription]
+	AuthKey   arel.SQLiteText[*PushSubscription]
+	UserAgent arel.SQLiteText[*PushSubscription]
+	CreatedAt arel.Number[*PushSubscription, int64, int64, float64]
+	UpdatedAt arel.Number[*PushSubscription, int64, int64, float64]
+	User      sqlite.Association[PushSubscription, User]
+}
+
+var PushSubscriptions = tablePushSubscription{
+	Relation:  relationPushSubscription(),
+	ID:        arel.NumericColumn[*PushSubscription, int64, int64, float64]("id"),
+	UserID:    arel.NumericColumn[*PushSubscription, int64, int64, float64]("user_id"),
+	Endpoint:  arel.SQLiteTextColumn[*PushSubscription]("endpoint"),
+	P256dhKey: arel.SQLiteTextColumn[*PushSubscription]("p256dh_key"),
+	AuthKey:   arel.SQLiteTextColumn[*PushSubscription]("auth_key"),
+	UserAgent: arel.SQLiteTextColumn[*PushSubscription]("user_agent"),
+	CreatedAt: arel.NumericColumn[*PushSubscription, int64, int64, float64]("created_at"),
+	UpdatedAt: arel.NumericColumn[*PushSubscription, int64, int64, float64]("updated_at"),
+	User: sqlite.NewAssociation("PushSubscription.User", relationUser(), []string{"id"}, func(row *PushSubscription) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *PushSubscription, items []User) {
+		row.User = nil
+		if len(items) > 0 {
+			row.User = &items[0]
+		}
+	}).WithForeignKeys([]string{"user_id"}),
+}
+
+func (opsPushSubscription) Diff(before, after *PushSubscription) record.Diff[PushSubscription] {
+	var d record.Diff[PushSubscription]
+	record.Compare(&d, &PushSubscriptions.ID, before.ID, after.ID)
+	record.Compare(&d, &PushSubscriptions.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &PushSubscriptions.Endpoint, before.Endpoint, after.Endpoint)
+	record.Compare(&d, &PushSubscriptions.P256dhKey, before.P256dhKey, after.P256dhKey)
+	record.Compare(&d, &PushSubscriptions.AuthKey, before.AuthKey, after.AuthKey)
+	record.Compare(&d, &PushSubscriptions.UserAgent, before.UserAgent, after.UserAgent)
+	record.Compare(&d, &PushSubscriptions.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &PushSubscriptions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	return d
+}
+func defaultsPushSubscription() PushSubscription {
+	return PushSubscription{}
+}
+
+var storePushSubscription = sqlite.NewStore[PushSubscription]("", "push_subscriptions", []string{"id"}, []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "user_agent", "created_at", "updated_at"}, []string(nil), relationPushSubscription()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_push_subscriptions_1", Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"endpoint\" COLLATE \"BINARY\", \"p256dh_key\" COLLATE \"BINARY\", \"auth_key\" COLLATE \"BINARY\")"},
+).WithCounterColumns([]string{"created_at", "updated_at"}...)
+
+func (opsPushSubscription) BuildInsert(rows []record.Row[PushSubscription], opts record.InsertOptions[PushSubscription]) (arel.Mutation[*PushSubscription], error) {
+	return storePushSubscription.BuildInsert(rows, opts)
+}
+
+func (opsPushSubscription) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[PushSubscription], opts record.InsertOptions[PushSubscription]) ([]PushSubscription, error) {
+	return storePushSubscription.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsPushSubscription) BuildUpsert(rows []record.Row[PushSubscription], opts record.UpsertOptions[PushSubscription]) (arel.Mutation[*PushSubscription], error) {
+	return storePushSubscription.BuildUpsert(rows, opts)
+}
+
+func (opsPushSubscription) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[PushSubscription], opts record.UpsertOptions[PushSubscription]) ([]PushSubscription, error) {
+	return storePushSubscription.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsPushSubscription) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[PushSubscription]) (PushSubscription, bool, error) {
+	return storePushSubscription.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsPushSubscription) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[PushSubscription]) (PushSubscription, bool, error) {
+	return storePushSubscription.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsPushSubscription) Key(keyID int64) record.Key[PushSubscription] {
+	return record.NewKey[PushSubscription](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsPushSubscription) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[PushSubscription]) (PushSubscription, error) {
+	return storePushSubscription.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsPushSubscription) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*PushSubscription], updates ...record.CounterUpdate[PushSubscription]) ([]PushSubscription, error) {
+	return storePushSubscription.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsPushSubscription) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[PushSubscription]) (PushSubscription, error) {
+	return storePushSubscription.Create(ctx, db, fields...)
+}
+
+func (opsPushSubscription) Find(ctx context.Context, db sqlite.DB, keyID int64) (PushSubscription, error) {
+	return storePushSubscription.Find(ctx, db, keyID)
+}
+
+func (opsPushSubscription) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[PushSubscription]) (PushSubscription, error) {
+	return storePushSubscription.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsPushSubscription) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (PushSubscription, error) {
+	return storePushSubscription.Destroy(ctx, db, keyID)
+}
+
+var draftPushSubscription = defaultsPushSubscription()
+
+func (opsPushSubscription) New() PushSubscription {
+	row := defaultsPushSubscription()
+	row.revision = &draftPushSubscription
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsPushSubscription) Changes(row PushSubscription) record.Diff[PushSubscription] {
+	if row.revision == nil {
+		return record.Diff[PushSubscription]{}
+	}
+	before := row.revision
+	if row.revision != &draftPushSubscription {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsPushSubscription) Save(ctx context.Context, db sqlite.DB, row PushSubscription) (PushSubscription, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return PushSubscription{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storePushSubscription.Update(ctx, db, keys, fields...)
+}
+
+func (opsPushSubscription) writePlan(row PushSubscription, collect bool) ([]any, record.Row[PushSubscription], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked PushSubscription: use New or load a full record")
+	}
+	insert := before == &draftPushSubscription
+	var fields record.Row[PushSubscription]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &PushSubscriptions.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &PushSubscriptions.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &PushSubscriptions.Endpoint, before.Endpoint, row.Endpoint, insert)
+		record.AppendChange(&fields, &PushSubscriptions.P256dhKey, before.P256dhKey, row.P256dhKey, insert)
+		record.AppendChange(&fields, &PushSubscriptions.AuthKey, before.AuthKey, row.AuthKey, insert)
+		record.AppendChange(&fields, &PushSubscriptions.UserAgent, before.UserAgent, row.UserAgent, insert)
+		record.AppendChange(&fields, &PushSubscriptions.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
+		record.AppendChange(&fields, &PushSubscriptions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
 type Room struct {
 	revision    *Room        `db:"-" json:"-"`
 	ID          int64        `db:"id"`
@@ -2315,22 +2528,23 @@ func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Sessio
 }
 
 type User struct {
-	revision       *User         `db:"-" json:"-"`
-	Name           string        `db:"name"`
-	Role           string        `db:"role"`
-	ID             int64         `db:"id"`
-	EmailAddress   string        `db:"email_address"`
-	PasswordDigest string        `db:"password_digest"`
-	Status         string        `db:"status"`
-	Bio            string        `db:"bio"`
-	Avatar         *Avatar       `db:"-" json:"-"`
-	Bans           []Ban         `db:"-" json:"-"`
-	Boosts         []Boost       `db:"-" json:"-"`
-	CustomEmojis   []CustomEmoji `db:"-" json:"-"`
-	Memberships    []Membership  `db:"-" json:"-"`
-	Messages       []Message     `db:"-" json:"-"`
-	Rooms          []Room        `db:"-" json:"-"`
-	Sessions       []Session     `db:"-" json:"-"`
+	revision          *User              `db:"-" json:"-"`
+	Name              string             `db:"name"`
+	Role              string             `db:"role"`
+	ID                int64              `db:"id"`
+	EmailAddress      string             `db:"email_address"`
+	PasswordDigest    string             `db:"password_digest"`
+	Status            string             `db:"status"`
+	Bio               string             `db:"bio"`
+	Avatar            *Avatar            `db:"-" json:"-"`
+	Bans              []Ban              `db:"-" json:"-"`
+	Boosts            []Boost            `db:"-" json:"-"`
+	CustomEmojis      []CustomEmoji      `db:"-" json:"-"`
+	Memberships       []Membership       `db:"-" json:"-"`
+	Messages          []Message          `db:"-" json:"-"`
+	PushSubscriptions []PushSubscription `db:"-" json:"-"`
+	Rooms             []Room             `db:"-" json:"-"`
+	Sessions          []Session          `db:"-" json:"-"`
 }
 
 func snapshotUser(row *User) {
@@ -2372,21 +2586,22 @@ func relationUser() sqlite.Relation[User] {
 type tableUser struct {
 	sqlite.Relation[User]
 	opsUser
-	Name           arel.SQLiteText[*User]
-	Role           arel.SQLiteText[*User]
-	ID             arel.Number[*User, int64, int64, float64]
-	EmailAddress   arel.SQLiteText[*User]
-	PasswordDigest arel.SQLiteText[*User]
-	Status         arel.SQLiteText[*User]
-	Bio            arel.SQLiteText[*User]
-	Avatar         childAssociation[User, Avatar]
-	Bans           childAssociation[User, Ban]
-	Boosts         childAssociation[User, Boost]
-	CustomEmojis   childAssociation[User, CustomEmoji]
-	Memberships    childAssociation[User, Membership]
-	Messages       childAssociation[User, Message]
-	Rooms          childAssociation[User, Room]
-	Sessions       childAssociation[User, Session]
+	Name              arel.SQLiteText[*User]
+	Role              arel.SQLiteText[*User]
+	ID                arel.Number[*User, int64, int64, float64]
+	EmailAddress      arel.SQLiteText[*User]
+	PasswordDigest    arel.SQLiteText[*User]
+	Status            arel.SQLiteText[*User]
+	Bio               arel.SQLiteText[*User]
+	Avatar            childAssociation[User, Avatar]
+	Bans              childAssociation[User, Ban]
+	Boosts            childAssociation[User, Boost]
+	CustomEmojis      childAssociation[User, CustomEmoji]
+	Memberships       childAssociation[User, Membership]
+	Messages          childAssociation[User, Message]
+	PushSubscriptions childAssociation[User, PushSubscription]
+	Rooms             childAssociation[User, Room]
+	Sessions          childAssociation[User, Session]
 }
 
 var Users = tableUser{
@@ -2446,6 +2661,14 @@ var Users = tableUser{
 		}
 		row.Messages = items
 	}).WithParent("users", []string{"id"}).WithInverse("Message.Creator", func(child *Message, owner *User) { child.Creator = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
+	PushSubscriptions: childAssociation[User, PushSubscription]{sqlite.NewAssociation("User.PushSubscriptions", relationPushSubscription(), []string{"user_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []PushSubscription) {
+		if items == nil {
+			items = []PushSubscription{}
+		}
+		row.PushSubscriptions = items
+	}).WithParent("users", []string{"id"}).WithInverse("PushSubscription.User", func(child *PushSubscription, owner *User) { child.User = owner }), &storePushSubscription, childPlanner[PushSubscription](opsPushSubscription{}).writePlan},
 	Rooms: childAssociation[User, Room]{sqlite.NewAssociation("User.Rooms", relationRoom(), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Room) {

@@ -310,9 +310,14 @@ with the same permitted fields. `web.FormEdit` picks `ApplyMultipart` or
 `Apply` from the parsed request. [Campfire](examples/once/web/account.go)
 uses `web.Permitted` to apply that same edit to a zero value. This keeps
 HTTP out of params and removes the transport choice from five actions.
-Read the bounded body and reject duplicate JSON keys before taking the
-lock. Apply the parsed values to the version-checked row inside the
-transaction. This holds the lock during scalar conversion but avoids a
+Both applications use `params.JSONObject` to reject duplicate JSON keys
+before taking the lock. Stockroom passes a flat object. Campfire also
+decodes the named subscription object. This moves the strict decoder
+out of the example without changing generated records, database queries
+or the existing form path. JSON decode costs and build size are unmeasured.
+
+Stockroom applies the parsed values to the version-checked row inside
+the transaction. This holds the lock during scalar conversion but avoids a
 second product read. A complete input would normalize an omitted name.
 The HTML editor still needs raw strings for redisplay and uses D44.
 

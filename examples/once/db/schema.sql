@@ -212,6 +212,18 @@ CREATE TABLE visits (
     FOREIGN KEY (room_id, user_id) REFERENCES memberships(room_id, user_id) ON DELETE CASCADE
 )
 ;
+CREATE TABLE push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL,
+    p256dh_key TEXT NOT NULL,
+    auth_key TEXT NOT NULL,
+    user_agent TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(user_id, endpoint, p256dh_key, auth_key)
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -391,3 +403,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173800);
 INSERT INTO schema_migrations(version) VALUES (20261216180000);
 INSERT INTO schema_migrations(version) VALUES (20261216184100);
 INSERT INTO schema_migrations(version) VALUES (20261216185100);
+INSERT INTO schema_migrations(version) VALUES (20261216190200);

@@ -42,6 +42,8 @@ func TestModeration(t *testing.T) {
 		}
 	}
 	exec("INSERT INTO memberships(room_id,user_id) VALUES (1,2)")
+	exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(2,'https://web.push.apple.com/x','key','auth','test',1,1)`)
 	exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) SELECT 1,2,'spam',n,n FROM seq`)
 	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages")
@@ -93,6 +95,7 @@ func TestModeration(t *testing.T) {
 	}
 	moderate("POST")
 	count("sessions", 1)
+	count("push_subscriptions", 0)
 	count("bans", 2)
 	victim.Get("/rooms/1", 302)
 	login("203.0.113.1:20", 429)

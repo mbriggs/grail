@@ -111,15 +111,30 @@ func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
 	return id, err
 }
 
-func SignOut(ctx context.Context, db *sql.DB, token string) error {
-	var user int64
-	err := db.QueryRowContext(ctx, "DELETE FROM sessions WHERE token_digest=? RETURNING user_id", tokenDigest(token)).Scan(&user)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+func SignOut(ctx context.Context, db *sql.DB, token, endpoint string) error {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		var user int64
+		err := tx.QueryRowContext(ctx, "DELETE FROM sessions WHERE token_digest=? RETURNING user_id", tokenDigest(token)).Scan(&user)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if endpoint != "" {
+			if _, err := PushSubscriptions.Where(PushSubscriptions.UserID.Eq(user), PushSubscriptions.Endpoint.Eq(endpoint)).DeleteAll(ctx, tx); err != nil {
+				return err
+			}
+		}
+		return sqlite.AfterCommit(tx, func() { disconnect(ctx, db, user) })
+	})
+}
+
+func signOutAll(ctx context.Context, tx *sqlite.Tx, user int64) error {
+	if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
+		return err
 	}
-	if err == nil {
-		disconnect(ctx, db, user)
-	}
+	_, err := PushSubscriptions.Where(PushSubscriptions.UserID.Eq(user)).DeleteAll(ctx, tx)
 	return err
 }
 
@@ -128,7 +143,7 @@ func RemoteUser(id int64) actioncable.RemoteID {
 }
 
 func replaceSessions(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user User) (string, error) {
-	if _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {
+	if err := signOutAll(ctx, tx, user.ID); err != nil {
 		return "", err
 	}
 	if err := sqlite.AfterCommit(tx, func() { disconnect(ctx, db, user.ID) }); err != nil {

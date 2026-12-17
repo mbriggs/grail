@@ -2,9 +2,11 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 
@@ -104,6 +106,12 @@ func (c *ApplicationController) ensureUser(ctx context.Context) (web.Response, e
 		return c.Redirect("/first_run"), nil
 	}
 	return nil, err
+}
+
+// PushSession lets a browser recognize session rotation without exposing
+// the cookie or the digest used to look up the session in the database.
+func (c *ApplicationController) PushSession() string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte("push-session:"+sessionToken(c.Request))))
 }
 
 func sessionToken(r *http.Request) string {

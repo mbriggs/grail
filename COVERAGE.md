@@ -5608,6 +5608,16 @@ closes only older notifications for that room, even after a reconnect
 with no badge. TestRoomRead rejects the broadcast and checks that the
 read rolls back. These checks do not exercise push delivery.
 
+[Subscription registration](examples/once/domain/push_test.go) checks
+concurrent tabs, revocation during DNS, password rotation and deactivation.
+Moving the session check before DNS let a signed-out request succeed and
+failed TestPushRegistration. Once passed 147 assertions in 45 subscription
+and session cases. [Chromium](examples/once/web/testdata/push.mjs) stubs
+the browser subscription and registration response, then submits a real
+logout. Synchronous resubmission after an immediately resolved unsubscribe
+lost that request. The separate HTTP tests cover rejected registrations,
+account scoping and deletion. Provider delivery remains open.
+
 [Typing](examples/once/web/testdata/composer.mjs) follows Once’s Lexxy
 change event, one-second throttle and five-second expiry. The upstream
 send-to-stop case passed eight assertions. Two Chromium contexts check
