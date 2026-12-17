@@ -143,10 +143,6 @@ its required regressions until the replacement passes equivalent checks.
   search result styling with the shared message and theme work.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
-- [ ] Finish bot webhooks. Match Once’s direct room and mention delivery,
-  sender exclusion, text and file replies, empty acknowledgements and
-  failures. Verify revocation before delivery and before committing replies.
-  Recheck the bot API against the working webhook integration.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread
   state, jobs, mail, push, bots and operational recovery.
 - [ ] Reconcile [994 upstream cases](../examples/once/testdata/inventory.rb) and all existing required

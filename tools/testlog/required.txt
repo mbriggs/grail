@@ -701,6 +701,12 @@ github.com/mbriggs/grail/webpush.TestWebPushVector
 github.com/mbriggs/grail/webpush.TestSignedRequest
 github.com/mbriggs/grail/webpush.TestPinnedPush
 github.com/mbriggs/grail/examples/once/domain.TestRoomPush
+github.com/mbriggs/grail/examples/once/domain.TestWebhookDelivery
+github.com/mbriggs/grail/examples/once/domain.TestWebhookCancellation
+github.com/mbriggs/grail/examples/once/domain.TestWebhookReplies
+github.com/mbriggs/grail/examples/once/domain.TestWebhookFailure
+github.com/mbriggs/grail/examples/once/domain.TestWebhookAtomicity
+github.com/mbriggs/grail/examples/once/domain.TestWebhookPlan
 github.com/mbriggs/grail/examples/once/domain.TestDeviceExpiry
 github.com/mbriggs/grail/publichttp.TestPinnedRedirect
 github.com/mbriggs/grail/examples/once/opengraph.TestPreview

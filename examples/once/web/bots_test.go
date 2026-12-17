@@ -2,7 +2,9 @@ package web_test
 
 import (
 	"html"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -82,5 +84,20 @@ func TestBotAdministration(t *testing.T) {
 func TestBrowserBots(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	runRoomBrowser(t, db, "bots", admin)
+	poll := domain.Webhooks(db, 1<<20, web.RenderCreation())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/chat":
+			w.Header().Set("Content-Type", "text/plain")
+			io.WriteString(w, "Ready for deployment")
+		case "/poll":
+			if ok, err := poll(r.Context()); err != nil || !ok {
+				http.Error(w, "no pending webhook", 500)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	runRoomBrowser(t, db, "bots", admin, server.URL)
 }

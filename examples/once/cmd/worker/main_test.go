@@ -51,6 +51,7 @@ func TestWorkerCheck(t *testing.T) {
 	t.Setenv("VAPID_PUBLIC_KEY", "")
 	t.Setenv("VAPID_PRIVATE_KEY", "")
 	t.Setenv("RESET_KEY", "")
+	t.Setenv("MAX_ATTACHMENT_SIZE", "1MB")
 	if err := run([]string{"check"}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestWorkerCheck(t *testing.T) {
 	defer func() { os.Args = args }()
 	os.Args = []string{args[0], "check"}
 	main()
-	for _, name := range []string{"VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "RESET_FROM", "RESET_ORIGIN", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
+	for _, name := range []string{"MAX_ATTACHMENT_SIZE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "RESET_FROM", "RESET_ORIGIN", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, "invalid")
 			if err := run([]string{"check"}); err == nil {

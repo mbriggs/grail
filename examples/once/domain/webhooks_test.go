@@ -1,0 +1,331 @@
+package domain
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/report"
+)
+
+func webhookRoom(t *testing.T, endpoint string) (*sql.DB, int64, string) {
+	t.Helper()
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	if err := CreateBot(ctx, db, 1, BotEdit{Name: "Bender", WebhookURL: endpoint}); err != nil {
+		t.Fatal(err)
+	}
+	room, err := (RoomChange{Type: Direct, Users: []int64{3}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := Suggestions(ctx, db, 1, 1, "Bender")
+	if err != nil || len(list) != 1 {
+		t.Fatal("missing bot", err)
+	}
+	return db, room.ID, `<action-text-attachment sgid="` + list[0].Token + `"></action-text-attachment>`
+}
+
+func hookRender(p Post) ([]byte, error) { return []byte(string(p.Body.HTML) + p.Filename), nil }
+
+func TestWebhookDelivery(t *testing.T) {
+	ctx := t.Context()
+	requests := make(chan []byte, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil || r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
+			t.Error("bad webhook", err)
+		}
+		requests <- b
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(w, "<strong>Hi!</strong>")
+	}))
+	defer server.Close()
+	db, direct, mention := webhookRoom(t, server.URL)
+	bot, err := BotCredentials.Find(ctx, db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(room, user int64, text string) {
+		t.Helper()
+		if _, err := (Draft{Body: text}).Publish(ctx, db, room, user, hookRender); err != nil {
+			t.Fatal(err)
+		}
+	}
+	poll := Webhooks(db, 1024, hookRender)
+	drain := func(want bool) {
+		t.Helper()
+		if ok, err := poll(ctx); ok != want || err != nil {
+			t.Fatalf("processed %v want %v: %v", ok, want, err)
+		}
+	}
+	post(1, 1, "@Bender")
+	post(1, 3, mention)
+	post(direct, 3, "my own post")
+	drain(false)
+	post(1, 1, mention+"  Hello @Bender "+mention)
+	var payload []byte
+	if err := db.QueryRow("SELECT payload FROM grail_jobs_pending WHERE queue='bots.webhook'").Scan(&payload); err != nil || string(payload) != "1" {
+		t.Fatal("job should contain only the delivery ID", err)
+	}
+	drain(true)
+	drain(false)
+	if len(requests) != 1 {
+		t.Fatal("expected one webhook", len(requests))
+	}
+	var got struct {
+		User struct {
+			ID   int64
+			Name string
+		}
+		Room struct {
+			ID         int64
+			Name, Path string
+			API        string `json:"api_path"`
+		}
+		Message struct {
+			ID   int64
+			Path string
+			Body struct{ HTML, Plain string }
+		}
+	}
+	if err := json.Unmarshal(<-requests, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.User.ID != 1 || got.User.Name != "Ada" || got.Room.ID != 1 || got.Room.Name == "" || got.Room.API != "/rooms/1/bot/messages" || got.Room.Path != "/rooms/1/"+bot.Key()+"/messages" || got.Message.ID != 4 || got.Message.Path != "/rooms/1/@4" || got.Message.Body.Plain != "Hello @Bender" || !strings.Contains(got.Message.Body.HTML, "Bender") || strings.Contains(got.Message.Body.HTML, "sgid") {
+		t.Fatalf("unexpected payload for %d: %+v", got.Room.ID, got.Message)
+	}
+	reply, err := Messages.Find(ctx, db, 5)
+	if err != nil || reply.CreatorID != 3 || reply.Body != "<strong>Hi!</strong>" {
+		t.Fatal(reply, err)
+	}
+	if err := finishWebhook(ctx, db, 1, Draft{Body: "duplicate"}, hookRender); err != nil {
+		t.Fatal(err)
+	}
+	post(direct, 1, "direct")
+	drain(true)
+	drain(false)
+	if len(requests) != 1 {
+		t.Fatal("direct reply loop or missing delivery")
+	}
+	if err := json.Unmarshal(<-requests, &got); err != nil || got.Message.ID != 6 || got.Room.ID != direct || got.Message.Body.Plain != "direct" {
+		t.Fatal("wrong direct payload", err)
+	}
+	events, err := (cable.SQLite{DB: db}).Read(ctx, Topic(direct), 0, 10)
+	if err != nil || len(events) != 3 || string(events[2].Payload) != "<strong>Hi!</strong>" {
+		t.Fatal("broadcast", len(events), err)
+	}
+}
+
+func TestWebhookCancellation(t *testing.T) {
+	for _, change := range []struct{ name, sql string }{
+		{"key", "UPDATE bot_credentials SET token='changed'"},
+		{"endpoint", "UPDATE bot_credentials SET webhook_url=''"},
+		{"membership", "DELETE FROM memberships WHERE user_id=3 AND room_id=1; INSERT INTO memberships(user_id,room_id) VALUES(3,1)"},
+		{"edit", "UPDATE messages SET body='changed'"},
+		{"delete", "DELETE FROM messages"},
+		{"bot", "DELETE FROM bot_credentials"},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			ctx := t.Context()
+			var calls atomic.Int32
+			db, _, mention := webhookRoom(t, "")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if _, err := db.ExecContext(r.Context(), change.sql); err != nil {
+					t.Error(err)
+				}
+				w.Header().Set("Content-Type", "text/plain")
+				io.WriteString(w, "late")
+			}))
+			defer server.Close()
+			if err := UpdateBot(ctx, db, 1, 3, BotEdit{Name: "Bender", WebhookURL: server.URL}); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if _, err := (Draft{Body: mention + " do it"}).Publish(ctx, db, 1, 1, hookRender); err != nil {
+					t.Fatal(err)
+				}
+			}
+			poll := Webhooks(db, 1024, hookRender)
+			for range 2 {
+				if ok, err := poll(ctx); !ok || err != nil {
+					t.Fatal(ok, err)
+				}
+			}
+			if exists, err := Messages.Where(Messages.CreatorID.Eq(3)).Exists(ctx, db); err != nil || exists || calls.Load() != 1 {
+				t.Fatal("revoked bot received or posted", calls.Load(), exists, err)
+			}
+		})
+	}
+}
+
+func TestWebhookReplies(t *testing.T) {
+	for _, tc := range []struct {
+		name, media, body string
+		code              int
+		want              string
+	}{
+		{"text", "text/plain; charset=utf-8", "Hello back!", 200, "Hello back!"},
+		{"blank", "text/html", " \r\n", 200, ""},
+		{"stripped", "text/html", "<script>ignored()</script>", 200, ""},
+		{"empty", "image/jpeg", "", 200, ""},
+		{"ignored", "text/plain", "error", 500, ""},
+		{"unknown", "application/x-grail-test", "unknown", 200, ""},
+		{"accepted", "text/plain", "wait", 202, ""},
+		{"redirect", "text/plain", "redirect", 307, ""},
+		{"file", "image/jpeg", "1234567890", 200, "attachment.jpg"},
+		{"large", "image/jpeg", "12345678901", 200, "Failed to respond with a file larger than 10 bytes"},
+		{"encoded", "text/plain", "\xff", 200, "Failed to respond"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/" {
+					t.Error("followed a redirect containing the credential")
+					return
+				}
+				w.Header().Set("Content-Type", tc.media)
+				w.Header().Set("Location", "/other")
+				w.WriteHeader(tc.code)
+				io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			db, room, _ := webhookRoom(t, server.URL)
+			if _, err := (Draft{Body: "hi"}).Publish(ctx, db, room, 1, hookRender); err != nil {
+				t.Fatal(err)
+			}
+			poll := Webhooks(db, 10, hookRender)
+			if ok, err := poll(ctx); !ok || err != nil {
+				t.Fatal(ok, err)
+			}
+			if ok, err := poll(ctx); ok || err != nil {
+				t.Fatal("loop", ok, err)
+			}
+			if found, err := WebhookDeliveries.Exists(ctx, db); err != nil || found {
+				t.Fatal("unconsumed delivery", err)
+			}
+			posts, err := (History{Room: room, Viewer: 1}).Page(ctx, db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if len(posts) != 1 {
+					t.Fatal("unexpected reply", posts)
+				}
+				return
+			}
+			if len(posts) != 2 || posts[1].CreatorID != 3 || posts[1].Body.Text+posts[1].Filename != tc.want {
+				t.Fatal("reply", posts)
+			}
+			if tc.name == "file" {
+				_, r, err := (MessageRef{Room: room, Viewer: 1, ID: posts[1].ID}).File(ctx, db)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if b, err := io.ReadAll(r); err != nil || string(b) != tc.body {
+					t.Fatal(b, err)
+				}
+			}
+		})
+	}
+}
+
+func TestWebhookFailure(t *testing.T) {
+	var reported int
+	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) {
+		reported++
+		if strings.Contains(e.Err.Error(), "private") || e.Source != "campfire.webhook" {
+			t.Fatal("unsafe report")
+		}
+	})
+	for _, test := range []struct {
+		cause error
+		want  string
+	}{
+		{context.DeadlineExceeded, "Failed to respond within 7 seconds"},
+		{io.ErrUnexpectedEOF, "Failed to respond"},
+	} {
+		reply, err := webhookFailure(ctx, &url.Error{Op: "POST", URL: "http://private", Err: test.cause})
+		if err != nil || reply.Body != test.want {
+			t.Fatal(reply, err)
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	reply, err := webhookFailure(cancelled, context.Canceled)
+	if !errors.Is(err, context.Canceled) || reply.Body != "" || reported != 2 {
+		t.Fatal(reply, err, reported)
+	}
+}
+
+func TestWebhookAtomicity(t *testing.T) {
+	ctx := t.Context()
+	db, room, _ := webhookRoom(t, "http://example.invalid")
+	fault := errors.New("failed template")
+	reject := func(Post) ([]byte, error) { return nil, fault }
+	d := Draft{Body: "new"}
+	if _, err := d.Publish(ctx, db, room, 1, reject); !errors.Is(err, fault) {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending WHERE queue='bots.webhook'").Scan(&n); err != nil || n != 0 {
+		t.Fatal("orphaned job", n, err)
+	}
+	if _, err := d.Publish(ctx, db, room, 1, hookRender); err != nil {
+		t.Fatal(err)
+	}
+	id, err := WebhookDeliveries.First(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := Draft{Body: "reply"}
+	if err := finishWebhook(ctx, db, id.ID, reply, reject); !errors.Is(err, fault) {
+		t.Fatal(err)
+	}
+	if ok, err := WebhookDeliveries.Exists(ctx, db); !ok || err != nil {
+		t.Fatal("lost delivery", err)
+	}
+	for range 2 {
+		if err := finishWebhook(ctx, db, id.ID, reply, hookRender); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, err := Messages.Count(ctx, db); err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+}
+
+func TestWebhookPlan(t *testing.T) {
+	db, _ := presenceDB(t)
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+mentionedBots, 1, 1, 1, `["3","3"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan strings.Builder
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(detail + "\n")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.String(), "room_id=? AND user_id=?") {
+		t.Fatal(plan.String())
+	}
+}

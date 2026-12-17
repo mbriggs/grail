@@ -349,6 +349,7 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 }
 
 type preparedBody struct {
+	refs              []string
 	markup, indexText string
 	display           Body
 }
@@ -360,7 +361,8 @@ func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (
 		return preparedBody{}, err
 	}
 	body := bodies[0]
-	for _, id := range body.doc.References() {
+	refs := body.doc.References()
+	for _, id := range refs {
 		if body.labels[id] == "" {
 			return preparedBody{}, ErrBody
 		}
@@ -369,5 +371,5 @@ func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (
 		return preparedBody{}, ErrBody
 	}
 	markup, text, err := body.doc.Stored(body.labels, "@someone", "@")
-	return preparedBody{markup, text, body.content}, err
+	return preparedBody{refs, markup, text, body.content}, err
 }

@@ -764,11 +764,12 @@ func (opsBoost) writePlan(row Boost, collect bool) ([]any, record.Row[Boost], er
 }
 
 type BotCredential struct {
-	revision   *BotCredential `db:"-" json:"-"`
-	UserID     int64          `db:"user_id"`
-	Token      string         `db:"token"`
-	WebhookURL string         `db:"webhook_url"`
-	User       *User          `db:"-" json:"-"`
+	revision          *BotCredential    `db:"-" json:"-"`
+	UserID            int64             `db:"user_id"`
+	Token             string            `db:"token"`
+	WebhookURL        string            `db:"webhook_url"`
+	User              *User             `db:"-" json:"-"`
+	WebhookDeliveries []WebhookDelivery `db:"-" json:"-"`
 }
 
 func snapshotBotCredential(row *BotCredential) {
@@ -803,10 +804,11 @@ func relationBotCredential() sqlite.Relation[BotCredential] {
 type tableBotCredential struct {
 	sqlite.Relation[BotCredential]
 	opsBotCredential
-	UserID     arel.Number[*BotCredential, int64, int64, float64]
-	Token      arel.SQLiteText[*BotCredential]
-	WebhookURL arel.SQLiteText[*BotCredential]
-	User       sqlite.Association[BotCredential, User]
+	UserID            arel.Number[*BotCredential, int64, int64, float64]
+	Token             arel.SQLiteText[*BotCredential]
+	WebhookURL        arel.SQLiteText[*BotCredential]
+	User              sqlite.Association[BotCredential, User]
+	WebhookDeliveries childAssociation[BotCredential, WebhookDelivery]
 }
 
 var BotCredentials = tableBotCredential{
@@ -822,6 +824,14 @@ var BotCredentials = tableBotCredential{
 			row.User = &items[0]
 		}
 	}).WithForeignKeys([]string{"user_id"}).WithInverse("User.BotCredential", func(child *User, owner *BotCredential) { child.BotCredential = owner }),
+	WebhookDeliveries: childAssociation[BotCredential, WebhookDelivery]{sqlite.NewAssociation("BotCredential.WebhookDeliveries", relationWebhookDelivery(), []string{"bot_id"}, func(row *BotCredential) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *BotCredential, items []WebhookDelivery) {
+		if items == nil {
+			items = []WebhookDelivery{}
+		}
+		row.WebhookDeliveries = items
+	}).WithParent("bot_credentials", []string{"user_id"}).WithInverse("WebhookDelivery.Bot", func(child *WebhookDelivery, owner *BotCredential) { child.Bot = owner }), &storeWebhookDelivery, childPlanner[WebhookDelivery](opsWebhookDelivery{}).writePlan},
 }
 
 func (opsBotCredential) Diff(before, after *BotCredential) record.Diff[BotCredential] {
@@ -1473,14 +1483,15 @@ func (opsLogo) writePlan(row Logo, collect bool) ([]any, record.Row[Logo], error
 }
 
 type Membership struct {
-	revision    *Membership `db:"-" json:"-"`
-	RoomID      int64       `db:"room_id"`
-	UserID      int64       `db:"user_id"`
-	Involvement string      `db:"involvement"`
-	UnreadAt    *int64      `db:"unread_at"`
-	User        *User       `db:"-" json:"-"`
-	Room        *Room       `db:"-" json:"-"`
-	Visits      []Visit     `db:"-" json:"-"`
+	revision          *Membership       `db:"-" json:"-"`
+	RoomID            int64             `db:"room_id"`
+	UserID            int64             `db:"user_id"`
+	Involvement       string            `db:"involvement"`
+	UnreadAt          *int64            `db:"unread_at"`
+	User              *User             `db:"-" json:"-"`
+	Room              *Room             `db:"-" json:"-"`
+	Visits            []Visit           `db:"-" json:"-"`
+	WebhookDeliveries []WebhookDelivery `db:"-" json:"-"`
 }
 
 func snapshotMembership(row *Membership) {
@@ -1519,13 +1530,14 @@ func relationMembership() sqlite.Relation[Membership] {
 type tableMembership struct {
 	sqlite.Relation[Membership]
 	opsMembership
-	RoomID      arel.Number[*Membership, int64, int64, float64]
-	UserID      arel.Number[*Membership, int64, int64, float64]
-	Involvement arel.SQLiteText[*Membership]
-	UnreadAt    arel.Number[*Membership, int64, int64, float64]
-	User        sqlite.Association[Membership, User]
-	Room        sqlite.Association[Membership, Room]
-	Visits      childAssociation[Membership, Visit]
+	RoomID            arel.Number[*Membership, int64, int64, float64]
+	UserID            arel.Number[*Membership, int64, int64, float64]
+	Involvement       arel.SQLiteText[*Membership]
+	UnreadAt          arel.Number[*Membership, int64, int64, float64]
+	User              sqlite.Association[Membership, User]
+	Room              sqlite.Association[Membership, Room]
+	Visits            childAssociation[Membership, Visit]
+	WebhookDeliveries childAssociation[Membership, WebhookDelivery]
 }
 
 var Memberships = tableMembership{
@@ -1558,6 +1570,14 @@ var Memberships = tableMembership{
 		}
 		row.Visits = items
 	}).WithParent("memberships", []string{"room_id", "user_id"}).WithInverse("Visit.Membership", func(child *Visit, owner *Membership) { child.Membership = owner }), &storeVisit, childPlanner[Visit](opsVisit{}).writePlan},
+	WebhookDeliveries: childAssociation[Membership, WebhookDelivery]{sqlite.NewAssociation("Membership.WebhookDeliveries", relationWebhookDelivery(), []string{"room_id", "bot_id"}, func(row *Membership) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Membership, items []WebhookDelivery) {
+		if items == nil {
+			items = []WebhookDelivery{}
+		}
+		row.WebhookDeliveries = items
+	}).WithParent("memberships", []string{"room_id", "user_id"}).WithInverse("WebhookDelivery.Membership", func(child *WebhookDelivery, owner *Membership) { child.Membership = owner }), &storeWebhookDelivery, childPlanner[WebhookDelivery](opsWebhookDelivery{}).writePlan},
 }
 
 func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
@@ -2442,17 +2462,18 @@ func (opsMessageVideoPart) writePlan(row MessageVideoPart, collect bool) ([]any,
 }
 
 type Message struct {
-	revision        *Message     `db:"-" json:"-"`
-	ID              int64        `db:"id"`
-	RoomID          int64        `db:"room_id"`
-	CreatorID       int64        `db:"creator_id"`
-	Body            string       `db:"body"`
-	ClientMessageID string       `db:"client_message_id"`
-	CreatedAt       int64        `db:"created_at"`
-	Boosts          []Boost      `db:"-" json:"-"`
-	MessageFile     *MessageFile `db:"-" json:"-"`
-	Creator         *User        `db:"-" json:"-"`
-	Room            *Room        `db:"-" json:"-"`
+	revision          *Message          `db:"-" json:"-"`
+	ID                int64             `db:"id"`
+	RoomID            int64             `db:"room_id"`
+	CreatorID         int64             `db:"creator_id"`
+	Body              string            `db:"body"`
+	ClientMessageID   string            `db:"client_message_id"`
+	CreatedAt         int64             `db:"created_at"`
+	Boosts            []Boost           `db:"-" json:"-"`
+	MessageFile       *MessageFile      `db:"-" json:"-"`
+	Creator           *User             `db:"-" json:"-"`
+	Room              *Room             `db:"-" json:"-"`
+	WebhookDeliveries []WebhookDelivery `db:"-" json:"-"`
 }
 
 func snapshotMessage(row *Message) {
@@ -2492,16 +2513,17 @@ func relationMessage() sqlite.Relation[Message] {
 type tableMessage struct {
 	sqlite.Relation[Message]
 	opsMessage
-	ID              arel.Number[*Message, int64, int64, float64]
-	RoomID          arel.Number[*Message, int64, int64, float64]
-	CreatorID       arel.Number[*Message, int64, int64, float64]
-	Body            arel.SQLiteText[*Message]
-	ClientMessageID arel.SQLiteText[*Message]
-	CreatedAt       arel.Number[*Message, int64, int64, float64]
-	Boosts          childAssociation[Message, Boost]
-	MessageFile     childAssociation[Message, MessageFile]
-	Creator         sqlite.Association[Message, User]
-	Room            sqlite.Association[Message, Room]
+	ID                arel.Number[*Message, int64, int64, float64]
+	RoomID            arel.Number[*Message, int64, int64, float64]
+	CreatorID         arel.Number[*Message, int64, int64, float64]
+	Body              arel.SQLiteText[*Message]
+	ClientMessageID   arel.SQLiteText[*Message]
+	CreatedAt         arel.Number[*Message, int64, int64, float64]
+	Boosts            childAssociation[Message, Boost]
+	MessageFile       childAssociation[Message, MessageFile]
+	Creator           sqlite.Association[Message, User]
+	Room              sqlite.Association[Message, Room]
+	WebhookDeliveries childAssociation[Message, WebhookDelivery]
 }
 
 var Messages = tableMessage{
@@ -2544,6 +2566,14 @@ var Messages = tableMessage{
 			row.Room = &items[0]
 		}
 	}).WithForeignKeys([]string{"room_id"}),
+	WebhookDeliveries: childAssociation[Message, WebhookDelivery]{sqlite.NewAssociation("Message.WebhookDeliveries", relationWebhookDelivery(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Message, items []WebhookDelivery) {
+		if items == nil {
+			items = []WebhookDelivery{}
+		}
+		row.WebhookDeliveries = items
+	}).WithParent("messages", []string{"id"}).WithInverse("WebhookDelivery.Message", func(child *WebhookDelivery, owner *Message) { child.Message = owner }), &storeWebhookDelivery, childPlanner[WebhookDelivery](opsWebhookDelivery{}).writePlan},
 }
 
 func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
@@ -3975,6 +4005,205 @@ func (opsVisit) writePlan(row Visit, collect bool) ([]any, record.Row[Visit], er
 		record.AppendChange(&fields, &Visits.UserID, before.UserID, row.UserID, insert)
 		record.AppendChange(&fields, &Visits.SessionID, before.SessionID, row.SessionID, insert)
 		record.AppendNullableChange(&fields, &Visits.PresentUntil, before.PresentUntil, row.PresentUntil)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
+type WebhookDelivery struct {
+	revision   *WebhookDelivery `db:"-" json:"-"`
+	ID         int64            `db:"id"`
+	MessageID  int64            `db:"message_id"`
+	RoomID     int64            `db:"room_id"`
+	BotID      int64            `db:"bot_id"`
+	Membership *Membership      `db:"-" json:"-"`
+	Bot        *BotCredential   `db:"-" json:"-"`
+	Message    *Message         `db:"-" json:"-"`
+}
+
+func snapshotWebhookDelivery(row *WebhookDelivery) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsWebhookDelivery) Original(row WebhookDelivery) (WebhookDelivery, bool) {
+	if row.revision == nil {
+		return WebhookDelivery{}, false
+	}
+	baseline := *row.revision
+	snapshotWebhookDelivery(&baseline)
+	return *baseline.revision, true
+}
+
+type opsWebhookDelivery struct{}
+
+var batchesWebhookDelivery = record.BatchSchema[WebhookDelivery]{Keys: []record.BatchKey{
+	{Columns: []string{"message_id", "bot_id"}, Collations: []string{"BINARY", "BINARY"}},
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*WebhookDelivery) any{
+	"id":         func(row *WebhookDelivery) any { return row.ID },
+	"message_id": func(row *WebhookDelivery) any { return row.MessageID },
+	"room_id":    func(row *WebhookDelivery) any { return row.RoomID },
+	"bot_id":     func(row *WebhookDelivery) any { return row.BotID },
+}}
+
+func relationWebhookDelivery() sqlite.Relation[WebhookDelivery] {
+	return sqlite.From[WebhookDelivery]("", "webhook_deliveries", []string{"id", "message_id", "room_id", "bot_id"}, func(row *WebhookDelivery) []any { return []any{&row.ID, &row.MessageID, &row.RoomID, &row.BotID} }).WithBatchSchema(&batchesWebhookDelivery).WithSnapshot(snapshotWebhookDelivery)
+}
+
+type tableWebhookDelivery struct {
+	sqlite.Relation[WebhookDelivery]
+	opsWebhookDelivery
+	ID         arel.Number[*WebhookDelivery, int64, int64, float64]
+	MessageID  arel.Number[*WebhookDelivery, int64, int64, float64]
+	RoomID     arel.Number[*WebhookDelivery, int64, int64, float64]
+	BotID      arel.Number[*WebhookDelivery, int64, int64, float64]
+	Membership sqlite.Association[WebhookDelivery, Membership]
+	Bot        sqlite.Association[WebhookDelivery, BotCredential]
+	Message    sqlite.Association[WebhookDelivery, Message]
+}
+
+var WebhookDeliveries = tableWebhookDelivery{
+	Relation:  relationWebhookDelivery(),
+	ID:        arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("id"),
+	MessageID: arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("message_id"),
+	RoomID:    arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("room_id"),
+	BotID:     arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("bot_id"),
+	Membership: sqlite.NewAssociation("WebhookDelivery.Membership", relationMembership(), []string{"room_id", "user_id"}, func(row *WebhookDelivery) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.BotID)}
+	}, func(row *WebhookDelivery, items []Membership) {
+		row.Membership = nil
+		if len(items) > 0 {
+			row.Membership = &items[0]
+		}
+	}).WithForeignKeys([]string{"room_id", "bot_id"}),
+	Bot: sqlite.NewAssociation("WebhookDelivery.Bot", relationBotCredential(), []string{"user_id"}, func(row *WebhookDelivery) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.BotID)}
+	}, func(row *WebhookDelivery, items []BotCredential) {
+		row.Bot = nil
+		if len(items) > 0 {
+			row.Bot = &items[0]
+		}
+	}).WithForeignKeys([]string{"bot_id"}),
+	Message: sqlite.NewAssociation("WebhookDelivery.Message", relationMessage(), []string{"id"}, func(row *WebhookDelivery) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *WebhookDelivery, items []Message) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+}
+
+func (opsWebhookDelivery) Diff(before, after *WebhookDelivery) record.Diff[WebhookDelivery] {
+	var d record.Diff[WebhookDelivery]
+	record.Compare(&d, &WebhookDeliveries.ID, before.ID, after.ID)
+	record.Compare(&d, &WebhookDeliveries.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &WebhookDeliveries.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, &WebhookDeliveries.BotID, before.BotID, after.BotID)
+	return d
+}
+func defaultsWebhookDelivery() WebhookDelivery {
+	return WebhookDelivery{}
+}
+
+var storeWebhookDelivery = sqlite.NewStore[WebhookDelivery]("", "webhook_deliveries", []string{"id"}, []string{"id", "message_id", "room_id", "bot_id"}, []string(nil), relationWebhookDelivery()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_webhook_deliveries_1", Columns: []string{"message_id", "bot_id"}, Dialect: arel.SQLite, TargetSQL: "(\"message_id\" COLLATE \"BINARY\", \"bot_id\" COLLATE \"BINARY\")"},
+)
+
+func (opsWebhookDelivery) BuildInsert(rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
+	return storeWebhookDelivery.BuildInsert(rows, opts)
+}
+
+func (opsWebhookDelivery) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
+	return storeWebhookDelivery.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsWebhookDelivery) BuildUpsert(rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
+	return storeWebhookDelivery.BuildUpsert(rows, opts)
+}
+
+func (opsWebhookDelivery) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
+	return storeWebhookDelivery.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsWebhookDelivery) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
+	return storeWebhookDelivery.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsWebhookDelivery) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
+	return storeWebhookDelivery.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsWebhookDelivery) Key(keyID int64) record.Key[WebhookDelivery] {
+	return record.NewKey[WebhookDelivery](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsWebhookDelivery) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[WebhookDelivery]) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Create(ctx, db, fields...)
+}
+
+func (opsWebhookDelivery) Find(ctx context.Context, db sqlite.DB, keyID int64) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Find(ctx, db, keyID)
+}
+
+func (opsWebhookDelivery) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[WebhookDelivery]) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsWebhookDelivery) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Destroy(ctx, db, keyID)
+}
+
+var draftWebhookDelivery = defaultsWebhookDelivery()
+
+func (opsWebhookDelivery) New() WebhookDelivery {
+	row := defaultsWebhookDelivery()
+	row.revision = &draftWebhookDelivery
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsWebhookDelivery) Changes(row WebhookDelivery) record.Diff[WebhookDelivery] {
+	if row.revision == nil {
+		return record.Diff[WebhookDelivery]{}
+	}
+	before := row.revision
+	if row.revision != &draftWebhookDelivery {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsWebhookDelivery) Save(ctx context.Context, db sqlite.DB, row WebhookDelivery) (WebhookDelivery, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return WebhookDelivery{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeWebhookDelivery.Update(ctx, db, keys, fields...)
+}
+
+func (opsWebhookDelivery) writePlan(row WebhookDelivery, collect bool) ([]any, record.Row[WebhookDelivery], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked WebhookDelivery: use New or load a full record")
+	}
+	insert := before == &draftWebhookDelivery
+	var fields record.Row[WebhookDelivery]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &WebhookDeliveries.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &WebhookDeliveries.MessageID, before.MessageID, row.MessageID, insert)
+		record.AppendChange(&fields, &WebhookDeliveries.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, &WebhookDeliveries.BotID, before.BotID, row.BotID, insert)
 	}
 	if insert {
 		return nil, fields, nil

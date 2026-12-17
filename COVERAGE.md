@@ -6069,9 +6069,19 @@ observed the replacement and removal in an already open room.
 the bot can read. Removing the room check accepted the wrong URL with
 201 instead of 404. Chromium saw the boost appear and disappear without
 navigation. Once’s bot message, boost and webhook suites passed 56 tests
-with 182 assertions. Outbound webhook delivery remains open in Grail.
+with 182 assertions.
 
 [SpoolUpload](storage/upload_test.go) reads one byte past the limit,
 propagates source errors, rewinds and leaves no temporary directory entry.
 A generated shop imported a seven-byte HTTP recording, identified it
 without consuming it and rejected the same response at six bytes.
+
+[Webhook delivery](examples/once/domain/webhooks_test.go) checks signed
+mentions, direct rooms, HTTP replies, file limits and six revocations
+during a request with one database connection. Replacing the consuming
+DELETE with a SELECT produced three messages on replay instead of two.
+SQLite looks up mentions by both membership keys. Shared posts without
+references skip the lookup. Once’s message, bot and webhook checks passed
+44 tests with 139 assertions.
+Chromium selected a bot in the composer and saw the worker’s reply
+arrive in the open room without a reload.

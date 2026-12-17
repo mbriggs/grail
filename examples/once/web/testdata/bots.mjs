@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const [url,admin] = process.argv.slice(2)
+const [url,admin,worker] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
   const context = await browser.newContext({permissions:["clipboard-write","clipboard-read"]})
@@ -18,7 +18,7 @@ try {
   await click("Chat bots")
   await click("Add a chat bot")
   await page.getByLabel("Name the bot").fill("Bender")
-  await page.getByLabel("Webhook URL").fill("https://example.org/chat")
+  await page.getByLabel("Webhook URL").fill(worker+"/chat")
   await click("Save bot")
   const first = await command.inputValue()
   assert.match(first,/\/rooms\/1\/3-\w+\/messages$/)
@@ -42,6 +42,7 @@ try {
   assert.deepEqual((await history.json()).map(p=>p.body.plain_text).sort(),
     ["Hello!","Hello!","campfire-icon.png","campfire-icon.png"])
   const room = await context.newPage()
+  room.setDefaultTimeout(5000)
   await room.goto(url+"/rooms/1")
   assert.equal(await room.locator('article[data-creator="3"]').count(),4)
   const message = (await history.json())[0]
@@ -61,6 +62,16 @@ try {
   await article.getByText("Deployed 🚀!",{exact:true}).waitFor({timeout:5000})
   assert.equal((await context.request.delete(endpoint)).status(),204)
   await article.waitFor({state:"detached",timeout:5000})
+  const field = room.locator("#composer [contenteditable=true]")
+  await field.pressSequentially("Status @Ben")
+  await room.locator(".lexxy-prompt-menu__item").filter({hasText:"Bender"}).waitFor()
+  await field.press("Tab")
+  await field.locator(".mention").waitFor()
+  const sent = room.waitForResponse(r=>r.url()===url+"/rooms/1/messages" && r.request().method()==="POST")
+  await field.press("Enter")
+  assert.ok((await sent).ok())
+  assert.equal((await context.request.post(worker+"/poll")).status(),200)
+  await room.locator('article[data-creator="3"]').filter({hasText:"Ready for deployment"}).waitFor({timeout:5000})
   await room.close()
   for (const [width,colorScheme] of [[1280,"light"],[375,"dark"]]) {
     await page.emulateMedia({colorScheme})
@@ -74,7 +85,7 @@ try {
   await page.getByText("Copied",{exact:true}).waitFor()
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),first)
   await edit()
-  assert.equal(await page.getByLabel("Webhook URL").inputValue(),"https://example.org/chat")
+  assert.equal(await page.getByLabel("Webhook URL").inputValue(),worker+"/chat")
   const icon = await (await context.request.get(url+"/assets/campfire-icon.png")).body()
   await page.locator("input[type=file]").setInputFiles({name:"bot.png",mimeType:"image/png",buffer:icon})
   await page.waitForFunction(() => document.querySelector("#preview").src.startsWith("blob:") && document.querySelector("#preview").naturalWidth > 0)

@@ -247,3 +247,8 @@ func historyCursor(r *http.Request, h *domain.History) bool {
 	}
 	return true
 }
+
+// RenderCreation shares the room's append template with webhook replies.
+func RenderCreation() func(domain.Post) ([]byte, error) {
+	return appendPost.Renderer(loadViews(appendPost).Snapshot(), ApplicationHelper{})
+}

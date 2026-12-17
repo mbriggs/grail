@@ -38,6 +38,11 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
+	limit, err := domain.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
+	if err != nil {
+		return err
+	}
+	bots := job.Worker{Queues: []job.Poll{domain.Webhooks(db, limit, web.RenderCreation())}}
 	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
 	videos := job.Worker{Queues: []job.Poll{domain.PrepareVideos(db, web.RenderUpdate())}}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
@@ -64,7 +69,7 @@ func run(args []string) error {
 		worker.Queues = append(worker.Queues, polls...)
 	}
 	supervisor := job.Supervisor{}
-	processes := []job.Process{worker.Process("default"), videos.Process("transcoding")}
+	processes := []job.Process{worker.Process("default"), videos.Process("transcoding"), bots.Process("webhooks")}
 	if check {
 		if err := supervisor.CheckSQLite(processes...); err != nil {
 			return err

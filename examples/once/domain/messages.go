@@ -38,11 +38,12 @@ type Post struct {
 
 func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":messages" }
 
-func memberName(ctx context.Context, tx *sqlite.Tx, room, user int64) (string, error) {
+func activeMember(ctx context.Context, tx *sqlite.Tx, room, user int64) (string, bool, error) {
 	var name string
-	err := tx.QueryRowContext(ctx, `SELECT u.name FROM memberships m JOIN users u ON u.id=m.user_id
- WHERE m.room_id=? AND m.user_id=? AND u.status='active'`, room, user).Scan(&name)
-	return name, err
+	var direct bool
+	err := tx.QueryRowContext(ctx, `SELECT u.name,r.type='Rooms::Direct' FROM memberships m JOIN users u ON u.id=m.user_id JOIN rooms r ON r.id=m.room_id
+ WHERE m.room_id=? AND m.user_id=? AND u.status='active'`, room, user).Scan(&name, &direct)
+	return name, direct, err
 }
 
 type Draft struct {
@@ -77,10 +78,6 @@ func (d Draft) publish(ctx context.Context, db *sql.DB, room, user int64, key st
 	if err != nil {
 		return nil, err
 	}
-	clientID := d.ClientMessageID
-	if clientID == "" {
-		clientID = rand.Text()
-	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
 		if user == 0 {
 			bot, err := AuthenticateBot(ctx, tx, key)
@@ -89,42 +86,60 @@ func (d Draft) publish(ctx context.Context, db *sql.DB, room, user int64, key st
 			}
 			user = bot
 		}
-		author, err := memberName(ctx, tx, room, user)
-		if err != nil {
-			return nil, err
-		}
-		var body preparedBody
-		if d.Body != "" || file.Filename == "" {
-			body, err = prepareBody(ctx, tx, room, d.Body)
-			if err != nil {
-				return nil, err
-			}
-		}
-		m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
-			Messages.ClientMessageID.Set(clientID), Messages.Body.Set(body.markup), Messages.CreatedAt.Set(time.Now().UnixMicro()))
-		if err != nil {
-			return nil, err
-		}
-		if file.Filename != "" {
-			if err := d.store(ctx, tx, m.ID, &file); err != nil {
-				return nil, err
-			}
-		}
-		if err := indexMessage(ctx, tx, m.ID, body.indexText, file.Filename); err != nil {
-			return nil, err
-		}
-		if err := m.markUnread(ctx, tx); err != nil {
-			return nil, err
-		}
-		if err := m.enqueuePush(ctx, tx); err != nil {
-			return nil, err
-		}
-		payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body.display, FileID: file.FileID, Filename: file.Filename, MediaType: file.MediaType, HasPreview: file.Preview != nil})
-		if err != nil {
-			return nil, err
-		}
-		return payload, broadcastChange(ctx, tx, room, payload)
+		return d.insert(ctx, tx, room, user, file, true, render)
 	})
+}
+
+func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render func(Post) ([]byte, error)) ([]byte, error) {
+	clientID := d.ClientMessageID
+	if clientID == "" {
+		clientID = rand.Text()
+	}
+	author, direct, err := activeMember(ctx, tx, room, user)
+	if err != nil {
+		return nil, err
+	}
+	var body preparedBody
+	if d.Body != "" || file.Filename == "" {
+		body, err = prepareBody(ctx, tx, room, d.Body)
+		// A webhook acknowledgement may be empty after sanitization.
+		// Consume it before any writes so the worker won't repeat the POST.
+		if !notifyBots && err == ErrBody {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
+		Messages.ClientMessageID.Set(clientID), Messages.Body.Set(body.markup), Messages.CreatedAt.Set(time.Now().UnixMicro()))
+	if err != nil {
+		return nil, err
+	}
+	if file.Filename != "" {
+		if err := d.store(ctx, tx, m.ID, &file); err != nil {
+			return nil, err
+		}
+	}
+	if err := indexMessage(ctx, tx, m.ID, body.indexText, file.Filename); err != nil {
+		return nil, err
+	}
+	if err := m.markUnread(ctx, tx); err != nil {
+		return nil, err
+	}
+	if err := m.enqueuePush(ctx, tx); err != nil {
+		return nil, err
+	}
+	if notifyBots && (direct || len(body.refs) > 0) {
+		if err := m.enqueueWebhooks(ctx, tx, direct, body.refs); err != nil {
+			return nil, err
+		}
+	}
+	payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body.display, FileID: file.FileID, Filename: file.Filename, MediaType: file.MediaType, HasPreview: file.Preview != nil})
+	if err != nil {
+		return nil, err
+	}
+	return payload, broadcastChange(ctx, tx, room, payload)
 }
 
 // History checks membership in the same statement that reads message bodies.

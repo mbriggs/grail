@@ -57,8 +57,37 @@ A bot can only remove boosts it created.
 
 Prefer the bearer header because URLs can appear in access logs. Treat
 both forms of the command as credentials. Generating a new key invalidates
-the old one, including for uploads still in progress. The webhook field
-stores the destination. Outgoing delivery is still pending.
+the old one, including for uploads still in progress.
+
+### Receive messages through a webhook
+
+Set the bot’s **Webhook URL** to a trusted endpoint and run
+`go run ./cmd/worker` with the same database and `MAX_ATTACHMENT_SIZE`
+as the server. In a shared room, select the bot from the editor’s mention
+menu. In a direct room, every active bot with a webhook receives the post
+except its sender. Automatic replies never trigger another webhook.
+
+The worker POSTs JSON with `user`, `room` and `message` objects.
+`message.body.plain` omits the recipient’s signed mention and
+`message.body.html` contains the display markup. Use `message.path` for
+a permalink. **Treat the payload as a secret.** The Once-compatible
+`room.path` includes the bot key. Use HTTPS and keep request bodies out
+of logs. Administrators can target internal services. The worker does
+not follow redirects.
+
+Return 200 with UTF-8 plain text or HTML (up to 64 KiB) to post a reply,
+or a recognized media type such as `image/jpeg` to attach a file. For
+a later reply, send an empty acknowledgement and POST to `room.api_path`
+with the bearer header. Non-200 responses and empty bodies post nothing.
+The worker gives the entire exchange seven seconds. A timeout, broken
+connection or oversized file produces a failure message in the room.
+
+A delivery can reach your endpoint more than once if the worker exits
+before committing the reply. Deduplicate by bot and message ID. The
+worker commits at most one reply per delivery. Removing a bot’s membership,
+rotating its key or changing the endpoint cancels pending deliveries,
+including replies already in flight. It cannot retract a request already
+sent.
 
 ## Follow a request
 

@@ -20,7 +20,7 @@ func NotifyTyping(ctx context.Context, db *sql.DB, token string, room int64, typ
 		if err != nil {
 			return err
 		}
-		name, err := memberName(ctx, tx, room, id)
+		name, _, err := activeMember(ctx, tx, room, id)
 		if err != nil {
 			return err
 		}

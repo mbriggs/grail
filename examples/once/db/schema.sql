@@ -264,6 +264,15 @@ CREATE TABLE bot_credentials (
     webhook_url TEXT NOT NULL DEFAULT ''
 )
 ;
+CREATE TABLE webhook_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    room_id INTEGER NOT NULL,
+    bot_id INTEGER NOT NULL REFERENCES bot_credentials(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (room_id,bot_id) REFERENCES memberships(room_id,user_id) ON DELETE CASCADE,
+    UNIQUE (message_id,bot_id)
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -318,6 +327,8 @@ CREATE INDEX visits_membership ON visits(room_id, user_id, present_until)
 CREATE INDEX visits_session ON visits(session_id)
 ;
 CREATE INDEX recent_searches ON searches(user_id, id DESC)
+;
+CREATE INDEX webhook_bot ON webhook_deliveries(bot_id,room_id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -449,6 +460,23 @@ BEGIN
     UPDATE rooms SET messages_count = messages_count + 1 WHERE id = NEW.room_id;
 END
 ;
+CREATE TRIGGER cancel_bot_deliveries AFTER UPDATE OF token,webhook_url ON bot_credentials
+WHEN OLD.token <> NEW.token OR OLD.webhook_url <> NEW.webhook_url
+BEGIN
+    DELETE FROM webhook_deliveries WHERE bot_id=OLD.user_id;
+END
+;
+CREATE TRIGGER cancel_edited_deliveries AFTER UPDATE OF body,room_id ON messages
+WHEN OLD.body <> NEW.body OR OLD.room_id <> NEW.room_id
+BEGIN
+    DELETE FROM webhook_deliveries WHERE message_id=OLD.id;
+END
+;
+CREATE TRIGGER cancel_file_deliveries AFTER DELETE ON message_files
+BEGIN
+    DELETE FROM webhook_deliveries WHERE message_id=OLD.message_id;
+END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -491,3 +519,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216215500);
 INSERT INTO schema_migrations(version) VALUES (20261216220500);
 INSERT INTO schema_migrations(version) VALUES (20261216222400);
 INSERT INTO schema_migrations(version) VALUES (20261216224700);
+INSERT INTO schema_migrations(version) VALUES (20261216234000);
