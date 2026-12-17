@@ -9,6 +9,7 @@ sender, err := webpush.New(privateKey, "mailto:ops@example.org")
 if err != nil {
     return err
 }
+defer sender.CloseIdleConnections()
 ```
 
 Authorize each delivery against current account and device state. Resolve
@@ -31,7 +32,10 @@ The encrypted body fits one 4096-byte record with up to 3993 payload
 bytes. The default TTL is four weeks. Send pins the approved address,
 checks TLS against the original hostname and ignores redirects and
 proxy settings. Keep request URLs, keys and headers out of logs.
-On ErrExpired, remove the subscription only if it has not been renewed.
+On `webpush.ErrExpired` (410), remove the subscription only if it has
+not been renewed. Other HTTP failures retain their status. For example,
+`errors.Is(err, webpush.StatusError(429))` identifies a rate limit.
+Check for context cancellation before scheduling a retry.
 A lost response can mean the provider already accepted the notification.
 Leave idempotency headers unset unless the provider actually deduplicates
 requests. They can cause Go to replay a POST after a lost response.

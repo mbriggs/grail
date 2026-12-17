@@ -3,7 +3,11 @@ import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, provider, ada, pat] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await chromium.launch({
+  channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome",
+  // Headless Chrome on macOS can lose notifications sent to Notification Center.
+  args:process.platform === "darwin" ? ["--disable-features=NativeNotifications"] : []
+})
 try {
   async function visit(token,path) {
     const page = await browser.newPage({permissions:["notifications"]})

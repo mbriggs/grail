@@ -18,6 +18,7 @@ import (
 )
 
 func TestPinnedPush(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://invalid.example:8080")
 	s, err := New(privateKey, "https://app.example/contact")
 	if err != nil {
 		t.Fatal(err)
@@ -30,6 +31,10 @@ func TestPinnedPush(t *testing.T) {
 			t.Error("wrong delivery", err)
 		}
 		switch r.URL.Path {
+		case "/missing":
+			w.WriteHeader(404)
+		case "/limited":
+			http.Error(w, "secret", 429)
 		case "/gone":
 			w.WriteHeader(410)
 		case "/redirect":
@@ -79,7 +84,12 @@ func TestPinnedPush(t *testing.T) {
 			t.Fatal(path, err)
 		}
 	}
-	if calls.Load() != 6 || dials.Load() != 2 {
+	for path, status := range map[string]StatusError{"missing": 404, "limited": 429} {
+		if err := send(path, second); !errors.Is(err, status) || strings.Contains(err.Error(), "secret") || errors.Is(err, ErrExpired) {
+			t.Fatal(path, err)
+		}
+	}
+	if calls.Load() != 8 || dials.Load() != 2 {
 		t.Fatal(calls.Load(), dials.Load())
 	}
 }
@@ -200,4 +210,16 @@ func pushService(t *testing.T, handle http.HandlerFunc) (func(context.Context, s
 		}
 		return s.Send(req, ip)
 	}, &dials
+}
+
+func TestPushCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	send, _ := pushService(t, func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-r.Context().Done()
+	})
+	if err := send(ctx, "example.com"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 }

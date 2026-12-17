@@ -7045,3 +7045,11 @@ Once's two Action Text extension suites passed 14 tests and 171
 assertions. The archive matrix checks both encodings with independent
 image and link failures. Chromium opened archived previews. HTTP tests
 verified the Rails 7 signature exception in D107.
+
+Once Web Push passed 22 tests and 70 assertions. Ten race runs covered
+pinned reuse, disconnects, wrong certificates and lost replies. Removing
+idle cleanup saved one dial and failed TestPushReconnect. The generated
+stock shop checked cancellation. Two and four devices each required one
+badge read. On macOS a standalone Chrome 159 worker returned no native
+notifications with permission granted. Chrome's own notification backend
+passed three delivery runs. Chromium passed twice.

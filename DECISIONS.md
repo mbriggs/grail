@@ -2989,6 +2989,10 @@ and WebPush::Connections. Grail uses the Go standard library. The
 application approves a fresh address on every send, chooses urgency
 and manages subscription expiry. The transport pools by IP and host,
 preserves TLS hostname checks and never follows redirects.
+The worker closes idle connections on exit. As in Once's web-push
+3.1.0, only 410 signals expiry. A 404, rate limit or TLS failure
+cannot establish that the device unsubscribed. Expose HTTP status
+without logging subscription URLs or response bodies.
 
 A generated SQLite shop prepared a stock alert with New and Request.
 Campfire adds Send, current membership and signed mention checks,

@@ -14,17 +14,17 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
-// pushMessages signs notifications with the same identity the browser
+// newProvider signs notifications with the same identity the browser
 // subscribed to. The private key stays in the delivery worker.
-func pushMessages(db *sql.DB, public, private, contact string) (job.Poll, error) {
+func newProvider(public, private, contact string) (provider, error) {
 	sender, err := webpush.New(private, contact)
 	if err != nil {
-		return nil, err
+		return provider{}, err
 	}
 	if sender.PublicKey() != public {
-		return nil, errors.New("VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY")
+		return provider{}, errors.New("VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY")
 	}
-	return provider{sender, net.DefaultResolver.LookupNetIP, sender.Send}.poll(db), nil
+	return provider{sender, net.DefaultResolver.LookupNetIP, sender.Send}, nil
 }
 
 type provider struct {

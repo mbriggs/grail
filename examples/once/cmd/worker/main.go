@@ -49,11 +49,12 @@ func run(args []string) error {
 	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
 	media := job.Worker{Queues: []job.Poll{domain.PrepareMedia(db, web.RenderUpdate())}}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
-		poll, err := pushMessages(db, key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
+		push, err := newProvider(key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 		if err != nil {
 			return err
 		}
-		worker.Queues = append(worker.Queues, poll)
+		defer push.sender.CloseIdleConnections()
+		worker.Queues = append(worker.Queues, push.poll(db))
 	}
 	if key := boot.MailKey(); key != "" {
 		outbox, err := mailer.OpenDelivery(os.Getenv, "RESET_OUTBOX")

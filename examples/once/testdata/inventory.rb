@@ -24,7 +24,7 @@ begin
     "sqlite" => "record/sqlite", "worker" => "examples/once/cmd/worker", "mailer" => "mailer",
     "web" => "examples/once/web", "domain" => "examples/once/domain",
     "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
-    "publichttp" => "publichttp", "actioncable" => "actioncable", "storage" => "storage", "media" => "storage/media", "inventory" => "examples/sqlite"
+    "push" => "webpush", "publichttp" => "publichttp", "actioncable" => "actioncable", "storage" => "storage", "media" => "storage/media", "inventory" => "examples/sqlite"
   }
   registered = packages.flat_map do |package, path|
     Dir[File.join(root, path, "*_test.go")].flat_map do |file|
@@ -49,12 +49,6 @@ begin
       comparisons.concat(tests.split(",").map { |test| kind == "system" ? "web.TestBrowser#{test}" : test })
     end
     expected = cases.select { |file, *| file.start_with?("test/#{kind}/") }.map { |row| row.first(2) }
-    if kind == "lib"
-      pending = %w[
-        web_push/connections web_push/persistent_request web_push/pool
-      ].map { |suite| "test/lib/#{suite}_test.rb" }
-      expected.reject! { |file, _| pending.include?(file) }
-    end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered
     raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?
