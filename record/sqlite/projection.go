@@ -24,6 +24,32 @@ func ScanRow(ctx context.Context, db DB, query string, args []any, dest ...any) 
 	return sqlrow.Scan(ctx, db, query, args, dest...)
 }
 
+// Collect runs parameterized SQL and decodes each row in result order.
+// The row belongs to the callback. Scan binary data into []byte, never
+// sql.RawBytes. Return an error to stop and discard the entire result.
+func Collect[T any](ctx context.Context, db DB, query string, args []any, decode func(Row) (T, error)) ([]T, error) {
+	if decode == nil {
+		return nil, fmt.Errorf("sqlite: missing row decoder")
+	}
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []T{}
+	for rows.Next() {
+		value, err := decode(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, value)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 // Pluck reads only the selected expressions, without loading associations.
 func Pluck[R any](ctx context.Context, db DB, p arel.Selection[R]) ([]R, error) {
 	if rows, known, err := arel.KnownRows(p); known {

@@ -51,28 +51,76 @@ const roomAccess = `
  FROM rooms r JOIN memberships m ON m.room_id=r.id
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 
-func Directory(ctx context.Context, db *sql.DB, user int64) ([]DirectoryEntry, error) {
+type Sidebar struct {
+	Directs, Shared []DirectoryEntry
+	Pings           []Ping
+}
+
+type Ping struct {
+	ID               int64
+	Name, AvatarPath string
+}
+
+func (p Ping) FirstName() string {
+	if words := strings.Fields(p.Name); len(words) > 0 {
+		return words[0]
+	}
+	return ""
+}
+
+// A new direct must not appear alongside a suggestion for the same person.
+func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) {
+	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Sidebar, error) {
+		rooms, err := Directory(ctx, reader, viewer)
+		if err != nil {
+			return Sidebar{}, err
+		}
+		pings, err := suggestedPings(ctx, reader, viewer)
+		split := 0
+		for split < len(rooms) && rooms[split].Type == Direct {
+			split++
+		}
+		return Sidebar{Directs: rooms[:split], Shared: rooms[split:], Pings: pings}, err
+	})
+}
+
+// Once reserves one slot for the viewer in addition to counting every
+// distinct participant in their directs, including the viewer. Autoincrement
+// IDs give creation order without loading credentials or avatar blobs.
+func suggestedPings(ctx context.Context, db sqlite.DB, viewer int64) ([]Ping, error) {
+	return sqlite.Collect(ctx, db, `WITH participants AS (
+ SELECT DISTINCT other.user_id FROM memberships mine
+ JOIN rooms r ON r.id=mine.room_id AND r.type='Rooms::Direct'
+ JOIN memberships other ON other.room_id=mine.room_id
+ WHERE mine.user_id=?
+)
+SELECT u.id,u.name,`+avatarFields+peopleFrom+avatarJoins+`
+ WHERE u.status='active' AND u.id<>viewer.id AND u.id NOT IN (SELECT user_id FROM participants)
+ ORDER BY u.id LIMIT max(0,19-(SELECT count(*) FROM participants))`, []any{viewer, viewer}, func(row sqlite.Row) (Ping, error) {
+		var p Ping
+		var photo avatarLink
+		if err := row.Scan(&p.ID, &p.Name, &photo.secret, &photo.version); err != nil {
+			return Ping{}, err
+		}
+		path, err := photo.path(p.ID, p.Name)
+		p.AvatarPath = path
+		return p, err
+	})
+}
+
+func Directory(ctx context.Context, db sqlite.DB, user int64) ([]DirectoryEntry, error) {
 	return directory(ctx, db, user, ` ORDER BY
  r.type='Rooms::Direct' DESC,
  CASE WHEN r.type='Rooms::Direct' THEN r.updated_at END DESC,
  lower(r.name),r.id`)
 }
 
-func directory(ctx context.Context, db *sql.DB, user int64, order string) ([]DirectoryEntry, error) {
-	rows, err := db.QueryContext(ctx, directorySQL+order, user)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var rooms []DirectoryEntry
-	for rows.Next() {
+func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]DirectoryEntry, error) {
+	return sqlite.Collect(ctx, db, directorySQL+order, []any{user}, func(row sqlite.Row) (DirectoryEntry, error) {
 		var r DirectoryEntry
-		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Mode, &r.Unread); err != nil {
-			return nil, err
-		}
-		rooms = append(rooms, r)
-	}
-	return rooms, rows.Err()
+		err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Mode, &r.Unread)
+		return r, err
+	})
 }
 
 func CanCreateRoom(ctx context.Context, db sqlite.DB, user int64) (bool, error) {
@@ -237,26 +285,18 @@ func RoomPeople(ctx context.Context, db *sql.DB, viewer, room int64, kind string
 	if kind == Open {
 		return nil, nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,
+	people, err := sqlite.Collect(ctx, db, `SELECT u.id,u.name,
  m.user_id IS NOT NULL OR (?1=0 AND u.id=?2) AS selected
  FROM users u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=?1
  WHERE u.status='active' AND (?3 OR (?1=0 AND u.id<>?2) OR (?1<>0 AND m.user_id IS NOT NULL))
- ORDER BY selected DESC,lower(u.name),u.id`, room, viewer, kind == Closed)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var people []RoomPerson
-	for rows.Next() {
+ ORDER BY selected DESC,lower(u.name),u.id`, []any{room, viewer, kind == Closed}, func(row sqlite.Row) (RoomPerson, error) {
 		var p RoomPerson
-		if err := rows.Scan(&p.ID, &p.Name, &p.Selected); err != nil {
-			return nil, err
-		}
+		err := row.Scan(&p.ID, &p.Name, &p.Selected)
 		p.Fixed = room == 0 && p.Selected
-		people = append(people, p)
-	}
+		return p, err
+	})
 	if kind == Direct && room != 0 && len(people) > 1 {
 		people = slices.DeleteFunc(people, func(p RoomPerson) bool { return p.ID == viewer })
 	}
-	return people, rows.Err()
+	return people, err
 }

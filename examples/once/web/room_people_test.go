@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -100,4 +101,46 @@ func TestPingSuggestions(t *testing.T) {
 	if strings.Contains(s.Get("/rooms/directs/new", 200).Body.String(), "Visitor") || !strings.Contains(s.Get("/rooms/directs/new?list=1", 200).Body.String(), "Visitor") {
 		t.Fatal("only the fallback should load the directory")
 	}
+}
+
+func TestSidebarPings(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	for i := range 24 {
+		addPerson(t, db, fmt.Sprintf("Visitor %d", i), i)
+	}
+	if _, err := db.Exec("UPDATE users SET role='bot' WHERE id=3; UPDATE users SET status='banned' WHERE id=4; UPDATE users SET status='deactivated' WHERE id=5"); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	check := func(count int, first ...int) {
+		t.Helper()
+		html := client.Get("/users/me/sidebar", 200).Body.String()
+		if strings.Contains(html, "authenticity_token") || strings.Count(html, `name="user_ids[]"`) != count {
+			t.Fatalf("want %d suggestions without tokens: %s", count, html)
+		}
+		for _, id := range first {
+			_, tail, ok := strings.Cut(html, `name="user_ids[]" value="`)
+			if !ok || !strings.HasPrefix(tail, fmt.Sprintf(`%d"`, id)) {
+				t.Fatalf("expected next suggestion %d in %s", id, html)
+			}
+			html = tail
+		}
+	}
+	check(19, 2, 3, 6, 7)
+	start := func(ids ...int64) {
+		t.Helper()
+		if _, err := (domain.RoomChange{Type: domain.Direct, Users: ids}).Save(t.Context(), db, 1, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start(2, 6)
+	check(16, 3, 7)
+	start(6, 7)
+	check(15, 3, 8)
+	start(8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
+	check(0)
 }

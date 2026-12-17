@@ -1,0 +1,14 @@
+{% if data.Hidden() %}
+	<span hidden data-room="{{ data.ID }}" data-name="{{ data.Name }}"></span>
+{% else %}
+	<div data-room="{{ data.ID }}">
+		<a href="/rooms/{{ data.ID }}" data-turbo="true" data-turbo-prefetch="false">{{ data.Name }}</a>
+		{% if data.Unread %}<span class="unread" role="img" aria-label="Unread messages">●</span>{% end %}
+		{% if data.Shared() %}
+			<a href="/rooms/opens/{{ data.ID }}/edit">Edit as open</a>
+			<a href="/rooms/closeds/{{ data.ID }}/edit">Edit as closed</a>
+		{% else %}
+			<a href="/rooms/directs/{{ data.ID }}/edit">Edit conversation</a>
+		{% end %}
+	</div>
+{% end %}

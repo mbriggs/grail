@@ -1,16 +1,12 @@
-{% for room in data %}
-	{% if room.Hidden() %}
-		<span hidden data-room="{{ room.ID }}" data-name="{{ room.Name }}"></span>
-	{% else %}
-		<div data-room="{{ room.ID }}">
-			<a href="/rooms/{{ room.ID }}" data-turbo="true" data-turbo-prefetch="false">{{ room.Name }}</a>
-			{% if room.Unread %}<span class="unread" role="img" aria-label="Unread messages">●</span>{% end %}
-			{% if room.Shared() %}
-				<a href="/rooms/opens/{{ room.ID }}/edit">Edit as open</a>
-				<a href="/rooms/closeds/{{ room.ID }}/edit">Edit as closed</a>
-			{% else %}
-				<a href="/rooms/directs/{{ room.ID }}/edit">Edit conversation</a>
-			{% end %}
-		</div>
-	{% end %}
+{% for room in data.Directs %}{% render "rooms/room", room %}{% end %}
+{% if len(data.Pings) > 0 %}
+	<section class="ping-suggestions" aria-label="Start a ping">
+		{% for person in data.Pings %}
+			<button name="user_ids[]" value="{{ person.ID }}" title="{{ person.Name }}" aria-label="Start a ping with {{ person.Name }}">
+				<img src="{{ person.AvatarPath }}" width="40" height="40" alt="">
+				<span>{{ person.FirstName() }}</span>
+			</button>
+		{% end %}
+	</section>
 {% end %}
+{% for room in data.Shared %}{% render "rooms/room", room %}{% end %}

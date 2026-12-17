@@ -28,6 +28,30 @@ connection by default. Pass the current transaction to nested operations
 so they don't wait for their own connection. To allow concurrent readers,
 raise `db.SetMaxOpenConns` and `db.SetMaxIdleConns` together.
 
+## Reading custom SQL
+
+Use `sqlite.ScanRow` for one result or `sqlite.Collect` for a list.
+Both take the active pool, transaction or savepoint. Bind values as
+arguments and keep the SQL in your domain package.
+
+```go
+func roomNames(ctx context.Context, db sqlite.DB, userID int64) ([]string, error) {
+    return sqlite.Collect(ctx, db, `SELECT r.name FROM rooms r
+        JOIN memberships m ON m.room_id=r.id
+        WHERE m.user_id=? ORDER BY lower(r.name),r.id`,
+        []any{userID}, func(row sqlite.Row) (string, error) {
+            var name string
+            err := row.Scan(&name)
+            return name, err
+        })
+}
+```
+
+The callback can scan several fields and validate them together.
+Scan binary values into `[]byte`. Finish reading before issuing another
+query on the same connection. An empty query result gives an empty slice.
+A query, iteration or decoding error discards the whole result.
+
 ## Moving checkpoints off the writer
 
 SQLite normally copies pages from the WAL back into the database as part

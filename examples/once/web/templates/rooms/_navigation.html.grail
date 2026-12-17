@@ -1,0 +1,3 @@
+{% render "shared/form", view.Submission("/rooms/directs", "POST") do %}
+	<nav aria-label="Rooms" id="rooms"></nav>
+{% end %}

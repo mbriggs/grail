@@ -178,7 +178,10 @@ all messages, off and hidden. A hidden room stays on this list so you
 can restore it to the sidebar. Direct conversations switch between
 all messages and off.
 
-Choose **New direct conversation** and type part of a name. Use the
+Choose a suggested avatar in the room menu to start a ping. People
+already in a direct conversation with you, including group conversations,
+drop out of the suggestions. To find anyone or start a group, choose
+**New direct conversation** and type part of a name. Use the
 arrow keys and Enter or Tab to add someone. Backspace in an empty field
 removes the last person. Choose **Start Ping** to open the conversation.
 **Choose from all people** works without JavaScript. Closed rooms with

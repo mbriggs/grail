@@ -5,7 +5,8 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, token] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
-  const page = await browser.newPage({viewport:{width:390,height:844}})
+  const context = await browser.newContext({viewport:{width:390,height:844}})
+  const page = await context.newPage()
   page.setDefaultTimeout(5000)
   await page.context().addCookies([{url,name:"session_token",value:token}])
   const errors = []
@@ -63,6 +64,24 @@ try {
   await option("<em>Kevin</em>").waitFor({state:"hidden"})
   await submit.click()
   await page.getByRole("heading",{name:"Jason",exact:true}).waitFor()
+  // A second tab starts a ping from the mobile sidebar. Both tabs must
+  // replace the suggestion with the same direct room after the broadcast.
+  const other = await context.newPage()
+  await other.goto(url+"/rooms/1")
+  const suggestion = tab=>tab.getByRole("button",{name:"Start a ping with Mary Brown",exact:true})
+  for (const tab of [page,other]) {
+    await tab.getByRole("button",{name:"Room menu"}).click()
+    await suggestion(tab).waitFor()
+    assert.equal(await suggestion(tab).innerText(),"Mary")
+    assert.deepEqual(await tab.locator("#rooms > *").evaluateAll(nodes=>nodes.map(n=>n.dataset.room ?? n.className)),["4","ping-suggestions","1","3","2"])
+    await suggestion(tab).locator("img").evaluate(img=>img.decode())
+    assert.equal(await tab.getByRole("button",{name:"Start a ping with Jason"}).count(),0)
+  }
+  await suggestion(other).click()
+  await other.waitForURL("**/rooms/5")
+  await other.getByRole("heading",{name:"Mary Brown",exact:true}).waitFor()
+  await page.locator('#rooms a[href="/rooms/5"]').waitFor()
+  assert.equal(await suggestion(page).count(),0)
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

@@ -45,6 +45,21 @@ main a { color: inherit }
 }
 #room-menu a { text-decoration: none }
 #room-menu a:hover { text-decoration: underline }
+#room-menu > form { min-width: 0 }
+.ping-suggestions { display: flex; gap: .25rem; overflow-x: auto; padding: .25rem }
+.ping-suggestions button {
+  display: grid;
+  justify-items: center;
+  gap: .25rem;
+  width: 4.5rem;
+  flex: none;
+  border: 0;
+  background: transparent;
+  font-size: .8rem;
+  cursor: pointer;
+}
+.ping-suggestions img { border-radius: 50% }
+.ping-suggestions span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #rooms > div { margin-bottom: .5rem }
 #rooms a:first-child, #room-menu > a, main > button, main > form > button, .message form > button:not(.btn) {
   display: inline-block;

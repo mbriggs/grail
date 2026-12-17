@@ -6054,6 +6054,25 @@ value went from 112 B/5 to 115 B/4. Build time and size unmeasured.
 
 ### Campfire pings
 
+The [sidebar probe](examples/once/testdata/sidebar_test.rb) passed eight
+assertions in Once. Its controller reserves a slot for the viewer and
+counts distinct direct participants, including the viewer. This gives
+19 suggestions initially and 16 after a first three-person ping.
+TestSidebarPings also covers overlapping groups, unavailable accounts
+and the zero limit. Removing the participant exclusion failed the test.
+TestBrowserRoomPeople opens a suggested ping from a second tab and
+checks replacement in the first. Inspected at 390 and 1280 px. The
+room page owns one protected form so the revalidated list stays token-free.
+
+The [sidebar](examples/once/domain/shared_rooms.go) uses two reads in one
+snapshot, one more than the room list alone. SQLite autoincrement IDs
+stand in for Once's creation timestamps. Rails' SQLite adapter iterates
+results for callers of select_all. [Collect](record/sqlite/README.md#reading-custom-sql)
+adds 26 framework lines and removes four manual loops across Campfire
+and Inventory, including nine lines saved in WarehouseSlots. Ignoring
+Rows.Err returned a partial slice on integer overflow and failed
+TestCollect. Build costs and allocation changes remain unmeasured.
+
 All five Once autocomplete controller tests passed. StartingPingsTest
 timed out at sidebar sign-in twice and passed with a diagnostic 15-second
 Capybara wait. Grail's TestBrowserRoomPeople failed on the missing
