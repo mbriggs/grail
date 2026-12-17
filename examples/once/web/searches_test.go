@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -18,7 +19,23 @@ import (
 // Compare the same full page of plain messages through both authenticated
 // HTTP paths. Keep the session and CSRF cookie between requests.
 func BenchmarkMessagePages(b *testing.B) {
+	benchmarkMessagePages(b, 1, 1)
+}
+
+// Each iteration is a burst of four requests, as in message_pages.rb.
+// The shipped app uses one connection. Compare a wider pool on the same WAL file.
+func BenchmarkRichMessagePages(b *testing.B) {
+	for _, connections := range []int{1, 4} {
+		b.Run(fmt.Sprintf("connections=%d", connections), func(b *testing.B) {
+			benchmarkMessagePages(b, 4, connections)
+		})
+	}
+}
+
+func benchmarkMessagePages(b *testing.B, readers, connections int) {
 	db, token, _ := twoReaders(b)
+	db.SetMaxOpenConns(connections)
+	db.SetMaxIdleConns(connections)
 	ctx := b.Context()
 	room, err := (domain.RoomChange{Type: domain.Closed, Name: "All Talk", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
 	if err != nil {
@@ -26,6 +43,9 @@ func BenchmarkMessagePages(b *testing.B) {
 	}
 	for i := range 40 {
 		draft := domain.Draft{Body: fmt.Sprintf("Grailrender post %d", i)}
+		if readers > 1 {
+			draft.Body = "<p>" + draft.Body + " <strong>ready</strong> &amp; <em>checked</em></p><ul><li>Ship</li><li>Verify</li></ul>"
+		}
 		if _, err := draft.Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
 			b.Fatal(err)
 		}
@@ -36,19 +56,32 @@ func BenchmarkMessagePages(b *testing.B) {
 	}
 	for _, path := range []string{fmt.Sprintf("/rooms/%d", room.ID), "/searches?q=Grailrender"} {
 		b.Run(path, func(b *testing.B) {
-			client := webtest.New(b, app, "http://campfire.example")
-			client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-			webtest.Token(b, client.Get(path, 200))
+			clients := make([]*webtest.Session, readers)
+			for i := range clients {
+				client := webtest.New(b, app, "http://campfire.example")
+				client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+				webtest.Token(b, client.Get(path, 200))
+				clients[i] = client
+			}
+			pages := make([]*httptest.ResponseRecorder, readers)
 			b.ReportAllocs()
-			var size int
 			for b.Loop() {
-				page := client.Get(path, 200)
-				size = page.Body.Len()
-				if n := bytes.Count(page.Body.Bytes(), []byte("Grailrender post ")); n != 40 {
-					b.Fatalf("rendered %d messages", n)
+				var group sync.WaitGroup
+				for i := 1; i < readers; i++ {
+					group.Go(func() { pages[i] = clients[i].Get(path, 200) })
+				}
+				pages[0] = clients[0].Get(path, 200)
+				group.Wait()
+				for _, page := range pages {
+					if n := bytes.Count(page.Body.Bytes(), []byte("Grailrender post ")); n != 40 {
+						b.Fatalf("rendered %d messages", n)
+					}
+					if readers > 1 && bytes.Count(page.Body.Bytes(), []byte("<strong>ready</strong>")) != 40 {
+						b.Fatal("missing rich text")
+					}
 				}
 			}
-			b.ReportMetric(float64(size), "bytes/page")
+			b.ReportMetric(float64(pages[0].Body.Len()), "bytes/page")
 		})
 	}
 }

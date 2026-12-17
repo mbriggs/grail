@@ -512,11 +512,15 @@ bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/
 bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
 bundle exec ruby -Itest ../grail/examples/once/testdata/message_pages.rb
+RICH=1 bundle exec ruby -Itest ../grail/examples/once/testdata/message_pages.rb
 ```
 
 For the corresponding [room and search measurements](../../COVERAGE.md#campfire-message-page-costs),
 run `go test ./examples/once/web -run '^$' -bench '^BenchmarkMessagePages$' -benchtime=30x -count=5 -benchmem`
 from Grail's root. Adjust the Ruby script path if the checkouts are not siblings.
+For the four-reader case, use `-cpu=4 -bench '^BenchmarkRichMessagePages$'`
+in place of the single-reader benchmark flag. Each iteration measures
+one burst of four authenticated requests.
 
 The system tests need Chrome and a matching ChromeDriver. These runs
 establish upstream behavior, including workflows still awaiting a port.

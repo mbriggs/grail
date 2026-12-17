@@ -12,12 +12,21 @@ class MessagePagesTest < ActionDispatch::IntegrationTest
     Rails.cache = ActiveSupport::Cache::MemoryStore.new
     ActionController::Base.perform_caching = true
     room = rooms(:watercooler)
+    rich = ENV["RICH"] == "1"
     40.times do |i|
-      room.messages.create! body: "Grailrender post #{i}", creator: users(:david), client_message_id: "grailrender#{i}"
+      body = "Grailrender post #{i}"
+      body = "<p>#{body} <strong>ready</strong> &amp; <em>checked</em></p><ul><li>Ship</li><li>Verify</li></ul>" if rich
+      room.messages.create! body: body, creator: users(:david), client_message_id: "grailrender#{i}"
     end
 
     [room_url(room), searches_url(q: "Grailrender")].each do |path|
       3.times { get path }
+      readers = Array.new(4) do
+        open_session do |reader|
+          reader.host! "once.campfire.test"
+          cookies.to_hash.each { |name, value| reader.cookies[name] = value }
+        end
+      end if rich
       [false, true].each do |reuse|
         renders = 0
         track = ->(*args) { renders += 1 if args.last[:identifier].to_s.end_with?("show.html.erb", "index.html.erb") }
@@ -25,9 +34,18 @@ class MessagePagesTest < ActionDispatch::IntegrationTest
           Array.new(5) do
             30.times.sum do
               ResponseCache.instance.clear unless reuse
-              elapsed = Benchmark.realtime { get path }
-              assert_response :success
-              assert_equal 40, response.body.scan("Grailrender post ").length
+              elapsed = Benchmark.realtime do
+                if rich
+                  readers.map { |reader| Thread.new { reader.get path } }.each(&:value)
+                else
+                  get path
+                end
+              end
+              (readers || [self]).each do |reader|
+                reader.assert_response :success
+                assert_equal 40, reader.response.body.scan("Grailrender post ").length
+                assert_equal 40, reader.response.body.scan("<strong>ready</strong>").length if rich
+              end
               elapsed
             end / 30
           end

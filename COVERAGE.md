@@ -6097,7 +6097,24 @@ Clearing also closes its SQLite version observer. Grail keeps rendering
 each request. The small warm gap here doesn't justify maintaining a
 second copy of session, CSRF and membership state. TestSearches exercises
 independent browser secrets and a membership deletion between reads.
-Large rich bodies and concurrent traffic remain unmeasured.
+
+For four simultaneous reads of the same URL and session, each post
+included emphasis, an entity and a list. Median times in ms per burst
+of four, five samples of 30 bursts on the same machine, Go with four
+logical processors. Once rendered once per cold burst and zero times
+per warm burst. Ruby starts four threads per burst. Go starts three
+goroutines and uses the caller for the fourth request.
+
+| Path | Once cold | Once warm | Grail one connection | Grail four connections |
+| --- | ---: | ---: | ---: | ---: |
+| Room | 31.02 | 6.50 | 4.12 | 3.12 |
+| Search | 27.22 | 4.88 | 3.70 | 2.98 |
+
+Grail served 71/51 kB versus 188/169 kB in Once. These timings include
+different clients, thread costs and response sizes. They don't establish
+production throughput. Keep the current pool until a mixed workload
+checks write contention and tail latency. The four-reader benchmark
+also passed under the race detector.
 
 HTML5 fragment parsing accounted for 22% of allocated bytes in a combined
 500-request-per-path profile. Plain runs without tag or entity openers,
