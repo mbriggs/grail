@@ -250,55 +250,76 @@ type attachments struct {
 	images map[string]string
 }
 
-func (a attachments) resolve(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]richtext.Document, map[string]string, error) {
-	cards := a.previews
-	docs, err := cards.scan(ctx, db, sources, archiveHost)
+// Deduplicate signature checks across the page, but never share a visibility
+// decision across rooms. Search can return the same token in several rooms.
+func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
+	docs, err := a.scan(ctx, db, sources, archiveHost)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	var ids []string
-	labels := map[string]string{}
+	bodies := make([]messageBody, len(docs))
+	ids := make(map[int64][]string)
+	labels := make(map[int64]map[string]string)
 	for i, doc := range docs {
-		docs[i] = doc.WithMissing(missingAttachment)
-		for _, id := range doc.References() {
-			if card, ok := cards[id]; ok {
-				labels[id] = card.Title
-				docs[i] = docs[i].WithPlainText(cards.plainText)
-			} else {
-				ids = append(ids, id)
+		room := roomAt(i)
+		refs := doc.References()
+		if len(refs) > 0 && labels[room] == nil {
+			labels[room] = make(map[string]string)
+		}
+		for _, id := range refs {
+			if card, ok := a.previews[id]; ok {
+				labels[room][id] = card.Title
+				doc = doc.WithPlainText(a.previews.plainText)
+			} else if _, seen := labels[room][id]; !seen && id != "" {
+				labels[room][id] = ""
+				ids[room] = append(ids[room], id)
 			}
 		}
+		bodies[i] = messageBody{cards: a.previews, doc: doc.WithMissing(missingAttachment), labels: labels[room]}
 	}
-	if len(ids) == 0 {
-		return docs, labels, nil
+	if len(ids) != 0 {
+		if err := a.loadLabels(ctx, db, ids, labels); err != nil {
+			return nil, err
+		}
 	}
+	return bodies, nil
+}
+
+// Walk the requested pairs first, then probe the membership and file indexes.
+const attachmentLabels = `WITH wanted(room,id) AS (
+ SELECT CAST(r.key AS INTEGER), ref.value FROM json_each(?) r CROSS JOIN json_each(r.value) ref
+ )
+ SELECT w.room,w.id,u.name,0 FROM wanted w
+ CROSS JOIN memberships m ON m.room_id=w.room AND m.user_id=w.id
+ JOIN users u ON u.id=m.user_id AND u.status='active'
+ UNION ALL SELECT w.room,w.id,':'||e.name||':',0 FROM wanted w
+ CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'
+ UNION ALL SELECT w.room,w.id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END
+ FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)
+ JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
+
+func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64][]string, labels map[int64]map[string]string) error {
 	keys, err := json.Marshal(ids)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,0 FROM users u JOIN memberships m ON m.user_id=u.id
- WHERE m.room_id=?1 AND u.status='active' AND u.id IN (SELECT value FROM json_each(?2))
- UNION ALL SELECT 'emoji:'||id, ':'||name||':',0 FROM custom_emojis
- WHERE id IN (SELECT substr(value,7) FROM json_each(?2) WHERE value GLOB 'emoji:*')
- UNION ALL SELECT 'file:'||f.file_id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END
- FROM message_files f JOIN messages m ON m.id=f.message_id
- WHERE m.room_id=?1 AND f.file_id IN (SELECT substr(value,6) FROM json_each(?2) WHERE value GLOB 'file:*')`, room, string(keys))
+	rows, err := db.QueryContext(ctx, attachmentLabels, string(keys))
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, name string
-		var message int64
-		if err := rows.Scan(&id, &name, &message); err != nil {
-			return nil, nil, err
+		var room, message int64
+		if err := rows.Scan(&room, &id, &name, &message); err != nil {
+			return err
 		}
-		labels[id] = name
+		labels[room][id] = name
 		if message != 0 {
 			a.images[id] = fmt.Sprintf("/rooms/%d/messages/%d/attachment?preview&file=%s", room, message, strings.TrimPrefix(id, "file:"))
 		}
 	}
-	return docs, labels, rows.Err()
+	return rows.Err()
 }
 
 func missingAttachment(id string) string {
@@ -364,10 +385,20 @@ type messageBody struct {
 	content Body
 }
 
+// Push and import quotes need no HTML rendering or shortcode lookup.
+func resolveBody(ctx context.Context, db sqlite.DB, room int64, source string) (messageBody, error) {
+	a := attachments{previews{}, make(map[string]string)}
+	bodies, err := a.resolve(ctx, db, func(int) int64 { return room }, []string{source}, "")
+	if err != nil {
+		return messageBody{}, err
+	}
+	return bodies[0], nil
+}
+
 // Quotes, notifications and webhook text include @names. Only a webhook omits
 // its recipient, identified by the signed slot rather than its label.
-func plainMessage(doc richtext.Document, labels map[string]string, omit string) (string, error) {
-	content, err := doc.WithPlainText(func(id, label string) string {
+func (b messageBody) plain(omit string) (string, error) {
+	content, err := b.doc.WithPlainText(func(id, label string) string {
 		if id == omit || strings.HasPrefix(id, "preview:") {
 			return ""
 		}
@@ -375,31 +406,34 @@ func plainMessage(doc richtext.Document, labels map[string]string, omit string) 
 			return "@" + label
 		}
 		return label
-	}).Display(labels, "@someone")
+	}).Display(b.labels, "@someone")
 	return content.Text, err
 }
 
 func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
+	return pageBodies(ctx, db, func(int) int64 { return room }, sources, archiveHost)
+}
+
+func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
 	cards := previews{}
 	a := attachments{cards, make(map[string]string)}
-	docs, labels, err := a.resolve(ctx, db, room, sources, archiveHost)
+	bodies, err := a.resolve(ctx, db, roomAt, sources, archiveHost)
 	if err != nil {
 		return nil, err
 	}
-	bodies := make([]messageBody, len(docs))
-	contents := make([]*Body, len(docs))
-	for i, doc := range docs {
-		body, err := doc.DisplayWith(labels, "@someone", a.displayAttachment)
+	contents := make([]*Body, len(bodies))
+	for i, b := range bodies {
+		body, err := b.doc.DisplayWith(b.labels, "@someone", a.displayAttachment)
 		if err != nil {
 			return nil, err
 		}
-		ids := doc.References()
+		ids := b.doc.References()
 		if len(ids) == 1 {
 			if card, ok := cards[ids[0]]; ok && card.Matches(body.Text) {
 				body.HTML = card.HTML()
 			}
 		}
-		bodies[i] = messageBody{cards, doc, labels, Body{Content: body, ordinary: len(ids) == 0}}
+		bodies[i].content = Body{Content: body, ordinary: len(ids) == 0}
 		contents[i] = &bodies[i].content
 	}
 	return bodies, expandShortcodes(ctx, db, contents)

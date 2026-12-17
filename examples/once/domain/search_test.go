@@ -170,25 +170,89 @@ func TestMessageSearch(t *testing.T) {
 
 func TestSearchPlan(t *testing.T) {
 	db, _ := presenceDB(t)
-	rows, err := db.Query("EXPLAIN QUERY PLAN "+searchSQL, 1, "cat")
+	plan := func(query string, args ...any) string {
+		t.Helper()
+		rows, err := db.Query("EXPLAIN QUERY PLAN "+query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var plan string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan += detail + "\n"
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		t.Log(plan)
+		return plan
+	}
+	labels := plan(attachmentLabels, `{"1":["2","file:example","emoji:3"]}`)
+	for _, index := range []string{"SEARCH m USING COVERING INDEX", "SEARCH f USING INDEX", "SEARCH e USING INTEGER PRIMARY KEY"} {
+		if !strings.Contains(labels, index) {
+			t.Fatalf("missing %q in attachment plan", index)
+		}
+	}
+	search := plan(searchSQL, 1, "cat")
+	if strings.Contains(search, "TEMP B-TREE") || !strings.Contains(search, "VIRTUAL TABLE INDEX") || !strings.Contains(search, "SEARCH m USING INTEGER PRIMARY KEY") {
+		t.Fatal("expected ordered FTS scan with primary key lookups")
+	}
+}
+
+func TestSearchRooms(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	if err != nil || len(list.Users) != 1 {
+		t.Fatal(list, err)
+	}
+	var file string
+	if _, err := (Draft{File: upload("menu.txt", []byte("today"))}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
+		file = p.FileID
+		return []byte("posted"), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	token, err := (MessageRef{Room: 1, Viewer: 1, ID: 1}).Quote(ctx, db, file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	var plan string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		plan += detail + "\n"
+	// An archived body can carry the same valid tokens into a different room.
+	tag := func(token string) string {
+		return `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
 	}
-	if err := rows.Err(); err != nil {
+	body := "lunch " + tag(list.Users[0].Token) + " " + tag(token) + " :wave:"
+	if _, err := db.ExecContext(ctx, `INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',x'01','image/png');
+ WITH RECURSIVE n(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM n WHERE i<20)
+ INSERT INTO rooms(id,name,type,creator_id) SELECT i,'Other'||i,'Rooms::Closed',1 FROM n;
+ INSERT INTO memberships(room_id,user_id) SELECT id,1 FROM rooms WHERE id>1`); err != nil {
 		t.Fatal(err)
 	}
-	t.Log(plan)
-	if strings.Contains(plan, "TEMP B-TREE") || !strings.Contains(plan, "VIRTUAL TABLE INDEX") || !strings.Contains(plan, "SEARCH m USING INTEGER PRIMARY KEY") {
-		t.Fatal("expected ordered FTS scan with primary key lookups")
+	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT id,1,?,'copy'||id,id FROM rooms ORDER BY id`, body); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	probe := &historyProbe{DB: db}
+	posts, err := searchPosts(ctx, probe, 1, "lunch", "")
+	if err != nil || len(posts) != 20 {
+		t.Fatal(len(posts), err)
+	}
+	for i, post := range posts {
+		html := string(post.Body.HTML)
+		if post.RoomID != int64(i+1) || strings.Contains(html, "Grace") != (i == 0) || strings.Contains(html, "menu.txt") != (i == 0) || !strings.Contains(html, "custom-emoji") {
+			t.Fatal(post.RoomID, html)
+		}
+	}
+	// One read each for matches, signing key, scoped labels, shortcodes and boosts.
+	if probe.reads != 5 {
+		t.Fatalf("20 rooms needed %d reads, want 5", probe.reads)
 	}
 }

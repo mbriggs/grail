@@ -58,3 +58,12 @@ message/creation 43,53,67 | domain.TestMessageCreation | Fail index insertion, f
 message/creation 79,112 | domain.TestMessageCreation,domain.TestRoomPush | Publish marks unread and queues the push inside the message transaction when subscriptions exist. Once enqueues after commit. No separate receive call is needed.
 message/mentionee 4,24 | domain.TestMovedMention | Plain text needs no lookup. Recheck a moved mention as membership in the destination changes.
 message/pagination 4 | web.TestMessageHistory,web.TestBrowserMissedMessages,web.TestBrowserCatchUp | Rebuild authorized history on reconnect without a client clock. Editing across the newest page boundary preserves creation order.
+message/searchable 7,18,28,40,87 | domain.TestMessageSearch,domain.TestMessageCreation | Index plain text and filenames, replace old words on edits and remove them on deletion. Boost and unboost with the index offline. Body updates go through the message.
+message/searchable 48,56,71 | domain.TestMessageSearch,domain.TestSearchPlan,domain.TestSearchRooms | Walk FTS row IDs until 100 authorized hits, then reverse the page. Check 1100 intervening private hits, revocation and room-scoped file and mention lookup.
+message 7 | domain.TestMessageCreation,domain.TestRoomPush | Enqueue one push transactionally when devices exist.
+message 13 | domain.TestOnlyEmoji | Preserve Once emoji-only classification with spaces and line breaks.
+message 20,31 | richtext.TestRailsPlainText,domain.TestHistoryBoundary,domain.TestRoomMentions,domain.TestMessageSearch | Compare Action Text fragments, preserve readable table and preformatted separators, reload edits and resolve mentions. Go strings are immutable.
+message 42 | domain.TestRoomMentions,domain.TestMovedMention,domain.TestWebhookDelivery | Resolve current members and notify a repeated bot mention once.
+message 53,69 | domain.TestHistoryPreviews,domain.TestSearchRooms,web.TestMessageCards | Load posts and boosts together. Grail resolves the bounded page before checking card cache entries. No lazy queries during render.
+message 81,90 | domain.TestHistoryBoundary,web.TestMessageHistory,web.TestBotHistory | Break timestamp ties by ID. Fetch one extra bot row for continuation without resolving it. Browser history uses an empty page as the end marker.
+message 102 | domain.TestMessageSearch | Search treats quoted operator words as text.

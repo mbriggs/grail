@@ -146,3 +146,43 @@ func TestHistoryPreviews(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryBoundary(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	h := History{Viewer: 1, Room: 1}
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<40)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT i,1,1,'<p>First</p>','page-'||i,1 FROM n ORDER BY i DESC`)
+	check := func(first int64, more bool) {
+		t.Helper()
+		probe := &historyProbe{DB: db}
+		page, err := h.botPage(ctx, probe)
+		if err != nil || page.More != more || len(page.Posts) != 40 || probe.reads != 2 {
+			t.Fatalf("bot page: %d posts, more=%v, reads=%d: %v", len(page.Posts), page.More, probe.reads, err)
+		}
+		probe.reads = 0
+		posts, err := h.page(ctx, probe)
+		if err != nil || len(posts) != 40 || probe.reads != 2 {
+			t.Fatalf("web page: %d posts, reads=%d: %v", len(posts), probe.reads, err)
+		}
+		for i, post := range posts {
+			if post.ID != first+int64(i) || post.ID != page.Posts[i].ID || post.Body.Text != "First" || page.Posts[i].Body.Text != "First" {
+				t.Fatal(i, post, page.Posts[i])
+			}
+		}
+		posts[0].Body.Text = "caller edit"
+	}
+	check(1, false)
+	// The lookahead row must not trigger a signing key or emoji lookup.
+	exec(`UPDATE messages SET body='<action-text-attachment sgid="bad"></action-text-attachment> :wave:' WHERE id=1;
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'First','page-41',1)`)
+	check(2, true)
+	check(2, true)
+}

@@ -850,6 +850,8 @@ github.com/mbriggs/grail/examples/once/domain.TestQuotedFileIdentity
 github.com/mbriggs/grail/examples/once/domain.TestRecentSearches
 github.com/mbriggs/grail/examples/once/domain.TestMessageSearch
 github.com/mbriggs/grail/examples/once/domain.TestSearchPlan
+github.com/mbriggs/grail/examples/once/domain.TestSearchRooms
+github.com/mbriggs/grail/examples/once/domain.TestHistoryBoundary
 github.com/mbriggs/grail/examples/once/web.TestSearches
 github.com/mbriggs/grail/examples/once/web.TestBotAdministration
 github.com/mbriggs/grail/examples/once/web.TestBotPartialEdit

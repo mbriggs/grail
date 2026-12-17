@@ -77,35 +77,28 @@ func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host s
 	// Quote every word so AND, OR, NOT and NEAR remain literal terms.
 	match := "\"" + strings.Join(words, "\" \"") + "\""
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
-		rows, err := db.QueryContext(ctx, searchSQL, viewer, match)
-		if err != nil {
-			return nil, err
-		}
-		posts, sources, err := readPosts(rows)
-		if err != nil {
-			return nil, err
-		}
-		// Resolve signed slots in the room that owns each message.
-		rooms := make(map[int64][]int)
-		for i, p := range posts {
-			rooms[p.RoomID] = append(rooms[p.RoomID], i)
-		}
-		for room, indices := range rooms {
-			texts := make([]string, len(indices))
-			for i, j := range indices {
-				texts[i] = sources[j]
-			}
-			bodies, err := messageBodies(ctx, db, room, texts, host)
-			if err != nil {
-				return nil, err
-			}
-			for i, j := range indices {
-				posts[j].Body = bodies[i].content
-			}
-		}
-		slices.Reverse(posts)
-		return posts, loadBoosts(ctx, db, viewer, posts)
+		return searchPosts(ctx, db, viewer, match, host)
 	})
+}
+
+func searchPosts(ctx context.Context, db sqlite.DB, viewer int64, match, host string) ([]Post, error) {
+	rows, err := db.QueryContext(ctx, searchSQL, viewer, match)
+	if err != nil {
+		return nil, err
+	}
+	posts, sources, err := readPosts(rows)
+	if err != nil {
+		return nil, err
+	}
+	bodies, err := pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources, host)
+	if err != nil {
+		return nil, err
+	}
+	for i := range posts {
+		posts[i].Body = bodies[i].content
+	}
+	slices.Reverse(posts)
+	return posts, loadBoosts(ctx, db, viewer, posts)
 }
 
 // ReindexMessages rebuilds from stored markup in bounded write transactions.

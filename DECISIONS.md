@@ -3329,6 +3329,17 @@ outer commit runs commit callbacks. [Creation faults](examples/once/domain/creat
 and [callback histories](record/history_test.go) check both rollback
 boundaries. Build time, artifact size and allocations remain unmeasured.
 
+## D121. Batch search labels by room and reference
+
+Once preloads message presentation data. Rails groups signed attachments
+by model. In Grail, richtext.ScanMany already verifies repeated tokens
+once per page. Only Campfire knows who can see a name or file in each
+room. Pass the distinct room and reference pairs to SQLite together and
+resolve them in the search snapshot. This pays for lookup even on cached
+cards but keeps authorization current and query count independent of room
+count. The application adds 24 production lines. Public APIs and generated
+code stay unchanged. Build cost and allocations remain unmeasured.
+
 ## Pending
 
 None.

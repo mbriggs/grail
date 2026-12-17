@@ -7133,3 +7133,11 @@ unmodified run also verified rollback after successful release. Both
 engine histories, SQLite inventory, schema, record and job suites passed
 under race. Chromium recovered missed messages and paged across reconnects.
 The involvement check that failed at 14b7f40 passed on the current tree.
+
+### Campfire search across rooms
+
+Once passed 18 search and message tests with 62 assertions. TestSearchRooms
+measured five SQLite reads across 20 rooms, down from 62. Removing the
+room predicate exposed Grace in the second room and failed the test.
+TestSearchPlan confirmed indexed membership, file and emoji lookups.
+Chromium search and the Rails plain text comparison passed.

@@ -78,12 +78,11 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	if err != nil {
 		return batch, err
 	}
-	a := attachments{previews{}, make(map[string]string)}
-	docs, labels, err := a.resolve(ctx, db, m.RoomID, []string{m.Body}, "")
+	resolved, err := resolveBody(ctx, db, m.RoomID, m.Body)
 	if err != nil {
 		return batch, err
 	}
-	mentions, err := json.Marshal(docs[0].References())
+	mentions, err := json.Marshal(resolved.doc.References())
 	if err != nil {
 		return batch, err
 	}
@@ -91,7 +90,7 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	if err != nil || len(batch.devices) == 0 {
 		return batch, err
 	}
-	text, err := plainMessage(docs[0], labels, "")
+	text, err := resolved.plain("")
 	if err != nil {
 		return batch, err
 	}

@@ -203,12 +203,11 @@ func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (st
 	if err != nil {
 		return "", err
 	}
-	a := attachments{previews{}, make(map[string]string)}
-	docs, labels, err := a.resolve(ctx, tx, room, []string{body}, "")
+	resolved, err := resolveBody(ctx, tx, room, body)
 	if err != nil {
 		return "", err
 	}
-	plain, err := plainMessage(docs[0], labels, "")
+	plain, err := resolved.plain("")
 	if err != nil {
 		return "", err
 	}
