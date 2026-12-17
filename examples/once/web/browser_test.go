@@ -136,6 +136,12 @@ func TestBrowserComposer(t *testing.T) {
 	runRoomBrowser(t, db, "composer", token, second)
 }
 
+func TestBrowserMessageIdentity(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "message-identity", token, second)
+}
+
 func TestBrowserPresence(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)

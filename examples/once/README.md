@@ -505,6 +505,11 @@ may have arrived outside the visible history. **Restore draft** recovers
 the formatted message and asks before replacing newer work. **Dismiss**
 removes the pending copy.
 
+A client ID only confirms a pending post from the same author. Two
+people can submit the same ID. Like Rails’ `dom_id`, the room uses the
+stored message key for edit targets. The [two-browser test](web/testdata/message-identity.mjs)
+checks both copies after a live edit with distinct and reused client IDs.
+
 [Turbo](TURBO-LICENSE) and [Action Cable](ACTIONCABLE-LICENSE) come from
 the single `turbo-rails` browser bundle pinned by Campfire at
 `41afa4b3e4fb` (Turbo 8.0.23). We omit its source map. Frames handle

@@ -1,5 +1,5 @@
 import {cableConnection} from "./connection.mjs"
-import {messageAction} from "./actions.mjs"
+import {messageAction, postWithClientID} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -449,14 +449,7 @@ try {
     await teammate.press("Enter")
     await tab.waitForFunction(() => !document.querySelector("#typing").textContent,null,{timeout:3000})
     await tab.locator("article").getByText("On my way").waitFor()
-    const result = await second.evaluate(async id => {
-      const form = document.querySelector('form[action$="/messages"]')
-      const body = new URLSearchParams(new FormData(form))
-      body.set("message[body]","Reused ID")
-      body.set("message[client_message_id]",id)
-      const r = await fetch(form.action,{method:"POST",body,headers:{Accept:"text/vnd.turbo-stream.html"}})
-      return r.status
-    },id)
+    const result = await postWithClientID(second, "Reused ID", id)
     assert.equal(result,200)
     await tab.locator("article").getByText("Reused ID").waitFor()
     assert.equal(await pending.count(),2)
