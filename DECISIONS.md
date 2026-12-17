@@ -2959,6 +2959,22 @@ the replacement. A 300-byte preview took 16,519 B and 173 allocations
 per request on darwin/arm64, an invalid key 161 B and three allocations.
 Build and binary deltas remain unmeasured.
 
+### D106. How should Grail fetch a pasted link?
+
+Use [publichttp.Transport](publichttp/README.md) with the standard
+HTTP client or directly for one hop. Once shares Surfguard between
+Open Graph and push. Grail shares address selection across those two
+paths. A preview gets a fresh connection per hop so a redirect always
+checks DNS again. Push retains its provider allowlist and bounded pools.
+
+This adds 140 framework lines. Campfire removes 17 net lines from push
+and adds a new preview workflow. The generated shop can use an ordinary
+HTTP client with one transport option. No generator or database changes.
+Literal address checks allocated zero bytes on accepted and rejected
+paths on darwin/arm64. DNS, HTTP, build and binary costs are unmeasured.
+[Verification](COVERAGE.md#public-http-destinations) covers a changed
+DNS answer and stalled reads.
+
 ## Pending
 
 None.

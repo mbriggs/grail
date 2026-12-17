@@ -692,3 +692,7 @@ github.com/mbriggs/grail/webpush.TestSignedRequest
 github.com/mbriggs/grail/webpush.TestPinnedPush
 github.com/mbriggs/grail/examples/once/domain.TestRoomPush
 github.com/mbriggs/grail/examples/once/domain.TestDeviceExpiry
+github.com/mbriggs/grail/publichttp.TestPinnedRedirect
+github.com/mbriggs/grail/examples/once/opengraph.TestPreview
+github.com/mbriggs/grail/examples/once/opengraph.TestPreviewDeadline
+github.com/mbriggs/grail/examples/once/web.TestUnfurlLink

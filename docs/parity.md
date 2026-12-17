@@ -786,6 +786,15 @@ without a checkout replacement. The rehearsal includes a prior Grail revision,
 captured mail, edited files and pending jobs. Public registry resolution
 requires a published tag.
 
+## Campfire link previews
+
+Once uses Opengraph::Fetch with RestrictedHTTP::PrivateNetworkGuard.
+[publichttp](../publichttp/README.md) provides address checks and pinned
+connections. [Campfire](../examples/once/opengraph/fetch.go) owns the
+Twitter rewrite, metadata rules and image checks. The authenticated
+[endpoint](../examples/once/web/unfurl.go) accepts JSON and forms.
+Editor insertion, stored previews and quotation remain open.
+
 ## Campfire session and profile controllers
 
 [Sign-in](../examples/campfire/web/sessions.go) follows Campfire’s

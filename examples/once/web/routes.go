@@ -44,6 +44,8 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 		session.Resources("password_resets", "token", PasswordResets{base, passwords}.actions())
 	}
 
+	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
+
 	me := root.Scope("users/me")
 	me.Resource("sidebar", Sidebars{base}.actions())
 	me.Resource("profile", Profiles{base}.actions())

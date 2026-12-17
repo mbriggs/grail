@@ -5891,3 +5891,16 @@ The domain owns room policy and per-message cleanup. SQLite now shares
 PostgreSQL’s error-only TransactionFunc convention. Three callers across
 the two SQLite apps drop dummy callback results. The helper delegates to
 Transaction with an empty struct and adds no SQL or generated code.
+
+### Public HTTP destinations
+
+[Redirect and deadline tests](publichttp/transport_test.go) connect to
+a local fixture through a recording dialer. The same name returns a
+public address then loopback. Replacing the pinned IP with the hostname
+in a Go overlay failed on the first dial. A generated SQLite shop used
+the transport with a private DNS answer. No external server was contacted.
+
+[Campfire previews](examples/once/opengraph/fetch_test.go) use fixture
+responses and virtual time. The Once reference run covered Open Graph,
+unfurling, content filters and attachment rendering (56 tests, 341
+assertions). It does not establish browser parity in the replacement.

@@ -1,0 +1,120 @@
+package publichttp
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestPinnedRedirect(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://proxy.invalid")
+	var lookups, dials atomic.Int32
+	tr := Transport{LookupNetIP: func(_ context.Context, network, host string) ([]netip.Addr, error) {
+		if network != "ip" || host != "news.example" {
+			t.Errorf("unexpected lookup %s %s", network, host)
+		}
+		answers := []netip.Addr{netip.MustParseAddr("127.0.0.1")}
+		if lookups.Add(1) == 1 {
+			answers = append(answers, netip.MustParseAddr("8.8.8.8"))
+		}
+		return answers, nil
+	}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "news.example:8080" || r.URL.Path != "/article" {
+			t.Errorf("request %s %s", r.Host, r.URL)
+		}
+		http.Redirect(w, r, "http://news.example:8080/image", 302)
+	}))
+	defer server.Close()
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		if dials.Add(1) != 1 || address != "8.8.8.8:8080" {
+			return nil, errors.New("unexpected dial " + address)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	client := http.Client{Timeout: 5 * time.Second, Transport: roundTrip(func(r *http.Request) (*http.Response, error) { return tr.roundTrip(r, dial) })}
+	res, err := client.Get("http://news.example:8080/article")
+	if res != nil {
+		res.Body.Close()
+	}
+	if !errors.Is(err, errDestination) || dials.Load() != 1 || lookups.Load() != 2 {
+		t.Fatalf("got %v after %d lookups and %d dials", err, lookups.Load(), dials.Load())
+	}
+}
+
+func TestDestinations(t *testing.T) {
+	var tr Transport
+	for _, host := range []string{"", "0.0.0.0", "100.64.0.1", "127.0.0.1", "169.254.169.254", "10.0.0.1", "192.168.0.1", "198.19.0.1", "224.0.0.1", "::1", "::ffff:127.0.0.1", "fc00::1", "2001:db8::1", "2002::1", "2606:4700::1%en0"} {
+		if _, err := tr.Resolve(t.Context(), host); !errors.Is(err, errDestination) {
+			t.Fatal(host, err)
+		}
+	}
+	for _, host := range []string{"1.1.1.1", "2606:4700:4700::1111"} {
+		if ip, err := tr.Resolve(t.Context(), host); err != nil || ip.String() != host {
+			t.Fatal(host, ip, err)
+		}
+	}
+	for _, raw := range []string{"ftp://1.1.1.1", "http://user@1.1.1.1", "http://127.0.0.1", "http:opaque"} {
+		r, err := http.NewRequestWithContext(t.Context(), "GET", raw, http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return nil, io.ErrUnexpectedEOF })
+		if res != nil {
+			res.Body.Close()
+		}
+		if !errors.Is(err, errDestination) {
+			t.Fatal(raw, err)
+		}
+	}
+}
+
+func TestStalledResponse(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tr := Transport{Timeout: time.Second}
+		r, err := http.NewRequestWithContext(t.Context(), "GET", "http://1.1.1.1", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, b := net.Pipe()
+		defer b.Close()
+		go func() { _, _ = io.Copy(io.Discard, b) }()
+		start := time.Now()
+		res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return a, nil })
+		if res != nil {
+			res.Body.Close()
+		}
+		var timeout net.Error
+		if !errors.As(err, &timeout) || !timeout.Timeout() || time.Since(start) != time.Second {
+			t.Fatalf("got %v after %s", err, time.Since(start))
+		}
+	})
+}
+
+func BenchmarkResolve(b *testing.B) {
+	for _, host := range []string{"8.8.8.8", "192.0.2.1"} {
+		b.Run(host, func(b *testing.B) {
+			tr := Transport{}
+			ctx := b.Context()
+			b.ReportAllocs()
+			for b.Loop() {
+				ip, err := tr.Resolve(ctx, host)
+				if ip.IsValid() != (host == "8.8.8.8") || (err == nil) != ip.IsValid() {
+					b.Fatal(ip, err)
+				}
+			}
+		})
+	}
+}

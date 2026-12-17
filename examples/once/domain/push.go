@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/publichttp"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -28,15 +29,11 @@ func (s PushSubscription) Resolve(ctx context.Context, lookup lookupIP) (netip.A
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	ips, err := lookup(ctx, "ip", host)
-	if err == nil {
-		for _, ip := range ips {
-			if publicPushIP(ip) {
-				return ip, nil
-			}
-		}
+	ip, err := (publichttp.Transport{LookupNetIP: lookup}).Resolve(ctx, host)
+	if err != nil {
+		return netip.Addr{}, ErrPushEndpoint
 	}
-	return netip.Addr{}, ErrPushEndpoint
+	return ip, nil
 }
 
 func pushHost(host string) bool {
@@ -46,20 +43,6 @@ func pushHost(host string) bool {
 		}
 	}
 	return false
-}
-
-// Restrict IPv6 to global unicast space and exclude special-purpose
-// networks that netip.IsGlobalUnicast includes (see Once's Surfguard).
-func publicPushIP(ip netip.Addr) bool {
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" || (ip.Is6() && !netip.MustParsePrefix("2000::/3").Contains(ip)) {
-		return false
-	}
-	for _, cidr := range []string{"0.0.0.0/8", "100.64.0.0/10", "168.63.129.16/32", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4", "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20"} {
-		if netip.MustParsePrefix(cidr).Contains(ip) {
-			return false
-		}
-	}
-	return true
 }
 
 func (s PushSubscription) Register(ctx context.Context, db *sql.DB, token string) error {
