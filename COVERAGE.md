@@ -5980,6 +5980,17 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Campfire closed-room membership
+
+Once's `test/system/filtering_people_test.rb` passed 22 assertions.
+[Chromium](examples/once/web/testdata/room-people.mjs) first failed to
+find the search box. It now checks the same name fragments, punctuation
+and digits, Cyrillic case matching, and saving two selections across
+filters. TestRoomPeople checks the 20/21 boundary and fixed creator.
+Campfire owns the threshold and membership policy. One projection replaces
+two full-record reads on edit. Filtering sends no requests and still
+requires rendering the entire active directory.
+
 ### Campfire sounds
 
 [Once](examples/once/testdata/grail_sound_test.rb) passed 75 assertions

@@ -3,8 +3,18 @@
 		{% if data.Direct %}<h2>Direct conversation</h2>{% else %}
 			<label>Room name <input name="room[name]" value="{{ data.Name }}" required></label>
 		{% end %}
+		{% if data.FilterPeople() %}
+			<people-filter hidden><label>Filter people <input type="search" autocomplete="off"></label></people-filter>
+			<script type="module" src="/assets/room-people.js"></script>
+		{% end %}
 		{% for user in data.People %}
-			<label><input type="checkbox" name="user_ids[]" value="{{ user.ID }}" {% if user.Selected %}checked{% end %}>{{ user.Name }}</label>
+			<div data-person>
+				{% if user.Fixed %}
+					<input type="hidden" name="user_ids[]" value="{{ user.ID }}">{{ user.Name }} ✓
+				{% else %}
+					<label><input type="checkbox" name="user_ids[]" value="{{ user.ID }}" {% if user.Selected %}checked{% end %}>{{ user.Name }}</label>
+				{% end %}
+			</div>
 		{% end %}
 		<button>Save room</button>
 	{% end %}

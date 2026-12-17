@@ -793,3 +793,4 @@ github.com/mbriggs/grail/actioncable.TestForward
 github.com/mbriggs/grail/examples/sqlite.TestStockChannel
 github.com/mbriggs/grail/actioncable.TestForwardPostgres
 github.com/mbriggs/grail/examples/once/web.TestMessageSounds
+github.com/mbriggs/grail/examples/once/web.TestRoomPeople

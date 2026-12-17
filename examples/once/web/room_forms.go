@@ -50,14 +50,10 @@ type roomForm struct {
 	Name, Action, Method        string
 	Direct, Editable, Deletable bool
 	DeletePath                  string
-	People                      []person
+	People                      []domain.RoomPerson
 }
 
-type person struct {
-	ID       int64
-	Name     string
-	Selected bool
-}
+func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
 
 func (c *RoomForms) New(ctx context.Context) (roomForm, error) {
 	return c.form(ctx, domain.Room{Name: "New room"})
@@ -111,29 +107,8 @@ func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error
 		form.Action = c.Paths.Show(room.ID)
 		form.Method = "PATCH"
 	}
-	if c.Kind == domain.Open {
-		return form, nil
-	}
-	selected := map[int64]bool{c.UserID: true}
-	if room.ID != 0 {
-		members, err := domain.Memberships.Where(domain.Memberships.RoomID.Eq(room.ID)).All(ctx, c.DB)
-		if err != nil {
-			return form, err
-		}
-		for _, m := range members {
-			selected[m.UserID] = true
-		}
-	}
-	users, err := domain.Users.Where(domain.Users.Status.Eq("active")).Order(domain.Users.Name.Asc()).All(ctx, c.DB)
-	for _, user := range users {
-		if form.Direct && room.ID != 0 && !selected[user.ID] {
-			continue
-		}
-		if form.Direct && user.ID == c.UserID && (room.ID == 0 || len(selected) > 1) {
-			continue
-		}
-		form.People = append(form.People, person{user.ID, user.Name, selected[user.ID]})
-	}
+	people, err := domain.RoomPeople(ctx, c.DB, c.UserID, room.ID, c.Kind)
+	form.People = people
 	return form, err
 }
 

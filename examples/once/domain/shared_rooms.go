@@ -224,3 +224,39 @@ func (change RoomChange) applyMembers(ctx context.Context, tx *sqlite.Tx, id int
 	}
 	return err
 }
+
+type RoomPerson struct {
+	ID              int64
+	Name            string
+	Selected, Fixed bool
+}
+
+// RoomPeople lists current members first. Only a new closed room fixes
+// the creator's selection. Existing members can remove themselves.
+func RoomPeople(ctx context.Context, db *sql.DB, viewer, room int64, kind string) ([]RoomPerson, error) {
+	if kind == Open {
+		return nil, nil
+	}
+	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,
+ m.user_id IS NOT NULL OR (?1=0 AND u.id=?2) AS selected
+ FROM users u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=?1
+ WHERE u.status='active' AND (?3 OR (?1=0 AND u.id<>?2) OR (?1<>0 AND m.user_id IS NOT NULL))
+ ORDER BY selected DESC,lower(u.name),u.id`, room, viewer, kind == Closed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var people []RoomPerson
+	for rows.Next() {
+		var p RoomPerson
+		if err := rows.Scan(&p.ID, &p.Name, &p.Selected); err != nil {
+			return nil, err
+		}
+		p.Fixed = room == 0 && p.Selected
+		people = append(people, p)
+	}
+	if kind == Direct && room != 0 && len(people) > 1 {
+		people = slices.DeleteFunc(people, func(p RoomPerson) bool { return p.ID == viewer })
+	}
+	return people, rows.Err()
+}
