@@ -27,10 +27,13 @@ func TestInvolvement(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := webtest.New(t, app, "http://campfire.example")
-	// Authentication precedes the shared room filter on every nested route.
-	nested := []string{"involvement", "messages", "messages/1/attachment", "mentions"}
-	for _, path := range nested {
-		s.Get("/rooms/bad/"+path, 302)
+	// Authenticate before resolving the room in either the path or the mentions query.
+	roomRequests := []string{
+		"/rooms/bad/involvement", "/rooms/bad/messages",
+		"/rooms/bad/messages/1/attachment", "/autocompletable/users?room_id=bad",
+	}
+	for _, path := range roomRequests {
+		s.Get(path, 302)
 	}
 	s.SetCookie(signInForTest(t, db))
 	const path = "/rooms/1/involvement"
@@ -50,8 +53,8 @@ func TestInvolvement(t *testing.T) {
 	}
 	exec("INSERT INTO memberships(room_id,user_id) VALUES(1,2)")
 	token := webtest.Token(t, s.Get(path, 200))
-	for _, path := range nested {
-		s.Get("/rooms/bad/"+path, 404)
+	for _, path := range roomRequests {
+		s.Get(path, 404)
 	}
 	post := func(want int, values ...string) {
 		t.Helper()
