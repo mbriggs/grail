@@ -132,11 +132,9 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Deliver new messages and test notifications to registered devices.
-  Revalidate and pin the provider address at delivery. Compare offline
-  mentions and bans against Once.
-  Recheck unread badges and dismissal across devices with service worker
-  notifications.
+- [ ] Exercise offline delivery from queued message and test notifications
+  through a browser receiving the encrypted payload. Compare unread badges
+  and dismissal across devices. Check attachment-only previews when uploads land.
 - [ ] Compare quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches when search lands.

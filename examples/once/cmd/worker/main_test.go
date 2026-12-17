@@ -48,10 +48,16 @@ func TestWorkerCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GRAIL_SQLITE_PATH", path)
+	t.Setenv("VAPID_PUBLIC_KEY", "")
+	t.Setenv("VAPID_PRIVATE_KEY", "")
 	t.Setenv("RESET_KEY", "")
 	if err := run([]string{"check"}); err != nil {
 		t.Fatal(err)
 	}
+	// Public example from RFC 8291 Appendix A, for configuration only.
+	t.Setenv("VAPID_PUBLIC_KEY", "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8")
+	t.Setenv("VAPID_PRIVATE_KEY", "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")
+	t.Setenv("VAPID_CONTACT", "mailto:ops@example.org")
 	t.Setenv("RESET_KEY", strings.Repeat("ad", 32))
 	t.Setenv("RESET_OUTBOX", t.TempDir())
 	t.Setenv("RESET_FROM", "campfire@example.org")
@@ -60,7 +66,7 @@ func TestWorkerCheck(t *testing.T) {
 	defer func() { os.Args = args }()
 	os.Args = []string{args[0], "check"}
 	main()
-	for _, name := range []string{"RESET_FROM", "RESET_ORIGIN", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
+	for _, name := range []string{"VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "RESET_FROM", "RESET_ORIGIN", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, "invalid")
 			if err := run([]string{"check"}); err == nil {

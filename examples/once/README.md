@@ -106,8 +106,14 @@ Set `VAPID_PUBLIC_KEY` to the unpadded base64url encoding of an
 uncompressed P-256 public key to try browser registration on localhost
 or HTTPS. Click the bell to grant notification permission and subscribe.
 Without a key, the bell changes the saved preference directly. The
-service worker handles incoming notifications and room links. Sending
-notifications to the push provider is still pending.
+service worker handles incoming notifications and room links. Set the same
+`VAPID_PUBLIC_KEY` in the worker with its matching unpadded base64url
+`VAPID_PRIVATE_KEY` and an operator contact URI in `VAPID_CONTACT`
+(for example `mailto:ops@example.org`). Run the worker and use **Send
+test notification** on your subscription. The worker sends room previews
+to offline members according to their notification settings. It removes
+expired subscriptions and reports failed deliveries. A provider failure
+on one device does not retry the entire room.
 
 The sidebar lists direct conversations by recent activity, followed by
 shared rooms in alphabetical order. A dot marks rooms with unread messages. Open a room to clear its dot

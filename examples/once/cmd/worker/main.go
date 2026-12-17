@@ -39,6 +39,13 @@ func run(args []string) error {
 	}
 	defer db.Close()
 	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
+	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
+		poll, err := domain.PushMessages(db, key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
+		if err != nil {
+			return err
+		}
+		worker.Queues = append(worker.Queues, poll)
+	}
 	if os.Getenv("RESET_KEY") != "" {
 		dir := os.Getenv("RESET_OUTBOX")
 		if dir == "" {

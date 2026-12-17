@@ -6,7 +6,7 @@ const supported = navigator.serviceWorker && window.Notification
 function ready() {
   if (bell?.isConnected) {
     const frame = bell.closest("turbo-frame")
-    frame.src = frame.dataset.src
+    frame.setAttribute("src", frame.dataset.src)
   }
 }
 

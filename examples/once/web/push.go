@@ -76,3 +76,21 @@ func (c *PushSubscriptions) Destroy(ctx context.Context) (web.Response, error) {
 	_, err = domain.PushSubscriptions.Where(domain.PushSubscriptions.UserID.Eq(c.UserID), domain.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
 	return c.Redirect(pushPath), err
 }
+
+func (c *PushSubscriptions) TestPath(id int64) string {
+	return c.Paths.Show(id) + "/test_notifications"
+}
+
+type TestNotifications struct{ ApplicationController }
+
+func (c TestNotifications) actions() web.Actions {
+	return web.BindActions(c, web.Methods[*TestNotifications]{Create: (*TestNotifications).Create})
+}
+
+func (c *TestNotifications) Create(ctx context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	if err != nil {
+		return nil, err
+	}
+	return c.Redirect(pushPath), domain.TestNotification(ctx, c.DB, c.UserID, id)
+}

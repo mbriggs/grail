@@ -5618,7 +5618,16 @@ logout. Synchronous resubmission after an immediately resolved unsubscribe
 lost that request. The separate HTTP tests cover rejected registrations,
 account scoping and deletion. [Moderation](examples/once/web/moderation_test.go) preserves subscriptions
 through ban and unban. Once passed 64 assertions across 15 room push and
-ban cases. Grail still needs to verify recipient selection and delivery.
+ban cases.
+
+[Offline delivery](examples/once/domain/notifications_test.go) exercises
+the SQLite worker with a capture callback. Removing the ban check in
+an overlay delivered two unwanted notifications. Removing the renewal
+check deleted a resynced device. Both regressions failed as expected.
+[Web Push](webpush/request_test.go) matches RFC 8291 Appendix A and
+verifies ES256 signatures. A [local TLS service](webpush/send_test.go)
+received six requests over two connections across two approved addresses.
+No live vendor or OS notification delivery was tested.
 
 [Bell and worker](examples/once/web/testdata/bell.mjs) use an installed
 Chromium service worker. Stubbed PushManager and HTTP responses cover

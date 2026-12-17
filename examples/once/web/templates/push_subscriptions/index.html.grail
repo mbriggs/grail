@@ -3,6 +3,7 @@
 		<li>
 			<strong>{{ sub.UserAgent }}</strong>
 			<span>{{ sub.Endpoint }}</span>
+			{{ view.Forms().ButtonTo("Send test notification", view.TestPath(sub.ID), "POST") }}
 			{{ view.Forms().ButtonTo("Delete subscription", view.Paths.Show(sub.ID), "DELETE") }}
 		</li>
 	{% end %}

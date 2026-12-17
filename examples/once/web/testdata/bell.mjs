@@ -86,6 +86,14 @@ try {
   await bell.click()
   await dialog.waitFor()
   assert.equal(await dialog.locator("h2").innerText(),"Notifications aren’t allowed")
+  // An existing subscription can resolve before Turbo upgrades the frame.
+  await page.addInitScript(() => {
+    PushManager.prototype.getSubscription = async () => ({
+      toJSON() { return {endpoint:"https://web.push.apple.com/abc",keys:{p256dh:"abc",auth:"xyz"}} }
+    })
+  })
+  await page.reload()
+  await page.getByRole("button",{name:"Notifying about @ mentions"}).waitFor()
 } finally {
   await browser.close()
 }

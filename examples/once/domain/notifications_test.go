@@ -1,0 +1,158 @@
+package domain
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/mbriggs/grail/webpush"
+)
+
+func TestRoomPush(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(2,'author','key','auth','agent',1,1);
+ UPDATE memberships SET involvement='everything' WHERE user_id=2`)
+	var mu sync.Mutex
+	var sent []notification
+	poll := pushDelivery(func(ctx context.Context, s PushSubscription, p []byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if s.UserID != 1 {
+			t.Error("sent to author")
+		}
+		var n notification
+		if err := json.Unmarshal(p, &n); err != nil {
+			t.Error(err)
+		}
+		sent = append(sent, n)
+		return nil
+	}).poll(db)
+	drain := func(work bool, want int) {
+		t.Helper()
+		sent = nil
+		if ok, err := poll(ctx); ok != work || err != nil || len(sent) != want {
+			t.Fatalf("processed=%v sent=%d want %d err=%v", ok, len(sent), want, err)
+		}
+	}
+	render := func(Post) ([]byte, error) { return []byte("post"), nil }
+	post := func(room int64, text string) {
+		t.Helper()
+		if _, err := Publish(ctx, db, room, 2, text, "", render); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fail := errors.New("render failed")
+	if _, err := Publish(ctx, db, 1, 2, "rollback", "", func(Post) ([]byte, error) { return nil, fail }); !errors.Is(err, fail) {
+		t.Fatal(err)
+	}
+	drain(false, 0)
+	list, err := Suggestions(ctx, db, 2, 1, "Ada")
+	if err != nil || len(list) != 1 {
+		t.Fatal(err)
+	}
+	mention := `<action-text-attachment sgid="` + list[0].Token + `"></action-text-attachment>`
+	post(1, "Hi @Ada")
+	drain(true, 0)
+	post(1, "Hi "+mention)
+	drain(true, 2)
+	n := sent[0]
+	if n.Title == "" || n.Options.Body != "Grace: Hi Ada" || n.Options.Data.Path != "/rooms/1" || n.Options.Data.Room != 1 || n.Options.Data.At == 0 || n.Options.Data.Badge != 1 || n.Options.Icon != "/account/logo" {
+		t.Fatalf("payload %+v", n)
+	}
+	for _, level := range []string{"nothing", "invisible", "everything"} {
+		post(1, "Hi "+mention)
+		exec("UPDATE memberships SET involvement=? WHERE user_id=1", level)
+		if level == "everything" {
+			drain(true, 2)
+		} else {
+			drain(true, 0)
+		}
+	}
+	post(1, "read")
+	visit, err := Enter(ctx, db, token, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain(true, 0)
+	if err := visit.Absent(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	post(1, "back")
+	drain(true, 2)
+	post(1, "ban")
+	exec("UPDATE users SET status='banned' WHERE id=1")
+	drain(true, 0)
+	exec("UPDATE users SET status='active' WHERE id=1")
+	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post(pair.ID, strings.Repeat("茶", 201))
+	drain(true, 2)
+	n = sent[0]
+	if n.Title != "Grace" || n.Options.Body != strings.Repeat("茶", 199)+"…" || n.Options.Data.Badge != 2 {
+		t.Fatalf("direct %+v", n)
+	}
+	post(1, "removed "+mention)
+	exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1")
+	drain(true, 0)
+	post(pair.ID, "retracted")
+	exec("DELETE FROM messages WHERE body='retracted'")
+	drain(true, 0)
+	drain(false, 0)
+}
+
+func TestDeviceExpiry(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	s := PushSubscription{Endpoint: "https://web.push.apple.com/one", P256dhKey: "key", AuthKey: "auth"}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(s.register(ctx, db, token, publicAnswer))
+	_, err := db.Exec("UPDATE push_subscriptions SET updated_at=1")
+	check(err)
+	var attempts atomic.Int32
+	poll := pushDelivery(func(ctx context.Context, device PushSubscription, p []byte) error {
+		var n notification
+		if err := json.Unmarshal(p, &n); err != nil || n.Title != "Campfire Test" || n.Options.Body == "" || n.Options.Data.Path != "/users/me/push_subscriptions" || device.ID != 1 {
+			t.Error("test payload", n, err)
+		}
+		if attempts.Add(1) == 1 {
+			// The same device can resync while its old delivery is in flight.
+			if err := s.register(ctx, db, token, publicAnswer); err != nil {
+				t.Error(err)
+			}
+		}
+		return webpush.ErrExpired
+	}).poll(db)
+	for _, keep := range []bool{true, false} {
+		check(TestNotification(ctx, db, 1, 1))
+		if ok, err := poll(ctx); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if any, err := PushSubscriptions.Exists(ctx, db); err != nil || any != keep {
+			t.Fatal("stale device deletion", any, err)
+		}
+	}
+	if attempts.Load() != 2 {
+		t.Fatal(attempts.Load())
+	}
+}

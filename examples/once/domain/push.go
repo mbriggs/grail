@@ -83,7 +83,7 @@ func (s PushSubscription) register(ctx context.Context, db *sql.DB, token string
 		now := time.Now().UnixMicro()
 		_, err = tx.ExecContext(ctx, `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,endpoint,p256dh_key,auth_key)
- DO UPDATE SET updated_at=excluded.updated_at`, user, s.Endpoint, s.P256dhKey, s.AuthKey, s.UserAgent, now, now)
+ DO UPDATE SET updated_at=max(push_subscriptions.updated_at+1,excluded.updated_at)`, user, s.Endpoint, s.P256dhKey, s.AuthKey, s.UserAgent, now, now)
 		return err
 	})
 }

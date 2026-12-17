@@ -43,6 +43,11 @@ func TestPushSubscriptions(t *testing.T) {
 	send(`{"push_subscription":{"endpoint":"a","endpoint":"b"}}`, 400)
 	send(`{"other":{}}`, 400)
 	client.Post(path, url.Values{"authenticity_token": {csrf}, "push_subscription[endpoint]": {"https://example.org/mine"}, "push_subscription[p256dh_key]": {"key"}, "push_subscription[auth_key]": {"secret"}}, 422)
+	if !strings.Contains(body, path+"/1/test_notifications") {
+		t.Fatal(body)
+	}
+	client.Post(path+"/2/test_notifications", url.Values{"authenticity_token": {csrf}}, 404)
+	client.Post(path+"/1/test_notifications", url.Values{"authenticity_token": {csrf}}, 303)
 	for _, id := range []string{"2", "1"} {
 		w := client.Post(path+"/"+id, url.Values{"authenticity_token": {csrf}, "_method": {"DELETE"}}, 303)
 		if w.Header().Get("Location") != path {
