@@ -158,3 +158,44 @@ func TestPushRevocation(t *testing.T) {
 		t.Fatal("deactivation", err)
 	}
 }
+
+func TestPushDuringValidation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, token := presenceDB(t)
+	db.SetMaxOpenConns(2)
+	other, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	s := PushSubscription{Endpoint: "https://fcm.googleapis.com/device", P256dhKey: "key", AuthKey: "auth", UserAgent: "second"}
+	foreign := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+		_, err := other.ExecContext(ctx, `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,?,?,?,'first',1,1)`, s.Endpoint, s.P256dhKey, s.AuthKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return publicAnswer(ctx, network, host)
+	}
+	if err := s.register(ctx, db, token, foreign); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := PushSubscriptions.All(ctx, db)
+	if err != nil || len(rows) != 1 || rows[0].UserAgent != "first" || rows[0].UpdatedAt <= 1 {
+		t.Fatal("missed competing registration", err)
+	}
+	s.Endpoint += "/new"
+	logout := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+		if err := SignOut(ctx, db, token, ""); err != nil {
+			t.Fatal(err)
+		}
+		return publicAnswer(ctx, network, host)
+	}
+	if err := s.register(ctx, db, token, logout); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal(err)
+	}
+	if count, err := PushSubscriptions.Count(ctx, db); err != nil || count != 1 {
+		t.Fatal("registration survived logout", count, err)
+	}
+}

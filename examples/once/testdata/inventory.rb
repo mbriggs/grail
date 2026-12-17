@@ -23,7 +23,7 @@ begin
     "view" => "internal/view", "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
     "web" => "examples/once/web", "domain" => "examples/once/domain",
     "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
-    "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
+    "publichttp" => "publichttp", "actioncable" => "actioncable", "storage" => "storage", "inventory" => "examples/sqlite"
   }
   registered = packages.flat_map do |package, path|
     Dir[File.join(root, path, "*_test.go")].flat_map do |file|
@@ -61,6 +61,7 @@ begin
         rooms/opens_controller rooms/closeds_controller rooms/directs_controller
         rooms/involvements_controller rooms/refreshes_controller
         users/profiles_controller users/avatars_controller users/sidebars_controller users/bans_controller
+        users/push_subscriptions_controller unfurl_links_controller
         sessions_controller sessions/transfers_controller sessions/password_resets_controller
       ].map { |suite| "test/controllers/#{suite}_test.rb" }
       expected.select! { |file, _| suites.include?(file) }

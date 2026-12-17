@@ -1,6 +1,7 @@
 package publichttp
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -115,6 +116,60 @@ func BenchmarkResolve(b *testing.B) {
 					b.Fatal(ip, err)
 				}
 			}
+		})
+	}
+}
+
+func TestTricklingResponse(t *testing.T) {
+	for name, prefix := range map[string]string{
+		"headers": "HTTP/1.1 200 OK\r\nX-Padding: ",
+		"body":    "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				r, err := http.NewRequestWithContext(ctx, "GET", "http://1.1.1.1", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a, b := net.Pipe()
+				done := make(chan struct{})
+				defer func() {
+					b.Close()
+					<-done
+				}()
+				go func() {
+					defer close(done)
+					defer b.Close()
+					req, err := http.ReadRequest(bufio.NewReader(b))
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					req.Body.Close()
+					if _, err := io.WriteString(b, prefix); err != nil {
+						return
+					}
+					for range 100 {
+						time.Sleep(100 * time.Millisecond)
+						if _, err := io.WriteString(b, "x"); err != nil {
+							return
+						}
+					}
+				}()
+				start := time.Now()
+				// Every byte arrives before the idle timeout. Only the request deadline can stop the read.
+				tr := Transport{Timeout: 500 * time.Millisecond}
+				res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return a, nil })
+				if res != nil {
+					defer res.Body.Close()
+					_, err = io.Copy(io.Discard, res.Body)
+				}
+				if (res != nil) != (name == "body") || !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != time.Second {
+					t.Fatalf("response=%v error=%v elapsed=%s", res != nil, err, time.Since(start))
+				}
+			})
 		})
 	}
 }

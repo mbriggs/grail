@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/mbriggs/grail/publichttp"
 )
 
 type fixture func(*http.Request) *http.Response
@@ -81,6 +83,8 @@ func TestPreviewBounds(t *testing.T) {
 	for _, tc := range []struct{ kind, body string }{
 		{"text/plain", tags},
 		{"text/html", ""},
+		{"text/html", `<html><head></head></html>`},
+		{"text/html", `<meta property="og:title" content="<img src=x>"><meta property="og:description" content="<img src=x>">`},
 		{"text/html", strings.Replace(tags, "Hey!", "", 1)},
 		{"text/html", tags + strings.Repeat(" ", maxBody)},
 	} {
@@ -177,4 +181,40 @@ func TestRedirectTargets(t *testing.T) {
 			t.Fatal(to, p, calls)
 		}
 	}
+}
+
+func TestPreviewRedirectDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		calls := 0
+		const raw = "https://news.example/"
+		p := fetch(t.Context(), raw, fixture(func(r *http.Request) *http.Response {
+			calls++
+			select {
+			case <-r.Context().Done():
+				return response("text/html", "")
+			case <-time.After(3 * time.Second):
+				res := response("text/html", "")
+				res.StatusCode = 302
+				res.Header.Set("Location", raw)
+				return res
+			}
+		}))
+		if p != nil || calls != 4 || time.Since(start) != 10*time.Second {
+			t.Fatal(p, calls, time.Since(start))
+		}
+	})
+}
+
+func TestPreviewDNSDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		tr := publichttp.Transport{LookupNetIP: func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}}
+		if p := fetch(t.Context(), "https://news.example", tr); p != nil || time.Since(start) != 10*time.Second {
+			t.Fatal(p, time.Since(start))
+		}
+	})
 }

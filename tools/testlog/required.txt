@@ -543,6 +543,7 @@ github.com/mbriggs/grail/web.TestRenderJSON
 github.com/mbriggs/grail/web.TestUploadSlots
 github.com/mbriggs/grail/web.TestSharedUploadLimit
 github.com/mbriggs/grail/web.TestMultipartEdit
+github.com/mbriggs/grail/web.TestJSONOrForm
 github.com/mbriggs/grail/params.TestRepeatedAndMalformedScalars
 github.com/mbriggs/grail/record.TestSavepointCleanup
 github.com/mbriggs/grail/record.TestTracedTransaction
@@ -756,6 +757,7 @@ github.com/mbriggs/grail/web.TestBoundRenderer
 github.com/mbriggs/grail/params.TestJSONObject
 github.com/mbriggs/grail/examples/once/web.TestPushSubscriptions
 github.com/mbriggs/grail/examples/once/domain.TestPushRegistration
+github.com/mbriggs/grail/examples/once/domain.TestPushDuringValidation
 github.com/mbriggs/grail/examples/once/domain.TestPushEndpoint
 github.com/mbriggs/grail/examples/once/domain.TestPushRevocation
 github.com/mbriggs/grail/webpush.TestWebPushVector
@@ -778,6 +780,9 @@ github.com/mbriggs/grail/examples/once/domain.TestDeviceExpiry
 github.com/mbriggs/grail/publichttp.TestPinnedRedirect
 github.com/mbriggs/grail/examples/once/opengraph.TestPreview
 github.com/mbriggs/grail/examples/once/opengraph.TestPreviewDeadline
+github.com/mbriggs/grail/examples/once/opengraph.TestPreviewRedirectDeadline
+github.com/mbriggs/grail/examples/once/opengraph.TestPreviewDNSDeadline
+github.com/mbriggs/grail/publichttp.TestTricklingResponse
 github.com/mbriggs/grail/examples/once/web.TestUnfurlLink
 github.com/mbriggs/grail/richtext.TestAttachmentText
 github.com/mbriggs/grail/examples/once/opengraph.TestPreviewURLs
@@ -793,6 +798,7 @@ github.com/mbriggs/grail/examples/once/web.TestStalledTransfers
 github.com/mbriggs/grail/web.TestReadUpload
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
+github.com/mbriggs/grail/params.TestEmbeddedEdit
 github.com/mbriggs/grail/examples/once/web.TestMessageFiles
 github.com/mbriggs/grail/examples/once/web.TestOptionalAttachment
 github.com/mbriggs/grail/examples/once/web.TestUploadTypes
@@ -850,6 +856,7 @@ github.com/mbriggs/grail/actioncable.TestForwardPostgres
 github.com/mbriggs/grail/examples/once/web.TestMessageSounds
 github.com/mbriggs/grail/examples/once/web.TestRoomPeople
 github.com/mbriggs/grail/examples/once/web.TestSidebarPings
+github.com/mbriggs/grail/examples/once/web.TestSidebarRevalidation
 github.com/mbriggs/grail/examples/once/web.TestPingSuggestions
 github.com/mbriggs/grail/record/sqlite.TestWALPool
 github.com/mbriggs/grail/record/sqlite.TestCollect

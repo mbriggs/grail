@@ -42,6 +42,11 @@ func TestPushSubscriptions(t *testing.T) {
 	send(`{"push_subscription":{"endpoint":"https://example.org/mine","p256dh_key":"key","auth_key":"secret"}}`, 422)
 	send(`{"push_subscription":{"endpoint":"a","endpoint":"b"}}`, 400)
 	send(`{"other":{}}`, 400)
+	send(`{"push_subscription":null}`, 400)
+	send(`{"push_subscription":{"endpoint":"https://example.org/new","p256dh_key":"key","auth_key":"secret"}}`, 422)
+	if row, err := domain.PushSubscriptions.Find(t.Context(), db, 1); err != nil || row.UpdatedAt != 1 {
+		t.Fatal("invalid endpoint was refreshed", err)
+	}
 	client.Post(path, url.Values{"authenticity_token": {csrf}, "push_subscription[endpoint]": {"https://example.org/mine"}, "push_subscription[p256dh_key]": {"key"}, "push_subscription[auth_key]": {"secret"}}, 422)
 	if !strings.Contains(body, path+"/1/test_notifications") {
 		t.Fatal(body)
@@ -58,4 +63,8 @@ func TestPushSubscriptions(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].UserID != 2 {
 		t.Fatal("cross-account delete", err)
 	}
+	if err := domain.SignOut(t.Context(), db, token, ""); err != nil {
+		t.Fatal(err)
+	}
+	send(`{"push_subscription":{"endpoint":"https://example.org/new"}}`, 303)
 }
