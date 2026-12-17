@@ -4,7 +4,6 @@ package richtext
 
 import (
 	"bytes"
-	"encoding/json/v2"
 	"errors"
 	"html/template"
 	"net/url"
@@ -57,13 +56,18 @@ func canonical(source string, pass func(string) (Content, error)) (Content, erro
 }
 
 func parse(source string, attachment resolveSlot) (Content, error) {
+	w := writer{attachment: attachment}
+	return w.parse(source)
+}
+
+func (w *writer) parse(source string) (Content, error) {
 	parent := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
 	nodes, err := html.ParseFragment(strings.NewReader(source), parent)
 	if err != nil {
 		return Content{}, err
 	}
 	size := min(len(source), 4096)
-	w := writer{attachment: attachment, text: make([]byte, 0, size)}
+	w.text = make([]byte, 0, size)
 	w.markup.Grow(size)
 	root := position{sibling: 1}
 	for _, node := range nodes {
@@ -75,6 +79,7 @@ func parse(source string, attachment resolveSlot) (Content, error) {
 }
 
 type writer struct {
+	importer   func(Attachment) (string, error)
 	attachment resolveSlot
 	markup     strings.Builder
 	preStart   int
@@ -125,27 +130,11 @@ func (w *writer) write(n *html.Node, parent *position) error {
 	var end string
 	switch n.Data {
 	case "action-text-attachment":
-		for _, a := range n.Attr {
-			if a.Namespace == "" && a.Key == "sgid" {
-				return w.slot(a.Val)
-			}
-		}
-		return w.slot("")
+		return w.actionText(n)
 	case "figure":
 		for _, a := range n.Attr {
 			if a.Namespace == "" && a.Key == "data-trix-attachment" {
-				// Only the signed identity crosses the editor boundary.
-				// Invalid JSON must not expose fallback children as slots.
-				var ref struct {
-					SGID string `json:"sgid"`
-				}
-				if w.attachment == nil {
-					return nil
-				}
-				if json.Unmarshal([]byte(a.Val), &ref) != nil {
-					return w.slot("")
-				}
-				return w.slot(ref.SGID)
+				return w.figure(n, a.Val)
 			}
 		}
 	case "article", "aside", "footer", "header", "main", "nav", "section":

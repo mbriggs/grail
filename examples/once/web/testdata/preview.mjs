@@ -51,6 +51,21 @@ try {
   await post.getByRole("button",{name:"Reply"}).click()
   assert.equal(await field.locator("blockquote").textContent(),card.url)
   assert.equal(await field.locator(".og-embed").count(),0)
+
+  await page.setViewportSize({width:1280,height:844})
+  await page.goto(url + "/rooms/2")
+  for (const title of ["Trix archive","Lexxy archive"]) {
+    const article = page.locator("article").filter({hasText:title})
+    await article.locator(".og-embed__title").waitFor()
+    assert.equal(await article.locator("[dir=auto] a").count(),1)
+    await article.getByRole("link",{name:"Edit message"}).click()
+    const edit = page.locator("article lexxy-editor [contenteditable=true]")
+    await edit.locator(".og-embed").filter({hasText:title}).waitFor()
+    await edit.press("Control+Enter")
+    await edit.waitFor({state:"detached"})
+    await page.reload()
+    assert.equal(await article.locator(".og-embed__title a").getAttribute("href"),"https://archive.example/post")
+  }
 } finally {
   await browser.close()
 }

@@ -5913,3 +5913,9 @@ quoted image attribute, posting, reload, card width and reply text.
 and checks that a submitted caption cannot replace the signed title.
 The generated shop used WithPlainText for a catalog photo caption.
 These tests do not contact public sites or compare screenshots pixel by pixel.
+
+Archived Trix fields, Trix figures and Lexxy HTML survive SQLite history
+reads without changing the stored row. Chromium edits and reloads both
+Action Text formats. A Go overlay enabling archive conversion in
+`prepareBody` failed `TestArchivedPreviews` on the first unsigned post.
+The generated shop imported a Trix catalog photo through the public API.

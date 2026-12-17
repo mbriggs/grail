@@ -91,7 +91,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	}
 	// Missing or malformed anchors open the newest page.
 	anchor, _ := web.PathID(c.Request, "message")
-	posts, err := (domain.History{Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
+	posts, err := (domain.History{Host: c.Request.Host, Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
 	return timeline{Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }
 

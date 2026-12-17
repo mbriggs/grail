@@ -73,6 +73,7 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, cl
 // A missing anchor is distinct from an empty page. Include the ID in the
 // cursor so posts with the same creation timestamp remain reachable.
 type History struct {
+	Host                  string
 	Room, Viewer          int64
 	Before, After, Around int64
 }
@@ -159,7 +160,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 			return nil, sql.ErrNoRows
 		}
 	}
-	bodies, err := messageBodies(ctx, db, h.Room, sources)
+	bodies, err := messageBodies(ctx, db, h.Room, sources, h.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +175,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 
 // MessageRef always resolves through the viewer's active room membership.
 type MessageRef struct {
+	Host             string
 	Room, ID, Viewer int64
 }
 
@@ -200,7 +202,7 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	if err != nil {
 		return MessageDetail{}, err
 	}
-	bodies, err := messageBodies(ctx, db, ref.Room, []string{body})
+	bodies, err := messageBodies(ctx, db, ref.Room, []string{body}, ref.Host)
 	if err != nil {
 		return MessageDetail{}, err
 	}

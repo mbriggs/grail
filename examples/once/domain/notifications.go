@@ -77,7 +77,7 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	if err != nil {
 		return batch, err
 	}
-	bodies, err := messageBodies(ctx, db, m.RoomID, []string{m.Body})
+	bodies, err := messageBodies(ctx, db, m.RoomID, []string{m.Body}, "")
 	if err != nil {
 		return batch, err
 	}

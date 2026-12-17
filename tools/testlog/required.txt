@@ -699,3 +699,5 @@ github.com/mbriggs/grail/examples/once/web.TestUnfurlLink
 github.com/mbriggs/grail/richtext.TestAttachmentText
 github.com/mbriggs/grail/examples/once/opengraph.TestPreviewURLs
 github.com/mbriggs/grail/examples/once/domain.TestLinkPreview
+github.com/mbriggs/grail/richtext.TestImportAttachments
+github.com/mbriggs/grail/examples/once/domain.TestArchivedPreviews

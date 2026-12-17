@@ -796,7 +796,10 @@ Twitter rewrite, metadata rules and image checks. The authenticated
 [Lexxy](../examples/once/web/assets/composer.js) inserts a signed snapshot.
 [Campfire](../examples/once/domain/preview.go) rebuilds the card when
 displaying or editing the message. Quoting removes the card and retains
-the link. Import of unsigned Trix and Lexxy previews remains open.
+the link. For archived messages, [richtext.Import](../richtext/import.go)
+extracts Trix fields and Lexxy markup. [Campfire](../examples/once/opengraph/archive.go)
+checks both URLs against the current host. Reads leave the row intact.
+Editing saves a signed snapshot. New submissions require signed cards.
 
 ## Campfire session and profile controllers
 

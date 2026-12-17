@@ -121,15 +121,33 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 var ErrBody = errors.New("invalid message body")
 
 // Scan a whole page together. Plain messages need no key or user lookup.
-func (cards previews) resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]richtext.Document, map[string]string, error) {
+func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, archiveHost string) ([]richtext.Document, error) {
 	var signers attachmentKeys
 	var keyErr error
-	docs, err := richtext.ScanMany(sources, func(token string) (string, error) {
+	load := func() error {
 		if signers.user == nil && keyErr == nil {
 			signers, keyErr = attachmentSigners(ctx, db)
 		}
-		if keyErr != nil {
-			return "", keyErr
+		return keyErr
+	}
+	if archiveHost != "" {
+		for i, source := range sources {
+			if !strings.Contains(source, opengraph.ContentType) {
+				continue
+			}
+			if err := load(); err != nil {
+				return nil, err
+			}
+			converted, err := signers.importCard(archiveHost, source)
+			if err != nil {
+				return nil, err
+			}
+			sources[i] = converted
+		}
+	}
+	docs, err := richtext.ScanMany(sources, func(token string) (string, error) {
+		if err := load(); err != nil {
+			return "", err
 		}
 		if raw, ok := strings.CutPrefix(token, "emoji."); ok {
 			id, err := signers.emoji.Verify(raw)
@@ -140,6 +158,9 @@ func (cards previews) resolve(ctx context.Context, db sqlite.DB, room int64, sou
 			if err != nil {
 				return "", err
 			}
+			if archiveHost != "" {
+				card = card.ForHost(archiveHost)
+			}
 			id := "preview:" + strconv.Itoa(len(cards))
 			cards[id] = card
 			return id, nil
@@ -147,10 +168,18 @@ func (cards previews) resolve(ctx context.Context, db sqlite.DB, room int64, sou
 		return signers.user.Verify(token)
 	})
 	if keyErr != nil {
-		return nil, nil, keyErr
+		return nil, keyErr
 	}
 	if err != nil {
-		return nil, nil, ErrBody
+		return nil, ErrBody
+	}
+	return docs, nil
+}
+
+func (cards previews) resolve(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]richtext.Document, map[string]string, error) {
+	docs, err := cards.scan(ctx, db, sources, archiveHost)
+	if err != nil {
+		return nil, nil, err
 	}
 	var ids []string
 	labels := map[string]string{}
@@ -213,7 +242,7 @@ func mention(label string) template.HTML {
 func (b messageBody) editable() (richtext.Content, error) {
 	return b.doc.EditorWith(b.labels, "@someone", func(id, label string) (string, template.HTML, error) {
 		if card, ok := b.cards[id]; ok {
-			return "application/vnd.actiontext.opengraph-embed", card.HTML(), nil
+			return opengraph.ContentType, card.HTML(), nil
 		}
 		if number, ok := strings.CutPrefix(id, "emoji:"); ok {
 			return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
@@ -239,9 +268,9 @@ type messageBody struct {
 	content Body
 }
 
-func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]messageBody, error) {
+func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
 	cards := previews{}
-	docs, labels, err := cards.resolve(ctx, db, room, sources)
+	docs, labels, err := cards.resolve(ctx, db, room, sources, archiveHost)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +296,7 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 
 // Resolve and authorize submitted references inside the message transaction.
 func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (string, Body, error) {
-	bodies, err := messageBodies(ctx, tx, room, []string{input})
+	bodies, err := messageBodies(ctx, tx, room, []string{input}, "")
 	if err != nil {
 		return "", Body{}, err
 	}

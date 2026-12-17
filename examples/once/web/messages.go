@@ -51,7 +51,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 
 func (c *Messages) setRoom(context.Context) (web.Response, error) {
 	room, err := web.PathID(c.Request, "room")
-	c.ref = domain.MessageRef{Viewer: c.UserID, Room: room}
+	c.ref = domain.MessageRef{Host: c.Request.Host, Viewer: c.UserID, Room: room}
 	return nil, err
 }
 
@@ -84,7 +84,7 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 }
 
 func (c *Messages) Index(ctx context.Context) (web.Response, error) {
-	h := domain.History{Room: c.ref.Room, Viewer: c.UserID}
+	h := domain.History{Host: c.Request.Host, Room: c.ref.Room, Viewer: c.UserID}
 	q := c.Request.URL.Query()
 	selected := false
 	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After, "around": &h.Around} {

@@ -66,3 +66,16 @@ doc = doc.WithPlainText(func(id, label string) string {
 Only visible attachments reach the callback. The returned document uses
 this text for display and editing. HTML and the search placeholder passed
 to `Stored` stay unchanged.
+
+## Import archived attachments
+
+Use `Import` on stored Action Text tags and Trix figures that predate
+your signing keys. It passes unsigned fields to your callback. Treat
+every field as untrusted, including HTML in `Content`. Validate against
+your records or rebuild a safe representation before signing. Return
+an empty token for an unavailable attachment or an error to abort.
+
+Pass the result to `Scan` or `ScanMany` to verify all tokens, including
+those already in the archive. Never run the importer on a form post.
+[Campfire](../examples/once/domain/preview.go) imports archived link
+previews and requires signed tokens on edits.

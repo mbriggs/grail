@@ -2975,6 +2975,21 @@ paths on darwin/arm64. DNS, HTTP, build and binary costs are unmeasured.
 [Verification](COVERAGE.md#public-http-destinations) covers a changed
 DNS answer and stalled reads.
 
+### D107. Where can an unsigned attachment become a signed one?
+
+Only an explicit archive reader can call [richtext.Import](richtext/import.go)
+with application signing authority. Rails Action Text converts Trix figures
+and Once interprets Open Graph attributes or embedded Lexxy HTML. Grail
+shares the tag and JSON parsing across applications. Campfire chooses
+which fields to trust and checks each URL against the request host.
+The normal submission path still requires a verified token.
+
+This adds one callback and one data type. It avoids a second Trix parser
+in Campfire and leaves the generated shop free to supply its own photo
+lookup. Archived previews incur an extra parse and signature on read
+until edited. No additional per-card queries, schema or generated code.
+Build time, binary size and allocation changes remain unmeasured.
+
 ## Pending
 
 None.
