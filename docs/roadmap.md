@@ -135,8 +135,7 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Compare administrator imports in both browsers against Once. Check
   concurrent requests, stalls, retries, avatars, archive cleanup, quoted
   mentions, local links and accounts without email. Revisit the separate
-  raw upload route, page redirect filter and per-delivery stream checks
-  against a second application.
+  raw upload route and page redirect filter against a second application.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.

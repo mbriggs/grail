@@ -1475,9 +1475,13 @@ ends the socket.
 
 [Campfire](examples/campfire/web/cable.go) implements both lifetimes with
 private structs and ordinary [connection](actioncable/server.go) and
-[channel](actioncable/channel.go) callbacks. The [comparison](COVERAGE.md#application-cable)
-supports sharing the authorization loop while keeping the framework API
-unchanged.
+[channel](actioncable/channel.go) callbacks. Keep the [connection and
+channel lifetimes](COVERAGE.md#application-cable) explicit. For a retained
+topic with one access rule, [Forward](actioncable/stream.go) runs the
+application check before subscribing and before every delivery. Campfire
+uses it for text and JSON. Keep `StreamFrom` for notices whose payload
+determines access, so the caller can combine authorization and filtering
+in one query. See the [revocation tests](COVERAGE.md#retained-topic-authorization).
 
 ### D52. How should a SQLite queue fit into a worker?
 

@@ -6187,3 +6187,23 @@ excludes the 60 second fallback refresh. Removing delivery authorization
 by overlay let TestImportSubscription receive a queued refresh after
 demotion. The import channel carries no record data. Browser comparisons
 with Once and large archive measurements are still open.
+
+### Retained topic authorization
+
+Once checks membership on subscription. Its 31 channel tests passed
+(53 assertions). Rails defers confirmation until subscription succeeds.
+Grail also authorizes each delivery. TestForward and TestForwardPostgres
+revoke access after the first of three queued messages. Removing the
+delivery check by overlay leaked subsequent messages in TestForward and
+TestStockChannel and a refresh in TestImportSubscription. Chromium passed
+composer, presence and import workflows. A check cannot retract a frame
+already authorized for sending.
+
+Four Campfire channels traded a local wrapper for `Forward` (16 fewer
+application lines, 21 more framework lines, one public function, no
+generation changes). Subscription and each message still call the
+same policy once. The web archive grew 1,634 bytes over 222,713,212.
+Four 200-iteration SQLite samples per version on Go 1.27.5 darwin/arm64
+measured 195 allocations per subscribe, broadcast, receive and close
+before and after, 9,348–9,386 bytes and 143–149 µs across both.
+Edit time and production binary size remain unmeasured.

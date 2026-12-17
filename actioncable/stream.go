@@ -2,10 +2,31 @@ package actioncable
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/mbriggs/grail/cable"
 )
+
+// Forward sends a retained topic as text (string) or as already encoded
+// JSON (json.RawMessage). It checks access before subscribing and again
+// before forwarding each payload, including messages in the same batch.
+// Return ErrReject to revoke the subscription or ErrUnauthorized to
+// disconnect. Use StreamFrom for payload-dependent filtering.
+func Forward[T string | json.RawMessage](ctx context.Context, listener *cable.Listener, topic string, authorize func(context.Context) error) (Channel, error) {
+	if listener == nil || authorize == nil {
+		return Channel{}, errors.New("actioncable: Forward requires a listener and authorization callback")
+	}
+	if err := authorize(ctx); err != nil {
+		return Channel{}, err
+	}
+	return StreamFrom(ctx, listener, topic, func(ctx context.Context, payload []byte) (any, error) {
+		if err := authorize(ctx); err != nil {
+			return nil, err
+		}
+		return T(payload), nil
+	})
+}
 
 // StreamFrom subscribes to a retained topic before channel confirmation.
 // Authorize the topic before calling StreamFrom. For each new payload,

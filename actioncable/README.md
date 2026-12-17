@@ -161,16 +161,29 @@ identifiers for independent lifetimes. See the [client trace](testdata/shared.mj
 
 ## Forwarding a retained topic
 
-After authorizing a subscription, return a channel from
-`actioncable.StreamFrom`. It captures the current position before confirmation,
-reads new messages in order and closes the subscription on teardown.
+For a room where each member can read the whole feed, pass the access
+check once. Grail runs it before subscribing and before each delivery,
+even when a single read returned several messages.
+
+```go
+return actioncable.Forward[string](ctx, listener, topic, checkMembership)
+```
+
+`checkMembership(ctx)` returns an error. Return `nil` to allow delivery,
+`actioncable.ErrReject` to revoke the subscription or
+`actioncable.ErrUnauthorized` to disconnect the client. Check current
+membership and session state. A captured login-time flag cannot detect
+revocation. Use `string` for text or `json.RawMessage` for a JSON value
+that the publisher already encoded. See [Campfire's channels](../examples/once/web/channel.go).
+
+When access depends on the payload, authorize the subscription first,
+then use `StreamFrom` to check each event and select what to send.
+Both functions capture the current position before confirmation, read
+new messages in order and close the subscription on teardown.
 
 ```go
 return actioncable.StreamFrom(ctx, listener, topic, func(ctx context.Context, payload []byte) (any, error) {
-    if err := authorize(ctx); err != nil {
-        return nil, err
-    }
-    return string(payload), nil
+    return visibleNotice(ctx, session, payload)
 })
 ```
 

@@ -153,6 +153,8 @@ The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../ACTI
 
 Create one `StockFeed(db)` per process and call `feed.Subscribe(ctx, StockTopic)` for each display. Subscribe before loading the initial inventory and ignore revisions already rendered. Each Next returns a JSON `StockChange` and a stream position. Save the position after applying the change and pass it to `feed.Resume` to reconnect. Close subscriptions when displays disconnect. The [two-display test](stock_test.go) uses a second database handle and verifies rollback on publication failure.
 
+For a live Action Cable display, return `actioncable.Forward[json.RawMessage](ctx, feed, StockTopic, checkAccess)` from the subscription. The [channel test](stock_test.go) revokes access between two stock updates. Refresh inventory after confirmation and on reconnect because the channel starts at the current position.
+
 For [encrypted retained messages](../../cable/README.md#encrypted-retained-messages), construct `stock := Stock{DB: db, Encryption: &config}` and use `stock.Feed()` and `stock.Update(ctx, product, count)` together. The standalone helpers use plaintext. The [encrypted replay test](stock_test.go) reads across a fixed plaintext cutoff and a key rotation, then verifies that a failed encryption rolls back the stock edit. Encryption covers the notification payload only. Inventory rows remain readable in the same file.
 
 The application owns retention. Use [bounded trimming](../../cable/README.md#batching-and-retention) to keep the log within budget and reload inventory after a gap.

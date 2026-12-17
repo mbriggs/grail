@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
@@ -416,5 +417,57 @@ func TestDeferredPrinter(t *testing.T) {
 	}
 	if printed[0] != (StockChange{1, 11, saved.LockVersion}) || printed[1] != (StockChange{1, 12, current.LockVersion}) {
 		t.Fatal(printed)
+	}
+}
+
+func TestStockChannel(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tea, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connected := true
+	channel, err := actioncable.Forward[json.RawMessage](ctx, StockFeed(db), StockTopic, func(context.Context) error {
+		if !connected {
+			return actioncable.ErrReject
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer channel.Close()
+	saved, err := UpdateStock(ctx, db, tea, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateStock(ctx, db, saved, 9); err != nil {
+		t.Fatal(err)
+	}
+	var got []StockChange
+	err = channel.Stream(ctx, func(_ context.Context, value any) error {
+		if !connected {
+			t.Fatal("revoked display received stock", value)
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		var change StockChange
+		if err := json.Unmarshal(raw, &change); err != nil {
+			return err
+		}
+		got = append(got, change)
+		connected = false
+		return nil
+	})
+	if err != actioncable.ErrReject || len(got) != 1 || got[0] != (StockChange{tea.ID, 8, saved.LockVersion}) {
+		t.Fatal(got, err)
 	}
 }

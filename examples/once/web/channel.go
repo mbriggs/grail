@@ -73,7 +73,7 @@ func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return actioncable.Channel{}, actioncable.ErrReject
 	}
-	return c.streamFrom(ctx, domain.Topic(room), c.roomAccess(room), textMessage)
+	return actioncable.Forward[string](ctx, c.listener, domain.Topic(room), c.roomAccess(room))
 }
 
 func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error)) actioncable.Subscribe {
@@ -123,7 +123,7 @@ func (c applicationConnection) subscribePresence(ctx context.Context, room int64
 }
 
 func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) (actioncable.Channel, error) {
-	ch, err := c.streamFrom(ctx, domain.TypingTopic(room), c.roomAccess(room), func(b []byte) any { return json.RawMessage(b) })
+	ch, err := actioncable.Forward[json.RawMessage](ctx, c.listener, domain.TypingTopic(room), c.roomAccess(room))
 	if err != nil {
 		return actioncable.Channel{}, err
 	}
@@ -135,8 +135,6 @@ func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) 
 	ch.Actions = map[string]actioncable.Action{"start": notify(true), "stop": notify(false)}
 	return ch, nil
 }
-
-func textMessage(b []byte) any { return string(b) }
 
 func (c applicationConnection) roomAccess(room int64) func(context.Context) error {
 	return func(ctx context.Context) error {
@@ -152,7 +150,7 @@ func (c applicationConnection) roomAccess(room int64) func(context.Context) erro
 }
 
 func (c applicationConnection) subscribeImports(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
-	return c.streamFrom(ctx, domain.ImportTopic, c.adminAccess, textMessage)
+	return actioncable.Forward[string](ctx, c.listener, domain.ImportTopic, c.adminAccess)
 }
 
 func (c applicationConnection) adminAccess(ctx context.Context) error {
@@ -166,21 +164,7 @@ func (c applicationConnection) adminAccess(ctx context.Context) error {
 	return nil
 }
 
-// Authorize before confirmation and on each delivery. A committed
-// event may outlive a session, administrator role or membership.
-func (c applicationConnection) streamFrom(ctx context.Context, topic string, authorize func(context.Context) error, decode func([]byte) any) (actioncable.Channel, error) {
-	if err := authorize(ctx); err != nil {
-		return actioncable.Channel{}, err
-	}
-	return actioncable.StreamFrom(ctx, c.listener, topic, func(ctx context.Context, payload []byte) (any, error) {
-		if err := authorize(ctx); err != nil {
-			return nil, err
-		}
-		return decode(payload), nil
-	})
-}
-
 // The client never selects the user whose room list it observes.
 func (c applicationConnection) subscribeSidebar(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
-	return c.streamFrom(ctx, domain.DirectoryTopic(c.user), c.check, textMessage)
+	return actioncable.Forward[string](ctx, c.listener, domain.DirectoryTopic(c.user), c.check)
 }
