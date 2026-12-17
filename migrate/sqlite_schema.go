@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // Preserve the original DDL, including STRICT, WITHOUT ROWID, partial
@@ -55,7 +56,9 @@ func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized boo
 			if err := rows.Scan(&ddl); err != nil {
 				return err
 			}
-			fmt.Fprintf(&out, "%s\n;\n", ddl)
+			// Keep the terminator clear of a trailing line comment. SQLite
+			// can retain that separating newline in sqlite_schema on load.
+			fmt.Fprintf(&out, "%s\n;\n", strings.TrimRight(ddl, "\r\n"))
 		}
 		if err := rows.Err(); err != nil {
 			return err

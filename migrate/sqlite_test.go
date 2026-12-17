@@ -73,6 +73,14 @@ func TestSQLiteHistory(t *testing.T) {
 	copy.Environment = "new"
 	must(t, copy.Load(ctx, path))
 	must(t, copy.Check(ctx))
+	first, err := os.ReadFile(path)
+	must(t, err)
+	must(t, copy.Dump(ctx, path))
+	second, err := os.ReadFile(path)
+	must(t, err)
+	if string(first) != string(second) {
+		t.Fatalf("dump changed after reload\n%s\n%s", first, second)
+	}
 	if sqliteInt(t, copy, "SELECT count(*) FROM items") != 0 {
 		t.Fatal("dump included application rows")
 	}
