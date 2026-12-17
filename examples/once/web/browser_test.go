@@ -268,3 +268,9 @@ func TestBrowserLogin(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestBrowserAppearance(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, _ := twoReaders(t)
+	runRoomBrowser(t, db, "appearance", admin)
+}

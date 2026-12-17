@@ -6116,6 +6116,17 @@ no generated code or SQL. The account table association and new style
 record add 180 net generated lines. Binary size and allocation changes
 remain unmeasured.
 
+### Campfire appearance
+
+Once’s profile controller and color scheme system suites passed 26 tests
+and 142 assertions. TestBrowserAppearance checks device changes, explicit
+overrides, cookie reloads, another tab, theme-color media and rendering
+without JavaScript. The controls matched the reference arrangement at
+390 and 1280 CSS pixels. The fieldset widths were 354 and 434 pixels
+in both browsers. The crops differed in vertical padding. Grail exercises
+the Turbo load event directly. Once also checks same-document room
+navigation, which remains open.
+
 ### Campfire device transfers
 
 Once’s transfer, profile and QR suites passed 38 cases with 156 assertions.

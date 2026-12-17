@@ -1,16 +1,54 @@
-{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
-{% if data.Avatar %}
-	<img src="/users/me/avatar" alt="Your avatar" width="96">
-	{{ view.ButtonTo("Remove avatar", "/users/me/avatar", "DELETE") }}
-{% end %}
-{% render "shared/upload", view.Submission("/users/me/profile", "PATCH") do %}
-	<label>Name <input name="user[name]" value="{{ data.Name }}" required></label>
-	<label>Avatar <input name="user[avatar]" type="file" accept="image/*"></label>
-	<label>Bio <textarea name="user[bio]">{{ data.Bio }}</textarea></label>
-	<label>Email address <input name="user[email_address]" value="{{ data.Email }}" type="email"></label>
-	<label>New password <input name="user[password]" type="password" autocomplete="new-password"></label>
-	<label>Current password <input name="user[password_challenge]" type="password" autocomplete="current-password"></label>
-	<button>Save profile</button>
-{% end %}
-<a href="/users/me/push_subscriptions">Push notification subscriptions</a>
-{% render "shared/transfer", data.Transfer %}
+<nav id="nav"><a class="btn" href="{{ view.Paths }}"><img src="/assets/arrow-left.svg" alt="Back" width="20" height="20"></a>
+	{% render "shared/logout" do %}<img src="/assets/logout.svg" width="20" height="20" alt=""><span class="for-screen-reader">Log out</span>{% end %}
+</nav>
+<section class="panel flex flex-column gap">
+	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
+	{% if data.Avatar %}
+		<img src="/users/me/avatar" alt="Your avatar" width="96">
+		{{ view.ButtonTo("Remove avatar", "/users/me/avatar", "DELETE") }}
+	{% end %}
+	{% render "shared/upload", view.Submission("/users/me/profile", "PATCH") do %}
+		<div class="flex flex-column gap">
+			<label>Avatar <input name="user[avatar]" type="file" accept="image/*"></label>
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.NameHelp() %}
+				<label class="flex align-center gap flex-item-grow input input--actor">
+					<input class="input txt-large" aria-label="Name" name="user[name]" value="{{ data.Name }}" autocomplete="name" placeholder="Enter your name" autofocus required>
+					<img src="/assets/person.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.EmailHelp() %}
+				<label class="flex align-center gap flex-item-grow input input--actor">
+					<input class="input txt-large" aria-label="Email address" name="user[email_address]" value="{{ data.Email }}" type="email" autocomplete="username" placeholder="Enter your email address">
+					<img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.CurrentPasswordHelp() %}
+				<label class="flex align-center gap flex-item-grow input input--actor">
+					<input class="input txt-large" aria-label="Current password" name="user[password_challenge]" type="password" autocomplete="current-password" placeholder="Current password" maxlength="72">
+					<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.ChangePasswordHelp() %}
+				<label class="flex align-center gap flex-item-grow input input--actor">
+					<input class="input txt-large" aria-label="New password" name="user[password]" type="password" autocomplete="new-password" placeholder="Change password" maxlength="72">
+					<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.BioHelp() %}
+				<label class="flex align-center gap flex-item-grow input input--actor">
+					<textarea class="input txt-large" aria-label="Bio" name="user[bio]" maxlength="200" rows="3" placeholder="A few words about yourself…">{{ data.Bio }}</textarea>
+					<img src="/assets/bio.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<button class="btn btn--reversed center txt-large"><img src="/assets/check.svg" alt="" width="20" height="20"><span class="for-screen-reader">Save profile</span></button>
+		</div>
+	{% end %}
+	<a href="/users/me/push_subscriptions">Push notification subscriptions</a>
+	{% render "shared/transfer", data.Transfer %}
+	{% render "appearance" %}
+</section>

@@ -5,7 +5,7 @@ type translations struct {
 	English, Spanish, French, Hindi, German, Portuguese, Japanese string
 }
 
-func (*Registration) NameHelp() translations {
+func (ApplicationHelper) NameHelp() translations {
 	return translations{
 		English:    "Enter your name",
 		Spanish:    "Introduce tu nombre",
@@ -126,5 +126,29 @@ func (ApplicationHelper) BrowserHelp() translations {
 		German:     "Aktualisieren Sie auf einen unterstützten Webbrowser. Campfire erfordert einen modernen Webbrowser. Verwenden Sie bitte einen der unten aufgeführten Browser und stellen Sie sicher, dass automatische Updates aktiviert sind.",
 		Portuguese: "Atualize para um navegador compatível. O Campfire requer um navegador moderno. Por favor, use um dos navegadores listados abaixo e certifique-se de que as atualizações automáticas estão ativadas.",
 		Japanese:   "サポートされたウェブブラウザーにアップグレードしてください。Campfireはモダンなウェブブラウザーが必要です。下記のブラウザーのいずれかを使用し、自動更新が有効になっていることを確認してください。",
+	}
+}
+
+func (*Profiles) CurrentPasswordHelp() translations {
+	return translations{
+		English:    "Enter your current password",
+		Spanish:    "Introduce tu contraseña actual",
+		French:     "Saisissez votre mot de passe actuel",
+		Hindi:      "अपना वर्तमान पासवर्ड दर्ज करें",
+		German:     "Geben Sie Ihr aktuelles Passwort ein",
+		Portuguese: "Insira sua senha atual",
+		Japanese:   "現在のパスワードを入力してください",
+	}
+}
+
+func (*Profiles) BioHelp() translations {
+	return translations{
+		English:    "Enter a few words about yourself.",
+		Spanish:    "Ingresa algunas palabras sobre ti mismo.",
+		French:     "Saisissez quelques mots à propos de vous-même.",
+		Hindi:      "अपने बारे में कुछ शब्द लिखें.",
+		German:     "Geben Sie ein paar Worte über sich selbst ein.",
+		Portuguese: "Insira alguma palavras sobre você.",
+		Japanese:   "ご自分について簡単に記入してください。",
 	}
 }

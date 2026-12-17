@@ -164,6 +164,10 @@ email or password requires the current password. A password change
 replaces all sessions and signals connected clients after commit.
 Avatar downloads here serve the signed-in user's PNG preview.
 
+Under **Appearance**, choose **Always light**, **Always dark** or
+**Same as device**. The preference stays in this browser. Other tabs
+pick it up when you return to them.
+
 Sign-in records the user agent and public client IP. Authenticated HTTP
 requests refresh them once the last activity is more than an hour old.
 A private address clears the stored IP. Socket checks leave activity

@@ -16,7 +16,6 @@ const importsPath = "/account/imports"
 const importProgress web.View[*Imports, domain.ImportRun] = "imports/show.html.grail"
 
 type Imports struct {
-	web.ViewContent
 	ApplicationController
 	uploads *web.UploadLimit
 }

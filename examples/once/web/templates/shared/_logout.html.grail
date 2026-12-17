@@ -1,0 +1,5 @@
+{% render "shared/form", view.Submission("/session", "DELETE") do %}
+	<input type="hidden" name="push_subscription_endpoint" id="push-endpoint">
+	<button class="btn">{% yield %}</button>
+{% end %}
+<script type="module" src="/assets/logout.js"></script>

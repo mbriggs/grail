@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
 	<head>
 		{% render "shared/head", view.Heading %}
 		<link rel="stylesheet" href="/assets/signup.css">

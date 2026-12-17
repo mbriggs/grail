@@ -14,7 +14,6 @@ import (
 
 type Access struct {
 	ApplicationController
-	web.ViewContent
 	Brand        domain.LoginPage
 	SupportEmail string
 	Joining      bool

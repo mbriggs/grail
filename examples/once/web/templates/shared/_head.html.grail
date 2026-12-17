@@ -1,14 +1,13 @@
 <title>{{ data }}</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+{% render "shared/appearance" %}
 <link rel="stylesheet" href="/assets/_reset.css">
 <link rel="stylesheet" href="/assets/avatars.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/buttons.css">
 <link rel="stylesheet" href="/assets/color-scheme.css">
 <link rel="stylesheet" href="/assets/colorize.css">
-<link rel="stylesheet" href="/assets/colors.css">
 <link rel="stylesheet" href="/assets/inputs.css">
 <link rel="stylesheet" href="/assets/layout.css">
 <link rel="stylesheet" href="/assets/utilities.css">

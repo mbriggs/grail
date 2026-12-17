@@ -8,7 +8,7 @@ body {
   max-width: none;
   margin: 0 var(--sidebar) 0 0;
   padding: 4.25rem var(--edge) 7rem;
-  color: #121212;
+  color: var(--color-text);
   font: 1rem/1.35 system-ui, sans-serif;
 }
 main > h1 { display: none }
@@ -37,7 +37,7 @@ main a { color: inherit }
   padding: 1rem;
   overflow-y: auto;
   border-left: 1px solid var(--line);
-  background: white;
+  background: var(--color-bg);
   display: flex;
   flex-direction: column;
   gap: .5rem;
@@ -51,7 +51,7 @@ main a { color: inherit }
   width: fit-content;
   padding: .54rem 1rem;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--color-bg);
   border-radius: 2rem;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -79,7 +79,7 @@ main a { color: inherit }
 .message {
   width: fit-content;
   max-width: 90%;
-  background: #f3f2ef;
+  background: var(--color-message-bg);
   border-radius: .7rem;
   margin-bottom: 1.25rem;
   padding: .6rem 1rem;
@@ -87,7 +87,7 @@ main a { color: inherit }
 }
 .message__author { font-size: .8rem }
 .message__body { display: block }
-.message__body > a { font-size: .75rem; color: #54534e; margin-right: .5rem }
+.message__body > a { font-size: .75rem; color: var(--color-text-subtle); margin-right: .5rem }
 .message__body p { margin: 0 }
 .message__body textarea { box-sizing: border-box; max-width: 100% }
 main > form {
@@ -98,9 +98,9 @@ main > form {
   align-items: end;
   padding: .25rem;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--color-bg);
   border-radius: 1.5rem;
-  box-shadow: 0 0 0 4px white;
+  box-shadow: 0 0 0 4px var(--color-bg);
 }
 main > form:focus-within { outline: 3px solid #97beff; border-color: transparent }
 main > form > label { position: absolute; width: 1px; height: 1px; overflow: hidden }
@@ -124,7 +124,7 @@ main > form > [role=status]:not(:empty) {
   bottom: calc(100% + .5rem);
   padding: .5rem;
   color: #a21b1b;
-  background: white;
+  background: var(--color-bg);
 }
 #composer {
   --lexxy-editor-rows: 1.35rem;
@@ -153,13 +153,13 @@ form:not(.formatting) #composer lexxy-toolbar { display: none }
   margin: 0;
   padding: 0;
   border: 0;
-  color: #54534e;
+  color: var(--color-text-subtle);
   font-size: .75rem;
   background: transparent;
   text-decoration: underline;
   cursor: pointer;
 }
-.mention { font-weight: 600; color: #1656a7 }
+.mention { font-weight: 600; color: var(--color-link) }
 #outbox .message { margin-left: auto; opacity: .65 }
 #outbox .message--failed { opacity: 1; border: 1px solid #a21b1b }
 #outbox .lexxy-content { white-space: pre-wrap }
@@ -181,7 +181,7 @@ main > form[inert] { opacity: .6 }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: white;
+  background: var(--color-bg);
   padding: .15rem .5rem;
   border-radius: .5rem;
   font-size: .875rem;
@@ -216,7 +216,7 @@ main > form[inert] { opacity: .6 }
   z-index: 2;
 }
 .involvement form, .involvement button { margin: 0 }
-.involvement button { background: white; padding: .5rem; border-radius: .5rem }
+.involvement button { background: var(--color-bg); padding: .5rem; border-radius: .5rem }
 .involvement img { display: block }
 @media (max-width: 48rem) {
   .involvement { right: calc(var(--edge) + 3rem) }
@@ -227,7 +227,7 @@ main > form[inert] { opacity: .6 }
   display: flex;
   gap: .8rem;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--color-bg);
   border-radius: .5rem;
   padding: .8rem;
   margin-block: .4rem;
@@ -255,7 +255,7 @@ main > form[inert] { opacity: .6 }
   position: absolute;
   bottom: calc(100% + .5rem);
   max-width: calc(100% - .5rem);
-  background: white;
+  background: var(--color-bg);
 }
 #recording:not([hidden]), #picked-files:not(:empty) {
   display: flex;
@@ -263,7 +263,7 @@ main > form[inert] { opacity: .6 }
   gap: .4rem;
   max-width: 100%;
   overflow-x: auto;
-  background: white;
+  background: var(--color-bg);
 }
 #picked-files button { white-space: nowrap; padding: .4rem .75rem }
 

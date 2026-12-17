@@ -23,8 +23,8 @@ type profilePage struct {
 }
 
 func (c Profiles) actions() web.Actions {
-	c.Heading, c.Paths = "Profile", "/"
-	show := web.Page("profiles/show", (*Profiles).Show)
+	c.Paths = "/"
+	show := web.Page("profiles/show", (*Profiles).Show).WithLayout("layouts/panel")
 	c.Views = loadViews(show)
 	return web.BindActions(c, web.Methods[*Profiles]{Show: show.Run, Update: (*Profiles).Update}, web.HTMLOnly)
 }
@@ -34,6 +34,7 @@ func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
 	if err != nil {
 		return profilePage{}, err
 	}
+	c.Heading = user.Name
 	exists, err := domain.Avatars.Where(domain.Avatars.UserID.Eq(c.UserID)).Exists(ctx, c.DB)
 	if err != nil {
 		return profilePage{}, err
@@ -124,4 +125,17 @@ func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
 func (c *Avatars) Destroy(ctx context.Context) (web.Response, error) {
 	_, err := domain.Avatars.Where(domain.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
 	return c.found(profilePath), err
+}
+
+type schemeOption struct {
+	Value, Icon, Label string
+	Checked            bool
+}
+
+func (c *Profiles) Schemes() []schemeOption {
+	return []schemeOption{
+		{"light", "sun.svg", "Always light", c.Scheme == "light"},
+		{"dark", "moon.svg", "Always dark", c.Scheme == "dark"},
+		{"auto", "laptop.svg", "Same as device", c.Scheme == ""},
+	}
 }

@@ -1,7 +1,6 @@
 :root { color-scheme: light dark }
 body {
   --line: light-dark(#aaa,#555);
-  --icon: 0;
   color: CanvasText; text-align: center; margin-block: 4rem 2rem;
   line-height: 1.4; font-family: system-ui, sans-serif;
 }
@@ -14,10 +13,10 @@ p { max-width: 38ch; margin: 0 auto 1rem }
   cursor: pointer; box-sizing: border-box; height: 42px; min-width: 42px;
 }
 .round img { width: 20px; height: 20px }
-.round img, .bot div img { filter: invert(var(--icon)) }
+.round img, .bot div img { filter: var(--colorize-black) }
 .back { position: absolute; top: 1rem; left: 1rem }
 .add { background: CanvasText; gap: 1rem; padding-inline: 1.5rem }
-.add img { filter: invert(calc(1 - var(--icon))) }
+.add img { filter: var(--colorize-white) }
 .bot {
   background: light-dark(#f4f4f4,#222); padding: 1rem 1.25rem;
   margin: 2rem 1.25rem; border-radius: 1rem; overflow-wrap: anywhere;
@@ -32,4 +31,3 @@ p { max-width: 38ch; margin: 0 auto 1rem }
 .bot div { margin-top: 1rem }
 .bot input { min-width: 0; flex: 1; background: Canvas; border: 1px solid var(--line); border-radius: .5rem }
 .bot button { margin: 0; height: 36px; min-width: 36px; padding: .3rem; font-size: .75rem }
-@media (prefers-color-scheme: dark) { body { --icon: 1 } }

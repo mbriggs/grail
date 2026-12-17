@@ -19,6 +19,7 @@ type ApplicationHelper struct{}
 
 type ApplicationController struct {
 	web.Controller
+	web.ViewContent
 	ApplicationHelper
 	web.Paths
 	DB *sql.DB
@@ -28,6 +29,7 @@ type ApplicationController struct {
 	Limits    web.Counter
 	FileLimit domain.AttachmentLimit
 	Heading   string
+	Scheme    string
 	PushKey   string
 	Version   string
 	revision  string
@@ -67,14 +69,27 @@ func (c *ApplicationController) alert(context.Context) (string, error) {
 // Exempt public actions in their controller filters.
 func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 	return web.Filters[*ApplicationController]{
-		{Before: (*ApplicationController).versionHeaders},
+		{Before: (*ApplicationController).preparePage},
 		{Before: (*ApplicationController).checkAddress},
 		{Name: "session", Before: (*ApplicationController).requireAuthentication},
 		{Before: (*ApplicationController).checkBrowser},
 	}
 }
 
-func (c *ApplicationController) versionHeaders(context.Context) (web.Response, error) {
+func (c *ApplicationController) ThemeMedia(color string) string {
+	if c.Scheme == "" {
+		return "(prefers-color-scheme: " + color + ")"
+	}
+	if c.Scheme == color {
+		return "all"
+	}
+	return "not all"
+}
+
+func (c *ApplicationController) preparePage(context.Context) (web.Response, error) {
+	if cookie, err := c.Request.Cookie("color_scheme"); err == nil && (cookie.Value == "light" || cookie.Value == "dark") {
+		c.Scheme = cookie.Value
+	}
 	c.Header().Set("X-Version", c.Version)
 	if c.revision != "" {
 		c.Header().Set("X-Rev", c.revision)
