@@ -1,3 +1,5 @@
+{% render "shared/alert", data.Alert %}
+{% render "shared/notice", data.Notice %}
 <button id="menu-toggle" aria-label="Room menu" aria-controls="room-menu" aria-expanded="false">☰</button>
 <aside id="room-menu">
 	{% render "rooms/navigation" %}

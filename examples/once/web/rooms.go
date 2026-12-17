@@ -97,11 +97,17 @@ func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response
 }
 
 type timeline struct {
+	feedback
 	FileLimit  domain.AttachmentLimit
 	ID, Anchor int64
 	domain.Header
 	Action, Stream string
 	Posts          []domain.Post
+}
+
+func (c *ApplicationController) rememberRoom(id int64) {
+	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, Expires: time.Now().UTC().AddDate(20, 0, 0)}
+	c.Header().Add("Set-Cookie", cookie.String())
 }
 
 func (c *Rooms) Show(ctx context.Context) (timeline, error) {
@@ -113,8 +119,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, Expires: time.Now().UTC().AddDate(20, 0, 0)}
-	c.Header().Add("Set-Cookie", cookie.String())
+	c.rememberRoom(id)
 	stream, err := c.Streams.SignURL(id, time.Time{})
 	if err != nil {
 		return timeline{}, err
@@ -122,7 +127,11 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	// Missing or malformed anchors open the newest page.
 	anchor, _ := web.PathID(c.Request, "message")
 	posts, err := (domain.History{Host: c.Request.Host, Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
-	return timeline{FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
+	if err != nil {
+		return timeline{}, err
+	}
+	messages, err := c.feedback()
+	return timeline{feedback: messages, FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }
 
 type Sidebars struct{ ApplicationController }

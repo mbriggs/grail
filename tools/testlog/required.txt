@@ -708,6 +708,7 @@ github.com/mbriggs/grail/examples/once/domain.TestHistoryPreviews
 github.com/mbriggs/grail/examples/once/web.TestMessageCards
 github.com/mbriggs/grail/examples/once/web.TestMessageHistory
 github.com/mbriggs/grail/examples/once/web.TestRoomManagement
+github.com/mbriggs/grail/examples/once/web.TestRoomSelfRemoval
 github.com/mbriggs/grail/examples/once/web.TestWelcome
 github.com/mbriggs/grail/examples/once/web.TestInvolvement
 github.com/mbriggs/grail/examples/once/web.TestInvolvementRace

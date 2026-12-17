@@ -1,3 +1,4 @@
+{% render "shared/alert", data %}
 {% render "rooms/navigation" %}
 <h2>No rooms yet</h2>
 <a href="/session">Account</a>

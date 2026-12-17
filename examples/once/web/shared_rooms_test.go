@@ -241,3 +241,51 @@ func TestRoomManagement(t *testing.T) {
 		t.Fatal("missing empty state")
 	}
 }
+
+func TestRoomSelfRemoval(t *testing.T) {
+	db, admin, member := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := signedIn(t, app, admin)
+	other := signedIn(t, app, member)
+	const closed = "/rooms/closeds/2"
+	const open = "/rooms/opens/2"
+	token := webtest.Token(t, owner.Get(closed+"/edit", 200))
+	for _, path := range []string{closed, open} {
+		owner.Get("/rooms/1", 200)
+		if got := owner.Get(path, 302).Header().Get("Location"); got != "/rooms/2" {
+			t.Fatal(got)
+		}
+		if got := owner.Get("/", 302).Header().Get("Location"); got != "/rooms/2" {
+			t.Errorf("%s did not remember the visit: %s", path, got)
+		}
+	}
+	fields := url.Values{"_method": {"PUT"}, "authenticity_token": {token}, "room[name]": {"Just us"}, "user_ids[]": {"2"}}
+	if got := owner.Post(closed, fields, 302).Header().Get("Location"); got != "/" {
+		t.Errorf("removed member redirected to %s", got)
+	}
+	if got := owner.Get("/", 302).Header().Get("Location"); got != "/rooms/1" {
+		t.Fatal(got)
+	}
+	const alert = "Room not found or inaccessible"
+	if !strings.Contains(owner.Get("/rooms/1", 200).Body.String(), alert) {
+		t.Error("missing self-removal alert")
+	}
+	if strings.Contains(owner.Get("/rooms/1", 200).Body.String(), alert) {
+		t.Error("self-removal alert survived a refresh")
+	}
+	fields.Set("room[name]", "Stale")
+	fields.Add("user_ids[]", "1")
+	for _, path := range []string{closed, open} {
+		owner.Get(path+"/edit", 404)
+		owner.Post(path, fields, 404)
+	}
+	owner.Get("/rooms/2", 404)
+	room, err := domain.Rooms.Find(t.Context(), db, 2)
+	if err != nil || room.Name != "Just us" || room.Type != domain.Closed {
+		t.Fatal(room, err)
+	}
+	other.Get("/rooms/2", 200)
+}

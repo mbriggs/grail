@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
@@ -22,10 +23,10 @@ func (c RoomForms) actions() web.Actions {
 	c.Heading = "Room"
 	form := web.Page("rooms/form", (*RoomForms).New)
 	edit := web.Page("rooms/form", (*RoomForms).Edit)
-	methods := web.Methods[*RoomForms]{New: form.Run, Create: (*RoomForms).Create, Edit: edit.Run, Destroy: (*RoomForms).Destroy}
+	methods := web.Methods[*RoomForms]{New: form.Run, Create: (*RoomForms).Save, Edit: edit.Run, Destroy: (*RoomForms).Destroy}
 	if c.Kind != domain.Direct {
 		methods.Show = (*RoomForms).Show
-		methods.Update = (*RoomForms).Update
+		methods.Update = (*RoomForms).Save
 	}
 	c.Views = loadViews(form)
 	return web.BindActions(c, methods, web.HTMLOnly)
@@ -84,6 +85,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.rememberRoom(room.ID)
 	return c.found(web.Paths("/rooms").Show(room.ID)), nil
 }
 
@@ -112,20 +114,12 @@ func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error
 	return form, err
 }
 
-func (c *RoomForms) Create(ctx context.Context) (web.Response, error) {
-	return c.save(ctx, 0)
-}
-
-func (c *RoomForms) Update(ctx context.Context) (web.Response, error) {
-	return c.save(ctx, c.ResourceID)
-}
-
-func (c *RoomForms) save(ctx context.Context, id int64) (web.Response, error) {
+func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	change, ok := c.change(c.Request)
 	if !ok {
 		return web.Head(400), nil
 	}
-	room, err := change.Save(ctx, c.DB, c.UserID, id)
+	room, err := change.Save(ctx, c.DB, c.UserID, c.ResourceID)
 	if report.Single(err) {
 		switch {
 		case errors.Is(err, domain.ErrForbidden):
@@ -136,6 +130,10 @@ func (c *RoomForms) save(ctx context.Context, id int64) (web.Response, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	// Skip the redirect through a room the editor can no longer visit.
+	if change.Type == domain.Closed && !slices.Contains(change.Users, c.UserID) {
+		return c.redirectAlert("/", "Room not found or inaccessible")
 	}
 	return c.found(web.Paths("/rooms").Show(room.ID)), nil
 }
