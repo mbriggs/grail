@@ -6363,7 +6363,10 @@ within four pixels of Once, long query counts and keyboard clearing.
 No generated code or framework API changed.
 
 The seven Once SearchesController cases map to TestSearches and
-TestBrowserSearch. The eight Message::Searchable cases and MessageTest
+TestBrowserSearch. The [direct link probe](examples/once/testdata/grail_search_test.rb)
+keeps punctuation in the input and replaces it with spaces in the heading.
+TestSearches caught both the raw heading and an extra punctuation-only heading.
+The eight Message::Searchable cases and MessageTest
 line 102 map to [TestMessageSearch and TestSearchPlan](examples/once/domain/search_test.go).
 Grail edits the message directly and tests filename replacement with
 SQL. There is no separate Action Text row. Renaming the FTS table during

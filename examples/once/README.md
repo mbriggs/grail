@@ -591,7 +591,7 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 ```sh
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
-for probe in setup_trace room_routes attachment_edit sound sound_browser badge ping visibility scroll; do
+for probe in setup_trace room_routes search attachment_edit sound sound_browser badge ping visibility scroll; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb

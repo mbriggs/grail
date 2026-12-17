@@ -187,6 +187,16 @@ func TestSearches(t *testing.T) {
 	if _, err := (domain.Draft{Body: "Salt and pepper"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
 		t.Fatal(err)
 	}
+	for _, test := range []struct{ raw, heading string }{
+		{"salt—AND", "<h2><span>“salt AND”</span> 1</h2>"},
+		{"!?", ""},
+	} {
+		body := reader.Get("/searches?q="+url.QueryEscape(test.raw), 200).Body.String()
+		if !strings.Contains(body, `name="q" value="`+test.raw+`"`) ||
+			strings.Contains(body, "<h2>") != (test.heading != "") || !strings.Contains(body, test.heading) {
+			t.Errorf("wrong search field or heading for %q", test.raw)
+		}
+	}
 	const query = "/searches?q=salt+AND"
 	result := reader.Get(query, 200)
 	if !strings.Contains(result.Body.String(), "Salt and pepper") || result.Header().Get("Cache-Control") != "no-store" {

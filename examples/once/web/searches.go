@@ -3,9 +3,9 @@ package web
 import (
 	"context"
 	"net/url"
+	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -23,16 +23,17 @@ func (c Searches) actions() web.Actions {
 }
 
 type results struct {
+	Input  string
 	Query  string
 	Recent []domain.Search
 	Posts  []domain.Post
 }
 
-func (r results) Count() int      { return len(r.Posts) }
-func (r results) HasRecent() bool { return len(r.Recent) > 0 }
-
 func (c *Searches) Index(ctx context.Context) (results, error) {
-	page := results{Query: c.Request.URL.Query().Get("q")}
+	page := results{Input: c.Request.URL.Query().Get("q")}
+	if query := domain.SearchQuery(page.Input); strings.TrimSpace(query) != "" {
+		page.Query = query
+	}
 	var err error
 	page.Posts, err = domain.SearchMessages(ctx, c.DB, c.UserID, page.Query, c.Request.Host)
 	if err != nil {
@@ -43,7 +44,7 @@ func (c *Searches) Index(ctx context.Context) (results, error) {
 }
 
 func (c *Searches) Create(ctx context.Context) (web.Response, error) {
-	raw, err := params.Scalar[string](c.Request.PostForm["q"])
+	raw, err := web.FormText(c.Request, "q")
 	if err != nil {
 		return web.Head(400), nil
 	}
