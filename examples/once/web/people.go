@@ -11,22 +11,13 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type People struct {
-	ApplicationController
-	target int64
-}
+type People struct{ ApplicationController }
 
 func (*People) Filters() web.Filters[*People] {
 	return web.Filters[*People]{
 		{Before: (*People).requireAdmin, Only: []string{"Update", "Destroy"}},
-		{Before: (*People).setTarget, Except: []string{"Index"}},
+		{Before: (*People).RequireID, Except: []string{"Index"}},
 	}
-}
-
-func (c *People) setTarget(context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	c.target = id
-	return nil, err
 }
 
 func (c People) actions() web.Actions {
@@ -55,11 +46,11 @@ type personPage struct {
 }
 
 func (c *People) Show(ctx context.Context) (personPage, error) {
-	person, err := domain.PersonFor(ctx, c.DB, c.UserID, c.target)
+	person, err := domain.PersonFor(ctx, c.DB, c.UserID, c.ResourceID)
 	c.Heading = person.Name
 	page := personPage{Person: person}
 	if err == nil && c.Administrator && !person.Banned {
-		page.Transfer, err = c.transfer(ctx, c.target)
+		page.Transfer, err = c.transfer(ctx, c.ResourceID)
 	}
 	return page, err
 }
@@ -75,11 +66,11 @@ func (c *People) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	return c.moderated("/account/edit", domain.ChangeRole(ctx, c.DB, c.UserID, c.target, user.Role))
+	return c.moderated("/account/edit", domain.ChangeRole(ctx, c.DB, c.UserID, c.ResourceID, user.Role))
 }
 
 func (c *People) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated("/account/edit", domain.Deactivate(ctx, c.DB, c.UserID, c.target))
+	return c.moderated("/account/edit", domain.Deactivate(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *People) BanPath(id int64) string { return web.Paths("/users").Show(id) + "/ban" }

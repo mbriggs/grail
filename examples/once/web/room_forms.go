@@ -32,7 +32,10 @@ func (c RoomForms) actions() web.Actions {
 }
 
 func (*RoomForms) Filters() web.Filters[*RoomForms] {
-	return web.Filters[*RoomForms]{{Only: []string{"New", "Create"}, Before: (*RoomForms).allowCreation}}
+	return web.Filters[*RoomForms]{
+		{Before: (*RoomForms).allowCreation, Only: []string{"New", "Create"}},
+		{Before: (*RoomForms).RequireID, Except: []string{"New", "Create"}},
+	}
 }
 
 func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
@@ -57,43 +60,27 @@ func (c *RoomForms) New(ctx context.Context) (roomForm, error) {
 	return c.form(ctx, domain.Room{Name: "New room"})
 }
 
-func (c *RoomForms) shared(ctx context.Context) (domain.Room, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return domain.Room{}, err
-	}
-	return domain.SharedRoom(ctx, c.DB, c.UserID, id)
-}
-
 func (c *RoomForms) Edit(ctx context.Context) (roomForm, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return roomForm{}, err
-	}
-	room, allowed, err := domain.RoomForEdit(ctx, c.DB, c.UserID, id, c.Kind)
+	room, allowed, err := domain.RoomForEdit(ctx, c.DB, c.UserID, c.ResourceID, c.Kind)
 	if err != nil {
 		return roomForm{}, err
 	}
 	form, err := c.form(ctx, room)
 	form.Editable = allowed && !form.Direct
 	form.Deletable = allowed
-	form.DeletePath = web.Paths("/rooms").Show(id)
+	form.DeletePath = web.Paths("/rooms").Show(c.ResourceID)
 	if form.Direct {
-		form.DeletePath = c.Paths.Show(id)
+		form.DeletePath = c.Paths.Show(c.ResourceID)
 	}
 	return form, err
 }
 
 func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	return c.destroyRoom(ctx, id, c.Kind)
+	return c.destroyRoom(ctx, c.ResourceID, c.Kind)
 }
 
 func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
-	room, err := c.shared(ctx)
+	room, err := domain.SharedRoom(ctx, c.DB, c.UserID, c.ResourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -130,11 +117,7 @@ func (c *RoomForms) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomForms) Update(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	return c.save(ctx, id)
+	return c.save(ctx, c.ResourceID)
 }
 
 func (c *RoomForms) save(ctx context.Context, id int64) (web.Response, error) {

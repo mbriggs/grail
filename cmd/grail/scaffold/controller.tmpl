@@ -21,6 +21,12 @@ type <%.Controller%> struct {
  ApplicationController
 }
 
+func (*<%.Controller%>) Filters() web.Filters[*<%.Controller%>] {
+ return web.Filters[*<%.Controller%>]{
+  {Before: (*<%.Controller%>).RequireID, Only: []string{"Show","Edit","Update","Destroy"}},
+ }
+}
+
 func(c <%.Controller%>) actions(collection string) web.Actions {
  c.Paths=web.Paths("/"+collection)
  c.Heading="<%.Controller%>"
@@ -62,9 +68,7 @@ func(c *<%.Controller%>) New(ctx context.Context)(web.Form[domain.<%.Model%>],er
 }
 
 func(c *<%.Controller%>) Show(ctx context.Context)(domain.<%.Model%>,error){
- id,err:=web.ID(c.Request)
- if err!=nil{return domain.<%.Model%>{},err}
- return domain.<%.Relation%>.Find(ctx,c.DB,id)
+ return domain.<%.Relation%>.Find(ctx,c.DB,c.ResourceID)
 }
 
 <%if .LockType%>type <%.Model%>Editor struct{
@@ -103,9 +107,7 @@ func(c *<%.Controller%>) Edit(ctx context.Context)(<%.Model%>Editor,error){
 
 <%end%>func(c *<%.Controller%>) Create(ctx context.Context)(web.Response,error){return c.save(ctx,0)}
 func(c *<%.Controller%>) Update(ctx context.Context)(web.Response,error){
- id,err:=web.ID(c.Request)
- if err!=nil{return nil,err}
- return c.save(ctx,id)
+ return c.save(ctx,c.ResourceID)
 }
 
 func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
@@ -145,11 +147,9 @@ func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
 }
 
 func(c *<%.Controller%>) Destroy(ctx context.Context)(web.Response,error){
- id,err:=web.ID(c.Request)
- if err!=nil{return nil,err}
  <%if .LockType%>version,ok:=c.version()
  if !ok{return c.reject(http.StatusBadRequest),nil}
- <%end%>_,err=domain.<%.Relation%>.Destroy(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ <%end%>_,err:=domain.<%.Relation%>.Destroy(ctx,c.DB,c.ResourceID<%if .LockType%>,version<%end%>)
  if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}
  return c.Redirect(string(c.Paths)),nil
 }

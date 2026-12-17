@@ -584,6 +584,7 @@ github.com/mbriggs/grail/tools/testlog.TestReferenceCounts
 github.com/mbriggs/grail/tools/testlog.TestSkipPolicy
 github.com/mbriggs/grail/tools/testlog.TestVerificationInventory
 github.com/mbriggs/grail/web.TestFilterBypass
+github.com/mbriggs/grail/web.TestRequireID
 github.com/mbriggs/grail/web.TestInheritedSelector
 github.com/mbriggs/grail/web.TestFilterTraces
 github.com/mbriggs/grail/web.TestHeadResponse

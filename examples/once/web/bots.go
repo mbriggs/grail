@@ -12,10 +12,7 @@ import (
 
 const botsPath = "/account/bots"
 
-type Bots struct {
-	ApplicationController
-	target int64
-}
+type Bots struct{ ApplicationController }
 
 func (c Bots) actions() web.Actions {
 	c.Heading, c.Paths = "Chat bots", botsPath
@@ -33,14 +30,8 @@ func (c Bots) actions() web.Actions {
 func (*Bots) Filters() web.Filters[*Bots] {
 	return web.Filters[*Bots]{
 		{Before: (*Bots).requireAdmin},
-		{Before: (*Bots).setBot, Only: []string{"Edit", "Update", "Destroy", "ResetKey"}},
+		{Before: (*Bots).RequireID, Only: []string{"Edit", "Update", "Destroy", "ResetKey"}},
 	}
-}
-
-func (c *Bots) setBot(context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	c.target = id
-	return nil, err
 }
 
 func (c *Bots) Index(ctx context.Context) ([]domain.BotListing, error) {
@@ -84,12 +75,12 @@ func (c *Bots) New(ctx context.Context) (botForm, error) {
 
 func (c *Bots) Edit(ctx context.Context) (botForm, error) {
 	c.Heading = "Edit bot"
-	edit, avatar, err := domain.BotForEdit(ctx, c.DB, c.UserID, c.target)
+	edit, avatar, err := domain.BotForEdit(ctx, c.DB, c.UserID, c.ResourceID)
 	if err != nil {
 		return botForm{}, err
 	}
 	alert, err := c.alert(ctx)
-	return botForm{BotEdit: edit, Action: c.Paths.Show(c.target), KeyPath: c.Paths.Show(c.target) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: alert}, err
+	return botForm{BotEdit: edit, Action: c.Paths.Show(c.ResourceID), KeyPath: c.Paths.Show(c.ResourceID) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: alert}, err
 }
 
 type botField = model.Field[domain.BotEdit, string]
@@ -102,16 +93,16 @@ func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	path := c.Paths.New()
-	if c.target != 0 {
-		path = c.Paths.Edit(c.target)
+	if c.ResourceID != 0 {
+		path = c.Paths.Edit(c.ResourceID)
 	}
 	if response, err := c.avatar(&edit.Avatar, path); response != nil || err != nil {
 		return response, err
 	}
-	if c.target == 0 {
+	if c.ResourceID == 0 {
 		err = domain.CreateBot(ctx, c.DB, c.UserID, edit)
 	} else {
-		err = domain.UpdateBot(ctx, c.DB, c.UserID, c.target, edit)
+		err = domain.UpdateBot(ctx, c.DB, c.UserID, c.ResourceID, edit)
 	}
 	if err == domain.ErrBot {
 		return c.redirectAlert(path, err.Error())
@@ -120,9 +111,9 @@ func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Bots) ResetKey(ctx context.Context) (web.Response, error) {
-	return c.moderated(botsPath, domain.ResetBotKey(ctx, c.DB, c.UserID, c.target))
+	return c.moderated(botsPath, domain.ResetBotKey(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *Bots) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(botsPath, domain.DeactivateBot(ctx, c.DB, c.UserID, c.target))
+	return c.moderated(botsPath, domain.DeactivateBot(ctx, c.DB, c.UserID, c.ResourceID))
 }

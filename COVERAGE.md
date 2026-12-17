@@ -5627,6 +5627,21 @@ the POST reaches the server. Removing the navigation guard lost the
 failed message. Grail gives deletion and revoked membership the same
 notice because the membership check cannot distinguish them.
 
+Rails scaffolds and Once’s bot controller load records in a before action.
+Grail’s optional [RequireID](web/resource_filter_test.go) filter sets
+`ResourceID` from the path. Domain reads and writes keep their existing
+queries and access checks. Removing the per-request reset leaked the
+prototype ID into Index. Chromium covered bots and room management.
+Generated shops passed on PostgreSQL and SQLite.
+
+Campfire and Stockroom dropped 42 lines together. The framework added
+11 lines, one method and one int64 per controller. A one-field Product
+controller went from 114 lines and 3,011 bytes to 108 and 3,003.
+On Go 1.27.5 darwin/arm64 the two web archives changed by −200,272 and
++676 bytes respectively. BenchmarkRouteFilter measured 12 allocations
+for a valid ID and 18 for a malformed ID with either implementation.
+Build time and linked binary size remain unmeasured.
+
 Campfire's `RoomScoped` filter replaces five parent ID parses across
 messages, attachments, mentions and involvement. Once loads membership
 in its filter. Grail checks access in each domain operation so writes

@@ -348,7 +348,7 @@ mux.HandleFunc("GET /products/{id}", web.Action(Products{DB: db}, (*Products).Sh
 
 Each request gets a shallow copy. Keep mutable request state off the
 prototype. Pointers, slices and maps still share their backing data.
-[Stockroom](../examples/store/web/routes.go) prepares member IDs before
+[Stockroom](../examples/store/web/products.go) prepares member IDs before
 calling an action. [Campfire](../examples/campfire/web/profile.go) uses
 `web.Dispatch` after authentication to supply a viewer and handle the
 returned error itself. Either guard can return early.
@@ -407,7 +407,7 @@ func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 func (*Products) Filters() web.Filters[*Products] {
     return web.Filters[*Products]{
         {Skip: "session", Only: []string{"Show"}},
-        {Before: (*Products).loadProduct, Only: []string{"Show", "Update"}},
+        {Before: (*Products).RequireID, Only: []string{"Show", "Update"}},
     }
 }
 
@@ -418,6 +418,14 @@ func (c Products) actions() web.Actions {
     })
 }
 ```
+
+The optional `RequireID` filter reads the positive integer `{id}` path
+parameter into `c.ResourceID`. Invalid or missing IDs return 404 before
+the action runs. Other actions start with a zero ID. Run access checks
+first if unauthorized callers should always receive the same response.
+Load the record in the action or its domain operation so writes can
+check access and read current data in the same transaction. For a named
+parent parameter such as `{room}`, use `web.PathID(c.Request, "room")`.
 
 Embed the exported parent by value. Grail reads each declaration once
 on a zero value at registration, parent first. Use method expressions

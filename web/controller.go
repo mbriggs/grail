@@ -17,10 +17,11 @@ import (
 // Controller holds the current request. Embed it by value and initialize
 // only dependencies and immutable defaults on the value passed to Action.
 type Controller struct {
-	Request  *http.Request
-	Views    *ViewSet
-	snapshot *ViewSnapshot
-	out      *buffer
+	Request    *http.Request
+	ResourceID int64 // Set by the optional RequireID filter.
+	Views      *ViewSet
+	snapshot   *ViewSnapshot
+	out        *buffer
 }
 
 // HeaderWriter lets cookie helpers work with a controller or an HTTP writer.
@@ -45,6 +46,7 @@ func (c *Controller) currentRequest() *http.Request { return c.Request }
 func (c *Controller) setRequest(r *http.Request, out *buffer) {
 	c.out = out
 	c.Request = r
+	c.ResourceID = 0
 	if c.Views != nil {
 		c.snapshot = c.Views.Snapshot()
 	}

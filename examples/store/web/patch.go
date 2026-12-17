@@ -53,7 +53,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 	if !valid {
 		return rejectPatch(400, "Invalid edit version."), nil
 	}
-	_, err := inventory.PatchProduct(ctx, c.DB, c.ID, version, edit)
+	_, err := inventory.PatchProduct(ctx, c.DB, c.ResourceID, version, edit)
 	if err != nil {
 		if !report.Single(err) {
 			return nil, err

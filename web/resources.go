@@ -13,6 +13,15 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
+// RequireID is a Before filter for actions that need a positive numeric
+// {id}. It sets ResourceID on the request controller or returns the same
+// error as ID. It does not load a record or check access.
+func (c *Controller) RequireID(context.Context) (Response, error) {
+	id, err := ID(c.Request)
+	c.ResourceID = id
+	return nil, err
+}
+
 // ID reads a positive int64 from the id route parameter. Missing or invalid
 // IDs return sql.ErrNoRows so Failure can respond with 404.
 func ID(r *http.Request) (int64, error) {
