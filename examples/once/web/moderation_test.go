@@ -221,6 +221,9 @@ func TestAccountMembers(t *testing.T) {
 	member := webtest.New(t, app, origin)
 	member.SetCookie(signInForTest(t, db))
 	if _, err := db.Exec(`UPDATE users SET name='Bea' WHERE id=2;
+ INSERT INTO searches(user_id,query) VALUES(2,'recent');
+ INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(2,'https://push.example.org','key','auth','agent',1,1);
  INSERT INTO rooms(name,type,creator_id) VALUES('Private',?,1);
  INSERT INTO memberships(room_id,user_id) VALUES (1,2),(2,1),(2,2);
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,2,'Keep me','m',1)`, domain.Direct); err != nil {
@@ -291,6 +294,16 @@ func TestAccountMembers(t *testing.T) {
  (SELECT count(*) FROM messages WHERE creator_id=2),(SELECT count(*) FROM sessions WHERE user_id=2)`).Scan(&rooms, &messages, &sessions)
 	if err != nil || rooms != 2 || messages != 1 || sessions != 0 {
 		t.Fatalf("rooms %d messages %d sessions %d: %v", rooms, messages, sessions, err)
+	}
+	user, err := domain.Users.Find(ctx, db, 2)
+	if err != nil || user.Status != "deactivated" || !strings.HasPrefix(user.Email(), "customer-deactivated-") || !strings.HasSuffix(user.Email(), "@example.org") {
+		t.Fatal("deactivation did not release the original address", err)
+	}
+	if n, err := domain.Searches.Count(ctx, db); err != nil || n != 0 {
+		t.Fatal("search history retained", n, err)
+	}
+	if n, err := domain.PushSubscriptions.Count(ctx, db); err != nil || n != 0 {
+		t.Fatal("push subscription retained", n, err)
 	}
 	signInForTest(t, db) // The original email is available again.
 }

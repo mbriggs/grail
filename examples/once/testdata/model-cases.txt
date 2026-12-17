@@ -32,3 +32,10 @@ user/bannable 4,11,22 | web.TestPeopleVisibility,domain.TestBanAddresses,domain.
 user/role 4,8,15 | web.TestInvitation,web.TestRoomManagement,web.TestModeration | Enforce roles at registration, room creation, creator edits and administration.
 user/transferable 4,8,16,25,33 | domain.TestTransfer,domain.TestTransferExpiry,domain.TestTransferRecheck | Bind four-hour links to credentials and recheck active status on redemption. Name and email changes preserve links.
 user/avatar 4,10,16,20,25,33 | web.TestAvatarVariants,web.TestPortrait,web.TestFirstRun | Decode uploads before publication and ignore claimed dimensions. No pre-uploaded blob references. Leave existing avatars alone on unrelated edits.
+user 4 | domain.TestFirstName | Use the first word in greetings.
+user 9,14,22,30 | domain.TestRegistrationPassword,web.TestProfileChallengeLimit,web.TestProfileCredentials,reset.TestAdminReset | Check the current password for credential changes and store blank email as NULL. Reject passwords beyond bcrypt's 72-byte limit even on direct writes.
+user 38,47 | web.TestPasswordRecovery,web.TestResetAccess,domain.TestResetExpiry,domain.TestSessionCredentialFence | Require an active recipient and recheck the password, address and expiry at the write.
+user 60,66 | web.TestInvitation | Grant all open rooms in the signup transaction with mentions enabled. Grail memberships omit Rails bookkeeping timestamps.
+user 78,90 | web.TestAccountMembers | Keep direct history, release the address with a random suffix and remove sessions, searches and push endpoints.
+user 96,104,112,123,134,143,152 | domain.TestCredentialCommit,domain.TestProfileRotation,web.TestProfileCredentials,reset.TestAdminReset | Revoke only the owner's devices on password change and disconnect after commit, even across a second save. Rollback and ordinary profile edits preserve access.
+user_password_reset 9,19 | domain.TestResetRace,web.TestPasswordRecovery | Release two requests after both token lookups and hashes. Only the winning password and session work. A stale lookup cannot authorize a second write.

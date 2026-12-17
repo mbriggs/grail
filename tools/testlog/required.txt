@@ -753,6 +753,9 @@ github.com/mbriggs/grail/examples/once/domain.TestBotCredentials
 github.com/mbriggs/grail/examples/once/domain.TestBanAddresses
 github.com/mbriggs/grail/examples/once/domain.TestBanRollback
 github.com/mbriggs/grail/examples/once/domain.TestSessionCredentialFence
+github.com/mbriggs/grail/examples/once/domain.TestCredentialCommit
+github.com/mbriggs/grail/examples/once/domain.TestRegistrationPassword
+github.com/mbriggs/grail/examples/once/domain.TestResetRace
 github.com/mbriggs/grail/examples/once/domain.TestResetExpiry
 github.com/mbriggs/grail/examples/once/domain.TestSessionActivity
 github.com/mbriggs/grail/examples/once/domain.TestBotDirectory

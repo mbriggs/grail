@@ -95,6 +95,9 @@ keep their account. For someone without an address, open their profile
 from **All people** as an administrator and share the auto-login link
 privately. They can edit their name, avatar and bio. Email and password
 changes require the current password. Password resets need an address.
+New passwords must contain a non-whitespace character and fit within
+72 UTF-8 bytes. A password change revokes all sessions and push
+subscriptions for that account. The changing browser gets a new session.
 
 ## Change the account stylesheet
 

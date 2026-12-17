@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/record/sqlite"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type Registration struct {
@@ -18,14 +17,17 @@ type Registration struct {
 	Avatar   []byte
 }
 
-var ErrRegistration = errors.New("provide a name, email address and password of at most 72 bytes")
+var ErrRegistration = errors.New("provide a name, email address and nonblank password of at most 72 bytes")
 
 func (input Registration) credentials() (string, string, error) {
 	address, err := NormalizeEmail(input.Email)
-	if err != nil || address == "" || strings.TrimSpace(input.Name) == "" || len(input.Password) == 0 || len(input.Password) > 72 {
+	if err != nil || address == "" || strings.TrimSpace(input.Name) == "" {
 		return "", "", ErrRegistration
 	}
-	digest, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	digest, err := passwordDigest(input.Password)
+	if errors.Is(err, ErrPassword) {
+		return "", "", ErrRegistration
+	}
 	if err != nil {
 		return "", "", err
 	}

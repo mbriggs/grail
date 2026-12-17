@@ -70,6 +70,15 @@ func TestInvitation(t *testing.T) {
 	if user, err := domain.Users.Find(ctx, db, 2); err != nil || user.Role != "member" {
 		t.Fatal(user.Role, err)
 	}
+	memberships, err := domain.Memberships.Where(domain.Memberships.UserID.Eq(2)).Order(domain.Memberships.RoomID.Asc()).All(ctx, db)
+	if err != nil || len(memberships) != 2 {
+		t.Fatal("new member grants", err)
+	}
+	for i, id := range []int64{1, 3} {
+		if m := memberships[i]; m.RoomID != id || m.Involvement != "mentions" {
+			t.Fatal(m.RoomID, m.Involvement)
+		}
+	}
 	room := guest.Get("/rooms/1", 200)
 	guest.Get("/rooms/2", 404)
 	guest.Get("/rooms/3", 200)

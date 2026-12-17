@@ -7094,3 +7094,13 @@ TestBanAddresses reproduced nine unwanted bans from directly stored
 sessions and a missed IPv6 match. Rechecking addresses during session
 deletion fixed both. TestBanRollback aborts the subsequent insert and
 checks that status and session survive. Both passed twice under race.
+
+### Campfire password changes
+
+Once passed 20 user and password reset cases with 64 assertions.
+TestResetRace releases both requests after both lookups. Removing the
+digest predicate from the update let both resets commit and failed the
+test. Two race runs passed with the predicate restored. Registration
+accepted an all-whitespace password before sharing the reset check.
+Once disables model password validations. Grail enforces the 72-byte
+bcrypt limit on the server even for multibyte input.
