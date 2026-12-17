@@ -1,6 +1,11 @@
 package domain
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/mbriggs/grail/record/sqlite"
+)
 
 func TestDirectLookup(t *testing.T) {
 	ctx := t.Context()
@@ -46,4 +51,59 @@ func TestDirectLookup(t *testing.T) {
 		create(Direct, 2, id)
 	}
 	check()
+}
+
+func TestDirectRoomOwner(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(2)
+	other, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err := other.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		t.Fatal(err)
+	}
+
+	pair := RoomChange{Type: Direct, Users: []int64{2}}
+	existing, err := pair.Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollback := errors.New("rollback owner")
+	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		found, err := pair.Save(ctx, tx, 1, 0)
+		if err != nil || found.ID != existing.ID {
+			t.Fatal(found.ID, err)
+		}
+		// Even a lookup that didn't write must retain the writer reservation.
+		_, err = other.ExecContext(ctx, "BEGIN IMMEDIATE")
+		var busy interface{ Code() int }
+		if !errors.As(err, &busy) || busy.Code() != 5 {
+			t.Fatalf("expected SQLITE_BUSY, got %v", err)
+		}
+		bad := RoomChange{Type: Direct, Users: []int64{999}}
+		if _, err := bad.Save(ctx, tx, 1, 0); !errors.Is(err, ErrRoomInput) {
+			t.Fatal(err)
+		}
+		check := Rooms.Where(Rooms.Type.Eq(Direct))
+		if count, err := check.Count(ctx, tx); err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
+		if _, err := (RoomChange{Type: Direct}).Save(ctx, tx, 1, 0); err != nil {
+			return err
+		}
+		return rollback
+	})
+	if err != rollback {
+		t.Fatal(err)
+	}
+	if _, err := other.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.ExecContext(ctx, "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"rooms WHERE type='Rooms::Direct'": 1, "memberships WHERE room_id<>1": 2})
 }

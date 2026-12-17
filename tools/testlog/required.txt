@@ -102,6 +102,7 @@ github.com/mbriggs/grail/arel.TestFrameParameters
 github.com/mbriggs/grail/arel.TestOffsetArguments
 github.com/mbriggs/grail/record.TestInventoryWindows
 github.com/mbriggs/grail/arel.TestLocks
+github.com/mbriggs/grail/arel.TestJoinedLockScope
 github.com/mbriggs/grail/arel.TestOuterJoinLock
 github.com/mbriggs/grail/recordgen.TestReservedRelationMethods
 github.com/mbriggs/grail/arel.TestLockTargets
@@ -724,6 +725,7 @@ github.com/mbriggs/grail/examples/once/web.TestRoomPrecedence
 github.com/mbriggs/grail/examples/once/domain.TestMembershipRevocation
 github.com/mbriggs/grail/examples/once/domain.TestConcurrentVisits
 github.com/mbriggs/grail/examples/once/domain.TestDirectLookup
+github.com/mbriggs/grail/examples/once/domain.TestDirectRoomOwner
 github.com/mbriggs/grail/examples/once/domain.TestDirectRoomRace
 github.com/mbriggs/grail/examples/once/domain.TestDirectNames
 github.com/mbriggs/grail/examples/once/domain.TestSidebarParticipants

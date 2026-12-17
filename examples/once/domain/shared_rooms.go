@@ -202,7 +202,7 @@ type RoomChange struct {
 	Users      []int64
 }
 
-func (change RoomChange) Save(ctx context.Context, db *sql.DB, user, id int64) (Room, error) {
+func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
 	if change.Type == Direct {
 		if id != 0 {
 			return Room{}, ErrRoomInput

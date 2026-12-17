@@ -7161,3 +7161,16 @@ separate channel uploads, thread visibility, mixed-case Slack identity,
 broken downloads, retries and Chromium progress. The [inventory](examples/once/testdata/inventory.rb)
 checks all 994 case locations across 146 files against named tests.
 It checks mapping completeness only.
+
+### Direct room cutover
+
+Once passed six direct room cases with 13 assertions. The PostgreSQL
+port passed TestDirectConcurrency and TestDirectRoomLock. Their
+replacements keep twelve competing writers in TestDirectRoomRace and
+check exact participants and missing IDs in TestDirectLookup and
+TestDirectRoomOwner. Accepting sqlite.DB in RoomChange.Save lets the
+caller roll back room creation with related work, without a second API.
+SQLite reserves the writer even on a hit. A deferred transaction let
+a second writer in and failed TestDirectRoomOwner. PostgreSQL retains
+row-level concurrency. Removing LockOf from arel.TestJoinedLockScope
+locked the joined row too. Both unmodified runs passed under race.

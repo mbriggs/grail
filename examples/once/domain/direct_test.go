@@ -11,7 +11,7 @@ import (
 
 func TestDirectRoomRace(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	db.SetMaxOpenConns(6)
+	db.SetMaxOpenConns(12)
 	ctx := t.Context()
 	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
@@ -28,7 +28,7 @@ func TestDirectRoomRace(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	start := make(chan struct{})
-	for i := range 6 {
+	for i := range 12 {
 		user := int64(i%2 + 1)
 		wg.Go(func() {
 			<-start

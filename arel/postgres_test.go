@@ -343,3 +343,25 @@ func TestRangeSubtype(t *testing.T) {
 	ids(t, db, q.Where(sizes.Contains("medium")), 1)
 	ids(t, db, q.Where(sizes.Contains("large")))
 }
+
+// A joined lookup in a savepoint locks only the selected alias. The
+// outer transaction owns that lock after the savepoint is released.
+func TestJoinedLockScope(t *testing.T) {
+	db, _, q := fixture(t)
+	ctx := t.Context()
+	other, err := pgx.ConnectConfig(ctx, db.Config())
+	must(t, err)
+	defer other.Close(ctx)
+	owner, err := db.Begin(ctx)
+	must(t, err)
+	defer owner.Rollback(ctx)
+	peer := arel.JoinOnAs[item](q, "peer", arel.Ref[item]("peer", id).Eq(2))
+	joined := q.As("target").Where(id.Eq(1)).Join(peer).ForUpdate().LockOf("target")
+	must(t, record.TransactionFunc(ctx, owner, func(tx pgx.Tx) error {
+		ids(t, tx, joined, 1)
+		return nil
+	}))
+	ids(t, other, q.ForUpdate().SkipLocked(), 2, 3)
+	must(t, owner.Rollback(ctx))
+	ids(t, other, q.ForUpdate().NoWait(), 1, 2, 3)
+}
