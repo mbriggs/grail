@@ -86,6 +86,7 @@ func TestNewApp(t *testing.T) {
 			}
 			testShop()
 			inApp("g", "scaffold", "Product", "name:string", "inventory_count:integer")
+			command(bin, "fmt", "--check", ".")
 			command(bin, "db:prepare")
 			edit := func(file, from, to string) {
 				t.Helper()
@@ -251,6 +252,7 @@ func TestNewApp(t *testing.T) {
 				}
 			}
 			notice := command(bin, "g", "authentication")
+			command(bin, "fmt", "--check", "web/templates/session", "web/templates/passwords", "domain/password_mailer")
 			if !bytes.Contains(notice, []byte("existing and new controllers embedding ApplicationController")) {
 				t.Fatal("missing access change warning", string(notice))
 			}

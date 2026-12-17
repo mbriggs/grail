@@ -19,6 +19,7 @@ import (
 
 	"github.com/jinzhu/inflection"
 	"github.com/mbriggs/grail/internal/naming"
+	"github.com/mbriggs/grail/internal/view"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/recordgen"
 )
@@ -45,7 +46,8 @@ func (r resource) render(name string) ([]byte, error) {
 		return nil, err
 	}
 	if strings.HasSuffix(name, ".html") || strings.HasSuffix(name, ".text") {
-		return b.Bytes(), nil
+		src, err := view.Format(name+".grail", b.String())
+		return []byte(src), err
 	}
 	return format.Source(b.Bytes())
 }

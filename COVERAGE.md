@@ -5980,6 +5980,14 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Generated template formatting
+
+Rails' ERB scaffold writes indented view templates. Grail formats the
+expanded HTML and text with the same formatter as the editor. A new
+SQLite shop with Product, Review and authentication failed `bin/grail
+fmt --check .` before this change and passed after it. TestNewApp checks
+the generated scaffold and authentication files before application edits.
+
 ### SQLite checkpoint ownership
 
 Once's `test/lib/sqlite_wal_checkpoint_test.rb` passed 16 tests and 55
