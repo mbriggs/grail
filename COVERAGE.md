@@ -7071,3 +7071,10 @@ TestMessageSnapshot warmed a card, committed an edit on another WAL
 connection without changing the timestamp and verified the next HTTP
 read. The snapshot, fragment, access and memory tests passed under
 the race detector. See D60 for the difference in caching strategy.
+
+Once room counter suites passed 17 tests and 84 assertions. With the
+insert trigger missing, startup left one stale room and two triggers.
+TestCountRecovery checks the SQL restore before boot and the repair
+after a foreign write. TestCountRepairTransaction caught an overlay
+that checked names alone. Five race runs and three after tightening
+the restore check passed, along with the server and worker boot tests.

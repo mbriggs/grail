@@ -1,4 +1,6 @@
 ALTER TABLE rooms ADD COLUMN messages_count INTEGER NOT NULL DEFAULT 0 CHECK(messages_count >= 0);
+
+-- Repair message counts
 UPDATE rooms SET messages_count = (SELECT count(*) FROM messages WHERE room_id = rooms.id);
 
 CREATE TRIGGER count_message AFTER INSERT ON messages

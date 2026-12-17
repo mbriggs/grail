@@ -3268,6 +3268,21 @@ Mailer adds 150 lines and 197 test lines. Queue queries and transactions
 are unchanged. Generated output size, build and allocation costs remain
 unmeasured.
 
+### D118. Who repairs Campfire room counts?
+
+Once extends Rails schema load and migration tasks because its Ruby
+dump omits SQLite triggers. Grail's SQL dump includes the triggers.
+Keep the counter invariant in [Campfire's database package](examples/once/db/counts.go).
+The migration supplies both the original definitions and the repair
+script. Checking at startup also catches later damage without adding
+application hooks to the CLI. Use worker check after a table rebuild.
+
+A healthy boot adds one catalog read. A repair takes the SQLite writer,
+rechecks, recounts every room and restores the triggers atomically.
+The binary embeds the SQL migrations for use outside the checkout.
+Development launches check the on-disk migrations for pending changes.
+No per-post queries, generated record changes or public APIs are needed.
+
 ## Pending
 
 None.

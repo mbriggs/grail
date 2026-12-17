@@ -20,6 +20,7 @@ begin
 
   root = File.expand_path("../../..", __dir__)
   packages = {
+    "boot" => "examples/once/internal/boot",
     "cache" => "cache", "view" => "internal/view", "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
     "sqlite" => "record/sqlite", "worker" => "examples/once/cmd/worker", "mailer" => "mailer",
     "web" => "examples/once/web", "domain" => "examples/once/domain",
@@ -53,7 +54,7 @@ begin
     if kind == "models"
       suites = mapped.map(&:first).uniq
       pending = expected.reject { |file, _| suites.include?(file) }
-      raise "Unexpected remaining model cases" unless pending.size == 244
+      raise "Unexpected remaining model cases" unless pending.size == 227
       expected -= pending
     end
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort

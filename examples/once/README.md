@@ -34,6 +34,15 @@ or choose **Clear search field** to reset the query without deleting
 history. **Clear recent searches** removes your ten most recent queries
 after confirmation. Visiting a shared search URL leaves history unchanged.
 
+The server and worker check the three room count triggers at startup.
+After rebuilding the messages table, run `go run ./cmd/worker check`
+with the deployment environment before reopening traffic. Missing or
+changed triggers cause a full recount and replacement in one write
+transaction. Healthy triggers require only a catalog read. For manual
+changes to `rooms.messages_count` with intact triggers, run the
+`UPDATE rooms` recount from the [migration](db/migrate/20261216224700_message_counts.sql)
+in a maintenance window.
+
 For an existing database, run `go run ./cmd/reindex` after applying
 the message search migration or bulk importing messages. Use the same
 `GRAIL_SQLITE_PATH` as the server. The command processes 100 messages

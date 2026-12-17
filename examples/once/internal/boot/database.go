@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/mbriggs/grail/examples/once/db"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
@@ -30,9 +31,21 @@ func Database(ctx context.Context) (*sql.DB, error) {
 	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
 		return nil, errors.New("check GRAIL_SQLITE_PATH or run bin/grail db:prepare")
 	}
-	runner := migrate.Runner{SQLitePath: dbPath, Sources: []fs.FS{os.DirFS("db/migrate")}}
+	// Check migrations added since compilation when running in a checkout.
+	var migrations fs.FS = database.Migrations
+	if _, err := os.Stat("db/migrate"); !os.IsNotExist(err) {
+		migrations = os.DirFS("db/migrate")
+	}
+	runner := migrate.Runner{SQLitePath: dbPath, Sources: []fs.FS{migrations}}
 	if err := runner.Check(startup); err != nil {
 		return nil, err
 	}
-	return sqlite.OpenWithBackgroundCheckpoints(startup, dbPath)
+	db, err := sqlite.OpenWithBackgroundCheckpoints(startup, dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := database.EnsureMessageCounts(startup, db); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	return db, nil
 }
