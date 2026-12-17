@@ -144,6 +144,9 @@ func Routes(db *sql.DB) (*Application, error) {
 	}
 	public := http.NewServeMux()
 	handler := routes(base, names, passwords, public)
+	uploads := web.NewUploadLimit(2)
+	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: limit, uploads: uploads}
+	web.NewRoutes(public).Scope("rooms/{room}/{bot_key}").Resources("messages", "id", bots.actions())
 	public.Handle("GET /assets/{name}", static)
 	public.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
@@ -151,12 +154,12 @@ func Routes(db *sql.DB) (*Application, error) {
 		http.ServeFileFS(w, r, worker, "service-worker.js")
 	})
 	public.Handle("GET /cable", sockets)
-	forms := web.FormProtection{SessionCookie: sessionCookie, MaxUploads: 2, MaxBytes: (1 << 20) + (64 << 10)}
+	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
 	forms.MaxMultipartBytes = max(forms.MaxBytes, int64(limit)+(64<<10))
 	if limit == 0 {
 		forms.MaxMultipartBytes = math.MaxInt64
 	}
-	public.Handle("/", forms.Handler(web.RequestIDs(web.ReportErrors(handler))))
+	public.Handle("/", forms.Handler(uploads.Handler(web.RequestIDs(web.ReportErrors(handler)))))
 	return &Application{public, sockets}, nil
 }
 

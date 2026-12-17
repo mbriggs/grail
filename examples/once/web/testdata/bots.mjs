@@ -1,3 +1,4 @@
+import {execFileSync} from "node:child_process"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -21,6 +22,24 @@ try {
   await click("Save bot")
   const first = await command.inputValue()
   assert.match(first,/\/rooms\/1\/3-\w+\/messages$/)
+  // Read the four commands from the page. Never run page text in a shell.
+  const commands = await page.locator(".bot fieldset").first().locator("input").evaluateAll(items=>items.map(x=>x.value))
+  assert.equal(commands.length,4)
+  for (const line of commands) {
+    const parts = line.match(/^curl (?:-H '(Authorization: Bearer [A-Za-z0-9-]+)' )?(-d 'Hello!'|-F "attachment=@\/path\/to\/file") (\S+)$/)
+    assert.ok(parts)
+    const [,auth,data,target] = parts
+    assert.equal(new URL(target).origin,url)
+    const args = ["-q","--noproxy","*","--silent","--max-time","5","--write-out","%{http_code}"]
+    if (auth) args.push("-H",auth)
+    if (data.startsWith("-d")) args.push("-d","Hello!")
+    else args.push("-F","attachment=@assets/campfire-icon.png")
+    assert.equal(execFileSync("curl",[...args,target],{encoding:"utf8"}),"201")
+  }
+  const room = await context.newPage()
+  await room.goto(url+"/rooms/1")
+  assert.equal(await room.locator('article[data-creator="3"]').count(),4)
+  await room.close()
   for (const [width,colorScheme] of [[1280,"light"],[375,"dark"]]) {
     await page.emulateMedia({colorScheme})
     await page.setViewportSize({width,height:720})

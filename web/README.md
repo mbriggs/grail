@@ -24,6 +24,24 @@ Still check the file size with `SingleFile` or a permitted file header.
 Go may spool multipart files to disk before CSRF validation. Set a
 matching request limit at the proxy and budget temporary storage.
 
+For one budget shared by browser forms and API uploads, leave
+`MaxUploads` at zero and create `uploads := web.NewUploadLimit(2)` at
+startup. Mount `forms.Handler(uploads.Handler(browser))`. In the API,
+authenticate and validate the file first. Reserve a slot before decoding.
+
+```go
+release, ok := uploads.Try()
+if !ok {
+    w.Header().Set("Retry-After", "1")
+    http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
+    return
+}
+defer release()
+```
+
+See [Campfire’s bot endpoint](../examples/once/web/bot_messages.go)
+for a controller sharing the browser’s image processing budget.
+
 ## Public assets
 
 Read a dedicated public directory once at boot. For example, with

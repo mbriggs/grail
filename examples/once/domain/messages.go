@@ -55,6 +55,24 @@ type Draft struct {
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
 func (d Draft) Publish(ctx context.Context, db *sql.DB, room, user int64, render func(Post) ([]byte, error)) ([]byte, error) {
+	return d.publish(ctx, db, room, user, "", render)
+}
+
+// PublishAsBot rechecks the presented key after file preparation under
+// the same writer lock as membership, insertion and broadcast.
+func (d Draft) PublishAsBot(ctx context.Context, db *sql.DB, room int64, key string, render func(Post) ([]byte, error)) (int64, error) {
+	var id int64
+	_, err := d.publish(ctx, db, room, 0, key, func(post Post) ([]byte, error) {
+		id = post.ID
+		return render(post)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func (d Draft) publish(ctx context.Context, db *sql.DB, room, user int64, key string, render func(Post) ([]byte, error)) ([]byte, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return nil, err
@@ -64,6 +82,13 @@ func (d Draft) Publish(ctx context.Context, db *sql.DB, room, user int64, render
 		clientID = rand.Text()
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
+		if user == 0 {
+			bot, err := AuthenticateBot(ctx, tx, key)
+			if err != nil {
+				return nil, err
+			}
+			user = bot
+		}
 		author, err := memberName(ctx, tx, room, user)
 		if err != nil {
 			return nil, err

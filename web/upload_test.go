@@ -344,3 +344,34 @@ func TestMultipartLimit(t *testing.T) {
 		check(r, 413)
 	}
 }
+
+func TestSharedUploadLimit(t *testing.T) {
+	slots := web.NewUploadLimit(1)
+	handler := slots.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if release, ok := slots.Try(); ok {
+			release()
+			t.Fatal("file processing did not reserve slot")
+		}
+		w.WriteHeader(204)
+	}))
+	send := func() int {
+		r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "photo.jpg"})
+		if err := r.ParseMultipartForm(1024); err != nil {
+			t.Fatal(err)
+		}
+		defer r.MultipartForm.RemoveAll()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	release, ok := slots.Try()
+	if !ok || send() != 503 {
+		t.Fatal("API upload did not exclude browser upload")
+	}
+	release()
+	for attempt := range 2 {
+		if got := send(); got != 204 {
+			t.Fatalf("after release, upload %d: got %d, want 204", attempt+1, got)
+		}
+	}
+}

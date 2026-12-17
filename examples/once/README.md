@@ -31,6 +31,19 @@ The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.
 
+## Post from a bot
+
+As an administrator, open **Account settings → Chat bots** and add a
+bot. It joins open rooms automatically. Copy a command for the destination
+room. The text command sends the raw body. For files, replace
+`/path/to/file` with a local path. A successful post returns 201 and
+the message URL in `Location`.
+
+Prefer the bearer header because URLs can appear in access logs. Treat
+both forms of the command as credentials. Generating a new key invalidates
+the old one, including for uploads still in progress. The webhook field
+stores the destination. Outgoing delivery is still pending.
+
 ## Follow a request
 
 Start in [routes.go](web/routes.go). Each controller binds its public

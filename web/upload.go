@@ -94,20 +94,40 @@ func ReadUpload(header *multipart.FileHeader) ([]byte, error) {
 	return data, nil
 }
 
-// After form parsing and CSRF validation, bound concurrent file handlers
-// across avatars, emoji and messages. Plain multipart posts need no slot.
-func limitUploads(next http.Handler, maxUploads int) http.Handler {
-	slots := make(chan struct{}, maxUploads)
+// UploadLimit shares a bound on expensive file processing across handlers.
+type UploadLimit struct{ slots chan struct{} }
+
+// NewUploadLimit allows n simultaneous uploads. The limit must be positive.
+func NewUploadLimit(n int) *UploadLimit {
+	if n < 1 {
+		panic("web: expected a positive upload limit")
+	}
+	return &UploadLimit{make(chan struct{}, n)}
+}
+
+// Try reserves one processing slot without waiting. If it succeeds,
+// defer the returned release function exactly once until processing finishes.
+func (l *UploadLimit) Try() (release func(), ok bool) {
+	select {
+	case l.slots <- struct{}{}:
+		return func() { <-l.slots }, true
+	default:
+		return nil, false
+	}
+}
+
+// Handler admits parsed file uploads. Wrap it inside FormProtection so
+// invalid CSRF tokens and ordinary text forms never compete for slots.
+func (l *UploadLimit) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
-			select {
-			case slots <- struct{}{}:
-				defer func() { <-slots }()
-			default:
+			release, ok := l.Try()
+			if !ok {
 				w.Header().Set("Retry-After", "1")
 				http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
 				return
 			}
+			defer release()
 		}
 		next.ServeHTTP(w, r)
 	})

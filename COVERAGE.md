@@ -6033,3 +6033,15 @@ capture widths. Comparing captures exposed missing room links, local
 times and avatars. Grail now renders them with the results. The theme
 and boost controls still differ. Ordering direct participants by the
 membership index removed the temporary sort from the new title lookup.
+
+### Campfire bot access
+
+[Chromium](examples/once/web/testdata/bots.mjs) reads four commands from
+the administrator page and runs curl with explicit arguments against the
+test server. Both text and file posts work with a bearer header or a URL
+key. The room shows four posts by the bot. [TestBotRotationDuringPost](examples/once/web/bot_messages_test.go)
+rotates the key on the first body read. An overlay trusting the original
+identity returned 201 instead of 403. Removing the second administrator
+check independently exposed credentials after demotion in TestBotDirectory.
+A generated shop shared one upload slot between a batch import and browser
+forms. The form received 503 during the import and 201 after release.

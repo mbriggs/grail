@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -70,11 +69,7 @@ func (c *Bots) Commands(id int64, key string) []command {
 	if !commandHost.MatchString(c.Request.Host) {
 		return nil
 	}
-	scheme := "http"
-	if web.IsHTTPS(c.Request) {
-		scheme = "https"
-	}
-	base := fmt.Sprintf("%s://%s/rooms/%d/", scheme, c.Request.Host, id)
+	base := absoluteURL(c.Request, web.Paths("/rooms").Show(id)+"/")
 	path := base + key + "/messages"
 	api := base + "bot/messages"
 	bearer := "curl -H 'Authorization: Bearer " + key + "' "

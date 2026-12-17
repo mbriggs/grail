@@ -85,7 +85,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		panic("web: negative MaxUploads")
 	}
 	if p.MaxUploads > 0 {
-		next = limitUploads(next, p.MaxUploads)
+		next = NewUploadLimit(p.MaxUploads).Handler(next)
 	}
 	if p.MaxBytes == 0 {
 		p.MaxBytes = 64 << 10
