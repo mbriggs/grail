@@ -19,6 +19,7 @@ var ErrBoost = errors.New("enter a boost of up to 16 characters")
 type Reaction struct {
 	ID, MessageID, BoosterID int64
 	Name, Avatar             string
+	CreatedAt                time.Time
 	Body                     Body
 }
 
@@ -29,15 +30,32 @@ func (r *Reaction) setText(text string) {
 
 // Boosts have shallow URLs. Resolve the room through the viewer's membership
 // again inside each write transaction.
-type BoostTarget struct{ MessageID, Viewer int64 }
+type BoostTarget struct {
+	MessageID, Viewer int64
+	bot               *BotMessage
+}
+
+func (m BotMessage) Boosts() BoostTarget {
+	return BoostTarget{MessageID: m.ID, bot: &m}
+}
 
 func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, error) {
+	if b.bot != nil {
+		ref, err := b.bot.resolve(ctx, db)
+		if err != nil {
+			return 0, Reaction{}, err
+		}
+		b.Viewer = ref.Viewer
+	}
 	var room int64
 	var photo avatarLink
 	r := Reaction{MessageID: b.MessageID, BoosterID: b.Viewer}
 	err := sqlite.ScanRow(ctx, db, `SELECT m.room_id,u.name,`+avatarFields+` FROM messages m
  JOIN memberships a ON a.room_id=m.room_id JOIN users u ON u.id=a.user_id`+avatarJoins+`
  WHERE m.id=? AND u.id=? AND u.status='active'`, []any{b.MessageID, b.Viewer}, &room, &r.Name, &photo.secret, &photo.version)
+	if err == nil && b.bot != nil && room != b.bot.Room {
+		return 0, Reaction{}, sql.ErrNoRows
+	}
 	if err == nil {
 		r.Avatar, err = photo.path(b.Viewer, r.Name)
 	}
@@ -46,12 +64,12 @@ func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, e
 
 func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (Post, error) {
-		room, _, err := b.room(ctx, db)
+		room, actor, err := b.room(ctx, db)
 		if err != nil {
 			return Post{}, err
 		}
 		posts := []Post{{ID: b.MessageID, RoomID: room}}
-		err = loadBoosts(ctx, db, b.Viewer, posts)
+		err = loadBoosts(ctx, db, actor.BoosterID, posts)
 		return posts[0], err
 	})
 }
@@ -107,46 +125,48 @@ func loadBoosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post) e
 	return expandShortcodes(ctx, db, bodies)
 }
 
-func (b BoostTarget) Add(ctx context.Context, db *sql.DB, text string, render func(Reaction) ([]byte, error)) error {
+func (b BoostTarget) Add(ctx context.Context, db *sql.DB, text string, render func(Reaction) ([]byte, error)) (Reaction, error) {
 	if strings.TrimSpace(text) == "" || !utf8.ValidString(text) || strings.ContainsRune(text, 0) || utf8.RuneCountInString(text) > 16 {
-		return ErrBoost
+		return Reaction{}, ErrBoost
 	}
 	return b.change(ctx, db, render, func(tx *sqlite.Tx, r *Reaction) error {
-		row, err := Boosts.Create(ctx, tx, Boosts.MessageID.Set(b.MessageID), Boosts.BoosterID.Set(b.Viewer), Boosts.Content.Set(text), Boosts.CreatedAt.Set(time.Now().UnixMicro()))
+		row, err := Boosts.Create(ctx, tx, Boosts.MessageID.Set(b.MessageID), Boosts.BoosterID.Set(r.BoosterID), Boosts.Content.Set(text), Boosts.CreatedAt.Set(time.Now().UnixMicro()))
 		if err != nil {
 			return err
 		}
 		r.ID = row.ID
+		r.CreatedAt = time.UnixMicro(row.CreatedAt).UTC()
 		r.setText(text)
 		return expandShortcodes(ctx, tx, []*Body{&r.Body})
 	})
 }
 
 func (b BoostTarget) Remove(ctx context.Context, db *sql.DB, id int64, render func(Reaction) ([]byte, error)) error {
-	return b.change(ctx, db, render, func(tx *sqlite.Tx, r *Reaction) error {
-		n, err := Boosts.Where(Boosts.ID.Eq(id), Boosts.MessageID.Eq(b.MessageID), Boosts.BoosterID.Eq(b.Viewer)).DeleteAll(ctx, tx)
+	_, err := b.change(ctx, db, render, func(tx *sqlite.Tx, r *Reaction) error {
+		n, err := Boosts.Where(Boosts.ID.Eq(id), Boosts.MessageID.Eq(b.MessageID), Boosts.BoosterID.Eq(r.BoosterID)).DeleteAll(ctx, tx)
 		if err == nil && n == 0 {
 			return sql.ErrNoRows
 		}
 		r.ID = id
 		return err
 	})
+	return err
 }
 
-func (b BoostTarget) change(ctx context.Context, db *sql.DB, render func(Reaction) ([]byte, error), write func(*sqlite.Tx, *Reaction) error) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func (b BoostTarget) change(ctx context.Context, db *sql.DB, render func(Reaction) ([]byte, error), write func(*sqlite.Tx, *Reaction) error) (Reaction, error) {
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Reaction, error) {
 		room, r, err := b.room(ctx, tx)
 		if err != nil {
-			return err
+			return Reaction{}, err
 		}
 		if err := write(tx, &r); err != nil {
-			return err
+			return Reaction{}, err
 		}
 		payload, err := render(r)
 		if err != nil {
-			return err
+			return Reaction{}, err
 		}
 		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(room), payload)
-		return err
+		return r, err
 	})
 }

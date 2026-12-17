@@ -50,7 +50,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 		return status(400), nil
 	}
 	render := appendBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
-	err = c.target.Add(ctx, c.DB, input.Content, render)
+	_, err = c.target.Add(ctx, c.DB, input.Content, render)
 	if report.Single(err) && errors.Is(err, domain.ErrBoost) {
 		return status(422), nil
 	}

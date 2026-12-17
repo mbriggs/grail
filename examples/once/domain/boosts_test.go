@@ -31,11 +31,11 @@ func TestBoosts(t *testing.T) {
 	if _, err := guest.List(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("guest list", err)
 	}
-	if err := guest.Add(ctx, db, "Hi", render); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := guest.Add(ctx, db, "Hi", render); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("guest write", err)
 	}
 	for _, text := range []string{"", " ", "01234567890123456", "x\x00", "\xff"} {
-		if err := member.Add(ctx, db, text, render); !errors.Is(err, ErrBoost) {
+		if _, err := member.Add(ctx, db, text, render); !errors.Is(err, ErrBoost) {
 			t.Fatal(text, err)
 		}
 	}
@@ -43,12 +43,12 @@ func TestBoosts(t *testing.T) {
 		exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	}
 	fail()
-	if err := member.Add(ctx, db, "lost", render); err == nil {
+	if _, err := member.Add(ctx, db, "lost", render); err == nil {
 		t.Fatal("accepted failed append")
 	}
 	exec("DROP TRIGGER offline")
 	for _, text := range []string{"<script>", "🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥"} {
-		if err := member.Add(ctx, db, text, render); err != nil {
+		if _, err := member.Add(ctx, db, text, render); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,7 +57,7 @@ func TestBoosts(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	id := list.Boosts[0].ID
-	for _, target := range []BoostTarget{{1, 1}, {2, 2}, guest} {
+	for _, target := range []BoostTarget{{MessageID: 1, Viewer: 1}, {MessageID: 2, Viewer: 2}, guest} {
 		if err := target.Remove(ctx, db, id, render); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal(target, err)
 		}

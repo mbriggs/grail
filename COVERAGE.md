@@ -6064,3 +6064,9 @@ failure on edit and deletion. Both leave the caption and file intact.
 Trusting the bot identity from before the body read in a Go overlay
 returned 200 after key rotation, where the test requires 403. Chromium
 observed the replacement and removal in an already open room.
+
+[TestBotBoosts](examples/once/web/bot_boosts_test.go) uses two rooms
+the bot can read. Removing the room check accepted the wrong URL with
+201 instead of 404. Chromium saw the boost appear and disappear without
+navigation. Once’s bot message, boost and webhook suites passed 56 tests
+with 182 assertions. Outbound webhook delivery remains open in Grail.

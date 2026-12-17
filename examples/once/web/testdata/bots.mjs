@@ -48,6 +48,13 @@ try {
   const endpoint = first.split(" ").at(-1)+"/"+message.id
   const article = room.locator("#message_"+message.id)
   await room.waitForSelector("[data-connected]", {state:"attached",timeout:5000})
+  const boosted = await context.request.post(endpoint+"/boosts",{data:"👀"})
+  assert.equal(boosted.status(),201)
+  const boostID = (await boosted.json()).id
+  const badge = article.locator("#boost_"+boostID)
+  await badge.waitFor({timeout:5000})
+  assert.equal((await context.request.delete(endpoint+"/boosts/"+boostID)).status(),204)
+  await badge.waitFor({state:"detached",timeout:5000})
   const editPost = await context.request.patch(endpoint,{data:"Deployed 🚀!"})
   assert.equal(editPost.status(),200)
   assert.equal((await editPost.json()).body.plain_text,"Deployed 🚀!")

@@ -10,6 +10,12 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+const apiTime = "2006-01-02T15:04:05.000Z"
+
+func (c *BotAccess) messageURL(id int64) string {
+	return absoluteURL(c.Request, web.Paths("/rooms").Nested(c.Room, "messages").Show(id))
+}
+
 type apiUser struct {
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
@@ -32,11 +38,11 @@ type apiMessage struct {
 }
 
 func (c *BotAccess) message(p domain.BotPost) apiMessage {
-	m := apiMessage{ID: p.ID, CreatedAt: p.CreatedAt.Format("2006-01-02T15:04:05.000Z")}
+	m := apiMessage{ID: p.ID, CreatedAt: p.CreatedAt.Format(apiTime)}
 	m.Body.Text, m.Body.HTML = p.Body.Text, string(p.Body.HTML)
 	m.Creator = apiUser{p.CreatorID, p.Name, p.Role, absoluteURL(c.Request, p.Avatar)}
 	m.Room.ID = c.Room
-	m.URL = absoluteURL(c.Request, web.Paths("/rooms").Nested(c.Room, "messages").Show(p.ID))
+	m.URL = c.messageURL(p.ID)
 	return m
 }
 

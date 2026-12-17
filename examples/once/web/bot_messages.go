@@ -26,6 +26,7 @@ type BotAccess struct {
 	Room     int64
 	key      string
 	byHeader bool
+	target   domain.BotMessage
 }
 
 func (*BotAccess) Filters() web.Filters[*BotAccess] {
@@ -70,6 +71,13 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 			return nil, sql.ErrNoRows
 		}
 		c.Room, c.key, c.byHeader = room, key, i == 0
+		if c.Request.PathValue("message") != "" {
+			id, err := web.PathID(c.Request, "message")
+			if err != nil {
+				return nil, err
+			}
+			c.target = domain.BotMessage{Room: room, ID: id, Host: c.Request.Host, Key: key}
+		}
 		return nil, nil
 	}
 	return c.Redirect("/session/new"), nil
@@ -79,7 +87,6 @@ type BotMessages struct {
 	BotAccess
 	limit   domain.AttachmentLimit
 	uploads *web.UploadLimit
-	target  domain.BotMessage
 }
 
 func (c BotMessages) actions() web.Actions {
@@ -94,19 +101,6 @@ func (c BotMessages) actions() web.Actions {
 
 func botRequests(next http.HandlerFunc) http.HandlerFunc {
 	return web.RequestIDs(web.ReportErrors(next)).ServeHTTP
-}
-
-func (*BotMessages) Filters() web.Filters[*BotMessages] {
-	return web.Filters[*BotMessages]{{Before: (*BotMessages).setMessage, Only: []string{"Update", "Destroy"}}}
-}
-
-func (c *BotMessages) setMessage(context.Context) (web.Response, error) {
-	id, err := web.PathID(c.Request, "id")
-	if err != nil {
-		return nil, err
-	}
-	c.target = domain.BotMessage{Room: c.Room, ID: id, Host: c.Request.Host, Key: c.key}
-	return nil, nil
 }
 
 func (c *BotMessages) Create(ctx context.Context) (web.Response, error) {
@@ -136,14 +130,22 @@ func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Respon
 	if media == "multipart/form-data" {
 		return c.upload(ctx, save)
 	}
+	text, rejection := botText(r)
+	if rejection != nil {
+		return rejection, nil
+	}
+	return save(ctx, domain.Draft{Body: text})
+}
+
+func botText(r *http.Request) (string, web.Response) {
 	text, err := io.ReadAll(io.LimitReader(r.Body, (64<<10)+1))
 	if err != nil || len(text) > 64<<10 || !utf8.Valid(text) {
-		return status(400), nil
+		return "", status(400)
 	}
 	if strings.TrimSpace(string(text)) == "" {
-		return status(422), nil
+		return "", status(422)
 	}
-	return save(ctx, domain.Draft{Body: string(text)})
+	return string(text), nil
 }
 
 func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response, error) {
@@ -196,8 +198,7 @@ func (c *BotMessages) publish(ctx context.Context, draft domain.Draft) (web.Resp
 	if err != nil {
 		return botFailure(err)
 	}
-	path := web.Paths("/rooms").Nested(c.Room, "messages").Show(id)
-	c.Header().Set("Location", absoluteURL(c.Request, path))
+	c.Header().Set("Location", c.messageURL(id))
 	return status(201), nil
 }
 
@@ -222,7 +223,7 @@ func (c *BotMessages) replace(ctx context.Context, draft domain.Draft) (web.Resp
 func botFailure(err error) (web.Response, error) {
 	if report.Single(err) {
 		switch {
-		case errors.Is(err, domain.ErrBody):
+		case errors.Is(err, domain.ErrBody), errors.Is(err, domain.ErrBoost):
 			return status(422), nil
 		case errors.Is(err, domain.ErrUnauthorized), errors.Is(err, domain.ErrForbidden):
 			return status(403), nil

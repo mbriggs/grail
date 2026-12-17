@@ -50,6 +50,11 @@ text or a multipart `attachment`. Sending text keeps the file. Replacing
 the file keeps the caption. The response contains the updated post.
 DELETE the same URL to remove it. Both changes appear in open rooms.
 
+To boost a message, POST up to 16 characters to
+`/rooms/1/bot/messages/42/boosts`. The JSON response includes the boost
+ID. Append that ID to the same URL and send DELETE to remove the boost.
+A bot can only remove boosts it created.
+
 Prefer the bearer header because URLs can appear in access logs. Treat
 both forms of the command as credentials. Generating a new key invalidates
 the old one, including for uploads still in progress. The webhook field

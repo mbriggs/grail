@@ -146,7 +146,10 @@ func Routes(db *sql.DB) (*Application, error) {
 	handler := routes(base, names, passwords, public)
 	uploads := web.NewUploadLimit(2)
 	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: limit, uploads: uploads}
-	web.NewRoutes(public).Scope("rooms/{room}/{bot_key}").Resources("messages", "id", bots.actions())
+	boosts := BotBoosts{BotAccess: bots.BotAccess}
+	web.NewRoutes(public).Scope("rooms/{room}/{bot_key}").
+		Resources("messages", "message", bots.actions()).
+		Resources("boosts", "id", boosts.actions())
 	public.Handle("GET /assets/{name}", static)
 	public.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
