@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
@@ -65,7 +67,8 @@ func TestWelcome(t *testing.T) {
 	t.Fatal("room visit did not set last_room")
 }
 
-func TestRoomManagement(t *testing.T) {
+func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *webtest.Session) {
+	t.Helper()
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	app, err := web.Routes(db)
@@ -88,7 +91,63 @@ func TestRoomManagement(t *testing.T) {
 	join := func(name string) *webtest.Session {
 		return session(links.Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
 	}
-	creator, guest := join("grace"), join("pat")
+	return db, admin, join("grace"), join("pat")
+}
+
+func TestRoomBroadcasts(t *testing.T) {
+	ctx := t.Context()
+	db, admin, creator, guest := roomActors(t)
+	log := cable.SQLite{DB: db}
+	heads := func() (positions [3]int64) {
+		t.Helper()
+		for i := range positions {
+			n, err := log.Head(ctx, domain.DirectoryTopic(int64(i+1)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			positions[i] = n
+		}
+		return
+	}
+	save := func(actor *webtest.Session, method, path, name, location string, want [3]int64, users ...string) {
+		t.Helper()
+		fields := url.Values{"room[name]": {name}, "user_ids[]": users, "authenticity_token": {webtest.Token(t, actor.Get("/rooms/1", 200))}}
+		if method != "POST" {
+			fields.Set("_method", method)
+		}
+		status := http.StatusFound
+		if location == "" {
+			status = http.StatusForbidden
+		}
+		before := heads()
+		if got := actor.Post(path, fields, status).Header().Get("Location"); got != location {
+			t.Fatalf("%s redirected to %q, want %q", path, got, location)
+		}
+		after := heads()
+		for i, n := range want {
+			if got := after[i] - before[i]; got != n {
+				t.Errorf("%s %q user %d received %d refreshes, want %d", path, name, i+1, got, n)
+			}
+		}
+	}
+	all := [3]int64{1, 1, 1}
+	save(creator, "POST", "/rooms/opens", "Garden", "/rooms/2", all)
+	save(guest, "PUT", "/rooms/opens/2", "Forbidden", "", [3]int64{})
+	save(creator, "PUT", "/rooms/opens/2", "Orchard", "/rooms/2", all)
+	room, err := domain.Rooms.Find(ctx, db, 2)
+	if err != nil || room.Name != "Orchard" {
+		t.Fatal(room, err)
+	}
+	save(admin, "POST", "/rooms/closeds", "Private", "/rooms/3", [3]int64{1, 0, 1}, "1", "3")
+	save(guest, "PUT", "/rooms/closeds/3", "Forbidden", "", [3]int64{}, "3")
+	// A removed member needs one refresh to drop the old sidebar entry.
+	save(creator, "PUT", "/rooms/closeds/2", "Restricted", "/rooms/2", all, "1", "2")
+	save(creator, "PUT", "/rooms/closeds/2", "Renamed", "/rooms/2", [3]int64{1, 1, 0}, "1", "2")
+}
+
+func TestRoomManagement(t *testing.T) {
+	ctx := t.Context()
+	db, admin, creator, guest := roomActors(t)
 	const open = "/rooms/opens"
 	const closed = "/rooms/closeds"
 	const direct = "/rooms/directs"
@@ -201,6 +260,8 @@ func TestRoomManagement(t *testing.T) {
 		t.Fatalf("stale permission at insert: %v", err)
 	}
 	creator.Get(open+"/new", 403)
+	creator.Get(closed+"/new", 403)
+	post(creator, "POST", open, 403)
 	post(creator, "POST", closed, 403, "2")
 	post(creator, "POST", direct, 302, "3")
 	admin.Get(open+"/new", 200)
@@ -208,9 +269,19 @@ func TestRoomManagement(t *testing.T) {
 	// the directs route. The ordinary route retains creator/admin checks.
 	post(guest, "DELETE", direct+"/3", 302)
 	post(guest, "DELETE", "/rooms/4", 403)
-	post(guest, "DELETE", direct+"/4", 302)
+	if got := post(guest, "DELETE", direct+"/4", 302); got != "/" {
+		t.Fatal(got)
+	}
 	creator.Get("/rooms/4", 404)
+	if worked, err := domain.RoomCleanup(db)(ctx); err != nil || !worked {
+		t.Fatal(worked, err)
+	}
+	if _, err := domain.Rooms.Find(ctx, db, 4); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("direct room survived cleanup", err)
+	}
 	post(guest, "DELETE", direct+"/1", 302)
+	post(admin, "DELETE", direct+"/2", 302)
+	admin.Get("/rooms/2", 200)
 	post(creator, "DELETE", direct+"/2", 302)
 	post(admin, "DELETE", open+"/3", 302)
 	post(creator, "DELETE", "/rooms/1", 403)
@@ -253,6 +324,8 @@ func TestRoomSelfRemoval(t *testing.T) {
 	const closed = "/rooms/closeds/2"
 	const open = "/rooms/opens/2"
 	token := webtest.Token(t, owner.Get(closed+"/edit", 200))
+	fields := url.Values{"_method": {"PUT"}, "authenticity_token": {token}, "room[name]": {"Just us"}, "user_ids[]": {"1", "2"}}
+	owner.Post(closed, fields, 302)
 	for _, path := range []string{closed, open} {
 		owner.Get("/rooms/1", 200)
 		if got := owner.Get(path, 302).Header().Get("Location"); got != "/rooms/2" {
@@ -262,7 +335,7 @@ func TestRoomSelfRemoval(t *testing.T) {
 			t.Errorf("%s did not remember the visit: %s", path, got)
 		}
 	}
-	fields := url.Values{"_method": {"PUT"}, "authenticity_token": {token}, "room[name]": {"Just us"}, "user_ids[]": {"2"}}
+	fields.Set("user_ids[]", "2")
 	if got := owner.Post(closed, fields, 302).Header().Get("Location"); got != "/" {
 		t.Errorf("removed member redirected to %s", got)
 	}

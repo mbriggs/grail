@@ -146,9 +146,9 @@ its required regressions until the replacement passes equivalent checks.
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread
   state, jobs, mail, push, bots and operational recovery.
-- [ ] Reconcile the 574 unmapped [Once cases](../examples/once/testdata/inventory.rb)
+- [ ] Reconcile the 550 unmapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
-  [223 controller cases](../examples/once/testdata/controller-cases.txt),
+  [247 controller cases](../examples/once/testdata/controller-cases.txt),
   [47 helper cases](../examples/once/testdata/helper-cases.txt),
   [7 boot cases](../examples/once/testdata/boot-cases.txt),
   [92 system cases](../examples/once/testdata/system-cases.txt),

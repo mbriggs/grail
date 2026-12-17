@@ -70,3 +70,11 @@ rooms_controller 18,28,49 | web.TestBoostFrames,web.TestBrowserComposer,domain.T
 rooms_controller 38,75 | web.TestAccountMembers,web.TestBrowserVoiceNotes,web.TestNotificationHelp,web.TestBrowserPushBell | Respect voice settings and show platform instructions on permission denial when push is configured.
 rooms_controller 95,110,126 | opengraph.TestPreviewURLs,domain.TestArchivedPreviews,domain.TestLinkPreview,web.TestBrowserLinkPreview | Filter off-scheme and same-host destinations on archived previews. Require signed previews on new writes.
 rooms_controller 140,148,161 | web.TestRoomManagement,domain.TestRoomCleanup | Enforce creator and administrator permissions. Remove access and enqueue cleanup together before deleting history.
+rooms/opens_controller 8,13,27 | web.TestRoomSelfRemoval,web.TestRoomManagement | Remember the shared room before redirecting. Enforce restricted creation.
+rooms/opens_controller 18,36,47,56 | web.TestRoomBroadcasts,web.TestRoomManagement,domain.TestRoomMatrix | Update all active members. Send one private sidebar refresh per recipient instead of one global Turbo broadcast. Forbidden edits send none.
+rooms/opens_controller 61,71 | web.TestRoomManagement,domain.TestRoomMatrix | Neither the creator nor an administrator can publish a direct conversation.
+rooms/closeds_controller 8,13,32 | web.TestRoomSelfRemoval,web.TestRoomManagement | Both shared routes resolve a closed room. Restrict creation on GET and POST.
+rooms/closeds_controller 18,42,53,58 | web.TestRoomBroadcasts,web.TestRoomManagement,domain.TestRoomMatrix | Check exact grants and revocations. Refresh former members once to remove stale entries without sending room data.
+rooms/closeds_controller 69,81 | web.TestRoomManagement,domain.TestRoomMatrix,web.TestRoomSelfRemoval | Reject direct conversion. After self-removal redirect straight home with the same alert. Direct visits to inaccessible rooms return 404.
+rooms/directs_controller 8,17 | web.TestRoomManagement,domain.TestDirectRoomRace | Include the requester and reuse the conversation for the same set of participants.
+rooms/directs_controller 24,35,45,55 | web.TestRoomManagement,domain.TestRoomCleanup | Allow a participant to delete a direct conversation. Reject outsiders and attempts to delete shared rooms through this route. Run cleanup to verify deletion.
