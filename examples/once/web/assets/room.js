@@ -1,4 +1,4 @@
-import "./boosts.js"
+import "./message.js"
 import {Turbo, cable} from "./frames.js"
 
 const timeline = document.querySelector("[data-stream]")

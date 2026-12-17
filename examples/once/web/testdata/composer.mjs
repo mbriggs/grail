@@ -98,6 +98,13 @@ try {
   assert.equal(await reply.locator("blockquote s").textContent(),"Claude")
   assert.equal(await reply.locator("cite").textContent(),"Ada #")
   assert.equal(await reply.locator("cite a").getAttribute("href"),original)
+  assert.equal(await reply.locator("cite a").getAttribute("target"),"_top")
+  const citation = await context.newPage()
+  await citation.goto(new URL(await reply.getByText("View message").getAttribute("href"),url).href)
+  await citation.locator("cite a").click()
+  await citation.waitForURL(original)
+  await citation.locator("[data-connected]").waitFor({state:"attached"})
+  await citation.close()
   await empty()
 
   await field.pressSequentially("Time to :camp")
@@ -517,6 +524,7 @@ try {
     strong:"bold", em:"italic", "s,del":"gone", 'a[href="https://example.com/"]':"link",
     h1:"Heading", blockquote:"quoted", "ol li":"first", ".mention":"<em>Kevin</em>"
   })) assert.equal(await archive.locator(selector).textContent({timeout:2000}),text,selector)
+  assert.equal(await archive.locator('a[href="https://example.com/"]').getAttribute("target"),"_blank")
   assert.deepEqual(await archive.locator("ul li").allTextContents(),["one","two"])
   assert.equal(await archive.locator("pre").innerText(),"line 1\nline 2")
   assert.match(await archive.innerText(),/Hello bold italic gone link\s*second line/)
