@@ -13,21 +13,26 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-type clientAddress struct{}
+type deviceKey struct{}
+type device struct{ address, agent string }
 
-// CheckAddress carries only a canonical public address to session creation.
-// A proxy or a household sharing a private address must never be banned.
-func CheckAddress(ctx context.Context, db sqlite.DB, address string) (context.Context, bool, error) {
-	ip, err := netip.ParseAddr(address)
-	if err != nil {
-		return ctx, false, nil
-	}
+// Retain only public addresses. Private networks can share an address.
+func WithDevice(ctx context.Context, address, agent string) context.Context {
+	d := device{agent: strings.ToValidUTF8(strings.ReplaceAll(agent, "\x00", ""), "")}
+	ip, _ := netip.ParseAddr(address)
 	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" {
-		return ctx, false, nil
+	if ip.IsGlobalUnicast() && !ip.IsPrivate() && ip.Zone() == "" {
+		d.address = ip.String()
 	}
-	blocked, err := Bans.Where(Bans.IPAddress.Eq(ip.String())).Exists(ctx, db)
-	return context.WithValue(ctx, clientAddress{}, ip.String()), blocked, err
+	return context.WithValue(ctx, deviceKey{}, d)
+}
+
+func AddressBlocked(ctx context.Context, db sqlite.DB) (bool, error) {
+	d, _ := ctx.Value(deviceKey{}).(device)
+	if d.address == "" {
+		return false, nil
+	}
+	return Bans.Where(Bans.IPAddress.Eq(d.address)).Exists(ctx, db)
 }
 
 type bannedContent struct{ User, Through int64 }

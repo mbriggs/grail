@@ -86,10 +86,11 @@ func startSession(ctx context.Context, db *sql.DB, user User, previous string) (
 func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string) (string, error) {
 	token := rand.Text()
 	var id int64
-	address, _ := ctx.Value(clientAddress{}).(string)
-	err := tx.QueryRowContext(ctx, `INSERT INTO sessions(user_id,token_digest,expires_at,ip_address)
- SELECT id,$1,$2,$6 FROM users WHERE id=$3 AND email_address IS $4 AND password_digest=$5 AND status='active' AND role<>'bot'
- RETURNING user_id`, tokenDigest(token), time.Now().Add(24*time.Hour).Unix(), user.ID, user.EmailAddress, user.PasswordDigest, address).Scan(&id)
+	d, _ := ctx.Value(deviceKey{}).(device)
+	now := time.Now()
+	err := tx.QueryRowContext(ctx, `INSERT INTO sessions(user_id,token_digest,expires_at,ip_address,user_agent,last_active_at)
+ SELECT id,$1,$2,$6,$7,$8 FROM users WHERE id=$3 AND email_address IS $4 AND password_digest=$5 AND status='active' AND role<>'bot'
+ RETURNING user_id`, tokenDigest(token), now.Add(24*time.Hour).Unix(), user.ID, user.EmailAddress, user.PasswordDigest, d.address, d.agent, now.UnixMicro()).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
@@ -112,10 +113,43 @@ type Viewer struct {
 	StylesVersion string
 }
 
-func CurrentViewer(ctx context.Context, db sqlite.DB, token string) (Viewer, error) {
+func CurrentViewer(ctx context.Context, db *sql.DB, token string) (Viewer, error) {
+	return currentViewer(ctx, db, token, time.Now())
+}
+
+type sessionDB interface {
+	sqlite.DB
+	sqlite.Execer
+}
+
+func currentViewer(ctx context.Context, db sessionDB, token string, now time.Time) (Viewer, error) {
 	var v Viewer
-	err := resume(ctx, db, token, "user_id,role='administrator',"+stylesVersion, &v.UserID, &v.Administrator, &v.StylesVersion)
-	return v, err
+	var last int64
+	read := func() error {
+		return resume(ctx, db, token, "user_id,role='administrator',"+stylesVersion+",last_active_at",
+			&v.UserID, &v.Administrator, &v.StylesVersion, &last)
+	}
+	if err := read(); err != nil {
+		return Viewer{}, err
+	}
+	d, browser := ctx.Value(deviceKey{}).(device)
+	if !browser || last >= now.Add(-time.Hour).UnixMicro() {
+		return v, nil
+	}
+
+	// Only the first request observing this timestamp can change the device.
+	// Recheck access after waiting for the writer, even if another request won.
+	_, err := db.ExecContext(ctx, `UPDATE sessions SET last_active_at=?,ip_address=?,user_agent=?
+ WHERE token_digest=? AND last_active_at=? AND expires_at>unixepoch()
+ AND EXISTS (SELECT 1 FROM users WHERE id=sessions.user_id AND status='active' AND role<>'bot')`,
+		now.UnixMicro(), d.address, d.agent, tokenDigest(token), last)
+	if err != nil {
+		return Viewer{}, err
+	}
+	if err := read(); err != nil {
+		return Viewer{}, err
+	}
+	return v, nil
 }
 
 func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {

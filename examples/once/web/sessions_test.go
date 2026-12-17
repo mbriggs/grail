@@ -81,7 +81,26 @@ func TestSessions(t *testing.T) {
 		t.Fatal("password redisplayed")
 	}
 	values.Set("password", "secret phrase")
-	login := client.Post("/session", values, 302)
+	request := httptest.NewRequest("POST", "/session", strings.NewReader(values.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("User-Agent", "first device")
+	request.Header.Set("X-Forwarded-For", "1.1.1.1")
+	login := client.Do(request, 302)
+	started, err := domain.Sessions.Sole(ctx, db)
+	if err != nil || started.IPAddress != "192.0.2.1" || started.UserAgent != "first device" || started.LastActiveAt <= 0 {
+		t.Fatal("missing initial device", started.IPAddress, started.UserAgent, err)
+	}
+	if _, err := db.Exec("UPDATE sessions SET last_active_at=0"); err != nil {
+		t.Fatal(err)
+	}
+	next := httptest.NewRequest("GET", "/session", nil)
+	next.RemoteAddr = "10.1.2.3:4321"
+	next.Header.Set("User-Agent", "new device")
+	client.Do(next, 200)
+	updated, err := domain.Sessions.Sole(ctx, db)
+	if err != nil || updated.IPAddress != "" || updated.UserAgent != "new device" || updated.LastActiveAt <= 0 || updated.ExpiresAt != started.ExpiresAt {
+		t.Fatal("bad session refresh", updated.IPAddress, updated.UserAgent, err)
+	}
 	if path := login.Header().Get("Location"); path != "/" {
 		t.Fatal(path)
 	}

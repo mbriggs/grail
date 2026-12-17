@@ -4130,14 +4130,16 @@ func (opsSearch) writePlan(row Search, collect bool) ([]any, record.Row[Search],
 }
 
 type Session struct {
-	revision    *Session `db:"-" json:"-"`
-	ID          int64    `db:"id"`
-	UserID      int64    `db:"user_id"`
-	TokenDigest string   `db:"token_digest"`
-	ExpiresAt   int64    `db:"expires_at"`
-	IPAddress   string   `db:"ip_address"`
-	User        *User    `db:"-" json:"-"`
-	Visits      []Visit  `db:"-" json:"-"`
+	revision     *Session `db:"-" json:"-"`
+	ID           int64    `db:"id"`
+	UserID       int64    `db:"user_id"`
+	TokenDigest  string   `db:"token_digest"`
+	ExpiresAt    int64    `db:"expires_at"`
+	IPAddress    string   `db:"ip_address"`
+	LastActiveAt int64    `db:"last_active_at"`
+	UserAgent    string   `db:"user_agent"`
+	User         *User    `db:"-" json:"-"`
+	Visits       []Visit  `db:"-" json:"-"`
 }
 
 func snapshotSession(row *Session) {
@@ -4161,38 +4163,44 @@ var batchesSession = record.BatchSchema[Session]{Keys: []record.BatchKey{
 	{Columns: []string{"token_digest"}, Collations: []string{"BINARY"}},
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*Session) any{
-	"id":           func(row *Session) any { return row.ID },
-	"user_id":      func(row *Session) any { return row.UserID },
-	"token_digest": func(row *Session) any { return row.TokenDigest },
-	"expires_at":   func(row *Session) any { return row.ExpiresAt },
-	"ip_address":   func(row *Session) any { return row.IPAddress },
+	"id":             func(row *Session) any { return row.ID },
+	"user_id":        func(row *Session) any { return row.UserID },
+	"token_digest":   func(row *Session) any { return row.TokenDigest },
+	"expires_at":     func(row *Session) any { return row.ExpiresAt },
+	"ip_address":     func(row *Session) any { return row.IPAddress },
+	"last_active_at": func(row *Session) any { return row.LastActiveAt },
+	"user_agent":     func(row *Session) any { return row.UserAgent },
 }}
 
 func relationSession() sqlite.Relation[Session] {
-	return sqlite.From[Session]("", "sessions", []string{"id", "user_id", "token_digest", "expires_at", "ip_address"}, func(row *Session) []any {
-		return []any{&row.ID, &row.UserID, &row.TokenDigest, &row.ExpiresAt, &row.IPAddress}
+	return sqlite.From[Session]("", "sessions", []string{"id", "user_id", "token_digest", "expires_at", "ip_address", "last_active_at", "user_agent"}, func(row *Session) []any {
+		return []any{&row.ID, &row.UserID, &row.TokenDigest, &row.ExpiresAt, &row.IPAddress, &row.LastActiveAt, &row.UserAgent}
 	}).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession)
 }
 
 type tableSession struct {
 	sqlite.Relation[Session]
 	opsSession
-	ID          arel.Number[*Session, int64, int64, float64]
-	UserID      arel.Number[*Session, int64, int64, float64]
-	TokenDigest arel.SQLiteText[*Session]
-	ExpiresAt   arel.Number[*Session, int64, int64, float64]
-	IPAddress   arel.SQLiteText[*Session]
-	User        sqlite.Association[Session, User]
-	Visits      childAssociation[Session, Visit]
+	ID           arel.Number[*Session, int64, int64, float64]
+	UserID       arel.Number[*Session, int64, int64, float64]
+	TokenDigest  arel.SQLiteText[*Session]
+	ExpiresAt    arel.Number[*Session, int64, int64, float64]
+	IPAddress    arel.SQLiteText[*Session]
+	LastActiveAt arel.Number[*Session, int64, int64, float64]
+	UserAgent    arel.SQLiteText[*Session]
+	User         sqlite.Association[Session, User]
+	Visits       childAssociation[Session, Visit]
 }
 
 var Sessions = tableSession{
-	Relation:    relationSession(),
-	ID:          arel.NumericColumn[*Session, int64, int64, float64]("id"),
-	UserID:      arel.NumericColumn[*Session, int64, int64, float64]("user_id"),
-	TokenDigest: arel.SQLiteTextColumn[*Session]("token_digest"),
-	ExpiresAt:   arel.NumericColumn[*Session, int64, int64, float64]("expires_at"),
-	IPAddress:   arel.SQLiteTextColumn[*Session]("ip_address"),
+	Relation:     relationSession(),
+	ID:           arel.NumericColumn[*Session, int64, int64, float64]("id"),
+	UserID:       arel.NumericColumn[*Session, int64, int64, float64]("user_id"),
+	TokenDigest:  arel.SQLiteTextColumn[*Session]("token_digest"),
+	ExpiresAt:    arel.NumericColumn[*Session, int64, int64, float64]("expires_at"),
+	IPAddress:    arel.SQLiteTextColumn[*Session]("ip_address"),
+	LastActiveAt: arel.NumericColumn[*Session, int64, int64, float64]("last_active_at"),
+	UserAgent:    arel.SQLiteTextColumn[*Session]("user_agent"),
 	User: sqlite.NewAssociation("Session.User", relationUser(), []string{"id"}, func(row *Session) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
 	}, func(row *Session, items []User) {
@@ -4218,15 +4226,17 @@ func (opsSession) Diff(before, after *Session) record.Diff[Session] {
 	record.Compare(&d, &Sessions.TokenDigest, before.TokenDigest, after.TokenDigest)
 	record.Compare(&d, &Sessions.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	record.Compare(&d, &Sessions.IPAddress, before.IPAddress, after.IPAddress)
+	record.Compare(&d, &Sessions.LastActiveAt, before.LastActiveAt, after.LastActiveAt)
+	record.Compare(&d, &Sessions.UserAgent, before.UserAgent, after.UserAgent)
 	return d
 }
 func defaultsSession() Session {
-	return Session{IPAddress: ""}
+	return Session{IPAddress: "", LastActiveAt: 0, UserAgent: ""}
 }
 
-var storeSession = sqlite.NewStore[Session]("", "sessions", []string{"id"}, []string{"id", "user_id", "token_digest", "expires_at", "ip_address"}, []string(nil), relationSession()).WithUniqueIndexes(
+var storeSession = sqlite.NewStore[Session]("", "sessions", []string{"id"}, []string{"id", "user_id", "token_digest", "expires_at", "ip_address", "last_active_at", "user_agent"}, []string(nil), relationSession()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_sessions_1", Columns: []string{"token_digest"}, Dialect: arel.SQLite, TargetSQL: "(\"token_digest\" COLLATE \"BINARY\")"},
-).WithCounterColumns([]string{"expires_at"}...)
+).WithCounterColumns([]string{"expires_at", "last_active_at"}...)
 
 func (opsSession) BuildInsert(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[*Session], error) {
 	return storeSession.BuildInsert(rows, opts)
@@ -4327,6 +4337,8 @@ func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Sessio
 		record.AppendChange(&fields, &Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
 		record.AppendChange(&fields, &Sessions.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
 		record.AppendChange(&fields, &Sessions.IPAddress, before.IPAddress, row.IPAddress, false)
+		record.AppendChange(&fields, &Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
+		record.AppendChange(&fields, &Sessions.UserAgent, before.UserAgent, row.UserAgent, false)
 	}
 	if insert {
 		return nil, fields, nil

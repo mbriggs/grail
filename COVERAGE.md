@@ -6283,6 +6283,13 @@ and allocation deltas unmeasured.
 
 ### Browser compatibility and sign-in
 
+Once's session suite and a frozen-clock probe at one hour and one second
+later passed (5 runs, 13 assertions). TestSessionActivity replays the
+PostgreSQL refresh, rollback, revocation and ban outcomes on SQLite,
+plus expiry and the microsecond boundary. Removing the timestamp guard
+in a Go overlay let the losing request overwrite the device and failed
+the competing refresh case.
+
 A generated portrait shop used a Before filter only on Edit. All 45
 user agents matched the locked Rails modern browser check and all
 remained free to use Show. TestUpgradePage pins Once’s Opera 104 minimum,

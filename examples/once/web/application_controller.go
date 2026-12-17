@@ -84,17 +84,18 @@ func (c *ApplicationController) versionHeaders(context.Context) (web.Response, e
 
 func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response, error) {
 	r := c.Request
+	ctx = domain.WithDevice(ctx, web.RemoteIP(r), r.UserAgent())
+	c.Request = r.WithContext(ctx)
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return nil, nil
 	}
-	ctx, blocked, err := domain.CheckAddress(ctx, c.DB, web.RemoteIP(r))
+	blocked, err := domain.AddressBlocked(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
 	if blocked {
 		return status(http.StatusTooManyRequests), nil
 	}
-	c.Request = r.WithContext(ctx)
 	return nil, nil
 }
 

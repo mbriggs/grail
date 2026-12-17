@@ -12,7 +12,7 @@ CREATE TABLE sessions (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token_digest text NOT NULL UNIQUE,
     expires_at INTEGER NOT NULL
-, ip_address TEXT NOT NULL DEFAULT '')
+, ip_address TEXT NOT NULL DEFAULT '', last_active_at INTEGER NOT NULL DEFAULT 0, user_agent TEXT NOT NULL DEFAULT '')
 ;
 CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)
 ;
@@ -568,3 +568,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216235500);
 INSERT INTO schema_migrations(version) VALUES (20261217000500);
 INSERT INTO schema_migrations(version) VALUES (20261217002500);
 INSERT INTO schema_migrations(version) VALUES (20261217005500);
+INSERT INTO schema_migrations(version) VALUES (20261217022000);

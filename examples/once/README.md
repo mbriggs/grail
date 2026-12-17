@@ -164,6 +164,11 @@ email or password requires the current password. A password change
 replaces all sessions and signals connected clients after commit.
 Avatar downloads here serve the signed-in user's PNG preview.
 
+Sign-in records the user agent and public client IP. Authenticated HTTP
+requests refresh them once the last activity is more than an hour old.
+A private address clears the stored IP. Socket checks leave activity
+unchanged. Sessions expire 24 hours after sign-in regardless of activity.
+
 Under **Edit profile**, copy the sign-in link or scan its QR code
 to open your account on another device. Administrators can recover
 access for an active member from that person's page. Share a recovery

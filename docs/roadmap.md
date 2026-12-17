@@ -131,8 +131,7 @@ Rails routes, implementation and tests. Retain the PostgreSQL port and
 its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare profiles and account administration in browsers and persisted
-  state. Reconcile hourly session activity, device and IP updates with
-  Once and the PostgreSQL port, including concurrent session revocation.
+  state.
 - [ ] Remove dummy inputs to static partials (the Campfire logo and
   hearth) across the compiler, formatter, linter and editor grammar.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
