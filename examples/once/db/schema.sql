@@ -130,13 +130,6 @@ CREATE TABLE rooms (
     creator_id INTEGER NOT NULL REFERENCES users(id)
 , updated_at INTEGER NOT NULL DEFAULT 0, messages_count INTEGER NOT NULL DEFAULT 0 CHECK(messages_count >= 0))
 ;
-CREATE TABLE memberships (
-    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    involvement TEXT NOT NULL DEFAULT 'mentions', unread_at INTEGER,
-    PRIMARY KEY (room_id, user_id)
-)
-;
 CREATE TABLE avatars (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     data BLOB NOT NULL
@@ -309,6 +302,15 @@ CREATE TABLE import_parts (
     PRIMARY KEY(import_run_id,position)
 ) WITHOUT ROWID
 ;
+CREATE TABLE "memberships" (
+    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    involvement TEXT NOT NULL DEFAULT 'mentions',
+    unread_at INTEGER,
+    access_id TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+    PRIMARY KEY (room_id, user_id)
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -344,8 +346,6 @@ CREATE INDEX grail_jobs_members ON grail_jobs_pending(batch_id) WHERE batch_id I
 ;
 CREATE INDEX grail_jobs_expiring_processes ON grail_jobs_processes(expires_at)
 ;
-CREATE INDEX memberships_user ON memberships(user_id, room_id)
-;
 CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at)
 ;
 CREATE INDEX messages_room ON messages(room_id, created_at, id)
@@ -373,6 +373,8 @@ CREATE INDEX imported_rooms ON import_origins(room_id)
 CREATE INDEX imported_messages ON import_origins(message_id)
 ;
 CREATE INDEX active_imports ON import_runs(status,updated_at)
+;
+CREATE INDEX memberships_user ON memberships(user_id, room_id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -571,3 +573,4 @@ INSERT INTO schema_migrations(version) VALUES (20261217005500);
 INSERT INTO schema_migrations(version) VALUES (20261217022000);
 INSERT INTO schema_migrations(version) VALUES (20261217030000);
 INSERT INTO schema_migrations(version) VALUES (20261217151000);
+INSERT INTO schema_migrations(version) VALUES (20261217165500);

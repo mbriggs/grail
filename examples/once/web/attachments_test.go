@@ -255,21 +255,34 @@ func TestLargeMessageFile(t *testing.T) {
 	// The HTTP writer stalls after accepting the first bytes. Revocation
 	// must get the only database connection before delivery resumes.
 	db.SetMaxOpenConns(1)
-	req = httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
-	req.AddCookie(&http.Cookie{Name: "session_token", Value: pat})
-	dst := &firstWrite{ResponseRecorder: httptest.NewRecorder(), run: func() {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		defer cancel()
-		if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
-			t.Fatal(err)
-		}
-	}}
-	defer func() {
-		if v := recover(); v != http.ErrAbortHandler || dst.Code != 200 || !bytes.Equal(dst.Body.Bytes(), data[:1<<20]) {
-			t.Fatalf("revoked download: panic %v, status %d, bytes %d", v, dst.Code, dst.Body.Len())
-		}
-	}()
-	app.ServeHTTP(dst, req)
+	for _, change := range []struct{ name, sql string }{
+		{"replacement", "UPDATE message_files SET file_id=lower(hex(randomblob(16))) WHERE message_id=1"},
+		{"rejoin", "DELETE FROM memberships WHERE room_id=1 AND user_id=2; INSERT INTO memberships(room_id,user_id) VALUES(1,2)"},
+		{"revocation", "DELETE FROM memberships WHERE room_id=1 AND user_id=2"},
+		{"purge", "DELETE FROM messages WHERE id=1"},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
+			viewer := pat
+			if change.name == "purge" {
+				viewer = ada
+			}
+			req.AddCookie(&http.Cookie{Name: "session_token", Value: viewer})
+			dst := &firstWrite{ResponseRecorder: httptest.NewRecorder(), run: func() {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				if _, err := db.ExecContext(ctx, change.sql); err != nil {
+					t.Fatal(err)
+				}
+			}}
+			defer func() {
+				if v := recover(); v != http.ErrAbortHandler || dst.Code != 200 || !bytes.Equal(dst.Body.Bytes(), data[:1<<20]) {
+					t.Fatalf("interrupted download: panic %v, status %d, bytes %d", v, dst.Code, dst.Body.Len())
+				}
+			}()
+			app.ServeHTTP(dst, req)
+		})
+	}
 }
 
 // Force the same schedule on every run. A download stops accepting bytes,
@@ -422,4 +435,29 @@ func TestAttachmentAccess(t *testing.T) {
 			t.Fatal(method, res.Header(), res.Body)
 		}
 	}
+	get := func(span string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Range", span)
+		return author.Do(req, status)
+	}
+	for _, tc := range []struct{ span, body, contentRange string }{
+		{"bytes=-3", "789", "bytes 7-9/10"},
+		{"bytes=6-", "6789", "bytes 6-9/10"},
+	} {
+		res := get(tc.span, 206)
+		h := res.Header()
+		if res.Body.String() != tc.body || h.Get("Content-Range") != tc.contentRange || h.Get("Accept-Ranges") != "bytes" ||
+			h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" ||
+			!strings.HasPrefix(h.Get("Content-Disposition"), "attachment;") || h.Get("Cache-Control") != "no-store" {
+			t.Fatal(tc.span, h, res.Body)
+		}
+	}
+	for _, span := range []string{"bytes=", "bytes=-0", "bytes=-000", "bytes=999999-", "bytes=0-1,4-5"} {
+		get(span, 416)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	get("bytes=2-5", 404)
 }

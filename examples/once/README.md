@@ -513,8 +513,12 @@ disk, SQLite writer time and browser memory before raising it. The
 browser upload timeout is 60 seconds. Voice recording and sharing
 hold the file in browser memory.
 
-SQLite stores originals in 1 MiB parts and checks membership before
-loading each part. The server attempts image previews for inputs up
+SQLite stores originals in 1 MiB parts. Before loading each part of an
+original or playback file, Campfire checks that the file and room membership
+still match the ones that started the download. A part already loaded can
+finish sending. Leaving and rejoining requires a new request.
+
+The server attempts image previews for inputs up
 to 8 MiB. Larger images remain downloadable. The [upload checks](testdata/middleware-cases.txt)
 cover the distinction between originals, which always download as binary
 attachments, and generated previews and playback, which carry media types.

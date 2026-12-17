@@ -1,7 +1,9 @@
 package domain
 
 import (
+	"database/sql"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -61,12 +63,25 @@ func TestMessageCreation(t *testing.T) {
 	}
 	exec("DROP TRIGGER reject")
 	check(db, 0)
+	db.SetMaxOpenConns(2)
 	abort := errors.New("outer rollback")
 	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if err := post(tx); err != nil {
 			return err
 		}
 		check(tx, 1)
+		ref := MessageRef{Room: 1, ID: 1, Viewer: 1}
+		name, file, err := ref.File(ctx, tx)
+		if err != nil || name != "menu.txt" {
+			t.Fatal(name, err)
+		}
+		if body, err := io.ReadAll(file); err != nil || string(body) != "today" {
+			t.Fatal(string(body), err)
+		}
+		check(db, 0)
+		if _, _, err := ref.File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal("uncommitted file visible", err)
+		}
 		return abort
 	})
 	if !errors.Is(err, abort) {

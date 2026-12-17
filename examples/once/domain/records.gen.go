@@ -2299,6 +2299,7 @@ type Membership struct {
 	UserID            int64             `db:"user_id"`
 	Involvement       string            `db:"involvement"`
 	UnreadAt          *int64            `db:"unread_at"`
+	AccessID          string            `db:"access_id"`
 	User              *User             `db:"-" json:"-"`
 	Room              *Room             `db:"-" json:"-"`
 	Visits            []Visit           `db:"-" json:"-"`
@@ -2332,10 +2333,13 @@ var batchesMembership = record.BatchSchema[Membership]{Keys: []record.BatchKey{
 	"room_id":     func(row *Membership) any { return row.RoomID },
 	"user_id":     func(row *Membership) any { return row.UserID },
 	"involvement": func(row *Membership) any { return row.Involvement },
+	"access_id":   func(row *Membership) any { return row.AccessID },
 }}
 
 func relationMembership() sqlite.Relation[Membership] {
-	return sqlite.From[Membership]("", "memberships", []string{"room_id", "user_id", "involvement", "unread_at"}, func(row *Membership) []any { return []any{&row.RoomID, &row.UserID, &row.Involvement, &row.UnreadAt} }).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership)
+	return sqlite.From[Membership]("", "memberships", []string{"room_id", "user_id", "involvement", "unread_at", "access_id"}, func(row *Membership) []any {
+		return []any{&row.RoomID, &row.UserID, &row.Involvement, &row.UnreadAt, &row.AccessID}
+	}).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership)
 }
 
 type tableMembership struct {
@@ -2345,6 +2349,7 @@ type tableMembership struct {
 	UserID            arel.Number[*Membership, int64, int64, float64]
 	Involvement       arel.SQLiteText[*Membership]
 	UnreadAt          arel.Number[*Membership, int64, int64, float64]
+	AccessID          arel.SQLiteText[*Membership]
 	User              sqlite.Association[Membership, User]
 	Room              sqlite.Association[Membership, Room]
 	Visits            childAssociation[Membership, Visit]
@@ -2357,6 +2362,7 @@ var Memberships = tableMembership{
 	UserID:      arel.NumericColumn[*Membership, int64, int64, float64]("user_id"),
 	Involvement: arel.SQLiteTextColumn[*Membership]("involvement"),
 	UnreadAt:    arel.NumericColumn[*Membership, int64, int64, float64]("unread_at"),
+	AccessID:    arel.SQLiteTextColumn[*Membership]("access_id"),
 	User: sqlite.NewAssociation("Membership.User", relationUser(), []string{"id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.UserID)}
 	}, func(row *Membership, items []User) {
@@ -2397,13 +2403,14 @@ func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
 	record.Compare(&d, &Memberships.UserID, before.UserID, after.UserID)
 	record.Compare(&d, &Memberships.Involvement, before.Involvement, after.Involvement)
 	record.CompareNullable(&d, &Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
+	record.Compare(&d, &Memberships.AccessID, before.AccessID, after.AccessID)
 	return d
 }
 func defaultsMembership() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
-var storeMembership = sqlite.NewStore[Membership]("", "memberships", []string{"room_id", "user_id"}, []string{"room_id", "user_id", "involvement", "unread_at"}, []string(nil), relationMembership()).WithUniqueIndexes(
+var storeMembership = sqlite.NewStore[Membership]("", "memberships", []string{"room_id", "user_id"}, []string{"room_id", "user_id", "involvement", "unread_at", "access_id"}, []string(nil), relationMembership()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_memberships_1", Columns: []string{"room_id", "user_id"}, Dialect: arel.SQLite, TargetSQL: "(\"room_id\" COLLATE \"BINARY\", \"user_id\" COLLATE \"BINARY\")"},
 ).WithCounterColumns([]string{"unread_at"}...)
 
@@ -2510,6 +2517,7 @@ func (opsMembership) writePlan(row Membership, collect bool) ([]any, record.Row[
 		}
 		record.AppendChange(&fields, &Memberships.Involvement, before.Involvement, row.Involvement, false)
 		record.AppendNullableChange(&fields, &Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
+		record.AppendChange(&fields, &Memberships.AccessID, before.AccessID, row.AccessID, false)
 	}
 	if insert {
 		return nil, fields, nil

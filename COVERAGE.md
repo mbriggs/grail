@@ -7193,3 +7193,16 @@ checks that the SQLite worker parks the failed job, logs its request ID
 without the payload and unregisters. Both passed under race. Removing
 socket shutdown produced a remote disconnect. Removing request_id from
 the log failed the correlation check.
+
+### Campfire attachment streams
+
+Once ranged downloads and message creation passed 10 tests with 47
+assertions. The six required PostgreSQL file cases passed under race.
+SQLite TestLargeMessageFile reproduced a rejoin completing all 2.5 MiB.
+Pinning the membership with the file stops rejoin, replacement, removal
+and purge at the next part. SQLite buffers 1 MiB where PostgreSQL starts
+with a 512-byte sniffing prefix. TestAttachmentAccess checks ranges and
+revocation. TestMessageCreation reads an upload inside the transaction
+while a second connection sees neither file nor side effects. Both
+passed under race, as did stalled transfers. A populated rollback and
+rebuild kept the visit, unread timestamp and involvement with no FK errors.
