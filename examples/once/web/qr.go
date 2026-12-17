@@ -61,7 +61,8 @@ func qrCode(w http.ResponseWriter, r *http.Request) {
 	if strings.Contains(link, "/session/") || strings.Contains(link, "/join/") {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
-		w.Header().Set("Cache-Control", "public, max-age=31536000")
+		// Active Support converts 1.year to the mean Gregorian year.
+		w.Header().Set("Cache-Control", "public, max-age=31556952")
 	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }

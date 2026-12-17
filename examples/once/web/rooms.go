@@ -40,7 +40,10 @@ func (c Rooms) actions() web.Actions {
 	c.Heading, c.Paths = "Campfire", "/rooms"
 	show := web.Page("rooms/show", (*Rooms).Show)
 	c.Views = loadViews(show, emptyRooms, messageCard)
-	return web.BindActions(c, web.Methods[*Rooms]{Index: (*Rooms).Welcome, Show: show.Run, Destroy: (*Rooms).Destroy}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*Rooms]{
+		Index: (*Rooms).Index, Show: show.Run, Destroy: (*Rooms).Destroy,
+		Custom: web.Custom[*Rooms]{"Welcome": (*Rooms).Welcome},
+	}, web.HTMLOnly)
 }
 
 func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
@@ -69,12 +72,21 @@ func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, names
 
 var emptyRooms = web.Page("rooms/empty", (*Rooms).alert)
 
+func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
+	id, err := domain.NewestRoom(ctx, c.DB, c.UserID)
+	return c.openRoom(ctx, id, err)
+}
+
 func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	var id int64
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
 	id, err := domain.LastRoom(ctx, c.DB, c.UserID, id)
+	return c.openRoom(ctx, id, err)
+}
+
+func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 		return emptyRooms.Run(c, ctx)
 	}
@@ -101,7 +113,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, MaxAge: 31536000}
+	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, Expires: time.Now().UTC().AddDate(20, 0, 0)}
 	c.Header().Add("Set-Cookie", cookie.String())
 	stream, err := c.Streams.SignURL(id, time.Time{})
 	if err != nil {

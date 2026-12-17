@@ -2,17 +2,68 @@ package web_test
 
 import (
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+func TestWelcome(t *testing.T) {
+	db, _, member := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, member)
+	welcome := func(want string) {
+		t.Helper()
+		if got := client.Get("/", 302).Header().Get("Location"); got != want {
+			t.Fatalf("welcome redirected to %q, want %q", got, want)
+		}
+	}
+	welcome("/rooms/1")
+	client.Get("/rooms/1", 200)
+	if got := client.Get("/rooms", 302).Header().Get("Location"); got != "/rooms/2" {
+		t.Fatalf("room index followed the visit cookie to %q", got)
+	}
+	for _, value := range []string{"bad", "999"} {
+		client.SetCookie(&http.Cookie{Name: "last_room", Value: value})
+		welcome("/rooms/1")
+	}
+	earliest := time.Now().UTC().AddDate(20, 0, 0).Truncate(time.Second)
+	visit := client.Get("/rooms/2", 200)
+	latest := time.Now().UTC().AddDate(20, 0, 0)
+	welcome("/rooms/2")
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	welcome("/rooms/1")
+	if got := client.Get("/rooms", 302).Header().Get("Location"); got != "/rooms/1" {
+		t.Fatalf("index exposed revoked room %q", got)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	client.Get("/", 200)
+	client.Get("/rooms", 200)
+	for _, cookie := range visit.Result().Cookies() {
+		if cookie.Name == "last_room" {
+			if cookie.Value != "2" || cookie.Path != "/" || !cookie.HttpOnly || cookie.Expires.Before(earliest) || cookie.Expires.After(latest) {
+				t.Fatal(cookie)
+			}
+			return
+		}
+	}
+	t.Fatal("room visit did not set last_room")
+}
 
 func TestRoomManagement(t *testing.T) {
 	ctx := t.Context()

@@ -56,6 +56,7 @@ begin
         accounts/custom_emojis_controller accounts/custom_styles_controller
         accounts/bots_controller accounts/bots/keys_controller
         accounts/imports_controller accounts/imports/retries_controller
+        welcome_controller qr_code_controller searches_controller
         users/profiles_controller users/avatars_controller
         sessions_controller sessions/transfers_controller sessions/password_resets_controller
       ].map { |suite| "test/controllers/#{suite}_test.rb" }

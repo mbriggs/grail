@@ -184,6 +184,17 @@ func TestSearches(t *testing.T) {
 	reader.SetCookie(&http.Cookie{Name: "session_token", Value: token})
 	page := reader.Get("/searches", 200)
 	csrf := webtest.Token(t, page)
+	if _, err := (domain.Draft{Body: "Hello world!"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(reader.Get("/searches?q=hello", 200).Body.String(), "Hello world!") {
+		t.Fatal("missing reachable message")
+	}
+	for _, word := range []string{"", "AND", "OR", "NOT"} {
+		if strings.Contains(reader.Get("/searches?q="+word, 200).Body.String(), `class="message"`) {
+			t.Fatalf("unexpected results for %q", word)
+		}
+	}
 	if _, err := (domain.Draft{Body: "Salt and pepper"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
 		t.Fatal(err)
 	}

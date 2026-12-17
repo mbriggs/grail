@@ -76,7 +76,7 @@ func TestQRCode(t *testing.T) {
 		w := client.Get(path(target), 200)
 		policy := "private, no-store"
 		if target == "https://example.org" {
-			policy = "public, max-age=31536000"
+			policy = "public, max-age=31556952"
 		}
 		if w.Header().Get("Content-Type") != "image/svg+xml" || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Cache-Control") != policy || !strings.HasPrefix(w.Body.String(), "<svg ") || strings.Contains(w.Body.String(), target) {
 			t.Fatal("invalid QR response")

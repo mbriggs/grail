@@ -99,7 +99,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	root.Resources("searches", "id", searches).Collection("DELETE", "clear", searches.Custom("Clear"))
 
 	rooms := Rooms{base, names}.actions()
-	mux.HandleFunc("GET /{$}", rooms.Index)
+	mux.HandleFunc("GET /{$}", rooms.Custom("Welcome"))
 	room := root.Resources("rooms", "room", rooms)
 	scoped := RoomScoped{ApplicationController: base}
 	room.Resource("involvement", Involvements{scoped}.actions())

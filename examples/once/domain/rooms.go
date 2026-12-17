@@ -7,6 +7,11 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
+func NewestRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
+	rooms := Memberships.Where(Memberships.UserID.Eq(user)).Order(Memberships.RoomID.Desc())
+	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms.Query()))
+}
+
 // LastRoom falls back to the first accessible room if the cookie is stale.
 func LastRoom(ctx context.Context, db *sql.DB, user, preferred int64) (int64, error) {
 	var id int64
