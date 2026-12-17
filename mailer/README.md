@@ -61,6 +61,13 @@ Ruby Mail reads them without extra backslashes. The encoded disposition
 must fit 970 bytes. A name that looks like a MIME encoded word can still
 [display differently across readers](../examples/store/README.md#preview-and-delivery).
 
+For links in email, pass the configured public site address to
+`mailer.HTTPSOrigin` at startup. It accepts an HTTPS host with an optional
+port and strips a trailing slash. Append an application path such as
+`origin + "/session/new?email_address=" + url.QueryEscape(address)`.
+Keep the host independent of incoming request headers.
+See [Campfire’s account emails](../examples/once/domain/account_mailer.go).
+
 ## Inline images
 
 Create the attachment before rendering. Pass that same value to the HTML

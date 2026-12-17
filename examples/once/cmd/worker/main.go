@@ -97,8 +97,8 @@ func mailQueues(db *sql.DB, outbox *os.Root) ([]job.Poll, error) {
 		return nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
 	}
 	// For production replace local capture with your delivery provider.
-	delivery := domain.PasswordMailer{Passwords: passwords, Origin: os.Getenv("RESET_ORIGIN"), From: os.Getenv("RESET_FROM"), Deliver: mailer.FileDelivery(outbox)}
-	poll, err := delivery.Poll(db)
+	delivery := domain.AccountMailer{Passwords: passwords, Origin: os.Getenv("RESET_ORIGIN"), From: os.Getenv("RESET_FROM"), Deliver: mailer.FileDelivery(outbox)}
+	poll, err := delivery.ResetPoll(db)
 	if err != nil {
 		return nil, err
 	}

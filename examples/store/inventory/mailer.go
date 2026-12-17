@@ -73,11 +73,11 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 }
 
 func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) {
-	origin, err := url.Parse(m.Origin)
-	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || origin.RequestURI() != "/" || origin.Fragment != "" {
-		return mailer.Message{}, errors.New("expected an HTTPS store origin")
+	origin, err := mailer.HTTPSOrigin(m.Origin)
+	if err != nil {
+		return mailer.Message{}, err
 	}
-	msg, err := m.message(event, "https://"+origin.Host)
+	msg, err := m.message(event, origin)
 	if err != nil {
 		return mailer.Message{}, err
 	}

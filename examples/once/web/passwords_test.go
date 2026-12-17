@@ -45,8 +45,8 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var delivery mailer.Message
-	worker := domain.PasswordMailer{Passwords: links, Origin: "https://campfire.example", From: "noreply@example.org", Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
-	poll, err := worker.Poll(db)
+	worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: "noreply@example.org", Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
+	poll, err := worker.ResetPoll(db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +66,10 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal("wrong origin or path")
 	}
 	path := "/session/password_resets/" + strings.TrimSpace(strings.Split(tail, "\n")[0])
+	checkAccountMail(t, delivery, "noreply@example.org", "ada@example.org", "Reset your password", "https://campfire.example"+path)
+	if !strings.Contains(delivery.Body, "This link will work for 15 minutes.") {
+		t.Fatal("missing reset lifetime")
+	}
 	edit := client.Get(path, 200)
 	if edit.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("missing referrer policy")

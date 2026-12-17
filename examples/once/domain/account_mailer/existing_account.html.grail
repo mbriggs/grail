@@ -1,0 +1,5 @@
+<p>Hi {{ data.FirstName }},</p>
+<p>You already have an account on {{ data.Account }}.</p>
+<p><a href="{{ data.Link }}">Sign in</a></p>
+<p>Forgot your password? <a href="{{ data.ResetLink }}">Choose a new one</a>.</p>
+<p>If you didn't try to sign up, you can ignore this email.</p>

@@ -25,7 +25,8 @@ begin
       File.read(file).scan(/^func (Test\w+)\(t \*testing\.T\)/).flatten.map { |name| "#{package}.#{name}" }
     end
   end
-  { "system" => "system-cases.txt", "channels" => "channel-cases.txt" }.each do |kind, filename|
+  maps = { "system" => "system-cases.txt", "channels" => "channel-cases.txt", "mailers" => "mailer-cases.txt" }
+  maps.each do |kind, filename|
     mapped = []
     comparisons = []
     File.foreach(File.join(__dir__, filename), chomp: true) do |row|
@@ -40,7 +41,7 @@ begin
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered
     raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?
-    warn "#{mapped.size} #{kind} cases mapped to #{comparisons.uniq.size} Grail tests"
+    warn "#{kind} mapped #{mapped.size} cases to #{comparisons.uniq.size} Grail tests"
   end
 
   output = cases.map { |row| row.join("\t") + "\n" }.join

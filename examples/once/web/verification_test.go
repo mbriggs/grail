@@ -14,6 +14,18 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func checkAccountMail(t *testing.T, m mailer.Message, from, to, subject string, links ...string) {
+	t.Helper()
+	if m.From.Address != from || len(m.To) != 1 || m.To[0].Address != to || m.Subject != subject {
+		t.Fatal("unexpected sender, recipient or subject")
+	}
+	for _, link := range links {
+		if !strings.Contains(m.Body, link) || !strings.Contains(string(m.HTML), `href="`+link+`"`) {
+			t.Fatal("missing or inconsistent account link")
+		}
+	}
+}
+
 func TestVerifiedSignup(t *testing.T) {
 	ctx := t.Context()
 	secret := strings.Repeat("da", 32)
@@ -67,7 +79,7 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	admin.Get(verify, 302)
 	var message mailer.Message
-	sender := domain.PasswordMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
+	sender := domain.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
 	links, err := domain.NewInvitationsByMail(secret)
 	if err != nil {
 		t.Fatal(err)
@@ -101,18 +113,20 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	request("ADA@example.org", "Check your email")
 	drain(true)
-	if !strings.Contains(message.Body, "/session/new") || strings.Contains(message.Body, "verification_token") {
+	const base = "https://campfire.example"
+	checkAccountMail(t, message, "team@example.org", "ada@example.org", "You already have an account on Team & Co",
+		base+"/session/new?email_address=ada%40example.org", base+"/session/password_resets/new")
+	if strings.Contains(message.Body, "verification_token") || strings.Contains(string(message.HTML), "verification_token") {
 		t.Fatal("existing user received signup link")
 	}
 	request(" Grace@example.org ", "Check your email")
 	drain(true)
-	if message.Subject != "Finish joining Team & Co" {
-		t.Fatal(message.Subject)
+	_, tail, ok := strings.Cut(message.Body, base)
+	link, _, _ := strings.Cut(tail, "\n")
+	checkAccountMail(t, message, "team@example.org", "grace@example.org", "Finish joining Team & Co", base+link)
+	if !strings.Contains(message.Body, "This link will work for 1 day.") || !strings.Contains(string(message.HTML), "Team &amp; Co") {
+		t.Fatal("missing verification lifetime or escaped account name")
 	}
-	if len(message.To) != 1 || message.To[0].Address != "grace@example.org" {
-		t.Fatal("wrong recipient")
-	}
-	_, link, ok := strings.Cut(message.Body, "https://campfire.example")
 	if !ok || !strings.HasPrefix(link, path+"?verification_token=") {
 		t.Fatal("missing link")
 	}

@@ -476,6 +476,7 @@ github.com/mbriggs/grail/mailbox.TestSQLiteTicketThread
 github.com/mbriggs/grail/mailbox.TestBounceReply
 github.com/mbriggs/grail/mailbox.TestBounceRecovery
 github.com/mbriggs/grail/mailbox.TestBounceMarkers
+github.com/mbriggs/grail/mailer.TestHTTPSOrigin
 github.com/mbriggs/grail/mailer.TestAutoReplyMigration
 github.com/mbriggs/grail/mailbox.TestMailboxReports
 github.com/mbriggs/grail/mailbox.TestRelayReport

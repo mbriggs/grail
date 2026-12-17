@@ -1,0 +1,11 @@
+Hi {{ data.FirstName }},
+
+You already have an account on {{ data.Account }}. Sign in here.
+
+{{ data.Link }}
+
+Forgot your password? Choose a new one here.
+
+{{ data.ResetLink }}
+
+If you didn't try to sign up, you can ignore this email.

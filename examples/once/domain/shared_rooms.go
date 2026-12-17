@@ -94,8 +94,10 @@ type Ping struct {
 	Name, AvatarPath string
 }
 
-func (p Ping) FirstName() string {
-	if words := strings.Fields(p.Name); len(words) > 0 {
+func (p Ping) FirstName() string { return firstName(p.Name) }
+
+func firstName(name string) string {
+	if words := strings.Fields(name); len(words) > 0 {
 		return words[0]
 	}
 	return ""

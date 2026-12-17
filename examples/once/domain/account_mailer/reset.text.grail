@@ -1,0 +1,7 @@
+Hi {{ data.FirstName }},
+
+Choose a new password here.
+
+{{ data.Link }}
+
+This link will work for 15 minutes. If you didn't request a reset, ignore this email and your password will stay the same.

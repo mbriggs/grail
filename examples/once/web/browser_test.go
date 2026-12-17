@@ -56,8 +56,9 @@ func TestBrowserCampfire(t *testing.T) {
 			return
 		}
 		var link string
-		sender := domain.PasswordMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
-			_, link, _ = strings.Cut(m.Body, "https://campfire.example")
+		sender := domain.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
+			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
+			link, _, _ = strings.Cut(tail, "\n")
 			return nil
 		}}
 		poll, err := sender.VerificationPoll(db, links)
@@ -252,7 +253,7 @@ func TestBrowserLogin(t *testing.T) {
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var path string
-		worker := domain.PasswordMailer{Passwords: links, Origin: "https://campfire.example", From: "team@example.org", Deliver: func(ctx context.Context, m mailer.Message) error {
+		worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: "team@example.org", Deliver: func(ctx context.Context, m mailer.Message) error {
 			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
 			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
 				return fmt.Errorf("wrong reset recipient")
@@ -261,7 +262,7 @@ func TestBrowserLogin(t *testing.T) {
 			path, _, _ = strings.Cut(tail, "\n")
 			return nil
 		}}
-		poll, err := worker.Poll(db)
+		poll, err := worker.ResetPoll(db)
 		if err != nil {
 			t.Error(err)
 			w.WriteHeader(500)

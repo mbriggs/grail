@@ -146,10 +146,11 @@ its required regressions until the replacement passes equivalent checks.
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread
   state, jobs, mail, push, bots and operational recovery.
-- [ ] Reconcile the 871 unmapped [Once cases](../examples/once/testdata/inventory.rb)
+- [ ] Reconcile the 868 unmapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
-  [92 system cases](../examples/once/testdata/system-cases.txt) and
-  [31 channel cases](../examples/once/testdata/channel-cases.txt).
+  [92 system cases](../examples/once/testdata/system-cases.txt),
+  [31 channel cases](../examples/once/testdata/channel-cases.txt) and
+  [3 mailer cases](../examples/once/testdata/mailer-cases.txt).
   Run on PostgreSQL as well as SQLite. Compare application
   code, generated code, query counts and build costs. Replace the old
   tree and update its links only after the cutover checks pass.

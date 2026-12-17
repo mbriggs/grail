@@ -6,8 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/mail"
-	"strings"
+	"net/url"
 	"time"
 
 	"github.com/mbriggs/grail/job"
@@ -57,7 +56,7 @@ func RequestVerification(ctx context.Context, db *sql.DB, code, address string) 
 	return verifications.Enqueue(ctx, db, verification{address, code})
 }
 
-func (m PasswordMailer) VerificationPoll(db *sql.DB, invites InvitationsByMail) (job.Poll, error) {
+func (m AccountMailer) VerificationPoll(db *sql.DB, invites InvitationsByMail) (job.Poll, error) {
 	origin, err := m.origin()
 	if err != nil {
 		return nil, err
@@ -65,7 +64,14 @@ func (m PasswordMailer) VerificationPoll(db *sql.DB, invites InvitationsByMail) 
 	if !invites.Enabled() {
 		return nil, errors.New("missing invitation key")
 	}
-	_, host, _ := strings.Cut(m.From, "@")
+	join, err := accountViews("email_verification")
+	if err != nil {
+		return nil, err
+	}
+	existing, err := accountViews("existing_account")
+	if err != nil {
+		return nil, err
+	}
 	return verifications.Poll(db, func(ctx context.Context, id int64, v verification) error {
 		// A rotated invitation must not result in fresh mail for a stale link.
 		account, err := Accounts.Find(ctx, db, 1)
@@ -79,22 +85,23 @@ func (m PasswordMailer) VerificationPoll(db *sql.DB, invites InvitationsByMail) 
 		if err != nil {
 			return err
 		}
-		exists, err := activePeople().Where(Users.EmailAddress.Eq(v.Address)).Exists(ctx, db)
+		page := accountMail{Account: account.Name}
+		key := fmt.Sprintf("verify-%d", id)
+		user, err := activePeople().Where(Users.EmailAddress.Eq(v.Address)).First(ctx, db)
+		if err == nil {
+			page.FirstName = firstName(user.Name)
+			page.Link = origin + "/session/new?email_address=" + url.QueryEscape(v.Address)
+			page.ResetLink = origin + "/session/password_resets/new"
+			return m.send(ctx, existing, page, key, v.Address, "You already have an account on "+account.Name)
+		}
+		if !report.Single(err) || !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		token, err := invites.links.EncryptURL(v, time.Now().Add(24*time.Hour))
 		if err != nil {
 			return err
 		}
-		msg := mailer.Message{ID: fmt.Sprintf("verify-%d@%s", id, host), From: mail.Address{Address: m.From}, To: []mail.Address{{Address: v.Address}}}
-		if exists {
-			msg.Subject = "You already have an account on " + account.Name
-			msg.Body = "Sign in to your existing account.\n\n" + origin + "/session/new"
-		} else {
-			token, err := invites.links.EncryptURL(v, time.Now().Add(24*time.Hour))
-			if err != nil {
-				return err
-			}
-			msg.Subject = "Finish joining " + account.Name
-			msg.Body = "Finish signing up within one day.\n\n" + origin + "/join/" + v.Code + "?verification_token=" + token
-		}
-		return m.Deliver(ctx, msg)
+		page.Link = origin + "/join/" + v.Code + "?verification_token=" + token
+		return m.send(ctx, join, page, key, v.Address, "Finish joining "+account.Name)
 	}), nil
 }

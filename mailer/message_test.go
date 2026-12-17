@@ -348,3 +348,18 @@ func TestHTMLBody(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPSOrigin(t *testing.T) {
+	for _, base := range []string{"https://example.org", "https://example.org:8443", "https://[::1]:443"} {
+		for _, suffix := range []string{"", "/"} {
+			if got, err := HTTPSOrigin(base + suffix); err != nil || got != base {
+				t.Fatalf("origin %q: %q, %v", base+suffix, got, err)
+			}
+		}
+	}
+	for _, raw := range []string{"", "http://example.org", "https://", "https://:443", "https://example.org:", "https://example.org:0", "https://example.org:65536", "https://example.org:bad", "https://me:secret@example.org", "https://example.org/path", "https://example.org//", "https://example.org?", "https://example.org/#"} {
+		if base, err := HTTPSOrigin(raw); base != "" || err == nil || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("origin %q: %q, %v", raw, base, err)
+		}
+	}
+}

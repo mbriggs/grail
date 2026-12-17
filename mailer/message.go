@@ -15,6 +15,7 @@ import (
 	"net/mail"
 	"net/textproto"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,23 @@ type Attachment struct {
 	Name, Type string
 	Data       []byte
 	ContentID  string `json:",omitempty"` // Empty for a download.
+}
+
+// HTTPSOrigin validates a configured base for links in mail. It returns
+// https://host[:port] without a trailing slash. Append an application path
+// beginning with a slash. Never take the origin from a request header.
+func HTTPSOrigin(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		strings.HasSuffix(u.Host, ":") || strings.TrimSuffix(raw, "/") != "https://"+u.Host {
+		return "", errors.New("mailer: expected an HTTPS origin")
+	}
+	if port := u.Port(); port != "" {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return "", errors.New("mailer: invalid HTTPS port")
+		}
+	}
+	return "https://" + u.Host, nil
 }
 
 // ValidAddress checks whether Encode can write a single bare address.
