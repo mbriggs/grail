@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -12,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
-	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestMessageHistory(t *testing.T) {
@@ -25,8 +23,7 @@ func TestMessageHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := webtest.New(t, app, "http://campfire.example")
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	client := signedIn(t, app, token)
 	const path = "/rooms/1/messages"
 	client.Get(path, 204)
 	exec := func(q string) {

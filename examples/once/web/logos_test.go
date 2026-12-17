@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -52,8 +51,7 @@ func TestAccountLogo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin := webtest.New(t, app, origin)
-	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	admin := signedIn(t, app, token)
 	member := webtest.New(t, app, origin)
 	member.SetCookie(signInForTest(t, db))
 	fields := func(client *webtest.Session, method string) url.Values {

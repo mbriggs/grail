@@ -1,7 +1,6 @@
 package web_test
 
 import (
-	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -34,8 +33,7 @@ func TestBoostFrames(t *testing.T) {
 	guest.SetCookie(signInForTest(t, db))
 	guest.Get(path, 404)
 	guest.Get(path+"/new", 404)
-	client := webtest.New(t, app, origin)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	client := signedIn(t, app, token)
 	room := client.Get("/rooms/1", 200)
 	csrf := webtest.Token(t, room)
 	if !strings.Contains(room.Body.String(), `id="quick-boosts"`) || strings.Count(room.Body.String(), `name="boost[content]"`) != 8 {

@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -64,8 +63,7 @@ func TestModeration(t *testing.T) {
 	for _, ip := range []string{"203.0.113.1:20", "[::ffff:203.0.113.1]:30", "[2001:db8::1]:30", "127.0.0.1:20", "10.0.0.1:20", "[::1]:20", "[::ffff:192.168.1.1]:20", "169.254.1.1:20", "[fe80::1]:20", "[fd12::1]:20"} {
 		login(ip, 302)
 	}
-	actor := webtest.New(t, app, origin)
-	actor.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	actor := signedIn(t, app, admin)
 	victim := webtest.New(t, app, origin)
 	victim.SetCookie(member)
 	csrf := webtest.Token(t, victim.Get("/rooms/1", 200))
@@ -157,8 +155,7 @@ func TestPeopleVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
-	admin := webtest.New(t, handler, origin)
-	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	admin := signedIn(t, handler, token)
 	member := webtest.New(t, handler, origin)
 	member.SetCookie(signInForTest(t, db))
 	_, err = db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<500)
@@ -216,8 +213,7 @@ func TestAccountMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
-	admin := webtest.New(t, app, origin)
-	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	admin := signedIn(t, app, token)
 	member := webtest.New(t, app, origin)
 	member.SetCookie(signInForTest(t, db))
 	if _, err := db.Exec(`UPDATE users SET name='Bea' WHERE id=2;

@@ -6032,6 +6032,11 @@ SQLite and PostgreSQL with authorization before reading the draft.
 
 ### Campfire video playback
 
+Once's playback, playable video and audio suites passed 36 assertions in
+eight tests. TestVideoPlayback resumes at the second MiB after two virtual
+hours, then repeats the request after revocation. A Go overlay omitting
+the membership join returned 206 where the test requires 404.
+
 [Media tests](examples/once/README.md#check-media-playback) play the
 worker's MP4 in Firefox and Playwright WebKit. A Web Audio tone exercises
 native recording, draft playback and replay after posting. WebKit exposed

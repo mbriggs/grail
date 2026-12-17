@@ -1,7 +1,6 @@
 package web_test
 
 import (
-	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -25,9 +24,7 @@ func TestRoomManagement(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := webtest.New(t, app, "http://campfire.example")
-		s.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-		return s
+		return signedIn(t, app, token)
 	}
 	admin := session(domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
 	invite, err := domain.Invitations.Find(ctx, db, 1)

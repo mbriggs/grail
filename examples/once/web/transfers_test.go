@@ -24,8 +24,7 @@ func TestSessionTransfer(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
-	client := webtest.New(t, app, origin)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	client := signedIn(t, app, member)
 	for _, path := range []string{"/users/1", "/users/2"} {
 		if strings.Contains(client.Get(path, 200).Body.String(), "/session/transfers/") {
 			t.Fatal("member saw a recovery link")

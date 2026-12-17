@@ -145,9 +145,7 @@ func TestMessageAdministration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := webtest.New(t, app, "http://campfire.example")
-		s.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-		return s
+		return signedIn(t, app, token)
 	}
 	admin := client(domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
 	invite, err := domain.Invitations.Find(ctx, db, 1)
@@ -352,8 +350,7 @@ func BenchmarkMentionPicker(b *testing.B) {
 	}
 	for _, name := range []string{"match", "denied"} {
 		b.Run(name, func(b *testing.B) {
-			client := webtest.New(b, app, "http://campfire.example")
-			client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+			client := signedIn(b, app, token)
 			path, want := "/rooms/1/mentions?filter=ada", 200
 			if name == "denied" {
 				path, want = "/rooms/2/mentions", 404

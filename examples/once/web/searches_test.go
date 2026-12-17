@@ -70,8 +70,7 @@ func benchmarkMessagePages(b *testing.B, readers, connections int) {
 		b.Run(path, func(b *testing.B) {
 			clients := make([]*webtest.Session, readers)
 			for i := range clients {
-				client := webtest.New(b, app, "http://campfire.example")
-				client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+				client := signedIn(b, app, token)
 				webtest.Token(b, client.Get(path, 200))
 				clients[i] = client
 			}
@@ -195,8 +194,7 @@ func TestSearches(t *testing.T) {
 	}
 	// The same signed-in user can open these pages with a different
 	// browser cookie jar. Neither page may replay the first jar's token.
-	other := webtest.New(t, app, "http://campfire.example")
-	other.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	other := signedIn(t, app, token)
 	for _, path := range []string{"/rooms/1", query} {
 		first := webtest.Token(t, reader.Get(path, 200))
 		second := webtest.Token(t, other.Get(path, 200))

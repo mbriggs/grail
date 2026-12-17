@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -32,8 +31,7 @@ func TestBotMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
-	client := webtest.New(t, app, origin)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client := signedIn(t, app, admin)
 	const api = "/rooms/1/bot/messages"
 	path := "/rooms/1/" + bot.Key() + "/messages"
 	post := func(path, auth, body string, code int) *httptest.ResponseRecorder {
@@ -145,8 +143,7 @@ func TestBotEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
-	client := webtest.New(t, app, origin)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client := signedIn(t, app, admin)
 	const api = "/rooms/1/bot/messages"
 	path := "/rooms/1/" + bot.Key() + "/messages"
 	send := func(method, path, text string, code int) *httptest.ResponseRecorder {

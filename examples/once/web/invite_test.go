@@ -1,7 +1,6 @@
 package web_test
 
 import (
-	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -28,8 +27,7 @@ func TestInvitation(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
-	admin := webtest.New(t, app, origin)
-	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	admin := signedIn(t, app, token)
 	link := func() string {
 		t.Helper()
 		invite, err := domain.Invitations.Find(ctx, db, 1)

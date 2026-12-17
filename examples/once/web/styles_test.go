@@ -27,8 +27,7 @@ func TestCustomStyles(t *testing.T) {
 		t.Fatal("expected empty public stylesheet")
 	}
 	guest.Get(edit, 302)
-	client := webtest.New(t, app, "http://campfire.example")
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client := signedIn(t, app, admin)
 	page := client.Get(edit, 200)
 	if strings.Contains(page.Body.String(), path+"?v=") {
 		t.Fatal("linked empty styles")

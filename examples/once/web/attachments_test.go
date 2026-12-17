@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/web"
@@ -23,12 +24,7 @@ func TestMessageFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := func(token string) *webtest.Session {
-		s := webtest.New(t, app, "http://campfire.example")
-		s.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-		return s
-	}
-	author, reader := session(ada), session(pat)
+	author, reader := signedIn(t, app, ada), signedIn(t, app, pat)
 	token := webtest.Token(t, author.Get("/rooms/1", 200))
 	post := func(status int, files ...webtest.File) string {
 		t.Helper()
@@ -106,6 +102,47 @@ func TestMessageFiles(t *testing.T) {
 	author.Get(path, 200)
 }
 
+func TestVideoPlayback(t *testing.T) {
+	db, _, pat := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model the worker's committed copy with a distinct second part.
+	if _, err := db.Exec(`
+		INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'','clip',1);
+		INSERT INTO message_files(message_id,filename,media_type,playable_size) VALUES(1,'clip.mov','video/quicktime',1048580);
+		INSERT INTO message_video_parts VALUES(1,0,zeroblob(1048576)),(1,1,x'7461696c')`); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		reader := signedIn(t, app, pat)
+		const path = "/rooms/1/messages/1/attachment?playable"
+		if !strings.Contains(reader.Get("/rooms/1", 200).Body.String(), `src="`+path+`"`) {
+			t.Fatal("missing playback URL")
+		}
+		get := func(span string, status int) *httptest.ResponseRecorder {
+			t.Helper()
+			req := httptest.NewRequest("GET", path, nil)
+			req.Header.Set("Range", span)
+			return reader.Do(req, status)
+		}
+		first := get("bytes=0-1", 206)
+		if first.Header().Get("Content-Type") != "video/mp4" || first.Header().Get("Cache-Control") != "no-store" || !bytes.Equal(first.Body.Bytes(), []byte{0, 0}) {
+			t.Fatal(first.Header(), first.Body.Len())
+		}
+		time.Sleep(2 * time.Hour)
+		last := get("bytes=1048576-", 206)
+		if last.Header().Get("Content-Range") != "bytes 1048576-1048579/1048580" || last.Body.String() != "tail" {
+			t.Fatal(last.Header(), last.Body.Len())
+		}
+		if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1"); err != nil {
+			t.Fatal(err)
+		}
+		get("bytes=1048576-", 404)
+	})
+}
+
 func TestLargeMessageFile(t *testing.T) {
 	db, ada, pat := twoReaders(t)
 	t.Setenv("MAX_ATTACHMENT_SIZE", "2.5 MB")
@@ -113,8 +150,7 @@ func TestLargeMessageFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := webtest.New(t, app, "http://campfire.example")
-	s.SetCookie(&http.Cookie{Name: "session_token", Value: ada})
+	s := signedIn(t, app, ada)
 	page := s.Get("/rooms/1", 200)
 	if !strings.Contains(page.Body.String(), `data-limit="2621440" data-limit-label="2.5 MiB"`) {
 		t.Fatal("missing limit")
@@ -167,8 +203,7 @@ func TestStalledTransfers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	author := webtest.New(t, app, "http://campfire.example")
-	author.SetCookie(&http.Cookie{Name: "session_token", Value: ada})
+	author := signedIn(t, app, ada)
 	token := webtest.Token(t, author.Get("/rooms/1", 200))
 	fields := url.Values{"authenticity_token": {token}}
 	data := make([]byte, 25<<20)

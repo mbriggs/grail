@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -35,8 +34,7 @@ func TestVerifiedSignup(t *testing.T) {
 	path := "/join/" + invite.Code
 	verify := path + "/email_verification"
 	const origin = "http://campfire.example"
-	admin := webtest.New(t, app, origin)
-	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	admin := signedIn(t, app, token)
 	guest := webtest.New(t, app, origin)
 	guest.Get(verify, 302)
 	settings := url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[verify_email_addresses]": {"0", "1"}}

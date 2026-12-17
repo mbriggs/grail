@@ -3,7 +3,6 @@ package web_test
 import (
 	"bytes"
 	"html"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -32,8 +31,7 @@ func TestPortrait(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
-	client := webtest.New(t, app, origin)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	client := signedIn(t, app, token)
 	src := regexp.MustCompile(`src="(/users/[^"]+/avatar\?v=[^"]+)"`)
 	link := func() string {
 		t.Helper()
