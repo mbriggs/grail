@@ -109,25 +109,40 @@ func resolve[T any](t reflect.Type, fields []reflect.StructField, column model.A
 	if index == nil {
 		return nil, nil
 	}
-	switch column.(type) {
-	case model.TypedField[T, *multipart.FileHeader]:
-		if typ == reflect.TypeFor[*multipart.FileHeader]() {
-			return index, setFile
-		}
-	case model.TypedField[T, string]:
-		return index, bind[string](typ)
-	case model.TypedField[T, time.Time]:
-		return index, bind[time.Time](typ)
-	case model.TypedField[T, bool]:
-		return index, bind[bool](typ)
-	case model.TypedField[T, int16]:
-		return index, bind[int16](typ)
-	case model.TypedField[T, int32]:
-		return index, bind[int32](typ)
-	case model.TypedField[T, int64]:
-		return index, bind[int64](typ)
+	_, assign := binding(column, name, typ)
+	return index, assign
+}
+
+// A record selection supplies its typed column. A tagged request derives
+// the equivalent model.Field from the Go field itself.
+func binding[T any](column model.Attribute[T], name string, typ reflect.Type) (model.Attribute[T], setter) {
+	switch typ {
+	case reflect.TypeFor[*multipart.FileHeader]():
+		return typed[T, *multipart.FileHeader](column, name, setFile)
+	case reflect.TypeFor[string](), reflect.TypeFor[*string]():
+		return typed[T, string](column, name, bind[string](typ))
+	case reflect.TypeFor[bool](), reflect.TypeFor[*bool]():
+		return typed[T, bool](column, name, bind[bool](typ))
+	case reflect.TypeFor[int16](), reflect.TypeFor[*int16]():
+		return typed[T, int16](column, name, bind[int16](typ))
+	case reflect.TypeFor[int32](), reflect.TypeFor[*int32]():
+		return typed[T, int32](column, name, bind[int32](typ))
+	case reflect.TypeFor[int64](), reflect.TypeFor[*int64]():
+		return typed[T, int64](column, name, bind[int64](typ))
+	case reflect.TypeFor[time.Time](), reflect.TypeFor[*time.Time]():
+		return typed[T, time.Time](column, name, bind[time.Time](typ))
 	}
 	return nil, nil
+}
+
+func typed[T, V any](column model.Attribute[T], name string, assign setter) (model.Attribute[T], setter) {
+	if column == nil {
+		return model.Field[T, V](name), assign
+	}
+	if _, ok := column.(model.TypedField[T, V]); !ok {
+		return nil, nil
+	}
+	return column, assign
 }
 
 func setFile(dst any, v value) error {

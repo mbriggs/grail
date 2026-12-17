@@ -542,6 +542,9 @@ github.com/mbriggs/grail/model.TestBaseMessage
 github.com/mbriggs/grail/model.TestErrorMessages
 github.com/mbriggs/grail/model.TestImportIssues
 github.com/mbriggs/grail/params.TestSelectionBoundary
+github.com/mbriggs/grail/params.TestTaggedForm
+github.com/mbriggs/grail/web.TestBoundForm
+github.com/mbriggs/grail/params.TestTaggedDefinition
 github.com/mbriggs/grail/params.TestCheckboxEdit
 github.com/mbriggs/grail/params.TestCheckboxPolicy
 github.com/mbriggs/grail/params.TestNullableCheckbox

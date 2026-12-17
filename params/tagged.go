@@ -1,0 +1,40 @@
+package params
+
+import (
+	"reflect"
+	"regexp"
+)
+
+var formName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9-]*$`)
+
+// Tagged selects the directly declared fields of a request struct with
+// explicit form:"name" tags. Untagged fields, promoted fields and form:"-"
+// are ignored. Use Permit for a subset of a shared record instead.
+func Tagged[T any](root string) Selection[T] {
+	s := Selection[T]{root: root}
+	t := reflect.TypeFor[T]()
+	if t.Kind() != reflect.Struct || !formName.MatchString(root) {
+		s.policy.AddBase("unsupported", "Invalid form definition.")
+		return s
+	}
+	seen := make(map[string]bool)
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name, ok := f.Tag.Lookup("form")
+		if !ok || name == "-" {
+			continue
+		}
+		col, assign := binding[T](nil, name, f.Type)
+		if !f.IsExported() || f.Anonymous || !formName.MatchString(name) || assign == nil {
+			s.policy.AddBase("unsupported", "Invalid form field "+f.Name+".")
+			continue
+		}
+		if seen[name] {
+			s.policy.AddCode(col, "duplicate", "Field permitted twice.")
+			continue
+		}
+		seen[name] = true
+		s.fields = append(s.fields, field[T]{col, name, root + "[" + name + "]", f.Index, assign})
+	}
+	return s
+}

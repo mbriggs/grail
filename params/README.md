@@ -4,6 +4,68 @@ Pick the fields for one operation. Load and authorize the record first.
 Use [web.Bind](../web/README.md#scalar-form-fields) for a complete HTML
 form, or a selection's Apply methods for a partial edit.
 
+## Request structs
+
+When one operation owns its input, mark the fields the client can set.
+For example, a shop can let a seller edit a listing and upload a photo.
+
+```go
+type listingEdit struct {
+    Name     string                `form:"name"`
+    Quantity int64                 `form:"quantity"`
+    Photo    *multipart.FileHeader `form:"photo"`
+    OwnerID  int64
+}
+
+var listingFields = params.Tagged[listingEdit]("item").Must()
+```
+
+After body parsing, call `edit, err := web.Permitted(r, listingFields)`
+for a new value or `edit, err := web.FormEdit(r, listingFields)(old)`
+to preserve omitted fields. The keys are `item[name]`, `item[quantity]`
+and `item[photo]`. Check file size before opening an upload. An empty
+file chooser leaves the previous value alone.
+
+Only explicit tags on directly declared exported fields grant access.
+Tags on embedded members, database tags, untagged fields and `form:"-"`
+grant none. Use a letter or underscore first, then letters, digits,
+underscores or hyphens. Names use ASCII. A tag takes no options.
+For `web.Bind`, use the same selection and typed field names such as
+`model.Field[listingEdit, int64]("quantity")`. The template still controls
+the labels and markup.
+
+For an edit page, bind the submitted text before converting the whole
+request. This keeps a malformed quantity such as `42x` visible. Here
+`old` is the authorized listing and `id` is its route ID.
+
+```go
+f := web.Bind(listingFields, "/items", id, r.PostForm)
+web.Text(&f, model.Field[listingEdit, string]("name"), "Name", old.Name)
+web.Integer(&f, model.Field[listingEdit, int64]("quantity"), "Quantity", old.Quantity)
+f.CheckMultipart(r.MultipartForm)
+if !f.Valid(model.Errors[listingEdit]{}) {
+    w.WriteHeader(http.StatusUnprocessableEntity)
+    return page.Execute(w, f)
+}
+next, err := web.FormEdit(r, listingFields)(old)
+```
+
+Pass an empty `model.Errors[listingEdit]{}` when there are no domain
+errors. Check `err` before using `next` since the file can still be invalid.
+With the form as the data for a Go HTML template, render the text fields
+inside the existing multipart form alongside its CSRF token and file input.
+
+```html
+{{range .Fields}}
+  <label>{{.Label}} <input name="{{.Name}}" value="{{.Value}}"></label>
+  {{if .Error}}<span>{{.Error}}</span>{{end}}
+{{end}}
+```
+
+Use `Permit` when several operations select different fields on a shared
+type. For example, a verified registration gets its email address from
+the verification token and permits only the remaining fields.
+
 ## Partial edits
 
 Save this as `input/listing.go` or use generated columns such as

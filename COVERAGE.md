@@ -7360,3 +7360,11 @@ FuzzLinkPolicy found that a second render linked the suffix of
 `0@0.0'@0.0`. Keeping the fragments together lets address validation
 reject the whole candidate. The minimized seed, 1,210,317 fuzz executions
 and 18 Once message helper tests passed.
+
+Tagged message inputs passed the composer and upload browser cases.
+Once passed 25 message controller tests (186 assertions). Both selection
+styles ran the same 42 scalar combinations. A fallback to database
+tags let a forged admin checkbox through and failed TestTaggedForm.
+An independent shop using public guides passed four multipart cases
+including invalid redisplay. Its initial Valid(nil) compile error led
+to a typed empty-errors example in the params guide.

@@ -193,39 +193,45 @@ func TestInt64Form(t *testing.T) {
 
 func TestBoundForm(t *testing.T) {
 	type item struct {
-		Title  string `db:"title"`
-		Count  int32  `db:"count"`
+		Title  string `db:"title" form:"title"`
+		Count  int32  `db:"count" form:"count"`
 		Secret string `db:"secret"`
 	}
 	title := model.Field[item, string]("title")
 	count := model.Field[item, int32]("count")
 	secret := model.Field[item, string]("secret")
-	edit := params.Permit(title, count).WithRoot("edit")
 	old := item{"Tea", 8, "stored secret"}
-	for _, titles := range [][]string{nil, {""}, {"<Coffee>"}, {"a", "b"}, {"a\x00"}, {"\xff"}} {
-		for _, counts := range [][]string{nil, {"0"}, {" -3 "}, {"2147483647"}, {"2147483648"}, {"2x"}, {"1", "2"}} {
-			values := url.Values{"edit[title]": titles, "edit[count]": counts, "edit[secret]": {"submitted secret"}}
-			row, err := edit.Apply(old, values)
-			f := web.Bind(edit, "/items", 7, values)
-			got := web.Text(&f, title, "Title", old.Title)
-			n := web.Integer(&f, count, "Count", old.Count)
-			valid := f.Valid(model.Errors[item]{})
-			if (err != nil && row != old) || row.Secret != old.Secret || valid != (err == nil && counts != nil) {
-				t.Fatalf("%q %q: row=%+v err=%v form=%+v", titles, counts, row, err, f)
+	for name, edit := range map[string]params.Selection[item]{
+		"columns": params.Permit(title, count).WithRoot("edit"),
+		"tags":    params.Tagged[item]("edit"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, titles := range [][]string{nil, {""}, {"<Coffee>"}, {"a", "b"}, {"a\x00"}, {"\xff"}} {
+				for _, counts := range [][]string{nil, {"0"}, {" -3 "}, {"2147483647"}, {"2147483648"}, {"2x"}, {"1", "2"}} {
+					values := url.Values{"edit[title]": titles, "edit[count]": counts, "edit[secret]": {"submitted secret"}}
+					row, err := edit.Apply(old, values)
+					f := web.Bind(edit, "/items", 7, values)
+					got := web.Text(&f, title, "Title", old.Title)
+					n := web.Integer(&f, count, "Count", old.Count)
+					valid := f.Valid(model.Errors[item]{})
+					if (err != nil && row != old) || row.Secret != old.Secret || valid != (err == nil && counts != nil) {
+						t.Fatalf("%q %q: row=%+v err=%v form=%+v", titles, counts, row, err, f)
+					}
+					if valid && (n != row.Count || titles != nil && got != row.Title || titles == nil && (got != "" || row.Title != old.Title)) {
+						t.Fatalf("%q %q: %q %d %+v", titles, counts, got, n, row)
+					}
+					if f.Fields[0].Name != "edit[title]" || f.Fields[0].ID != "edit-title" || f.Fields[1].Value != values.Get("edit[count]") {
+						t.Fatal(f.Fields)
+					}
+				}
 			}
-			if valid && (n != row.Count || titles != nil && got != row.Title || titles == nil && (got != "" || row.Title != old.Title)) {
-				t.Fatalf("%q %q: %q %d %+v", titles, counts, got, n, row)
+			for _, values := range []url.Values{nil, {"edit[secret]": {"submitted secret"}}} {
+				f := web.Bind(edit, "/items", 7, values)
+				if web.Text(&f, secret, "Secret", old.Secret) != "" || len(f.Fields) != 0 || f.Valid(model.Errors[item]{}) || len(f.Summary) != 1 {
+					t.Fatal("unselected control disclosed data or passed validation")
+				}
 			}
-			if f.Fields[0].Name != "edit[title]" || f.Fields[0].ID != "edit-title" || f.Fields[1].Value != values.Get("edit[count]") {
-				t.Fatal(f.Fields)
-			}
-		}
-	}
-	for _, values := range []url.Values{nil, {"edit[secret]": {"submitted secret"}}} {
-		f := web.Bind(edit, "/items", 7, values)
-		if web.Text(&f, secret, "Secret", old.Secret) != "" || len(f.Fields) != 0 || f.Valid(model.Errors[item]{}) || len(f.Summary) != 1 {
-			t.Fatal("unselected control disclosed data or passed validation")
-		}
+		})
 	}
 	broken := web.Bind(params.Permit(title, title), "/items", 0, nil)
 	if web.Text(&broken, title, "Title", old.Title) != "" || broken.Valid(model.Errors[item]{}) {

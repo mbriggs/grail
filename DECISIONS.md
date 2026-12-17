@@ -3394,6 +3394,22 @@ lookup and connection setup outside the count. It cannot see another
 pool's uncommitted state or distinguish statements within one script.
 Test build costs and allocation changes remain unmeasured.
 
+### D124. Declare writable fields on operation-specific request types
+
+Once permits body, attachment and client message ID in message_params.
+With `params.Tagged`, those three field declarations carry the same
+allowlist. Read tags once at setup and reuse Selection for rendering,
+form edits and JSON. A database column, promoted field or route ID
+never grants write access. Keep Permit for shared records where the
+allowed subset depends on the operation, such as verified signup.
+
+Campfire drops four lines and a repeated list of names and types.
+The shop still repeats scalar names for redisplay. One public function
+adds 55 net framework lines, no generated code or database work.
+Applying two valid fields took 163–167 ns and one 24-byte allocation
+with either declaration on arm64. Invalid tagged input took 212 ns
+and four allocations. Build and binary deltas remain unmeasured.
+
 ## Pending
 
 None.

@@ -11,7 +11,6 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/once/domain"
-	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
@@ -29,16 +28,13 @@ type Messages struct {
 }
 
 type messageInput struct {
-	Body       *string               `db:"body"`
-	ClientID   string                `db:"client_message_id"`
-	Attachment *multipart.FileHeader `db:"attachment"`
+	Body       *string               `form:"body"`
+	ClientID   string                `form:"client_message_id"`
+	Attachment *multipart.FileHeader `form:"attachment"`
 }
 
-var messageFields = params.Permit(
-	model.Field[messageInput, string]("body"),
-	model.Field[messageInput, string]("client_message_id"),
-	model.Field[messageInput, *multipart.FileHeader]("attachment"),
-).WithRoot("message").Must()
+var messageFields = params.Tagged[messageInput]("message").Must()
+
 var messageCard = web.Fragment[ApplicationHelper, domain.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
 var messageCards = cache.NewMemory[template.HTML](32 << 20)
 
