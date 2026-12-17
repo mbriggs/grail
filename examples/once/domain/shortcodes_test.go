@@ -60,3 +60,37 @@ func TestOnlyEmoji(t *testing.T) {
 		t.Fatal("unknown emoji enlarged")
 	}
 }
+
+func TestEmojiCatalog(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := (Draft{Body: ":wave: :hello:", ClientMessageID: "catalog"}).Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
+		if err != nil || len(page) != 1 || string(page[0].Body.HTML) != want {
+			t.Fatalf("want %q, got %v, %v", want, page, err)
+		}
+	}
+	check(":wave: :hello:")
+	exec("INSERT INTO custom_emojis(creator_id,name,image,content_type) VALUES(2,'wave',x'01','image/png')")
+	check(string(emojiImageTag("1", ":wave:")) + " :hello:")
+	exec("UPDATE custom_emojis SET name='hello'")
+	check(":wave: " + string(emojiImageTag("1", ":hello:")))
+	exec("DELETE FROM memberships WHERE user_id=2; DELETE FROM users WHERE id=2")
+	emoji, err := CustomEmojis.Find(ctx, db, 1)
+	if err != nil || emoji.CreatorID != nil {
+		t.Fatal(emoji, err)
+	}
+	check(":wave: " + string(emojiImageTag("1", ":hello:")))
+	exec("DELETE FROM custom_emojis")
+	check(":wave: :hello:")
+}

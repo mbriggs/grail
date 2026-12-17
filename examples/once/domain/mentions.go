@@ -157,6 +157,9 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 	if err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(query) == "" {
+		query = ""
+	}
 	rows, err := db.QueryContext(ctx, `SELECT id,name FROM custom_emojis WHERE instr(name,?1)>0
  ORDER BY instr(name,?1)=1 DESC,name LIMIT 20`, strings.ToLower(query))
 	if err != nil {

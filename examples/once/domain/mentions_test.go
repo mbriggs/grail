@@ -60,10 +60,18 @@ func TestRoomMentions(t *testing.T) {
 	token := list.Users[0].Token
 	tag := `<action-text-attachment sgid="` + token + `" content="fake"><b>impostor</b></action-text-attachment>`
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
+	tampered := strings.Replace(tag, token, token+"x", 1)
+	missing := `<action-text-attachment>impostor</action-text-attachment>`
+	for _, source := range []string{tampered, missing, `<action-text-attachment sgid="room.invalid"></action-text-attachment>`} {
+		bodies, err := messageBodies(ctx, db, 1, []string{source}, "")
+		if err != nil || len(bodies) != 1 || string(bodies[0].content.HTML) != "@someone" {
+			t.Fatal("unverified attachment", bodies, err)
+		}
+	}
 	for _, bad := range []struct {
 		room int64
 		body string
-	}{{2, tag}, {1, strings.Replace(tag, token, token+"x", 1)}} {
+	}{{2, tag}, {1, tampered}, {1, missing}} {
 		if _, err := (Draft{Body: "Hello " + bad.body, ClientMessageID: "bad"}).Publish(ctx, db, bad.room, 1, render); !errors.Is(err, ErrBody) {
 			t.Fatal("invalid reference", err)
 		}
@@ -115,7 +123,7 @@ func TestRoomMentions(t *testing.T) {
 	if hits, err := SearchMessages(ctx, db, 1, "hello", ""); err != nil || len(hits) != 1 || hits[0].Body.Text != "Hello @someone" {
 		t.Fatal(hits, err)
 	}
-	if _, err := ref.Update(ctx, db, Draft{Body: "replay "+tag}, render); !errors.Is(err, ErrBody) {
+	if _, err := ref.Update(ctx, db, Draft{Body: "replay " + tag}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("stale edit", err)
 	}
 }
@@ -136,7 +144,7 @@ func TestEmojiAttachments(t *testing.T) {
 	exec(`INSERT INTO custom_emojis(name,image,content_type) VALUES ('campfire',x'01','image/png'),('basecamp',x'02','image/png'),('a_b',x'03','image/png');
  WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20)
  INSERT INTO custom_emojis(name,image,content_type) SELECT 'wave'||i,x'04','image/png' FROM n`)
-	for query, count := range map[string]int{"": 20, "_": 1, "%": 0} {
+	for query, count := range map[string]int{"": 20, " \u00a0": 20, " camp": 0, "_": 1, "%": 0} {
 		list, err := EmojiSuggestions(ctx, db, query)
 		if err != nil || len(list) != count {
 			t.Fatal(query, len(list), err)

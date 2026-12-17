@@ -7113,3 +7113,12 @@ Two race runs now verify two sidebar refreshes and one reconnect, room
 deletion rollback, concurrent visits and one read for direct lookup.
 PostgreSQL and SQLite socket tests exercised mixed reconnect flags.
 Chromium passed moderation, delivery, presence and room membership.
+
+### Campfire emoji and attachment lookup
+
+Once passed 11 cases with 30 assertions. A whitespace-only filter
+returned zero suggestions before the fix and 20 afterward. Two SQLite
+race runs checked catalog changes on existing messages, creator removal
+and D107's rejection of unverified references. Upload and duplicate name
+tests passed under race. The older 14b7f40 external run failed on push
+delivery and involvement. The current push browser check passed twice.
