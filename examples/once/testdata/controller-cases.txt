@@ -54,3 +54,6 @@ accounts_controller 100,109 | web.TestVerifiedSignup,web.TestAccountMembers | Re
 accounts_controller 117 | web.TestAccountLogo | Reject oversized logo dimensions without publishing a replacement.
 accounts/logos_controller 9,14,19,26,33,40 | web.TestAccountLogo | Resolve stock and custom PNGs at both sizes. Reject invalid uploads before publication, fall back on unreadable headers per size and restore stock on deletion.
 accounts/users_controller 8,17,26 | web.TestAccountSelfRemoval,web.TestAccountMembers | An administrator may remove themselves only if another active administrator remains. Members cannot change roles or remove users.
+accounts/custom_emojis_controller 8,19,30,71,88 | web.TestCustomEmoji,web.TestBrowserCampfire | Order stickers by shortcode, explain empty lists and enforce creator and administrator controls on upload and removal.
+accounts/custom_emojis_controller 39,48,59 | web.TestCustomEmoji,web.TestEmojiNameRace,web.TestBrowserCampfire | A name conflict returns an alert in HTML or replaces just the Turbo error target. Retry with the original file.
+accounts/custom_styles_controller 8,17,26,36,45,50,59 | web.TestCustomStyles,web.TestBrowserCustomStyles | Serve inert public CSS and link only populated styles. Restrict edits to administrators.
