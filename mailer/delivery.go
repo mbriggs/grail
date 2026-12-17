@@ -1,0 +1,150 @@
+package mailer
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net"
+	"net/smtp"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Delivery submits one message per call. Close it after the worker stops.
+type Delivery struct {
+	dir  *os.Root
+	send func(context.Context, Message) error
+}
+
+// OpenDelivery reads configuration once, without contacting the relay.
+// Set either the named local outbox variable or SMTP_ADDRESS.
+// SMTP uses STARTTLS on port 587 by default. SMTP_TLS=true selects
+// implicit TLS. Set SMTP_PORT to override the port and SMTP_DOMAIN for
+// the client's EHLO name. SMTP_USERNAME and SMTP_PASSWORD enable PLAIN
+// authentication after certificate verification.
+func OpenDelivery(getenv func(string) string, outbox string) (*Delivery, error) {
+	if getenv == nil || outbox == "" {
+		return nil, errors.New("mailer: missing delivery configuration")
+	}
+	dir, host := getenv(outbox), strings.TrimSpace(getenv("SMTP_ADDRESS"))
+	switch {
+	case dir != "" && host != "":
+		return nil, fmt.Errorf("mailer: choose either %s or SMTP_ADDRESS", outbox)
+	case dir != "":
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, err
+		}
+		return &Delivery{dir: root, send: FileDelivery(root)}, nil
+	case host == "":
+		return nil, fmt.Errorf("mailer: set %s or SMTP_ADDRESS", outbox)
+	}
+	cfg, err := relaySettings(getenv, host)
+	if err != nil {
+		return nil, err
+	}
+	return &Delivery{send: cfg.submit}, nil
+}
+
+func (d *Delivery) Close() error {
+	if d.dir != nil {
+		return d.dir.Close()
+	}
+	return nil
+}
+
+// Send can be passed directly to a mail job. Like Message.SendSMTP it
+// returns ErrDeliveryUnknown if acknowledgement of DATA is lost.
+func (d *Delivery) Send(ctx context.Context, m Message) error {
+	if d == nil || d.send == nil {
+		return errors.New("mailer: missing delivery")
+	}
+	return d.send(ctx, m)
+}
+
+type relay struct {
+	host, port, domain string
+	user, password     string
+	implicit           bool
+	roots              *x509.CertPool
+}
+
+func relaySettings(getenv func(string) string, host string) (relay, error) {
+	r := relay{host: host, port: getenv("SMTP_PORT"), domain: getenv("SMTP_DOMAIN"),
+		user: getenv("SMTP_USERNAME"), password: getenv("SMTP_PASSWORD")}
+	if strings.ContainsAny(host, " /@?#\r\n\t") || strings.Contains(host, ":") && net.ParseIP(host) == nil {
+		return relay{}, errors.New("mailer: invalid SMTP_ADDRESS")
+	}
+	if strings.ContainsAny(r.domain, " \r\n\t") {
+		return relay{}, errors.New("mailer: invalid SMTP_DOMAIN")
+	}
+	switch getenv("SMTP_TLS") {
+	case "true":
+		r.implicit = true
+	case "", "false":
+	default:
+		return relay{}, errors.New("mailer: invalid SMTP_TLS")
+	}
+	if r.port == "" {
+		r.port = "587"
+	} else if n, err := strconv.ParseUint(r.port, 10, 16); err != nil || n == 0 {
+		return relay{}, errors.New("mailer: invalid SMTP_PORT")
+	}
+	if (r.user == "") != (r.password == "") || strings.ContainsRune(r.user+r.password, 0) {
+		return relay{}, errors.New("mailer: set SMTP_USERNAME and SMTP_PASSWORD together")
+	}
+	return r, nil
+}
+
+func (r relay) submit(ctx context.Context, msg Message) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(r.host, r.port))
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("mailer: SMTP connection failed")
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	client, err := r.connect(conn)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
+	}
+	if err := msg.SendSMTP(client, time.Now()); err != nil {
+		return err
+	}
+	// The positive DATA reply is final, even if QUIT fails.
+	_ = client.Quit()
+	return nil
+}
+
+func (r relay) connect(conn net.Conn) (*smtp.Client, error) {
+	cfg := &tls.Config{ServerName: r.host, RootCAs: r.roots, MinVersion: tls.VersionTLS12}
+	if r.implicit {
+		conn = tls.Client(conn, cfg)
+	}
+	c, err := smtp.NewClient(conn, r.host)
+	if err != nil {
+		return nil, errors.New("mailer: SMTP greeting failed")
+	}
+	if r.domain != "" && c.Hello(r.domain) != nil {
+		return nil, errors.New("mailer: SMTP hello failed")
+	}
+	if !r.implicit && c.StartTLS(cfg) != nil {
+		return nil, errors.New("mailer: SMTP STARTTLS failed")
+	}
+	if r.user != "" && c.Auth(smtp.PlainAuth("", r.user, r.password, r.host)) != nil {
+		return nil, errors.New("mailer: SMTP authentication failed")
+	}
+	return c, nil
+}

@@ -129,7 +129,31 @@ live reset links and production captures.
 
 ## SMTP submission
 
-Give `SendSMTP` an open `*smtp.Client` from Go's `net/smtp`. The application
+For a worker, open the delivery destination once and pass `delivery.Send`
+to the job that renders the message.
+
+```go
+delivery, err := mailer.OpenDelivery(os.Getenv, "RESET_OUTBOX")
+if err != nil {
+    return err
+}
+defer delivery.Close()
+```
+
+Choose one destination. For local development set `RESET_OUTBOX` to a
+private directory. For SMTP leave it unset and set `SMTP_ADDRESS` to a
+host name. The worker checks settings at startup and connects on each
+send. A successful configuration check says nothing about reachability.
+
+The default is STARTTLS on port 587. For implicit TLS set `SMTP_TLS=true`
+and specify the relay port in `SMTP_PORT`, usually 465. Both modes require
+a trusted certificate for the configured host. Set `SMTP_DOMAIN` for a
+custom EHLO name. For PLAIN authentication supply both `SMTP_USERNAME`
+and `SMTP_PASSWORD`. Omit both for an unauthenticated relay. Each submission
+has a 30-second limit and honors earlier context cancellation. A lost
+acknowledgement can still mean the message was delivered.
+
+For custom connection policy, give `SendSMTP` an open `*smtp.Client` from Go's `net/smtp`. The application
 owns the connection, including its deadline, TLS and authentication.
 For a dedicated client, keep the submission result separate from cleanup.
 

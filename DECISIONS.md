@@ -3216,6 +3216,28 @@ unchanged. Build, binary and allocation costs are unmeasured.
 `TestFailureAfterRollback` checks that a joined cleanup failure still
 reaches the reporter.
 
+### D117. How does a worker deliver account mail?
+
+Once reads EmailSettings at boot and passes relay settings to Action
+Mailer. Both Grail workers required editing Go code to replace local
+capture. Use `mailer.OpenDelivery(os.Getenv, "RESET_OUTBOX")` in Campfire
+and the generated shop. The worker owns one destination and passes its
+`Send` method to the existing jobs. Keep `Message.SendSMTP` for callers
+with their own connection policy. Keep the public link origin and the
+decision to offer account mail in the application.
+
+Require a verified TLS connection before credentials or message data.
+One connection per message bounds cancellation to one delivery. This
+costs a handshake per message. D77 still determines acceptance. A
+loopback peer checks both TLS modes, cancellation, refusal to upgrade
+and dropped replies. No external provider was used.
+
+The worker template loses three lines and 178 bytes. Campfire's worker
+gains six lines including display names and the public domain fallback.
+Mailer adds 150 lines and 197 test lines. Queue queries and transactions
+are unchanged. Generated output size, build and allocation costs remain
+unmeasured.
+
 ## Pending
 
 None.
