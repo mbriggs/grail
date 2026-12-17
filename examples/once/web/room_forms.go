@@ -35,23 +35,20 @@ func (*RoomForms) Filters() web.Filters[*RoomForms] {
 	return web.Filters[*RoomForms]{{Only: []string{"New", "Create"}, Before: (*RoomForms).allowCreation}}
 }
 
-func (c *RoomForms) allowCreation(ctx context.Context) (web.Response, error) {
-	if c.Kind == domain.Direct {
-		return nil, nil
-	}
-	ok, err := domain.CanCreateRoom(ctx, c.DB, c.UserID)
-	if err == nil && !ok {
+func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
+	if c.Kind != domain.Direct && !c.CanCreateRooms {
 		return status(403), nil
 	}
-	return nil, err
+	return nil, nil
 }
 
 type roomForm struct {
-	Name, Action, Method        string
-	Direct, Editable, Deletable bool
-	DeletePath                  string
-	People                      []domain.RoomPerson
-	Ping                        bool
+	Name, Action, Method              string
+	Direct, Open, Editable, Deletable bool
+	SwitchPath                        string
+	DeletePath                        string
+	People                            []domain.RoomPerson
+	Ping                              bool
 }
 
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
@@ -78,6 +75,7 @@ func (c *RoomForms) Edit(ctx context.Context) (roomForm, error) {
 		return roomForm{}, err
 	}
 	form, err := c.form(ctx, room)
+	form.Editable = allowed && !form.Direct
 	form.Deletable = allowed
 	form.DeletePath = web.Paths("/rooms").Show(id)
 	if form.Direct {
@@ -103,7 +101,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error) {
-	form := roomForm{Editable: room.ID == 0 || c.Kind != domain.Direct, Name: room.Name, Direct: c.Kind == domain.Direct, Action: string(c.Paths), Method: "POST"}
+	form := roomForm{Editable: room.ID == 0, Open: c.Kind == domain.Open, Name: room.Name, Direct: c.Kind == domain.Direct, Action: string(c.Paths), Method: "POST"}
 	if form.Direct && room.ID == 0 && !c.Request.URL.Query().Has("list") {
 		form.Ping = true
 		return form, nil
@@ -111,6 +109,16 @@ func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error
 	if room.ID != 0 {
 		form.Action = c.Paths.Show(room.ID)
 		form.Method = "PATCH"
+	}
+	if !form.Direct {
+		other := web.Paths("/rooms/opens")
+		if form.Open {
+			other = "/rooms/closeds"
+		}
+		form.SwitchPath = other.New()
+		if room.ID != 0 {
+			form.SwitchPath = other.Edit(room.ID)
+		}
 	}
 	people, err := domain.RoomPeople(ctx, c.DB, c.UserID, room.ID, c.Kind)
 	form.People = people

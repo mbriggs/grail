@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -48,6 +49,16 @@ func TestRoomManagement(t *testing.T) {
 		}
 		return s.Post(path, values, want).Header().Get("Location")
 	}
+	menu := func(s *webtest.Session, path string, allowed bool) {
+		t.Helper()
+		body := s.Get(path, 200).Body.String()
+		for _, kind := range []string{open, closed, direct} {
+			if strings.Contains(body, kind+"/new") != (allowed || kind == direct) {
+				t.Fatalf("wrong creation links for %s on %s", kind, path)
+			}
+		}
+	}
+	menu(creator, "/rooms/1", true)
 	creator.Get(closed+"/new", 200)
 	if got := post(creator, "POST", closed, 302, "1", "2"); got != "/rooms/2" {
 		t.Fatal(got)
@@ -77,6 +88,20 @@ func TestRoomManagement(t *testing.T) {
 	}
 	if hit := frame(tag, 304); hit.Body.Len() != 0 || hit.Header().Get("ETag") != tag {
 		t.Fatal("sidebar revalidation changed the validator or sent a body")
+	}
+	if !strings.Contains(page.Body.String(), "Room details") || strings.Contains(page.Body.String(), "Edit as") {
+		t.Fatal("guest should see room details without edit options")
+	}
+	for _, kind := range []string{open, closed} {
+		body := guest.Get(kind+"/2/edit", 200).Body.String()
+		if !strings.Contains(body, "Private") || !strings.Contains(body, "grace") {
+			t.Fatal("missing room name or people")
+		}
+		for _, control := range []string{"room[name]", "user_ids[]", "Save room", "Delete room", "Give everyone access"} {
+			if strings.Contains(body, control) {
+				t.Fatalf("guest offered %s", control)
+			}
+		}
 	}
 	post(guest, "PUT", closed+"/2", 403, "3")
 	post(admin, "PUT", closed+"/2", 302, "1", "2")
@@ -113,6 +138,11 @@ func TestRoomManagement(t *testing.T) {
 		t.Fatal(room, err)
 	}
 	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[restrict_room_creation]": {"0", "1"}}, 302)
+	menu(creator, "/rooms/1", false)
+	menu(admin, "/rooms/1", true)
+	if _, err := (domain.RoomChange{Type: domain.Open, Name: "Stale"}).Save(ctx, db, 2, 0); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("stale permission at insert: %v", err)
+	}
 	creator.Get(open+"/new", 403)
 	post(creator, "POST", closed, 403, "2")
 	post(creator, "POST", direct, 302, "3")
@@ -149,6 +179,7 @@ func TestRoomManagement(t *testing.T) {
 	}
 	post(creator, "DELETE", "/rooms/2", 302)
 	post(admin, "DELETE", "/rooms/1", 302)
+	menu(creator, "/", false)
 	if !strings.Contains(admin.Get("/", 200).Body.String(), "No rooms yet") {
 		t.Fatal("missing empty state")
 	}

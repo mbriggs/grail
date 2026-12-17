@@ -250,7 +250,13 @@ including future signups. **New closed room** limits membership to the
 checked people. The creator and administrators who belong to a shared
 room can change its name or switch its type. Opening a closed room makes
 its history available to everyone. The administrator can restrict shared
-room creation under **Invite people**.
+room creation under **Invite people**. Members can still start direct
+conversations and use **Room details** to see people in a shared room.
+
+Switch between everyone and selected people while naming a room. With
+JavaScript enabled, the name stays in place. For accounts with more than
+20 active users, **Filter people** narrows the list without changing
+selections.
 
 Choose **New direct conversation** to talk to a fixed set of people.
 Selecting the same people again opens the same conversation. A direct

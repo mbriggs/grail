@@ -45,6 +45,10 @@ func TestRoomPeople(t *testing.T) {
 	}
 	for _, n := range []int{20, 21} {
 		addPerson(t, db, "Person", n)
+		open := s.Get("/rooms/opens/new", 200).Body.String()
+		if strings.Contains(open, "<people-filter") != (n > 20) || strings.Contains(open, "user_ids[]") || strings.Count(open, "data-person") != n {
+			t.Fatalf("wrong open room directory for %d people", n)
+		}
 		body := s.Get("/rooms/closeds/new", 200).Body.String()
 		if strings.Contains(body, "<people-filter") != (n > 20) || !strings.Contains(body, `type="hidden" name="user_ids[]" value="1"`) || strings.Count(body, `name="user_ids[]"`) != n {
 			t.Fatalf("wrong membership controls for %d people", n)

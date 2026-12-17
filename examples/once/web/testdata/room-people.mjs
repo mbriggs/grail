@@ -13,6 +13,16 @@ try {
   page.on("pageerror", error => errors.push(error))
   await page.goto(url+"/rooms/closeds/new")
   const search = page.getByRole("searchbox",{name:"Filter people"})
+  const nameInput = page.getByLabel("Room name")
+  await nameInput.fill("Unfinished")
+  await page.getByText("Give everyone access to this room").click()
+  await page.waitForURL("**/rooms/opens/new")
+  assert.equal(await nameInput.inputValue(), "Unfinished")
+  await search.fill("mary")
+  assert.equal(await page.locator("[data-person]:visible").count(), 2)
+  await page.getByText("Give only some access to this room").click()
+  await page.waitForURL("**/rooms/closeds/new")
+  assert.equal(await nameInput.inputValue(), "Unfinished")
   for (const [text,...names] of [
     ["mary","Mary Ann Lee","Mary Brown"],["mary ann","Mary Ann Lee"],
     ["o'brien","Sean O'Brien"],["dr.","Dr. Who"],["3d","3D Studio"],

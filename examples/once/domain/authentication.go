@@ -108,9 +108,10 @@ func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string
 // Viewer carries the account layout and authorization fields in the
 // existing session read. Socket and write checks only need the user ID.
 type Viewer struct {
-	UserID        int64
-	Administrator bool
-	StylesVersion string
+	UserID         int64
+	Administrator  bool
+	CanCreateRooms bool
+	StylesVersion  string
 }
 
 func CurrentViewer(ctx context.Context, db *sql.DB, token string) (Viewer, error) {
@@ -126,8 +127,8 @@ func currentViewer(ctx context.Context, db sessionDB, token string, now time.Tim
 	var v Viewer
 	var last int64
 	read := func() error {
-		return resume(ctx, db, token, "user_id,role='administrator',"+stylesVersion+",last_active_at",
-			&v.UserID, &v.Administrator, &v.StylesVersion, &last)
+		return resume(ctx, db, token, "user_id,role='administrator',"+canCreateRooms+","+stylesVersion+",last_active_at",
+			&v.UserID, &v.Administrator, &v.CanCreateRooms, &v.StylesVersion, &last)
 	}
 	if err := read(); err != nil {
 		return Viewer{}, err

@@ -46,7 +46,7 @@ func (r DirectoryEntry) Involvement() Involvement {
 	return Involvement{RoomID: r.ID, Mode: r.Mode, Direct: r.Type == Direct}
 }
 
-const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement,m.unread_at IS NOT NULL` + roomAccess
+const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,r.creator_id,m.involvement,m.unread_at IS NOT NULL` + roomAccess
 const roomAccess = `
  FROM rooms r JOIN memberships m ON m.room_id=r.id
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
@@ -118,19 +118,19 @@ func Directory(ctx context.Context, db sqlite.DB, user int64) ([]DirectoryEntry,
 func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]DirectoryEntry, error) {
 	return sqlite.Collect(ctx, db, directorySQL+order, []any{user}, func(row sqlite.Row) (DirectoryEntry, error) {
 		var r DirectoryEntry
-		err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Mode, &r.Unread)
+		err := row.Scan(&r.ID, &r.Name, &r.Type, &r.CreatorID, &r.Mode, &r.Unread)
 		return r, err
 	})
 }
 
-func CanCreateRoom(ctx context.Context, db sqlite.DB, user int64) (bool, error) {
-	account, err := Accounts.Find(ctx, db, 1)
-	if err != nil {
-		return false, err
-	}
-	actor, err := activePeople().Where(Users.ID.Eq(user)).First(ctx, db)
-	return actor.Role == "administrator" || !account.RestrictRoomCreation, err
+// Read with the session for navigation and again inside the creation transaction.
+const canCreateRooms = "(role='administrator' OR EXISTS (SELECT 1 FROM accounts WHERE id=1 AND NOT restrict_room_creation))"
+
+func (r Room) CanManage(user int64, administrator bool) bool {
+	return administrator || r.CreatorID == user
 }
+
+func (r Room) Open() bool { return r.Type == Open }
 
 func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
 	member, err := Memberships.Find(ctx, db, id, user)
@@ -191,7 +191,8 @@ func directFor(ctx context.Context, tx *sqlite.Tx, user int64, ids []int64) (Roo
 func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int64) (Room, error) {
 	if id == 0 {
 		if change.Type != Direct {
-			ok, err := CanCreateRoom(ctx, tx, user)
+			var ok bool
+			err := sqlite.ScanRow(ctx, tx, "SELECT "+canCreateRooms+" FROM users WHERE id=? AND status='active' AND role<>'bot'", []any{user}, &ok)
 			if err != nil {
 				return Room{}, err
 			}
@@ -283,7 +284,11 @@ type RoomPerson struct {
 // the creator's selection. Existing members can remove themselves.
 func RoomPeople(ctx context.Context, db *sql.DB, viewer, room int64, kind string) ([]RoomPerson, error) {
 	if kind == Open {
-		return nil, nil
+		return sqlite.Collect(ctx, db, "SELECT id,name FROM users WHERE status='active' ORDER BY lower(name),id", nil, func(row sqlite.Row) (RoomPerson, error) {
+			var p RoomPerson
+			err := row.Scan(&p.ID, &p.Name)
+			return p, err
+		})
 	}
 	people, err := sqlite.Collect(ctx, db, `SELECT u.id,u.name,
  m.user_id IS NOT NULL OR (?1=0 AND u.id=?2) AS selected

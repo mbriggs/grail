@@ -5,8 +5,14 @@
 		<a href="/rooms/{{ data.ID }}" data-turbo="true" data-turbo-prefetch="false">{{ data.Name }}</a>
 		{% if data.Unread %}<span class="unread" role="img" aria-label="Unread messages">●</span>{% end %}
 		{% if data.Shared() %}
-			<a href="/rooms/opens/{{ data.ID }}/edit">Edit as open</a>
-			<a href="/rooms/closeds/{{ data.ID }}/edit">Edit as closed</a>
+			{% if data.CanManage(view.UserID, view.Administrator) %}
+				<a href="/rooms/opens/{{ data.ID }}/edit">Edit as open</a>
+				<a href="/rooms/closeds/{{ data.ID }}/edit">Edit as closed</a>
+			{% else if data.Open() %}
+				<a href="/rooms/opens/{{ data.ID }}/edit">Room details</a>
+			{% else %}
+				<a href="/rooms/closeds/{{ data.ID }}/edit">Room details</a>
+			{% end %}
 		{% else %}
 			<a href="/rooms/directs/{{ data.ID }}/edit">Edit conversation</a>
 		{% end %}

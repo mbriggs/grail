@@ -6089,7 +6089,13 @@ Once's `test/system/filtering_people_test.rb` passed 22 assertions.
 [Chromium](examples/once/web/testdata/room-people.mjs) first failed to
 find the search box. It now checks the same name fragments, punctuation
 and digits, Cyrillic case matching, and saving two selections across
-filters. TestRoomPeople checks the 20/21 boundary and fixed creator.
+filters. TestRoomPeople checks the 20/21 boundary for both access modes
+and the fixed creator. Chromium switches modes twice with an unsaved name.
+Once’s open and closed controller suites passed 18 tests (70 assertions).
+TestRoomManagement caught both the original guest edit links and an overlay
+that bypassed the permission recheck at insert. The session read now
+supplies menu and filter permissions, saving two reads on shared room
+creation requests. The transaction still checks current policy.
 Campfire owns the threshold and membership policy. One projection replaces
 two full-record reads on edit. Filtering sends no requests and still
 requires rendering the entire active directory.

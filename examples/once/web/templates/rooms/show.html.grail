@@ -1,9 +1,6 @@
 <button id="menu-toggle" aria-label="Room menu" aria-controls="room-menu" aria-expanded="false">☰</button>
 <aside id="room-menu">
 	{% render "rooms/navigation" %}
-	<a href="/rooms/opens/new">New open room</a>
-	<a href="/rooms/closeds/new">New closed room</a>
-	<a href="/rooms/directs/new">New direct conversation</a>
 	<footer>
 		<a href="/account/users">People</a>
 		<a href="/session">Account</a>
