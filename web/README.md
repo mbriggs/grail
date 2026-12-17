@@ -210,13 +210,17 @@ query parameters, and reject files under permitted scalar names. See
 [Campfire settings](../examples/once/web/account.go) and
 [Stockroom updates](../examples/store/web/patch.go).
 
-For JSON, check the content type and limit the request body before
-reading it. `object, ok := params.JSONObject(body)` accepts one object
-and rejects duplicate names, invalid UTF-8 and trailing values. For a
-nested request, decode `object[fields.Root()]` the same way. Check
-`ok` each time. Apply `fields.ApplyJSON(original, object)` to the
-authorized row. [Stockroom](../examples/store/web/patch.go) reads a
-separate version before applying the edit.
+For a write accepting both JSON and browser forms inside `web.Forms`,
+call `object, err := web.JSONOrForm(r, fields.Root())`. Return any error
+to the dispatcher. Invalid JSON or a missing object gives 400, a body
+over the limit gives 413 and unsupported media gives 415. JSON decoding
+rejects duplicate names, invalid UTF-8 and trailing values.
+
+- A nil object means a parsed form. Use `web.Permitted` or `web.FormEdit`.
+- For JSON, apply `fields.ApplyJSON(original, object)` to the authorized row.
+  [Campfire](../examples/once/web/push.go) requires a nested
+  `push_subscription` object. [Stockroom](../examples/store/web/patch.go)
+  passes `""` for a top-level object and checks its version before saving.
 
 For a form that accepts no files, `email, err := web.FormText(r, "email")`
 requires one text value in the parsed body. It ignores the query string

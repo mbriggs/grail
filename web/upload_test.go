@@ -410,3 +410,58 @@ func TestSharedUploadLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONOrForm(t *testing.T) {
+	unprotected := httptest.NewRequest("POST", "/", strings.NewReader("{}"))
+	unprotected.Header.Set("Content-Type", web.JSON)
+	if _, err := web.JSONOrForm(unprotected, ""); err == nil {
+		t.Fatal("unbounded JSON body accepted")
+	}
+	handler := web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			if _, err := web.JSONOrForm(r, ""); err == nil {
+				t.Fatal("unbounded read on GET")
+			}
+			w.Header().Set("Token", web.Token(r))
+			return
+		}
+		obj, err := web.JSONOrForm(r, "item")
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		if obj == nil {
+			if r.PostForm.Get("name") != "tea" {
+				t.Fatal("lost form body")
+			}
+		} else if string(obj["name"]) != `"tea"` {
+			t.Fatal("wrong JSON object", obj)
+		}
+		w.WriteHeader(204)
+	}), 2048)
+	client := webtest.New(t, handler, "https://shop.example")
+	token := client.Get("/", 200).Header().Get("Token")
+	for _, tc := range []struct {
+		media, body string
+		status      int
+	}{
+		{web.JSON + "; charset=utf-8", `{"name":"outer","item":{"name":"tea"}}`, 204},
+		{"application/x-www-form-urlencoded", "name=tea", 204},
+		{"text/plain", "name=tea", 415},
+		{web.JSON, `{}`, 400},
+		{web.JSON, `{"item":null}`, 400},
+		{web.JSON, `{"item":[]}`, 400},
+		{web.JSON, `{"item":{"name":"tea","name":"bad"}}`, 400},
+		{web.JSON, `{"item":{"name":"tea"}}{}`, 400},
+		{web.JSON, strings.Repeat(" ", 2048) + "{}", 413},
+	} {
+		r := httptest.NewRequest("POST", "/?name=ignored", strings.NewReader(tc.body))
+		r.ContentLength = -1
+		r.Header.Set("Content-Type", tc.media)
+		r.Header.Set("X-CSRF-Token", token)
+		client.Do(r, tc.status)
+	}
+	r := webtest.Multipart(t, "/", url.Values{"name": {"tea"}})
+	r.Header.Set("X-CSRF-Token", token)
+	client.Do(r, 204)
+}

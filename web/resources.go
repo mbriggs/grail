@@ -63,6 +63,14 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 		}
 	}
 	if single {
+		if errors.Is(err, ErrInvalidJSON) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if errors.Is(err, ErrUnsupportedMediaType) {
+			w.WriteHeader(http.StatusUnsupportedMediaType)
+			return
+		}
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			http.Error(w, "Request too large.", http.StatusRequestEntityTooLarge)

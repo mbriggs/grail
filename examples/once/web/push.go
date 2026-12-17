@@ -3,8 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -32,27 +30,15 @@ func (c *PushSubscriptions) Index(ctx context.Context) ([]domain.PushSubscriptio
 
 func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
+	object, err := web.JSONOrForm(r, pushFields.Root())
+	if err != nil {
+		return nil, err
+	}
 	var sub domain.PushSubscription
-	var err error
-	switch media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media {
-	case web.JSON:
-		body, readErr := io.ReadAll(r.Body)
-		if readErr != nil {
-			return nil, readErr
-		}
-		obj, ok := params.JSONObject(body)
-		if !ok {
-			return web.Head(400), nil
-		}
-		fields, ok := params.JSONObject(obj[pushFields.Root()])
-		if !ok {
-			return web.Head(400), nil
-		}
-		sub, err = pushFields.ApplyJSON(sub, fields)
-	case "application/x-www-form-urlencoded", "multipart/form-data":
+	if object != nil {
+		sub, err = pushFields.ApplyJSON(sub, object)
+	} else {
 		sub, err = web.Permitted(r, pushFields)
-	default:
-		return web.Head(415), nil
 	}
 	if err != nil {
 		return web.Head(400), nil

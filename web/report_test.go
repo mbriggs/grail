@@ -155,6 +155,8 @@ func TestFailureAfterRollback(t *testing.T) {
 		status int
 	}{
 		{pgx.ErrNoRows, 404},
+		{ErrInvalidJSON, 400},
+		{ErrUnsupportedMediaType, 415},
 		{&http.MaxBytesError{Limit: 1}, 413},
 		{context.Canceled, 0},
 	} {

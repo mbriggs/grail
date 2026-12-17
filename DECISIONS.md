@@ -3065,10 +3065,6 @@ malformed avatar keys before saving siblings. It adds ten net framework
 lines and five application lines, with no new public API, generated code
 or database operations. Build and allocation changes are unmeasured.
 
-## Pending
-
-None.
-
 ### D109. How can a download keep its controller filters?
 
 Rails `ActionController::DataStreaming#send_file`
@@ -3202,3 +3198,24 @@ cookie encoding. No new queries or dependencies. Generated output size,
 build cost and allocation changes are unmeasured. Both generated shops
 and Campfire exercise rotation. Omitting the CSRF reset fails
 `TestSessionCookie` even when the session itself still rotates.
+
+### D116. How does a write accept JSON and forms?
+
+Rails dispatch parses JSON before Once permits subscription fields or
+requires a link URL. Grail leaves the wire format explicit. A handler
+inside form protection can opt into `web.JSONOrForm`. Push registration
+requires a nested object. Link previews and Stockroom patches use the
+top level. Stockroom checks the edit version separately and formats its
+own errors. Form-only endpoints keep their existing input contract.
+
+This removes 25 net lines across three handlers. Web gains 50 lines,
+one function and two input errors. The helper leaves application policy,
+query parameters and record loading alone. Generated code and SQL are
+unchanged. Build, binary and allocation costs are unmeasured.
+`TestJSONOrForm` checks malformed input and chunked limits.
+`TestFailureAfterRollback` checks that a joined cleanup failure still
+reaches the reporter.
+
+## Pending
+
+None.

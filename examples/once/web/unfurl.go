@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json/v2"
-	"mime"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -18,22 +17,20 @@ func (c UnfurlLinks) actions() web.Actions {
 }
 
 func (c *UnfurlLinks) Create(ctx context.Context) (web.Response, error) {
-	var input struct {
-		URL string `json:"url"`
+	object, err := web.JSONOrForm(c.Request, "")
+	if err != nil {
+		return nil, err
 	}
-	var err error
-	switch media, _, _ := mime.ParseMediaType(c.Request.Header.Get("Content-Type")); media {
-	case web.JSON:
-		err = json.UnmarshalRead(c.Request.Body, &input)
-	case "application/x-www-form-urlencoded", "multipart/form-data":
-		input.URL, err = web.FormText(c.Request, "url")
-	default:
-		return web.Head(415), nil
+	var address string
+	if object != nil {
+		err = json.Unmarshal(object["url"], &address)
+	} else {
+		address, err = web.FormText(c.Request, "url")
 	}
-	if err != nil || strings.TrimSpace(input.URL) == "" {
+	if err != nil || strings.TrimSpace(address) == "" {
 		return web.Head(400), nil
 	}
-	preview := opengraph.Fetch(ctx, input.URL)
+	preview := opengraph.Fetch(ctx, address)
 	if preview == nil {
 		return web.Head(204), nil
 	}

@@ -1,13 +1,55 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"strconv"
 
 	"github.com/mbriggs/grail/params"
+)
+
+// JSONOrForm accepts application/json or a parsed browser form. Use it
+// inside FormProtection on writes, after the request body has been bounded.
+// For JSON, root names a required nested object. Pass "" for the whole
+// object. For a form the result is nil, nil and the parsed fields remain
+// available to Permitted, FormEdit or FormText. Query values never participate.
+func JSONOrForm(r *http.Request, root string) (map[string]json.RawMessage, error) {
+	if Token(r) == "" || r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return nil, errors.New("web: JSONOrForm requires a write inside FormProtection")
+	}
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		return nil, ErrUnsupportedMediaType
+	}
+	switch media {
+	case "application/x-www-form-urlencoded", "multipart/form-data":
+		return nil, nil
+	case JSON:
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		object, ok := params.JSONObject(body)
+		if ok && root != "" {
+			object, ok = params.JSONObject(object[root])
+		}
+		if !ok {
+			return nil, ErrInvalidJSON
+		}
+		return object, nil
+	default:
+		return nil, ErrUnsupportedMediaType
+	}
+}
+
+// Failure maps these input errors to HTTP 400 and 415 respectively.
+var (
+	ErrInvalidJSON          = errors.New("web: expected a JSON object")
+	ErrUnsupportedMediaType = errors.New("web: expected JSON or form data")
 )
 
 // FormText reads one text field from a parsed, file-free form body.

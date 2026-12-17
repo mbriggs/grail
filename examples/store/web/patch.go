@@ -3,14 +3,11 @@ package web
 import (
 	"context"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"strconv"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -26,34 +23,29 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		issues.AddBase("invalid", message)
 		return patchFailure(format, status, issues)
 	}
-	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	object, err := web.JSONOrForm(r, "")
+	switch err {
+	case web.ErrInvalidJSON:
+		return rejectPatch(400, "Invalid product edit."), nil
+	case web.ErrUnsupportedMediaType:
+		return rejectPatch(415, "Expected JSON or form data."), nil
+	case nil:
+	default:
+		return nil, err
+	}
 	version, valid := editVersion(r)
-	var edit func(inventory.Product) (inventory.Product, error)
-	switch media {
-	case "application/json":
-		// FormProtection bounds the body, including chunked requests.
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			return nil, err
-		}
-		object, ok := params.JSONObject(body)
-		if !ok {
-			return rejectPatch(400, "Invalid product edit."), nil
-		}
+	edit := web.FormEdit(r, productFields)
+	if object != nil {
 		version, err = strconv.ParseInt(string(object["version"]), 10, 64)
 		valid = err == nil && version >= 0
 		edit = func(row inventory.Product) (inventory.Product, error) {
 			return productFields.ApplyJSON(row, object)
 		}
-	case "application/x-www-form-urlencoded", "multipart/form-data":
-		edit = web.FormEdit(r, productFields)
-	default:
-		return rejectPatch(415, "Expected JSON or form data."), nil
 	}
 	if !valid {
 		return rejectPatch(400, "Invalid edit version."), nil
 	}
-	_, err := inventory.PatchProduct(ctx, c.DB, c.ResourceID, version, edit)
+	_, err = inventory.PatchProduct(ctx, c.DB, c.ResourceID, version, edit)
 	if err != nil {
 		if !report.Single(err) {
 			return nil, err
