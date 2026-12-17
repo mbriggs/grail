@@ -591,6 +591,8 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 ```sh
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
+bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb > /dev/null
+bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
 for probe in setup_trace room_routes search moderation attachment_edit sound sound_browser badge ping visibility scroll; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
@@ -626,6 +628,13 @@ one burst of four authenticated requests.
 For two concurrent posts alongside a room read and search, run
 `go test ./examples/once/web -run '^$' -cpu=4 -bench '^BenchmarkMixedMessagePages$' -benchtime=500x -count=5`.
 Each run checks that all 1,000 posts committed.
+
+The [system case map](testdata/system-cases.txt) pairs each Once source
+line with the suffix of a Grail `TestBrowser` test and describes the scope
+of the comparison. The inventory checks the mapping without running the
+tests. To replay the Grail side with Chromium and Playwright configured,
+run `go test -count=1 -v ./examples/once/web -run '^TestBrowser'` from
+the Grail root and check for skips.
 
 The system tests need Chrome and a matching ChromeDriver. These runs
 establish upstream behavior, including workflows still awaiting a port.

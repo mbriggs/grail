@@ -18,6 +18,25 @@ begin
   sources = cases.map(&:first).uniq
   raise "Missing or unexpected test sources" unless sources == files.sort
 
+  mapped = []
+  browsers = []
+  File.foreach(File.join(__dir__, "system-cases.txt"), chomp: true) do |row|
+    next if row.start_with?("#")
+    target, tests, scope = row.split(" | ", 3)
+    raise "Incomplete system comparison: #{row}" if tests.to_s.empty? || scope.to_s.empty?
+    suite, lines = target.split
+    lines.split(",").each { |line| mapped << ["test/system/#{suite}_test.rb", Integer(line)] }
+    browsers.concat(tests.split(",").map { |test| "TestBrowser#{test}" })
+  end
+  system_cases = cases.select { |file, *| file.start_with?("test/system/") }.map { |row| row.first(2) }
+  raise "Missing, duplicate or stale system cases" unless mapped.sort == system_cases.sort
+  registered = Dir[File.join(__dir__, "../web/*_test.go")].flat_map do |path|
+    File.read(path).scan(/^func (TestBrowser\w+)\(t \*testing\.T\)/).flatten
+  end
+  missing = browsers.uniq - registered
+  raise "Missing Go browser tests: #{missing.join(", ")}" unless missing.empty?
+  warn "#{mapped.size} system cases mapped to #{browsers.uniq.size} Grail browser tests"
+
   output = cases.map { |row| row.join("\t") + "\n" }.join
   warn "#{cases.size} tests in #{files.size} files, SHA256 #{Digest::SHA256.hexdigest(output)}"
   STDOUT.write(output)

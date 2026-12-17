@@ -14,13 +14,24 @@ import (
 func TestBrowserLinkPreview(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
+	users, err := domain.Suggestions(t.Context(), db, 1, 2, "Kevin")
+	if err != nil || len(users) != 1 {
+		t.Fatal("archive mention", err)
+	}
 	const link = "https://archive.example/post"
 	const lexxy = `<div class="og-embed__title"><a href="https://archive.example/post">Lexxy archive</a></div>`
+	const standalone = `<p><a href="` + link + `">` + link + `</a></p>`
 	for editor, attrs := range map[string]string{
+		"mixed": `filename="Mixed archive" href="` + link + `" caption="Example description"`,
 		"trix":  `filename="Trix archive" href="` + link + `"`,
 		"lexxy": `content="` + html.EscapeString(lexxy) + `"`,
 	} {
-		body := `<p><a href="` + link + `">` + link + `</a></p><action-text-attachment content-type="` + opengraph.ContentType + `" ` + attrs + `></action-text-attachment>`
+		body := `<action-text-attachment content-type="` + opengraph.ContentType + `" ` + attrs + `></action-text-attachment>`
+		if editor == "mixed" {
+			body = `<div>Hey <action-text-attachment sgid="` + users[0].Token + `" content-type="application/vnd.campfire.mention"></action-text-attachment> check ` + body + `</div>`
+		} else {
+			body = standalone + body
+		}
 		if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,1,?,?,?)", body, editor, time.Now().UnixMicro()); err != nil {
 			t.Fatal(err)
 		}

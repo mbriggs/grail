@@ -55,16 +55,18 @@ try {
 
   await page.setViewportSize({width:1280,height:844})
   await page.goto(url + "/rooms/2")
-  for (const title of ["Trix archive","Lexxy archive"]) {
+  for (const title of ["Trix archive","Lexxy archive","Mixed archive"]) {
     const article = page.locator("article").filter({hasText:title})
     await article.locator(".og-embed__title").waitFor()
     assert.equal(await article.locator("[dir=auto] a").count(),1)
     await messageAction(article, "Edit message")
     const edit = page.locator("article lexxy-editor [contenteditable=true]")
     await edit.locator(".og-embed").filter({hasText:title}).waitFor()
+    if (title === "Mixed archive") assert.equal(await edit.locator(".mention").textContent(),"<em>Kevin</em>")
     await edit.press("Control+Enter")
     await edit.waitFor({state:"detached"})
     await page.reload()
+    if (title === "Mixed archive") assert.equal(await article.locator(".mention").textContent(),"<em>Kevin</em>")
     assert.equal(await article.locator(".og-embed__title a").getAttribute("href"),"https://archive.example/post")
   }
 } finally {

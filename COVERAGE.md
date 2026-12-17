@@ -5609,8 +5609,17 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files, including 92 system cases. It does not execute them.
+tests in 146 files. It checks all 92 [system cases](examples/once/testdata/system-cases.txt)
+against their source lines and Grail test names. Removing a case in memory
+failed the comparison. All 16 mapped Grail tests passed in Chromium.
+The inventory itself runs no tests. A mapping can cover only part of a case.
 The TSV SHA256 is `7d1addcfd45ac46594daca765c20602e27c9d6d26615906daac8d5f4e7a1f314`.
+
+Six Once cases passed 51 assertions for Trix edits, browser isolation
+and push resync. Chromium retained a signed mention alongside a preview
+after editing and reloading, isolated both storage areas and cookies,
+and posted the browser subscription once after a real password change.
+That replay intercepts the registration POST before persistence.
 
 [Optimistic sends](examples/once/web/testdata/composer.mjs) hold a
 POST before delivery and reuse its client ID from another account.

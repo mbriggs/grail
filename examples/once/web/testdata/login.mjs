@@ -18,6 +18,14 @@ try {
   }
   await outdated.getByLabel("Translate").click()
   assert.equal(await outdated.locator("details[open] dd").count(),7)
+  // Once resets Capybara between tests. Playwright isolates each new context.
+  const probes = () => [document.cookie.includes("probe=1"), localStorage.getItem("probe"), sessionStorage.getItem("probe")]
+  await outdated.evaluate(() => {
+    document.cookie = "probe=1; path=/"
+    localStorage.setItem("probe","1")
+    sessionStorage.setItem("probe","1")
+  })
+  assert.deepEqual(await outdated.evaluate(probes),[true,"1","1"])
   await outdated.close()
   const page = await browser.newPage({colorScheme:"dark", reducedMotion:"reduce"})
   page.setDefaultTimeout(5000)
@@ -25,6 +33,7 @@ try {
   page.on("pageerror", e => errors.push(e))
   const target = "/account/edit?section=style&tab=one%20two"
   await page.goto(url + target)
+  assert.deepEqual(await page.evaluate(probes),[false,null,null])
   assert.equal(await page.title(),"Sign in")
   assert.equal(await page.locator("legend").innerText(),"37signals")
   const email = page.getByLabel("Email address")

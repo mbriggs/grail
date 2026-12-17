@@ -1,0 +1,38 @@
+# Once system test file and lines | Grail web TestBrowser suffixes | scope or remaining difference
+boosting_messages 9,18,34,60 | Composer | Add, remove and retain draft selection across edits and other users' boosts
+catching_up_after_a_dropped_connection 14,26,45 | CatchUp | Stop the socket, hold history, interleave POST and live delivery
+catching_up 8 | Campfire,CatchUp | More than one page and overlapping deliveries. Once also injects an early DOM copy
+catching_up 22,37 | Campfire | Keep real editors across 85 missed posts and beyond the 300-post window
+catching_up 54 | Campfire | Read the gap from storage. Once also injects edits and deletes into held stream fragments
+choosing_a_color_scheme 8,35 | Appearance | Device preference, override, tab changes and first paint
+closing_notifications 12,18,24 | Presence | Stub notification objects, real read events across browsers
+composer 9,17,32,53,61,73,152,163,177 | Composer | Send, formatting, drafts, mentions, tables and replies
+composer 92 | LinkPreview | Edit a signed mention and Trix preview together and reload
+composer 110,135 | Composer | Edit stored formatted markup and an octet-stream mention together
+composer 191 | Campfire | Arrow up from the empty composer
+composer 199 | LinkPreview | Paste a URL with an intercepted preview response
+custom_styles 4 | CustomStyles | Apply CSS without injecting markup
+filtering_people 14,20,26 | RoomPeople | Partial and full names, punctuation and digits
+message_id_spoofing 26,82 | MessageIdentity | Reused and distinct client IDs across accounts
+message_menu 8,19 | Composer | Quick boost, lazy menu and copied permalink
+message_menu 40 | Search,Composer | No message options in search results or standalone detail
+message_menu 51 | MessageFiles | File menu and download
+messages_removed_while_away 12,27 | Campfire | Delete and ban while disconnected
+playing_audio_messages 8 | MessageMedia | WAV fixture in place of MP3
+presence 10,23,36,51 | Presence | Override visibility and inspect active visits
+push_subscription_resync 16 | PushRegistration | Real password change and session rotation. Intercept registration and check the new POST, without provider or database writes
+push_subscription_resync 31 | PushRegistration | Simulated server refusal retains the subscription
+reconnecting 9,17,25 | Composer | Inject disconnect frames and callbacks with the browser clock
+recording_voice_notes 9,37,52,65,83 | VoiceNotes | Synthetic audio, browser recorder, duration repair, delayed permission and denial
+sending_messages 9,34,56,110,125,137,145 | Composer | Two users, optimistic text, failures, ordering, deleted room, logout and typing
+sending_messages 68,88 | Campfire,Composer | Edit and delete through the room
+session_reset 4 | Login | Test harness isolation using separate Playwright contexts
+sharing_files 11,22,38,55,68,78 | MessageFiles | Stub Web Share and activation. Native sheets require device verification
+starting_pings 8 | RoomPeople | Direct room suggestions
+subscribing_to_notifications 15,28 | PushBell | Simulated unavailable service and Brave detection
+unfurling_links 18 | LinkPreview | Quoted image URL in an intercepted preview
+unread_rooms 8,31,58,73 | Presence | Read ordering, late notices, same-second posts and sidebar refresh
+uploading_files 9,20,33 | MessageFiles | Abort transport, enforce size before upload and refuse one file
+uploading_files 43,52 | MessageFiles | End session or remove room during upload. Once removes membership
+using_custom_emoji 8,23,42 | Composer | Pick emoji in composer and boost and close menu
+using_custom_emoji 61,75,88 | Campfire | Add, remove, refuse oversized image and retain a rejected selection
