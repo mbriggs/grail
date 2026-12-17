@@ -542,6 +542,7 @@ github.com/mbriggs/grail/model.TestErrorMessages
 github.com/mbriggs/grail/model.TestImportIssues
 github.com/mbriggs/grail/params.TestSelectionBoundary
 github.com/mbriggs/grail/params.TestCheckboxEdit
+github.com/mbriggs/grail/params.TestCheckboxPolicy
 github.com/mbriggs/grail/params.TestNullableCheckbox
 github.com/mbriggs/grail/web.TestRenderJSON
 github.com/mbriggs/grail/web.TestUploadSlots
@@ -709,6 +710,8 @@ github.com/mbriggs/grail/examples/once/web.TestNotificationHelp
 github.com/mbriggs/grail/examples/once/web.TestAccountSelfRemoval
 github.com/mbriggs/grail/examples/once/web.TestAccountLogo
 github.com/mbriggs/grail/examples/once/web.TestAccountMembers
+github.com/mbriggs/grail/examples/once/web.TestAccountSwitches
+github.com/mbriggs/grail/examples/once/web.TestRequestReport
 github.com/mbriggs/grail/examples/once/web.TestModeration
 github.com/mbriggs/grail/examples/once/web.TestPeopleVisibility
 github.com/mbriggs/grail/examples/once/domain.TestHistoryPreviews

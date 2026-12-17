@@ -66,7 +66,7 @@ const (
 
 var accountFields = params.Permit(
 	model.Field[domain.Settings, string]("name"), roomCreation, voiceNotes, customEmoji, verifyEmail,
-).WithRoot("account").Must()
+).WithRoot("account").WithCheckboxes().Must()
 
 type accountSwitch struct {
 	Field       setting

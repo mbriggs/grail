@@ -21,9 +21,10 @@ import (
 
 // Selection is an ordered allowlist shared by input handlers and renderers.
 type Selection[T any] struct {
-	root   string
-	fields []field[T]
-	policy model.Errors[T]
+	root       string
+	fields     []field[T]
+	policy     model.Errors[T]
+	checkboxes bool
 }
 
 type field[T any] struct {
@@ -161,6 +162,13 @@ func (s Selection[T]) WithRoot(root string) Selection[T] {
 	return s
 }
 
+// WithCheckboxes requires submitted boolean form fields to use Checkbox's
+// hidden 0 and optional 1. Omitted fields and JSON edits are unchanged.
+func (s Selection[T]) WithCheckboxes() Selection[T] {
+	s.checkboxes = true
+	return s
+}
+
 // Apply reads root[field] keys from parsed body values. Missing fields retain
 // their values. Any error returns the original, including for a new draft.
 func (s Selection[T]) Apply(old T, values url.Values) (T, error) {
@@ -180,11 +188,25 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	bad = formkey.Alternates(s.root, form.File, bad)
 	return s.cast(old, func(f field[T]) value {
 		v := value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
+		if !s.validCheckbox(f.column, v.form) {
+			v.malformed = true
+		}
 		if len(v.files) == 0 && unselected(f.column, v.form) {
 			v.form = nil
 		}
 		return v
 	})
+}
+
+func (s Selection[T]) validCheckbox(column model.Attribute[T], values []string) bool {
+	if !s.checkboxes || len(values) == 0 {
+		return true
+	}
+	if _, flag := column.(model.TypedField[T, bool]); !flag {
+		return true
+	}
+	_, err := Checkbox(values)
+	return err == nil
 }
 
 // net/http parses a part with filename="" as a text field.
@@ -239,7 +261,7 @@ func (s Selection[T]) Supplied(values url.Values, column model.Attribute[T]) boo
 	}
 	raw := values[key]
 	if len(raw) == 1 {
-		return !unselected(column, raw)
+		return !unselected(column, raw) && s.validCheckbox(column, raw)
 	}
 	_, boolean := column.(model.TypedField[T, bool])
 	return boolean && checkedPair(raw)

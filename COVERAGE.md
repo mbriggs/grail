@@ -7174,3 +7174,12 @@ SQLite reserves the writer even on a hit. A deferred transaction let
 a second writer in and failed TestDirectRoomOwner. PostgreSQL retains
 row-level concurrency. Removing LockOf from arel.TestJoinedLockScope
 locked the joined row too. Both unmodified runs passed under race.
+
+### Account settings cutover
+
+Once passed ten controller cases with 52 assertions. Before the fix,
+TestAccountSwitches received 302 for a lone checked value. URL-encoded
+and multipart failures now leave all settings intact, including when a
+file shares a switch name. Chromium, the external listing editor and
+verified signup passed. TestRequestReport preserved request correlation
+and excluded a private query token on database failure.

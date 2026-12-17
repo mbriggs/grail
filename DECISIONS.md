@@ -1058,7 +1058,18 @@ echoing fields. A new column cannot expand a selection.
 accept the hidden fallback alone or followed by the checked value.
 Reject extra values, reversed pairs and repeated ordinary scalars.
 For a partial edit, `Apply` also accepts a single boolean scalar. Only
-a boolean field can consume the hidden and checked pair. `ApplyMultipart`
+a boolean field can consume the hidden and checked pair.
+
+Use `WithCheckboxes()` for [partial switch forms](examples/once/web/account.go).
+Once sends the inverse of the stored value in a hidden field. Grail sends
+the actual checked state using the Rails checkbox helper convention.
+One selection option keeps the ordered pair check out of four controller
+branches and works for nullable switches. It applies to every boolean in
+the form. Keep a separate selection for clients sending scalar booleans.
+No change to JSON, queries or generated code. Build and allocation costs
+remain unmeasured.
+
+`ApplyMultipart`
 reads both maps of a parsed body because text values alone cannot expose
 file collisions. A collision rejects the entire edit. Keep JSON null
 distinct from omission for nullable fields.

@@ -60,7 +60,15 @@ generic types need an explicit prefix.
 
 Supported types are string, bool, int16, int32, int64, a calendar date
 (`time.Time` in YYYY-MM-DD form) and pointers to those types. Only a
-boolean accepts the ordered hidden and checked pair. On any failure
+boolean accepts the ordered hidden and checked pair.
+
+Use `Edit.WithCheckboxes()` when all boolean inputs in a partial form
+use a hidden `0` followed by a checkbox marked `1`. A submitted field
+must contain `0` alone or `0` followed by `1`. Omitting the field keeps
+the previous value. This leaves JSON and the original selection unchanged.
+See [Campfire account settings](../examples/once/web/account.go).
+
+On any failure
 the original value is returned intact. Validate and check the edit
 version before saving. See [validation responses](../model/README.md#shared-responses).
 

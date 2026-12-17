@@ -426,3 +426,22 @@ func TestEmbeddedEdit(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckboxPolicy(t *testing.T) {
+	base := Permit(name, active)
+	edit := base.WithCheckboxes()
+	old := request{Name: "old", Active: true}
+	for _, input := range []string{"1", "true", "false"} {
+		values := url.Values{"request[name]": {"new"}, "request[active]": {input}}
+		if got, err := edit.Apply(old, values); err == nil || got != old || edit.Supplied(values, active) {
+			t.Fatalf("%q: %+v, %v", input, got, err)
+		}
+		if _, err := base.Apply(old, values); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := edit.ApplyJSON(old, map[string]json.RawMessage{"active": []byte("false")})
+	if err != nil || got.Active {
+		t.Fatal(got, err)
+	}
+}
