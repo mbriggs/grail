@@ -7337,3 +7337,10 @@ prepared executions, failed writes and 32 concurrent reads. TestStockQueries
 observed four calls on commit and three on a stale edit. Omitting rollback
 in an overlay failed both tests. TestReleasedShop ran the SQLite guide
 twice and passed the PostgreSQL rehearsal too.
+
+TestBoostQueries caught five database calls when opening the boost form.
+The form now uses two for the session and authorized message with the
+current user's avatar. A third boost from another author leaves the index
+query count unchanged. Both frames return 404 after membership removal.
+TestBrowserComposer passed in Chromium and Once passed five boost tests
+with 84 assertions.

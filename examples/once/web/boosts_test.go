@@ -88,3 +88,40 @@ func TestBoostFrames(t *testing.T) {
 		t.Fatal("expected two buttons sharing a single menu template")
 	}
 }
+
+func TestBoostQueries(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	pool, takeCount := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const path = "/messages/1/boosts"
+	exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1)")
+	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'one',1),(1,1,'two',2)")
+	takeCount()
+	client.Get(path, 200)
+	before := takeCount()
+	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,2,'three',3)")
+	index := client.Get(path, 200).Body.String()
+	if got := takeCount(); got != before || !strings.Contains(index, `id="boost_3"`) || !strings.Contains(index, `data-booster="2"`) {
+		t.Errorf("another booster changed calls from %d to %d or was missing from %s", before, got, index)
+	}
+	form := client.Get(path+"/new", 200).Body.String()
+	if got := takeCount(); got != 2 {
+		t.Errorf("boost form used %d calls, want session and authorized message only", got)
+	}
+	if !strings.Contains(form, `alt="Ada"`) {
+		t.Errorf("missing current booster in %s", form)
+	}
+	exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1")
+	client.Get(path+"/new", 404)
+	client.Get(path, 404)
+}

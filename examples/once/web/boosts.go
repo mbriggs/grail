@@ -21,7 +21,7 @@ var removeBoost = web.View[ApplicationHelper, domain.Reaction]("boosts/destroy.h
 
 func (c Boosts) actions() web.Actions {
 	index := web.Page("boosts/index", (*Boosts).Index).WithoutLayout()
-	newBoost := web.Page("boosts/new", (*Boosts).Index).WithoutLayout()
+	newBoost := web.Page("boosts/new", (*Boosts).New).WithoutLayout()
 	c.Views = loadViews(index, newBoost, appendBoost, removeBoost)
 	return web.BindActions(c, web.Methods[*Boosts]{
 		Index: index.Run, New: newBoost.Run,
@@ -42,6 +42,10 @@ func (c *Boosts) setMessage(context.Context) (web.Response, error) {
 
 func (c *Boosts) Index(ctx context.Context) (domain.Post, error) {
 	return c.target.List(ctx, c.DB)
+}
+
+func (c *Boosts) New(ctx context.Context) (domain.Reaction, error) {
+	return c.target.New(ctx, c.DB)
 }
 
 func (c *Boosts) Create(ctx context.Context) (web.Response, error) {

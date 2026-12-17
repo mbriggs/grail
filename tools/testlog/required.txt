@@ -794,6 +794,7 @@ github.com/mbriggs/grail/examples/once/domain.TestResetExpiry
 github.com/mbriggs/grail/examples/once/domain.TestSessionActivity
 github.com/mbriggs/grail/examples/once/domain.TestBotDirectory
 github.com/mbriggs/grail/examples/once/web.TestBoostFrames
+github.com/mbriggs/grail/examples/once/web.TestBoostQueries
 github.com/mbriggs/grail/examples/once/domain.TestPermalinkSnapshot
 github.com/mbriggs/grail/examples/sqlite.TestCatalogSnapshot
 github.com/mbriggs/grail/examples/once/web.TestAvatarVariants

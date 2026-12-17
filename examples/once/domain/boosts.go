@@ -62,6 +62,11 @@ func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, e
 	return room, r, err
 }
 
+func (b BoostTarget) New(ctx context.Context, db sqlite.DB) (Reaction, error) {
+	_, actor, err := b.room(ctx, db)
+	return actor, err
+}
+
 func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (Post, error) {
 		room, actor, err := b.room(ctx, db)
