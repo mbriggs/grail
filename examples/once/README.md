@@ -201,14 +201,20 @@ Press Escape to discard the draft or Control/Command + Enter to save. Administra
 also edit and delete another member’s post. The server checks access
 again on each write. **View message** works without JavaScript.
 
+Paste a public link to request a preview. Campfire sends the URL to
+the destination and checks the optional image. It asks fxtwitter.com
+for Twitter and X posts. Readers load the image directly. A slow or
+missing preview leaves the link usable. A signed snapshot keeps the
+title and description stable across edits. Replies quote the link
+without copying the card.
+
 The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
 On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
 to keep Enter for new lines and use Control/Command + Enter to send.
 On touch screens, tap **Send**. Choose **Reply** to quote a message
 with its author and permalink. Following the citation opens the original
 in the current tab. External message links open a new tab. Quoting a
-custom emoji copies the
-shortcode. It follows the current image for that name and stays readable
+custom emoji copies the shortcode. It follows the current image for that name and stays readable
 if the emoji is removed. The editor asks before replacing an
 unsent draft. Without the editor, the native form
 remains usable.

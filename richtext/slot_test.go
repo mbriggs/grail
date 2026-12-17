@@ -90,3 +90,38 @@ func TestTrixFigure(t *testing.T) {
 		}
 	}
 }
+
+func TestAttachmentText(t *testing.T) {
+	const source = `read <action-text-attachment sgid="ok"></action-text-attachment>!`
+	original, err := Scan(source, func(string) (string, error) { return "card", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := map[string]string{"card": "summary"}
+	doc := original.WithPlainText(func(id, label string) string {
+		if id != "card" || label != "summary" {
+			t.Fatal(id, label)
+		}
+		return ""
+	})
+	shown, err := doc.Display(labels, "missing")
+	if err != nil || shown.HTML != "read summary!" || shown.Text != "read !" {
+		t.Fatal(shown, err)
+	}
+	edit, err := doc.Editor(labels, "missing")
+	if err != nil || edit.Text != shown.Text {
+		t.Fatal(edit, err)
+	}
+	missing, err := doc.Display(nil, "missing")
+	if err != nil || missing.Text != "read missing!" {
+		t.Fatal(missing, err)
+	}
+	markup, text, err := doc.Stored(labels, "missing", "@")
+	if err != nil || markup != source || text != "read @!" {
+		t.Fatal(markup, text, err)
+	}
+	before, err := original.Display(labels, "missing")
+	if err != nil || before.Text != "read summary!" {
+		t.Fatal(before, err)
+	}
+}

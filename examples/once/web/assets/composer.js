@@ -39,6 +39,7 @@ export function compose(timeline, receive) {
   const key = `composer-draft-${timeline.dataset.viewer}-${timeline.dataset.room}`
   const touch = navigator.maxTouchPoints > 0 || "ontouchstart" in window
   const editor = editorFor(field)
+  previews(editor)
 
   // A denied storage permission or full quota must not disable posting.
   function storage(operation) {
@@ -195,7 +196,7 @@ function editorFor(field) {
     prompt.setAttribute("empty-results", "No matches")
     editor.append(prompt)
   }
-  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji")
+  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji " + previewType)
   if (field.value) editor.setAttribute("value", field.value)
   return editor
 }
@@ -208,8 +209,34 @@ function edit(frame) {
   editor.focus()
 }
 
+const previewType = "application/vnd.actiontext.opengraph-embed"
+
+function previews(editor) {
+  let pending
+  editor.addEventListener("lexxy:insert-link", async ({detail: {url, insertBelowLink}}) => {
+    pending?.abort()
+    const request = pending = new AbortController()
+    try {
+      const response = await fetch("/unfurl_link", {
+        method:"POST", signal:request.signal, body:JSON.stringify({url}),
+        headers:{"Content-Type":"application/json", "X-CSRF-Token":document.querySelector('meta[name="csrf-token"]').content}
+      })
+      if (response.status !== 200) return
+      const {content, sgid} = await response.json()
+      if (editor.isConnected && !request.signal.aborted && content && sgid) {
+        insertBelowLink(content, {attachment:{contentType:previewType, sgid}})
+      }
+    } catch {
+      // An unavailable preview leaves the original pasted link in place.
+    }
+  })
+}
+
 function quote(message) {
   const body = message.querySelector("[dir=auto]").cloneNode(true)
+  const linkPreview = body.querySelector(".og-embed a")?.href
+  for (const card of body.querySelectorAll(".og-embed")) card.remove()
+  if (linkPreview && !body.textContent.trim()) body.textContent = linkPreview
   for (const mention of body.querySelectorAll(".mention")) {
     mention.replaceWith(mention.textContent.trim())
   }

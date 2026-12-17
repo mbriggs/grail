@@ -50,3 +50,19 @@ and search text only on success. Stored markup retains authorized tokens.
 Scan it again before display. Use `Editor` only for authorized editors
 and recheck all tokens on submission. The application owns file access,
 captions and gallery layout.
+
+Use `WithPlainText` when the visible label would repeat text in a
+notification. For example, a link preview follows the original URL.
+
+```go
+doc = doc.WithPlainText(func(id, label string) string {
+    if isPreview(id) {
+        return ""
+    }
+    return label
+})
+```
+
+Only visible attachments reach the callback. The returned document uses
+this text for display and editing. HTML and the search placeholder passed
+to `Stored` stay unchanged.

@@ -24,6 +24,7 @@ type Content struct {
 type slot struct {
 	label    string
 	index    string
+	hasIndex bool
 	retain   bool
 	fragment template.HTML
 	kind     string
@@ -235,7 +236,7 @@ func (w *writer) slot(token string) error {
 		w.markup.WriteString("</action-text-attachment>")
 	}
 	label := value.label
-	if value.index != "" {
+	if value.hasIndex {
 		label = value.index
 	}
 	w.text = chomp(append(w.text, label...), len(w.text))

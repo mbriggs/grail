@@ -13,6 +13,7 @@ type Document struct {
 	ordinary Content
 	ids      []string
 	missing  func(string) string
+	plain    func(id, label string) string
 }
 
 func (Document) String() string     { return "richtext.Document[redacted]" }
@@ -87,6 +88,15 @@ func (d Document) WithMissing(text func(id string) string) Document {
 	return d
 }
 
+// WithPlainText customizes the text of visible attachments for Display
+// and Editor. For example, a preview that repeats an adjacent link can
+// return an empty string. HTML, missing labels and Stored are unchanged.
+// The function must be safe for concurrent renders.
+func (d Document) WithPlainText(text func(id, label string) string) Document {
+	d.plain = text
+	return d
+}
+
 // Display escapes each visible label. Invalid, missing and empty labels
 // use the escaped fallback. Neither path emits a signed token.
 func (d Document) Display(labels map[string]string, fallback string) (Content, error) {
@@ -94,7 +104,7 @@ func (d Document) Display(labels map[string]string, fallback string) (Content, e
 }
 
 // DisplayWith calls render only for visible slots. An empty fragment
-// uses the escaped label. The label always supplies the plain text.
+// uses the escaped label. The label supplies plain text by default.
 // Return only trusted inline HTML. A render error discards all output.
 func (d Document) DisplayWith(labels map[string]string, fallback string, render func(id, label string) (template.HTML, error)) (Content, error) {
 	return d.render(labels, fallback, func(id, label string) (slot, error) {
@@ -144,7 +154,7 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 	}
 	index, err := canonical(markup, func(s string) (Content, error) {
 		return parse(s, func(string) (slot, error) {
-			return slot{retain: true, index: placeholder}, nil
+			return slot{retain: true, index: placeholder, hasIndex: true}, nil
 		})
 	})
 	if err != nil {
@@ -168,6 +178,11 @@ func (d Document) render(labels map[string]string, fallback string, render func(
 			}
 			return slot{label: fallback}, nil
 		}
-		return render(id, label)
+		value, err := render(id, label)
+		if err == nil && d.plain != nil && value.label != "" {
+			value.index = d.plain(id, label)
+			value.hasIndex = true
+		}
+		return value, err
 	})
 }

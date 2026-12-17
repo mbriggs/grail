@@ -5903,4 +5903,13 @@ the transport with a private DNS answer. No external server was contacted.
 [Campfire previews](examples/once/opengraph/fetch_test.go) use fixture
 responses and virtual time. The Once reference run covered Open Graph,
 unfurling, content filters and attachment rendering (56 tests, 341
-assertions). It does not establish browser parity in the replacement.
+assertions). The separate Once browser case passed all seven assertions on
+retry after timing out during sign-in.
+
+[Chromium](examples/once/web/testdata/preview.mjs) intercepts the unfurl
+response with a real signed fixture and serves a local image. It checks a
+quoted image attribute, posting, reload, card width and reply text.
+[SQLite](examples/once/domain/preview_test.go) rejects a changed token
+and checks that a submitted caption cannot replace the signed title.
+The generated shop used WithPlainText for a catalog photo caption.
+These tests do not contact public sites or compare screenshots pixel by pixel.

@@ -793,7 +793,10 @@ Once uses Opengraph::Fetch with RestrictedHTTP::PrivateNetworkGuard.
 connections. [Campfire](../examples/once/opengraph/fetch.go) owns the
 Twitter rewrite, metadata rules and image checks. The authenticated
 [endpoint](../examples/once/web/unfurl.go) accepts JSON and forms.
-Editor insertion, stored previews and quotation remain open.
+[Lexxy](../examples/once/web/assets/composer.js) inserts a signed snapshot.
+[Campfire](../examples/once/domain/preview.go) rebuilds the card when
+displaying or editing the message. Quoting removes the card and retains
+the link. Import of unsigned Trix and Lexxy previews remains open.
 
 ## Campfire session and profile controllers
 

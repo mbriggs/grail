@@ -78,8 +78,13 @@ func TestPreviewBounds(t *testing.T) {
 	for _, input := range []string{"file:///etc/passwd", "", raw + ".zip?size=2", "http:foo", "https://me@news.example/"} {
 		fetch(t.Context(), input, fixture(func(*http.Request) *http.Response { t.Fatal(input); return nil }))
 	}
-	for _, res := range []*http.Response{response("text/plain", tags), response("text/html", ""), response("text/html", strings.Replace(tags, "Hey!", "", 1)), response("text/html", tags+strings.Repeat(" ", maxBody))} {
-		if p := fetch(t.Context(), raw, fixture(func(*http.Request) *http.Response { return res })); p != nil {
+	for _, tc := range []struct{ kind, body string }{
+		{"text/plain", tags},
+		{"text/html", ""},
+		{"text/html", strings.Replace(tags, "Hey!", "", 1)},
+		{"text/html", tags + strings.Repeat(" ", maxBody)},
+	} {
+		if p := fetch(t.Context(), raw, fixture(func(*http.Request) *http.Response { return response(tc.kind, tc.body) })); p != nil {
 			t.Fatal(p)
 		}
 	}

@@ -92,7 +92,7 @@ and use port 3001 in the links. Stop the server before changing Go code.
 | Change the database | [Migrations](migrate/README.md), [inspection](schema/README.md), [domain packages](recordgen/README.md) |
 | Work with data | [Records and associations](record/README.md), [SQL expressions](arel/README.md) |
 | Handle requests | [Controllers and views](web/README.md), [permitted fields](params/README.md), [validation](model/README.md) |
-| Handle user content | [Rich text](richtext/README.md), [files](storage/README.md), [signed messages](signed/README.md) |
+| Handle user content | [Rich text](richtext/README.md), [public links](publichttp/README.md), [files](storage/README.md), [signed messages](signed/README.md) |
 | Run background work | [Jobs](job/README.md), [calendar arithmetic](calendar/README.md), [error reporting](report/README.md) |
 | Send and receive email | [Mailer](mailer/README.md), [mailbox](mailbox/README.md) |
 | Cache and broadcast | [Cache](cache/README.md), [Cable](cable/README.md), [Action Cable](actioncable/README.md) |

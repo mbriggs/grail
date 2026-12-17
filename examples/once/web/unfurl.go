@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/opengraph"
 	"github.com/mbriggs/grail/web"
 )
@@ -37,8 +38,12 @@ func (c *UnfurlLinks) Create(ctx context.Context) (web.Response, error) {
 	if preview == nil {
 		return status(204), nil
 	}
+	card, err := domain.PreviewLink(ctx, c.DB, c.Request.Host, *preview)
+	if err != nil {
+		return nil, err
+	}
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Content-Type", web.JSON)
-		return json.MarshalWrite(w, preview)
+		return json.MarshalWrite(w, card)
 	}, nil
 }

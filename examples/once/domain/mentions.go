@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/examples/once/opengraph"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
@@ -20,6 +21,7 @@ type Suggestion struct{ Name, Token string }
 
 type attachmentKeys struct {
 	user, emoji *signed.Verifier[string]
+	preview     *signed.Verifier[opengraph.Preview]
 }
 
 func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error) {
@@ -32,7 +34,11 @@ func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error
 		return attachmentKeys{}, err
 	}
 	emoji, err := signed.New[string]("campfire/custom-emoji", key.Secret)
-	return attachmentKeys{user, emoji}, err
+	if err != nil {
+		return attachmentKeys{}, err
+	}
+	preview, err := signed.New[opengraph.Preview]("campfire/preview", key.Secret)
+	return attachmentKeys{user, emoji, preview}, err
 }
 
 func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query string) ([]Suggestion, error) {
@@ -115,7 +121,7 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 var ErrBody = errors.New("invalid message body")
 
 // Scan a whole page together. Plain messages need no key or user lookup.
-func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]richtext.Document, map[string]string, error) {
+func (cards previews) resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]richtext.Document, map[string]string, error) {
 	var signers attachmentKeys
 	var keyErr error
 	docs, err := richtext.ScanMany(sources, func(token string) (string, error) {
@@ -129,6 +135,15 @@ func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([
 			id, err := signers.emoji.Verify(raw)
 			return "emoji:" + id, err
 		}
+		if raw, ok := strings.CutPrefix(token, "preview."); ok {
+			card, err := signers.preview.Verify(raw)
+			if err != nil {
+				return "", err
+			}
+			id := "preview:" + strconv.Itoa(len(cards))
+			cards[id] = card
+			return id, nil
+		}
 		return signers.user.Verify(token)
 	})
 	if keyErr != nil {
@@ -138,12 +153,20 @@ func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([
 		return nil, nil, ErrBody
 	}
 	var ids []string
+	labels := map[string]string{}
 	for i, doc := range docs {
 		docs[i] = doc.WithMissing(missingAttachment)
-		ids = append(ids, doc.References()...)
+		for _, id := range doc.References() {
+			if card, ok := cards[id]; ok {
+				labels[id] = card.Title
+				docs[i] = docs[i].WithPlainText(cards.plainText)
+			} else {
+				ids = append(ids, id)
+			}
+		}
 	}
 	if len(ids) == 0 {
-		return docs, nil, nil
+		return docs, labels, nil
 	}
 	keys, err := json.Marshal(ids)
 	if err != nil {
@@ -157,7 +180,6 @@ func resolve(ctx context.Context, db sqlite.DB, room int64, sources []string) ([
 		return nil, nil, err
 	}
 	defer rows.Close()
-	labels := map[string]string{}
 	for rows.Next() {
 		var id, name string
 		if err := rows.Scan(&id, &name); err != nil {
@@ -188,8 +210,11 @@ func mention(label string) template.HTML {
 	return template.HTML(`<span class="mention">` + template.HTMLEscapeString(label) + `</span>`)
 }
 
-func editable(doc richtext.Document, labels map[string]string) (richtext.Content, error) {
-	return doc.EditorWith(labels, "@someone", func(id, label string) (string, template.HTML, error) {
+func (b messageBody) editable() (richtext.Content, error) {
+	return b.doc.EditorWith(b.labels, "@someone", func(id, label string) (string, template.HTML, error) {
+		if card, ok := b.cards[id]; ok {
+			return "application/vnd.actiontext.opengraph-embed", card.HTML(), nil
+		}
 		if number, ok := strings.CutPrefix(id, "emoji:"); ok {
 			return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
 		}
@@ -197,7 +222,10 @@ func editable(doc richtext.Document, labels map[string]string) (richtext.Content
 	})
 }
 
-func displayAttachment(id, label string) (template.HTML, error) {
+func (cards previews) displayAttachment(id, label string) (template.HTML, error) {
+	if card, ok := cards[id]; ok {
+		return card.HTML(), nil
+	}
 	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
 		return emojiImageTag(number, label), nil
 	}
@@ -205,24 +233,33 @@ func displayAttachment(id, label string) (template.HTML, error) {
 }
 
 type messageBody struct {
+	cards   previews
 	doc     richtext.Document
 	labels  map[string]string
 	content Body
 }
 
 func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]messageBody, error) {
-	docs, labels, err := resolve(ctx, db, room, sources)
+	cards := previews{}
+	docs, labels, err := cards.resolve(ctx, db, room, sources)
 	if err != nil {
 		return nil, err
 	}
 	bodies := make([]messageBody, len(docs))
 	contents := make([]*Body, len(docs))
 	for i, doc := range docs {
-		body, err := doc.DisplayWith(labels, "@someone", displayAttachment)
+		body, err := doc.DisplayWith(labels, "@someone", cards.displayAttachment)
 		if err != nil {
 			return nil, err
 		}
-		bodies[i] = messageBody{doc, labels, Body{Content: body}}
+		if len(cards) > 0 {
+			if ids := doc.References(); len(ids) == 1 {
+				if card, ok := cards[ids[0]]; ok && card.Matches(body.Text) {
+					body.HTML = card.HTML()
+				}
+			}
+		}
+		bodies[i] = messageBody{cards, doc, labels, Body{Content: body}}
 		contents[i] = &bodies[i].content
 	}
 	return bodies, expandShortcodes(ctx, db, contents)

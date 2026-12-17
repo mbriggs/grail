@@ -212,7 +212,7 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	detail := MessageDetail{Post: posts[0], CanAdminister: allowed}
 	if allowed {
 		var editor richtext.Content
-		editor, err = editable(bodies[0].doc, bodies[0].labels)
+		editor, err = bodies[0].editable()
 		detail.Editor = string(editor.HTML)
 	}
 	return detail, err
