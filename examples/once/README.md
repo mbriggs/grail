@@ -586,6 +586,10 @@ may have arrived outside the visible history. **Restore draft** recovers
 the formatted message and asks before replacing newer work. **Dismiss**
 removes the pending copy.
 
+If the room reconnects while a send is in flight, Campfire checks current
+history before showing a late confirmation. A post deleted in the meantime
+stays deleted.
+
 A client ID only confirms a pending post from the same author. Two
 people can submit the same ID. Like Rails’ `dom_id`, the room uses the
 stored message key for edit targets. The [two-browser test](web/testdata/message-identity.mjs)

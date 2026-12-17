@@ -258,7 +258,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     }
   }, {signal})
   import("./composer.js").then(({compose}) => {
-    if (!signal.aborted) compose(timeline, sent, signal)
+    if (!signal.aborted) compose(timeline, beginPost, signal)
   }, () => {})
   timeline.addEventListener("turbo:before-fetch-response", event => {
     const editor = event.target.closest(editing)
@@ -308,7 +308,12 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   // a gap. Keep following the send if Cable reconnects during the read.
   let subscribed = false
   let followSend = false
-  function sent(html, clientID) {
+  function beginPost(clientID) {
+    const started = generation
+    return html => sent(html, clientID, started)
+  }
+
+  function sent(html, clientID, started) {
     if (signal.aborted) return
     // Only an append for this submission can clear its pending copy.
     const stream = parseStream(html)
@@ -316,7 +321,9 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     if (!post?.dataset.messageId || stream.getAttribute("action") !== "append" ||
         stream.getAttribute("target") !== timeline.id || post.dataset.creator !== timeline.dataset.viewer ||
         post.dataset.clientMessageId !== clientID) throw new Error("Unconfirmed message")
-    if (later.hidden && !pending) return apply(stream)
+    // A reconnect during the POST may already have observed a deletion.
+    // Refresh in that case, even if the new history finished first.
+    if (started === generation && later.hidden && !pending) return apply(stream)
     followSend = true
     if (subscribed) synchronize()
   }

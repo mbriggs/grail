@@ -29,7 +29,7 @@ configure({
 })
 
 // Keep the native form usable until the editor module has loaded.
-export function compose(timeline, confirmPost, signal) {
+export function compose(timeline, beginPost, signal) {
   timeline.addEventListener("turbo:frame-load", event => edit(event.target))
   timeline.querySelectorAll("turbo-frame").forEach(edit)
   const field = document.getElementById("composer")
@@ -115,10 +115,10 @@ export function compose(timeline, confirmPost, signal) {
     }
   }, true)
 
-  deliver(timeline, editor, form, status, confirmPost, signal, () => toolbar(false))
+  deliver(timeline, editor, form, status, beginPost, signal, () => toolbar(false))
 }
 
-function deliver(timeline, editor, form, status, confirmPost, signal, resetToolbar) {
+function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar) {
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
   const sounds = new Set(outbox.dataset.sounds.split(" "))
@@ -243,6 +243,7 @@ function deliver(timeline, editor, form, status, confirmPost, signal, resetToolb
     sending++
     queue = queue.then(async () => {
       try {
+        const confirmPost = beginPost(id)
         const response = file ? await upload(form.action, body, item) : await fetch(form.action, {
           method: "POST", body, headers: {Accept:"text/vnd.turbo-stream.html"},
           signal: AbortSignal.timeout(10000)
@@ -261,7 +262,7 @@ function deliver(timeline, editor, form, status, confirmPost, signal, resetToolb
           return
         }
         if (!response.ok) throw new Error("Message rejected")
-        if (pending.has(id)) confirmPost(stream, id)
+        if (pending.has(id)) confirmPost(stream)
         acknowledge(id)
       } catch {
         if (!pending.has(id)) return

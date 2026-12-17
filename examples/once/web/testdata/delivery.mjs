@@ -158,6 +158,37 @@ try {
   await field.press("Enter")
   await tab.locator("article s").getByText("reply",{exact:true}).waitFor()
 
+  // A delayed HTTP confirmation must not resurrect a message removed
+  // before the sender reconnected and loaded a newer room snapshot.
+  await tab.locator("form[aria-busy=true]").waitFor({state:"detached"})
+  await cableConnection(tab,"disconnect")
+  const receipt = Promise.withResolvers()
+  const releaseReceipt = Promise.withResolvers()
+  await nextPost(path, async route => {
+    const response = await route.fetch()
+    receipt.resolve(await response.text())
+    await releaseReceipt.promise
+    await route.fulfill({response})
+  })
+  const gone = "Deleted before receipt"
+  let refresh
+  await field.pressSequentially(gone)
+  await field.press("Enter")
+  try {
+    await pending.waitFor()
+    const html = await Promise.race([receipt.promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Missing receipt")),5000))])
+    const id = html.match(/data-message-id="(\d+)"/)[1]
+    await deleteFrom(tab, context.request, "/rooms/1/messages/"+id)
+    await cableConnection(tab,"connect")
+    refresh = tab.waitForResponse(response => response.url() === url+"/rooms/1/messages" && response.request().method() === "GET")
+  } finally {
+    releaseReceipt.resolve()
+  }
+  await pending.waitFor({state:"detached"})
+  assert.equal(await tab.locator("article").filter({hasText:gone}).count(),0)
+  assert.ok((await refresh).ok())
+
   // Leave before either HTTP or Cable acknowledges the send. Recover
   // only unconfirmed text, never replay the POST on navigation.
   for (const committed of [true,false]) {

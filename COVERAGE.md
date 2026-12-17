@@ -7290,6 +7290,8 @@ TestRoomPatterns and grail_room_routes_test.rb replayed 21 common
 verb and path cases against Grail and Once Journey. TestRoomMethods
 checks the Allow union, including DELETE on shared-room members.
 
+### Room delivery and reconnects
+
 TestRoomSession interposes logout and a new membership grant between
 two reads. The split-read overlay accepted the socket even though the
 permissions never overlapped. One SQLite snapshot rejects it. The focused
@@ -7304,3 +7306,10 @@ the next post. Chromium passed TestBrowserCatchUp and all seven
 PostgreSQL message stream tests passed under -race. PostgreSQL resolves
 queued IDs against current state. SQLite follows Once's rendered events
 for live sockets and refreshes history over HTTP on reconnect.
+
+Chromium TestBrowserDelivery held a successful POST across deletion
+and reconnect. Before the fix the late response restored one deleted
+article. The composer now checks the room generation at confirmation
+and refreshes a changed window. TestBrowserCatchUp checks that sending
+in a connected room still avoids an extra GET. Once's dropped connection
+and removal system suites passed 5 tests with 62 assertions.
