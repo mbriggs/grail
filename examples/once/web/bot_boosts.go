@@ -35,7 +35,7 @@ func (c *BotBoosts) Create(ctx context.Context) (web.Response, error) {
 		return botFailure(err)
 	}
 	b := apiBoost{ID: r.ID, Content: text, CreatedAt: r.CreatedAt.Format(apiTime)}
-	b.Booster = apiUser{r.BoosterID, r.Name, "bot", absoluteURL(c.Request, r.Avatar)}
+	b.Booster = apiUser{r.BoosterID, r.Name, "bot", c.AbsoluteURL(r.Avatar)}
 	b.Message.ID = r.MessageID
 	b.Message.URL = c.messageURL(r.MessageID)
 	return web.RenderJSON(b, 201), nil

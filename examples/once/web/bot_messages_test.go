@@ -177,6 +177,11 @@ func TestBotEdits(t *testing.T) {
 		send(method, "/rooms/2/bot/messages/1", "wrong room", 404)
 		send(method, api+"/999", "missing", 404)
 	}
+	client.Do(httptest.NewRequest("PATCH", "/rooms/1/1-/messages/2", strings.NewReader("human")), 303)
+	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=2 AND user_id=3"); err != nil {
+		t.Fatal(err)
+	}
+	send("PATCH", "/rooms/2/bot/messages/1", "revoked", 404)
 	send("PATCH", api+"/1", "   ", 422)
 	send("PATCH", api+"/1", "bad\xff", 400)
 	check := func(w *httptest.ResponseRecorder, text string) {

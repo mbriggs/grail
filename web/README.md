@@ -375,6 +375,11 @@ Return `c.Redirect("/products"), nil` for a local redirect. The default
 is 302 for GET and HEAD and 303 otherwise. Direct handlers can call
 `web.Redirect(w, r, path, status)`. Only root-relative paths are accepted.
 
+Use `c.AbsoluteURL(path)` for links in API responses. It preserves path
+escapes and uses the request host and scheme, including trusted proxy
+settings. Validate the host before dispatch. Use a configured origin for
+email links. Invalid local paths return an empty string.
+
 For a sign-in form, set `ReturnTo: c.ReturnTo("/")` when displaying the
 form and again when handling its submission. Carry the value in a hidden
 `return_to` field on every retry. GET and HEAD read the query. Submissions

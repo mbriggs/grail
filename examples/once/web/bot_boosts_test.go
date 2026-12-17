@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -44,10 +45,16 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	}
 	client.Do(httptest.NewRequest("POST", api, nil), 303)
 	client.Do(httptest.NewRequest("DELETE", api+"/1", nil), 303)
+	client.Do(httptest.NewRequest("POST", "/rooms/1/1-/messages/1/boosts", strings.NewReader("human")), 303)
+	send("POST", api, "", 422)
 	send("POST", api, "  ", 422)
 	send("POST", api, "bad\xff", 400)
 	send("POST", "/rooms/1/bot/messages/2/boosts", "wrong room", 404)
 	send("DELETE", api+"/1", "", 404)
+	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=2 AND user_id=3"); err != nil {
+		t.Fatal(err)
+	}
+	send("POST", "/rooms/2/bot/messages/2/boosts", "revoked", 404)
 	result := client.Do(httptest.NewRequest("POST", path, strings.NewReader("👀")), 201)
 	var boost struct {
 		ID        int64
@@ -68,6 +75,11 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	send("DELETE", "/rooms/2/bot/messages/1/boosts/2", "", 404)
 	send("DELETE", api+"/2", "", 204)
 	send("DELETE", api+"/2", "", 404)
+	text := send("POST", api, "Looks good", 201)
+	if err := json.Unmarshal(text.Body.Bytes(), &boost); err != nil || boost.Content != "Looks good" {
+		t.Fatal(boost, err)
+	}
+	send("DELETE", fmt.Sprintf("%s/%d", api, boost.ID), "", 204)
 	body := &onRead{strings.NewReader("stale"), func() {
 		if err := domain.ResetBotKey(ctx, db, 1, 3); err != nil {
 			t.Fatal(err)
@@ -78,7 +90,7 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 		t.Fatal("did not race key rotation")
 	}
 	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 10)
-	if err != nil || len(events) != 2 || !bytes.Contains(events[0].Payload, []byte("👀")) || !bytes.Contains(events[1].Payload, []byte(`target="boost_2"`)) {
+	if err != nil || len(events) != 4 || !bytes.Contains(events[0].Payload, []byte("👀")) || !bytes.Contains(events[1].Payload, []byte(`target="boost_2"`)) {
 		t.Fatalf("unexpected boost events (%d): %v", len(events), err)
 	}
 	post, err := (domain.BoostTarget{MessageID: 1, Viewer: 1}).List(ctx, db)

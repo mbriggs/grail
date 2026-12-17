@@ -12,6 +12,30 @@ import (
 // headers. Check escapes too, but never reinterpret a decoded query as a path.
 func LocalPath(target string) bool { return localpath.Valid(target) }
 
+// AbsoluteURL expands a local route against the request host and effective
+// scheme. It returns "" for an invalid destination or missing authority.
+// Validate Host at the application boundary. Use a configured origin for
+// links sent outside the request, such as password reset emails.
+func (c *Controller) AbsoluteURL(target string) string {
+	r := c.Request
+	if r == nil || !LocalPath(target) {
+		return ""
+	}
+	base, err := url.Parse("http://" + r.Host)
+	if err != nil || base.Hostname() == "" || base.Host != r.Host {
+		return ""
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		return ""
+	}
+	u.Scheme, u.Host = "http", r.Host
+	if IsHTTPS(r) {
+		u.Scheme = "https"
+	}
+	return u.String()
+}
+
 // ReturnTo reads one local return_to path from the query on GET and HEAD
 // or the parsed form body on submission. Missing, ambiguous and unsafe
 // paths use fallback. An invalid fallback defaults to the site root.

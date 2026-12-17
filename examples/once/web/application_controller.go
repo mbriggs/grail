@@ -133,6 +133,10 @@ func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response,
 
 func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.Response, error) {
 	r := c.Request
+	// Bot credentials must never become part of a browser return URL.
+	if r.URL.Query().Has("bot_key") {
+		return web.Head(http.StatusForbidden), nil
+	}
 	viewer, err := domain.CurrentViewer(ctx, c.DB, sessionToken(r))
 	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
 		login := "/session/new"

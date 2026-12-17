@@ -8,7 +8,6 @@ import (
 	"math"
 	"mime"
 	"net/http"
-	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -196,15 +195,6 @@ func (c *BotMessages) publish(ctx context.Context, draft domain.Draft) (web.Resp
 	}
 	c.Header().Set("Location", c.messageURL(id))
 	return web.Head(201), nil
-}
-
-func absoluteURL(r *http.Request, path string) string {
-	path, query, _ := strings.Cut(path, "?")
-	u := url.URL{Scheme: "http", Host: r.Host, Path: path, RawQuery: query}
-	if web.IsHTTPS(r) {
-		u.Scheme = "https"
-	}
-	return u.String()
 }
 
 func (c *BotMessages) replace(ctx context.Context, draft domain.Draft) (web.Response, error) {

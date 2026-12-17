@@ -13,7 +13,7 @@ import (
 const apiTime = "2006-01-02T15:04:05.000Z"
 
 func (c *BotAccess) messageURL(id int64) string {
-	return absoluteURL(c.Request, web.Paths("/rooms").Nested(c.Room, "messages").Show(id))
+	return c.AbsoluteURL(web.Paths("/rooms").Nested(c.Room, "messages").Show(id))
 }
 
 type apiUser struct {
@@ -40,7 +40,7 @@ type apiMessage struct {
 func (c *BotAccess) message(p domain.BotPost) apiMessage {
 	m := apiMessage{ID: p.ID, CreatedAt: p.CreatedAt.Format(apiTime)}
 	m.Body.Text, m.Body.HTML = p.Body.Text, string(p.Body.HTML)
-	m.Creator = apiUser{p.CreatorID, p.Name, p.Role, absoluteURL(c.Request, p.Avatar)}
+	m.Creator = apiUser{p.CreatorID, p.Name, p.Role, c.AbsoluteURL(p.Avatar)}
 	m.Room.ID = c.Room
 	m.URL = c.messageURL(p.ID)
 	return m
@@ -66,7 +66,7 @@ func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
 			key = strings.TrimSpace(c.key)
 		}
 		path := web.Paths("/rooms").Show(c.Room) + "/" + key + "/messages"
-		c.Header().Set("Link", fmt.Sprintf(`<%s?%s=%d>; rel="next"`, absoluteURL(c.Request, path), param, id))
+		c.Header().Set("Link", fmt.Sprintf(`<%s?%s=%d>; rel="next"`, c.AbsoluteURL(path), param, id))
 	}
 	messages := make([]apiMessage, len(page.Posts))
 	for i, p := range page.Posts {

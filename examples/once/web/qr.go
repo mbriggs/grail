@@ -23,7 +23,7 @@ type sharedLink struct {
 
 func (c *Account) Invitation(code string, admin bool) sharedLink {
 	return sharedLink{
-		ID: "invite_url", Regenerate: admin, URL: absoluteURL(c.Request, "/join/"+code), Label: "join link",
+		ID: "invite_url", Regenerate: admin, URL: c.AbsoluteURL("/join/" + code), Label: "join link",
 		Title: "Link to join Campfire", Text: "Hit this link to join me in Campfire and start chatting.",
 	}
 }

@@ -19,6 +19,10 @@ type preview struct{ web.ViewContent }
 
 // Render a public card outside an HTTP request. Only the card is shared.
 func TestPreview(t *testing.T) {
+	c := web.Controller{Request: httptest.NewRequest("GET", "https://shop.test:8443/", nil)}
+	if got := c.AbsoluteURL("/products/1?from=%2F#card"); got != "https://shop.test:8443/products/1?from=%2F#card" {
+		t.Fatal(got)
+	}
 	const page web.View[*preview, template.HTML] = "preview.html.grail"
 	card := web.Fragment[shop.ApplicationHelper, domain.Product]{Entry: "_card.html.grail", Revision: "shop/v1"}
 	files := fstest.MapFS{

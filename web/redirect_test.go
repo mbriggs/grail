@@ -129,3 +129,41 @@ func TestReturnTo(t *testing.T) {
 		}
 	}
 }
+
+func TestAbsoluteURL(t *testing.T) {
+	c := web.Controller{Request: httptest.NewRequest("GET", "https://[::1]:8443/", nil)}
+	for _, target := range rejected {
+		if got := c.AbsoluteURL(target); got != "" {
+			t.Errorf("accepted %q as %q", target, got)
+		}
+	}
+	const path = "/files/a%2Fb%20c?q=%2F%5C#part%20two"
+	if got := c.AbsoluteURL(path); got != "https://[::1]:8443"+path {
+		t.Fatal(got)
+	}
+	for _, host := range []string{"", "a@b", "a/b", "a?b", "a#b", ":80", "a\r\nx: y"} {
+		c.Request.Host = host
+		if got := c.AbsoluteURL("/"); got != "" {
+			t.Errorf("host %q produced %q", host, got)
+		}
+	}
+	h, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := web.Controller{Request: r}
+		w.Header().Set("Location", c.AbsoluteURL("/rooms/1"))
+	}), "10.0.0.0/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for peer, scheme := range map[string]string{"10.0.0.1:1234": "https", "192.0.2.1:1234": "http"} {
+		r := httptest.NewRequest("GET", "http://chat.test:8080/", nil)
+		r.RemoteAddr = peer
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.Header.Set("X-Forwarded-Host", "other.test")
+		r.Header.Set("X-Forwarded-For", "192.0.2.2")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if got := w.Header().Get("Location"); got != scheme+"://chat.test:8080/rooms/1" {
+			t.Fatal(peer, w.Code, got)
+		}
+	}
+}

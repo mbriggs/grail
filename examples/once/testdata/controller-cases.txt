@@ -9,3 +9,14 @@ fragment_cache 163 | web.TestMessageDelivery | Broadcasts render the transaction
 messages_caching 11 | web.TestMessageHistory,domain.TestPermalinkSnapshot | Editing replaces a previously rendered card. Grail still loads current presentation data before reuse.
 messages_caching 30,56 | web.TestMessageCards,domain.TestPermalinkSnapshot | Load boosts in order in one query and include them in the card key. An edit or deletion changes the rendered card.
 messages_caching 70 | web.TestMessageFiles,web.TestVideoPlayback,domain.TestHistoryPreviews | Forty images and videos with and without previews take two reads including boosts. Files bypass shared cards.
+messages/by_bots_controller 11,18,26,34,50 | web.TestBotMessages | Post UTF-8 with a header or path key. An unrelated header still allows the path credential.
+messages/by_bots_controller 39,57 | web.TestBotMessages | Upload a file and enforce the size limit.
+messages/by_bots_controller 64,72 | domain.TestWebhookDelivery | Suppress self-mentions and direct replies to the sending bot.
+messages/by_bots_controller 78,88,105 | web.TestBotMessages | Reject blank and malformed posts and forged human credentials.
+messages/by_bots_controller 96,224,241,251,263,273,283 | web.TestBotEdits | Edit UTF-8, reject malformed or blank edits and enforce bot ownership and membership.
+messages/by_bots_controller 116,124,143,166,181,190 | web.TestBotHistory,domain.TestBotHistorySnapshot | Check empty and populated pages, order, fields and cursors in both directions. Header authentication keeps keys out of links.
+messages/by_bots_controller 202,207,212,219 | web.TestBotHistory,web.TestBotMessages | Check keys and membership on reads and writes. Reject bot_key on the browser index before redirecting.
+messages/by_bots_controller 294,304 | web.TestBotEdits | Delete only the bot's own message.
+messages/boosts/by_bots_controller 10,28,37 | web.TestBotBoosts | Return and broadcast emoji and text boosts.
+messages/boosts/by_bots_controller 43,53,61,68,75,82 | web.TestBotBoosts | Reject invalid bodies, invalid credentials, inaccessible rooms and messages from other rooms.
+messages/boosts/by_bots_controller 91,99,105,113 | web.TestBotBoosts | Enforce ownership and credentials on removal and broadcast the change.

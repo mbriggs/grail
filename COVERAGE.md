@@ -5609,7 +5609,7 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks 14 [message cache cases](examples/once/testdata/controller-cases.txt),
+tests in 146 files. It checks 58 [controller cases](examples/once/testdata/controller-cases.txt),
 47 [helper cases](examples/once/testdata/helper-cases.txt),
 7 [boot cases](examples/once/testdata/boot-cases.txt),
 92 [system cases](examples/once/testdata/system-cases.txt),
@@ -5619,6 +5619,9 @@ tests in 146 files. It checks 14 [message cache cases](examples/once/testdata/co
 5 [upload guard cases](examples/once/testdata/middleware-cases.txt) and
 [operator recovery](examples/once/testdata/script-cases.txt) against their
 source lines and Grail test names. All 47 Once helper tests passed.
+The 44 Once bot controller tests and the JSON fragment case passed.
+Grail checks edits without timestamp changes, changing origins and key
+rotation on repeated reads. It still rebuilds the JSON on each request.
 Grail links URLs and email addresses only on display. A SQLite post
 checks the original source in storage and in the editor. A direct SQL
 edit without a timestamp change replaces the cached link and changes the

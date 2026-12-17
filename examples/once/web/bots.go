@@ -48,7 +48,7 @@ func (c *Bots) Commands(id int64, key string) []command {
 	if !commandHost.MatchString(c.Request.Host) {
 		return nil
 	}
-	base := absoluteURL(c.Request, web.Paths("/rooms").Show(id)+"/")
+	base := c.AbsoluteURL(web.Paths("/rooms").Show(id) + "/")
 	path := base + key + "/messages"
 	api := base + "bot/messages"
 	bearer := "curl -H 'Authorization: Bearer " + key + "' "

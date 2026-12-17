@@ -109,6 +109,8 @@ To read a room, send a GET to `/rooms/1/bot/messages` with the same bearer
 header. The response lists up to 40 messages in chronological order.
 Follow the next link in `Link` for older posts, or start with `?after=42`
 to read forward from message 42. Send the header on each request.
+Keep credentials out of the query string. The browser message index
+rejects `bot_key` before building a sign-in redirect.
 `X-Total-Count` counts the entire room at the time of that page.
 
 To edit a bot’s own post, PATCH `/rooms/1/bot/messages/42` with raw UTF-8

@@ -44,5 +44,5 @@ func (c *ApplicationController) transfer(ctx context.Context, target int64) (str
 		return "", err
 	}
 	c.Header().Set("Referrer-Policy", "no-referrer")
-	return absoluteURL(c.Request, "/session/transfers/"+token), nil
+	return c.AbsoluteURL("/session/transfers/" + token), nil
 }

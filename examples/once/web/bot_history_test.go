@@ -39,6 +39,11 @@ func TestBotHistory(t *testing.T) {
 		return client.Do(req, code)
 	}
 	get(api, false, 302)
+	for _, key := range []string{"bot_key", "bot%5Fkey"} {
+		if w := get("/rooms/1/messages?"+key+"="+bot.Key(), false, 403); w.Header().Get("Location") != "" {
+			t.Fatal("redirected a bot credential")
+		}
+	}
 	empty := get(path, false, 200)
 	if empty.Body.String() != "[]\n" || empty.Header().Get("X-Total-Count") != "0" || empty.Header().Get("Link") != "" {
 		t.Fatal(empty.Body.String(), empty.Header())
@@ -99,6 +104,45 @@ func TestBotHistory(t *testing.T) {
 	get(api+"?before=83", true, 404)
 	get(api+"?after=1&before=3", true, 400)
 	get(api+"?after=1&after=2", true, 400)
+	// Edits by other writers need not touch the message timestamp.
+	if _, err := db.Exec(`UPDATE messages SET body='Edited by another writer' WHERE id=82;
+ UPDATE users SET name='New bot name' WHERE id=3`); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{origin, "https://another.example:8443", origin} {
+		session := webtest.New(t, app, host)
+		req := httptest.NewRequest("GET", api, nil)
+		req.Header.Set("Authorization", "Bearer "+bot.Key())
+		w := session.Do(req, 200)
+		var rows []struct {
+			URL     string
+			Body    struct{ HTML string }
+			Creator struct {
+				Name   string
+				Avatar string `json:"avatar_url"`
+			}
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || len(rows) != 40 {
+			t.Fatal(len(rows), err)
+		}
+		last := rows[len(rows)-1]
+		if last.Body.HTML != "Edited by another writer" || last.Creator.Name != "New bot name" || last.URL != host+"/rooms/1/messages/82" || !strings.HasPrefix(last.Creator.Avatar, host+"/") {
+			t.Fatal(last)
+		}
+		if len(w.Result().Cookies()) != 0 || w.Header().Get("Link") != "<"+host+api+"?before=43>; rel=\"next\"" {
+			t.Fatal("bot request leaked browser state or reused another origin")
+		}
+	}
+	if err := domain.ResetBotKey(ctx, db, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	get(api, true, 302)
+	get(path, false, 302)
+	bot, err = domain.BotCredentials.Find(ctx, db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get(api, true, 200)
 	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=3"); err != nil {
 		t.Fatal(err)
 	}
