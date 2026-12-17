@@ -43,7 +43,7 @@ func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
 		return profilePage{}, err
 	}
 	alert, err := c.alert(ctx)
-	return profilePage{Name: user.Name, Email: user.EmailAddress, Bio: user.Bio, Alert: alert, Transfer: link, Avatar: exists}, err
+	return profilePage{Name: user.Name, Email: user.Email(), Bio: user.Bio, Alert: alert, Transfer: link, Avatar: exists}, err
 }
 
 type profileField = model.Field[domain.ProfileEdit, string]

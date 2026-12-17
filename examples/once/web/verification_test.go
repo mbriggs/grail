@@ -114,7 +114,7 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	guest.Post(link, url.Values{"authenticity_token": {webtest.Token(t, page)}, "user[email_address]": {"other@example.org"}, "user[name]": {"Grace"}, "user[password]": {"secret123456"}}, 302)
 	user, err := domain.Users.Find(ctx, db, 2)
-	if err != nil || user.EmailAddress != "grace@example.org" {
+	if err != nil || user.Email() != "grace@example.org" {
 		t.Fatal("address substitution", err)
 	}
 	settings.Set("authenticity_token", webtest.Token(t, guest.Get("/rooms/1", 200)))

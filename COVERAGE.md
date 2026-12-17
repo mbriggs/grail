@@ -6200,6 +6200,16 @@ darwin/arm64 held at 295 allocations per request. Median bytes rose
 from 16,226 to 16,242 and median time from 18.1 to 19.2 µs under
 concurrent verification. These samples cannot establish a timing trend.
 
+Once's Discord, Slack and profile suites passed 40 tests and 225
+assertions. TestImportHistory first found synthetic addresses for three
+Discord accounts and a Slack guest. Both exports now preserve missing
+addresses as SQL NULL across replay. Replacing `IS` with `=` in the
+session credential check made TestImportedSignIn reject the transfer.
+TestBrowserImports opens the administrator's link in a second browser
+context and saves a bio with no email. The optional email migration
+round-trips on an empty database. Restoring NOT NULL requires every
+account to have an address.
+
 ### Retained topic authorization
 
 Once checks membership on subscription. Its 31 channel tests passed

@@ -134,7 +134,7 @@ its required regressions until the replacement passes equivalent checks.
   administration in both browsers and persisted state.
 - [ ] Compare administrator imports in both browsers against Once. Check
   concurrent requests, stalls, retries, avatars, archive cleanup, quoted
-  mentions, local links and accounts without email. Revisit the separate
+  mentions and local links. Revisit the separate
   raw upload route against a second application.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.

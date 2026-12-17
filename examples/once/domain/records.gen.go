@@ -4339,7 +4339,7 @@ type User struct {
 	Name              string             `db:"name"`
 	Role              string             `db:"role"`
 	ID                int64              `db:"id"`
-	EmailAddress      string             `db:"email_address"`
+	EmailAddress      *string            `db:"email_address"`
 	PasswordDigest    string             `db:"password_digest"`
 	Status            string             `db:"status"`
 	Bio               string             `db:"bio"`
@@ -4360,6 +4360,10 @@ type User struct {
 
 func snapshotUser(row *User) {
 	original := *row
+	if original.EmailAddress != nil {
+		v := *original.EmailAddress
+		original.EmailAddress = &v
+	}
 	row.revision = &original
 }
 
@@ -4382,7 +4386,6 @@ var batchesUser = record.BatchSchema[User]{Keys: []record.BatchKey{
 	"name":            func(row *User) any { return row.Name },
 	"role":            func(row *User) any { return row.Role },
 	"id":              func(row *User) any { return row.ID },
-	"email_address":   func(row *User) any { return row.EmailAddress },
 	"password_digest": func(row *User) any { return row.PasswordDigest },
 	"status":          func(row *User) any { return row.Status },
 	"bio":             func(row *User) any { return row.Bio },
@@ -4539,7 +4542,7 @@ func (opsUser) Diff(before, after *User) record.Diff[User] {
 	record.Compare(&d, &Users.Name, before.Name, after.Name)
 	record.Compare(&d, &Users.Role, before.Role, after.Role)
 	record.Compare(&d, &Users.ID, before.ID, after.ID)
-	record.Compare(&d, &Users.EmailAddress, before.EmailAddress, after.EmailAddress)
+	record.CompareNullable(&d, &Users.EmailAddress, before.EmailAddress, after.EmailAddress)
 	record.Compare(&d, &Users.PasswordDigest, before.PasswordDigest, after.PasswordDigest)
 	record.Compare(&d, &Users.Status, before.Status, after.Status)
 	record.Compare(&d, &Users.Bio, before.Bio, after.Bio)
@@ -4642,7 +4645,7 @@ func (opsUser) writePlan(row User, collect bool) ([]any, record.Row[User], error
 		if insert {
 			record.AppendChange(&fields, &Users.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
+		record.AppendNullableChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress)
 		record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
 		record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
 		record.AppendChange(&fields, &Users.Bio, before.Bio, row.Bio, false)

@@ -50,6 +50,12 @@ with no progress for ten minutes can be retried. Successful imports remove
 the archive and return you to the first room. Failed imports keep the
 archive in the database for retry, including when you choose another file.
 
+Discord exports omit email addresses. Slack users with a matching address
+keep their account. For someone without an address, open their profile
+from **All people** as an administrator and share the auto-login link
+privately. They can edit their name, avatar and bio. Email and password
+changes require the current password. Password resets need an address.
+
 ## Change the account stylesheet
 
 As an administrator, open **Account settings → Custom CSS**. Save with

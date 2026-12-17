@@ -21,7 +21,7 @@ type resetRequest struct {
 }
 
 func resetFor(user User) resetRequest {
-	return resetRequest{user.ID, tokenDigest(user.EmailAddress + "\x00" + user.PasswordDigest)}
+	return resetRequest{user.ID, tokenDigest(user.Email() + "\x00" + user.PasswordDigest)}
 }
 
 const resets sqlitejob.Queue[resetRequest] = "passwords.reset"
@@ -47,7 +47,7 @@ func newPasswords(secret string, lifetime time.Duration) (Passwords, error) {
 
 func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	address, err := NormalizeEmail(email)
-	if err != nil {
+	if err != nil || address == "" {
 		return nil
 	}
 	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
@@ -62,7 +62,7 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 
 func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {
 	user, err := activePeople().Where(Users.ID.Eq(req.UserID)).First(ctx, db)
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) || err == nil && req != resetFor(user) {
+	if report.Single(err) && errors.Is(err, sql.ErrNoRows) || err == nil && (user.Email() == "" || req != resetFor(user)) {
 		return User{}, signed.ErrInvalid
 	}
 	return user, err
@@ -101,7 +101,7 @@ func (p Passwords) Reset(ctx context.Context, db *sql.DB, token, password string
 func (p Passwords) replace(ctx context.Context, db *sql.DB, user User, token, digest string) (string, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
 		// Another reset or address change can win while bcrypt runs.
-		n, err := activePeople().Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.EmailAddress), Users.PasswordDigest.Eq(user.PasswordDigest)).UpdateAll(ctx, tx, Users.PasswordDigest.Set(digest))
+		n, err := activePeople().Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.Email()), Users.PasswordDigest.Eq(user.PasswordDigest)).UpdateAll(ctx, tx, Users.PasswordDigest.Set(digest))
 		if err != nil {
 			return "", err
 		}

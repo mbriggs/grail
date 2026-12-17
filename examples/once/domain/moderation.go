@@ -176,7 +176,9 @@ func deactivate(ctx context.Context, tx *sqlite.Tx, person User) error {
 		return err
 	}
 	person.Status = "deactivated"
-	person.EmailAddress = strings.Replace(person.EmailAddress, "@", "-deactivated-"+rand.Text()+"@", 1)
+	if person.EmailAddress != nil {
+		person.EmailAddress = new(strings.Replace(person.Email(), "@", "-deactivated-"+rand.Text()+"@", 1))
+	}
 	_, err := Users.Save(ctx, tx, person)
 	return err
 }

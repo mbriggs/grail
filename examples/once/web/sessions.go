@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -46,7 +47,7 @@ func (c *Sessions) New(context.Context) (loginForm, error) {
 
 func (c *Sessions) Show(ctx context.Context) (string, error) {
 	user, err := domain.Users.Find(ctx, c.DB, c.UserID)
-	return user.EmailAddress, err
+	return cmp.Or(user.Email(), user.Name), err
 }
 
 func (c *Sessions) Create(ctx context.Context) (web.Response, error) {

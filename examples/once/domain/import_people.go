@@ -2,7 +2,6 @@ package domain
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 
@@ -54,11 +53,9 @@ func (h history) account(ctx context.Context, tx *sqlite.Tx, p imports.Person) (
 		if !errors.Is(err, sql.ErrNoRows) {
 			return user, err
 		}
-	} else {
-		address = rand.Text() + "@imports.invalid"
 	}
 	if p.Deactivated {
-		return Users.Create(ctx, tx, Users.Name.Set(p.Name), Users.EmailAddress.Set(address), Users.PasswordDigest.Set(""), Users.Status.Set("deactivated"))
+		return Users.Create(ctx, tx, Users.Name.Set(p.Name), Users.EmailAddress.SetPtr(optionalEmail(address)), Users.PasswordDigest.Set(""), Users.Status.Set("deactivated"))
 	}
 	return (Registration{Name: p.Name}).create(ctx, tx, address, "", "member")
 }

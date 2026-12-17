@@ -48,9 +48,8 @@ func CreateBot(ctx context.Context, db *sql.DB, actor int64, edit BotEdit) error
 }
 
 func createBot(ctx context.Context, tx *sqlite.Tx, edit BotEdit) (User, error) {
-	// Bots cannot sign in. The authentication schema requires a unique address.
 	input := Registration{Name: edit.Name, Avatar: edit.Avatar}
-	bot, err := input.create(ctx, tx, rand.Text()+"@bots.invalid", "", "bot")
+	bot, err := input.create(ctx, tx, "", "", "bot")
 	if err != nil {
 		return User{}, err
 	}

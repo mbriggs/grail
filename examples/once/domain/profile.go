@@ -30,17 +30,17 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 	if err != nil {
 		return "", err
 	}
-	email := user.EmailAddress
+	email := user.Email()
 	if edit.Email != nil {
 		email, err = NormalizeEmail(*edit.Email)
-		if err != nil || email == "" {
+		if err != nil {
 			return "", ErrProfile
 		}
 	}
 	if edit.Name != nil && strings.TrimSpace(*edit.Name) == "" {
 		return "", ErrProfile
 	}
-	if email != user.EmailAddress || edit.Password != "" {
+	if email != user.Email() || edit.Password != "" {
 		if len(edit.Challenge) > 72 || bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(edit.Challenge)) != nil {
 			return "", ErrChallenge
 		}
@@ -63,7 +63,7 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 		if current != id {
 			return "", ErrUnauthorized
 		}
-		if email != user.EmailAddress {
+		if email != "" && email != user.Email() {
 			taken, err := Users.Where(Users.EmailAddress.Eq(email)).Exists(ctx, tx)
 			if err != nil {
 				return "", err
@@ -75,7 +75,7 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 		var digest string
 		err = tx.QueryRowContext(ctx, `UPDATE users SET name=coalesce(?,name),bio=coalesce(?,bio),
  email_address=?,password_digest=coalesce(nullif(?,''),password_digest)
- WHERE id=? AND email_address=? AND password_digest=? RETURNING password_digest`, edit.Name, edit.Bio, email, string(hash), id, user.EmailAddress, user.PasswordDigest).Scan(&digest)
+ WHERE id=? AND email_address IS ? AND password_digest=? RETURNING password_digest`, edit.Name, edit.Bio, optionalEmail(email), string(hash), id, user.EmailAddress, user.PasswordDigest).Scan(&digest)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", ErrUnauthorized
 		}
@@ -88,7 +88,7 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 		if hash == nil {
 			return "", nil
 		}
-		user.PasswordDigest, user.EmailAddress = digest, email
+		user.PasswordDigest, user.EmailAddress = digest, optionalEmail(email)
 		return replaceSessions(ctx, db, tx, user)
 	})
 }

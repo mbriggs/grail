@@ -64,7 +64,7 @@ func (m PasswordMailer) Poll(db *sql.DB) (job.Poll, error) {
 		}
 		link := origin + "/session/password_resets/" + token
 		message, err := views.Render(struct{}{}, link, mailer.Message{
-			ID: fmt.Sprintf("reset-%d@%s", id, host), From: mail.Address{Address: m.From}, To: []mail.Address{{Address: user.EmailAddress}}, Subject: "Reset your password",
+			ID: fmt.Sprintf("reset-%d@%s", id, host), From: mail.Address{Address: m.From}, To: []mail.Address{{Address: user.Email()}}, Subject: "Reset your password",
 		})
 		if err != nil {
 			return err

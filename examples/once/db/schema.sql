@@ -2,7 +2,7 @@ CREATE TABLE users (
     name TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'administrator', 'bot')),
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    email_address text NOT NULL UNIQUE,
+    email_address text UNIQUE,
     password_digest text NOT NULL
 , status TEXT NOT NULL DEFAULT 'active'
     CHECK(status IN ('active','deactivated','banned')), bio TEXT NOT NULL DEFAULT '')
@@ -567,3 +567,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216234000);
 INSERT INTO schema_migrations(version) VALUES (20261216235500);
 INSERT INTO schema_migrations(version) VALUES (20261217000500);
 INSERT INTO schema_migrations(version) VALUES (20261217002500);
+INSERT INTO schema_migrations(version) VALUES (20261217005500);

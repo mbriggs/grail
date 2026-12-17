@@ -72,7 +72,7 @@ func TestProfileCredentials(t *testing.T) {
 	update(url.Values{"user[email_address]": {"wrong@example.org"}, "user[name]": {"Bad"}}, 302)
 	update(url.Values{"user[password]": {"wrong"}, "user[password_challenge]": {"wrong"}}, 302)
 	u, err := domain.Users.Find(ctx, db, 1)
-	if err != nil || u.Name != "Ada" || u.EmailAddress != "ada@example.org" || u.Role != "administrator" {
+	if err != nil || u.Name != "Ada" || u.Email() != "ada@example.org" || u.Role != "administrator" {
 		t.Fatal("unauthorized change", err)
 	}
 	if _, err := domain.Resume(ctx, db, other); err != nil {
@@ -106,5 +106,17 @@ func TestProfileCredentials(t *testing.T) {
 	}
 	if !errors.Is(conn.Check(ctx), actioncable.ErrUnauthorized) {
 		t.Fatal("stale connection")
+	}
+	update(url.Values{"user[email_address]": {""}}, 302)
+	if u, err := domain.Users.Find(ctx, db, 1); err != nil || u.Email() != "new@example.org" {
+		t.Fatal("address cleared without a password", err)
+	}
+	update(url.Values{"user[email_address]": {""}, "user[password_challenge]": {"second password"}}, 302)
+	if u, err := domain.Users.Find(ctx, db, 1); err != nil || u.EmailAddress != nil {
+		t.Fatal("blank address should persist as NULL", err)
+	}
+	update(url.Values{"user[email_address]": {"ada@example.org"}, "user[password_challenge]": {"second password"}}, 302)
+	if u, err := domain.Users.Find(ctx, db, 1); err != nil || u.Email() != "ada@example.org" {
+		t.Fatal("could not restore address", err)
 	}
 }

@@ -132,6 +132,8 @@ func TestImportHistory(t *testing.T) {
 			})
 			if source == "slack" {
 				checkHistory(t, h.db, map[string]int{
+					"users WHERE name='Mira Lund' AND email_address='mira@example.com'": 1,
+					"users WHERE name='Pia Guest' AND email_address IS NULL":            1,
 					"messages": 10, "rooms": 4, "boosts": 3, "users": 6, "rooms WHERE id=1 AND messages_count=7": 1,
 					"memberships JOIN rooms ON rooms.id=room_id WHERE rooms.name='leadership'":                                 2,
 					"memberships JOIN rooms ON rooms.id=room_id WHERE rooms.type='Rooms::Direct' AND involvement='everything'": 2,
@@ -141,6 +143,7 @@ func TestImportHistory(t *testing.T) {
 				})
 			} else {
 				checkHistory(t, h.db, map[string]int{
+					"users WHERE name IN ('Mira Lund','Otto','CI') AND email_address IS NULL": 3,
 					"messages": 5, "rooms": 2, "users": 4, "boosts": 2, "rooms WHERE name='general' AND type='Rooms::Closed' AND messages_count=5": 1,
 					"memberships WHERE room_id=2": 4, "import_origins WHERE room_id=2": 2,
 					"messages WHERE body LIKE '%Thread reply%' AND body LIKE '%Morning team%'": 1,
@@ -149,6 +152,45 @@ func TestImportHistory(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestImportedSignIn(t *testing.T) {
+	ctx := t.Context()
+	h := exportHistory(t, "discord")
+	if err := h.run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	user, err := Users.Where(Users.Name.Eq("Mira Lund")).First(ctx, h.db)
+	if err != nil || user.EmailAddress != nil {
+		t.Fatal(user.ID, err)
+	}
+	person, err := PersonFor(ctx, h.db, h.creator, user.ID)
+	if err != nil || person.Email != "" {
+		t.Fatal(person.Email, err)
+	}
+	if err := RequestReset(ctx, h.db, person.Email); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, h.db, map[string]int{"grail_jobs_pending": 0})
+
+	link, err := TransferToken(ctx, h.db, h.creator, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := AcceptTransfer(ctx, h.db, link, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := Resume(ctx, h.db, token); err != nil || id != user.ID {
+		t.Fatal(id, err)
+	}
+	if _, err := UpdateProfile(ctx, h.db, user.ID, token, ProfileEdit{Name: new("Mira"), Email: new("")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateProfile(ctx, h.db, user.ID, token, ProfileEdit{Email: new("other@example.org")}); !errors.Is(err, ErrChallenge) {
+		t.Fatal(err)
+	}
+	checkHistory(t, h.db, map[string]int{"users WHERE name='Mira' AND email_address IS NULL": 1})
 }
 
 func TestImportAtomicity(t *testing.T) {

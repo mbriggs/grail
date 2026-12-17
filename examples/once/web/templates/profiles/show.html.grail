@@ -8,7 +8,7 @@
 	<label>Name <input name="user[name]" value="{{ data.Name }}" required></label>
 	<label>Avatar <input name="user[avatar]" type="file" accept="image/*"></label>
 	<label>Bio <textarea name="user[bio]">{{ data.Bio }}</textarea></label>
-	<label>Email address <input name="user[email_address]" value="{{ data.Email }}" type="email" required></label>
+	<label>Email address <input name="user[email_address]" value="{{ data.Email }}" type="email"></label>
 	<label>New password <input name="user[password]" type="password" autocomplete="new-password"></label>
 	<label>Current password <input name="user[password_challenge]" type="password" autocomplete="current-password"></label>
 	<button>Save profile</button>

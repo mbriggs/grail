@@ -64,7 +64,7 @@ SELECT id,name,banned,role='administrator',manage FROM (
 func PersonFor(ctx context.Context, db *sql.DB, viewer, id int64) (Person, error) {
 	var p Person
 	err := db.QueryRowContext(ctx, `SELECT u.id,u.name,u.bio,
- CASE WHEN viewer.role='administrator' THEN u.email_address ELSE '' END,
+ CASE WHEN viewer.role='administrator' THEN coalesce(u.email_address,'') ELSE '' END,
  u.status='banned',viewer.role='administrator' AND u.id<>viewer.id,u.id=viewer.id`+visiblePeople+" AND u.id=?", viewer, id).
 		Scan(&p.ID, &p.Name, &p.Bio, &p.Email, &p.Banned, &p.CanBan, &p.Self)
 	return p, err
