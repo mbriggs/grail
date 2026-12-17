@@ -194,3 +194,9 @@ func TestBrowserPushBell(t *testing.T) {
 	t.Setenv("VAPID_PUBLIC_KEY", public)
 	runRoomBrowser(t, db, "bell", token, public)
 }
+
+func TestBrowserMessageFiles(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	runRoomBrowser(t, db, "files", token)
+}

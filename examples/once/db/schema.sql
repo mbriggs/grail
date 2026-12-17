@@ -224,6 +224,13 @@ CREATE TABLE push_subscriptions (
     UNIQUE(user_id, endpoint, p256dh_key, auth_key)
 )
 ;
+CREATE TABLE message_files (
+    message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    original BLOB NOT NULL,
+    preview BLOB
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -404,3 +411,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216180000);
 INSERT INTO schema_migrations(version) VALUES (20261216184100);
 INSERT INTO schema_migrations(version) VALUES (20261216185100);
 INSERT INTO schema_migrations(version) VALUES (20261216190200);
+INSERT INTO schema_migrations(version) VALUES (20261216203600);

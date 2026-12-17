@@ -250,3 +250,16 @@ main > form[inert] { opacity: .6 }
   .og-embed__image { width: 100% }
   .og-embed .og-embed__image img { object-position: top left }
 }
+
+.message-file { display: block; overflow-wrap: anywhere }
+.message__attachment { display: block; max-width: 100%; max-height: 50dvh }
+#picked-files:not(:empty) {
+  position: absolute;
+  bottom: calc(100% + .5rem);
+  display: flex;
+  gap: .4rem;
+  max-width: 100%;
+  overflow-x: auto;
+  background: white;
+}
+#picked-files button { white-space: nowrap; padding: .4rem .75rem }

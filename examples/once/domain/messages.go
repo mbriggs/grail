@@ -23,6 +23,8 @@ type Post struct {
 	ID, RoomID, CreatorID int64
 	Author, ClientID      string
 	Body                  Body
+	Filename              string
+	HasPreview            bool
 	Boosts                []*Reaction
 }
 
@@ -35,9 +37,21 @@ func memberName(ctx context.Context, tx *sqlite.Tx, room, user int64) (string, e
 	return name, err
 }
 
+type Draft struct {
+	Body            string
+	ClientMessageID string
+	Filename        string
+	File            []byte
+}
+
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
-func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, clientID string, render func(Post) ([]byte, error)) ([]byte, error) {
+func (d Draft) Publish(ctx context.Context, db *sql.DB, room, user int64, render func(Post) ([]byte, error)) ([]byte, error) {
+	file, err := d.attachment()
+	if err != nil {
+		return nil, err
+	}
+	clientID := d.ClientMessageID
 	if clientID == "" {
 		clientID = rand.Text()
 	}
@@ -46,14 +60,23 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, cl
 		if err != nil {
 			return nil, err
 		}
-		markup, body, err := prepareBody(ctx, tx, room, input)
-		if err != nil {
-			return nil, err
+		var markup string
+		var body Body
+		if d.Body != "" || file.Filename == "" {
+			markup, body, err = prepareBody(ctx, tx, room, d.Body)
+			if err != nil {
+				return nil, err
+			}
 		}
 		m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
 			Messages.ClientMessageID.Set(clientID), Messages.Body.Set(markup), Messages.CreatedAt.Set(time.Now().UnixMicro()))
 		if err != nil {
 			return nil, err
+		}
+		if file.Filename != "" {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO message_files(message_id,filename,original,preview) VALUES(?,?,?,?)", m.ID, file.Filename, file.Original, file.Preview); err != nil {
+				return nil, err
+			}
 		}
 		if err := m.markUnread(ctx, tx); err != nil {
 			return nil, err
@@ -61,7 +84,7 @@ func Publish(ctx context.Context, db *sql.DB, room, user int64, input string, cl
 		if err := m.enqueuePush(ctx, tx); err != nil {
 			return nil, err
 		}
-		payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body})
+		payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body, Filename: file.Filename, HasPreview: file.Preview != nil})
 		if err != nil {
 			return nil, err
 		}
@@ -78,9 +101,9 @@ type History struct {
 	Before, After, Around int64
 }
 
-const historyFields = `SELECT m.id,m.body,m.client_message_id,u.name,m.creator_id
+const historyFields = `SELECT m.id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),f.preview IS NOT NULL
  FROM messages m`
-const historyAccess = ` JOIN users u ON u.id=m.creator_id
+const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
  WHERE m.room_id=?`
 
@@ -142,7 +165,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	for rows.Next() {
 		p := Post{RoomID: h.Room}
 		var body string
-		if err := rows.Scan(&p.ID, &body, &p.ClientID, &p.Author, &p.CreatorID); err != nil {
+		if err := rows.Scan(&p.ID, &body, &p.ClientID, &p.Author, &p.CreatorID, &p.Filename, &p.HasPreview); err != nil {
 			return nil, err
 		}
 		sources = append(sources, body)
@@ -194,11 +217,11 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	var body string
 	var allowed bool
 	err := sqlite.ScanRow(ctx, db, `SELECT m.body,m.client_message_id,author.name,m.creator_id,
- m.creator_id=viewer.id OR viewer.role='administrator'
- FROM messages m JOIN users author ON author.id=m.creator_id
+ m.creator_id=viewer.id OR viewer.role='administrator',coalesce(f.filename,''),f.preview IS NOT NULL
+ FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users author ON author.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Room, ref.ID, ref.Viewer}, &body, &p.ClientID, &p.Author, &p.CreatorID, &allowed)
+ WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Room, ref.ID, ref.Viewer}, &body, &p.ClientID, &p.Author, &p.CreatorID, &allowed, &p.Filename, &p.HasPreview)
 	if err != nil {
 		return MessageDetail{}, err
 	}

@@ -704,3 +704,4 @@ github.com/mbriggs/grail/examples/once/domain.TestArchivedPreviews
 github.com/mbriggs/grail/web.TestReadUpload
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
+github.com/mbriggs/grail/examples/once/web.TestMessageFiles

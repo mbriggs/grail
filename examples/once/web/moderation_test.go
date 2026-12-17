@@ -109,6 +109,7 @@ func TestModeration(t *testing.T) {
 	login("203.0.113.1:20", 302)
 	exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,'after','after',0)")
 	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages WHERE body='after'")
+	exec("INSERT INTO message_files(message_id,filename,original) SELECT id,'file',x'01' FROM messages")
 	poll := domain.BannedContent(db, web.RenderRemoval())
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	if ok, err := poll(ctx); !ok || err == nil {
@@ -116,6 +117,7 @@ func TestModeration(t *testing.T) {
 	}
 	count("messages", 53)
 	count("boosts", 53)
+	count("message_files", 53)
 	exec("DROP TRIGGER fail")
 	exec("UPDATE grail_jobs_pending SET available_at=0")
 	for _, want := range []int{3, 2} {
@@ -124,6 +126,7 @@ func TestModeration(t *testing.T) {
 		}
 		count("messages", want)
 		count("boosts", want)
+		count("message_files", want)
 	}
 	count("boosts WHERE booster_id=2", 1)
 	count("grail_jobs_pending", 0)

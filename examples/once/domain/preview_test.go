@@ -21,10 +21,10 @@ func TestLinkPreview(t *testing.T) {
 	tag := `<action-text-attachment sgid="` + card.SGID + `" content="impostor"><b>fake</b></action-text-attachment>`
 	source := `<p><a href="` + href + `">` + href + `</a></p>` + tag
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
-	if _, err := Publish(ctx, db, 1, 1, strings.Replace(source, card.SGID, card.SGID+"x", 1), "bad", render); !errors.Is(err, ErrBody) {
+	if _, err := (Draft{Body: strings.Replace(source, card.SGID, card.SGID+"x", 1), ClientMessageID: "bad"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
 		t.Fatal(err)
 	}
-	live, err := Publish(ctx, db, 1, 1, source, "link", render)
+	live, err := (Draft{Body: source, ClientMessageID: "link"}).Publish(ctx, db, 1, 1, render)
 	if err != nil || string(live) != string(card.Content) || !strings.Contains(string(live), "Read &lt;this&gt;") {
 		t.Fatal(string(live), err)
 	}
@@ -54,7 +54,7 @@ func TestArchivedPreviews(t *testing.T) {
 		`<figure data-trix-attachment='{"contentType":"` + kind + `","filename":"Post &amp; news","href":"` + link + `","url":"https://chat.example/secret"}' data-trix-attributes='{"caption":"A &lt;b&gt;caption&lt;/b&gt;"}'></figure>`,
 	} {
 		input := before + tag
-		if _, err := Publish(ctx, db, 1, 1, input, "rejected", render); !errors.Is(err, ErrBody) {
+		if _, err := (Draft{Body: input, ClientMessageID: "rejected"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
 			t.Fatal(i, "accepted unsigned submission", err)
 		}
 		result, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,?,1)`, input, fmt.Sprintf("archive-%d", i))

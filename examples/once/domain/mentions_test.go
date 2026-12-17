@@ -41,14 +41,14 @@ func TestRoomMentions(t *testing.T) {
 		room int64
 		body string
 	}{{2, tag}, {1, strings.Replace(tag, token, token+"x", 1)}} {
-		if _, err := Publish(ctx, db, bad.room, 1, "Hello "+bad.body, "bad", render); !errors.Is(err, ErrBody) {
+		if _, err := (Draft{Body: "Hello " + bad.body, ClientMessageID: "bad"}).Publish(ctx, db, bad.room, 1, render); !errors.Is(err, ErrBody) {
 			t.Fatal("invalid reference", err)
 		}
 	}
 	if ok, err := Messages.Exists(ctx, db); err != nil || ok {
 		t.Fatal("rejected post persisted", err)
 	}
-	live, err := Publish(ctx, db, 1, 1, "Hello "+tag, "ok", render)
+	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, db, 1, 1, render)
 	if err != nil || string(live) != `Hello <span class="mention">Давид</span>` {
 		t.Fatal(string(live), err)
 	}
@@ -117,11 +117,11 @@ func TestEmojiAttachments(t *testing.T) {
 	input := tag(users[0].Token) + " " + tag(list[0].Token)
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.Text), nil }
 	for _, forged := range []string{"emoji." + users[0].Token, strings.TrimPrefix(list[0].Token, "emoji.")} {
-		if _, err := Publish(ctx, db, 1, 1, tag(forged), "forged", render); !errors.Is(err, ErrBody) {
+		if _, err := (Draft{Body: tag(forged), ClientMessageID: "forged"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
 			t.Fatal("swapped attachment type", err)
 		}
 	}
-	live, err := Publish(ctx, db, 1, 1, input, "mixed", render)
+	live, err := (Draft{Body: input, ClientMessageID: "mixed"}).Publish(ctx, db, 1, 1, render)
 	if err != nil || string(live) != "Ada :campfire:" {
 		t.Fatal(string(live), err)
 	}

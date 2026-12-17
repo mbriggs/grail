@@ -1,1 +1,3 @@
-<message-content data-turbo="false" class="lexxy-content" dir="auto" data-emoji-only="{{ data.Body.OnlyEmoji }}" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}</message-content>
+<message-content data-turbo="false" class="lexxy-content" dir="auto" data-emoji-only="{{ data.Body.OnlyEmoji }}" id="presentation_message_{{ data.ID }}">{{ data.Body.HTML }}{% if data.Filename != "" %}
+		<a class="message-file" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment" download="{{ data.Filename }}">{% if data.HasPreview %}<img class="message__attachment" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}{{ data.Filename }}{% end %}</a>
+	{% end %}</message-content>

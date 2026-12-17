@@ -5930,6 +5930,20 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Campfire message files
+
+Once's attachment model and upload browser suites passed 17 tests
+with 57 assertions, including video cases still open in Grail.
+[Chromium](examples/once/web/testdata/files.mjs) exercises selection,
+paste, drop, mixed failures, progress completion, download, filename
+replies and layout at 390 and 1280 pixels. [SQLite](examples/once/web/attachments_test.go)
+checks fallback, ranges, rollback and revocation. Replacing the room
+membership join with an unrestricted join in a Go overlay failed on
+the revoked reader's GET with 200 instead of 404. Room and ban cleanup
+tests count surviving files across retries. TestRoomPush checks the
+filename fallback and caption precedence. A generated SQLite shop
+accepted a photo-only form using a typed multipart header.
+
 ### Reading small uploads
 
 Rails ActionDispatch exposes UploadedFile#read. Grail keeps the standard

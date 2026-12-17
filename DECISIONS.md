@@ -2990,6 +2990,24 @@ lookup. Archived previews incur an extra parse and signature on read
 until edited. No additional per-card queries, schema or generated code.
 Build time, binary size and allocation changes remain unmeasured.
 
+### D108. How does a file-only form satisfy the allowlist?
+
+Rails permits an UploadedFile as a scalar. Grail accepts an explicitly
+selected `*multipart.FileHeader` in the operation input. A Campfire
+message can now contain just an attachment. Previously the same POST
+failed as missing input. A second typed scalar or a fabricated empty
+body should never be required. Text and files competing for one key
+reject the whole edit. The application authorizes the request and
+chooses a byte limit before reading. The domain receives bytes.
+
+This adds 17 net lines in params and no new public type or generated
+code. The shop can bind one photo. Campfire's message controller gains
+29 net lines including its new input and authorization filter. A file
+post adds one membership check before decoding and one insert inside
+the message transaction. History needs no extra statement. The SQLite
+file table adds 191 net generated lines. Build, binary and allocation
+costs remain unmeasured. See [verification](COVERAGE.md#campfire-message-files).
+
 ## Pending
 
 None.

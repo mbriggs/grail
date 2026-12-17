@@ -208,6 +208,17 @@ missing preview leaves the link usable. A signed snapshot keeps the
 title and description stable across edits. Replies quote the link
 without copying the card.
 
+Use **Attach files**, drop files in the room or paste them into the
+composer. Each file becomes a separate message when you send. The
+SQLite app currently accepts up to 1 MiB per file. A failed upload
+leaves the other files in the queue. Pick the file again to retry.
+The browser saves text drafts only.
+
+Click the image preview or filename to download the original. A file
+without a usable thumbnail still has a download link. Each request
+checks current room membership. Deleting the message removes its
+original and preview. A reply quotes the filename as text.
+
 The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
 On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
 to keep Enter for new lines and use Control/Command + Enter to send.

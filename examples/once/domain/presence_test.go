@@ -111,7 +111,7 @@ func TestPresence(t *testing.T) {
 	}
 	post := func() {
 		t.Helper()
-		_, err := Publish(ctx, db, 1, 2, "hello", "", func(Post) ([]byte, error) { return []byte("hello"), nil })
+		_, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("hello"), nil })
 		check(err)
 	}
 	first, second := enter(), enter()
@@ -124,7 +124,7 @@ func TestPresence(t *testing.T) {
 	log := cable.SQLite{DB: db}
 	before, err := log.Head(ctx, DirectoryTopic(1))
 	check(err)
-	_, err = Publish(ctx, db, 1, 2, "fail", "", func(Post) ([]byte, error) { return nil, fault })
+	_, err = (Draft{Body: "fail"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return nil, fault })
 	if !errors.Is(err, fault) {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestSidebarOrder(t *testing.T) {
 	}
 	for range 2 {
 		backdate()
-		if _, err := Publish(ctx, db, pair, 2, "Hello", "", render); err != nil {
+		if _, err := (Draft{Body: "Hello"}).Publish(ctx, db, pair, 2, render); err != nil {
 			t.Fatal(err)
 		}
 		check(pair, self, true)

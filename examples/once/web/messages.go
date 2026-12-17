@@ -2,10 +2,13 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"mime/multipart"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -16,9 +19,20 @@ type Messages struct {
 	ref    domain.MessageRef
 	format string
 	detail domain.MessageDetail
+	draft  domain.Draft
 }
 
-var messageFields = params.Permit(domain.Messages.Body, domain.Messages.ClientMessageID).Must()
+type messageInput struct {
+	Body       *string               `db:"body"`
+	ClientID   string                `db:"client_message_id"`
+	Attachment *multipart.FileHeader `db:"attachment"`
+}
+
+var messageFields = params.Permit(
+	model.Field[messageInput, string]("body"),
+	model.Field[messageInput, string]("client_message_id"),
+	model.Field[messageInput, *multipart.FileHeader]("attachment"),
+).WithRoot("message").Must()
 var messageList = web.View[ApplicationHelper, []domain.Post]("messages/index.html.grail")
 var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
 var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
@@ -44,6 +58,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 		{Before: (*Messages).setRoom},
 		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
 		{Before: (*Messages).negotiate},
+		{Before: (*Messages).input, Only: []string{"Create", "Update"}},
 		{Before: (*Messages).load, Only: []string{"Show", "Edit"}},
 		{Before: (*Messages).ensureCanAdminister, Only: []string{"Edit"}},
 	}
@@ -135,35 +150,49 @@ func (c *Messages) MessagePath() string {
 	return c.Paths.Nested(c.ref.Room, "messages").Show(c.ref.ID)
 }
 
-func (c *Messages) input() (string, string, int) {
+func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 || !messageFields.Supplied(r.PostForm, domain.Messages.Body) {
-		return "", "", 400
-	}
 	input, err := web.Permitted(r, messageFields)
-	if err != nil || len(input.Body) > 64<<10 || len(input.ClientMessageID) > 128 {
-		return "", "", 400
+	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil {
+		return status(400), nil
 	}
-	return input.Body, input.ClientMessageID, 0
+	c.draft.ClientMessageID = input.ClientID
+	if input.Body != nil {
+		if len(*input.Body) > 64<<10 {
+			return status(400), nil
+		}
+		c.draft.Body = *input.Body
+	}
+	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+		part := input.Attachment
+		if r.Method != "POST" || len(r.MultipartForm.File) != 1 || part == nil || part.Size > domain.FileLimit {
+			return status(400), nil
+		}
+		// Avoid decoding an outsider's upload. Publish rechecks under the
+		// writer lock in case membership changes during processing.
+		member, err := domain.Member(ctx, c.DB, c.UserID, c.ref.Room)
+		if err != nil {
+			return nil, err
+		}
+		if !member {
+			return nil, sql.ErrNoRows
+		}
+		c.draft.Filename = part.Filename
+		c.draft.File, err = web.ReadUpload(part)
+		return nil, err
+	}
+	return nil, nil
 }
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
-	body, clientID, code := c.input()
-	if code != 0 {
-		return status(code), nil
-	}
 	render := appendPost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
-	payload, err := domain.Publish(ctx, c.DB, c.ref.Room, c.UserID, body, clientID, render)
+	payload, err := c.draft.Publish(ctx, c.DB, c.ref.Room, c.UserID, render)
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
 }
 
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
-	body, _, code := c.input()
-	if code != 0 {
-		return status(code), nil
-	}
 	render := replacePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
-	payload, err := c.ref.Update(ctx, c.DB, body, render)
+	payload, err := c.ref.Update(ctx, c.DB, c.draft.Body, render)
 	return c.respond(payload, err, c.found(c.MessagePath()))
 }
 

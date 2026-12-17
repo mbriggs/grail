@@ -1681,17 +1681,199 @@ func (opsMentionKey) writePlan(row MentionKey, collect bool) ([]any, record.Row[
 	return []any{before.AccountID}, fields, nil
 }
 
+type MessageFile struct {
+	revision  *MessageFile `db:"-" json:"-"`
+	MessageID int64        `db:"message_id"`
+	Filename  string       `db:"filename"`
+	Original  []byte       `db:"original"`
+	Preview   *[]byte      `db:"preview"`
+	Message   *Message     `db:"-" json:"-"`
+}
+
+func snapshotMessageFile(row *MessageFile) {
+	original := *row
+	original.Original = slices.Clone(original.Original)
+	if original.Preview != nil {
+		v := *original.Preview
+		original.Preview = &v
+		v = slices.Clone(v)
+	}
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMessageFile) Original(row MessageFile) (MessageFile, bool) {
+	if row.revision == nil {
+		return MessageFile{}, false
+	}
+	baseline := *row.revision
+	snapshotMessageFile(&baseline)
+	return *baseline.revision, true
+}
+
+type opsMessageFile struct{}
+
+var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey{
+	{Columns: []string{"message_id"}, Primary: true},
+}, Columns: map[string]func(*MessageFile) any{
+	"message_id": func(row *MessageFile) any { return row.MessageID },
+	"filename":   func(row *MessageFile) any { return row.Filename },
+	"original":   func(row *MessageFile) any { return row.Original },
+}}
+
+func relationMessageFile() sqlite.Relation[MessageFile] {
+	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "original", "preview"}, func(row *MessageFile) []any { return []any{&row.MessageID, &row.Filename, &row.Original, &row.Preview} }).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile)
+}
+
+type tableMessageFile struct {
+	sqlite.Relation[MessageFile]
+	opsMessageFile
+	MessageID      arel.Number[*MessageFile, int64, int64, float64]
+	Filename       arel.SQLiteText[*MessageFile]
+	OriginalColumn arel.Column[*MessageFile, []byte]
+	Preview        arel.Column[*MessageFile, []byte]
+	Message        sqlite.Association[MessageFile, Message]
+}
+
+var MessageFiles = tableMessageFile{
+	Relation:       relationMessageFile(),
+	MessageID:      arel.NumericColumn[*MessageFile, int64, int64, float64]("message_id"),
+	Filename:       arel.SQLiteTextColumn[*MessageFile]("filename"),
+	OriginalColumn: "original",
+	Preview:        "preview",
+	Message: sqlite.NewAssociation("MessageFile.Message", relationMessage(), []string{"id"}, func(row *MessageFile) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *MessageFile, items []Message) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}).WithInverse("Message.MessageFile", func(child *Message, owner *MessageFile) { child.MessageFile = owner }),
+}
+
+func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
+	var d record.Diff[MessageFile]
+	record.Compare(&d, &MessageFiles.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &MessageFiles.Filename, before.Filename, after.Filename)
+	record.Compare(&d, &MessageFiles.OriginalColumn, before.Original, after.Original)
+	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
+	return d
+}
+func defaultsMessageFile() MessageFile {
+	return MessageFile{}
+}
+
+var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "original", "preview"}, []string(nil), relationMessageFile())
+
+func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
+	return storeMessageFile.BuildInsert(rows, opts)
+}
+
+func (opsMessageFile) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) ([]MessageFile, error) {
+	return storeMessageFile.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageFile) BuildUpsert(rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
+	return storeMessageFile.BuildUpsert(rows, opts)
+}
+
+func (opsMessageFile) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) ([]MessageFile, error) {
+	return storeMessageFile.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageFile) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
+	return storeMessageFile.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsMessageFile) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
+	return storeMessageFile.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsMessageFile) Key(keyMessageID int64) record.Key[MessageFile] {
+	return record.NewKey[MessageFile](arel.Arg("", "INTEGER", keyMessageID))
+}
+
+func (opsMessageFile) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
+	return storeMessageFile.Create(ctx, db, fields...)
+}
+
+func (opsMessageFile) Find(ctx context.Context, db sqlite.DB, keyMessageID int64) (MessageFile, error) {
+	return storeMessageFile.Find(ctx, db, keyMessageID)
+}
+
+func (opsMessageFile) Update(ctx context.Context, db sqlite.DB, keyMessageID int64, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
+	return storeMessageFile.Update(ctx, db, []any{keyMessageID}, fields...)
+}
+
+func (opsMessageFile) Destroy(ctx context.Context, db sqlite.DB, keyMessageID int64) (MessageFile, error) {
+	return storeMessageFile.Destroy(ctx, db, keyMessageID)
+}
+
+var draftMessageFile = defaultsMessageFile()
+
+func (opsMessageFile) New() MessageFile {
+	row := defaultsMessageFile()
+	row.revision = &draftMessageFile
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMessageFile) Changes(row MessageFile) record.Diff[MessageFile] {
+	if row.revision == nil {
+		return record.Diff[MessageFile]{}
+	}
+	before := row.revision
+	if row.revision != &draftMessageFile {
+		row.MessageID = before.MessageID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsMessageFile) Save(ctx context.Context, db sqlite.DB, row MessageFile) (MessageFile, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return MessageFile{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMessageFile.Update(ctx, db, keys, fields...)
+}
+
+func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Row[MessageFile], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked MessageFile: use New or load a full record")
+	}
+	insert := before == &draftMessageFile
+	var fields record.Row[MessageFile]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, false)
+		}
+		record.AppendChange(&fields, &MessageFiles.Filename, before.Filename, row.Filename, insert)
+		record.AppendChange(&fields, &MessageFiles.OriginalColumn, before.Original, row.Original, insert)
+		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.MessageID}, fields, nil
+}
+
 type Message struct {
-	revision        *Message `db:"-" json:"-"`
-	ID              int64    `db:"id"`
-	RoomID          int64    `db:"room_id"`
-	CreatorID       int64    `db:"creator_id"`
-	Body            string   `db:"body"`
-	ClientMessageID string   `db:"client_message_id"`
-	CreatedAt       int64    `db:"created_at"`
-	Boosts          []Boost  `db:"-" json:"-"`
-	Creator         *User    `db:"-" json:"-"`
-	Room            *Room    `db:"-" json:"-"`
+	revision        *Message     `db:"-" json:"-"`
+	ID              int64        `db:"id"`
+	RoomID          int64        `db:"room_id"`
+	CreatorID       int64        `db:"creator_id"`
+	Body            string       `db:"body"`
+	ClientMessageID string       `db:"client_message_id"`
+	CreatedAt       int64        `db:"created_at"`
+	Boosts          []Boost      `db:"-" json:"-"`
+	MessageFile     *MessageFile `db:"-" json:"-"`
+	Creator         *User        `db:"-" json:"-"`
+	Room            *Room        `db:"-" json:"-"`
 }
 
 func snapshotMessage(row *Message) {
@@ -1738,6 +1920,7 @@ type tableMessage struct {
 	ClientMessageID arel.SQLiteText[*Message]
 	CreatedAt       arel.Number[*Message, int64, int64, float64]
 	Boosts          childAssociation[Message, Boost]
+	MessageFile     childAssociation[Message, MessageFile]
 	Creator         sqlite.Association[Message, User]
 	Room            sqlite.Association[Message, Room]
 }
@@ -1758,6 +1941,14 @@ var Messages = tableMessage{
 		}
 		row.Boosts = items
 	}).WithParent("messages", []string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
+	MessageFile: childAssociation[Message, MessageFile]{sqlite.NewAssociation("Message.MessageFile", relationMessageFile(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Message, items []MessageFile) {
+		row.MessageFile = nil
+		if len(items) > 0 {
+			row.MessageFile = &items[0]
+		}
+	}).WithParent("messages", []string{"id"}).WithInverse("MessageFile.Message", func(child *MessageFile, owner *Message) { child.Message = owner }), &storeMessageFile, childPlanner[MessageFile](opsMessageFile{}).writePlan},
 	Creator: sqlite.NewAssociation("Message.Creator", relationUser(), []string{"id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.CreatorID)}
 	}, func(row *Message, items []User) {

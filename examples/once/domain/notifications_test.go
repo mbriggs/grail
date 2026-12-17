@@ -50,12 +50,12 @@ func TestRoomPush(t *testing.T) {
 	render := func(Post) ([]byte, error) { return []byte("post"), nil }
 	post := func(room int64, text string) {
 		t.Helper()
-		if _, err := Publish(ctx, db, room, 2, text, "", render); err != nil {
+		if _, err := (Draft{Body: text}).Publish(ctx, db, room, 2, render); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fail := errors.New("render failed")
-	if _, err := Publish(ctx, db, 1, 2, "rollback", "", func(Post) ([]byte, error) { return nil, fail }); !errors.Is(err, fail) {
+	if _, err := (Draft{Body: "rollback"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return nil, fail }); !errors.Is(err, fail) {
 		t.Fatal(err)
 	}
 	drain(false, 0)
@@ -79,6 +79,16 @@ func TestRoomPush(t *testing.T) {
 			drain(true, 2)
 		} else {
 			drain(true, 0)
+		}
+	}
+	for _, tc := range []struct{ caption, want string }{{"", "Grace: report.txt"}, {"<b>Report</b>", "Grace: Report"}} {
+		draft := Draft{Body: tc.caption, Filename: "report.txt", File: []byte("confidential")}
+		if _, err := draft.Publish(ctx, db, 1, 2, render); err != nil {
+			t.Fatal(err)
+		}
+		drain(true, 2)
+		if got := sent[0].Options.Body; got != tc.want {
+			t.Fatal(got)
 		}
 	}
 	post(1, "read")

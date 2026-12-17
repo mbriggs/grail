@@ -54,6 +54,9 @@
 	</div>
 </template>
 {% render "shared/form", view.Forms().Submission(data.Action, "POST") do %}
+	<button type="button" id="attach" aria-label="Attach files" hidden>+</button>
+	<input type="file" id="files" data-limit="{{ data.FileLimit }}" multiple hidden>
+	<div id="picked-files" aria-live="polite"></div>
 	<label for="composer">Message</label>
 	<textarea id="composer" name="message[body]" required></textarea>
 	<button type="button" aria-pressed="false" aria-label="Formatting" hidden>A</button>

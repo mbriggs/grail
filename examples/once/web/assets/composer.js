@@ -132,8 +132,11 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
     status.textContent = "Could not confirm delivery. Check the room before resending."
     item.classList.add("message--failed")
     const [restore, dismiss] = item.querySelectorAll("button")
-    restore.hidden = dismiss.hidden = false
+    dismiss.hidden = false
     dismiss.onclick = () => acknowledge(id)
+    item.querySelector("progress")?.remove()
+    if (submitted === null) return
+    restore.hidden = false
     restore.onclick = () => {
       if (!editor.isBlank && editor.value !== submitted && !confirm("Replace your unsent draft?")) return
       editor.value = submitted
@@ -149,7 +152,7 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
     try {
       const entries = []
       for (const [id, {submitted, text}] of pending) {
-        if (submitted !== editor.value) entries.push([id, submitted, text])
+        if (submitted !== null && submitted !== editor.value) entries.push([id, submitted, text])
       }
       if (entries.length) sessionStorage.setItem(key, JSON.stringify(entries))
     } catch { /* Storage can be disabled. */ }
@@ -167,25 +170,41 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
     }
   } catch { /* Ignore unavailable storage or a damaged outbox. */ }
 
+  const takeFiles = attachments(form, editor)
   let queue = Promise.resolve()
   let sending = 0
   form.addEventListener("submit", event => {
     event.preventDefault()
-    if (editor.isBlank) return
-    const id = crypto.getRandomValues(new Uint32Array(4)).join("-")
-    const submitted = editor.value
-    const body = new URLSearchParams(new FormData(form))
-    body.set("message[client_message_id]", id)
-    const item = show(id, submitted, editor.querySelector("[contenteditable=true]").innerText)
-    item.scrollIntoView({block:"nearest"})
+    const files = takeFiles()
+    if (editor.isBlank && !files.length) return
+    status.textContent = ""
+    for (const file of files) send(file)
+    if (!editor.isBlank) send()
     editor.value = ""
     resetToolbar()
-    status.textContent = ""
+  })
+
+  function send(file) {
+    const id = crypto.getRandomValues(new Uint32Array(4)).join("-")
+    const submitted = file ? null : editor.value
+    const body = file ? new FormData() : new URLSearchParams(new FormData(form))
+    if (file) {
+      body.set("authenticity_token", form.elements.authenticity_token.value)
+      body.set("message[attachment]", file)
+    }
+    body.set("message[client_message_id]", id)
+    const item = show(id, submitted, file?.name ?? editor.querySelector("[contenteditable=true]").innerText)
+    item.scrollIntoView({block:"nearest"})
+    if (file && file.size > Number(form.querySelector("#files").dataset.limit)) {
+      item.querySelector(".lexxy-content").textContent += " is larger than 1 MiB"
+      failed(id, item, null)
+      return
+    }
     form.setAttribute("aria-busy", "true")
     sending++
     queue = queue.then(async () => {
       try {
-        const response = await fetch(form.action, {
+        const response = file ? await upload(form.action, body, item) : await fetch(form.action, {
           method: "POST", body, headers: {Accept:"text/vnd.turbo-stream.html"},
           signal: AbortSignal.timeout(10000)
         })
@@ -205,11 +224,79 @@ function deliver(timeline, editor, form, status, receive, resetToolbar) {
       } catch {
         if (!pending.has(id)) return
         failed(id, item, submitted)
-        if (editor.isBlank && sending === 1) editor.value = submitted
+        if (!file && editor.isBlank && sending === 1) editor.value = submitted
       } finally {
         if (--sending === 0) form.removeAttribute("aria-busy")
       }
     })
+  }
+}
+
+function attachments(form, editor) {
+  const input = form.querySelector("#files")
+  const picker = form.querySelector("#attach")
+  const list = form.querySelector("#picked-files")
+  const files = []
+  picker.hidden = false
+  picker.onclick = () => input.click()
+  input.onchange = () => {
+    add(input.files)
+    input.value = ""
+  }
+  editor.addEventListener("paste", event => {
+    if (!event.clipboardData?.files.length) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    add(event.clipboardData.files)
+  }, true)
+  document.addEventListener("dragover", event => {
+    if (event.dataTransfer.types.includes("Files")) event.preventDefault()
+  })
+  document.addEventListener("drop", event => {
+    if (!event.dataTransfer.files.length) return
+    event.preventDefault()
+    add(event.dataTransfer.files)
+  })
+  function add(items) {
+    files.push(...items)
+    files.sort((a,b) => a.name.localeCompare(b.name))
+    list.replaceChildren(...files.map(file => {
+      const button = document.createElement("button")
+      button.type = "button"
+      button.textContent = file.name + " ×"
+      button.setAttribute("aria-label", "Remove " + file.name)
+      button.onclick = () => {
+        files.splice(files.indexOf(file), 1)
+        button.remove()
+      }
+      return button
+    }))
+  }
+  return () => {
+    list.replaceChildren()
+    return files.splice(0)
+  }
+}
+
+function upload(url, body, item) {
+  const progress = document.createElement("progress")
+  item.append(progress)
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open("POST", url)
+    request.timeout = 60000
+    request.setRequestHeader("Accept", "text/vnd.turbo-stream.html")
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) progress.value = event.loaded / event.total
+    }
+    request.onerror = request.ontimeout = request.onabort = reject
+    request.onload = () => {
+      if (request.responseURL !== url || request.status !== 200) return reject()
+      resolve(new Response(request.responseText, {
+        status: request.status, headers: {"Content-Type":request.getResponseHeader("Content-Type") || ""}
+      }))
+    }
+    request.send(body)
   })
 }
 
@@ -269,6 +356,7 @@ function previews(editor) {
 
 function quote(message) {
   const body = message.querySelector("[dir=auto]").cloneNode(true)
+  for (const file of body.querySelectorAll(".message-file")) file.replaceWith(file.download)
   const linkPreview = body.querySelector(".og-embed a")?.href
   for (const card of body.querySelectorAll(".og-embed")) card.remove()
   if (linkPreview && !body.textContent.trim()) body.textContent = linkPreview

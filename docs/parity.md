@@ -786,6 +786,17 @@ without a checkout replacement. The rehearsal includes a prior Grail revision,
 captured mail, edited files and pending jobs. Public registry resolution
 requires a published tag.
 
+## Campfire message files
+
+Rails Strong Parameters allows UploadedFile. [params](../params/README.md#file-fields)
+accepts one explicitly permitted multipart header and [web](../web/README.md#files-and-secrets)
+reads it after size checks. [Campfire](../examples/once/domain/files.go)
+owns the room membership query, size policy and SQLite file table.
+History loads the name and preview flag in the message query. Originals
+and PNG previews use [storage](../storage/README.md) for range handling.
+The SQLite example currently caps files at 1 MiB and quotes a filename.
+Larger files, inline quotes and media playback remain open.
+
 ## Campfire link previews
 
 Once uses Opengraph::Fetch with RestrictedHTTP::PrivateNetworkGuard.

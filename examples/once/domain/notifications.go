@@ -67,10 +67,10 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	}
 	var batch pushBatch
 	var m Message
-	var author, room, kind string
-	err := sqlite.ScanRow(ctx, db, `SELECT m.body,m.created_at,m.room_id,m.creator_id,u.name,r.name,r.type
- FROM messages m JOIN users u ON u.id=m.creator_id JOIN rooms r ON r.id=m.room_id WHERE m.id=?`, []any{j.Message},
-		&m.Body, &m.CreatedAt, &m.RoomID, &m.CreatorID, &author, &room, &kind)
+	var author, room, kind, filename string
+	err := sqlite.ScanRow(ctx, db, `SELECT m.body,m.created_at,m.room_id,m.creator_id,u.name,r.name,r.type,coalesce(f.filename,'')
+ FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id JOIN rooms r ON r.id=m.room_id WHERE m.id=?`, []any{j.Message},
+		&m.Body, &m.CreatedAt, &m.RoomID, &m.CreatorID, &author, &room, &kind, &filename)
 	if errors.Is(err, sql.ErrNoRows) {
 		return batch, nil
 	}
@@ -83,6 +83,9 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	}
 	body := bodies[0]
 	text := body.content.Text
+	if text == "" {
+		text = filename
+	}
 	if utf8.RuneCountInString(text) > 200 {
 		text = string([]rune(text)[:199]) + "…"
 	}
