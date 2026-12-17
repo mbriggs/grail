@@ -252,7 +252,9 @@ The controller supplies handler values. Keep the return value of
 
 ```go
 const pathProducts = "products"
-products := web.NewRoutes(mux).Resources(pathProducts, "id", Products{DB: db}.actions(pathProducts))
+app := ApplicationController{DB: db}
+actions := Products{ApplicationController: app}.actions(pathProducts)
+products := web.NewRoutes(mux).Resources(pathProducts, "id", actions)
 products.Resources("reviews", "review", web.Actions{Show: showReview})
 products.Member("GET", "stock", stock)
 ```
@@ -261,7 +263,15 @@ In `showReview`, read `r.PathValue("id")` and `r.PathValue("review")`.
 The route identifies both records. The handler must still scope the
 review to the product. The scaffold uses the same path constant for
 registration and form links. To expose fewer actions, select the
-handlers you want in a `web.Actions` value.
+handlers you want in a `web.Actions` value. For example, replace the
+registration above with this one for a read-only catalog. Adding a
+write action to the controller leaves the catalog read-only.
+
+```go
+products := web.NewRoutes(mux).Resources(pathProducts, "id", web.Actions{
+    Index: actions.Index, Show: actions.Show,
+})
+```
 
 A resource groups HTTP operations at a path. A controller groups handlers that share request preparation. The handlers in one resource can come from different controllers. Keep typed request preparation in the application. See [Resources and controllers](../DESIGN.md#resources-and-controllers) for the extraction rule and a Campfire example.
 

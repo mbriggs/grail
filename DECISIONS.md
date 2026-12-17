@@ -3410,6 +3410,21 @@ Applying two valid fields took 163–167 ns and one 24-byte allocation
 with either declaration on arm64. Invalid tagged input took 212 ns
 and four allocations. Build and binary deltas remain unmeasured.
 
+### D125. Keep route exposure in executable application code
+
+Rails discovers public action methods separately from the routes that
+publish them. Once selects index and create for searches and adds clear
+on the collection. Grail can infer a typed page from a method signature
+without giving the generator authority to publish it.
+
+In the [controller trial](docs/research/builds.md#controller-bindings),
+removing Destroy from a generation directive left DELETE working until
+regeneration. Selecting handlers in the route rejected DELETE immediately
+with the same stale adapter. Keep that property for any optional generator.
+Use generated code for mechanical bindings only. Keep access checks,
+filter order and response exceptions visible. A generated file check is
+useful for drift but cannot be the only protection against stale routes.
+
 ## Pending
 
 None.

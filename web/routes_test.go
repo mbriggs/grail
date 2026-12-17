@@ -110,6 +110,35 @@ func TestResourceRoutes(t *testing.T) {
 	}
 }
 
+func TestResourceExposure(t *testing.T) {
+	mux := http.NewServeMux()
+	routes := web.NewRoutes(mux)
+	show := func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, r.PathValue("id")) }
+	write := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
+	all := web.Actions{Show: show, Create: write, Update: write, Destroy: write}
+	routes.Scope("staff").Resources("products", "id", all)
+	routes.Resources("products", "id", web.Actions{Show: all.Show})
+
+	for _, prefix := range []string{"", "/staff"} {
+		for _, method := range []string{"GET", "PATCH", "PUT", "DELETE", "POST"} {
+			path, want := prefix+"/products/42", http.StatusMethodNotAllowed
+			if method == "POST" {
+				path, want = prefix+"/products", http.StatusNotFound
+			}
+			if method == "GET" {
+				want = http.StatusOK
+			} else if prefix == "/staff" {
+				want = http.StatusNoContent
+			}
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+			if w.Code != want || (method == "GET" && w.Body.String() != "42") {
+				t.Errorf("%s %s returned %d %q, want %d", method, path, w.Code, w.Body.String(), want)
+			}
+		}
+	}
+}
+
 func TestResourcePaths(t *testing.T) {
 	links := web.Paths("/products")
 	if got := links.Nested(42, "subscribers").Edit(7); got != "/products/42/subscribers/7/edit" {

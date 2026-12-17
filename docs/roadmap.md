@@ -143,14 +143,12 @@ its required regressions until the replacement passes equivalent checks.
   database foreign keys and package-local generated associations.
   Verify rollback, revocation, query counts and generated records.
   Compare imports, public APIs and build costs before and after.
-- [ ] Try optional controller generation on Searches, Bots and nested
-  Messages, then in a generated shop. Compare the handwritten bindings
-  with typed Go derived from selected actions, method signatures and
-  matching templates. Try `app.Posts()` returning ordinary `web.Actions`
-  and nested comments. Check that links use the mounted parent and that
-  one controller can serve two mounts. Keep routes, access rules, filter order, layout
-  exceptions and shared actions visible. Adding a helper or template
-  must never publish an endpoint. Check stale output and the edit loop.
+- [ ] Compare the [first controller trial](research/builds.md#controller-bindings)
+  with one executable action selection per mount. Exercise nested comments,
+  shared actions, frame layouts and authentication order in the shop and
+  Campfire. Removing an action must close its route even with stale output.
+  Adding a helper or template must never publish an endpoint. Compare with
+  handwritten bindings before adopting a generator.
 - [ ] Try explicit `path` tags on request structs. Derive
   route values only from matching path segments. Test collection and
   member routes, malformed IDs after sign-in checks, opaque tokens and

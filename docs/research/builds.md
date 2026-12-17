@@ -1,4 +1,52 @@
-# Parallel application builds
+# Build measurements
+
+## Controller bindings
+
+At `9cfa6064` a temporary 74-line Go AST reader selected declared
+actions, emitted typed Page and Methods calls and checked conventional
+templates. Overlays kept the comparison outside the public API. The
+reader assumed a single file and conventional imports. It ignored an
+extra helper and rejected missing methods, bad signatures and missing
+templates. Filters still ran through BindActions.
+
+Searches saved four handwritten lines, Bots two and Messages six for 29
+generated lines (1,167 bytes). Shared forms, Save aliases, streams and
+frame rendering remained explicit. Ten Campfire race tests passed,
+including four Chromium cases. Once passed 15 search and bot tests.
+An older shop still called the removed Forms helper. Measurements use a
+fresh SQLite shop with Product name and inventory count.
+
+| Shop variant | Controller lines saved | Generated lines / bytes | Web archive bytes | Binary bytes | Median edit s |
+|---|---:|---:|---:|---:|---:|
+| Scaffold | 0 | 0 | 15,048,432 | 30,646,530 | 1.473 |
+| Generated methods | 11 | 20 / 724 | 15,054,634 | 30,646,578 | 1.296 |
+| Mount adapter | 16 | 33 / 1,141 | 15,099,074 | 30,666,626 | 1.490 |
+
+Go 1.27.5 arm64, three workers, five label edits through TestProducts
+per variant. The mount trial also added two route helpers and mounted
+the controller at three prefixes. Timings under concurrent verification
+do not establish a speedup. The index made one SQLite call, malformed
+IDs zero. Both used 221/74 allocations respectively with or without
+generated methods (18,751–18,752 / 10,203 bytes). Resolving paths per
+request added three allocations. Skipping expansion for literal paths
+restored the counts (18,785 / 10,236 bytes).
+
+The nested trial alternated two store IDs with a forged body field.
+Fixing the parent to blue broke the red redirect. This checks links,
+not tenant isolation. Removing Destroy from the directive changed fresh
+output but the stale build still deleted the product. An explicit
+route subset returned 405 and preserved the record. Widening the public
+mount in TestResourceExposure failed all four write checks. See D125.
+
+The fixed compiler checks on six workers measured chat at 6.583 s,
+212,703,542 bytes and 397,980 symbols, scale at 72.192 s, 1,172,538,674
+bytes and 2,304,369 symbols (five runs, scale range 56.694–126.944 s).
+The chat benchmark now includes embedded invitation templates. Five
+application runs on three workers measured Stockroom index medians of
+541 and 1,914 µs (one query each), edit 150 µs, SQLite assignment
+20.07 µs and save 21.20 µs.
+
+## Parallel application builds
 
 Go 1.27.3 darwin/arm64 on 18 cores, GOMAXPROCS=6, `go build -trimpath`
 through link. Campfire uses its real chat package. The PostgreSQL roster
