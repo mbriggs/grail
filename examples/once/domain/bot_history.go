@@ -26,9 +26,7 @@ type BotPage struct {
 
 const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''),u.id,u.name,u.role,` + avatarFields + `
  FROM messages m JOIN users u ON u.id=m.creator_id` + avatarJoins + `
- LEFT JOIN message_files f ON f.message_id=m.id
- JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
- WHERE m.room_id=?`
+ LEFT JOIN message_files f ON f.message_id=m.id` + historyMembership
 
 // The credential, membership, total and posts must agree even when the
 // room changes while a client is fetching a page.

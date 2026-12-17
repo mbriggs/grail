@@ -208,8 +208,13 @@ type History struct {
 
 const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.duration,0),coalesce(f.file_id,''),m.created_at,` + avatarFields
 const historyFields = postFields + ",'' FROM messages m"
-const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + avatarJoins + `
+const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + avatarJoins + historyMembership
+
+// A ban revokes sessions but retains room membership. Check both the
+// viewer and the membership in the snapshot that supplies the page.
+const historyMembership = `
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
+ JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
  WHERE m.room_id=?`
 
 // Include the anchor on the forward side. Each side reads a bounded
@@ -251,9 +256,7 @@ func (h History) window(ctx context.Context, db sqlite.DB, query string, limit i
 			order = " ORDER BY m.created_at,m.id LIMIT ?"
 		}
 		var stamp int64
-		err := sqlite.ScanRow(ctx, db, `SELECT m.created_at FROM messages m
- JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
- WHERE m.room_id=? AND m.id=?`, []any{h.Viewer, h.Room, cursor}, &stamp)
+		err := sqlite.ScanRow(ctx, db, "SELECT m.created_at FROM messages m"+historyMembership+" AND m.id=?", []any{h.Viewer, h.Room, cursor}, &stamp)
 		if err != nil {
 			return nil, err
 		}

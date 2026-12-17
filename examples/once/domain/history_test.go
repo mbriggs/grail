@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -185,4 +186,32 @@ func TestHistoryBoundary(t *testing.T) {
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'First','page-41',1)`)
 	check(2, true)
 	check(2, true)
+}
+
+// Resolve the session before a concurrent ban. The membership survives
+// the ban, but a history snapshot started afterward must reject the viewer.
+func TestHistoryAccess(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	viewer, err := CurrentViewer(ctx, db, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ VALUES(1,2,'private','a',1),(1,2,'later','b',2);
+ UPDATE users SET role='administrator' WHERE id=2`); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetBan(ctx, db, 2, viewer.UserID, true); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Member(ctx, db, viewer.UserID, 1); err != nil || ok {
+		t.Error("banned viewer admitted", ok, err)
+	}
+	for _, h := range []History{{}, {Around: 1}, {Before: 2}, {After: 1}, {After: 2}} {
+		h.Viewer, h.Room = viewer.UserID, 1
+		if posts, err := h.Page(ctx, db); !errors.Is(err, sql.ErrNoRows) || len(posts) != 0 {
+			t.Errorf("history %+v returned %d posts, %v", h, len(posts), err)
+		}
+	}
 }

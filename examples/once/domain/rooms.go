@@ -35,5 +35,6 @@ func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (Header, erro
 }
 
 func Member(ctx context.Context, db sqlite.DB, user, room int64) (bool, error) {
-	return Memberships.Where(Memberships.UserID.Eq(user), Memberships.RoomID.Eq(room)).Exists(ctx, db)
+	active := Memberships.User.Where(Users.Status.Eq("active"))
+	return Memberships.Join(active.Join("viewer")).Where(Memberships.UserID.Eq(user), Memberships.RoomID.Eq(room)).Exists(ctx, db)
 }

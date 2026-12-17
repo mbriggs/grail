@@ -7236,3 +7236,14 @@ source, unchanged stored text and Vary. Chromium composer and message
 identity passed. An external shop rendered a basket by itself or in a
 layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
 on item_01. The live editor keeps its draft when a Turbo save fails.
+
+### Campfire history access and revalidation
+
+Before the fix, TestHistoryAccess admitted a banned reader on all five
+page shapes after session lookup. SQLite now checks active membership
+in the history snapshot. TestMessageCards checks boost changes and
+revocation with a current ETag. TestTimelineDuringReload caught an
+overlay that read the latest card template mid-request, returning 200
+instead of 304. Targeted SQLite and PostgreSQL timeline tests passed
+under race. Once cached response and fragment tests passed all 173
+assertions across 27 cases.

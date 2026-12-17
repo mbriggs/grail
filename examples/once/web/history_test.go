@@ -184,12 +184,29 @@ func TestMessageCards(t *testing.T) {
 		t.Fatal("wrong viewer or missing boost")
 	}
 	const path = "/rooms/1/messages"
+	tag := author.Get(path, 200).Header().Get("ETag")
+	if tag == "" {
+		t.Fatal("missing timeline validator")
+	}
+	conditional := func(status int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("If-None-Match", tag)
+		return reader.Do(req, status)
+	}
+	// The shared list has no viewer-specific controls or form tokens.
+	if res := conditional(304); res.Body.Len() != 0 || res.Header().Get("ETag") != tag {
+		t.Fatal("unchanged card was not reusable")
+	}
 	check := func(want, absent string) {
 		t.Helper()
-		page := reader.Get(path, 200).Body.String()
-		if !strings.Contains(page, want) || strings.Contains(page, absent) {
-			t.Fatalf("want %q without %q in %s", want, absent, page)
+		res := conditional(200)
+		page := res.Body.String()
+		fresh := res.Header().Get("ETag")
+		if fresh == "" || fresh == tag || !strings.Contains(page, want) || strings.Contains(page, absent) {
+			t.Fatalf("want new validator and %q without %q in %s", want, absent, page)
 		}
+		tag = fresh
 	}
 	exec("UPDATE users SET name='Edited' WHERE id=2")
 	check("Edited boosted Hi", "Kevin")
@@ -198,7 +215,11 @@ func TestMessageCards(t *testing.T) {
 	exec("DELETE FROM boosts")
 	check("Cached", `id="boost_1"`)
 	exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2")
-	reader.Get(path, 404)
+	for _, res := range []*httptest.ResponseRecorder{conditional(404), reader.Get(path, 404)} {
+		if res.Header().Get("ETag") != "" || strings.Contains(res.Body.String(), "Cached") {
+			t.Fatal("revoked viewer received a cached article or validator")
+		}
+	}
 	author.Get(path, 200)
 }
 
