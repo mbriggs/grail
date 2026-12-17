@@ -1,16 +1,21 @@
 package domain
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/mbriggs/grail/cable"
@@ -37,6 +42,18 @@ func webhookRoom(t *testing.T, endpoint string) (*sql.DB, int64, string) {
 }
 
 func hookRender(p Post) ([]byte, error) { return []byte(string(p.Body.HTML) + p.Filename), nil }
+
+func TestBlankWebhook(t *testing.T) {
+	db, direct, mention := webhookRoom(t, "")
+	for room, text := range map[int64]string{1: mention, direct: "ping"} {
+		if _, err := (Draft{Body: text}).Publish(t.Context(), db, room, 1, hookRender); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := Webhooks(db, 1024, hookRender)(t.Context()); err != nil || ok {
+		t.Fatal("queued webhook with no URL", ok, err)
+	}
+}
 
 func TestWebhookDelivery(t *testing.T) {
 	ctx := t.Context()
@@ -177,6 +194,7 @@ func TestWebhookReplies(t *testing.T) {
 		want              string
 	}{
 		{"text", "text/plain; charset=utf-8", "Hello back!", 200, "Hello back!"},
+		{"empty text", "text/html; charset=utf-8", "", 200, ""},
 		{"blank", "text/html", " \r\n", 200, ""},
 		{"stripped", "text/html", "<script>ignored()</script>", 200, ""},
 		{"empty", "image/jpeg", "", 200, ""},
@@ -238,6 +256,31 @@ func TestWebhookReplies(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWebhookFailureLog(t *testing.T) {
+	for _, tc := range []struct {
+		cause error
+		want  string
+	}{
+		{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, "connection_refused"},
+		{&net.DNSError{Name: "private", Err: "missing"}, "dns"},
+		{context.DeadlineExceeded, "timeout"},
+		{io.EOF, "eof"},
+		{&tls.CertificateVerificationError{Err: errors.New("private")}, "certificate"},
+		{errors.New("private"), "other"},
+	} {
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&buf, nil))
+		ctx := report.WithSubscriber(t.Context(), "log", report.Log(logger, "webhook_failure"))
+		_, err := webhookFailure(ctx, &url.Error{Op: "POST", URL: "https://private/path", Err: tc.cause})
+		var event struct {
+			Reason string `json:"webhook_failure"`
+		}
+		if err != nil || json.Unmarshal(buf.Bytes(), &event) != nil || event.Reason != tc.want || strings.Contains(buf.String(), "private") {
+			t.Errorf("want %s, got %s, err=%v", tc.want, buf.String(), err)
+		}
 	}
 }
 

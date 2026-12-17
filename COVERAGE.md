@@ -7059,3 +7059,9 @@ probe returned “David: Hi @Kevin”. TestRoomPush caught the missing @
 and a payload built for an empty audience. It now passes with the
 plain-text path shared by quotes and webhooks. The worker rechecked
 stored endpoints and changed DNS answers under the race detector.
+
+Once bot and webhook models passed 20 tests and 43 assertions.
+TestWebhookFailureLog reproduced identical error types for four
+transport failures. The allowlisted worker field distinguishes six
+outcomes without the test credential. TestBlankWebhook checks both
+room types with delivery disabled.

@@ -3,16 +3,18 @@ package domain
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"mime"
+	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -69,17 +71,35 @@ func webhookFailure(ctx context.Context, err error) (Draft, error) {
 	if ctx.Err() != nil {
 		return Draft{}, ctx.Err()
 	}
-	// A url.Error can expose endpoint credentials in the job log.
+	// The original error can contain the endpoint URL or credentials.
+	reason := webhookReason(err)
 	msg := "Failed to respond"
-	if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
+	if reason == "timeout" {
 		msg += " within 7 seconds"
 	}
-	var endpoint *url.Error
-	if errors.As(err, &endpoint) {
-		err = endpoint.Err
-	}
-	report.Send(ctx, fmt.Errorf("bot webhook: %s (%T)", msg, err), report.Options{Source: "campfire.webhook"})
+	report.Send(ctx, fmt.Errorf("bot webhook: %s (%s)", msg, reason), report.Options{
+		Source: "campfire.webhook", Fields: report.Fields{"webhook_failure": reason},
+	})
 	return Draft{Body: msg}, nil
+}
+
+func webhookReason(err error) string {
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err):
+		return "timeout"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection_refused"
+	case errors.As(err, &dns):
+		return "dns"
+	case errors.As(err, &cert):
+		return "certificate"
+	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return "eof"
+	default:
+		return "other"
+	}
 }
 
 func webhookFile(ctx context.Context, src io.Reader, kind string, limit AttachmentLimit) (Draft, error) {

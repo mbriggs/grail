@@ -77,7 +77,7 @@ func run(args []string) error {
 		fmt.Println("Campfire worker configuration is valid.")
 		return nil
 	}
-	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "request_id"))
+	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "request_id", "webhook_failure"))
 	return supervisor.RunSQLite(job.WithObserver(ctx, job.LogEvents(nil)), db, processes...)
 }
 

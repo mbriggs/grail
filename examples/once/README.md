@@ -148,6 +148,10 @@ a later reply, send an empty acknowledgement and POST to `room.api_path`
 with the bearer header. Non-200 responses and empty bodies post nothing.
 The worker gives the entire exchange seven seconds. A timeout, broken
 connection or oversized file produces a failure message in the room.
+For connection failures, look for `source=campfire.webhook` in the worker
+log. The `webhook_failure` field distinguishes timeouts, DNS failures,
+refused connections, certificate errors, early EOF and other failures
+without recording the endpoint.
 
 A delivery can reach your endpoint more than once if the worker exits
 before committing the reply. Deduplicate by bot and message ID. The
