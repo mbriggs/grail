@@ -146,17 +146,19 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Try optional controller generation on Searches, Bots and nested
   Messages, then in a generated shop. Compare the handwritten bindings
   with typed Go derived from selected actions, method signatures and
-  matching templates. Keep routes, access rules, filter order, layout
+  matching templates. Try `app.Posts()` returning ordinary `web.Actions`
+  and nested comments. Check that links use the mounted parent and that
+  one controller can serve two mounts. Keep routes, access rules, filter order, layout
   exceptions and shared actions visible. Adding a helper or template
   must never publish an endpoint. Check stale output and the edit loop.
-- [ ] Try explicit `path` and `form` tags on request structs. Derive
+- [ ] Try explicit `path` tags on request structs. Derive
   route values only from matching path segments. Test collection and
   member routes, malformed IDs after sign-in checks, opaque tokens and
-  conflicts with query or body fields. Use form tags to share the field
-  allowlist with the renderer. Exercise optional files, invalid redisplay
-  and registration with a server-verified email. Never infer permission
-  from a database column. Compare with the existing binders before
-  adopting either convention.
+  conflicts with query or body fields. Compare with the existing filters.
+- [ ] Revisit tagged forms in the shop. Remove repeated field names
+  and the need to bind scalars twice for multipart redisplay and assignment.
+  Exercise registration with a server-verified email before replacing any
+  operation-specific allowlists. Never infer permission from a database column.
 - [ ] When the lint and editor tools land, retain the no-input partial
   cases in the syntax checks and tree-sitter corpus.
 - [ ] Compare keyboard visibility on a phone for both boost links and
