@@ -5669,6 +5669,14 @@ check deleted a resynced device. Both regressions failed as expected.
 [Web Push](webpush/request_test.go) matches RFC 8291 Appendix A and
 verifies ES256 signatures. A [local TLS service](webpush/send_test.go)
 received six requests over two connections across two approved addresses.
+Two ten-device batches to one host opened 10 connections, down from 18
+with Go's default per-host idle limit. At the same 150 idle slots, the
+sender retains 15 address pools instead of 30. A different hostname at
+the same IP failed TLS before delivery. Dropping replies after reading
+the POST on fresh and reused connections produced no duplicates. An
+overlay adding an idempotency key caused four requests for three sends
+and failed the check. Once's `test/lib/web_push/connections_test.rb`
+passed 51 assertions in 14 cases.
 [Chromium](examples/once/cmd/worker/testdata/delivery.mjs) generates its own
 P-256 key pair and decrypts the worker’s encrypted test and room payloads
 with Web Crypto. A synthetic PushEvent reaches the installed service worker.

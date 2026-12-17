@@ -33,6 +33,12 @@ checks TLS against the original hostname and ignores redirects and
 proxy settings. Keep request URLs, keys and headers out of logs.
 On ErrExpired, remove the subscription only if it has not been renewed.
 A lost response can mean the provider already accepted the notification.
+Leave idempotency headers unset unless the provider actually deduplicates
+requests. They can cause Go to replay a POST after a lost response.
+
+The sender retains pools for up to 15 approved IP addresses, with up to
+10 idle connections per pool for 30 seconds. Reuse requires the same
+host and port within that pool. Bound concurrent sends in the worker.
 
 See [Campfire’s worker](../examples/once/cmd/worker/provider.go) and
 [endpoint checks](../examples/once/domain/push.go).

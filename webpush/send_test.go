@@ -11,8 +11,10 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestPinnedPush(t *testing.T) {
@@ -80,4 +82,122 @@ func TestPinnedPush(t *testing.T) {
 	if calls.Load() != 6 || dials.Load() != 2 {
 		t.Fatal(calls.Load(), dials.Load())
 	}
+}
+
+// Hold every response until a full Campfire delivery group is in flight.
+// Sequential requests can hide a pool that discards most connections.
+func TestPushBursts(t *testing.T) {
+	const width = 10
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ready := [2]chan struct{}{make(chan struct{}), make(chan struct{})}
+	var requests atomic.Int32
+	send, dials := pushService(t, func(w http.ResponseWriter, r *http.Request) {
+		n := requests.Add(1)
+		if n > 2*width {
+			t.Error("duplicate delivery")
+			return
+		}
+		batch := ready[(n-1)/width]
+		if n%width == 0 {
+			close(batch)
+		}
+		select {
+		case <-batch:
+			w.WriteHeader(http.StatusCreated)
+		case <-ctx.Done():
+			t.Error(ctx.Err())
+		}
+	})
+	for range ready {
+		var group sync.WaitGroup
+		for range width {
+			group.Go(func() {
+				if err := send(ctx, "example.com"); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		group.Wait()
+	}
+	if requests.Load() != 2*width || dials.Load() != width {
+		t.Fatalf("%d requests across %d connections, want %d across %d", requests.Load(), dials.Load(), 2*width, width)
+	}
+}
+
+func TestPushLostReply(t *testing.T) {
+	var requests atomic.Int32
+	send, dials := pushService(t, func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) != 2 {
+			// Drop the response after reading the notification, first
+			// on a fresh connection and then on a reused one.
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(http.StatusCreated)
+	})
+	for i := 1; i <= 3; i++ {
+		err := send(t.Context(), "example.com")
+		if (err == nil) != (i == 2) || errors.Is(err, ErrExpired) || requests.Load() != int32(i) {
+			t.Fatalf("delivery %d, received %d: %v", i, requests.Load(), err)
+		}
+	}
+	if dials.Load() != 2 {
+		t.Fatalf("got %d connections, want 2", dials.Load())
+	}
+}
+
+// An approved IP alone cannot authorize another host on a warm pool.
+func TestPushHostIsolation(t *testing.T) {
+	var requests atomic.Int32
+	send, dials := pushService(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusCreated)
+	})
+	ctx := t.Context()
+	if err := send(ctx, "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := send(ctx, "wrong.example"); err == nil || errors.Is(err, ErrExpired) {
+		t.Fatal("unexpected certificate result", err)
+	}
+	if err := send(ctx, "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 2 || dials.Load() != 2 {
+		t.Fatalf("got %d requests, %d dials", requests.Load(), dials.Load())
+	}
+}
+
+func pushService(t *testing.T, handle http.HandlerFunc) (func(context.Context, string) error, *atomic.Int32) {
+	t.Helper()
+	s, err := New(privateKey, "mailto:ops@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n, err := io.Copy(io.Discard, r.Body); err != nil || n < 103 {
+			t.Errorf("incomplete push: %d bytes, %v", n, err)
+			return
+		}
+		handle(w, r)
+	}))
+	t.Cleanup(server.Close)
+	ip := netip.MustParseAddr("192.0.2.1")
+	var dials atomic.Int32
+	s.connections.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		dials.Add(1)
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	tr := s.connections.transport(ip)
+	tr.TLSClientConfig = &tls.Config{RootCAs: roots}
+	t.Cleanup(tr.CloseIdleConnections)
+	return func(ctx context.Context, host string) error {
+		req, err := s.Request(ctx, "https://"+host+"/push", browserKey, authKey, []byte("hello"))
+		if err != nil {
+			return err
+		}
+		return s.Send(req, ip)
+	}, &dials
 }

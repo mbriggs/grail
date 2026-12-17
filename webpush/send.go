@@ -32,7 +32,10 @@ func (p *connections) transport(ip netip.Addr) *http.Transport {
 	if p.pools == nil {
 		p.pools = make(map[netip.Addr]*http.Transport)
 	}
-	if len(p.pools) >= 30 {
+	// Keep a ten-way delivery burst warm on one provider without
+	// increasing the 150 idle slots across retained address pools.
+	const perAddress = 10
+	if len(p.pools) >= 150/perAddress {
 		for addr, pool := range p.pools {
 			delete(p.pools, addr)
 			pool.CloseIdleConnections()
@@ -47,7 +50,8 @@ func (p *connections) transport(ip netip.Addr) *http.Transport {
 			}
 			return p.dial(ctx, network, net.JoinHostPort(ip.String(), port))
 		},
-		MaxIdleConns: 5, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 5 * time.Second,
+		MaxIdleConns: perAddress, MaxIdleConnsPerHost: perAddress,
+		IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 5 * time.Second,
 	}
 	p.pools[ip] = tr
 	return tr
