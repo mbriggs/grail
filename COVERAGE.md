@@ -6141,4 +6141,12 @@ The example owns both export formats. It uses the same source keys for
 replies, preserves decimal Slack timestamps and sorts a day or channel
 at a time. Disabling the sort by overlay failed TestMessageOrder and
 TestSlackResume. The latter verifies interruption and replay of the
-reader only. Rendering, durable deduplication and delivery remain open.
+reader only. Durable deduplication and delivery remain open.
+
+Once’s Slack and Discord text suites passed 11 tests and 18 assertions.
+TestImportMarkup replays the 18 comparisons with deterministic local
+tokens. TestImportMentions checks signed identities and revoked visibility
+through richtext.Scan. Conversion preserves mailto links, while Grail’s
+display policy strips their href. FuzzImportMarkup checks tags and signer
+counts before sanitization (8 KiB input cap, 682,422 executions in 30s).
+Removing escaping by overlay failed four seeds including a forged slot.
