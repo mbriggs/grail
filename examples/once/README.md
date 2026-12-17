@@ -21,6 +21,11 @@ Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
 Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
 before startup disables the page policy. Downloads retain their sandbox.
 
+Each server budgets 64 MiB for message presentations in memory.
+The cache reuses links by the exact HTML after filtering and custom emoji
+expansion. It skips signed attachments and bodies over 1 MiB. The server
+checks room access on every read.
+
 Choose **Search** beside the message field. Submit words to search
 your rooms and save the query. The newest 100 matches appear in message
 order. Follow the room name to open a message in context. Press Escape

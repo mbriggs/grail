@@ -5619,9 +5619,15 @@ tests in 146 files. It checks 47 [helper cases](examples/once/testdata/helper-ca
 [operator recovery](examples/once/testdata/script-cases.txt) against their
 source lines and Grail test names. All 47 Once helper tests passed.
 Grail links URLs and email addresses only on display. A SQLite post
-checks the original source in storage and in the editor. All 11 upstream script policy tests
-passed. Chromium loaded the composer and worker and blocked inline and
-attachment scripts. Removing the page policy in an overlay failed
+checks the original source in storage and in the editor. A direct SQL
+edit without a timestamp change replaces the cached link and changes the
+page ETag. Allowing signed slots into the cache in an overlay failed
+`TestPresentationReuse`. On an M5 Pro, `BenchmarkPresentation` measured
+3.9 µs for the linking pass and 37 ns on a hit. Parsing, permission
+checks and emoji resolution still run before that pass.
+
+All 11 upstream script policy tests passed. Chromium loaded the composer
+and worker and blocked inline and attachment scripts. Removing the page policy in an overlay failed
 `TestPagePolicy` on sign-in.
 
 Once passed six boot tests (60 assertions). The Linux orphan test

@@ -370,14 +370,13 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 		if err != nil {
 			return nil, err
 		}
-		if len(cards) > 0 {
-			if ids := doc.References(); len(ids) == 1 {
-				if card, ok := cards[ids[0]]; ok && card.Matches(body.Text) {
-					body.HTML = card.HTML()
-				}
+		ids := doc.References()
+		if len(ids) == 1 {
+			if card, ok := cards[ids[0]]; ok && card.Matches(body.Text) {
+				body.HTML = card.HTML()
 			}
 		}
-		bodies[i] = messageBody{cards, doc, labels, Body{Content: body}}
+		bodies[i] = messageBody{cards, doc, labels, Body{Content: body, ordinary: len(ids) == 0}}
 		contents[i] = &bodies[i].content
 	}
 	return bodies, expandShortcodes(ctx, db, contents)

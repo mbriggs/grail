@@ -15,6 +15,10 @@ var linkText = regexp.MustCompile(`(?i)(?:^|[\s(\[{"<“])((?:https?://|www\.)[^
 // email addresses clickable in rendered rich text. Existing anchors and
 // attributes are left alone. Use it for display, never to sanitize input.
 func (p LinkPolicy) AutoLink(markup template.HTML) template.HTML {
+	// A character reference can hide any of the three markers.
+	if !strings.ContainsAny(string(markup), ":@.&") {
+		return markup
+	}
 	return replaceOutside(markup, linkText, func(match string) template.HTML {
 		raw := linkText.FindStringSubmatch(match)[1]
 		label := trimLink(raw)

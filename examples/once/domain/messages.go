@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
@@ -19,9 +20,25 @@ import (
 type Body struct {
 	richtext.Content
 	OnlyEmoji bool
+	ordinary  bool
 }
 
-func (b Body) Linked() template.HTML { return messageLinks.AutoLink(b.HTML) }
+// Key the final pass by the exact sanitized, emoji-expanded markup. An
+// edit or emoji replacement changes the key even without a timestamp bump.
+// Signed slots always go through the live room and attachment checks.
+var presentations = cache.NewMemory[template.HTML](64 << 20)
+
+func (b Body) Linked() template.HTML {
+	if !b.ordinary || len(b.HTML) > 1<<20 {
+		return messageLinks.AutoLink(b.HTML)
+	}
+	if linked, ok := presentations.Get(string(b.HTML)); ok {
+		return linked
+	}
+	linked := messageLinks.AutoLink(b.HTML)
+	presentations.Set(string(b.HTML), linked, 0)
+	return linked
+}
 
 type Post struct {
 	RoomName, Avatar            string

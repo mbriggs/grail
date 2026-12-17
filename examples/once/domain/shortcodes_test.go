@@ -25,7 +25,7 @@ func TestLiteralEmoji(t *testing.T) {
 	add()
 	const literal = `<code>:campfire:</code><pre>:campfire:</pre>`
 	const input = `<p>&lt;b&gt; &#58;campfire: :other:</p>` + literal
-	live, err := (Draft{Body: input, ClientMessageID: "literal"}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil })
+	live, err := (Draft{Body: input, ClientMessageID: "literal"}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) { return []byte(p.Body.Linked()), nil })
 	if err != nil || strings.Count(string(live), "<img") != 1 || !strings.Contains(string(live), `&lt;b&gt; <img class="custom-emoji" src="/account/custom_emojis/1"`) || !strings.Contains(string(live), " :other:</p>"+literal) {
 		t.Fatal(string(live), err)
 	}
@@ -34,12 +34,12 @@ func TestLiteralEmoji(t *testing.T) {
 		t.Fatal(err)
 	}
 	detail, err := ref.Find(ctx, db)
-	if err != nil || strings.Contains(string(detail.Post.Body.HTML), "<img") || !strings.Contains(detail.Editor, "&lt;b&gt; :campfire: :other:") {
+	if err != nil || strings.Contains(string(detail.Post.Body.Linked()), "<img") || !strings.Contains(detail.Editor, "&lt;b&gt; :campfire: :other:") {
 		t.Fatal(detail, err)
 	}
 	add()
 	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
-	if err != nil || len(page) != 1 || !strings.Contains(string(page[0].Body.HTML), `src="/account/custom_emojis/2"`) || !strings.Contains(page[0].Body.Text, "<b> :campfire: :other:") {
+	if err != nil || len(page) != 1 || !strings.Contains(string(page[0].Body.Linked()), `src="/account/custom_emojis/2"`) || !strings.Contains(page[0].Body.Text, "<b> :campfire: :other:") {
 		t.Fatal(page, err)
 	}
 }

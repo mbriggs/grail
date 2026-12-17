@@ -80,12 +80,18 @@ func TestMessageHistory(t *testing.T) {
 	for _, q := range []string{"?around=42&before=1", "?around=1&after=2", "?around=0", "?before=-1", "?before=1&before=2", "?after=3&before=4"} {
 		client.Get(path+q, 400)
 	}
-	conditional := func(want int) {
+	conditional := func(want int) string {
 		t.Helper()
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("If-None-Match", tag)
-		client.Do(r, want)
+		return client.Do(r, want).Body.String()
 	}
+	conditional(304)
+	exec("UPDATE messages SET body='See https://example.org/edited' WHERE id=84")
+	if body := conditional(200); !strings.Contains(body, `href="https://example.org/edited"`) {
+		t.Fatal("foreign edit did not replace the cached presentation")
+	}
+	tag = check("", 45)
 	conditional(304)
 	exec("UPDATE users SET name='Changed'")
 	conditional(200)

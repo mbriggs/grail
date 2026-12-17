@@ -126,6 +126,11 @@ func TestAutoLink(t *testing.T) {
 	if strings.Count(string(got), "<a ") != 4 || strings.Count(string(got), `target="_blank"`) != 3 || p.AutoLink(got) != got {
 		t.Fatal(got)
 	}
+	for _, text := range []template.HTML{"https&#58;//example", "WWW.example", "me&#64;example&#46;org"} {
+		if got := p.AutoLink(text); !strings.Contains(string(got), "<a ") {
+			t.Errorf("missed %s", text)
+		}
+	}
 	if got := (LinkPolicy{}).AutoLink("me@example.org"); got != "me@example.org" {
 		t.Fatal(got)
 	}
