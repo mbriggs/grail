@@ -176,7 +176,8 @@ ban another member from their profile. A ban ends their sessions and
 blocks writes from public addresses recorded on those sessions. This
 also affects other people sharing a public address. Configure trusted
 proxies before deploying behind a reverse proxy. Sessions that predate
-address tracking have no recorded address.
+address tracking have no recorded address. Bans preserve device
+subscriptions for a later unban. Deactivation removes them.
 
 Run the worker to remove messages and broadcast the removals. Until then
 the messages remain visible. **Remove ban** allows a fresh sign-in.

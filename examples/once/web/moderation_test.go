@@ -95,7 +95,7 @@ func TestModeration(t *testing.T) {
 	}
 	moderate("POST")
 	count("sessions", 1)
-	count("push_subscriptions", 0)
+	count("push_subscriptions", 1)
 	count("bans", 2)
 	victim.Get("/rooms/1", 302)
 	login("203.0.113.1:20", 429)
@@ -103,6 +103,7 @@ func TestModeration(t *testing.T) {
 	login("203.0.113.99:20", 401)
 	login("10.0.0.1:20", 401)
 	moderate("DELETE")
+	count("push_subscriptions", 1)
 	count("bans", 0)
 	victim.Get("/rooms/1", 302)
 	login("203.0.113.1:20", 302)

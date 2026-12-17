@@ -62,7 +62,11 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
  ON CONFLICT DO NOTHING`, user); err != nil {
 			return err
 		}
-		if err := revokeAccess(ctx, tx, user); err != nil {
+		// A ban suspends delivery until unban. Preserve the device rows.
+		if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
+			return err
+		}
+		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
 			return err
 		}
 		task := bannedContent{User: user}
@@ -133,13 +137,6 @@ func administer(ctx context.Context, db *sql.DB, actor int64, change func(*sqlit
 	})
 }
 
-func revokeAccess(ctx context.Context, tx *sqlite.Tx, user int64) error {
-	if err := signOutAll(ctx, tx, user); err != nil {
-		return err
-	}
-	return RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false)
-}
-
 func ChangeRole(ctx context.Context, db *sql.DB, actor, user int64, role string) error {
 	return administer(ctx, db, actor, func(tx *sqlite.Tx) error {
 		if role != "member" && role != "administrator" {
@@ -159,7 +156,10 @@ func Deactivate(ctx context.Context, db *sql.DB, actor, user int64) error {
 		if err != nil {
 			return err
 		}
-		if err := revokeAccess(ctx, tx, user); err != nil {
+		if err := signOutAll(ctx, tx, user); err != nil {
+			return err
+		}
+		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id=? AND room_id IN

@@ -5616,7 +5616,9 @@ and session cases. [Chromium](examples/once/web/testdata/push.mjs) stubs
 the browser subscription and registration response, then submits a real
 logout. Synchronous resubmission after an immediately resolved unsubscribe
 lost that request. The separate HTTP tests cover rejected registrations,
-account scoping and deletion. Provider delivery remains open.
+account scoping and deletion. [Moderation](examples/once/web/moderation_test.go) preserves subscriptions
+through ban and unban. Once passed 64 assertions across 15 room push and
+ban cases. Grail still needs to verify recipient selection and delivery.
 
 [Bell and worker](examples/once/web/testdata/bell.mjs) use an installed
 Chromium service worker. Stubbed PushManager and HTTP responses cover
