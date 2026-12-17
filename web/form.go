@@ -19,9 +19,6 @@ func (f *Field) reject(code, message string) {
 	f.parseCode, f.parseError, f.Error = code, message, message
 }
 
-// Is reports whether the field uses the named control kind.
-func (f Field) Is(kind string) bool { return f.Kind == kind }
-
 // Form retains raw values independently of the model's parsed input.
 // A nil submission displays defaults. Only explicitly bound fields are read.
 // Valid rejects repeated scalars, invalid UTF-8 and NUL in those fields.

@@ -136,3 +136,27 @@ func TestConditionalReload(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestStringConditions(t *testing.T) {
+	type kind string
+	const src = `{% if data == "a\"b" %}quoted{% else if data != "tea" %}{{ data }}{% end %}`
+	if err := Lint("kind.html.grail", src); err != nil {
+		t.Fatal(err)
+	}
+	tpl, err := Compile("kind", src, reflect.TypeFor[kind](), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for input, want := range map[kind]template.HTML{`a"b`: "quoted", "tea": "", "<b>": "&lt;b&gt;"} {
+		if got, err := tpl.Render(input, nil); err != nil || got != want {
+			t.Errorf("%q rendered %q, %v, want %q", input, got, err, want)
+		}
+	}
+	if _, err := Compile("kind", src, reflect.TypeFor[int](), nil); err == nil {
+		t.Fatal("accepted integer compared to a string")
+	}
+	const order = `{% if data > "tea" %}bad{% end %}`
+	if Lint("kind.html.grail", order) == nil {
+		t.Fatal("accepted string ordering")
+	}
+}

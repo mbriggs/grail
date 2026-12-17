@@ -25,7 +25,7 @@ func TestFields(t *testing.T) {
 	f := web.NewForm[item]("item", "/items", 7, url.Values{"item[count]": {"7x"}, "item[admin]": {"yes"}})
 	web.Integer(&f, count, "Count", 2)
 	web.Text(&f, title, "Title", "old")
-	if !f.Fields[0].Is("integer") || f.Fields[1].Is("integer") {
+	if f.Fields[0].Kind != "integer" || f.Fields[1].Kind == "integer" {
 		t.Fatal(f.Fields)
 	}
 	var e model.Errors[item]
@@ -352,7 +352,7 @@ func TestDateControl(t *testing.T) {
 		if len(raw) > 0 && field.Value != raw[0] {
 			t.Fatal(field)
 		}
-		if field.Is("date") != (ok || field.Value == "") {
+		if (field.Kind == "date") != (ok || field.Value == "") {
 			t.Fatal(raw, got, f)
 		}
 	}

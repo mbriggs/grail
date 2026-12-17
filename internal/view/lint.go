@@ -138,7 +138,7 @@ func (s lintScope) condition(x ast.Expr) {
 		case token.EQL, token.NEQ, token.GTR:
 			s.value(ast.Unparen(n.X))
 			right := ast.Unparen(n.Y)
-			if lit, ok := right.(*ast.BasicLit); ok && (lit.Value == "0" || lit.Value == `""` && n.Op != token.GTR) {
+			if lit, ok := right.(*ast.BasicLit); ok && (lit.Value == "0" || lit.Kind == token.STRING && n.Op != token.GTR) {
 				return
 			}
 			if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && n.Op != token.GTR {

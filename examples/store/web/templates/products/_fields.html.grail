@@ -3,7 +3,7 @@
 {% for field in data.Fields %}
 	<div class="field">
 		<label for="{{ field.ID }}">{{ field.Label }}</label>
-		<input id="{{ field.ID }}" name="{{ field.Name }}" value="{{ field.Value }}" {% if field.Is("integer") %}inputmode="numeric"{% else if field.Is("email") %}type="email"{% end %} {% if field.Error != "" %}aria-invalid="true" aria-describedby="{{ field.ID }}-error"{% end %}>
+		<input id="{{ field.ID }}" name="{{ field.Name }}" value="{{ field.Value }}" {% if field.Kind == "integer" %}inputmode="numeric"{% else if field.Kind == "email" %}type="email"{% end %} {% if field.Error != "" %}aria-invalid="true" aria-describedby="{{ field.ID }}-error"{% end %}>
 		{% if field.Error != "" %}<p class="error" id="{{ field.ID }}-error" role="alert">{{ field.Error }}</p>{% end %}
 	</div>
 {% end %}

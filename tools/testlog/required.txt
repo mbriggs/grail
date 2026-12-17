@@ -450,6 +450,7 @@ github.com/mbriggs/grail/internal/testdb.TestNonEphemeralDropsDatabase
 github.com/mbriggs/grail/internal/testdb.TestEphemeralNonTableSeeds
 github.com/mbriggs/grail/internal/view.TestBlockContext
 github.com/mbriggs/grail/internal/view.TestConditionalEvaluation
+github.com/mbriggs/grail/internal/view.TestStringConditions
 github.com/mbriggs/grail/internal/view.TestLoopScope
 github.com/mbriggs/grail/internal/view.TestViewHandler
 github.com/mbriggs/grail/internal/view.TestHandlerReload

@@ -31,8 +31,8 @@ func (s scope) condition(x ast.Expr) string {
 	return v.code
 }
 
-// Support presence checks used by the applications. General comparisons
-// would also need Go's rules for constants, conversions and comparability.
+// Restrict comparisons to presence checks and string literals. Both sides
+// have known compatible types before the template runs.
 func (s scope) comparison(n *ast.BinaryExpr) string {
 	left, right := ast.Unparen(n.X), ast.Unparen(n.Y)
 	lit, _ := right.(*ast.BasicLit)
@@ -51,21 +51,25 @@ func (s scope) comparison(n *ast.BinaryExpr) string {
 		}
 		return nonempty(v.code, n.Op)
 	}
-	if n.Op != token.GTR && lit != nil && lit.Kind == token.STRING && lit.Value == `""` && kind == reflect.String {
-		return nonempty(v.code, n.Op)
+	if n.Op != token.GTR && lit != nil && lit.Kind == token.STRING && kind == reflect.String {
+		return equality(v.code, s.expr(lit).code, n.Op)
 	}
 	if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && n.Op != token.GTR {
 		switch kind {
 		case reflect.Pointer, reflect.Slice, reflect.Map:
 			// A non-nil empty slice needs a real nil comparison.
-			if n.Op == token.NEQ {
-				return "(ne " + v.code + " nil)"
-			}
-			return "(eq " + v.code + " nil)"
+			return equality(v.code, "nil", n.Op)
 		}
 	}
 	reject("unsupported comparison for %v", v.typ)
 	return ""
+}
+
+func equality(left, right string, op token.Token) string {
+	if op == token.NEQ {
+		return "(ne " + left + " " + right + ")"
+	}
+	return "(eq " + left + " " + right + ")"
 }
 
 func nonempty(code string, op token.Token) string {
