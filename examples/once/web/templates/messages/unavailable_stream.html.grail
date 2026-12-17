@@ -1,0 +1,3 @@
+<turbo-stream action="replace" target="composer-frame">
+	<template><span role="status">{{ data }}</span></template>
+</turbo-stream>

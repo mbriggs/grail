@@ -45,6 +45,10 @@ func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML
 }
 
 var messageList = web.View[*Messages, []domain.Post]("messages/index.html.grail")
+
+const missingRoom web.View[*Messages, string] = "messages/unavailable.html.grail"
+const missingRoomStream web.View[ApplicationHelper, string] = "messages/unavailable_stream.html.grail"
+
 var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
 var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, domain.Post]("messages/destroy.html.grail")
@@ -53,7 +57,7 @@ func (c Messages) actions() web.Actions {
 	c.Heading, c.Paths = "Message", "/rooms"
 	show := web.Page("messages/show", (*Messages).Show)
 	edit := web.Page("messages/edit", (*Messages).Show)
-	c.Views = loadViews(show, edit, messageList, messageCard, appendPost, replacePost, removePost)
+	c.Views = loadViews(show, edit, messageList, messageCard, appendPost, replacePost, removePost, missingRoom, missingRoomStream)
 	return web.BindActions(c, web.Methods[*Messages]{
 		Index:   (*Messages).Index,
 		Show:    show.Run,
@@ -164,6 +168,9 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 			return nil, err
 		}
 		if !member {
+			if r.Method == http.MethodPost {
+				return c.unavailable(), nil
+			}
 			return nil, sql.ErrNoRows
 		}
 		c.draft.Limit = int64(c.FileLimit)
@@ -187,7 +194,18 @@ func (c *Messages) openAttachment(_ context.Context, next func() error) error {
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 	render := appendPost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	payload, err := c.draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
+	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		return c.unavailable(), nil
+	}
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
+}
+
+func (c *Messages) unavailable() web.Response {
+	const notice = "This room was deleted or you no longer have access."
+	if c.format == web.TurboStream {
+		return c.streamError(missingRoomStream, notice, 404)
+	}
+	return web.RenderView(c, missingRoom, notice, 404)
 }
 
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {

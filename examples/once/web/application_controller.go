@@ -67,6 +67,14 @@ func (c *ApplicationController) found(target string) web.Response {
 	return func(w http.ResponseWriter) error { return web.Redirect(w, c.Request, target, http.StatusFound) }
 }
 
+func (c *ApplicationController) streamError(entry web.View[ApplicationHelper, string], message string, status int) web.Response {
+	return func(w http.ResponseWriter) error {
+		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
+		w.WriteHeader(status)
+		return entry.Execute(w, c.ViewSnapshot(), c.ApplicationHelper, message)
+	}
+}
+
 type feedback struct{ Alert, Notice string }
 
 func (c *ApplicationController) feedback() (feedback, error) {

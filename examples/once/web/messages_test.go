@@ -597,3 +597,35 @@ func TestMessageLinks(t *testing.T) {
 		t.Fatal(post.Body, err)
 	}
 }
+
+func TestMissingComposerRoom(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	csrf := webtest.Token(t, client.Get("/rooms/1", 200))
+	if _, err := db.Exec("DELETE FROM rooms WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ accept, media string }{
+		{"*/*", "text/html"}, {"text/vnd.turbo-stream.html", "text/vnd.turbo-stream.html"},
+	} {
+		fields := url.Values{"message[body]": {"Anyone?"}, "authenticity_token": {csrf}}
+		req := httptest.NewRequest("POST", "/rooms/1/messages", strings.NewReader(fields.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Accept", tc.accept)
+		got := client.Do(req, 404)
+		body := got.Body.String()
+		if !strings.HasPrefix(got.Header().Get("Content-Type"), tc.media+";") || !strings.Contains(body, "This room was deleted or you no longer have access.") || !strings.Contains(body, `role="status"`) {
+			t.Errorf("%s: %s %s", tc.accept, got.Header().Get("Content-Type"), body)
+		}
+		if strings.Contains(body, `<turbo-stream action="replace" target="composer-frame">`) != (tc.media != "text/html") {
+			t.Errorf("wrong composer response for %s", tc.accept)
+		}
+	}
+	if any, err := domain.Messages.Exists(t.Context(), db); err != nil || any {
+		t.Fatal(any, err)
+	}
+}

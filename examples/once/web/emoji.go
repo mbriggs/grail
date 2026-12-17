@@ -84,11 +84,7 @@ func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
 	switch err {
 	case domain.ErrEmojiName, domain.ErrEmojiImage, domain.ErrEmojiSize, domain.ErrEmojiTaken:
 		if format == web.TurboStream {
-			return func(w http.ResponseWriter) error {
-				w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
-				w.WriteHeader(422)
-				return emojiFailure.Execute(w, c.ViewSnapshot(), ApplicationHelper{}, err.Error())
-			}, nil
+			return c.streamError(emojiFailure, err.Error(), 422), nil
 		}
 		page, loadErr := c.Index(ctx)
 		if loadErr != nil {

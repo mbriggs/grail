@@ -1,3 +1,4 @@
+import {Turbo} from "./frames.js"
 import {voiceNotes} from "./recording.js"
 import {configure, Extension, Lexical} from "./lexxy.min.js"
 
@@ -35,6 +36,7 @@ export function compose(timeline, confirmPost, signal) {
   // If typing started during a slow module fetch, leave the form intact.
   if (field.value || document.activeElement === field) return
   const form = field.form
+  form.id = "composer-frame"
   const toggle = form.querySelector("[aria-pressed]")
   const status = form.querySelector("[role=status]")
   const key = `composer-draft-${timeline.dataset.viewer}-${timeline.dataset.room}`
@@ -247,16 +249,18 @@ function deliver(timeline, editor, form, status, confirmPost, signal, resetToolb
         })
         if (signal.aborted) return
         if (response.redirected) return location.assign(response.url)
-        if (response.status === 404) {
-          markFailed(id, item)
-          status.textContent = "This room was deleted or you no longer have access."
-          form.replaceWith(status)
-          return
-        }
-        if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
-          throw new Error("Message rejected")
+        if (!response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
+          throw new Error("Unexpected message response")
         }
         const stream = await response.text()
+        if (signal.aborted) return
+        if (response.status === 404) {
+          markFailed(id, item)
+          item.querySelector("progress")?.remove()
+          Turbo.renderStreamMessage(stream)
+          return
+        }
+        if (!response.ok) throw new Error("Message rejected")
         if (pending.has(id)) confirmPost(stream, id)
         acknowledge(id)
       } catch {
@@ -348,7 +352,7 @@ function upload(url, body, item) {
     }
     request.onerror = request.ontimeout = request.onabort = reject
     request.onload = () => {
-      if (request.responseURL !== url || request.status !== 200) return reject()
+      if (request.responseURL !== url || ![200, 404].includes(request.status)) return reject()
       resolve(new Response(request.responseText, {
         status: request.status, headers: {"Content-Type":request.getResponseHeader("Content-Type") || ""}
       }))

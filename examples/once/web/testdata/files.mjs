@@ -289,6 +289,10 @@ try {
     await send.click()
     assert.equal((await response).status(),code)
     await page.locator(".message--failed").filter({hasText:name}).waitFor()
+    if (code === 404) {
+      await page.getByRole("status").filter({hasText:"This room was deleted"}).waitFor()
+      assert.equal(await page.locator("form:has(#composer)").count(),0)
+    }
     assert.equal(page.url(),path)
   }
   await elsewhere.dispose()
