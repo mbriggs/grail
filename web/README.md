@@ -149,9 +149,15 @@ After validation, `Supplied` counts the pair as one field. For ordinary
 scalar controls both paths use
 `params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.
 HTML preserves the first submitted value for correction. Keep passwords
-out of echoing controls. Read lists such as `r.PostForm["user_ids[]"]`
-separately. [Campfire settings](../examples/campfire/PORT.md#account-settings)
+out of echoing controls. [Campfire settings](../examples/campfire/PORT.md#account-settings)
 accept only a hidden zero or that zero followed by a checked one.
+
+For repeated checkboxes use `ids, err := web.FormIDs(r, "user_ids[]")`.
+It reads positive decimal int64 IDs from the parsed body, preserving order
+and duplicates. Omission returns a nil slice and no error. A blank value,
+surrounding whitespace, or a file under that name rejects the entire list.
+Leave out the hidden blank control. Decide in the domain which IDs the
+caller may use and whether an empty selection is valid.
 
 ### Files and secrets
 

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -234,6 +236,39 @@ func TestUploadSlots(t *testing.T) {
 	}
 	if code := send("/", true); code != http.StatusNoContent {
 		t.Errorf("retry: %d", code)
+	}
+}
+
+func TestFormIDs(t *testing.T) {
+	const key = "user_ids[]"
+	for _, tc := range []struct {
+		values []string
+		file   string
+		want   []int64
+		valid  bool
+	}{
+		{nil, "", nil, true},
+		{[]string{"2", "1", "2"}, "photo", []int64{2, 1, 2}, true},
+		{[]string{"01", "+3", "9223372036854775807"}, "", []int64{1, 3, 9223372036854775807}, true},
+		{nil, key, nil, false},
+		{[]string{"2"}, key, nil, false},
+		{[]string{"2", ""}, "", nil, false},
+		{[]string{"2", "0", "3"}, "", nil, false},
+		{[]string{"-1"}, "", nil, false},
+		{[]string{" 2"}, "", nil, false},
+		{[]string{"9223372036854775808"}, "", nil, false},
+		{[]string{"2", "secret", "3"}, "", nil, false},
+	} {
+		r := httptest.NewRequest("POST", "/?user_ids%5B%5D=42", nil)
+		r.PostForm = url.Values{key: tc.values}
+		r.Form = url.Values{key: {"42"}}
+		if tc.file != "" {
+			r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{tc.file: {{Filename: "secret"}}}}
+		}
+		got, err := web.FormIDs(r, key)
+		if !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) || (err == nil) != tc.valid || err != nil && strings.Contains(err.Error(), "secret") {
+			t.Errorf("%+v: %v, %v", tc, got, err)
+		}
 	}
 }
 

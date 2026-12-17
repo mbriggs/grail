@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 
 	"github.com/mbriggs/grail/params"
 )
@@ -17,6 +18,29 @@ func FormText(r *http.Request, name string) (string, error) {
 		return "", errors.New("web: unexpected file in text form")
 	}
 	return params.Scalar[string](r.PostForm[name])
+}
+
+// FormIDs reads a repeated field such as "user_ids[]" from the parsed
+// form body. It preserves order and duplicates and returns nil for omission.
+// Each ID must be a positive decimal int64. A file with the same name or
+// any invalid value rejects the whole list.
+func FormIDs(r *http.Request, name string) ([]int64, error) {
+	if r.MultipartForm != nil && len(r.MultipartForm.File[name]) != 0 {
+		return nil, errors.New("web: unexpected file in ID list")
+	}
+	values := r.PostForm[name]
+	if len(values) == 0 {
+		return nil, nil
+	}
+	ids := make([]int64, len(values))
+	for i, raw := range values {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id < 1 {
+			return nil, errors.New("web: invalid form ID")
+		}
+		ids[i] = id
+	}
+	return ids, nil
 }
 
 // Permitted reads a new input from a parsed form body. Fields omitted by

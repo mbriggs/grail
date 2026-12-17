@@ -3,6 +3,7 @@ github.com/mbriggs/grail/internal/view.TestPartialWithoutInput
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
 github.com/mbriggs/grail/web.TestControllerSubmissions
 github.com/mbriggs/grail/web.TestFormText
+github.com/mbriggs/grail/web.TestFormIDs
 github.com/mbriggs/grail/web.TestPageSnapshot
 github.com/mbriggs/grail/web.TestPageWithoutLayout
 github.com/mbriggs/grail/web.TestAssetSnapshot

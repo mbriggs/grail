@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -137,16 +136,9 @@ func bindRoom(r *http.Request, kind string) (chat.SharedRoom, error) {
 		input.Name = values.Get(roomNameKey)
 	}
 	if kind != "open" {
-		if r.MultipartForm != nil && len(r.MultipartForm.File["user_ids[]"]) != 0 {
-			return input, errors.New("unexpected member file")
-		}
-		for _, raw := range values["user_ids[]"] {
-			n, err := strconv.ParseInt(raw, 10, 64)
-			if err != nil || n < 1 {
-				return input, errors.New("invalid member")
-			}
-			input.Members = append(input.Members, n)
-		}
+		ids, err := web.FormIDs(r, "user_ids[]")
+		input.Members = ids
+		return input, err
 	}
 	return input, nil
 }

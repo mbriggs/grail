@@ -5980,6 +5980,17 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Repeated form IDs
+
+Both Campfires replaced their membership loops with [FormIDs](web/upload.go).
+The apps shed 13 lines for one optional helper (24 framework lines, 35 test
+lines). The SQLite app now rejects padded IDs like the PostgreSQL app.
+No generator or statement changes. TestFormIDs caught a Go overlay
+repeating the first ID for every element. On Go 1.27.5 darwin/arm64,
+two 50,000-iteration samples against the old SQLite loop kept one ID
+at 8 B/1 allocation and cut ten from 248 B/5 to 80 B/1. A bad fifth
+value went from 112 B/5 to 115 B/4. Build time and size unmeasured.
+
 ### Campfire pings
 
 All five Once autocomplete controller tests passed. StartingPingsTest

@@ -161,12 +161,7 @@ func (c *RoomForms) change(r *http.Request) (domain.RoomChange, bool) {
 		}
 		change.Name = name
 	}
-	for _, v := range r.PostForm["user_ids[]"] {
-		id, err := params.Scalar[int64]([]string{v})
-		if err != nil || id <= 0 {
-			return change, false
-		}
-		change.Users = append(change.Users, id)
-	}
-	return change, true
+	ids, err := web.FormIDs(r, "user_ids[]")
+	change.Users = ids
+	return change, err == nil
 }
