@@ -6124,3 +6124,13 @@ The example uses go-qrcode for the modules. Only coordinates enter SVG.
 Once caches every QR image for a year. Campfire excludes invitation and
 session links from storage. Browser sharing used a stub. Physical scans,
 native sharing, build size and allocations remain unmeasured.
+
+### Campfire export discovery
+
+Once at 8a58768a38d3 passed 64 import tests (210 assertions, zero skips).
+Grail replays its two original ZIP fixtures for Slack room and day order,
+Discord thread parents and bundled assets. Discovery reads at most 64 KiB
+per Discord JSON file. Full entry reads enforce 512 MiB and asset callers
+can lower that bound. Removing the extra byte check by Go overlay made
+TestArchiveBounds accept an understated stream. These are per-entry limits.
+Discovery does not validate message bodies or write rooms.

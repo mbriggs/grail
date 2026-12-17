@@ -1,0 +1,118 @@
+package imports
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Original exports from Once Campfire 8a58768a38d3, test/fixtures/files.
+// See ../MIT-LICENSE.
+func fixture(t *testing.T, source string) Plan {
+	t.Helper()
+	b, err := os.ReadFile("../testdata/" + source + "_export.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Inspect(bytes.NewReader(b), int64(len(b)))
+	if err != nil || p.Source != source {
+		t.Fatalf("%s: %v %v", source, p, err)
+	}
+	return p
+}
+
+func TestExports(t *testing.T) {
+	slack := fixture(t, "slack")
+	if len(slack.Rooms) != 4 {
+		t.Fatal(slack.Rooms)
+	}
+	for i, want := range []string{"channels/C01", "channels/C02", "groups/G01", "dms/D01"} {
+		r := slack.Rooms[i]
+		if r.Kind+"/"+r.ID != want || len(r.Files) == 0 {
+			t.Fatal(r)
+		}
+	}
+	if !slack.Rooms[0].General || !slices.Equal(slack.Rooms[0].Files, []string{"general/2024-03-01.json", "general/2024-03-02.json"}) {
+		t.Fatal(slack.Rooms)
+	}
+	d := fixture(t, "discord")
+	if len(d.Rooms) != 2 || d.Rooms[0].ID != "200" || d.Rooms[1].Parent != "200" {
+		t.Fatal(d.Rooms)
+	}
+	for _, ref := range []string{"general.json_Files/notes-1A2B.txt", `general.json_Files\notes%2D1A2B.txt`} {
+		b, err := d.Asset("general.json", ref, 7)
+		if err != nil || string(b) != "Ship it" {
+			t.Fatal(string(b), err)
+		}
+		if _, err = d.Asset("general.json", ref, 6); !errors.Is(err, ErrTooLarge) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.Asset("dir/channel.json", "%2e%2e/general.json", maxFileSize); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+func bundle(t *testing.T, pairs ...string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for i := 0; i < len(pairs); i += 2 {
+		w, err := z.CreateHeader(&zip.FileHeader{Name: pairs[i], Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = io.WriteString(w, pairs[i+1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func inspect(b []byte) (Plan, error) { return Inspect(bytes.NewReader(b), int64(len(b))) }
+
+func TestDiscovery(t *testing.T) {
+	const raw = `{"guild":{"messages":[]},"channel":{"name":"messages","id":"1"},"messages":[`
+	p, err := inspect([]byte(raw + strings.Repeat(" ", headSize) + "]}"))
+	if err != nil || p.Rooms[0].Name != "messages" {
+		t.Fatal(p, err)
+	}
+	const thread = `{"channel":{"id":"2","type":"GuildPrivateThread","categoryId":"1"},"messages":[]}`
+	p, err = inspect(bundle(t, "__MACOSX/ignored.json", thread, ".DS_Store", "junk", "export/.hidden/a.json", thread, "export/a.json", thread, "export/z.JSON", raw+"]}"))
+	if err != nil || len(p.Rooms) != 2 || p.Rooms[0].Files[0] != "z.JSON" || p.Rooms[1].Parent != "" {
+		t.Fatal(p, err)
+	}
+	p, err = inspect(bundle(t, "channels.json", "[]", "users.json", "[]", "discord.json", thread))
+	if err != nil || p.Source != "slack" {
+		t.Fatal(p, err)
+	}
+}
+
+func TestArchiveBounds(t *testing.T) {
+	const raw = `{"channel":{"id":"1"},"messages":[]}`
+	damaged := bundle(t, "one.json", raw)
+	damaged[bytes.Index(damaged, []byte(raw))+1] ^= 1
+	for _, b := range [][]byte{damaged, []byte("PK\x03\x04bad"), []byte("{}"), []byte(strings.Repeat(" ", headSize) + raw), bundle(t, "users.json", "[]", "channels.json", "{"), bundle(t, "one.json", raw, "one.json", raw)} {
+		if _, err := inspect(b); !errors.Is(err, ErrUnreadable) {
+			t.Fatalf("accepted bad export: %v", err)
+		}
+	}
+	src := strings.NewReader(strings.Repeat("x", 100))
+	e := entry{size: 1, open: func() (io.ReadCloser, error) { return io.NopCloser(src), nil }}
+	if _, err := e.read(8, false); !errors.Is(err, ErrTooLarge) || src.Len() != 91 {
+		t.Fatalf("understated size: %v, %d remaining", err, src.Len())
+	}
+	e.size = maxFileSize + 1
+	if _, err := e.read(maxFileSize, false); !errors.Is(err, ErrTooLarge) || src.Len() != 91 {
+		t.Fatal("oversized entry opened")
+	}
+}

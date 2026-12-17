@@ -751,3 +751,5 @@ github.com/mbriggs/grail/examples/once/web.TestBotEdits
 github.com/mbriggs/grail/examples/once/web.TestBotBoosts
 github.com/mbriggs/grail/examples/once/web.TestBotRotationDuringPost
 github.com/mbriggs/grail/web.TestCustomCollectionFilters
+github.com/mbriggs/grail/examples/once/imports.TestExports
+github.com/mbriggs/grail/examples/once/imports.TestArchiveBounds
