@@ -688,6 +688,10 @@ github.com/mbriggs/grail/examples/once/web.TestResetAccess
 github.com/mbriggs/grail/examples/once/web.TestInvitation
 github.com/mbriggs/grail/examples/once.TestServerLifecycle
 github.com/mbriggs/grail/examples/once/web.TestVerifiedSignup
+github.com/mbriggs/grail/examples/once/domain.TestProfileRotation
+github.com/mbriggs/grail/examples/once/web.TestProfileChallengeLimit
+github.com/mbriggs/grail/examples/once/web.TestProfileParameterShapes
+github.com/mbriggs/grail/params.TestAlternateFormKeys
 github.com/mbriggs/grail/examples/once/web.TestProfileCredentials
 github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
 github.com/mbriggs/grail/examples/once/web.TestCustomEmoji

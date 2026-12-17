@@ -41,6 +41,9 @@ generic types need an explicit prefix.
   after parsing. Use body values so the query string cannot override the edit.
 - For multipart forms, call `input.Edit.ApplyMultipart(old, r.MultipartForm)`.
   A file under a scalar key rejects the edit even if a text value is present.
+  Both form encodings reject nested keys such as `listing[name][]` and Rails
+  component keys such as `listing[quantity(1i)]` for selected fields. This
+  keeps a malformed field from silently dropping out of a partial edit.
 - For a bounded JSON body, decode into `map[string]json.RawMessage` with
   `jsonv2.Unmarshal` from `encoding/json/v2` and `json.RawMessage` from
   `encoding/json`. Reject a decoding error or nil map with 400 before

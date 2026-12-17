@@ -5609,7 +5609,7 @@ forged user and topic fields and subscription after logout.
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb`.
 The [inventory](examples/once/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks 119 [controller cases](examples/once/testdata/controller-cases.txt),
+tests in 146 files. It checks 147 [controller cases](examples/once/testdata/controller-cases.txt),
 47 [helper cases](examples/once/testdata/helper-cases.txt),
 7 [boot cases](examples/once/testdata/boot-cases.txt),
 92 [system cases](examples/once/testdata/system-cases.txt),
@@ -6865,6 +6865,19 @@ At 1280 × 844 normalized RMSE was 0.000059, zero and 0.000005 respectively.
 TestVerifiedSignup covers retries, forged addresses, replay from a
 second client and rotation before mail delivery. Restoring the error
 flash for a successful request by overlay failed that test.
+
+### Profile updates
+
+Once permits uploaded files and multi-parameter attributes through strong
+parameters. Grail accepts flat form keys. Before `TestProfileParameterShapes`,
+a name paired with `user[password(1)]` could redirect as a successful edit.
+Both form encodings now reject the whole edit with 400. The profile route
+also rejects JSON, where Once redirects with a missing-challenge alert.
+`TestProfileRotation` replaces the digest with a trigger before the new
+session insert, then separately aborts the disconnect broadcast after
+commit. Only the second case leaves the new password and session in place.
+Removing the digest check from the insert by overlay let a superseded
+password start a session and failed the test.
 
 ### Campfire installation
 

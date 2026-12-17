@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/report"
@@ -59,8 +58,7 @@ func (c *PasswordResets) reject(message string) (web.Response, error) {
 }
 
 func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
-	limit := web.RateLimit{Scope: "passwords", Max: 10, Within: 3 * time.Minute}
-	allowed, err := limit.Allow(ctx, c.Limits, web.RemoteIP(c.Request))
+	allowed, err := c.allowAttempt(ctx, "passwords")
 	if err == nil && !allowed {
 		return c.reject("Too many requests. Try again in a few minutes.")
 	}
@@ -77,8 +75,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	byAddress := web.RateLimit{Scope: "passwords/address", Max: 3, Within: 15 * time.Minute}
-	if ok, err := byAddress.Allow(ctx, c.Limits, address); err != nil {
+	if ok, err := c.allowMail(ctx, "passwords", address); err != nil {
 		return nil, err
 	} else if !ok {
 		return c.reject("Too many requests. Try again in a few minutes.")

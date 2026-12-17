@@ -358,3 +358,23 @@ func TestFileField(t *testing.T) {
 		t.Fatal("file bound to a string")
 	}
 }
+
+func TestAlternateFormKeys(t *testing.T) {
+	fields := Permit(name, count).WithRoot("item").Must()
+	old := request{Name: "old"}
+	for _, key := range []string{"item[count(1)]", "item[count(2i)]", "item[count(30f)]", "item[count][]", "item[count][0]"} {
+		values := url.Values{"item[name]": {"new"}, key: {"1"}}
+		if got, err := fields.Apply(old, values); err == nil || got != old {
+			t.Fatalf("partially applied %s", key)
+		}
+		delete(values, key)
+		form := &multipart.Form{Value: values, File: map[string][]*multipart.FileHeader{key: {{Filename: "one"}}}}
+		if got, err := fields.ApplyMultipart(old, form); err == nil || got != old {
+			t.Fatalf("partially applied file %s", key)
+		}
+	}
+	values := url.Values{"item[name]": {"new"}, "other[count(1)]": {"1"}, "item[ignored][]": {"x"}}
+	if got, err := fields.Apply(old, values); err != nil || got.Name != "new" {
+		t.Fatal(got, err)
+	}
+}

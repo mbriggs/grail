@@ -131,11 +131,21 @@ func TestPushRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := UpdateProfile(ctx, db, 1, token, ProfileEdit{Password: "new secret", Challenge: "secret"}); err != nil {
+	next, err := UpdateProfile(ctx, db, 1, token, ProfileEdit{Password: "new secret", Challenge: "secret"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if any, err := PushSubscriptions.Exists(ctx, db); err != nil || any {
 		t.Fatal("password rotation", err)
+	}
+	if err := s.register(ctx, db, token, publicAnswer); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("revoked device registered", err)
+	}
+	if err := s.register(ctx, db, next, publicAnswer); err != nil {
+		t.Fatal("new session could not register", err)
+	}
+	if err := SignOut(ctx, db, next, s.Endpoint); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(2,'https://web.push.apple.com/x','key','auth','test',1,1)`); err != nil {

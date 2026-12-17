@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"net/url"
-	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/mailer"
@@ -48,20 +47,15 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	if err != nil || normalizeErr != nil || !mailer.ValidAddress(address) {
 		return c.redirectAlert(target, "Enter an email address like name@example.com.")
 	}
-	for _, limit := range []struct {
-		rule web.RateLimit
-		key  string
-	}{
-		{web.RateLimit{Scope: "verify", Max: 10, Within: 3 * time.Minute}, web.RemoteIP(r)},
-		{web.RateLimit{Scope: "verify/address", Max: 3, Within: 15 * time.Minute}, address},
-	} {
-		ok, err := limit.rule.Allow(ctx, c.Limits, limit.key)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return c.redirectAlert(target, "Too many requests. Try again in a few minutes.")
-		}
+	allowed, err := c.allowAttempt(ctx, "verify")
+	if err == nil && allowed {
+		allowed, err = c.allowMail(ctx, "verify", address)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return c.redirectAlert(target, "Too many requests. Try again in a few minutes.")
 	}
 	if err := domain.RequestVerification(ctx, c.DB, r.PathValue("code"), address); err != nil {
 		return nil, err

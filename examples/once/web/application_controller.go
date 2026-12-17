@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/report"
@@ -39,6 +40,18 @@ type ApplicationController struct {
 	Version   string
 	revision  string
 	upgrade   *web.ViewSet
+}
+
+// Sign-in, verification, recovery and profile challenges use separate
+// counters so exhausting one cannot lock someone out of another.
+func (c *ApplicationController) allowAttempt(ctx context.Context, scope string) (bool, error) {
+	limit := web.RateLimit{Scope: scope, Max: 10, Within: 3 * time.Minute}
+	return limit.Allow(ctx, c.Limits, web.RemoteIP(c.Request))
+}
+
+func (c *ApplicationController) allowMail(ctx context.Context, scope, address string) (bool, error) {
+	limit := web.RateLimit{Scope: scope + "/address", Max: 3, Within: 15 * time.Minute}
+	return limit.Allow(ctx, c.Limits, address)
 }
 
 //go:embed templates/*/*.html.grail

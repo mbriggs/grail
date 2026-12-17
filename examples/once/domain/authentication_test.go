@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -124,5 +125,50 @@ func TestSessionActivity(t *testing.T) {
 				t.Fatal(end.UserAgent, end.LastActiveAt, err)
 			}
 		})
+	}
+}
+
+func TestProfileRotation(t *testing.T) {
+	db, token := presenceDB(t)
+	var failures int
+	ctx := report.WithSubscriber(t.Context(), "disconnect", func(_ context.Context, e report.Event) {
+		if e.Source == "session.disconnect" {
+			failures++
+		}
+	})
+	other, err := SignIn(ctx, db, "ada@example.org", "secret", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Change the digest after UPDATE RETURNING takes its snapshot. No
+	// other writer can interleave on SQLite, but a trigger can.
+	if _, err := db.Exec(`CREATE TRIGGER replace_digest AFTER UPDATE OF password_digest ON users
+ WHEN NEW.password_digest != 'changed' BEGIN UPDATE users SET password_digest='changed' WHERE id=NEW.id; END`); err != nil {
+		t.Fatal(err)
+	}
+	edit := ProfileEdit{Password: "new secret", Challenge: "secret"}
+	if next, err := UpdateProfile(ctx, db, 1, token, edit); next != "" || !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("issued a session for a superseded password", err)
+	}
+	for _, session := range []string{token, other} {
+		if _, err := Resume(ctx, db, session); err != nil {
+			t.Fatal("failed rotation did not roll back", err)
+		}
+	}
+	if _, err := db.Exec(`DROP TRIGGER replace_digest;
+ CREATE TRIGGER cable_offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
+		t.Fatal(err)
+	}
+	next, err := UpdateProfile(ctx, db, 1, token, edit)
+	if err != nil || failures != 1 {
+		t.Fatal("rotation during disconnect failure", err, failures)
+	}
+	if _, err := Resume(ctx, db, next); err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range []string{token, other} {
+		if _, err := Resume(ctx, db, session); !errors.Is(err, ErrUnauthorized) {
+			t.Fatal("revoked session survived cable failure", err)
+		}
 	}
 }

@@ -153,7 +153,7 @@ func (s Selection[T]) WithRoot(root string) Selection[T] {
 // Apply reads root[field] keys from parsed body values. Missing fields retain
 // their values. Any error returns the original, including for a new draft.
 func (s Selection[T]) Apply(old T, values url.Values) (T, error) {
-	return s.cast(old, func(f field[T]) value { return value{form: values[f.key]} })
+	return s.ApplyMultipart(old, &multipart.Form{Value: values})
 }
 
 // ApplyMultipart reads a parsed multipart body. A file under any permitted
@@ -162,11 +162,39 @@ func (s Selection[T]) Apply(old T, values url.Values) (T, error) {
 // before opening it and finish reading within the request.
 func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	if form == nil {
-		return s.Apply(old, nil)
+		form = &multipart.Form{}
 	}
+	bad := alternateKeys(s.root, form.Value, nil)
+	bad = alternateKeys(s.root, form.File, bad)
 	return s.cast(old, func(f field[T]) value {
-		return value{form: form.Value[f.key], files: form.File[f.key]}
+		return value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
 	})
+}
+
+// Rails groups keys like date(1i) under date. Flat forms cannot assign a
+// component or a nested value. Collect their names so cast reports errors
+// in selection order and still ignores fields outside the allowlist.
+var component = regexp.MustCompile(`\([0-9]+[if]?\)$`)
+
+func alternateKeys[V any](root string, parts map[string]V, bad map[string]bool) map[string]bool {
+	for key := range parts {
+		raw, ok := strings.CutPrefix(key, root+"[")
+		if !ok {
+			continue
+		}
+		name, rest, closed := strings.Cut(raw, "]")
+		if !closed || rest == "" && !strings.HasSuffix(name, ")") {
+			continue
+		}
+		base := component.ReplaceAllString(name, "")
+		if rest != "" || name != base {
+			if bad == nil {
+				bad = make(map[string]bool)
+			}
+			bad[base] = true
+		}
+	}
+	return bad
 }
 
 // Must checks a static selection during application setup. It panics
@@ -255,7 +283,7 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 			continue
 		}
 		submitted = true
-		if f.assign(row.Field(f.index).Addr().Interface(), v) != nil {
+		if v.malformed || f.assign(row.Field(f.index).Addr().Interface(), v) != nil {
 			issues.AddCode(f.column, "cast", "Invalid value.")
 		}
 	}
@@ -271,13 +299,14 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 var invalid = errors.New("invalid scalar")
 
 type value struct {
-	files []*multipart.FileHeader
-	form  []string
-	raw   json.RawMessage
-	json  bool
+	malformed bool
+	files     []*multipart.FileHeader
+	form      []string
+	raw       json.RawMessage
+	json      bool
 }
 
-func (v value) present() bool { return len(v.files) > 0 || v.json || len(v.form) > 0 }
+func (v value) present() bool { return v.malformed || len(v.files) > 0 || v.json || len(v.form) > 0 }
 
 type scalar interface {
 	string | int16 | int32 | int64 | bool | time.Time

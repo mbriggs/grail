@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/report"
@@ -67,8 +66,7 @@ func (c *Sessions) Show(ctx context.Context) (string, error) {
 
 func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	limit := web.RateLimit{Scope: "session", Max: 10, Within: 3 * time.Minute}
-	allowed, err := limit.Allow(ctx, c.Limits, web.RemoteIP(r))
+	allowed, err := c.allowAttempt(ctx, "session")
 	if err != nil {
 		return nil, err
 	}

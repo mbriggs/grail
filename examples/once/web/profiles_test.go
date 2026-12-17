@@ -105,7 +105,12 @@ func TestProfileCredentials(t *testing.T) {
 	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
 		t.Fatal(err)
 	}
-	update(change, 302)
+	client.Post(photo, url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
+	client.Get(photo, 404)
+	upload(change, 302)
+	if media := client.Get(photo, 200).Header().Get("Content-Type"); media != "image/webp" {
+		t.Fatal("uploaded avatar", media)
+	}
 	if !strings.Contains(client.Get(path, 200).Body.String(), "new@example.org") {
 		t.Fatal("missing updated address")
 	}
@@ -134,5 +139,87 @@ func TestProfileCredentials(t *testing.T) {
 	update(url.Values{"user[email_address]": {"ada@example.org"}, "user[password_challenge]": {"second password"}}, 302)
 	if u, err := domain.Users.Find(ctx, db, 1); err != nil || u.Email() != "ada@example.org" {
 		t.Fatal("could not restore address", err)
+	}
+	update(url.Values{"user[password]": {"third password"}, "user[password_challenge]": {"second password"}}, 302)
+	client.Get(path, 200)
+	if _, err := domain.SignIn(ctx, db, "ada@example.org", "third password", ""); err != nil {
+		t.Fatal("password-only rotation", err)
+	}
+}
+
+func TestProfileChallengeLimit(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const path = "/users/me/profile"
+	fields := func() url.Values {
+		return url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}
+	}
+	submit := func(name, password, challenge, want string) {
+		t.Helper()
+		data := fields()
+		data.Set("user[name]", name)
+		data.Set("user[email_address]", "ada@example.org")
+		data.Set("user[password]", password)
+		data.Set("user[password_challenge]", challenge)
+		client.Post(path, data, 302)
+		if !strings.Contains(client.Get(path, 200).Body.String(), want) {
+			t.Fatalf("missing %q after submitting %q", want, name)
+		}
+	}
+	submit("Ada", "", "", "✓")
+	for range 10 {
+		submit("Ada", "", " ", "✓")
+	}
+	const blocked = "Too many attempts. Try again in a few minutes."
+	submit("Blocked", "new password", " ", blocked)
+	submit("Blocked", "new password", "secret123456", blocked)
+	submit("Blocked", "new password", "", "Enter your current password")
+	if u, err := domain.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
+		t.Fatal("refused edit changed the user", err)
+	}
+	submit("Allowed", "", "", "✓")
+	if u, err := domain.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Allowed" {
+		t.Fatal("ordinary edit throttled", err)
+	}
+	rejectOversizedAvatar(t, client, path, fields())
+	client.Get("/users/me/avatar", 404)
+	foreign := fields()
+	foreign.Set("user[name]", "Blocked")
+	client.Post("/users/2/profile", foreign, 404)
+	if u, err := domain.Users.Find(t.Context(), db, 2); err != nil || u.Name != "<em>Kevin</em>" {
+		t.Fatal("edited another user", err)
+	}
+}
+
+func TestProfileParameterShapes(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const path = "/users/me/profile"
+	csrf := webtest.Token(t, client.Get(path, 200))
+	for _, key := range []string{"user[password(1)]", "user[password][]", "user[password_challenge][nested]"} {
+		form := url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "user[name]": {"Changed"}, key: {"new secret"}}
+		client.Post(path, form, 400)
+		client.Do(webtest.Multipart(t, path, form), 400)
+	}
+	for _, value := range []string{"false", "[]", "{}", "0"} {
+		body := `{"user":{"name":"Changed","password":"new secret","password_challenge":` + value + `}}`
+		r := httptest.NewRequest("PATCH", path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-CSRF-Token", csrf)
+		client.Do(r, 400)
+	}
+	if u, err := domain.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
+		t.Fatal("partial edit survived a malformed credential", err)
+	}
+	if _, err := domain.Resume(t.Context(), db, token); err != nil {
+		t.Fatal(err)
 	}
 }

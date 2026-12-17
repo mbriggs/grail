@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/model"
@@ -74,8 +73,7 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 		}
 	}
 	if edit.Challenge != "" {
-		limit := web.RateLimit{Scope: "profile", Max: 10, Within: 3 * time.Minute}
-		ok, err := limit.Allow(ctx, c.Limits, web.RemoteIP(c.Request))
+		ok, err := c.allowAttempt(ctx, "profile")
 		if err != nil {
 			return nil, err
 		}

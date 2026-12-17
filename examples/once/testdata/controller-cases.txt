@@ -38,3 +38,13 @@ users_controller 14,19,26,31,43,52,109 | web.TestInvitation | Reject signed-in v
 users_controller 60,72,88,100,123 | web.TestVerifiedSignup,domain.TestVerificationExpiry | Use only the verified address, retain it on form errors, reject expired proofs and check error reports for link secrets.
 users/email_verifications_controller 9,14,23,32,42,53 | web.TestVerifiedSignup | Check normalized recipients, one mailbox per request, indistinguishable notices and address limits. Grail picks the template at delivery.
 users/email_verifications_controller 62,72,81 | web.TestVerifiedSignup | Check invalid code, disabled verification and signed-in access before enqueueing.
+users/avatars_controller 8,13,21,29 | web.TestPortrait,web.TestProfileCredentials | Serve initials or the stored preview. Upload creates WebP before saving. Fall back to initials on corrupt data and reject forged tokens.
+users/profiles_controller 8,14 | web.TestInstallHelp,web.TestBrowserProfileMemberships | Show the current user's profile, memberships and platform-specific installation help.
+users/profiles_controller 21,101,152,159,166 | web.TestProfileCredentials,web.TestProfileChallengeLimit | Keep other sessions on ordinary edits. An unchanged email and empty challenge need no reauthentication.
+users/profiles_controller 30,56,68,81,111 | web.TestProfileCredentials | Rotate the cookie, reject both old tokens and disconnect a live subscriber even when the same save replaces the avatar.
+users/profiles_controller 46,91 | domain.TestProfileRotation | Fence a superseded digest before issuing the session. Grail rolls the whole change back. A failed post-commit disconnect cannot undo revocation.
+users/profiles_controller 119,124,134 | web.TestProfileCredentials,web.TestProfileChallengeLimit | Reject password and email changes without a correct challenge. Keep sibling edits atomic.
+users/profiles_controller 129,196 | web.TestProfileParameterShapes | Reject the entire request with 400 for Rails multi-parameter keys and JSON bodies. Grail accepts flat browser fields only.
+users/profiles_controller 174,189 | web.TestProfileChallengeLimit | Count nonempty challenges including spaces. After ten attempts ordinary edits remain available.
+users/profiles_controller 206 | domain.TestPushRevocation | Reject the previous device token and allow registration with the new session.
+users/profiles_controller 218,224 | web.TestProfileChallengeLimit | No profile route for another user. Reject a pixel bomb before saving an avatar.
