@@ -20,14 +20,9 @@ type Body struct {
 	OnlyEmoji bool
 }
 
-// Origin identifies a message in a cross-room search result.
-type Origin struct {
-	RoomName, Avatar string
-	SentAt           int64
-}
-
 type Post struct {
-	Origin                      *Origin
+	RoomName, Avatar            string
+	CreatedAt                   int64
 	ID, RoomID, CreatorID       int64
 	Author, ClientID            string
 	Body                        Body
@@ -38,13 +33,12 @@ type Post struct {
 
 func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":messages" }
 
-func activeMember(ctx context.Context, tx *sqlite.Tx, room, user int64) (string, bool, error) {
-	var name string
-	var direct bool
-	err := tx.QueryRowContext(ctx, `SELECT u.name,r.type='Rooms::Direct' FROM memberships m JOIN users u ON u.id=m.user_id JOIN rooms r ON r.id=m.room_id
- WHERE m.room_id=? AND m.user_id=? AND u.status='active'`, room, user).Scan(&name, &direct)
-	return name, direct, err
+func (p Post) Timestamp() string {
+	return time.UnixMicro(p.CreatedAt).UTC().Format(time.RFC3339Nano)
 }
+
+const memberFrom = " FROM memberships m JOIN users u ON u.id=m.user_id "
+const activeMember = " WHERE m.room_id=? AND m.user_id=? AND u.status='active'"
 
 type Draft struct {
 	Body            string
@@ -95,7 +89,11 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if clientID == "" {
 		clientID = rand.Text()
 	}
-	author, direct, err := activeMember(ctx, tx, room, user)
+	var author string
+	var direct bool
+	var photo avatarLink
+	err := sqlite.ScanRow(ctx, tx, "SELECT u.name,r.type='Rooms::Direct',"+avatarFields+memberFrom+
+		"JOIN rooms r ON r.id=m.room_id"+avatarJoins+activeMember, []any{room, user}, &author, &direct, &photo.secret, &photo.version)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +124,15 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 			return nil, err
 		}
 	}
-	payload, err := render(Post{ID: m.ID, RoomID: room, CreatorID: user, Author: author, ClientID: clientID, Body: body.display, FileID: file.FileID, Filename: file.Filename, MediaType: file.MediaType, HasPreview: file.Preview != nil})
+	avatar, err := photo.path(user, author)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := render(Post{
+		ID: m.ID, RoomID: room, CreatorID: user, Author: author, Avatar: avatar, CreatedAt: m.CreatedAt,
+		ClientID: clientID, Body: body.display, FileID: file.FileID, Filename: file.Filename,
+		MediaType: file.MediaType, HasPreview: file.Preview != nil,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -161,9 +167,9 @@ type History struct {
 	Before, After, Around int64
 }
 
-const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.file_id,'')`
-const historyFields = postFields + " FROM messages m"
-const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
+const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.file_id,''),m.created_at,` + avatarFields
+const historyFields = postFields + ",'' FROM messages m"
+const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + avatarJoins + `
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
  WHERE m.room_id=?`
 
@@ -230,7 +236,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	if err != nil {
 		return nil, err
 	}
-	posts, sources, err := readPosts(rows, false)
+	posts, sources, err := readPosts(rows)
 	if err != nil {
 		return nil, err
 	}
@@ -273,19 +279,21 @@ func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, erro
 }
 
 func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
-	p := Post{ID: ref.ID, RoomID: ref.Room}
-	var body string
+	var row postRow
 	var allowed bool
-	err := sqlite.ScanRow(ctx, db, `SELECT m.body,m.client_message_id,author.name,m.creator_id,
- m.creator_id=viewer.id OR viewer.role='administrator',coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.file_id,'')
- FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users author ON author.id=m.creator_id
+	err := sqlite.ScanRow(ctx, db, postFields+`,m.creator_id=viewer.id OR viewer.role='administrator'
+ FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id`+avatarJoins+`
  JOIN memberships a ON a.room_id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Room, ref.ID, ref.Viewer}, &body, &p.ClientID, &p.Author, &p.CreatorID, &allowed, &p.Filename, &p.MediaType, &p.HasPreview, &p.HasPlayback, &p.FileID)
+ WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Room, ref.ID, ref.Viewer}, row.fields(&allowed)...)
 	if err != nil {
 		return MessageDetail{}, err
 	}
-	bodies, err := messageBodies(ctx, db, ref.Room, []string{body}, ref.Host)
+	p, err := row.post()
+	if err != nil {
+		return MessageDetail{}, err
+	}
+	bodies, err := messageBodies(ctx, db, ref.Room, []string{row.source}, ref.Host)
 	if err != nil {
 		return MessageDetail{}, err
 	}
@@ -373,34 +381,39 @@ func broadcastChange(ctx context.Context, tx *sqlite.Tx, room int64, payload []b
 	return err
 }
 
-func readPosts(rows *sql.Rows, withOrigin bool) ([]Post, []string, error) {
+// Keep the signing key and unrendered source out of the view and Cable payload.
+type postRow struct {
+	Post
+	source string
+	photo  avatarLink
+}
+
+func (r *postRow) fields(last any) []any {
+	return []any{&r.ID, &r.RoomID, &r.source, &r.ClientID, &r.Author, &r.CreatorID, &r.Filename, &r.MediaType,
+		&r.HasPreview, &r.HasPlayback, &r.FileID, &r.CreatedAt, &r.photo.secret, &r.photo.version, last}
+}
+
+func (r *postRow) post() (Post, error) {
+	var err error
+	r.Avatar, err = r.photo.path(r.CreatorID, r.Author)
+	return r.Post, err
+}
+
+func readPosts(rows *sql.Rows) ([]Post, []string, error) {
 	defer rows.Close()
 	var posts []Post
 	var sources []string
 	for rows.Next() {
-		var p Post
-		var body string
-		fields := []any{&p.ID, &p.RoomID, &body, &p.ClientID, &p.Author, &p.CreatorID, &p.Filename, &p.MediaType, &p.HasPreview, &p.HasPlayback, &p.FileID}
-		var avatar avatarLink
-		if withOrigin {
-			p.Origin = &Origin{}
-			fields = append(fields, &p.Origin.RoomName, &p.Origin.SentAt, &avatar.secret, &avatar.version)
-		}
-		if err := rows.Scan(fields...); err != nil {
+		var row postRow
+		if err := rows.Scan(row.fields(&row.RoomName)...); err != nil {
 			return nil, nil, err
 		}
-		if withOrigin {
-			path, err := avatar.path(p.CreatorID, p.Author)
-			if err != nil {
-				return nil, nil, err
-			}
-			p.Origin.Avatar = path
+		p, err := row.post()
+		if err != nil {
+			return nil, nil, err
 		}
-		sources = append(sources, body)
+		sources = append(sources, row.source)
 		posts = append(posts, p)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, err
-	}
-	return posts, sources, nil
+	return posts, sources, rows.Err()
 }

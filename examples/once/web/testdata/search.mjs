@@ -7,7 +7,7 @@ const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL
 try {
   const errors = []
   async function visit(token, path) {
-    const context = await browser.newContext()
+    const context = await browser.newContext({locale:"en-US",timezoneId:"America/Toronto"})
     await context.addCookies([{url,name:"session_token",value:token}])
     const page = await context.newPage()
     page.setDefaultTimeout(5000)
@@ -16,6 +16,30 @@ try {
     return page
   }
   const page = await visit(reader,"/rooms/"+room)
+  await page.locator("[data-stream][data-connected]").waitFor()
+  const messages = page.locator("[data-stream] article")
+  const metadata = article => article.evaluate(node => ({
+    avatar: node.querySelector(".message__avatar img").src,
+    profile: node.querySelector(".message__avatar").pathname,
+    stamp: node.querySelector(".permalink time").dateTime
+  }))
+  assert.deepEqual(await messages.evaluateAll(rows => rows.slice(0,4).map(row => [
+    row.classList.contains("message--first-of-day"),
+    row.classList.contains("message--threaded"),
+    row.querySelector(".permalink time")?.textContent
+  ])), [[true,false,"11:59 PM"],[true,true,"12:00 AM"],[false,true,"12:05 AM"],[false,false,"12:10 AM"]])
+  const first = await metadata(messages.first())
+  assert.equal(first.profile,"/users/1")
+  assert.equal(Date.parse(first.stamp),Date.parse("2030-01-02T04:59:00Z"))
+  await messages.first().locator(".message__avatar img").evaluate(img => img.decode())
+  for (const width of [390,1280]) {
+    await page.setViewportSize({width,height:844})
+    await messages.first().scrollIntoViewIfNeeded()
+    if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"authors-"+width+".png"})
+  }
+  // A Turbo removal can arrive before the matching Cable event.
+  await messages.nth(1).evaluate(node => node.remove())
+  await messages.nth(1).and(page.locator(".message--first-of-day:not(.message--threaded)")).waitFor()
   const field = page.getByRole("searchbox",{name:"Search"})
   const posts = page.locator("#search-results article")
   const recent = page.locator("#recent a")
@@ -29,6 +53,8 @@ try {
   await posts.last().waitFor()
   assert.equal(await posts.count(),12)
   assert.equal(await page.getByRole("button",{name:"Message options"}).count(),0)
+  assert.deepEqual(await metadata(posts.first()), first)
+  assert.equal(await page.locator("#search-results .message--threaded").count(),0)
   assert.equal(await recent.count(),1)
   assert.match(await posts.last().textContent(),/Salt and pepper 11/)
   await page.waitForFunction(() => document.querySelector("#search-results").lastElementChild.getBoundingClientRect().bottom <= document.querySelector("main > form").getBoundingClientRect().top)
@@ -40,9 +66,13 @@ try {
   await page.waitForURL(url+"/searches")
   assert.equal(await field.inputValue(),"")
   await page.setViewportSize({width:375,height:720})
+  await page.emulateMedia({colorScheme:"dark"})
   await recent.click()
   await posts.last().waitFor()
   assert.equal(await posts.count(),12)
+  assert.ok(await posts.last().evaluate(post =>
+    getComputedStyle(post.querySelector("message-content")).color === getComputedStyle(post).color))
+  assert.equal(await recent.evaluate(el => getComputedStyle(el).backgroundColor),"oklch(0 0 0)")
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),375)
   if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"search-375.png"})
   await page.getByRole("link",{name:"Exit search"}).click()

@@ -460,10 +460,13 @@ the room again, restores the browser theme and switches subscriptions
 on the existing socket. Changing sessions forces a full reload. Other
 links outside frames use normal browser navigation.
 
-Choose **Permalink** to open a message with up to 40 posts on either
-side. A missing message opens the latest page. Scroll in either direction
-to load more or choose **Jump to latest**. While there’s a gap, new posts
-appear in order as you page forward. The browser keeps up to 300 posts.
+Times and day boundaries follow your browser’s time zone. Consecutive
+posts by one author within five minutes share a heading. Select a
+portrait to visit the author’s profile. Select the timestamp to open a
+message with up to 40 posts on either side. A missing message opens the
+latest page. Scroll in either direction to load more or choose **Jump to
+latest**. While there’s a gap, new posts appear in order as you page
+forward. The browser keeps up to 300 posts.
 
 If the server permits reconnection, the room tries once after one to
 two seconds, then leaves retries to Action Cable. After five seconds

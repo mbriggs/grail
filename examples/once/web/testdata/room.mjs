@@ -92,6 +92,9 @@ try {
     assert.equal(await tab.locator("article").count(),1)
     assert.equal(await tab.locator("article script").count(),0)
     assert.equal(await tab.locator(".message__author").textContent(),"Ada")
+    assert.equal(await tab.locator(".message__avatar").getAttribute("href"),"/users/1")
+    await tab.locator(".message__avatar img").evaluate(img => img.decode())
+    assert.ok(await tab.locator(".permalink time").getAttribute("datetime"))
   }
   await page.getByRole("link",{name:"View message"}).click()
   await page.getByRole("link",{name:"Edit message"}).click()
@@ -140,7 +143,7 @@ try {
   assert.deepEqual(actual,["Anchor", ...Array.from({length:45},(_,i)=>"Missed " + i)])
   // Follow the oldest message into a window which still has a gap.
   const opening = other.waitForEvent("websocket")
-  await other.locator("article").first().getByText("Permalink").click()
+  await other.locator("article").first().locator(".permalink").click()
   await other.waitForSelector("[data-connected]",{state:"attached"})
   await other.locator("article.search-highlight").getByText("Anchor").waitFor()
   assert.equal(await other.locator("article").count(),41)

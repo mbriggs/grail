@@ -20,7 +20,8 @@ func NotifyTyping(ctx context.Context, db *sql.DB, token string, room int64, typ
 		if err != nil {
 			return err
 		}
-		name, _, err := activeMember(ctx, tx, room, id)
+		var name string
+		err = sqlite.ScanRow(ctx, tx, "SELECT u.name"+memberFrom+activeMember, []any{room, id}, &name)
 		if err != nil {
 			return err
 		}

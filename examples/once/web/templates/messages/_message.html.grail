@@ -1,9 +1,8 @@
 <article class="message" id="message_{{ data.ID }}" data-message-id="{{ data.ID }}" data-creator="{{ data.CreatorID }}" data-client-message-id="{{ data.ClientID }}">
 	<turbo-frame id="edit_message_{{ data.ID }}" class="message__body">
-		<strong class="message__author">{{ data.Author }}</strong>
+		{% render "messages/meta", data %}
 		{% render "messages/presentation", data %}
 		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
-		<a class="permalink" data-turbo="false" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
 		{% if data.Filename != "" %}<button type="button" class="reply" hidden>Reply</button>{% end %}
 		<button type="button" class="message__options-btn" aria-label="Message options" popovertarget="actions_{{ data.ID }}">•••</button>
 		<message-actions popover id="actions_{{ data.ID }}">

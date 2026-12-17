@@ -1,6 +1,35 @@
 import "./audio.js"
 import "./boosts.js"
 
+const clock = new Intl.DateTimeFormat(undefined, {timeStyle:"short"})
+const day = new Intl.DateTimeFormat(undefined, {dateStyle:"long"})
+const dateTime = new Intl.DateTimeFormat(undefined, {dateStyle:"short", timeStyle:"short"})
+
+// The browser owns the time zone, including for posts received over Cable.
+customElements.define("message-meta", class extends HTMLElement {
+  connectedCallback() {
+    const stamp = this.querySelector("time")
+    const sent = new Date(stamp.dateTime)
+    stamp.textContent = clock.format(sent)
+    stamp.title = dateTime.format(sent)
+    const post = this.closest("article")
+    post.classList.toggle("message--me", post.dataset.creator === post.parentElement.dataset.viewer)
+    if (!post.parentElement.hasAttribute("data-stream")) return
+    post.dataset.day = day.format(sent)
+    post.dataset.sent = sent.getTime()
+    group(post)
+    group(post.nextElementSibling)
+  }
+})
+
+export function group(post) {
+  if (!post?.dataset.sent) return
+  const previous = post.previousElementSibling?.dataset
+  post.classList.toggle("message--first-of-day", previous?.day !== post.dataset.day)
+  post.classList.toggle("message--threaded", previous?.creator === post.dataset.creator &&
+    Math.abs(post.dataset.sent - previous.sent) <= 300000)
+}
+
 // History, cable replacements and the detail page all mount this element.
 // Message links navigate outside the editing frame.
 customElements.define("message-content", class extends HTMLElement {

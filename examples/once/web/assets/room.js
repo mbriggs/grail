@@ -1,4 +1,4 @@
-import "./message.js"
+import {group} from "./message.js"
 import {cable} from "./frames.js"
 
 const consumer = await cable.getConsumer()
@@ -46,6 +46,17 @@ function messages(timeline, subscribe, signal) {
   const editing = ".message__body-content--editing"
   const draftSelector = editing + ", .boost-form"
 
+  // Turbo can remove a post before Cable delivers the deletion.
+  const removals = new MutationObserver(changes => {
+    for (const change of changes) {
+      if (!change.removedNodes.length) continue
+      const next = change.nextSibling
+      group(next?.nodeType === Node.ELEMENT_NODE ? next : next?.nextElementSibling)
+    }
+  })
+  removals.observe(timeline, {childList:true})
+  signal.addEventListener("abort", () => removals.disconnect(), {once:true})
+
   function trim(edge) {
     while (timeline.childElementCount > windowSize) {
       // Stop at an open editor. The opposite edge remains pageable.
@@ -57,6 +68,7 @@ function messages(timeline, subscribe, signal) {
         later.hidden = latest.hidden = false
       } else {
         timeline.firstElementChild.remove()
+        group(timeline.firstElementChild)
         earlier.hidden = false
       }
     }
@@ -159,6 +171,7 @@ function messages(timeline, subscribe, signal) {
           timeline.insertBefore(article, next)
           continue
         }
+        group(next)
         // Refresh missed changes around either editor without detaching it.
         if (!next.querySelector(editing)) {
           next.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))

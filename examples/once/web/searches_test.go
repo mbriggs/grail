@@ -71,5 +71,11 @@ func TestBrowserSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Toronto midnight falls one minute after the first post. The next
+	// two intervals bracket Once's inclusive five-minute grouping rule.
+	if _, err := db.ExecContext(ctx, `UPDATE messages SET created_at=(unixepoch('2030-01-02 04:59:00')+
+ CASE id WHEN 1 THEN 0 WHEN 2 THEN 60 WHEN 3 THEN 360 ELSE 661+(id-4)*60 END)*1000000`); err != nil {
+		t.Fatal(err)
+	}
 	runRoomBrowser(t, db, "search", admin, reader, fmt.Sprint(room.ID))
 }

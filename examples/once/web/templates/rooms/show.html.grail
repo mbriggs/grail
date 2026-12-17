@@ -17,7 +17,6 @@
 {% render "messages/actions", view.Reactions() %}
 {% render "messages/viewer", data %}
 <style>
-	[data-stream] [data-creator="{{ view.UserID }}"] { margin-left: auto }
 	{% if data.Admin %}
 		[data-stream] .edit-message { display: inline }
 	{% else %}

@@ -6057,9 +6057,20 @@ removes all 12 hits. An HTTP request with If-None-Match after revocation
 returns fresh HTML. The page uses no-store. A live Once system test
 submitted the same query and found 12 messages at 1280 and 375 pixel
 capture widths. Comparing captures exposed missing room links, local
-times and avatars. Grail now renders them with the results. The theme
-and boost controls still differ. Ordering direct participants by the
-membership index removed the temporary sort from the new title lookup.
+times and avatars. Room and search now share one author partial.
+Ordering direct participants by the membership index removed the
+temporary sort from the new title lookup.
+
+In Toronto at 390 and 1280 pixels, live Once grouped one author's posts
+across midnight and at five minutes, then split them at 301 seconds.
+The [browser replay](examples/once/web/testdata/search.mjs) checks both
+day breaks, removal of the midnight post before Cable catches up, and
+ungrouped search hits in the room's palette. The browser owns local
+time and grouping. Campfire selects portrait metadata with the author
+and keeps signing keys out of rendered posts. The [permalink checks](examples/once/domain/history_test.go)
+still require an indexed lookup and two reads in one snapshot.
+No generated code or framework API changed. Build cost, allocations,
+response cache performance and visual parity of boost controls remain open.
 
 ### Campfire bot access
 

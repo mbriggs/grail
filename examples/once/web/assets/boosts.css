@@ -1,5 +1,5 @@
 .boosts, .boost, .boost-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem }
-.boost { background: white; border-radius: .75rem; padding: .1rem .4rem; font-size: .8rem }
+.boost { background: var(--color-bg); border-radius: .75rem; padding: .1rem .4rem; font-size: .8rem }
 .boost [data-emoji-only=true] { font-size: 1rem }
 .boost-content { display: inline; background: none; border: none; color: inherit; margin: 0; padding: 0 }
 .boost-content:enabled { cursor: pointer }
@@ -20,11 +20,12 @@ message-actions {
   box-shadow: 0 2px 12px #0003;
   max-width: calc(100vw - 2rem);
 }
+@position-try --center-actions { position-area: none; inset: 0; margin: auto }
 @supports (position-area: bottom) {
   message-actions {
     margin: .25rem;
     position-area: bottom span-right;
-    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, --center-actions;
   }
 }
 .message__actions-menu { display: grid; grid-template-columns: repeat(2,1fr); text-align: center; width: 14rem; max-width: 100%; font-size: .85rem }

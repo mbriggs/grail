@@ -46,8 +46,12 @@ func TestPortrait(t *testing.T) {
 	}
 	checkPerson := func(want string) {
 		t.Helper()
-		for _, path := range []string{"/account/edit", "/account/users", "/users/1"} {
-			m := src.FindStringSubmatch(client.Get(path, 200).Body.String())
+		for _, path := range []string{"/account/edit", "/account/users", "/users/1", "/rooms/1", "/rooms/1/messages/1"} {
+			markup := client.Get(path, 200).Body.String()
+			if strings.HasPrefix(path, "/rooms/") {
+				markup, _, _ = strings.Cut(markup, `class="boosts"`)
+			}
+			m := src.FindStringSubmatch(markup)
 			if m == nil || html.UnescapeString(m[1]) != want {
 				t.Fatalf("stale or missing portrait on %s", path)
 			}

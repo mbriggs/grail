@@ -1,7 +1,7 @@
 :root {
   --sidebar: clamp(17rem, 26vw, 22rem);
   --edge: clamp(.9rem, 2vw, 1.6rem);
-  --line: #b9b6ae;
+  --line: var(--color-border-darker);
   scroll-padding-block: 4rem 7rem;
 }
 body {
@@ -85,9 +85,49 @@ main a { color: inherit }
   padding: .6rem 1rem;
   overflow-wrap: anywhere;
 }
-.message__author { font-size: .8rem }
+message-meta { display: block; font-size: .8rem }
+.message__avatar img { border-radius: 50%; object-fit: cover; display: block }
+.permalink { color: var(--color-text-subtle); text-decoration: none }
+.permalink:hover { text-decoration: underline }
+[data-stream], #search-results { container-type: inline-size }
+:is([data-stream], #search-results) .message {
+  position: relative;
+  box-sizing: border-box;
+  max-width: calc(100% - 2rem);
+  margin-left: 2rem;
+}
+:is([data-stream], #search-results) .message--me { margin-left: auto; margin-right: 2rem }
+:is([data-stream], #search-results) .message__avatar { position: absolute; top: 0; left: -1.8rem }
+:is([data-stream], #search-results) .message--me .message__avatar { left: auto; right: -1.8rem }
+.message--me message-meta { text-align: right }
+.message__avatar { text-decoration: none }
+.message__body + turbo-frame:not(:has(.boost, .boost-form)) { display: block; height: 0 }
+[data-stream] .message--threaded:not(.message--first-of-day) { margin-top: -1rem }
+.message--threaded :is(.message__avatar, .message__author) { display: none }
+[data-stream] .message--first-of-day { margin-top: 3.5rem }
+.message--first-of-day::before {
+  content: attr(data-day);
+  position: absolute;
+  bottom: calc(100% + 1rem);
+  left: -2rem;
+  width: 100cqi;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--color-text-subtle);
+}
+.message--me::before { left: auto; right: -2rem }
 .message__body { display: block }
 .message__body > a { font-size: .75rem; color: var(--color-text-subtle); margin-right: .5rem }
+.lexxy-content {
+  --lexxy-color-ink: var(--color-text);
+  --lexxy-color-ink-inverted: var(--color-text-reversed);
+  --lexxy-color-ink-lightest: var(--color-bg);
+  --lexxy-color-link: var(--color-link);
+  --lexxy-color-code-bg: var(--color-bg);
+}
 .message__body p { margin: 0 }
 .message__body textarea { box-sizing: border-box; max-width: 100% }
 main > form {

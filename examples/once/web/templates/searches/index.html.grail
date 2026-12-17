@@ -21,10 +21,8 @@
 <div id="search-results" data-viewer="{{ view.UserID }}">
 	{% for post in data.Posts %}
 		<article class="message" data-creator="{{ post.CreatorID }}">
-			<img width="36" height="36" loading="lazy" src="{{ post.Origin.Avatar }}" alt="">
 			<div class="message__body">
-				<strong class="message__author">{{ post.Author }}</strong>
-				<a href="/rooms/{{ post.RoomID }}/@{{ post.ID }}"><time data-ms="{{ post.Origin.SentAt }}"></time> → <span>{{ post.Origin.RoomName }}</span></a>
+				{% render "messages/meta", post %}
 				{% render "messages/presentation", post %}
 			</div>
 			{% render "boosts/list", post %}
