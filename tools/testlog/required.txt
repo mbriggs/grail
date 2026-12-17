@@ -779,6 +779,9 @@ github.com/mbriggs/grail/examples/once/domain.TestTransfer
 github.com/mbriggs/grail/examples/once/domain.TestTransferRecheck
 github.com/mbriggs/grail/examples/once/domain.TestTransferExpiry
 github.com/mbriggs/grail/examples/once/domain.TestDeviceExpiry
+github.com/mbriggs/grail/publichttp.TestAddressPolicy
+github.com/mbriggs/grail/publichttp.TestLookupPolicy
+github.com/mbriggs/grail/publichttp.TestLookupDeadline
 github.com/mbriggs/grail/publichttp.TestPinnedRedirect
 github.com/mbriggs/grail/examples/once/opengraph.TestPreview
 github.com/mbriggs/grail/examples/once/opengraph.TestPreviewDeadline

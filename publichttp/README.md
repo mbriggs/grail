@@ -1,8 +1,10 @@
 # Fetching public links
 
 Use `publichttp.Transport` for requests to links submitted by users.
-The transport looks up each destination, selects a public IP and dials
-that IP directly. It leaves the HTTP host and TLS server name intact.
+The transport checks each destination and dials one public IP directly.
+It prefers IPv4 when both families are available and preserves the
+original HTTP host and TLS server name. For the well-known NAT64 prefix,
+the embedded IPv4 address must also pass the public address checks.
 Each redirect goes through the same check. Environment proxies and
 connection reuse are disabled.
 
@@ -31,7 +33,10 @@ func main() {
 }
 ```
 
-Set an overall deadline even with the seven-second default per operation.
+Set an overall deadline. DNS uses that deadline when present. Other
+operations and lookups without a deadline default to seven seconds.
+Set `Transport.Timeout` to cap each operation, including DNS. A custom
+resolver must honor its context.
 Limit response bytes while reading. Decide which hosts, ports, redirects
 and media types the application accepts. Keep credentials out of these
 requests and avoid logging pasted URLs. Public IPs can still route to

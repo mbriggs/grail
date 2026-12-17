@@ -7034,3 +7034,9 @@ Once's two audio analyzer tests passed. The external shop measured
 playlist. Removing the container fallback failed TestAudioDuration.
 TestAudioPublication replaces a file during analysis on a one-connection
 pool and checks that the late duration never appears.
+
+Once's private network guard passed 24 tests and 51 assertions.
+Before the fix, a one-second lookup ran to the caller's one-minute
+deadline, an empty reply looked blocked, IPv6 won on dual-stack hosts
+and the public NAT64 fixture failed. The OpenGraph deadline test also
+caught a seven-second default overriding the caller's ten-second budget.
