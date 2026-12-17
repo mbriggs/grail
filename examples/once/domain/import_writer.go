@@ -1,0 +1,215 @@
+package domain
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"fmt"
+	"html"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mbriggs/grail/examples/once/imports"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/storage"
+)
+
+// ImportHistory replays an inspected export as its administrator. Each
+// source message commits independently so interrupted runs can be retried.
+func ImportHistory(ctx context.Context, db *sql.DB, creator int64, plan imports.Plan, limit AttachmentLimit) error {
+	return (history{db: db, creator: creator, plan: plan, limit: int64(limit)}).run(ctx)
+}
+
+type history struct {
+	db      *sql.DB
+	creator int64
+	plan    imports.Plan
+	limit   int64
+	fetch   func(context.Context, string, imports.File) (*storage.Upload, error)
+}
+
+func (h history) download(ctx context.Context, channel string, file imports.File) (*storage.Upload, error) {
+	if h.fetch != nil {
+		return h.fetch(ctx, channel, file)
+	}
+	return h.plan.Download(ctx, channel, file, h.limit)
+}
+
+type importedFile struct {
+	draft   Draft
+	file    MessageFile
+	missing string
+}
+
+// Skip known messages before downloads. Recheck under BEGIN IMMEDIATE:
+// another worker can finish while this one is fetching attachments.
+func (h history) write(ctx context.Context, room int64, m imports.Message) error {
+	if len(m.Parts) == 0 && len(m.Files) == 0 {
+		return nil
+	}
+	seen := ImportOrigins.Where(ImportOrigins.KeyColumn.Eq(m.Key))
+	if exists, err := seen.Exists(ctx, h.db); err != nil || exists {
+		return err
+	}
+	var files []importedFile
+	for _, src := range m.Files {
+		upload, err := h.download(ctx, m.Path, src)
+		if err != nil {
+			return err
+		}
+		if upload != nil {
+			defer upload.Close()
+		}
+		draft := Draft{File: upload, Limit: h.limit}
+		info, err := draft.attachment()
+		if err != nil && !errors.Is(err, ErrBody) {
+			return err
+		}
+		files = append(files, importedFile{draft, info, src.Name})
+	}
+	return administer(ctx, h.db, h.creator, func(tx *sqlite.Tx) error {
+		if exists, err := seen.Exists(ctx, tx); err != nil || exists {
+			return err
+		}
+		author, err := h.person(ctx, tx, m.Author)
+		if err != nil {
+			return err
+		}
+		// A mention or a boost alone never gives access to Discord history.
+		if h.plan.Source == "discord" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id) VALUES(?,?) ON CONFLICT DO NOTHING`, room, author); err != nil {
+				return err
+			}
+		}
+		body, err := h.body(ctx, tx, room, m)
+		if err != nil {
+			return err
+		}
+		first, err := writeParts(ctx, tx, room, author, m.CreatedAt, body, files)
+		if err != nil || first.ID == 0 {
+			return err
+		}
+		if err := h.boost(ctx, tx, first, m.Reactions); err != nil {
+			return err
+		}
+		_, err = ImportOrigins.Create(ctx, tx, ImportOrigins.KeyColumn.Set(m.Key), ImportOrigins.MessageID.Set(first.ID))
+		return err
+	})
+}
+
+func writeParts(ctx context.Context, tx *sqlite.Tx, room, author int64, at time.Time, body preparedBody, files []importedFile) (Message, error) {
+	var first Message
+	if body.markup != "" {
+		var err error
+		first, err = (Draft{}).persist(ctx, tx, room, author, rand.Text(), at.UnixMicro(), body, &MessageFile{})
+		if err != nil {
+			return Message{}, err
+		}
+	}
+	for i, part := range files {
+		var fallback preparedBody
+		if part.file.Filename == "" {
+			text := part.missing + " couldn't be copied over"
+			fallback = preparedBody{markup: "<p>" + html.EscapeString(text) + "</p>", indexText: text}
+		}
+		created := at.Add(time.Duration(i+1) * time.Millisecond)
+		msg, err := part.draft.persist(ctx, tx, room, author, rand.Text(), created.UnixMicro(), fallback, &part.file)
+		if err != nil {
+			return Message{}, err
+		}
+		if first.ID == 0 {
+			first = msg
+		}
+	}
+	return first, nil
+}
+
+func (h history) boost(ctx context.Context, tx *sqlite.Tx, first Message, reactions []imports.Reaction) error {
+	type boost struct {
+		user    int64
+		content string
+	}
+	seen := map[boost]bool{}
+	for _, r := range reactions {
+		for _, p := range r.People {
+			id, err := h.person(ctx, tx, p)
+			if err != nil {
+				return err
+			}
+			key := boost{id, r.Content}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			_, err = Boosts.Create(ctx, tx, Boosts.MessageID.Set(first.ID), Boosts.BoosterID.Set(id), Boosts.Content.Set(r.Content), Boosts.CreatedAt.Set(first.CreatedAt))
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.Message) (preparedBody, error) {
+	keys, err := attachmentSigners(ctx, tx)
+	if err != nil {
+		return preparedBody{}, err
+	}
+	labels := map[string]string{}
+	markup, err := h.plan.Markup(m, func(p imports.Person) (string, error) {
+		id, err := h.person(ctx, tx, p)
+		if err != nil {
+			return "", err
+		}
+		ref := strconv.FormatInt(id, 10)
+		// Keep the signed slot even when Discord hasn't granted membership
+		// yet. Display always resolves visibility against current membership.
+		labels[ref] = "@"
+		return keys.user.Sign(ref, time.Time{})
+	})
+	if err != nil {
+		return preparedBody{}, err
+	}
+	if m.ReplyTo != "" {
+		quote, err := importQuote(ctx, tx, room, m.ReplyTo)
+		if err != nil {
+			return preparedBody{}, err
+		}
+		markup = quote + markup
+	}
+	doc, err := richtext.Scan(markup, keys.user.Verify)
+	if err != nil {
+		return preparedBody{}, err
+	}
+	stored, text, err := doc.Stored(labels, "@someone", "@")
+	return preparedBody{markup: stored, indexText: text}, err
+}
+
+// An export can reference an arbitrary message ID. Never copy text
+// from a different room into this room's history.
+func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (string, error) {
+	var id int64
+	var body, name string
+	err := tx.QueryRowContext(ctx, `SELECT m.id,m.body,u.name FROM import_origins o
+ JOIN messages m ON m.id=o.message_id JOIN users u ON u.id=m.creator_id
+ WHERE o.key=? AND m.room_id=?`, key, room).Scan(&id, &body, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	bodies, err := messageBodies(ctx, tx, room, []string{body}, "")
+	if err != nil {
+		return "", err
+	}
+	text := []rune(bodies[0].content.Text)
+	if len(text) > 1000 {
+		text = append(text[:997], '.', '.', '.')
+	}
+	escaped := strings.ReplaceAll(html.EscapeString(string(text)), "\n", "<br>")
+	return fmt.Sprintf(`<blockquote><div>%s</div></blockquote><cite>%s <a href="/rooms/%d/@%d">#</a></cite>`, escaped, html.EscapeString(name), room, id), nil
+}

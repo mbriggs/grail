@@ -1317,6 +1317,222 @@ func (opsCustomStyle) writePlan(row CustomStyle, collect bool) ([]any, record.Ro
 	return []any{before.AccountID}, fields, nil
 }
 
+type ImportOrigin struct {
+	revision  *ImportOrigin `db:"-" json:"-"`
+	Key       string        `db:"key"`
+	UserID    *int64        `db:"user_id"`
+	RoomID    *int64        `db:"room_id"`
+	MessageID *int64        `db:"message_id"`
+	Message   *Message      `db:"-" json:"-"`
+	Room      *Room         `db:"-" json:"-"`
+	User      *User         `db:"-" json:"-"`
+}
+
+func snapshotImportOrigin(row *ImportOrigin) {
+	original := *row
+	if original.UserID != nil {
+		v := *original.UserID
+		original.UserID = &v
+	}
+	if original.RoomID != nil {
+		v := *original.RoomID
+		original.RoomID = &v
+	}
+	if original.MessageID != nil {
+		v := *original.MessageID
+		original.MessageID = &v
+	}
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsImportOrigin) Original(row ImportOrigin) (ImportOrigin, bool) {
+	if row.revision == nil {
+		return ImportOrigin{}, false
+	}
+	baseline := *row.revision
+	snapshotImportOrigin(&baseline)
+	return *baseline.revision, true
+}
+
+type opsImportOrigin struct{}
+
+var batchesImportOrigin = record.BatchSchema[ImportOrigin]{Keys: []record.BatchKey{
+	{Columns: []string{"key"}, Primary: true, Collations: []string{"BINARY"}},
+}, Columns: map[string]func(*ImportOrigin) any{
+	"key": func(row *ImportOrigin) any { return row.Key },
+}}
+
+func relationImportOrigin() sqlite.Relation[ImportOrigin] {
+	return sqlite.From[ImportOrigin]("", "import_origins", []string{"key", "user_id", "room_id", "message_id"}, func(row *ImportOrigin) []any { return []any{&row.Key, &row.UserID, &row.RoomID, &row.MessageID} }).WithBatchSchema(&batchesImportOrigin).WithSnapshot(snapshotImportOrigin)
+}
+
+type tableImportOrigin struct {
+	sqlite.Relation[ImportOrigin]
+	opsImportOrigin
+	KeyColumn arel.SQLiteText[*ImportOrigin]
+	UserID    arel.Number[*ImportOrigin, int64, int64, float64]
+	RoomID    arel.Number[*ImportOrigin, int64, int64, float64]
+	MessageID arel.Number[*ImportOrigin, int64, int64, float64]
+	Message   sqlite.Association[ImportOrigin, Message]
+	Room      sqlite.Association[ImportOrigin, Room]
+	User      sqlite.Association[ImportOrigin, User]
+}
+
+var ImportOrigins = tableImportOrigin{
+	Relation:  relationImportOrigin(),
+	KeyColumn: arel.SQLiteTextColumn[*ImportOrigin]("key"),
+	UserID:    arel.NumericColumn[*ImportOrigin, int64, int64, float64]("user_id"),
+	RoomID:    arel.NumericColumn[*ImportOrigin, int64, int64, float64]("room_id"),
+	MessageID: arel.NumericColumn[*ImportOrigin, int64, int64, float64]("message_id"),
+	Message: sqlite.NewAssociation("ImportOrigin.Message", relationMessage(), []string{"id"}, func(row *ImportOrigin) []arel.Argument {
+		if row.MessageID == nil {
+			return nil
+		}
+		return []arel.Argument{arel.Arg("", "INTEGER", *row.MessageID)}
+	}, func(row *ImportOrigin, items []Message) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+	Room: sqlite.NewAssociation("ImportOrigin.Room", relationRoom(), []string{"id"}, func(row *ImportOrigin) []arel.Argument {
+		if row.RoomID == nil {
+			return nil
+		}
+		return []arel.Argument{arel.Arg("", "INTEGER", *row.RoomID)}
+	}, func(row *ImportOrigin, items []Room) {
+		row.Room = nil
+		if len(items) > 0 {
+			row.Room = &items[0]
+		}
+	}).WithForeignKeys([]string{"room_id"}),
+	User: sqlite.NewAssociation("ImportOrigin.User", relationUser(), []string{"id"}, func(row *ImportOrigin) []arel.Argument {
+		if row.UserID == nil {
+			return nil
+		}
+		return []arel.Argument{arel.Arg("", "INTEGER", *row.UserID)}
+	}, func(row *ImportOrigin, items []User) {
+		row.User = nil
+		if len(items) > 0 {
+			row.User = &items[0]
+		}
+	}).WithForeignKeys([]string{"user_id"}),
+}
+
+func (opsImportOrigin) Diff(before, after *ImportOrigin) record.Diff[ImportOrigin] {
+	var d record.Diff[ImportOrigin]
+	record.Compare(&d, &ImportOrigins.KeyColumn, before.Key, after.Key)
+	record.CompareNullable(&d, &ImportOrigins.UserID, before.UserID, after.UserID)
+	record.CompareNullable(&d, &ImportOrigins.RoomID, before.RoomID, after.RoomID)
+	record.CompareNullable(&d, &ImportOrigins.MessageID, before.MessageID, after.MessageID)
+	return d
+}
+func defaultsImportOrigin() ImportOrigin {
+	return ImportOrigin{}
+}
+
+var storeImportOrigin = sqlite.NewStore[ImportOrigin]("", "import_origins", []string{"key"}, []string{"key", "user_id", "room_id", "message_id"}, []string(nil), relationImportOrigin()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_import_origins_1", Columns: []string{"key"}, Dialect: arel.SQLite, TargetSQL: "(\"key\" COLLATE \"BINARY\")"},
+)
+
+func (opsImportOrigin) BuildInsert(rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
+	return storeImportOrigin.BuildInsert(rows, opts)
+}
+
+func (opsImportOrigin) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
+	return storeImportOrigin.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportOrigin) BuildUpsert(rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
+	return storeImportOrigin.BuildUpsert(rows, opts)
+}
+
+func (opsImportOrigin) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
+	return storeImportOrigin.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportOrigin) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
+	return storeImportOrigin.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsImportOrigin) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
+	return storeImportOrigin.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsImportOrigin) Key(keyKey string) record.Key[ImportOrigin] {
+	return record.NewKey[ImportOrigin](arel.Arg("", "TEXT", keyKey))
+}
+
+func (opsImportOrigin) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportOrigin]) (ImportOrigin, error) {
+	return storeImportOrigin.Create(ctx, db, fields...)
+}
+
+func (opsImportOrigin) Find(ctx context.Context, db sqlite.DB, keyKey string) (ImportOrigin, error) {
+	return storeImportOrigin.Find(ctx, db, keyKey)
+}
+
+func (opsImportOrigin) Update(ctx context.Context, db sqlite.DB, keyKey string, fields ...record.Assignment[ImportOrigin]) (ImportOrigin, error) {
+	return storeImportOrigin.Update(ctx, db, []any{keyKey}, fields...)
+}
+
+func (opsImportOrigin) Destroy(ctx context.Context, db sqlite.DB, keyKey string) (ImportOrigin, error) {
+	return storeImportOrigin.Destroy(ctx, db, keyKey)
+}
+
+var draftImportOrigin = defaultsImportOrigin()
+
+func (opsImportOrigin) New() ImportOrigin {
+	row := defaultsImportOrigin()
+	row.revision = &draftImportOrigin
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsImportOrigin) Changes(row ImportOrigin) record.Diff[ImportOrigin] {
+	if row.revision == nil {
+		return record.Diff[ImportOrigin]{}
+	}
+	before := row.revision
+	if row.revision != &draftImportOrigin {
+		row.Key = before.Key
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsImportOrigin) Save(ctx context.Context, db sqlite.DB, row ImportOrigin) (ImportOrigin, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return ImportOrigin{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeImportOrigin.Update(ctx, db, keys, fields...)
+}
+
+func (opsImportOrigin) writePlan(row ImportOrigin, collect bool) ([]any, record.Row[ImportOrigin], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked ImportOrigin: use New or load a full record")
+	}
+	insert := before == &draftImportOrigin
+	var fields record.Row[ImportOrigin]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &ImportOrigins.KeyColumn, before.Key, row.Key, insert)
+		}
+		record.AppendNullableChange(&fields, &ImportOrigins.UserID, before.UserID, row.UserID)
+		record.AppendNullableChange(&fields, &ImportOrigins.RoomID, before.RoomID, row.RoomID)
+		record.AppendNullableChange(&fields, &ImportOrigins.MessageID, before.MessageID, row.MessageID)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.Key}, fields, nil
+}
+
 type Invitation struct {
 	revision  *Invitation `db:"-" json:"-"`
 	AccountID int64       `db:"account_id"`
@@ -2650,6 +2866,7 @@ type Message struct {
 	ClientMessageID   string            `db:"client_message_id"`
 	CreatedAt         int64             `db:"created_at"`
 	Boosts            []Boost           `db:"-" json:"-"`
+	ImportOrigins     []ImportOrigin    `db:"-" json:"-"`
 	MessageFile       *MessageFile      `db:"-" json:"-"`
 	Creator           *User             `db:"-" json:"-"`
 	Room              *Room             `db:"-" json:"-"`
@@ -2700,6 +2917,7 @@ type tableMessage struct {
 	ClientMessageID   arel.SQLiteText[*Message]
 	CreatedAt         arel.Number[*Message, int64, int64, float64]
 	Boosts            childAssociation[Message, Boost]
+	ImportOrigins     childAssociation[Message, ImportOrigin]
 	MessageFile       childAssociation[Message, MessageFile]
 	Creator           sqlite.Association[Message, User]
 	Room              sqlite.Association[Message, Room]
@@ -2722,6 +2940,14 @@ var Messages = tableMessage{
 		}
 		row.Boosts = items
 	}).WithParent("messages", []string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
+	ImportOrigins: childAssociation[Message, ImportOrigin]{sqlite.NewAssociation("Message.ImportOrigins", relationImportOrigin(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Message, items []ImportOrigin) {
+		if items == nil {
+			items = []ImportOrigin{}
+		}
+		row.ImportOrigins = items
+	}).WithParent("messages", []string{"id"}).WithInverse("ImportOrigin.Message", func(child *ImportOrigin, owner *Message) { child.Message = owner }), &storeImportOrigin, childPlanner[ImportOrigin](opsImportOrigin{}).writePlan},
 	MessageFile: childAssociation[Message, MessageFile]{sqlite.NewAssociation("Message.MessageFile", relationMessageFile(), []string{"message_id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Message, items []MessageFile) {
@@ -3093,16 +3319,17 @@ func (opsPushSubscription) writePlan(row PushSubscription, collect bool) ([]any,
 }
 
 type Room struct {
-	revision      *Room        `db:"-" json:"-"`
-	ID            int64        `db:"id"`
-	Name          string       `db:"name"`
-	Type          string       `db:"type"`
-	CreatorID     int64        `db:"creator_id"`
-	UpdatedAt     int64        `db:"updated_at"`
-	MessagesCount int64        `db:"messages_count"`
-	Memberships   []Membership `db:"-" json:"-"`
-	Messages      []Message    `db:"-" json:"-"`
-	Creator       *User        `db:"-" json:"-"`
+	revision      *Room          `db:"-" json:"-"`
+	ID            int64          `db:"id"`
+	Name          string         `db:"name"`
+	Type          string         `db:"type"`
+	CreatorID     int64          `db:"creator_id"`
+	UpdatedAt     int64          `db:"updated_at"`
+	MessagesCount int64          `db:"messages_count"`
+	ImportOrigins []ImportOrigin `db:"-" json:"-"`
+	Memberships   []Membership   `db:"-" json:"-"`
+	Messages      []Message      `db:"-" json:"-"`
+	Creator       *User          `db:"-" json:"-"`
 }
 
 func snapshotRoom(row *Room) {
@@ -3148,6 +3375,7 @@ type tableRoom struct {
 	CreatorID     arel.Number[*Room, int64, int64, float64]
 	UpdatedAt     arel.Number[*Room, int64, int64, float64]
 	MessagesCount arel.Number[*Room, int64, int64, float64]
+	ImportOrigins childAssociation[Room, ImportOrigin]
 	Memberships   childAssociation[Room, Membership]
 	Messages      childAssociation[Room, Message]
 	Creator       sqlite.Association[Room, User]
@@ -3161,6 +3389,14 @@ var Rooms = tableRoom{
 	CreatorID:     arel.NumericColumn[*Room, int64, int64, float64]("creator_id"),
 	UpdatedAt:     arel.NumericColumn[*Room, int64, int64, float64]("updated_at"),
 	MessagesCount: arel.NumericColumn[*Room, int64, int64, float64]("messages_count"),
+	ImportOrigins: childAssociation[Room, ImportOrigin]{sqlite.NewAssociation("Room.ImportOrigins", relationImportOrigin(), []string{"room_id"}, func(row *Room) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Room, items []ImportOrigin) {
+		if items == nil {
+			items = []ImportOrigin{}
+		}
+		row.ImportOrigins = items
+	}).WithParent("rooms", []string{"id"}).WithInverse("ImportOrigin.Room", func(child *ImportOrigin, owner *Room) { child.Room = owner }), &storeImportOrigin, childPlanner[ImportOrigin](opsImportOrigin{}).writePlan},
 	Memberships: childAssociation[Room, Membership]{sqlite.NewAssociation("Room.Memberships", relationMembership(), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Room, items []Membership) {
@@ -3702,6 +3938,7 @@ type User struct {
 	Boosts            []Boost            `db:"-" json:"-"`
 	BotCredential     *BotCredential     `db:"-" json:"-"`
 	CustomEmojis      []CustomEmoji      `db:"-" json:"-"`
+	ImportOrigins     []ImportOrigin     `db:"-" json:"-"`
 	Memberships       []Membership       `db:"-" json:"-"`
 	Messages          []Message          `db:"-" json:"-"`
 	PushSubscriptions []PushSubscription `db:"-" json:"-"`
@@ -3761,6 +3998,7 @@ type tableUser struct {
 	Boosts            childAssociation[User, Boost]
 	BotCredential     childAssociation[User, BotCredential]
 	CustomEmojis      childAssociation[User, CustomEmoji]
+	ImportOrigins     childAssociation[User, ImportOrigin]
 	Memberships       childAssociation[User, Membership]
 	Messages          childAssociation[User, Message]
 	PushSubscriptions childAssociation[User, PushSubscription]
@@ -3818,6 +4056,14 @@ var Users = tableUser{
 		}
 		row.CustomEmojis = items
 	}).WithParent("users", []string{"id"}).WithInverse("CustomEmoji.Creator", func(child *CustomEmoji, owner *User) { child.Creator = owner }), &storeCustomEmoji, childPlanner[CustomEmoji](opsCustomEmoji{}).writePlan},
+	ImportOrigins: childAssociation[User, ImportOrigin]{sqlite.NewAssociation("User.ImportOrigins", relationImportOrigin(), []string{"user_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []ImportOrigin) {
+		if items == nil {
+			items = []ImportOrigin{}
+		}
+		row.ImportOrigins = items
+	}).WithParent("users", []string{"id"}).WithInverse("ImportOrigin.User", func(child *ImportOrigin, owner *User) { child.User = owner }), &storeImportOrigin, childPlanner[ImportOrigin](opsImportOrigin{}).writePlan},
 	Memberships: childAssociation[User, Membership]{sqlite.NewAssociation("User.Memberships", relationMembership(), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Membership) {

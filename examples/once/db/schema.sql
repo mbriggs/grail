@@ -279,6 +279,14 @@ CREATE TABLE custom_styles (
     css TEXT NOT NULL
 )
 ;
+CREATE TABLE import_origins (
+    key TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    room_id INTEGER REFERENCES rooms(id) ON DELETE CASCADE,
+    message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+    CHECK ((user_id IS NOT NULL) + (room_id IS NOT NULL) + (message_id IS NOT NULL) = 1)
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -335,6 +343,12 @@ CREATE INDEX visits_session ON visits(session_id)
 CREATE INDEX recent_searches ON searches(user_id, id DESC)
 ;
 CREATE INDEX webhook_bot ON webhook_deliveries(bot_id,room_id)
+;
+CREATE INDEX imported_users ON import_origins(user_id)
+;
+CREATE INDEX imported_rooms ON import_origins(room_id)
+;
+CREATE INDEX imported_messages ON import_origins(message_id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -527,3 +541,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216222400);
 INSERT INTO schema_migrations(version) VALUES (20261216224700);
 INSERT INTO schema_migrations(version) VALUES (20261216234000);
 INSERT INTO schema_migrations(version) VALUES (20261216235500);
+INSERT INTO schema_migrations(version) VALUES (20261217000500);

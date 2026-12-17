@@ -111,17 +111,8 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 			return nil, err
 		}
 	}
-	m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
-		Messages.ClientMessageID.Set(clientID), Messages.Body.Set(body.markup), Messages.CreatedAt.Set(time.Now().UnixMicro()))
+	m, err := d.persist(ctx, tx, room, user, clientID, time.Now().UnixMicro(), body, &file)
 	if err != nil {
-		return nil, err
-	}
-	if file.Filename != "" {
-		if err := d.store(ctx, tx, m.ID, &file); err != nil {
-			return nil, err
-		}
-	}
-	if err := indexMessage(ctx, tx, m.ID, body.indexText, file.Filename); err != nil {
 		return nil, err
 	}
 	if err := m.markUnread(ctx, tx); err != nil {
@@ -140,6 +131,25 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 		return nil, err
 	}
 	return payload, broadcastChange(ctx, tx, room, payload)
+}
+
+// Live posts and backdated imports share storage and indexing. Only live
+// posts mark rooms unread and schedule notifications.
+func (d Draft) persist(ctx context.Context, tx *sqlite.Tx, room, user int64, clientID string, created int64, body preparedBody, file *MessageFile) (Message, error) {
+	m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
+		Messages.ClientMessageID.Set(clientID), Messages.Body.Set(body.markup), Messages.CreatedAt.Set(created))
+	if err != nil {
+		return Message{}, err
+	}
+	if file.Filename != "" {
+		if err := d.store(ctx, tx, m.ID, file); err != nil {
+			return Message{}, err
+		}
+	}
+	if err := indexMessage(ctx, tx, m.ID, body.indexText, file.Filename); err != nil {
+		return Message{}, err
+	}
+	return m, nil
 }
 
 // History checks membership in the same statement that reads message bodies.

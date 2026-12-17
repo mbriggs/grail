@@ -132,9 +132,10 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Port Slack and Discord imports. Exercise archive limits, duplicate
-  imports, room and user mapping, downloads, stalled jobs, retries and
-  administrator progress updates against Once’s fixtures.
+- [ ] Connect the Slack and Discord history writer to administrator uploads,
+  the worker and progress updates. Exercise stalled claims, retries, avatar
+  downloads, archive cleanup and concurrent requests against Once. Compare
+  quoted mentions, local links and accounts without email in both browsers.
 - [ ] Compare mobile keyboards. Record the live push provider and OS
   delivery boundary in the final audit.
 - [ ] Measure large transfers under concurrent writes and slow clients.

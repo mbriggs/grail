@@ -6141,7 +6141,7 @@ The example owns both export formats. It uses the same source keys for
 replies, preserves decimal Slack timestamps and sorts a day or channel
 at a time. Disabling the sort by overlay failed TestMessageOrder and
 TestSlackResume. The latter verifies interruption and replay of the
-reader only. Durable deduplication and delivery remain open.
+reader only.
 
 Once’s Slack and Discord text suites passed 11 tests and 18 assertions.
 TestImportMarkup replays the 18 comparisons with deterministic local
@@ -6150,3 +6150,15 @@ through richtext.Scan. Conversion preserves mailto links, while Grail’s
 display policy strips their href. FuzzImportMarkup checks tags and signer
 counts before sanitization (8 KiB input cap, 682,422 executions in 30s).
 Removing escaping by overlay failed four seeds including a forged slot.
+
+SQLite replay of the same fixtures produced ten Slack messages and five
+Discord messages including file rows. A second pass fetched no files.
+The Slack download was stubbed. Discord read its bundled attachment.
+A trigger aborting the final origin insert rolled back people, posts,
+attachments, boosts and search rows. Removing the locked lookup by overlay
+made TestImportAtomicity fail with a duplicate key after two downloads
+crossed the same barrier. TestResumeHistory interrupts between commits,
+replays and recreates a deleted room. Source keys cascade on deletion.
+Quotes only copy same-room text. Accounts without an address currently
+use a random imports.invalid address and no password. The import worker,
+administrator UI and avatar transfer remain unverified.

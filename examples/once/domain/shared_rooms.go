@@ -157,27 +157,12 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 }
 
 func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) error {
-	members, err := json.Marshal(change.Users)
-	if err != nil {
-		return err
-	}
 	before, err := Memberships.Where(Memberships.RoomID.Eq(id)).All(ctx, tx)
 	if err != nil {
 		return err
 	}
-	involvement := "mentions"
-	if change.Type == Direct {
-		involvement = "everything"
-	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id,involvement)
- SELECT ?,id,? FROM users WHERE status='active' AND (? OR id IN (SELECT value FROM json_each(?))) ON CONFLICT(room_id,user_id) DO NOTHING`, id, involvement, change.Type == Open, string(members))
-	if err != nil {
+	if err := change.applyMembers(ctx, tx, id); err != nil {
 		return err
-	}
-	if change.Type == Closed {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE room_id=? AND user_id NOT IN (SELECT value FROM json_each(?))`, id, string(members)); err != nil {
-			return err
-		}
 	}
 	after, err := Memberships.Where(Memberships.RoomID.Eq(id)).All(ctx, tx)
 	if err != nil {
@@ -210,3 +195,20 @@ func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []Memb
 }
 
 func (r Room) Shared() bool { return r.Type == Open || r.Type == Closed }
+
+func (change RoomChange) applyMembers(ctx context.Context, tx *sqlite.Tx, id int64) error {
+	members, err := json.Marshal(change.Users)
+	if err != nil {
+		return err
+	}
+	involvement := "mentions"
+	if change.Type == Direct {
+		involvement = "everything"
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id,involvement)
+ SELECT ?,id,? FROM users WHERE status='active' AND (? OR id IN (SELECT value FROM json_each(?))) ON CONFLICT(room_id,user_id) DO NOTHING`, id, involvement, change.Type == Open, string(members))
+	if err == nil && change.Type == Closed {
+		_, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE room_id=? AND user_id NOT IN (SELECT value FROM json_each(?))`, id, string(members))
+	}
+	return err
+}

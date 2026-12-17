@@ -42,15 +42,20 @@ func CreateBot(ctx context.Context, db *sql.DB, actor int64, edit BotEdit) error
 		if !edit.valid() {
 			return ErrBot
 		}
-		// Bots cannot sign in. The authentication schema requires a unique address.
-		input := Registration{Name: edit.Name, Avatar: edit.Avatar}
-		bot, err := input.create(ctx, tx, rand.Text()+"@bots.invalid", "", "bot")
-		if err != nil {
-			return err
-		}
-		_, err = BotCredentials.Create(ctx, tx, BotCredentials.UserID.Set(bot.ID), BotCredentials.Token.Set(rand.Text()), BotCredentials.WebhookURL.Set(edit.WebhookURL))
+		_, err := createBot(ctx, tx, edit)
 		return err
 	})
+}
+
+func createBot(ctx context.Context, tx *sqlite.Tx, edit BotEdit) (User, error) {
+	// Bots cannot sign in. The authentication schema requires a unique address.
+	input := Registration{Name: edit.Name, Avatar: edit.Avatar}
+	bot, err := input.create(ctx, tx, rand.Text()+"@bots.invalid", "", "bot")
+	if err != nil {
+		return User{}, err
+	}
+	_, err = BotCredentials.Create(ctx, tx, BotCredentials.UserID.Set(bot.ID), BotCredentials.Token.Set(rand.Text()), BotCredentials.WebhookURL.Set(edit.WebhookURL))
+	return bot, err
 }
 
 func changeBot(ctx context.Context, db *sql.DB, actor, id int64, change func(*sqlite.Tx, User) error) error {

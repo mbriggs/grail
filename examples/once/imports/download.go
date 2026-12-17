@@ -1,0 +1,75 @@
+package imports
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"math"
+	"mime"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/mbriggs/grail/publichttp"
+	"github.com/mbriggs/grail/storage"
+)
+
+// Download returns nil for unavailable attachments. Never propagate a URL
+// error to a job record: Slack private download links contain credentials.
+func (p Plan) Download(ctx context.Context, channel string, file File, limit int64) (*storage.Upload, error) {
+	if limit == 0 {
+		limit = math.MaxInt64
+	}
+	if p.Source == "discord" && !remote(file.URL) {
+		data, err := p.Asset(channel, file.URL, limit)
+		if err != nil {
+			return nil, ctx.Err()
+		}
+		return storage.SpoolUpload(bytes.NewReader(data), file.Name, "", limit)
+	}
+	upload := download(ctx, publichttp.Transport{Timeout: 30 * time.Second}, file, limit)
+	if upload == nil {
+		return nil, ctx.Err()
+	}
+	return upload, nil
+}
+
+func remote(raw string) bool {
+	scheme, _, _ := strings.Cut(raw, ":")
+	return strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https")
+}
+
+func download(ctx context.Context, tr http.RoundTripper, file File, limit int64) *storage.Upload {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", file.URL, nil)
+	if err != nil {
+		return nil
+	}
+	client := http.Client{Transport: tr, CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		next.Header.Del("Referer")
+		if len(via) > 5 {
+			return errors.New("too many redirects")
+		}
+		return nil
+	}}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.ContentLength > limit {
+		return nil
+	}
+	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	ext := strings.ToLower(path.Ext(file.Name))
+	if kind == "text/html" && ext != ".htm" && ext != ".html" {
+		return nil
+	}
+	upload, err := storage.SpoolUpload(res.Body, file.Name, kind, limit)
+	if err != nil {
+		return nil
+	}
+	return upload
+}
