@@ -1,5 +1,5 @@
 import {cableConnection} from "./connection.mjs"
-import {messageAction, postWithClientID} from "./actions.mjs"
+import {deleteFrom, messageAction, postWithClientID} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -390,6 +390,24 @@ try {
   await tab.locator(".message--failed .lexxy-content").filter({hasText:"Keep me"}).waitFor()
   await tab.locator(".message--failed").getByRole("button",{name:"Dismiss"}).click()
   await restored("Keep me")
+  // A correct client ID in a stream for someone else or another room
+  // must leave the draft recoverable.
+  for (const [roomID,creator] of [[1,2],[2,1]]) {
+    await nextPost(path, route => {
+      const id = new URLSearchParams(route.request().postData()).get("message[client_message_id]")
+      assert.ok(id)
+      return route.fulfill({contentType:"text/vnd.turbo-stream.html",body:
+        `<turbo-stream action="append" target="messages_room_${roomID}"><template>
+          <article id="message_999" data-message-id="999" data-client-message-id="${id}" data-creator="${creator}">
+            <div class="message__body"><message-content>Wrong delivery</message-content></div>
+          </article>
+        </template></turbo-stream>`})
+    })
+    await field.press("Enter")
+    await tab.locator(".message--failed").getByRole("button",{name:"Dismiss"}).click()
+    await restored("Keep me")
+    assert.equal(await tab.locator('article[data-message-id="999"]').count(),0)
+  }
   await room(1)
   await restored("Keep me")
   let release
@@ -631,13 +649,7 @@ try {
 
   // Leave the open tab's cookies intact, including the stale session token.
   const elsewhere = await request.newContext({storageState:await context.storageState()})
-  const remove = async path => {
-    const token = await tab.locator("form:has(#composer) [name=authenticity_token]").inputValue()
-    const response = await elsewhere.delete(url + path, {
-      headers:{"X-CSRF-Token":token, Accept:"text/html"}, maxRedirects:0
-    })
-    assert.ok([302,303].includes(response.status()), path + " " + response.status())
-  }
+  const remove = path => deleteFrom(tab, elsewhere, path)
   await room(1)
   const cached = await elsewhere.get(url + emojiPath)
   assert.equal(cached.status(),200)

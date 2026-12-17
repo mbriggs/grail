@@ -14,3 +14,11 @@ export function postWithClientID(page, text, id) {
     return response.status
   }, {text,id})
 }
+
+export async function deleteFrom(page, session, path) {
+  const token = await page.locator("form:has(#composer) [name=authenticity_token]").inputValue()
+  const response = await session.delete(new URL(path,page.url()).href, {
+    headers:{"X-CSRF-Token":token, Accept:"text/html"}, maxRedirects:0
+  })
+  if (![302,303].includes(response.status())) throw new Error(path + " " + response.status())
+}

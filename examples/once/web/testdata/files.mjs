@@ -1,8 +1,8 @@
-import {messageAction} from "./actions.mjs"
+import {deleteFrom, messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
+const {chromium, request:api} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
@@ -212,11 +212,15 @@ try {
   await share.click()
   await assertShared("other.png",other)
   await close.click()
+  const stream = body => route => route.fulfill({contentType:"text/vnd.turbo-stream.html",body})
+  const previous = await picture.evaluate(link => link.closest("article").outerHTML)
   for (const [name, refuse] of [
     ["offline.png",route => route.abort()],
     ["gone.png",route => route.fulfill({status:404})],
     ["expired.png",route => route.fulfill({status:302,headers:{Location:url+"/session/new"}})],
-    ["empty.png",route => route.fulfill({status:204})]
+    ["empty.png",route => route.fulfill({status:204})],
+    ["blank-stream.png",stream("")],
+    ["stale-stream.png",stream(`<turbo-stream action="append" target="messages_room_1"><template>${previous}</template></turbo-stream>`)]
   ]) {
     fault = refuse
     await input.setInputFiles(file(name))
@@ -226,6 +230,7 @@ try {
     assert.equal(await status.textContent(),"")
     assert.equal(page.url(),url+"/rooms/1")
   }
+  fault = null
   // A second client adds a file while this reader has the text menu open.
   const options = quoted.getByRole("button",{name:"Message options"})
   await options.click()
@@ -267,6 +272,26 @@ try {
   await panel.locator('a[download="other.png"]').waitFor()
   await editor.press("ArrowUp")
   assert.ok(await panel.getByRole("link",{name:"Close editor and discard changes"}).evaluate(a=>a===document.activeElement))
+  // Let the server revoke access while the upload is in flight. Keep the
+  // original browser cookies so the second POST reaches authentication.
+  const elsewhere = await api.newContext({storageState:await context.storageState()})
+  for (const [room,remove,name,code] of [[2,"/rooms/2","removed.png",404],[1,"/session","logout.png",303]]) {
+    const path = url+"/rooms/"+room
+    await page.goto(path)
+    await editor.waitFor()
+    await input.setInputFiles(file(name))
+    const response = page.waitForResponse(r => r.url() === path+"/messages" && r.request().method() === "POST")
+    await page.route(path+"/messages", async route => {
+      if (route.request().method() !== "POST") return route.fallback()
+      await deleteFrom(page, elsewhere, remove)
+      await route.continue()
+    })
+    await send.click()
+    assert.equal((await response).status(),code)
+    await page.locator(".message--failed").filter({hasText:name}).waitFor()
+    assert.equal(page.url(),path)
+  }
+  await elsewhere.dispose()
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

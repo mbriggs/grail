@@ -610,7 +610,7 @@ bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
 bin/rails test test/system/{presence,unread_rooms,closing_notifications}_test.rb
 bin/rails test test/system/{message_id_spoofing,reconnecting,catching_up_after_a_dropped_connection,messages_removed_while_away}_test.rb
 bin/rails test test/system/sending_messages_test.rb:68:88
-bin/rails test test/system/sharing_files_test.rb test/controllers/messages_controller_test.rb:86
+bin/rails test test/system/{sharing_files,uploading_files}_test.rb test/controllers/messages_controller_test.rb:86
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
 bundle exec ruby -Itest ../grail/examples/once/testdata/message_pages.rb
 RICH=1 bundle exec ruby -Itest ../grail/examples/once/testdata/message_pages.rb

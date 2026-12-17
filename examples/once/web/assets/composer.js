@@ -28,7 +28,7 @@ configure({
 })
 
 // Keep the native form usable until the editor module has loaded.
-export function compose(timeline, receive, signal) {
+export function compose(timeline, confirmPost, signal) {
   timeline.addEventListener("turbo:frame-load", event => edit(event.target))
   timeline.querySelectorAll("turbo-frame").forEach(edit)
   const field = document.getElementById("composer")
@@ -113,10 +113,10 @@ export function compose(timeline, receive, signal) {
     }
   }, true)
 
-  deliver(timeline, editor, form, status, receive, signal, () => toolbar(false))
+  deliver(timeline, editor, form, status, confirmPost, signal, () => toolbar(false))
 }
 
-function deliver(timeline, editor, form, status, receive, signal, resetToolbar) {
+function deliver(timeline, editor, form, status, confirmPost, signal, resetToolbar) {
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
   const sounds = new Set(outbox.dataset.sounds.split(" "))
@@ -257,7 +257,7 @@ function deliver(timeline, editor, form, status, receive, signal, resetToolbar) 
           throw new Error("Message rejected")
         }
         const stream = await response.text()
-        if (pending.has(id)) receive(stream)
+        if (pending.has(id)) confirmPost(stream, id)
         acknowledge(id)
       } catch {
         if (!pending.has(id)) return

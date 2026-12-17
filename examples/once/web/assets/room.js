@@ -291,9 +291,13 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     button.onclick = () => extend(button === earlier ? "before" : "after")
   }
 
+  function parseStream(html) {
+    return parser.parseFromString(html, "text/html").querySelector("turbo-stream")
+  }
+
   function receive(html) {
     if (signal.aborted) return
-    const stream = parser.parseFromString(html, "text/html").querySelector("turbo-stream")
+    const stream = parseStream(html)
     if (!stream) return
     if (pending) pending.push(stream)
     else apply(stream)
@@ -304,9 +308,15 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   // a gap. Keep following the send if Cable reconnects during the read.
   let subscribed = false
   let followSend = false
-  function sent(html) {
+  function sent(html, clientID) {
     if (signal.aborted) return
-    if (later.hidden && !pending) return receive(html)
+    // Only an append for this submission can clear its pending copy.
+    const stream = parseStream(html)
+    const post = stream?.querySelector("template")?.content.firstElementChild
+    if (!post?.dataset.messageId || stream.getAttribute("action") !== "append" ||
+        stream.getAttribute("target") !== timeline.id || post.dataset.creator !== timeline.dataset.viewer ||
+        post.dataset.clientMessageId !== clientID) throw new Error("Unconfirmed message")
+    if (later.hidden && !pending) return apply(stream)
     followSend = true
     if (subscribed) synchronize()
   }

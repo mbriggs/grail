@@ -6207,6 +6207,17 @@ inconclusive under load. No framework, generator or SQL changes.
 
 ### Campfire message files
 
+Once’s five upload system tests passed 31 assertions. Its uploader
+checks the media type and the message controller reconciles pending
+items as posts appear. Grail cleared a pending file on an empty 200
+stream. [Chromium](examples/once/web/testdata/files.mjs) now checks
+empty and stale replies, a rejected upload followed by a successful
+one, and real room deletion and logout during upload. The
+[composer](examples/once/web/testdata/composer.mjs) keeps the draft
+when the client ID matches but the room or author differs. Removing
+the author check lost the draft in Chromium. Campfire owns these
+checks because its message template defines the identifiers.
+
 [Once attachment edits](examples/once/testdata/grail_attachment_edit_test.rb)
 passed 21 assertions. TestReplaceMessageFile checks omitted, changed and
 cleared captions, filename indexing, permissions and rollback on broadcast
