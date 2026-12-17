@@ -7295,3 +7295,12 @@ two reads. The split-read overlay accepted the socket even though the
 permissions never overlapped. One SQLite snapshot rejects it. The focused
 domain and channel tests passed under -race, and Once passed 31 channel
 tests with 53 assertions.
+
+TestConcurrentMessageDelivery opens 128 SQLite room subscriptions before
+publication. The 32 active readers received the original render. Losing
+64 sessions and 32 memberships stopped delivery. Omitting the delivery
+check in an overlay failed all 96 denials. A new socket received only
+the next post. Chromium passed TestBrowserCatchUp and all seven
+PostgreSQL message stream tests passed under -race. PostgreSQL resolves
+queued IDs against current state. SQLite follows Once's rendered events
+for live sockets and refreshes history over HTTP on reconnect.

@@ -639,7 +639,11 @@ viewports and changes below the visible area.
 
 [The delivery test](web/messages_test.go) checks identical HTTP and
 retained Turbo Stream payloads, rollback on broadcast failure, and loss
-of membership between enqueue and delivery. A final socket write can
+of membership between enqueue and delivery. [Concurrent readers](web/delivery_test.go)
+share the rendered payload but each socket checks its own permissions.
+An existing subscription receives queued events in publication order,
+so an edit can follow an older version. A new subscription starts at
+the current topic position and catches up over HTTP. A final socket write can
 still race revocation. Stream names are scoped to one server process.
 Restarting requires refreshing the page. The [worker](cmd/worker/main.go)
 trims broadcast payloads after 24 hours. Topic positions survive trimming.

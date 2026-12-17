@@ -6,7 +6,7 @@ presence_channel 8,17,23,29 | web.TestPresenceIdentity | Authorize by session an
 presence_channel 35,53,62 | domain.TestPresence | Track each tab's visit independently.
 presence_channel 43 | domain.TestRoomRead | The private directory stream carries the read timestamp.
 presence_channel 73,83 | web.TestPresenceIdentity | Close after membership deletion. Grail rejects further actions where Once ignores them.
-room_messages_channel 11,20,28,41,49,57 | domain.TestRoomSession,web.TestMessageDelivery,web.TestPrivateRoomStreams | Verify the signed room, reject missing or corrupted names and recheck membership after revocation.
+room_messages_channel 11,20,28,41,49,57 | domain.TestRoomSession,web.TestMessageDelivery,web.TestConcurrentMessageDelivery,web.TestPrivateRoomStreams | Verify the signed room, reject missing or corrupted names and recheck membership after revocation.
 room_messages_channel 71 | web.TestSocketSession | No generic Turbo channel is registered.
 room_messages_channel 79 | web.TestSidebarIdentity | Room lists use a private sidebar channel instead of a generic Turbo stream.
 unread_rooms_channel 4 | web.TestSidebarIdentity | The session selects the stream even if the client supplies another user.

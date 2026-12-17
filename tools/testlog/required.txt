@@ -687,6 +687,7 @@ github.com/mbriggs/grail/examples/once/web.TestUpgradePage
 github.com/mbriggs/grail/examples/once/web.TestHealth
 github.com/mbriggs/grail/examples/once/web.TestRequestIDs
 github.com/mbriggs/grail/examples/once/web.TestMessageDelivery
+github.com/mbriggs/grail/examples/once/web.TestConcurrentMessageDelivery
 github.com/mbriggs/grail/examples/once/web.TestMessageLinks
 github.com/mbriggs/grail/examples/once/web.TestPasswordRecovery
 github.com/mbriggs/grail/examples/once/cmd/reset-password.TestAdminReset
