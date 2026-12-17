@@ -95,7 +95,9 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	root.Scope("messages/{message}").Resources("boosts", "id", Boosts{ApplicationController: base}.actions())
 	messages := room.Resources("messages", "id", Messages{ApplicationController: base}.actions())
 	messages.Resource("attachment", web.BindActions(Attachments{base}, web.Methods[*Attachments]{Show: (*Attachments).Show}))
-	root.Scope("autocompletable").Resources("custom_emojis", "id", EmojiSuggestions{base}.actions())
+	suggestions := root.Scope("autocompletable")
+	suggestions.Resources("users", "id", UserSuggestions{base}.actions())
+	suggestions.Resources("custom_emojis", "id", EmojiSuggestions{base}.actions())
 	room.Resources("mentions", "id", Mentions{base}.actions())
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)

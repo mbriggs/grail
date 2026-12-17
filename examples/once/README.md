@@ -173,6 +173,12 @@ all messages, off and hidden. A hidden room stays on this list so you
 can restore it to the sidebar. Direct conversations switch between
 all messages and off.
 
+Choose **New direct conversation** and type part of a name. Use the
+arrow keys and Enter or Tab to add someone. Backspace in an empty field
+removes the last person. Choose **Start Ping** to open the conversation.
+**Choose from all people** works without JavaScript. Closed rooms with
+more than 20 people show a filter that keeps checked names selected.
+
 Under **Appearance**, choose **Always light**, **Always dark** or
 **Same as device**. The preference stays in this browser. Other tabs
 pick it up when you return to them.

@@ -5980,6 +5980,18 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+### Campfire pings
+
+All five Once autocomplete controller tests passed. StartingPingsTest
+timed out at sidebar sign-in twice and passed with a diagnostic 15-second
+Capybara wait. Grail's TestBrowserRoomPeople failed on the missing
+combobox before the port and passed twice after. TestPingSuggestions
+checks the result cap, Unicode, revoked access and directory fallback.
+The JSON client inserts names as text instead of parsing HTML entities.
+Both pickers share keyboard and request handling in Campfire. The normal
+ping form skips the directory query. Each search returns up to 20 people
+but can scan every active name to match Unicode in Go.
+
 ### Campfire closed-room membership
 
 Once's `test/system/filtering_people_test.rb` passed 22 assertions.

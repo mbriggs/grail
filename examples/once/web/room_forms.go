@@ -51,6 +51,7 @@ type roomForm struct {
 	Direct, Editable, Deletable bool
 	DeletePath                  string
 	People                      []domain.RoomPerson
+	Ping                        bool
 }
 
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
@@ -103,6 +104,10 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 
 func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error) {
 	form := roomForm{Editable: room.ID == 0 || c.Kind != domain.Direct, Name: room.Name, Direct: c.Kind == domain.Direct, Action: string(c.Paths), Method: "POST"}
+	if form.Direct && room.ID == 0 && !c.Request.URL.Query().Has("list") {
+		form.Ping = true
+		return form, nil
+	}
 	if room.ID != 0 {
 		form.Action = c.Paths.Show(room.ID)
 		form.Method = "PATCH"

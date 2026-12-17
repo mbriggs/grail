@@ -1,0 +1,72 @@
+// One active request and one highlighted option per field. Abort on blur,
+// dismissal or new input, even while the response body is being decoded.
+export function combobox(input, suggestions, choose, cancel) {
+  const menu = input.form.querySelector("[role=listbox]")
+  let pending, selected
+
+  function close() {
+    pending?.abort()
+    menu.replaceChildren()
+    menu.classList.remove("lexxy-prompt-menu--visible")
+    input.setAttribute("aria-expanded", "false")
+    input.removeAttribute("aria-activedescendant")
+    selected = null
+  }
+
+  function select(item) {
+    selected?.setAttribute("aria-selected", "false")
+    selected = item
+    item.setAttribute("aria-selected", "true")
+    input.setAttribute("aria-activedescendant", item.id)
+    item.scrollIntoView({block:"nearest"})
+  }
+
+  function insert(item) {
+    close()
+    choose(item.choice)
+    input.focus()
+  }
+
+  input.addEventListener("input", async () => {
+    close()
+    pending = new AbortController()
+    const {signal} = pending
+    try {
+      const choices = await suggestions(signal)
+      if (signal.aborted || !input.isConnected || !choices) return
+      for (const choice of choices) {
+        const item = document.createElement("li")
+        item.className = "lexxy-prompt-menu__item"
+        item.id = menu.id + "-option-" + menu.childElementCount
+        item.setAttribute("role", "option")
+        item.choice = choice
+        item.append(choice.label)
+        item.onmousedown = event => { event.preventDefault(); insert(item) }
+        menu.append(item)
+      }
+      if (menu.firstElementChild) {
+        menu.classList.add("lexxy-prompt-menu--visible")
+        input.setAttribute("aria-expanded", "true")
+        select(menu.firstElementChild)
+      }
+    } catch (err) {
+      if (!signal.aborted) console.error("Suggestion lookup failed", err)
+    } finally {
+      if (pending?.signal === signal) pending = null
+    }
+  })
+  input.addEventListener("blur", close)
+  input.addEventListener("keydown", event => {
+    if (event.isComposing) return
+    if (event.key === "Escape") {
+      if (selected || pending && !pending.signal.aborted) close()
+      else cancel?.()
+    } else if (!selected) return
+    else if (event.key === "ArrowDown") select(selected.nextElementSibling || menu.firstElementChild)
+    else if (event.key === "ArrowUp") select(selected.previousElementSibling || menu.lastElementChild)
+    else if (event.key === "Enter" || event.key === "Tab") insert(selected)
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  })
+}

@@ -20,7 +20,12 @@ import (
 
 var messageLinks = richtext.LinkPolicy{LocalPaths: true, Mailto: true}
 
-type Suggestion struct{ Name, Token string }
+type Suggestion struct {
+	ID     int64  `json:"value"`
+	Name   string `json:"name"`
+	Token  string `json:"sgid"`
+	Avatar string `json:"avatar_url"`
+}
 
 type attachmentKeys struct {
 	user, emoji, file *signed.Verifier[string]
@@ -69,24 +74,33 @@ func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query stri
 	if _, err := RoomHeader(ctx, db, viewer, room); err != nil {
 		return nil, err
 	}
+	return suggestUsers(ctx, db, query, ` JOIN memberships m ON u.id=m.user_id
+ JOIN memberships viewer ON viewer.room_id=m.room_id AND viewer.user_id=?
+ WHERE m.room_id=? AND u.status='active'`, viewer, room)
+}
+
+func DirectorySuggestions(ctx context.Context, db *sql.DB, query string) ([]Suggestion, error) {
+	return suggestUsers(ctx, db, query, " WHERE u.status='active'")
+}
+
+func suggestUsers(ctx context.Context, db *sql.DB, query, scope string, args ...any) ([]Suggestion, error) {
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name FROM users u JOIN memberships m ON u.id=m.user_id
- JOIN memberships viewer ON viewer.room_id=m.room_id AND viewer.user_id=?
- WHERE m.room_id=? AND u.status='active' ORDER BY u.name,u.id`, viewer, room)
+	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,`+avatarFields+` FROM users u`+avatarJoins+scope+` ORDER BY lower(u.name),u.id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	fold := cases.Fold()
 	query = fold.String(query)
-	var list []Suggestion
+	list := []Suggestion{}
 	for len(list) < 20 && rows.Next() {
 		var id int64
 		var name string
-		if err := rows.Scan(&id, &name); err != nil {
+		var link avatarLink
+		if err := rows.Scan(&id, &name, &link.secret, &link.version); err != nil {
 			return nil, err
 		}
 		if !strings.Contains(fold.String(name), query) {
@@ -96,7 +110,11 @@ func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query stri
 		if err != nil {
 			return nil, err
 		}
-		list = append(list, Suggestion{name, token})
+		avatar, err := link.path(id, name)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, Suggestion{ID: id, Name: name, Token: token, Avatar: avatar})
 	}
 	return list, rows.Err()
 }
