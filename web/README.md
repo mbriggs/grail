@@ -881,6 +881,11 @@ outside this middleware. Incoming IDs are ignored so callers cannot
 choose a log key. Mount public cacheable files separately so a shared
 response cannot replay a previous request's ID.
 
+To trace rejected forms too, put `RequestIDs` outside form protection.
+[Campfire](../examples/once/web/routes.go) wraps its dynamic mux once
+for bots and browser requests. Only browser requests pass through form
+protection. Cacheable files stay on the outer mux.
+
 Jobs enqueued with the request context inherit the identifier in their
 [environment](../job/README.md#request-correlation).
 [Stockroom](../examples/store/observe.go) attaches its own logger
@@ -888,8 +893,10 @@ and times queries through pgx.
 
 ## Request failures
 
-Wrap the mux directly with `web.ReportErrors` so [subscribers](../report/README.md)
-on the request context see the matched route pattern. Reports use source
+Wrap the mux with `web.ReportErrors` so [subscribers](../report/README.md)
+on the request context see the matched route pattern. Bound controller
+actions preserve the inner match across middleware that copies the request.
+For plain HTTP handlers, wrap the matching mux directly. Reports use source
 `application.action_dispatch` and omit concrete URLs and query strings.
 Without a subscriber, the fallback logger includes the route pattern and error type.
 A controller filter can add fields to the current request. Derive the

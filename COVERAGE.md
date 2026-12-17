@@ -5447,6 +5447,15 @@ Build and allocation costs were unmeasured.
 
 ## Fresh Campfire
 
+[Request IDs](examples/once/web/routes_test.go) were missing on rejected
+forms. One middleware stack now covers dynamic browser and bot requests.
+Before the fix, a controller panic behind form protection reported `/`
+in `TestFilterReports`. It now reports the inner route even when a filter
+changes the pattern on a derived request. [Bot authentication](examples/once/web/bot_messages_test.go)
+against a closed database produces one report with the response ID and
+no bot key in the fields. Once's log scrubber passed 33 assertions in
+eight tests. Grail logs route patterns and omits concrete request URLs.
+
 `TestHeadResponse` checks empty responses through dispatch, including
 staged Location headers and rejection of invalid final statuses. Forcing
 200 in an overlay failed the test. Campfire uses `web.Head` at 62 former

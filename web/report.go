@@ -11,17 +11,16 @@ import (
 
 const requestSource = "application.action_dispatch"
 
-// A controller may derive a new request in a filter. Carry its context
-// across panic unwinding without changing the panic value or the original
-// request's route pattern.
+// The innermost mux may match a copy of the middleware request. Preserve
+// its pattern even when a controller filter derives another request.
 type panicContextKey struct{}
 
 func rememberPanicContext(original, current *http.Request) {
-	if current == nil || current == original {
-		return
-	}
 	if slot, ok := original.Context().Value(panicContextKey{}).(*atomic.Pointer[http.Request]); ok {
-		slot.Store(current)
+		if current != nil && current != original {
+			original = original.WithContext(current.Context())
+		}
+		slot.Store(original)
 	}
 }
 
@@ -45,7 +44,10 @@ func ReportErrors(next http.Handler) http.Handler {
 			if !ok {
 				err = fmt.Errorf("web: panic of type %T", v)
 			}
-			reportRequest(r, slot.Load(), err)
+			if matched := slot.Load(); matched != nil {
+				r = matched
+			}
+			reportRequest(r, nil, err)
 			panic(v)
 		}()
 		next.ServeHTTP(w, r)

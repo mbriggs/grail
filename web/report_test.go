@@ -374,7 +374,7 @@ func (*reportController) Filters() Filters[*reportController] {
 }
 
 func TestFilterReports(t *testing.T) {
-	for _, mode := range []string{"action", "panic", "rollback", "cancel", "direct", "child"} {
+	for _, mode := range []string{"action", "panic", "nested", "rollback", "cancel", "direct", "child"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -392,6 +392,9 @@ func TestFilterReports(t *testing.T) {
 			})
 			actions := BindActions(reportController{cancel: cancel, failure: failure, mode: mode}, Methods[*reportController]{Show: func(c *reportController, ctx context.Context) (Response, error) {
 				switch mode {
+				case "nested":
+					c.Request.Pattern = "private"
+					panic(c.failure)
 				case "panic":
 					panic(c.failure)
 				case "rollback":
@@ -409,11 +412,17 @@ func TestFilterReports(t *testing.T) {
 			}})
 			mux := http.NewServeMux()
 			mux.HandleFunc("GET /orders/{id}", actions.Show)
+			if mode == "nested" {
+				outer := http.NewServeMux()
+				outer.Handle("/", Forms(mux))
+				mux = outer
+			}
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(ctx, "GET", "/orders/secret?key=private", nil)
+			panics := mode == "panic" || mode == "nested"
 			func() {
 				defer func() {
-					if v := recover(); (mode == "panic" && v != failure) || (mode != "panic" && v != nil) {
+					if v := recover(); (panics && v != failure) || (!panics && v != nil) {
 						t.Errorf("unexpected panic %v", v)
 					}
 				}()
@@ -439,7 +448,7 @@ func TestFilterReports(t *testing.T) {
 			if mode != "direct" && e.Fields["route"] != "GET /orders/{id}" {
 				t.Fatalf("route %q", e.Fields["route"])
 			}
-			if mode != "panic" && w.Code != 500 {
+			if !panics && w.Code != 500 {
 				t.Fatal(w.Code)
 			}
 		})

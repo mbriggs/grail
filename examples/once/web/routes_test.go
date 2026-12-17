@@ -21,3 +21,31 @@ func TestHealth(t *testing.T) {
 		client.Do(req, want)
 	}
 }
+
+func TestRequestIDs(t *testing.T) {
+	app, err := web.Routes(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://campfire.example")
+	seen := map[string]bool{"": true, "caller": true}
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{"POST", "/session", 403},
+		{"GET", "/rooms/1", 302},
+		{"POST", "/rooms/1/bot/messages", 303},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		r.Header.Set("X-Request-ID", "caller")
+		id := client.Do(r, tc.status).Header().Get("X-Request-ID")
+		if seen[id] {
+			t.Errorf("%s returned missing or reused ID %q", tc.path, id)
+		}
+		seen[id] = true
+	}
+	if id := client.Get("/service-worker.js", 200).Header().Get("X-Request-ID"); id != "" {
+		t.Error("cacheable response carries a request ID")
+	}
+}

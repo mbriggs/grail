@@ -10,7 +10,7 @@ type BotBoosts struct{ BotAccess }
 
 func (c BotBoosts) actions() web.Actions {
 	c.Views = loadViews(appendBoost, removeBoost)
-	return web.BindActions(c, web.Methods[*BotBoosts]{Create: (*BotBoosts).Create, Destroy: (*BotBoosts).Destroy}, botRequests)
+	return web.BindActions(c, web.Methods[*BotBoosts]{Create: (*BotBoosts).Create, Destroy: (*BotBoosts).Destroy})
 }
 
 type apiBoost struct {

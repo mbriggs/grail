@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -83,6 +85,20 @@ func TestBotMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	post(api, "Bearer "+bot.Key(), "revoked", 404)
+
+	// A failed authentication query must identify the route without logging the key.
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var events []report.Event
+	ctx = report.WithSubscriber(ctx, "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
+	w := client.Do(httptest.NewRequestWithContext(ctx, "GET", path, nil), 500)
+	id := w.Header().Get("X-Request-ID")
+	if len(events) != 1 || id == "" || events[0].Fields["request_id"] != id ||
+		events[0].Fields["route"] != "GET /rooms/{room}/{bot_key}/messages" ||
+		strings.Contains(fmt.Sprint(events[0].Fields), bot.Key()) || strings.Contains(w.Body.String(), bot.Key()) {
+		t.Fatal("expected one correlated bot failure without credentials")
+	}
 }
 
 type onRead struct {

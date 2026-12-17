@@ -96,11 +96,7 @@ func (c BotMessages) actions() web.Actions {
 		Create:  (*BotMessages).Create,
 		Update:  (*BotMessages).Update,
 		Destroy: (*BotMessages).Destroy,
-	}, botRequests)
-}
-
-func botRequests(next http.HandlerFunc) http.HandlerFunc {
-	return web.RequestIDs(web.ReportErrors(next)).ServeHTTP
+	})
 }
 
 func (c *BotMessages) Create(ctx context.Context) (web.Response, error) {

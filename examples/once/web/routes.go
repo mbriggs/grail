@@ -175,7 +175,8 @@ func Routes(db *sql.DB) (*Application, error) {
 	handler := routes(base, names, passwords, uploads, public)
 	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: limit, uploads: uploads}
 	boosts := BotBoosts{BotAccess: bots.BotAccess}
-	web.NewRoutes(public).Scope("rooms/{room}/{bot_key}").
+	dynamic := http.NewServeMux()
+	web.NewRoutes(dynamic).Scope("rooms/{room}/{bot_key}").
 		Resources("messages", "message", bots.actions()).
 		Resources("boosts", "id", boosts.actions())
 	public.HandleFunc("GET /qr_code/{id}", qrCode)
@@ -191,20 +192,21 @@ func Routes(db *sql.DB) (*Application, error) {
 	if limit == 0 {
 		forms.MaxMultipartBytes = math.MaxInt64
 	}
-	browser := uploads.Handler(web.RequestIDs(web.ReportErrors(handler)))
+	browser := uploads.Handler(handler)
 	regular := forms.Handler(browser)
-	public.Handle("/", regular)
+	dynamic.Handle("/", regular)
 	// Only opaque exports bypass the form size limit. The action authenticates
 	// the administrator before reading the stream. Multipart keeps its cap.
 	forms.MaxBytes = math.MaxInt64
 	stream := forms.Handler(browser)
-	public.HandleFunc("POST "+importsPath, func(w http.ResponseWriter, r *http.Request) {
+	dynamic.HandleFunc("POST "+importsPath, func(w http.ResponseWriter, r *http.Request) {
 		if importStream(r) {
 			stream.ServeHTTP(w, r)
 			return
 		}
 		regular.ServeHTTP(w, r)
 	})
+	public.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
 	return &Application{public, sockets}, nil
 }
 
