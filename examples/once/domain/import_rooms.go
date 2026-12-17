@@ -11,6 +11,7 @@ import (
 )
 
 func (h history) run(ctx context.Context) error {
+	photos := make(importPhotos)
 	for index, source := range h.plan.Rooms {
 		var id int64
 		err := h.change(ctx, func(tx *sqlite.Tx) error {
@@ -22,6 +23,7 @@ func (h history) run(ctx context.Context) error {
 			return err
 		}
 		if err := h.plan.Messages(source, func(m imports.Message) error {
+			photos.collect(m)
 			return h.write(ctx, id, m)
 		}); err != nil {
 			return err
@@ -38,7 +40,7 @@ func (h history) run(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return h.avatars(ctx, photos)
 }
 
 func (h history) room(ctx context.Context, tx *sqlite.Tx, source imports.Room) (int64, error) {

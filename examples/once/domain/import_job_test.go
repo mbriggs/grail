@@ -18,6 +18,7 @@ func importArchive(t *testing.T) *storage.Upload {
 	if err != nil {
 		t.Fatal(err)
 	}
+	raw = bundledDiscord(t, raw)
 	file, err := storage.SpoolUpload(bytes.NewReader(raw), "channels.zip", "application/zip", int64(len(raw)))
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +72,7 @@ func TestQueuedImport(t *testing.T) {
 	if _, err := RetryImport(ctx, db, 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, db, map[string]int{"import_parts": 0, "grail_jobs_pending": 0, "messages": 5})
+	checkHistory(t, db, map[string]int{"import_parts": 0, "grail_jobs_pending": 0, "messages": 5, "avatars": 2})
 }
 
 func TestStalledImport(t *testing.T) {

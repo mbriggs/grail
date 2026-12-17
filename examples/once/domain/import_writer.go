@@ -32,11 +32,11 @@ type history struct {
 	fetch   func(context.Context, string, imports.File) (*storage.Upload, error)
 }
 
-func (h history) download(ctx context.Context, channel string, file imports.File) (*storage.Upload, error) {
+func (h history) download(ctx context.Context, channel string, file imports.File, limit int64) (*storage.Upload, error) {
 	if h.fetch != nil {
 		return h.fetch(ctx, channel, file)
 	}
-	return h.plan.Download(ctx, channel, file, h.limit)
+	return h.plan.Download(ctx, channel, file, limit)
 }
 
 type importedFile struct {
@@ -57,7 +57,7 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 	}
 	var files []importedFile
 	for _, src := range m.Files {
-		upload, err := h.download(ctx, m.Path, src)
+		upload, err := h.download(ctx, m.Path, src, h.limit)
 		if err != nil {
 			return err
 		}

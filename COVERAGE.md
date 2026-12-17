@@ -6167,5 +6167,12 @@ failure to check rollback of the receipt and archive. TestStalledImport
 expires a processing attempt, retries it and rejects late progress and
 completion. Removing the attempt predicate by overlay lets the old worker
 write. TestWaitingImport and TestImportFailures cover serialization and
-archive retention on failure. The administrator UI and avatar transfer
-remain unverified.
+archive retention on failure.
+
+TestImportHistory checks WebP portraits from stubbed Slack downloads and
+Discord files bundled with backslash paths. TestImportAvatar interrupts
+after posts commit, resumes with a single SQLite connection and changes a
+password and profile photo during downloads. Removing the final eligibility
+check by overlay caused a duplicate avatar insert. Grail applies the same
+1 MiB input and 512 pixel bounds as profile uploads. Live CDN delivery and
+the administrator UI remain unverified.

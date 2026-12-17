@@ -1,10 +1,14 @@
 package domain
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"image"
+	"image/png"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -14,6 +18,53 @@ import (
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
 )
+
+func avatarPNG(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// Exercise Windows-style bundled asset paths in the worker without
+// making live requests to the Discord CDN.
+func bundledDiscord(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	add := func(name string, data []byte) {
+		f, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range archive.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		data, err := fs.ReadFile(archive, f.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = bytes.ReplaceAll(data, []byte("https://cdn.discordapp.com/avatars/"), []byte(`general.json_Files\\`))
+		add(f.Name, data)
+	}
+	add("general.json_Files/1/a.png", avatarPNG(t))
+	add("general.json_Files/2/b.png", avatarPNG(t))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
 
 func exportHistory(t *testing.T, source string) history {
 	t.Helper()
@@ -25,6 +76,9 @@ func exportHistory(t *testing.T, source string) history {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if source == "discord" {
+		b = bundledDiscord(t, b)
+	}
 	plan, err := imports.Inspect(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +88,9 @@ func exportHistory(t *testing.T, source string) history {
 			return plan.Download(ctx, path, f, 1024)
 		}
 		data := []byte("Ship it")
+		if f.Name == "avatar" {
+			data = avatarPNG(t)
+		}
 		return storage.SpoolUpload(bytes.NewReader(data), f.Name, "", 1024)
 	}}
 }
@@ -63,13 +120,15 @@ func TestImportHistory(t *testing.T) {
 			}
 			checkHistory(t, h.db, map[string]int{
 				"memberships WHERE unread_at IS NOT NULL": 0, "grail_jobs_pending": 0, "grail_cable_messages": 0,
-				"message_file_parts WHERE data=CAST('Ship it' AS BLOB)":         1,
-				"message_search_index WHERE message_search_index MATCH 'notes'": map[string]int{"slack": 3, "discord": 1}[source],
-				"message_search_index WHERE body='notes.txt'":                   1,
-				"message_search_index WHERE body='Notes from the call'":         map[string]int{"slack": 1}[source],
-				"message_search_index WHERE body='Saw your note in #design'":    map[string]int{"slack": 1}[source],
-				"users WHERE name='Mira Lund'":                                  1,
-				"messages WHERE body LIKE '%<blockquote><div>Morning%'":         map[string]int{"slack": 1, "discord": 2}[source],
+				"message_file_parts WHERE data=CAST('Ship it' AS BLOB)":                                                         1,
+				"message_search_index WHERE message_search_index MATCH 'notes'":                                                 map[string]int{"slack": 3, "discord": 1}[source],
+				"message_search_index WHERE body='notes.txt'":                                                                   1,
+				"message_search_index WHERE body='Notes from the call'":                                                         map[string]int{"slack": 1}[source],
+				"message_search_index WHERE body='Saw your note in #design'":                                                    map[string]int{"slack": 1}[source],
+				"avatars JOIN users ON users.id=user_id WHERE users.name='Mira Lund' AND substr(data,9,4)=CAST('WEBP' AS BLOB)": 1,
+				"avatars":                      2,
+				"users WHERE name='Mira Lund'": 1,
+				"messages WHERE body LIKE '%<blockquote><div>Morning%'": map[string]int{"slack": 1, "discord": 2}[source],
 			})
 			if source == "slack" {
 				checkHistory(t, h.db, map[string]int{
@@ -190,4 +249,55 @@ func TestResumeHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkHistory(t, h.db, map[string]int{"messages": 5, "boosts": 2, "message_files": 1, "users": 4, "rooms WHERE id>2": 1})
+}
+
+func TestImportAvatar(t *testing.T) {
+	h := exportHistory(t, "slack")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	h.db.SetMaxOpenConns(1)
+	fetch := h.fetch
+	interrupted := errors.New("stopped before avatar")
+	h.fetch = func(ctx context.Context, path string, f imports.File) (*storage.Upload, error) {
+		if f.Name == "avatar" {
+			return nil, interrupted
+		}
+		return fetch(ctx, path, f)
+	}
+	if err := h.run(ctx); err != interrupted {
+		t.Fatal(err)
+	}
+	checkHistory(t, h.db, map[string]int{"avatars": 0, "messages": 10})
+	// A matched account that already has a password never needs a download.
+	jason := h.plan.Members["U01"]
+	jason.Avatar = "https://avatars.example.com/jason.png"
+	h.plan.Members["U01"] = jason
+	var requests int
+	h.fetch = func(ctx context.Context, path string, f imports.File) (*storage.Upload, error) {
+		requests++
+		// A write from the download hook also proves the importer released
+		// its only database connection before making the network request.
+		var query string
+		switch f.URL {
+		case "https://avatars.example.com/mira_192.png":
+			query = "UPDATE users SET password_digest='claimed' WHERE name='Mira Lund'"
+		case "https://avatars.example.com/pia_72.png":
+			query = "INSERT INTO avatars(user_id,data,version) SELECT id,x'01',123 FROM users WHERE name='Pia Guest'"
+		default:
+			t.Fatalf("unexpected download %q", f.URL)
+		}
+		if _, err := h.db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+		return fetch(ctx, path, f)
+	}
+	for range 2 {
+		if err := h.run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if requests != 2 {
+		t.Fatalf("got %d downloads", requests)
+	}
+	checkHistory(t, h.db, map[string]int{"avatars": 1, "avatars WHERE version=123 AND data=x'01'": 1, "messages": 10})
 }
