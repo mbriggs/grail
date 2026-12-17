@@ -344,6 +344,13 @@ Return `c.Redirect("/products"), nil` for a local redirect. The default
 is 302 for GET and HEAD and 303 otherwise. Direct handlers can call
 `web.Redirect(w, r, path, status)`. Only root-relative paths are accepted.
 
+For a sign-in form, set `ReturnTo: c.ReturnTo("/")` when displaying the
+form and again when handling its submission. Carry the value in a hidden
+`return_to` field on every retry. GET and HEAD read the query. Submissions
+read only the parsed form body. A missing, repeated or unsafe destination
+uses the fallback. After authentication, use `c.Redirect(form.ReturnTo)`.
+The destination still needs its own authorization check.
+
 An action error skips its response. The response stages cookies, status,
 headers and body together. A render error discards them and `web.Action`
 calls `web.Failure`. A panic propagates. Neither can reverse a database

@@ -38,11 +38,7 @@ func (*Sessions) Filters() web.Filters[*Sessions] {
 type loginForm struct{ ReturnTo, Email, Error string }
 
 func (c *Sessions) New(context.Context) (loginForm, error) {
-	target := c.Request.URL.Query().Get("return_to")
-	if !web.LocalPath(target) {
-		target = "/"
-	}
-	return loginForm{ReturnTo: target, Email: c.Request.URL.Query().Get("email_address")}, nil
+	return loginForm{ReturnTo: c.ReturnTo("/"), Email: c.Request.URL.Query().Get("email_address")}, nil
 }
 
 func (c *Sessions) Show(ctx context.Context) (string, error) {
@@ -57,16 +53,15 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	form := loginForm{ReturnTo: c.ReturnTo("/")}
 	if !allowed {
-		return web.Render(c, "session/new", loginForm{Error: "Try again later."}, http.StatusTooManyRequests), nil
+		form.Error = "Try again later."
+		return web.Render(c, "session/new", form, http.StatusTooManyRequests), nil
 	}
 	email, emailErr := web.FormText(r, "email_address")
 	password, passwordErr := web.FormText(r, "password")
-	target, _ := web.FormText(r, "return_to")
-	if !web.LocalPath(target) {
-		target = "/"
-	}
-	form := loginForm{ReturnTo: target, Email: email, Error: "Check your email address and password."}
+	form.Email = email
+	form.Error = "Check your email address and password."
 	if emailErr != nil || passwordErr != nil {
 		return web.Render(c, "session/new", form, http.StatusBadRequest), nil
 	}
@@ -77,7 +72,7 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.transition(token, target), nil
+	return c.transition(token, form.ReturnTo), nil
 }
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {

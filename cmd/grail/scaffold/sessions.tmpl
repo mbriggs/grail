@@ -89,9 +89,7 @@ func transition(r *http.Request,token,target string)web.Response{
 type loginForm struct{ReturnTo,Error string}
 
 func(c *Sessions) New(context.Context)(loginForm,error){
- target:=c.Request.URL.Query().Get("return_to")
- if !web.LocalPath(target){target="/session"}
- return loginForm{ReturnTo:target},nil
+ return loginForm{ReturnTo:c.ReturnTo("/session")},nil
 }
 
 func(c *Sessions) Show(ctx context.Context)(string,error){
@@ -104,17 +102,19 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  limit:=web.RateLimit{Scope:"session",Max:10,Within:3*time.Minute}
  allowed,err:=limit.Allow(ctx,c.Limits,web.RemoteIP(r))
  if err!=nil{return nil,err}
- if !allowed{return web.Render(c,"session/new",loginForm{Error:"Try again later."},http.StatusTooManyRequests),nil}
+ form:=loginForm{ReturnTo:c.ReturnTo("/session")}
+ if !allowed{
+ form.Error="Try again later."
+ return web.Render(c,"session/new",form,http.StatusTooManyRequests),nil
+ }
  email,emailErr:=web.FormText(r, "email_address")
  password,passwordErr:=web.FormText(r, "password")
- target,_:=web.FormText(r, "return_to")
- if !web.LocalPath(target){target="/session"}
- form:=loginForm{ReturnTo:target,Error:"Check your email address and password."}
+ form.Error="Check your email address and password."
  if emailErr!=nil||passwordErr!=nil{return web.Render(c,"session/new",form,http.StatusBadRequest),nil}
  token,err:=domain.SignIn(ctx,c.DB,email,password,sessionToken(r))
  if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return web.Render(c,"session/new",form,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
- return transition(c.Request,token,target),nil
+ return transition(c.Request,token,form.ReturnTo),nil
 }
 
 func(c *Sessions) Destroy(ctx context.Context)(web.Response,error){

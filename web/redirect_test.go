@@ -95,3 +95,37 @@ func TestBrowserRedirect(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 }
+
+func TestReturnTo(t *testing.T) {
+	const destination = "/rooms/1?q=a%5Cb&sort=desc#last"
+	query := "return_to=" + url.QueryEscape(destination)
+	for _, tc := range []struct {
+		method, query string
+		body          []string
+		want          string
+	}{
+		{"GET", query, nil, destination},
+		{"HEAD", query, nil, destination},
+		{"GET", query + "&return_to=/other", nil, "/home"},
+		{"GET", query + "&return_to=%zz", nil, "/home"},
+		{"GET", "return_to=%2F%252fevil", nil, "/home"},
+		{"POST", query, nil, "/home"},
+		{"POST", "return_to=/other", []string{destination}, destination},
+		{"POST", "", []string{destination, destination}, "/home"},
+		{"POST", "", []string{"//evil"}, "/home"},
+	} {
+		r := httptest.NewRequest(tc.method, "/session?"+tc.query, nil)
+		r.PostForm = url.Values{"return_to": tc.body}
+		c := web.Controller{Request: r}
+		if got := c.ReturnTo("/home"); got != tc.want {
+			t.Errorf("%+v: got %q", tc, got)
+		}
+	}
+	c := web.Controller{Request: httptest.NewRequest("GET", "/session/new", nil)}
+	for _, target := range rejected {
+		c.Request.URL.RawQuery = "return_to=" + url.QueryEscape(target)
+		if got := c.ReturnTo(target); got != "/" {
+			t.Errorf("accepted %q as %q", target, got)
+		}
+	}
+}

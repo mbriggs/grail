@@ -3319,10 +3319,18 @@ Campfire and stores a digest of a random token. The [generated test](cmd/grail/s
 checks normalized login, wrong passwords, repeated fields, safe local
 return, session rotation, expiry, logout, replay, a restored pre-login
 CSRF secret and the eleventh attempt in a three-minute IP window.
-[Chromium](cmd/grail/testdata/session.mjs) checks password redisplay and
-revocation in a second browser context on both engines. The limit is
-process-local. The browser runner now uses the selected script for each
-flow. Earlier runs always launched the CRUD script.
+[Chromium](cmd/grail/testdata/session.mjs) checks password redisplay,
+return to a filtered order list after a bad password, and revocation in
+a second browser context on both engines. The limit is process-local.
+
+Once kept the original query through a rejected login and created one
+session on success (16 live tests, 58 assertions including its session
+suite). Campfire's TestSessions caught a missing destination on HTTP 429.
+Both apps now use Controller.ReturnTo on display and submission. The
+method replaces four local checks, rejects duplicate fields and keeps
+POST body values separate from query strings. Campfire lost five lines,
+the generator template stayed level and web gained 24 lines. No extra
+database calls or cookie state. Build and allocation deltas unmeasured.
 
 Login reads the user before bcrypt. One INSERT SELECT rechecks ID,
 email and digest under PostgreSQL FOR SHARE or the SQLite writer.

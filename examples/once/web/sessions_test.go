@@ -131,5 +131,7 @@ func TestSessions(t *testing.T) {
 	for range 6 {
 		client.Post("/session", values, 400)
 	}
-	client.Post("/session", values, 429)
+	if body := client.Post("/session", values, 429).Body.String(); !strings.Contains(body, `name="return_to" value="/session?tab=security"`) {
+		t.Fatal("rate limit lost the return path")
+	}
 }

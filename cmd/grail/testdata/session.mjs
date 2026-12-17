@@ -35,6 +35,9 @@ try {
   const orders = "/orders?sort=desc&tag=tea%20time"
   await page.goto(base + orders)
   assert.equal(await page.locator('[name="return_to"]').inputValue(), orders)
+  await signIn("wrong password", 401)
+  await page.getByRole("alert").waitFor()
+  assert.equal(await page.locator('[name="return_to"]').inputValue(), orders)
   await signIn("secret phrase", 303)
   await page.waitForURL(base + orders)
   await page.getByRole("link", {name: "New Order"}).waitFor()

@@ -89,5 +89,8 @@ func TestSessions(t *testing.T){
  values.Set("authenticity_token",csrf())
  values.Add("password","ambiguous")
  for range 6{client.Post("/session",values,400)}
- client.Post("/session",values,429)
+ limited := client.Post("/session", values, 429)
+ if !strings.Contains(limited.Body.String(), `name="return_to" value="/session?tab=security"`) {
+  t.Fatal("rate limit lost the return path")
+ }
 }

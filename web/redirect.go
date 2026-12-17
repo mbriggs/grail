@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/mbriggs/grail/internal/localpath"
 )
@@ -10,6 +11,29 @@ import (
 // LocalPath accepts a root-relative destination independently of Host or proxy
 // headers. Check escapes too, but never reinterpret a decoded query as a path.
 func LocalPath(target string) bool { return localpath.Valid(target) }
+
+// ReturnTo reads one local return_to path from the query on GET and HEAD
+// or the parsed form body on submission. Missing, ambiguous and unsafe
+// paths use fallback. An invalid fallback defaults to the site root.
+func (c *Controller) ReturnTo(fallback string) string {
+	r := c.Request
+	var target string
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		if query, err := url.ParseQuery(r.URL.RawQuery); err == nil && len(query["return_to"]) == 1 {
+			target = query.Get("return_to")
+		}
+	default:
+		target, _ = FormText(r, "return_to")
+	}
+	if LocalPath(target) {
+		return target
+	}
+	if LocalPath(fallback) {
+		return fallback
+	}
+	return "/"
+}
 
 // Redirect returns a local redirect with the default status for this request.
 func (c *Controller) Redirect(target string) Response {
