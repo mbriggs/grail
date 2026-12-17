@@ -5953,6 +5953,11 @@ SQLite 3.53.1 preserved empty and binary
 originals across two migration round trips and rejected a downgrade
 above 1 MiB.
 
+[TestOpenUpload](storage/upload_test.go) checks memory and disk parts
+at a nonzero offset. A generated shop identified an MP3 signature and
+read the original bytes from the start. Replacing the 512-byte probe
+with a full read failed TestAttachmentProbe with EOF.
+
 ### Reading small uploads
 
 Rails ActionDispatch exposes UploadedFile#read. Grail keeps the standard

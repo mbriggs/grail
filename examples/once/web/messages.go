@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -178,9 +179,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 		if !member {
 			return nil, sql.ErrNoRows
 		}
-		c.draft.Filename = part.Filename
-		c.draft.DeclaredType = part.Header.Get("Content-Type")
-		c.draft.Size, c.draft.Limit = part.Size, int64(c.FileLimit)
+		c.draft.Limit = int64(c.FileLimit)
 		c.attachment = part
 	}
 	return nil, nil
@@ -188,7 +187,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 	if c.attachment != nil {
-		file, err := c.attachment.Open()
+		file, err := storage.OpenUpload(c.attachment)
 		if err != nil {
 			return nil, err
 		}

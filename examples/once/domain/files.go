@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"io"
-	"mime"
-	"net/http"
 	"strings"
 	"unicode/utf8"
 
@@ -15,31 +13,28 @@ import (
 
 const partSize = 1 << 20
 
-// Only read the signature for large files. Thumbnail work happens before
-// the writer lock and has a separate input budget.
+// Decode previews before taking the writer lock, with a separate input budget.
 func (d Draft) attachment() (MessageFile, error) {
-	if d.File == nil && d.Filename == "" {
+	if d.File == nil {
 		return MessageFile{}, nil
 	}
-	name := storage.Filename(d.Filename)
-	if name == "" || name == "." || name == ".." || len(name) > 255 || !utf8.ValidString(d.Filename) {
+	name := storage.Filename(d.File.Filename)
+	if name == "" || name == "." || name == ".." || len(name) > 255 || !utf8.ValidString(d.File.Filename) {
 		return MessageFile{}, ErrBody
 	}
-	if d.File == nil || d.Size < 0 || d.Limit < 0 || d.Limit > 0 && d.Size > d.Limit {
+	if d.File.Size < 0 || d.Limit < 0 || d.Limit > 0 && d.File.Size > d.Limit {
 		return MessageFile{}, ErrBody
 	}
-	n := d.Size
-	if n > 8<<20 {
-		n = 512
+	kind, err := d.File.MediaType()
+	if err != nil {
+		return MessageFile{}, err
 	}
-	data := make([]byte, n)
-	if n != 0 {
+	file := MessageFile{Filename: name, ByteSize: d.File.Size, MediaType: kind}
+	if d.File.Size <= 8<<20 && strings.HasPrefix(kind, "image/") {
+		data := make([]byte, d.File.Size)
 		if _, err := d.File.ReadAt(data, 0); err != nil {
 			return MessageFile{}, err
 		}
-	}
-	file := MessageFile{Filename: name, ByteSize: d.Size, MediaType: mediaType(data, d.DeclaredType)}
-	if n == d.Size && strings.HasPrefix(file.MediaType, "image/") {
 		if preview := storage.Thumbnail(data, 1200, 800); preview != nil {
 			file.Preview = &preview
 		}
@@ -51,9 +46,9 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f MessageFile
 	if _, err := tx.ExecContext(ctx, "INSERT INTO message_files(message_id,filename,byte_size,preview,media_type) VALUES(?,?,?,?,?)", id, f.Filename, f.ByteSize, f.Preview, f.MediaType); err != nil {
 		return err
 	}
-	buf := make([]byte, min(d.Size, partSize))
-	for off := int64(0); off < d.Size; {
-		part := buf[:min(d.Size-off, partSize)]
+	buf := make([]byte, min(d.File.Size, partSize))
+	for off := int64(0); off < d.File.Size; {
+		part := buf[:min(d.File.Size-off, partSize)]
 		if _, err := d.File.ReadAt(part, off); err != nil {
 			return err
 		}
@@ -63,34 +58,6 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f MessageFile
 		off += int64(len(part))
 	}
 	return nil
-}
-
-// The type chooses playback controls only. A browser recording may be
-// audio-only in a container also used for video. Downloads stay binary.
-func mediaType(data []byte, hint string) string {
-	detected, _, _ := mime.ParseMediaType(http.DetectContentType(data))
-	declared, _, _ := mime.ParseMediaType(hint)
-	switch detected {
-	case "video/webm", "video/mp4":
-		if declared == "audio/"+strings.TrimPrefix(detected, "video/") {
-			return declared
-		}
-	case "application/ogg":
-		if declared == "video/ogg" {
-			return declared
-		}
-		return "audio/ogg"
-	case "application/octet-stream":
-		if len(data) >= 12 {
-			switch string(data[4:12]) {
-			case "ftypqt  ":
-				return "video/quicktime"
-			case "ftypM4A ":
-				return "audio/mp4"
-			}
-		}
-	}
-	return detected
 }
 
 func (p Post) Audio() bool { return strings.HasPrefix(p.MediaType, "audio/") }

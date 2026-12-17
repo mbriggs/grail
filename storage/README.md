@@ -16,6 +16,33 @@ application generated, for example with `storage.Thumbnail(data, 256, 256)`.
 Check for a nil result before serving. A filename or a client-provided
 media type cannot establish that a file is safe to display.
 
+### Identifying an upload
+
+After authorizing the upload and checking the multipart file's size,
+pass the permitted header to `storage.OpenUpload`. Close the file
+within the request.
+
+```go
+file, err := storage.OpenUpload(input.Attachment)
+if err != nil {
+    return err
+}
+defer file.Close()
+kind, err := file.MediaType()
+if err != nil {
+    return err
+}
+return saveRecording(ctx, file, kind)
+```
+
+`MediaType` reads up to 512 bytes and leaves the file position unchanged.
+For containers such as WebM, the declared type can help choose between
+audio and video controls. Treat both the filename and the declared type
+as untrusted. [Campfire](../examples/once/domain/files.go) decodes images
+under a separate byte limit and serves originals as binary downloads.
+
+### Image previews
+
 For smaller previews, import `github.com/mbriggs/grail/storage/webp`.
 Generate the bytes once during upload and store them with the record.
 

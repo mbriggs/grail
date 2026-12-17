@@ -2998,7 +2998,8 @@ message can now contain just an attachment. Previously the same POST
 failed as missing input. A second typed scalar or a fabricated empty
 body should never be required. Text and files competing for one key
 reject the whole edit. The application authorizes the request and
-chooses a byte limit before reading. The domain receives bytes.
+chooses a byte limit before reading. The domain can receive bytes or
+an open [upload](storage/README.md#identifying-an-upload).
 
 This adds 17 net lines in params and no new public type or generated
 code. The shop can bind one photo. Campfire's message controller gains
@@ -3046,3 +3047,16 @@ holds one part between reads and releases its database connection.
 A large write still occupies SQLite's single writer. See the
 [upload tests](COVERAGE.md#campfire-message-files). Peak RSS, build
 cost and binary growth remain unmeasured.
+
+### D111. Who identifies uploaded media?
+
+Rails hands an UploadedFile to Active Storage. Pass one open
+`storage.Upload` into Campfire instead of copying its name, type,
+size and reader separately. The controller owns Close. Grail chooses
+a media hint and Campfire decides whether to decode a preview. Using
+ReadAt preserves the caller's offset. Before storing an 8 MiB audio
+file we read 512 bytes instead of 8 MiB. Images within budget incur
+an extra prefix read. No change to SQL, generated code or dependencies.
+Campfire loses 36 production lines across three files. The new type,
+opener and method add a second caller in the generated shop test.
+Build and binary costs remain unmeasured. See [verification](COVERAGE.md#campfire-message-files).

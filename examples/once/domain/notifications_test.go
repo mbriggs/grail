@@ -82,7 +82,7 @@ func TestRoomPush(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ caption, want string }{{"", "Grace: report.txt"}, {"<b>Report</b>", "Grace: Report"}} {
-		draft := Draft{Body: tc.caption, Filename: "report.txt", File: strings.NewReader("confidential"), Size: 12}
+		draft := Draft{Body: tc.caption, File: upload("report.txt", []byte("confidential"))}
 		if _, err := draft.Publish(ctx, db, 1, 2, render); err != nil {
 			t.Fatal(err)
 		}

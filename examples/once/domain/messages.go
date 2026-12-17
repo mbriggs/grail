@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"io"
 	"slices"
 	"strconv"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/storage"
 )
 
 type Body struct {
@@ -39,12 +39,10 @@ func memberName(ctx context.Context, tx *sqlite.Tx, room, user int64) (string, e
 }
 
 type Draft struct {
-	Body                   string
-	ClientMessageID        string
-	Filename, DeclaredType string
-	File                   io.ReaderAt
-	Size                   int64
-	Limit                  int64
+	Body            string
+	ClientMessageID string
+	File            *storage.Upload
+	Limit           int64
 }
 
 // Publish renders once inside the transaction so a failed render or

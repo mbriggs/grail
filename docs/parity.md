@@ -790,7 +790,10 @@ requires a published tag.
 
 Rails Strong Parameters allows UploadedFile. [params](../params/README.md#file-fields)
 accepts one explicitly permitted multipart header and [web](../web/README.md#files-and-secrets)
-supports streaming after size checks. [Campfire](../examples/once/domain/files.go)
+supports streaming after size checks. [OpenUpload](../storage/README.md#identifying-an-upload)
+identifies media from a 512-byte prefix. Rails passes up to 4 KiB,
+the filename and the declared type to Marcel. Grail ignores the extension.
+[Campfire](../examples/once/domain/files.go)
 owns the room membership query, size policy and SQLite file table.
 History loads the name and preview flag in the message query. Originals
 and PNG previews use [storage](../storage/README.md) for range handling.

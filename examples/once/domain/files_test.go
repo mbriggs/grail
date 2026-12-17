@@ -6,7 +6,17 @@ import (
 	"errors"
 	"io"
 	"testing"
+
+	"github.com/mbriggs/grail/storage"
 )
+
+type memoryFile struct{ *bytes.Reader }
+
+func (memoryFile) Close() error { return nil }
+
+func upload(name string, data []byte) *storage.Upload {
+	return &storage.Upload{Filename: name, File: memoryFile{bytes.NewReader(data)}, Size: int64(len(data))}
+}
 
 func TestMessageMediaType(t *testing.T) {
 	const webm = "\x1a\x45\xdf\xa3"
@@ -24,7 +34,9 @@ func TestMessageMediaType(t *testing.T) {
 		{"\x00\x00\x00\x14ftypM4A ", "", "audio/mp4"},
 		{"\x00\x00\x00\x14ftypM4A", "audio/mp4", "application/octet-stream"},
 	} {
-		if got := mediaType([]byte(tc.prefix), tc.declared); got != tc.want {
+		file := upload("media", []byte(tc.prefix))
+		file.DeclaredType = tc.declared
+		if got, err := file.MediaType(); err != nil || got != tc.want {
 			t.Errorf("%q declared %q: got %q, want %q", tc.prefix, tc.declared, got, tc.want)
 		}
 	}
@@ -48,7 +60,7 @@ func TestMessageFileParts(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
 	data := bytes.Repeat([]byte("abcdefg"), partSize/3)
-	d := Draft{Filename: "data", File: bytes.NewReader(data), Size: int64(len(data)), Limit: int64(len(data) - 1)}
+	d := Draft{File: upload("data", data), Limit: int64(len(data) - 1)}
 	render := func(Post) ([]byte, error) { return []byte("append"), nil }
 	if _, err := d.Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
 		t.Fatal(err)
@@ -94,5 +106,21 @@ func TestMessageFileParts(t *testing.T) {
 	}
 	if n, err := src.Read(span[:]); n != 0 || !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(n, err)
+	}
+}
+
+func TestAttachmentProbe(t *testing.T) {
+	// A non-image needs only the signature before storage, even if the
+	// client claims it is an image. Fail reads past the first 512 bytes.
+	f := upload("clip.png", append([]byte("ID3"), make([]byte, 509)...))
+	f.DeclaredType = "image/png"
+	f.Size = 8 << 20
+	d := Draft{File: f}
+	if file, err := d.attachment(); err != nil || file.MediaType != "audio/mpeg" || file.Preview != nil {
+		t.Fatal(file, err)
+	}
+	f.File = memoryFile{bytes.NewReader([]byte("ID3"))}
+	if _, err := d.attachment(); !errors.Is(err, io.EOF) {
+		t.Fatal(err)
 	}
 }
