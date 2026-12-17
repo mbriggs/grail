@@ -236,7 +236,7 @@ function messages(timeline, subscribe, signal) {
     }
   }, {signal})
   import("./composer.js").then(({compose}) => {
-    if (!signal.aborted) compose(timeline, receive, signal)
+    if (!signal.aborted) compose(timeline, sent, signal)
   }, () => {})
   timeline.addEventListener("turbo:before-fetch-response", event => {
     const editor = event.target.closest(editing)
@@ -277,6 +277,45 @@ function messages(timeline, subscribe, signal) {
     else apply(stream)
   }
 
+  // A confirmed POST is already in history. If a page is outstanding or
+  // the reader is behind, supersede that window instead of appending across
+  // a gap. Keep following the send if Cable reconnects during the read.
+  let subscribed = false
+  let followSend = false
+  function sent(html) {
+    if (signal.aborted) return
+    if (later.hidden && !pending) return receive(html)
+    followSend = true
+    if (subscribed) synchronize()
+  }
+
+  // Buffer live changes until the authorized snapshot arrives.
+  async function synchronize() {
+    const current = ++generation
+    pending = []
+    try {
+      // Resume at the first visible post when the reader has scrolled
+      // away. Initial loads still follow the URL or the latest page.
+      let reader
+      if (!followSend && current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
+        reader = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
+      }
+      let history = followSend ? await page() : await historySince(current, reader)
+      if (generation !== current) return
+      if (history) history = await refreshEditors(current, history)
+      if (generation !== current) return
+      if (!history) return location.reload()
+      if (followSend && !editors().length) timeline.dataset.anchor = "0"
+      followSend = false
+      showHistory(history, reader)
+      pending.forEach(apply)
+      pending = null
+      timeline.dataset.connected = "true"
+    } catch {
+      if (current === generation) consumer.connection.reopen()
+    }
+  }
+
   // Use the message subscription as the room heartbeat. A brief reconnect
   // leaves the composer usable while history catches up.
   const composer = document.getElementById("composer")?.closest("form")
@@ -302,42 +341,23 @@ function messages(timeline, subscribe, signal) {
     channel: "RoomMessagesChannel",
     signed_stream_name: timeline.dataset.stream
   }, {
-    async connected() {
+    connected() {
+      subscribed = true
       clearTimeout(offlineTimer)
       clearTimeout(retryTimer)
       composer.inert = false
       offline.hidden = true
-      // Subscribe first, then close the gap between the initial GET and
-      // confirmation. Buffer concurrent changes until the snapshot arrives.
-      const current = ++generation
-      pending = []
-      try {
-        // Resume at the first visible post when the reader has scrolled
-        // away. Initial loads still follow the URL or the latest page.
-        let reader
-        if (current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
-          reader = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
-        }
-        let history = await historySince(current, reader)
-        if (generation !== current) return
-        if (history) history = await refreshEditors(current, history)
-        if (generation !== current) return
-        if (!history) return location.reload()
-        showHistory(history, reader)
-        pending.forEach(apply)
-        pending = null
-        timeline.dataset.connected = "true"
-      } catch {
-        if (current === generation) consumer.connection.reopen()
-      }
+      return synchronize()
     },
     received: receive,
     disconnected(event) {
+      subscribed = false
       if (!signal.aborted) scheduleOffline(event)
       generation++
       delete timeline.dataset.connected
     },
     rejected() {
+      subscribed = false
       scheduleOffline()
       generation++
       timeline.replaceChildren()

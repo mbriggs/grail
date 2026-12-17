@@ -519,7 +519,10 @@ portrait to visit the author’s profile. Select the timestamp to open a
 message with up to 40 posts on either side. A missing message opens the
 latest page. Scroll in either direction to load more or choose **Jump to
 latest**. While there’s a gap, new posts appear in order as you page
-forward. The browser keeps up to 300 posts.
+forward. Sending from an older page takes you to the latest messages
+after the server confirms delivery. An open message or boost draft
+keeps its place if it would otherwise fall outside that page. The
+browser keeps up to 300 posts.
 
 If the server permits reconnection, the room tries once after one to
 two seconds, then leaves retries to Action Cable. After five seconds

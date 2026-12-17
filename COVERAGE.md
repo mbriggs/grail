@@ -5906,7 +5906,8 @@ messages and two drafts after another 220. Refreshing only the first
 draft’s page lost the second editor. A separate disconnect checks that
 deleting a neighboring post preserves the reader’s scroll position.
 Five more upstream system tests (41 assertions) covered Arrow Up, editing,
-deletion and two offline removals. Ban cleanup remains open in Grail.
+deletion and two offline removals. TestBrowserCampfire replays ban
+cleanup while a reader is disconnected.
 Go overlays discarding
 the editor or skipping the second window each lost the textarea.
 The room query also returns the viewer’s role. Shared articles carry the
@@ -5915,11 +5916,21 @@ author ID and no viewer token. The bundled script grew from 14,813 to
 allocation changes are unmeasured.
 
 [Permalinks](examples/once/web/history_test.go) cover tied timestamps,
-missing anchors and both ends of a room. The upstream catching-up browser
-cases at lines 8 and 54 passed locally. Separate Go overlays removing
+missing anchors and both ends of a room. All four Once catching-up
+cases passed in Chrome (30 assertions). Separate Go overlays removing
 `NOT INDEXED`, reducing the forward limit to 40 or appending across a
 gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserCampfire
 respectively. The browser observes the socket frame before checking the DOM.
+
+[TestBrowserCatchUp](examples/once/web/testdata/catch-up.mjs) sends from
+a permalink during a forward read and during the initial subscription
+read. The original client dropped the confirmed post in the first case.
+Waiting for history before treating Cable as subscribed failed the second.
+Once resets to the last page before inserting a pending post. Grail's
+outbox stays outside the timeline, so the client reads the last page
+after confirmation, discards the older response and checks for open
+drafts before moving. Each race added one GET. A subsequent send at
+the live edge added none.
 
 [OrderedRoutes](web/routes_test.go) removes Campfire’s verb list and
 catch-all. Four GETs matched live Journey recognition. Reversing the
