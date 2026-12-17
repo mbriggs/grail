@@ -572,6 +572,7 @@ github.com/mbriggs/grail/tools/testlog.TestVerificationInventory
 github.com/mbriggs/grail/web.TestFilterBypass
 github.com/mbriggs/grail/web.TestInheritedSelector
 github.com/mbriggs/grail/web.TestFilterTraces
+github.com/mbriggs/grail/web.TestStreamDispatch
 github.com/mbriggs/grail/web.TestForwardingBoundary
 github.com/mbriggs/grail/web.TestMaskedSessionToken
 github.com/mbriggs/grail/examples/sqlite.TestPhotoDecodeBudget

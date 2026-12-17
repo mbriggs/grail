@@ -49,7 +49,7 @@ func (c *Controller) setRequest(r *http.Request, out *buffer) {
 }
 
 // Response writes a buffered HTTP result. Return an error to discard it.
-// Use a direct handler for streaming, upgrades and large downloads.
+// Use Stream for a large body and a direct handler for upgrades.
 type Response func(http.ResponseWriter) error
 
 type controller interface {
@@ -148,6 +148,21 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 	return out.send(ctx, w, response)
 }
 
+// Stream defers writing to the original HTTP writer until the action and
+// all filters succeed. Authorize and validate first. The callback runs
+// synchronously after Around cleanup and owns the status and body. Acquire
+// and release streaming resources inside it. Writes cannot be rolled back.
+func Stream(write func(http.ResponseWriter)) Response {
+	return func(w http.ResponseWriter) error {
+		out, ok := w.(*buffer)
+		if !ok || write == nil || out.stream != nil || out.status != 0 {
+			return fmt.Errorf("web: stream requires exclusive use of a staged response")
+		}
+		out.stream = write
+		return nil
+	}
+}
+
 // Send stages headers and body until response succeeds. An error while
 // writing the completed body to the client cannot undo committed headers.
 func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
@@ -173,6 +188,10 @@ func (out *buffer) send(ctx context.Context, w http.ResponseWriter, response Res
 	headers := w.Header()
 	clear(headers)
 	maps.Copy(headers, out.frozen)
+	if out.stream != nil {
+		out.stream(w)
+		return nil
+	}
 	if out.status != 0 {
 		w.WriteHeader(out.status)
 	}
@@ -209,6 +228,7 @@ func stage(ctx context.Context, w http.ResponseWriter, response Response) error 
 }
 
 type buffer struct {
+	stream func(http.ResponseWriter)
 	public bool
 	header http.Header
 	frozen http.Header
@@ -221,6 +241,10 @@ func (b *buffer) Header() http.Header { return b.header }
 
 func (b *buffer) WriteHeader(status int) {
 	if b.status != 0 || b.err != nil {
+		return
+	}
+	if b.stream != nil {
+		b.err = fmt.Errorf("web: cannot write a buffered response after Stream")
 		return
 	}
 	// Informational responses require direct access to the connection.

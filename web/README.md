@@ -323,8 +323,24 @@ is 302 for GET and HEAD and 303 otherwise. Direct handlers can call
 An action error skips its response. The response stages cookies, status,
 headers and body together. A render error discards them and `web.Action`
 calls `web.Failure`. A panic propagates. Neither can reverse a database
-commit. Use `web.Send` to stage a response without a controller. Keep
-streams, downloads and upgrades on ordinary handlers.
+commit. Use `web.Send` to stage a response without a controller. Use
+a direct handler for upgrades.
+
+For large downloads, authorize the request and select the file in
+the action, then return a stream.
+
+```go
+return web.Stream(func(w http.ResponseWriter) {
+    storage.ServeDownload(w, c.Request, name, reader)
+}), nil
+```
+
+The callback receives the original writer after all filters succeed.
+It runs synchronously and owns the final status and body. Set headers
+on that writer during delivery. Around filters have already unwound,
+so avoid capturing a transaction or file they close. Open any resources
+that require cleanup inside the callback and close them there. Once
+writing starts, failures cannot be replaced with an error page.
 
 If the final body write fails, `web.Send` and `web.Dispatch` return an
 error wrapping the writer failure. Pass it to `web.Failure` to report it

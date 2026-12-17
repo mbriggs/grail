@@ -33,10 +33,9 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 		if serve == nil {
 			return nil, sql.ErrNoRows
 		}
-		return func(w http.ResponseWriter) error { serve(w, c.Request); return nil }, nil
+		return web.Stream(func(w http.ResponseWriter) { serve(w, c.Request) }), nil
 	}
-	return func(w http.ResponseWriter) error {
+	return web.Stream(func(w http.ResponseWriter) {
 		storage.ServeDownload(w, c.Request, name, bytes.NewReader(data))
-		return nil
-	}, nil
+	}), nil
 }

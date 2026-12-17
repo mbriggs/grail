@@ -3011,3 +3011,19 @@ costs remain unmeasured. See [verification](COVERAGE.md#campfire-message-files).
 ## Pending
 
 None.
+
+### D109. How can a download keep its controller filters?
+
+Rails `ActionController::DataStreaming#send_file`
+installs a file body for later delivery. Campfire needs the same ordering
+for an authorized SQLite reader. [Stream](web/controller.go) adds one
+response constructor and one callback slot per buffer. It keeps the
+same routes, filter chain and status handling until delivery. The
+callback owns subsequent writes. A direct handler would duplicate
+authentication or require a second dispatch path. There is no goroutine,
+new dependency, generated code or extra SQL. The response buffer no
+longer copies the body. Build and binary costs are unmeasured.
+
+[TestStreamDispatch](web/stream_test.go) checks the original writer,
+flush, filter cleanup, cancellation and failed filters. An external
+generated shop served bytes 8–9 of a 15-byte catalog with HTTP 206.
