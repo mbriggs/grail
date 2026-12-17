@@ -2,12 +2,13 @@
 // dismissal or new input, even while the response body is being decoded.
 export function combobox(input, suggestions, choose, cancel) {
   const menu = input.form.querySelector("[role=listbox]")
+  const prompt = menu.classList.contains("lexxy-prompt-menu")
   let pending, selected
 
   function close() {
     pending?.abort()
     menu.replaceChildren()
-    menu.classList.remove("lexxy-prompt-menu--visible")
+    if (prompt) menu.classList.remove("lexxy-prompt-menu--visible")
     input.setAttribute("aria-expanded", "false")
     input.removeAttribute("aria-activedescendant")
     selected = null
@@ -36,7 +37,7 @@ export function combobox(input, suggestions, choose, cancel) {
       if (signal.aborted || !input.isConnected || !choices) return
       for (const choice of choices) {
         const item = document.createElement("li")
-        item.className = "lexxy-prompt-menu__item"
+        if (prompt) item.className = "lexxy-prompt-menu__item"
         item.id = menu.id + "-option-" + menu.childElementCount
         item.setAttribute("role", "option")
         item.choice = choice
@@ -45,7 +46,7 @@ export function combobox(input, suggestions, choose, cancel) {
         menu.append(item)
       }
       if (menu.firstElementChild) {
-        menu.classList.add("lexxy-prompt-menu--visible")
+        if (prompt) menu.classList.add("lexxy-prompt-menu--visible")
         input.setAttribute("aria-expanded", "true")
         select(menu.firstElementChild)
       }

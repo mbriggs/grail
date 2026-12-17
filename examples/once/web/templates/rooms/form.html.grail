@@ -1,15 +1,18 @@
 {% if data.Ping %}
-	<link rel="stylesheet" href="/assets/ping.css">
-	{% render "shared/form", view.Submission(data.Action, data.Method) do %}
-		<ping-people hidden data-viewer="{{ view.UserID }}">
-			<div data-selections></div>
-			<label>Type names to ping someone… <input autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="recipients"></label>
-			<ul role="listbox" id="recipients" aria-label="People"></ul>
-			<button disabled>Start Ping</button>
-		</ping-people>
-		<a href="?list=1">Choose from all people</a>
-		<script type="module" src="/assets/ping.js"></script>
-	{% end %}
+	<turbo-frame id="ping-picker" target="_top">
+		<link rel="stylesheet" href="/assets/ping.css">
+		{% render "shared/form", view.Submission(data.Action, data.Method) do %}
+			<ping-people hidden data-viewer="{{ view.UserID }}">
+				<div data-selections></div>
+				<label>Type names to ping someone… <input autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="recipients"></label>
+				<ul role="listbox" id="recipients" aria-label="People"></ul>
+				<button disabled>Start Ping</button>
+			</ping-people>
+			<a href="/" data-cancel>Cancel changes</a>
+			<a href="/rooms/directs/new?list=1">Choose from all people</a>
+			<script type="module" src="/assets/ping.js"></script>
+		{% end %}
+	</turbo-frame>
 {% else if data.Editable %}
 	{% render "shared/form", view.Submission(data.Action, data.Method) do %}
 		{% if data.Direct %}<h2>Direct conversation</h2>{% else %}

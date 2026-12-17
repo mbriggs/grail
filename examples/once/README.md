@@ -181,9 +181,11 @@ all messages and off.
 Choose a suggested avatar in the room menu to start a ping. People
 already in a direct conversation with you, including group conversations,
 drop out of the suggestions. To find anyone or start a group, choose
-**New Ping** and type part of a name. Use the
-arrow keys and Enter or Tab to add someone. Backspace in an empty field
-removes the last person. Choose **Start Ping** to open the conversation.
+**New Ping** in the room menu and type part of a name. Use the arrow
+keys and Enter or Tab to add someone. Backspace in an empty field
+removes the last person. A room list update keeps your choices and the
+text you’re typing. Escape dismisses suggestions, then cancels the picker.
+Choose **Start Ping** to open the conversation.
 **Choose from all people** works without JavaScript. Closed rooms with
 more than 20 people show a filter that keeps checked names selected.
 
@@ -560,9 +562,10 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 ```sh
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
-for probe in setup_trace room_routes attachment_edit sound sound_browser; do
+for probe in setup_trace room_routes attachment_edit sound sound_browser badge ping; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
+bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb
 bin/rails test \
   test/models/{first_run,room}_test.rb test/models/rooms/{direct,direct_concurrency,open}_test.rb \
   test/channels/{room_messages_channel,application_cable/connection}_test.rb \

@@ -6079,9 +6079,14 @@ counts distinct direct participants, including the viewer. This gives
 19 suggestions initially and 16 after a first three-person ping.
 TestSidebarPings also covers overlapping groups, unavailable accounts
 and the zero limit. Removing the participant exclusion failed the test.
-TestBrowserRoomPeople opens a suggested ping from a second tab and
-checks replacement in the first. Inspected at 390 and 1280 px. The
-room page owns one protected form so the revalidated list stays token-free.
+The [picker probe](examples/once/testdata/grail_ping_test.rb) and Once’s
+ping, sidebar and direct-room tests passed 60 assertions in 14 cases.
+Once preserves the picker through a Turbo sidebar replacement. Grail
+refreshes only the list next to the frame, so the existing form keeps
+focus, selections and the unfinished query without a restoration hook.
+The frame loads the standalone form on demand. Tokens stay outside the
+revalidated list. TestBrowserRoomPeople caught the old page navigation
+and checks a second tab starting a ping, cancellation and group submission.
 
 The [sidebar](examples/once/domain/shared_rooms.go) uses two reads in one
 snapshot, one more than the room list alone. SQLite autoincrement IDs

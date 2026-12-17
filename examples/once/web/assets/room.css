@@ -66,6 +66,7 @@ main a { color: inherit }
 #room-menu a { text-decoration: none }
 #room-menu a:hover { text-decoration: underline }
 #room-menu > form { min-width: 0 }
+#ping-picker:empty { display: none }
 .ping-suggestions { display: flex; gap: .25rem; overflow-x: auto; padding: .25rem }
 .ping-suggestions button {
   display: grid;

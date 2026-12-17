@@ -1,7 +1,8 @@
+<a id="new-ping" href="/rooms/directs/new" data-turbo="true" data-turbo-frame="ping-picker" data-turbo-prefetch="false">New Ping</a>
+<turbo-frame id="ping-picker" target="_top"></turbo-frame>
 {% render "shared/form", view.Submission("/rooms/directs", "POST") do %}
 	<nav aria-label="Rooms" id="rooms"></nav>
 {% end %}
 {% if view.CanCreateRooms %}
 	<a href="/rooms/opens/new">New Chat Room</a>
 {% end %}
-<a href="/rooms/directs/new">New Ping</a>

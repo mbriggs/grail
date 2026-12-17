@@ -16,6 +16,16 @@ customElements.define("ping-people", class extends HTMLElement {
     const submit = this.querySelector("button[disabled]")
     const selected = new Set([this.dataset.viewer])
     this.hidden = false
+    const cancel = input.form.querySelector("[data-cancel]")
+    const start = document.getElementById("new-ping")
+    if (start) cancel.onclick = event => {
+      event.preventDefault()
+      const frame = this.closest("turbo-frame")
+      frame.removeAttribute("src")
+      frame.replaceChildren()
+      start.focus()
+    }
+    input.focus()
 
     combobox(input, async signal => {
       if (!input.value.trim()) return
@@ -50,7 +60,7 @@ customElements.define("ping-people", class extends HTMLElement {
       selected.add(id)
       submit.disabled = false
       input.value = ""
-    })
+    }, () => cancel.click())
     input.onkeydown = event => {
       if (event.key === "Backspace" && !event.isComposing && !input.value) selections.lastElementChild?.click()
     }

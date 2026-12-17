@@ -1,9 +1,17 @@
+#new-ping:has(+ #ping-picker ping-people:not([hidden])),
+#ping-picker:has(ping-people:not([hidden])) ~ form :is(.ping-suggestions, [data-direct]) { display: none }
+#ping-picker form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center }
+#ping-picker a { font-size: .875rem }
 ping-people {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+  &[hidden] { display: none }
   & [data-selections] { display: flex; flex-wrap: wrap; gap: .5rem; }
   & input { box-sizing: border-box; width: 100%; }
   & ul { list-style: none; padding: 0; max-height: 40dvh; overflow-y: auto; }
   & li { padding: .6rem; border-radius: .5rem; cursor: pointer; }
-  & li[aria-selected=true] { outline: 2px solid currentColor; outline-offset: -2px; }
+  & li[aria-selected=true] { background: var(--color-text); color: var(--color-text-reversed); outline: 2px solid currentColor; outline-offset: -2px; }
   & img { vertical-align: middle; border-radius: 50%; margin-inline-end: .3rem; }
   & button { border-radius: 2rem; }
 }
