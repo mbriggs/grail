@@ -60,6 +60,7 @@ customElements.define("message-actions", class extends HTMLElement {
       if (event.target.matches(".reply, .edit-message, .new-boost")) this.hidePopover()
     }
     this.onbeforetoggle = event => {
+      this.copyAttempt = null
       if (event.newState === "closed") return this.dispose?.()
       const article = this.closest("article")
       if (!this.querySelector("form")) {
@@ -77,12 +78,14 @@ customElements.define("message-actions", class extends HTMLElement {
       const copy = this.querySelector(".copy-link")
       copy.textContent = "Copy link"
       copy.onclick = async () => {
-        const link = article.querySelector(".permalink")
+        const href = article.querySelector(".permalink").href
+        const attempt = this.copyAttempt = Symbol()
+        copy.textContent = "Copy link"
         try {
-          await navigator.clipboard.writeText(link.href)
-          copy.textContent = "Copied"
+          await navigator.clipboard.writeText(href)
+          if (this.copyAttempt === attempt) copy.textContent = "Copied"
         } catch {
-          window.prompt("Copy link", link.href)
+          if (this.copyAttempt === attempt) window.prompt("Copy link", href)
         }
       }
       const file = article.querySelector("message-file a.message-file")
@@ -103,6 +106,7 @@ customElements.define("message-actions", class extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.copyAttempt = null
     this.dispose?.()
   }
 })

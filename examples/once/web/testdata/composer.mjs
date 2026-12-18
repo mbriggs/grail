@@ -322,6 +322,30 @@ try {
   assert.equal(await actions.count(),1)
   await context.grantPermissions(["clipboard-read","clipboard-write"])
   const copy = actions.getByRole("button",{name:"Copy link"})
+  // A clipboard response belongs to the opening that requested it.
+  for (const denied of [false,true]) {
+    const outcome = await copy.evaluate(async (button,denied) => {
+      const menu = button.closest("message-actions")
+      const pending = Promise.withResolvers()
+      const prompt = window.prompt
+      let prompted = false
+      navigator.clipboard.writeText = () => pending.promise
+      window.prompt = () => { prompted = true }
+      try {
+        button.click()
+        menu.hidePopover()
+        menu.showPopover()
+        if (denied) pending.reject(new Error("denied"))
+        else pending.resolve()
+        await pending.promise.catch(() => {})
+        return [button.textContent,prompted]
+      } finally {
+        delete navigator.clipboard.writeText
+        window.prompt = prompt
+      }
+    },denied)
+    assert.deepEqual(outcome,["Copy link",false])
+  }
   await copy.click()
   await actions.getByText("Copied").waitFor()
   assert.equal(await tab.evaluate(() => navigator.clipboard.readText()),

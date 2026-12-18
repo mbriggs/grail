@@ -5937,7 +5937,10 @@ three columns, then download, share and copy. Grail keeps visible labels
 and the existing separate file quote action. The old Quick boost control
 failed the first Message options click. Chromium checks lazy creation,
 reopening, dismissal, clipboard contents, editing permissions and file
-bytes delivered to a simulated share sheet. Search and standalone pages
+bytes delivered to a simulated share sheet. TestBrowserComposer caught
+a late clipboard write changing a reopened menu to “Copied”. It also
+checks that a late rejection cannot open a prompt in the new menu.
+Search and standalone pages
 expose no options button.
 
 Once’s single-line posts measured 69px on mobile and 66px on desktop.
