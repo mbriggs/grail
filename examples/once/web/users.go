@@ -26,7 +26,7 @@ func (c Users) actions() web.Actions {
 	c.Heading = "Sign up"
 	show := web.Page("registration/show", (*Users).alert)
 	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*Users]{Show: show.Run, Create: (*Users).Create}, privateHTML)
+	return web.BindActions(c, web.Methods[*Users]{Show: show.Run, Create: (*Users).Create}, web.SensitiveHTML)
 }
 
 func (*Users) Filters() web.Filters[*Users] {

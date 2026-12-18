@@ -91,7 +91,11 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, handler, "https://other.example")
-	csrf := webtest.Token(t, client.Get("/passwords/new", 200))
+	requestForm := client.Get("/passwords/new", 200)
+	if requestForm.Header().Get("Referrer-Policy") != "no-referrer" || requestForm.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("missing reset request privacy headers")
+	}
+	csrf := webtest.Token(t, requestForm)
 	var requestID string
 	send := func(address string, status int) string {
 		response := client.Post("/passwords", url.Values{"email_address": {address}, "authenticity_token": {csrf}}, status)

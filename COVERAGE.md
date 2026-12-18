@@ -7081,6 +7081,12 @@ TestVerifiedSignup covers retries, forged addresses, replay from a
 second client and rotation before mail delivery. Restoring the error
 flash for a successful request by overlay failed that test.
 
+Rails defaults to `strict-origin-when-cross-origin`. Four Campfire
+controllers and generated password resets use [web.SensitiveHTML](web/README.md#response-formats)
+to suppress even same-origin referrers and set `no-store` before dispatch.
+This replaces two local wrappers and per-action edits in the generator.
+Removing the referrer header failed `TestSensitiveHTML` on 406 and 500.
+
 Once selects the mailer action before enqueue. Rails renders it at
 delivery. After a two-day queue delay, Once and Campfire both gave
 recipients 15 minutes to reset and one day to join. A 30-minute policy

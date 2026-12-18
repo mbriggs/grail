@@ -230,3 +230,22 @@ func TestHTMLOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestSensitiveHTML(t *testing.T) {
+	for accept, want := range map[string]int{HTML: 500, JSON: 406} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Cache-Control", "public")
+		r := httptest.NewRequest("GET", "/reset/token", nil)
+		r.Header.Set("Accept", accept)
+		SensitiveHTML(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "failed", 500)
+		})(w, r)
+		res := w.Result()
+		res.Body.Close()
+		if res.StatusCode != want || res.Header.Get("Vary") != "Accept" ||
+			res.Header.Get("Referrer-Policy") != "no-referrer" || res.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("Accept %q got %d %v", accept, res.StatusCode, res.Header)
+		}
+	}
+}

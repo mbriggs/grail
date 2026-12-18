@@ -35,16 +35,7 @@ func (c PasswordResets) actions() web.Actions {
 		Create: (*PasswordResets).Create,
 		Show:   (*PasswordResets).Show,
 		Update: (*PasswordResets).Update,
-	}, privateHTML)
-}
-
-// Set the policy outside staged rendering so errors also protect link tokens.
-func privateHTML(next http.HandlerFunc) http.HandlerFunc {
-	html := web.HTMLOnly(next)
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		html(w, r)
-	}
+	}, web.SensitiveHTML)
 }
 
 const resetPath = "/session/password_resets"

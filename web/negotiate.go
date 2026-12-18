@@ -25,6 +25,18 @@ func HTMLOnly(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// SensitiveHTML applies HTMLOnly to pages with private links, such as
+// password resets. Set the headers before negotiation and dispatch so
+// rejected requests and rendering errors inherit the same policy.
+func SensitiveHTML(next http.HandlerFunc) http.HandlerFunc {
+	html := HTMLOnly(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		html(w, r)
+	}
+}
+
 // Negotiate selects a response format like the package function and
 // stages Vary: Accept during dispatch, even when no offer matches.
 func (c *Controller) Negotiate(offers ...string) string {

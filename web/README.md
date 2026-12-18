@@ -970,6 +970,11 @@ request excludes HTML. A Turbo form submission can redirect to a GET
 that still prefers streams. If the action renders only HTML, offer only
 HTML so the browser receives its acceptable fallback.
 
+For password resets, invitations and sign-in links, pass `web.SensitiveHTML`
+to `BindActions`. It sets `Referrer-Policy: no-referrer` and
+`Cache-Control: no-store` before `HTMLOnly` runs, including on a 406.
+Keep these headers when rendering the response.
+
 Offer bare media types in default order. The selector reads Accept only.
 A route that fixes a format can skip negotiation and its Vary entry.
 
