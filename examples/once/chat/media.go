@@ -27,7 +27,9 @@ func PrepareMedia(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
 func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) ([]byte, error), prepare func(context.Context, io.Reader, string) (media.Result, error)) error {
 	var size int64
 	var kind, fileID string
-	err := sqlite.ScanRow(ctx, db, "SELECT byte_size,media_type,file_id FROM message_files WHERE message_id=? AND preview IS NULL AND duration IS NULL AND (media_type LIKE 'video/%' OR media_type LIKE 'audio/%')", []any{id}, &size, &kind, &fileID)
+	err := sqlite.ScanRow(ctx, db, `SELECT byte_size,media_type,file_id FROM message_files
+ WHERE message_id=? AND preview IS NULL AND playable_size IS NULL AND duration IS NULL
+ AND (media_type LIKE 'video/%' OR media_type LIKE 'audio/%')`, []any{id}, &size, &kind, &fileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -61,10 +63,15 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 		}
 		length = new(info.Size())
 	}
+	if result.Warning != nil {
+		report.Send(ctx, result.Warning, report.Options{Source: "campfire.media"})
+	}
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		// A deleted message or another delivery that published first wins.
+		// Either output marks a finished delivery, even if the other failed.
 		var name string
-		err := sqlite.ScanRow(ctx, tx, "UPDATE message_files SET preview=?,playable_size=? WHERE message_id=? AND file_id=? AND preview IS NULL RETURNING filename", []any{result.Poster, length, id, fileID}, &name)
+		err := sqlite.ScanRow(ctx, tx, `UPDATE message_files SET preview=?,playable_size=?
+ WHERE message_id=? AND file_id=? AND preview IS NULL AND playable_size IS NULL
+ RETURNING filename`, []any{result.Poster, length, id, fileID}, &name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -84,7 +91,7 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 		if err != nil {
 			return err
 		}
-		payload, err := render(Post{ID: id, RoomID: m.RoomID, Body: bodies[0].content, FileID: fileID, Filename: name, MediaType: kind, HasPreview: true, HasPlayback: length != nil})
+		payload, err := render(Post{ID: id, RoomID: m.RoomID, Body: bodies[0].content, FileID: fileID, Filename: name, MediaType: kind, HasPreview: result.Poster != nil, HasPlayback: length != nil})
 		if err != nil {
 			return err
 		}

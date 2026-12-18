@@ -73,7 +73,7 @@ message/attachment 17 | web.TestReplaceMessageFile | Clearing the caption falls 
 message/attachment 22,37 | web.TestLargeMessageFile,chat.TestMessageFileParts | Enforce the limit on upload. Lowering it leaves caption edits and the original intact.
 message/attachment 53 | chat.TestVideoRedelivery | An unreadable video stays downloadable.
 message/playable_video 6,25,33 | media.TestPlayback,chat.TestVideoPublication,web.TestVideoPlayback,web.TestBrowserMessageMedia | Encode HEVC, remux compatible MOV and keep compatible MP4. Serve authorized ranges on the copy and retain original bytes.
-message/playable_video 41,50 | chat.TestVideoRedelivery,chat.TestVideoPublication,chat.TestReplacedVideo | Skip failed conversion and discard a late copy on deletion or replacement.
+message/playable_video 41,50 | chat.TestVideoRedelivery,chat.TestVideoPublication,chat.TestReplacedVideo,chat.TestPlaybackWithoutPoster | Keep completed outputs on codec failure and discard a late copy on deletion, replacement or duplicate delivery.
 message/playable_video 61 | web.TestMessageFiles,media.TestAudioDuration | Images use local thumbnails and audio uses duration probing alone.
 import/archive 4,12,18 | imports.TestDiscovery,imports.TestExports | Ignore macOS metadata and unwrap a common folder. Accept standalone Discord JSON.
 import/archive 30,48,63 | imports.TestArchiveBounds | Bound decompression and reject damaged archives and invalid JSON.

@@ -695,6 +695,8 @@ Install FFmpeg with libx264 and ffprobe on the worker PATH. The
 [media worker](../../storage/media/README.md) prepares a poster and,
 when needed, an MP4 while the main worker continues handling messages
 and mail. The player updates in the room when the job finishes.
+A failed poster leaves the MP4 usable. If conversion fails, the player
+shows any completed poster and uses the original video.
 Videos above 256 MiB or with unsupported codecs keep their original
 download and depend on browser playback support.
 The same worker measures audio duration. On the next page load, the

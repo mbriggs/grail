@@ -6479,6 +6479,15 @@ during conversion, failed rendering, revocation between parts and
 competing deliveries. Removing the final preview guard in a Go overlay
 replaced the winning poster and rendered twice. The regression failed.
 
+Once’s attachment, video, representation and message helper suites passed
+42 tests with 140 assertions. Grail originally lost both outputs when
+one codec step failed. With Once’s HEVC fixture, a generated shop kept
+a 64 × 48 PNG after a forced conversion failure. After a ten-second
+poster timeout, ffprobe identified H.264 and AAC in the completed MP4.
+Chromium, Firefox and Playwright WebKit checked the initial player
+without a poster and its live update. TestPlaybackWithoutPoster caught
+a second delivery overwriting a completed copy and broadcasting again.
+
 ### Campfire recent searches
 
 Once links directly to the last accessible room. The old welcome redirect
@@ -7348,7 +7357,7 @@ accepted cover art alone and skipped conversion for H.264 4:4:4. A separate
 Go client ran FFmpeg on Once’s MP4 and two MOV fixtures. Only the MOVs
 needed copies. A black-to-white 4:4:4 clip produced a white poster and
 a playback copy. Deadline, pixel, upload, edit, publication and Chromium
-media tests passed under race. The inventory maps 943 of 994 cases.
+media tests passed under race.
 
 ### Campfire import comparisons
 

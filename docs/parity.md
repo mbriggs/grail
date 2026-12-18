@@ -863,11 +863,12 @@ failed the duration check. Once's five recording tests passed 48 assertions.
 or the container. Once analyzes an attachment when posting. Grail runs
 ffprobe in the media worker and shows the result on subsequent reads.
 [Video preparation](../storage/media/README.md) generates a PNG poster
-and an optional MP4. Once uses a WebP poster. Campfire publishes both
+and an optional MP4. Once uses a WebP poster. Campfire publishes completed outputs
 in a [background job](../examples/once/chat/media.go) with the
 replacement stream. [Verification](../COVERAGE.md#campfire-video-playback)
-covers the original, remux and transcode paths. Physical microphones,
-Safari and Firefox remain unverified.
+covers the original, remux, transcode and partial failure paths.
+Playwright Firefox and WebKit played the MP4. Physical microphones
+and Safari remain unverified.
 
 ## Campfire search
 

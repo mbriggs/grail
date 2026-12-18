@@ -15,6 +15,9 @@ if result.Duration > 0 {
 if result.MP4 != nil {
     defer result.MP4.Close()
 }
+if result.Warning != nil {
+    logger.Warn("partial video conversion", "error", result.Warning)
+}
 return publish(ctx, messageID, result.Poster, result.MP4)
 ```
 
@@ -24,7 +27,8 @@ the first audio stream or, for formats such as WebM, the container.
 An absent audio stream or unknown duration returns `media.ErrMedia`.
 Audio probing requires only ffprobe.
 
-For video, Prepare returns a PNG up to 1200 × 800. The poster uses the next keyframe, scene change or frame at five seconds,
+For video, Prepare attempts a PNG poster up to 1200 × 800. It uses
+the next keyframe, scene change or frame at five seconds,
 falling back to the first frame on short clips. Cover art is ignored.
 For 8-bit 4:2:0 H.264 (`yuv420p`) with optional AAC
 already in MP4, the player can use the original. Other containers with
@@ -35,10 +39,14 @@ use the first video and first audio track. Use `storage.Preview` and
 
 The worker stages up to 256 MiB of input on temporary disk and rejects
 copies at or above 256 MiB. Tools share a 15-minute deadline.
-Video frames are limited to 16 million pixels. Poster extraction has
-a ten-second deadline. If it expires, Prepare returns `media.ErrMedia`
-without a playback copy. Give the
-source reader its own cancellation path. Restrict worker memory, disk,
+Video frames are limited to 16 million pixels. If the ten-second poster
+deadline expires, Prepare still attempts any required playback copy.
+When one output succeeds and the other fails with `media.ErrMedia`,
+Prepare returns the completed output, sets `result.Warning` and returns
+a nil error. Check each field before publishing its URL. A failed output
+is nil. If neither output succeeds, handle the returned error.
+
+Give the source reader its own cancellation path. Restrict worker memory, disk,
 CPU, network and filesystem access separately. Process flags limit
 formats, protocols and pixels but do not sandbox the codecs. A hard kill
 can leave temporary files. Use a private temporary directory with cleanup

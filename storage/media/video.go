@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -15,12 +16,13 @@ import (
 	"time"
 )
 
-// Result contains audio duration in seconds or a video PNG poster and, when needed, an open H.264 MP4.
-// The caller must close MP4 after saving it.
+// Result contains audio duration in seconds or the completed video outputs.
+// Close MP4 after saving it, including when only the playback copy succeeded.
 type Result struct {
 	Duration float64
 	Poster   []byte
 	MP4      *os.File
+	Warning  error // One video output failed while the other succeeded.
 }
 
 // ErrMedia indicates an unsupported, unreadable or over-budget file.
@@ -31,7 +33,8 @@ const maxBytes = 256 << 20
 
 // Prepare reads a local upload of at most 256 MiB. It runs ffprobe and
 // ffmpeg from PATH with a shared 15 minute deadline. Use a background
-// worker with its own CPU, memory and temporary disk limits.
+// worker with its own CPU, memory and temporary disk limits. A codec failure
+// that leaves a usable output sets Result.Warning and returns a nil error.
 func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
@@ -57,29 +60,40 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	poster, err := preview(ctx, path, 10*time.Second)
-	if err != nil {
-		return Result{}, err
+	poster, posterErr := preview(ctx, path, 10*time.Second)
+	if posterErr != nil && !errors.Is(posterErr, ErrMedia) {
+		return Result{}, posterErr
 	}
-	result := Result{Poster: poster}
 	if len(plan) == 0 {
-		return result, nil
+		return Result{Poster: poster}, posterErr
 	}
-	output := filepath.Join(dir, "playable.mp4")
+	mp4, err := convert(ctx, path, filepath.Join(dir, "playable.mp4"), plan)
+	if err != nil {
+		if posterErr != nil || !errors.Is(err, ErrMedia) {
+			return Result{}, err
+		}
+		return Result{Poster: poster, Warning: fmt.Errorf("playback copy: %w", err)}, nil
+	}
+	if posterErr != nil {
+		return Result{MP4: mp4, Warning: fmt.Errorf("poster: %w", posterErr)}, nil
+	}
+	return Result{Poster: poster, MP4: mp4}, nil
+}
+
+func convert(ctx context.Context, path, output string, plan []string) (*os.File, error) {
 	args := append(plan, "-threads", "2", "-movflags", "+faststart", "-fs", strconv.Itoa(maxBytes), output)
 	if err := run(ctx, "ffmpeg", path, nil, 0, args...); err != nil {
-		return Result{}, err
+		return nil, err
 	}
 	info, err := os.Stat(output)
 	if err != nil {
-		return Result{}, err
+		return nil, err
 	}
 	if info.Size() == 0 || info.Size() >= maxBytes {
-		return Result{}, ErrMedia
+		return nil, ErrMedia
 	}
 	// Unix keeps the descriptor readable after removing the temporary directory.
-	result.MP4, err = os.Open(output)
-	return result, err
+	return os.Open(output)
 }
 
 func preview(parent context.Context, path string, limit time.Duration) ([]byte, error) {
@@ -96,7 +110,10 @@ func preview(parent context.Context, path string, limit time.Duration) ([]byte, 
 	if err == context.DeadlineExceeded || err == nil && poster.Len() == 0 {
 		return nil, ErrMedia
 	}
-	return poster.Bytes(), err
+	if err != nil {
+		return nil, err
+	}
+	return poster.Bytes(), nil
 }
 
 func stage(path string, src io.Reader) error {

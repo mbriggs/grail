@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage/media"
 )
 
@@ -162,6 +163,55 @@ func TestVideoRedelivery(t *testing.T) {
 	}
 	if got, err := io.ReadAll(file); err != nil || !bytes.Equal(got, raw) {
 		t.Fatal(got, err)
+	}
+}
+
+func TestPlaybackWithoutPoster(t *testing.T) {
+	db, _ := presenceDB(t)
+	var reports, updates int
+	ctx := report.WithSubscriber(t.Context(), "media", func(_ context.Context, event report.Event) {
+		if event.Source != "campfire.media" || !errors.Is(event.Err, media.ErrMedia) {
+			t.Errorf("unexpected report: %+v", event)
+		}
+		reports++
+	})
+	d := Draft{File: upload("clip.webm", []byte("\x1a\x45\xdf\xa3clip"))}
+	if _, err := d.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	update := func(p Post) ([]byte, error) {
+		updates++
+		if !p.HasPlayback || p.HasPreview {
+			t.Error("wrong live media flags", p.HasPlayback, p.HasPreview)
+		}
+		return []byte("replace"), nil
+	}
+	first := func(context.Context, io.Reader, string) (media.Result, error) {
+		f, err := os.CreateTemp(t.TempDir(), "playable")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString("complete"); err != nil {
+			t.Fatal(err)
+		}
+		return media.Result{MP4: f, Warning: media.ErrMedia}, nil
+	}
+	late := func(context.Context, io.Reader, string) (media.Result, error) {
+		if err := prepareMedia(ctx, db, 1, update, first); err != nil {
+			t.Fatal(err)
+		}
+		return media.Result{Poster: []byte("late")}, nil
+	}
+	if err := prepareMedia(ctx, db, 1, update, late); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareMedia(ctx, db, 1, update, first); err != nil || reports != 1 || updates != 1 {
+		t.Fatalf("redelivery: %d reports, %d updates, %v", reports, updates, err)
+	}
+	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
+	detail, err := ref.Find(ctx, db)
+	if err != nil || !detail.Post.HasPlayback || detail.Post.HasPreview {
+		t.Fatal("stored playback", detail, err)
 	}
 }
 

@@ -904,6 +904,7 @@ github.com/mbriggs/grail/examples/once/chat.TestVideoPublication
 github.com/mbriggs/grail/examples/once/chat.TestRepairPreviews
 github.com/mbriggs/grail/examples/once/chat.TestReplacedVideo
 github.com/mbriggs/grail/examples/once/chat.TestVideoRedelivery
+github.com/mbriggs/grail/examples/once/chat.TestPlaybackWithoutPoster
 github.com/mbriggs/grail/examples/once/chat.TestQuotedFileIdentity
 github.com/mbriggs/grail/examples/once/chat.TestRecentSearches
 github.com/mbriggs/grail/examples/once/chat.TestMessageSearch

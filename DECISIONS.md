@@ -3175,10 +3175,12 @@ PNG poster differ from Once. See [verification](COVERAGE.md#campfire-video-playb
 
 Use Once’s five-second frame selection and ten-second poster deadline.
 Ignore cover art and convert H.264 outside yuv420p for browser playback.
-Unlike Once’s independent transcoding job, a failed poster leaves only
-the download. This keeps one worker call and one publication transaction
-but can cost an extra encode for unusual pixel formats. The public API,
-SQL and generated code stay unchanged.
+Once tries transcoding even when poster extraction fails. Keep one
+staged original, one worker call and one publication transaction.
+`Result.Warning` lets the caller report a codec failure while saving
+the other output. Either stored output fences duplicate deliveries.
+This can spend the remaining conversion budget after a poster failure
+without adding a retry, a second job or a schema change.
 
 Once analyzes audio on upload. Use the same worker and reader for
 audio and video. An external shop can read `media.Prepare`'s duration

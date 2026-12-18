@@ -48,6 +48,7 @@ try {
   await play.waitFor()
   assert.equal(await video.count(),1)
   assert.equal(await video.getAttribute("preload"),"none")
+  assert.equal(await video.getAttribute("poster"),null)
   await video.evaluate(async node => { node.muted = true; await node.play(); node.pause() })
   assert.equal(await video.evaluate(node => node.videoWidth),64)
   const raw = await video.getAttribute("src")

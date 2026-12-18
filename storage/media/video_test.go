@@ -66,18 +66,49 @@ func TestPrepare(t *testing.T) {
  esac`)
 	prepare := func(kind string) (Result, error) { return Prepare(t.Context(), strings.NewReader("input"), kind) }
 	plain, err := prepare("video/mp4")
-	if err != nil || plain.MP4 != nil || string(plain.Poster) != "poster" {
+	if err != nil || plain.Warning != nil || plain.MP4 != nil || string(plain.Poster) != "poster" {
 		t.Fatal(plain, err)
 	}
 	copy, err := prepare("video/quicktime")
-	if err != nil || copy.MP4 == nil {
+	if err != nil || copy.Warning != nil || copy.MP4 == nil {
 		t.Fatal(copy, err)
 	}
 	defer copy.MP4.Close()
 	if b, err := io.ReadAll(copy.MP4); err != nil || string(b) != "playable" {
 		t.Fatal(string(b), err)
 	}
+	tool("ffmpeg", `for last do :; done
+ case "$last" in
+ pipe:1) printf truncated; exit 2 ;;
+ *) printf playable > "$last" ;;
+ esac`)
+	clip, err := prepare("video/quicktime")
+	if err != nil || !errors.Is(clip.Warning, ErrMedia) || clip.MP4 == nil || clip.Poster != nil {
+		t.Errorf("failed poster lost playback or retained partial data: %+v, %v", clip, err)
+	}
+	if clip.MP4 != nil {
+		clip.MP4.Close()
+	}
+	tool("ffmpeg", `for last do :; done
+ case "$last" in
+ pipe:1) printf poster ;;
+ *) printf truncated > "$last"; exit 2 ;;
+ esac`)
+	still, err := prepare("video/quicktime")
+	if err != nil || !errors.Is(still.Warning, ErrMedia) || still.MP4 != nil || string(still.Poster) != "poster" {
+		t.Errorf("failed transcode lost poster or retained partial data: %+v, %v", still, err)
+	}
+	// A missing output after a successful exit is a storage error. Keep
+	// it retryable even if the other output is available.
+	tool("ffmpeg", `for last do :; done
+ if [ "$last" = pipe:1 ]; then printf poster; fi`)
+	if got, err := prepare("video/quicktime"); !errors.Is(err, os.ErrNotExist) || got.MP4 != nil || got.Poster != nil {
+		t.Fatal(got, err)
+	}
 	tool("ffmpeg", "exit 2")
+	if _, err := prepare("video/quicktime"); !errors.Is(err, ErrMedia) {
+		t.Fatal(err)
+	}
 	if _, err := prepare("video/mp4"); !errors.Is(err, ErrMedia) {
 		t.Fatal(err)
 	}

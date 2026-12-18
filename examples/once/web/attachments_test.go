@@ -116,7 +116,7 @@ func TestMessageFiles(t *testing.T) {
 	}
 	reader.Get("/rooms/2/messages/1/attachment", 404)
 	part.Data = []byte("<script>alert(1)</script>")
-	if got := post(200, part); strings.Contains(got, "?preview") || strings.Contains(got, "alert(1)") {
+	if got := post(200, part); strings.Contains(got, "?preview") || strings.Contains(got, "&amp;preview") || strings.Contains(got, "alert(1)") {
 		t.Fatal(got)
 	}
 	const broken = "/rooms/1/messages/2/attachment"
@@ -124,6 +124,11 @@ func TestMessageFiles(t *testing.T) {
 	if got := reader.Get(broken, 200); got.Header().Get("Content-Type") != "application/octet-stream" || !bytes.Equal(got.Body.Bytes(), part.Data) {
 		t.Fatal(got.Header())
 	}
+	part.Name, part.Data = "moon.pdf", []byte("%PDF-1.7\n")
+	if got := post(200, part); !strings.Contains(got, "Download moon.pdf") || strings.Contains(got, "&amp;preview") {
+		t.Fatal(got)
+	}
+	reader.Get("/rooms/1/messages/3/attachment?preview", 404)
 	readerToken := webtest.Token(t, reader.Get("/rooms/1", 200))
 	exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1")
 	reader.Do(webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {readerToken}}, part), 404)
@@ -223,9 +228,13 @@ func TestVideoPlayback(t *testing.T) {
 		file := messageFileID(t, db, 1)
 		original := "/rooms/1/messages/1/attachment?file=" + file
 		path := original + "&playable"
-		if !strings.Contains(reader.Get("/rooms/1", 200).Body.String(), `src="`+original+`&amp;playable"`) {
-			t.Fatal("missing playback URL")
+		for _, page := range []string{"/rooms/1", "/rooms/1/messages/1"} {
+			markup := reader.Get(page, 200).Body.String()
+			if !strings.Contains(markup, `src="`+original+`&amp;playable"`) || strings.Contains(markup, "poster=") {
+				t.Fatal("expected playback without a poster on", page)
+			}
 		}
+		reader.Get(original+"&preview", 404)
 		get := func(span string, status int) *httptest.ResponseRecorder {
 			t.Helper()
 			req := httptest.NewRequest("GET", path, nil)
