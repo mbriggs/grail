@@ -813,6 +813,7 @@ type ImportRun struct {
 	RoomsImported int64        `db:"rooms_imported"`
 	Attempt       int64        `db:"attempt"`
 	UpdatedAt     int64        `db:"updated_at"`
+	JobID         int64        `db:"job_id"`
 	ImportParts   []ImportPart `db:"-" json:"-"`
 }
 
@@ -846,11 +847,12 @@ var batchesImportRun = record.BatchSchema[ImportRun]{Keys: []record.BatchKey{
 	"rooms_imported": func(row *ImportRun) any { return row.RoomsImported },
 	"attempt":        func(row *ImportRun) any { return row.Attempt },
 	"updated_at":     func(row *ImportRun) any { return row.UpdatedAt },
+	"job_id":         func(row *ImportRun) any { return row.JobID },
 }}
 
 func relationImportRun() sqlite.Relation[ImportRun] {
-	return sqlite.From[ImportRun]("", "import_runs", []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at"}, func(row *ImportRun) []any {
-		return []any{&row.ID, &row.CreatorID, &row.ByteSize, &row.Status, &row.Source, &row.Failure, &row.RoomsTotal, &row.RoomsImported, &row.Attempt, &row.UpdatedAt}
+	return sqlite.From[ImportRun]("", "import_runs", []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}, func(row *ImportRun) []any {
+		return []any{&row.ID, &row.CreatorID, &row.ByteSize, &row.Status, &row.Source, &row.Failure, &row.RoomsTotal, &row.RoomsImported, &row.Attempt, &row.UpdatedAt, &row.JobID}
 	}).WithBatchSchema(&batchesImportRun).WithSnapshot(snapshotImportRun)
 }
 
@@ -867,6 +869,7 @@ type tableImportRun struct {
 	RoomsImported arel.Number[*ImportRun, int64, int64, float64]
 	Attempt       arel.Number[*ImportRun, int64, int64, float64]
 	UpdatedAt     arel.Number[*ImportRun, int64, int64, float64]
+	JobID         arel.Number[*ImportRun, int64, int64, float64]
 	ImportParts   childAssociation[ImportRun, ImportPart]
 }
 
@@ -882,6 +885,7 @@ var ImportRuns = tableImportRun{
 	RoomsImported: arel.NumericColumn[*ImportRun, int64, int64, float64]("rooms_imported"),
 	Attempt:       arel.NumericColumn[*ImportRun, int64, int64, float64]("attempt"),
 	UpdatedAt:     arel.NumericColumn[*ImportRun, int64, int64, float64]("updated_at"),
+	JobID:         arel.NumericColumn[*ImportRun, int64, int64, float64]("job_id"),
 	ImportParts: childAssociation[ImportRun, ImportPart]{sqlite.NewAssociation("ImportRun.ImportParts", relationImportPart(), []string{"import_run_id"}, func(row *ImportRun) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *ImportRun, items []ImportPart) {
@@ -904,13 +908,14 @@ func (opsImportRun) Diff(before, after *ImportRun) record.Diff[ImportRun] {
 	record.Compare(&d, &ImportRuns.RoomsImported, before.RoomsImported, after.RoomsImported)
 	record.Compare(&d, &ImportRuns.Attempt, before.Attempt, after.Attempt)
 	record.Compare(&d, &ImportRuns.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &ImportRuns.JobID, before.JobID, after.JobID)
 	return d
 }
 func defaultsImportRun() ImportRun {
-	return ImportRun{Status: "pending", Source: "", Failure: "", RoomsTotal: 0, RoomsImported: 0, Attempt: 0}
+	return ImportRun{Status: "pending", Source: "", Failure: "", RoomsTotal: 0, RoomsImported: 0, Attempt: 0, JobID: 0}
 }
 
-var storeImportRun = sqlite.NewStore[ImportRun]("", "import_runs", []string{"id"}, []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at"}, []string(nil), relationImportRun()).WithCounterColumns([]string{"byte_size", "rooms_total", "rooms_imported", "attempt", "updated_at"}...)
+var storeImportRun = sqlite.NewStore[ImportRun]("", "import_runs", []string{"id"}, []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}, []string(nil), relationImportRun()).WithCounterColumns([]string{"byte_size", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}...)
 
 func (opsImportRun) BuildInsert(rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
 	return storeImportRun.BuildInsert(rows, opts)
@@ -1016,6 +1021,7 @@ func (opsImportRun) writePlan(row ImportRun, collect bool) ([]any, record.Row[Im
 		record.AppendChange(&fields, &ImportRuns.RoomsImported, before.RoomsImported, row.RoomsImported, false)
 		record.AppendChange(&fields, &ImportRuns.Attempt, before.Attempt, row.Attempt, false)
 		record.AppendChange(&fields, &ImportRuns.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
+		record.AppendChange(&fields, &ImportRuns.JobID, before.JobID, row.JobID, false)
 	}
 	if insert {
 		return nil, fields, nil

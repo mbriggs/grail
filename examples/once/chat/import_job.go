@@ -19,8 +19,8 @@ var errSuperseded = errors.New("import claim expired")
 // ImportJobs keeps network requests and archive parsing outside SQLite
 // transactions. A late worker cannot write after another claim takes over.
 func ImportJobs(db *sql.DB, limit AttachmentLimit) job.Poll {
-	return importQueue.Poll(db, func(ctx context.Context, _ int64, id int64) error {
-		r, err := claimImport(ctx, db, id)
+	return importQueue.Poll(db, func(ctx context.Context, jobID, id int64) error {
+		r, err := claimImport(ctx, db, id, jobID)
 		if err != nil || r.ID == 0 {
 			return err
 		}

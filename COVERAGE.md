@@ -6855,6 +6855,14 @@ completion. Removing the attempt predicate by overlay lets the old worker
 write. TestWaitingImport and TestImportFailures cover serialization and
 archive retention on failure.
 
+TestImportRedelivery aborted archive deletion after five messages committed.
+The next poll used to acknowledge the job and strand the import. Recording
+the job ID lets redelivery finish with five messages and no archive.
+TestImportTakeover rejects stale writes and caught a competing job when
+an overlay removed the ID check. The migration preserved an older processing
+run and its archive across downgrade and upgrade. Once’s import and retry
+suites passed 13 tests with 53 assertions.
+
 TestImportHistory checks WebP portraits from stubbed Slack downloads and
 Discord files bundled with backslash paths. TestImportAvatar interrupts
 after posts commit, resumes with a single SQLite connection and changes a

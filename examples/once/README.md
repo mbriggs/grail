@@ -181,10 +181,14 @@ multipart form limit applies. Individual attachments follow
 Opening another import while one is running returns to its progress page.
 If two uploads overlap, the first to commit wins. Both tabs show that
 import. The server checks administrator access again before saving.
-**Try again** resumes a stopped import, skipping committed messages. A run
-with no progress for ten minutes can be retried. Successful imports remove
-the archive and return you to the first room. Failed imports keep the
-archive in the database for retry, including when you choose another file.
+If the worker stops mid-import, the same queue job can resume as soon as
+its lease expires or is released. It skips committed messages. A separate
+job cannot take over a live import. Use **Try again** after a failure or
+ten minutes without progress.
+
+Successful imports remove the archive and return you to the first room.
+Failed imports keep the archive in the database for retry, including when
+you choose another file.
 
 Discord channels become closed rooms for the importer and authors.
 Public threads join their parent room if it has already been imported.

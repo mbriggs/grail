@@ -90,11 +90,11 @@ func TestStalledImport(t *testing.T) {
 		}
 	}
 	stale()
-	first, err := claimImport(ctx, db, id)
+	first, err := claimImport(ctx, db, id, 1)
 	if err != nil || first.Attempt != 1 {
 		t.Fatal(first, err)
 	}
-	if duplicate, err := claimImport(ctx, db, id); err != nil || duplicate.ID != 0 {
+	if duplicate, err := claimImport(ctx, db, id, 2); err != nil || duplicate.ID != 0 {
 		t.Fatal(duplicate, err)
 	}
 	stale()
@@ -107,7 +107,7 @@ func TestStalledImport(t *testing.T) {
 		}
 	}
 	checkHistory(t, db, map[string]int{"grail_jobs_pending": 2})
-	second, err := claimImport(ctx, db, id)
+	second, err := claimImport(ctx, db, id, 2)
 	if err != nil || second.Attempt != 2 {
 		t.Fatal(second, err)
 	}
@@ -159,7 +159,7 @@ func TestImportFailures(t *testing.T) {
 		if _, err := RetryImport(ctx, db, 1, id); err != nil {
 			t.Fatal(err)
 		}
-		run, err := claimImport(ctx, db, id)
+		run, err := claimImport(ctx, db, id, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestWaitingImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := claimImport(ctx, db, id)
+	r, err := claimImport(ctx, db, id, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestWaitingImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other, err := claimImport(ctx, db, waiting.ID); err != nil || other.ID != 0 {
+	if other, err := claimImport(ctx, db, waiting.ID, 2); err != nil || other.ID != 0 {
 		t.Fatal(other, err)
 	}
 	if w, err := ImportProgress(ctx, db, waiting.ID); err != nil || w.Failure != "" {
@@ -201,4 +201,60 @@ func TestWaitingImport(t *testing.T) {
 	if w, err := ImportProgress(ctx, db, waiting.ID); err != nil || w.Failure != "stalled" {
 		t.Fatal(w, err)
 	}
+}
+
+func TestImportTakeover(t *testing.T) {
+	db := exportHistory(t, "discord").db
+	ctx := t.Context()
+	id, err := StartImport(ctx, db, 1, importArchive(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := claimImport(ctx, db, id, 42)
+	if err != nil || first.JobID != 42 {
+		t.Fatal(first, err)
+	}
+	if duplicate, err := claimImport(ctx, db, id, 43); err != nil || duplicate.ID != 0 {
+		t.Fatal("another job took the live import", duplicate, err)
+	}
+	next, err := claimImport(ctx, db, id, 42)
+	if err != nil || next.Attempt != first.Attempt+1 {
+		t.Fatal("redelivery did not acquire the import", next, err)
+	}
+	if err := first.progress(ctx, db); !errors.Is(err, errSuperseded) {
+		t.Fatal("previous worker still owns the import", err)
+	}
+	if err := first.finish(ctx, db, nil); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"import_runs WHERE status='processing' AND attempt=2": 1, "import_parts": 1})
+}
+
+// The archive and all rooms survived, but the final transaction did not.
+// Redelivery must resume without an administrator waiting for the stall timer.
+func TestImportRedelivery(t *testing.T) {
+	db := exportHistory(t, "discord").db
+	ctx := t.Context()
+	if _, err := StartImport(ctx, db, 1, importArchive(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER interrupt BEFORE DELETE ON import_parts
+ BEGIN SELECT RAISE(ABORT,'lost completion'); END`); err != nil {
+		t.Fatal(err)
+	}
+	poll := ImportJobs(db, 1024)
+	if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost completion") {
+		t.Fatalf("expected failed completion, worked=%v err=%v", ok, err)
+	}
+	checkHistory(t, db, map[string]int{"import_runs WHERE status='processing' AND attempt=1": 1, "import_parts": 1, "messages": 5})
+	if _, err := db.Exec(`DROP TRIGGER interrupt;
+ UPDATE grail_jobs_pending SET available_at=0 WHERE queue='campfire.import'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		if ok, err := poll(ctx); ok != want || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	checkHistory(t, db, map[string]int{"import_runs WHERE status='completed' AND attempt=2": 1, "import_parts": 0, "messages": 5, "grail_jobs_pending": 0})
 }

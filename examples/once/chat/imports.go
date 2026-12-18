@@ -94,9 +94,13 @@ func RetryImport(ctx context.Context, db *sql.DB, actor, id int64) (int64, error
 	})
 }
 
-func claimImport(ctx context.Context, db *sql.DB, id int64) (ImportRun, error) {
+// The queue can redeliver its own job before the application stall timer
+// expires. A new attempt fences the previous worker on every write. Other
+// jobs, including duplicates for the same import, must still wait.
+func claimImport(ctx context.Context, db *sql.DB, id, jobID int64) (ImportRun, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (ImportRun, error) {
-		busy, err := recentImports().Where(ImportRuns.Status.Eq("processing")).Exists(ctx, tx)
+		busy, err := recentImports().Where(ImportRuns.Status.Eq("processing"),
+			ImportRuns.ID.Ne(id).Or(ImportRuns.JobID.Ne(jobID))).Exists(ctx, tx)
 		if err != nil || busy {
 			return ImportRun{}, err
 		}
@@ -107,7 +111,8 @@ func claimImport(ctx context.Context, db *sql.DB, id int64) (ImportRun, error) {
 		if err != nil || r.Status != "pending" && r.Status != "processing" {
 			return ImportRun{}, err
 		}
-		return ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("processing"), ImportRuns.Attempt.Set(r.Attempt+1),
+		return ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("processing"),
+			ImportRuns.JobID.Set(jobID), ImportRuns.Attempt.Set(r.Attempt+1),
 			ImportRuns.RoomsImported.Set(0), ImportRuns.RoomsTotal.Set(0), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
 	})
 }

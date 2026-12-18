@@ -291,7 +291,7 @@ CREATE TABLE import_runs (
     rooms_total INTEGER NOT NULL DEFAULT 0,
     rooms_imported INTEGER NOT NULL DEFAULT 0,
     attempt INTEGER NOT NULL DEFAULT 0,
-    updated_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL, job_id INTEGER NOT NULL DEFAULT 0,
     CHECK((status='failed') = (failure<>'') AND rooms_imported BETWEEN 0 AND rooms_total)
 )
 ;
@@ -586,3 +586,4 @@ INSERT INTO schema_migrations(version) VALUES (20261217151000);
 INSERT INTO schema_migrations(version) VALUES (20261217165500);
 INSERT INTO schema_migrations(version) VALUES (20261217195000);
 INSERT INTO schema_migrations(version) VALUES (20261217221500);
+INSERT INTO schema_migrations(version) VALUES (20261218003000);
