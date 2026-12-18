@@ -2,7 +2,9 @@
 # verifies names only. Check results and differences before retiring a test.
 
 # Browser workflows
-internal/campfirepg.TestBrowserDirects examples/campfire/web.TestBrowserRoomPeople examples/campfire/web.TestBrowserTransfers
+# Rails cycles notification bells. Native submissions cover both cycles.
+# The full-list fallback, ping identity and retained participants have separate checks.
+internal/campfirepg.TestBrowserDirects examples/campfire/web.TestBrowserRoomPeople examples/campfire/web.TestBrowserProfileMemberships examples/campfire/web.TestStalePingSelection examples/campfire/web.TestRoomManagement
 internal/campfirepg.TestBrowserClosedRoomFilter examples/campfire/web.TestBrowserRoomPeople
 internal/campfirepg.TestBrowserSettings examples/campfire/web.TestBrowserAccountSettings
 internal/campfirepg.TestBrowserReturnAfterLogin examples/campfire/web.TestBrowserLogin

@@ -7414,6 +7414,12 @@ shared and both direct states without losing unsaved edits. It checks
 reload, both participants’ stored choices and zero per-room HTTP requests
 on entry. The All Talk row measured 318 and 398 CSS pixels wide at 390
 and 1280 in both apps. The Grail crops were one pixel taller.
+With JavaScript disabled, the [Rails browser probe](examples/campfire/testdata/grail_involvement_test.rb)
+and Grail cycle all six settings through native submissions. The first
+Grail POST returned an untitled fragment. Page.InFrame now keeps the
+layout for document visits and skips it on a matching bell refresh.
+TestBrowserProfileMemberships checks both responses and a return to the
+profile. The PostgreSQL prototype’s separate select can retire.
 TestDirectNames checks the viewer fallback and English list separators.
 TestSearchPlan caught temporary sorting in the first participant query.
 Ordering the window by membership key kept the indexed search plan.

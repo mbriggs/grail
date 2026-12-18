@@ -46,8 +46,12 @@ try {
   const room = await context.newPage()
   room.setDefaultTimeout(5000)
   const reads = []
+  const responses = []
   room.on("request", r => {
     if (r.url().endsWith("/involvement")) reads.push(r.method())
+  })
+  room.on("response", r => {
+    if (r.url().endsWith("/involvement") && r.status()===200) responses.push(r)
   })
   await room.goto(url+"/rooms/1")
   const bell = mode => room.getByRole("button",{name:labels[mode],exact:true})
@@ -56,6 +60,9 @@ try {
   await button("All Talk","mentions").click()
   await bell("everything").waitFor()
   assert.deepEqual(reads,["GET"])
+  assert.equal(responses.length,1)
+  assert.match(await responses[0].headerValue("vary"),/Turbo-Frame/i)
+  assert.doesNotMatch(await responses[0].text(),/<html/i)
   for (const [before, after] of [["everything","nothing"],["nothing","invisible"],["invisible","mentions"]]) {
     await bell(before).click()
     await button("All Talk",after).waitFor()
@@ -79,6 +86,27 @@ try {
   await button("HQ","mentions").waitFor()
   await button(names[2],"nothing").waitFor()
   assert.equal(await page.getByLabel("Bio",{exact:true}).inputValue(),"")
+  // A native form navigates the whole tab. Cycle back to each saved
+  // value and use the page link to return to the profile.
+  const plain = await browser.newPage({javaScriptEnabled:false,storageState:await context.storageState()})
+  plain.setDefaultTimeout(5000)
+  await plain.goto(profile)
+  for (const [id, states] of [
+    [1,["invisible","mentions","everything","nothing","invisible"]],
+    [3,["nothing","everything","nothing"]]
+  ]) {
+    const frame = plain.locator("#involvement_room_"+id)
+    for (const [i,mode] of states.slice(1).entries()) {
+      await frame.getByRole("button",{name:labels[states[i]],exact:true}).click()
+      await frame.getByRole("button",{name:labels[mode],exact:true}).waitFor()
+      assert.equal(plain.url(),url+"/rooms/"+id+"/involvement")
+      assert.equal(await plain.title(),"Room notifications")
+      await plain.getByText(labels[mode],{exact:true}).waitFor()
+    }
+    await plain.getByRole("link",{name:"Back to profile"}).click()
+    await plain.waitForURL(profile)
+  }
+  await plain.close()
   await row("HQ").getByRole("link").click()
   await page.waitForURL(url+"/rooms/2")
 

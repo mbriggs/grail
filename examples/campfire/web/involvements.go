@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/report"
@@ -11,7 +12,10 @@ import (
 type Involvements struct{ RoomScoped }
 
 func (c Involvements) actions() web.Actions {
-	show := web.Page("involvements/show", (*Involvements).Show).WithoutLayout()
+	c.Heading = "Room notifications"
+	show := web.Page("involvements/show", (*Involvements).Show).InFrame(func(i chat.Involvement) string {
+		return "involvement_room_" + strconv.FormatInt(i.RoomID, 10)
+	})
 	c.Views = loadViews(show)
 	return web.BindActions(c, web.Methods[*Involvements]{Show: show.Run, Update: (*Involvements).Update}, web.HTMLOnly)
 }
