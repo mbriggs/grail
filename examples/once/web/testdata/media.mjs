@@ -82,6 +82,12 @@ try {
   }
   assert.deepEqual(await (await context.request.get(url+raw)).body(),Buffer.from(clip))
   assert.ok(await paused.evaluate(node => node.isConnected))
+  // The worker replaced only the presentation. A later reconnect
+  // with the same playable copy must leave its player mounted.
+  const playable = await video.elementHandle()
+  await cableConnection(page,"disconnect")
+  await cableConnection(page,"connect")
+  assert.ok(await playable.evaluate(node => node.isConnected))
   await page.reload()
   await audio.getByText("0:02").waitFor()
   assert.equal(Number(await audio.getAttribute("data-duration")),2)

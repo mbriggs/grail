@@ -119,6 +119,21 @@ try {
   assert.equal(await posts.filter({hasText:"Newest before"}).count(),0)
   assert.ok(await seen.evaluate(node=>node.isConnected))
 
+  // Keep a live replacement on reconnect, then reconcile a later
+  // offline edit to that same post without moving it past newer posts.
+  await revise("Updated neighbor","Live revision")
+  const live = await posts.filter({hasText:"Live revision"}).elementHandle()
+  await cableConnection(tab,"disconnect")
+  await cableConnection(tab,"connect")
+  assert.ok(await live.evaluate(node=>node.isConnected))
+  await cableConnection(tab,"disconnect")
+  await revise("Live revision","Offline revision")
+  await other.locator("article message-content").filter({hasText:"Offline revision"}).waitFor()
+  await cableConnection(tab,"connect")
+  assert.deepEqual(await posts.filter({hasText:/revision|Seen before|Missed while away/}).allTextContents(),
+    ["Seen before","Offline revision","Missed while away"])
+  assert.ok(await seen.evaluate(node=>node.isConnected))
+
   // Drop a delivery without losing the socket. Move only the visibility
   // event clock so Cable's stale connection monitor cannot mask the gap.
   await field.pressSequentially("Draft on return")

@@ -1,6 +1,6 @@
 import "./confirm.js"
 import {editKeys} from "./edit-keys.js"
-import {remember, unchangedBody} from "./message_snapshots.js"
+import {remember, rememberPart, unchangedBody} from "./message_snapshots.js"
 import {group} from "./message.js"
 import {cable} from "./frames.js"
 
@@ -125,7 +125,10 @@ function messages(timeline, subscribe, signal, refreshRooms) {
         else latest.hidden = false
         break
       case "replace":
-        if (node?.id === target.id && target !== timeline) keepScroll(target, () => target.replaceWith(node))
+        if (node?.id === target.id && target !== timeline) keepScroll(target, () => {
+          rememberPart(node)
+          target.replaceWith(node)
+        })
         break
       case "remove":
         if (target !== timeline) keepScroll(target, () => {

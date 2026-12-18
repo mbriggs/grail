@@ -6226,13 +6226,14 @@ the live edge added none.
 Once’s three dropped-connection cases passed 45 assertions in Chrome.
 Its refresh controller uses timestamps and shown IDs. Campfire compares
 the authorized window against the original body markup before browser
-enhancements. This retains one string per mounted post, weakly keyed
-by its content node so live replacements invalidate the comparison.
-Heap cost is unmeasured. Replacing the timeline detached an unchanged
-post and reset a paused recording. TestBrowserCatchUp checks two sends
-during an outage, a live arrival during the history read, and a missed
-edit next to the preserved post. TestBrowserMessageMedia retained the
-one-second position in Chromium, Firefox and WebKit.
+enhancements. Cable can replace the presentation separately, so each
+direct child of the body frame keeps its own markup in a WeakMap.
+TestBrowserCatchUp checks sends during an outage, a live arrival during
+the history read and consecutive live and missed edits to one post.
+TestBrowserMessageMedia caught the previous client discarding a freshly
+transcoded player on reconnect. Chromium, Firefox and WebKit now retain
+the player and the paused audio position. Once’s playable video suite
+passed six tests covering conversion, broadcast and original retention.
 
 [OrderedRoutes](web/routes_test.go) removes Campfire’s verb list and
 catch-all. Four GETs matched live Journey recognition. Reversing the
