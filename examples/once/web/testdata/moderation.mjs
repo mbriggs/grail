@@ -5,6 +5,33 @@ import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+async function checkProfile(page, button, state) {
+  await button.waitFor()
+  const active = state === "active"
+  assert.equal(await page.locator("section.panel fieldset").count(), Number(active))
+  const message = page.getByRole("button",{name:"Message Grace"})
+  assert.equal(await message.count(), Number(active))
+  assert.equal(await page.getByLabel("Share to get them back into their account").count(), Number(active))
+  // Once uses the full panel for moderation and insets the message button by 3ch per side.
+  for (const [width,height] of [[1280,844],[375,720]]) {
+    await page.setViewportSize({width,height})
+    await page.emulateMedia({colorScheme:width === 375 ? "dark" : "light"})
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    if (process.env.ONCE_CAPTURE) await page.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+state+"-"+width+".png"})
+    const box = await button.boundingBox()
+    const panel = await page.locator("section.panel > .flex").boundingBox()
+    assert.ok(Math.abs(box.width-panel.width) < 2, JSON.stringify(box))
+    assert.ok(box.x >= 0 && box.x+box.width <= width)
+    if (active) {
+      const direct = await message.boundingBox()
+      assert.ok(direct.x > box.x && direct.width > box.width * 0.75)
+      assert.ok(Math.abs(direct.x*2 + direct.width - width) < 2)
+    }
+  }
+}
 try {
   const [url, ada, member, jobs] = process.argv.slice(2)
   const {page,other} = await readers(browser,url,ada,member)
@@ -29,13 +56,15 @@ try {
   await admin.goto(new URL("/account/users",page.url()).href)
   await admin.getByRole("link",{name:"Grace"}).click()
   const ban = admin.getByRole("button",{name:"Ban Grace"})
+  await checkProfile(admin, ban, "active")
   admin.once("dialog",d=>d.dismiss())
   await ban.click()
   await ban.waitFor()
   admin.once("dialog",d=>d.accept())
   await ban.click()
   const undo = admin.getByRole("button",{name:"Remove ban"})
-  await undo.waitFor()
+  await checkProfile(admin, undo, "banned")
+  await admin.setViewportSize({width:1280,height:844})
   await other.locator("[data-connected]").waitFor({state:"detached"})
   assert.ok((await context.request.post(jobs+"/moderation")).ok())
   await page.getByText("Spam two").waitFor({state:"detached"})

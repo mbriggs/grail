@@ -17,21 +17,14 @@ func (ApplicationHelper) QRPath(link string) string {
 }
 
 type sharedLink struct {
-	ID, URL, Label, Title, Text string
-	Private, Regenerate         bool
+	ID, URL, Label, Title, Text   string
+	Private, Recovery, Regenerate bool
 }
 
 func (c *Account) Invitation(code string, admin bool) sharedLink {
 	return sharedLink{
 		ID: "invite_url", Regenerate: admin, URL: c.AbsoluteURL("/join/" + code), Label: "join link",
 		Title: "Link to join Campfire", Text: "Hit this link to join me in Campfire and start chatting.",
-	}
-}
-
-func (ApplicationHelper) SignInLink(url string) sharedLink {
-	return sharedLink{
-		ID: "session_transfer_url", Private: true, URL: url, Label: "auto-login link",
-		Title: "Your sign-in link", Text: "This private link signs you in to Campfire. Do not share it with anyone else.",
 	}
 }
 

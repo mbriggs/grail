@@ -1,5 +1,5 @@
 <div class="flex flex-column align-center gap">
-	<label class="flex flex-column gap full-width" style="--row-gap: 0.5em">
+	<label class="flex flex-column {% if data.Recovery %}gap{% else %}gap-half{% end %} full-width">
 		{% if !data.Private %}
 			<strong>Share to invite more people</strong>
 			<span class="flex align-center gap input input--actor fill-white">
@@ -7,7 +7,14 @@
 				<input type="text" class="input" id="{{ data.ID }}" value="{{ data.URL }}" readonly>
 			</span>
 		{% else %}
-			<span class="for-screen-reader">Use this link to login automatically on another device</span>
+			{% if data.Recovery %}
+				<span class="flex align-center gap justify-center">
+					<img src="/assets/crown.svg" width="16" height="16" alt="" class="flex-item-no-shrink colorize--black">
+					Share to get them back into their account
+				</span>
+			{% else %}
+				<span class="for-screen-reader">Use this link to login automatically on another device</span>
+			{% end %}
 			<input type="text" class="input" id="{{ data.ID }}" value="{{ data.URL }}" readonly>
 		{% end %}
 	</label>

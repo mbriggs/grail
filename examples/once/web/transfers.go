@@ -38,11 +38,15 @@ func (c *Transfers) Update(ctx context.Context) (web.Response, error) {
 	return c.transition(token, "/")
 }
 
-func (c *ApplicationController) transfer(ctx context.Context, target int64) (string, error) {
+func (c *ApplicationController) transfer(ctx context.Context, target int64) (sharedLink, error) {
 	token, err := accounts.TransferToken(ctx, c.DB, c.UserID, target)
 	if err != nil {
-		return "", err
+		return sharedLink{}, err
 	}
 	c.Header().Set("Referrer-Policy", "no-referrer")
-	return c.AbsoluteURL("/session/transfers/" + token), nil
+	return sharedLink{
+		ID: "session_transfer_url", Private: true, Recovery: target != c.UserID,
+		URL: c.AbsoluteURL("/session/transfers/" + token), Label: "auto-login link",
+		Title: "Your sign-in link", Text: "This private link signs you in to Campfire. Do not share it with anyone else.",
+	}, nil
 }

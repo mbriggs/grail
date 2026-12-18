@@ -1,34 +1,38 @@
 <nav id="nav">
-	<a class="btn" href="/account/users"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""><span class="for-screen-reader">All people</span></a>
+	<a class="btn flex-item-justify-start" href="/account/users"><img class="colorize--black" src="/assets/arrow-left.svg" width="20" height="20" alt=""><span class="for-screen-reader">All people</span></a>
 	{% if data.Self %}<a class="btn" href="/users/me/profile"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">Edit my profile</span></a>{% end %}
 </nav>
 <section class="panel txt-align-center">
 	<div class="flex flex-column gap{% if data.Banned %} banned{% end %}">
-		<figure class="avatar txt-xx-large center"><img src="{{ data.AvatarPath }}" alt="Profile avatar"></figure>
+		<figure class="avatar txt-xx-large center" style="background: white"><img src="{{ data.AvatarPath }}" alt="Profile avatar"></figure>
 		<div class="flex flex-column gap" style="--row-gap: calc(var(--block-space) / 3)">
 			<h1 class="txt-x-large txt-tight-lines margin-none">{{ data.Name }}</h1>
 			{% if data.Email != "" %}<a href="{{ view.MailTo(data.Email) }}">{{ data.Email }}</a>{% end %}
 			<div>{{ data.Bio }}</div>
 		</div>
 		{% if !data.Banned %}
-			{% render "shared/form", view.Submission("/rooms/directs", "POST") do %}
-				<button class="btn btn--reversed full-width txt-large" name="user_ids[]" value="{{ data.ID }}"><img src="/assets/messages.svg" alt="Message {{ data.Name }}" width="20" height="20"></button>
-			{% end %}
+			<div class="pad-inline-double margin-inline margin-block-start">
+				{% render "shared/form", view.Submission("/rooms/directs", "POST") do %}
+					<button class="btn btn--reversed full-width txt-large" name="user_ids[]" value="{{ data.ID }}"><img src="/assets/messages.svg" alt="Message {{ data.Name }}"></button>
+				{% end %}
+			</div>
 		{% end %}
-		{% if data.Transfer != "" %}
-			{% if !data.Self %}<p>Share to get them back into their account</p>{% end %}
+		{% if data.Transfer.URL != "" %}
+			<hr class="margin-block-start borderless">
 			{% render "shared/transfer", data.Transfer %}
 		{% end %}
 		{% if data.CanBan %}
-			{% if data.Banned %}
-				{% render "shared/form", view.Submission(view.BanPath(data.ID), "DELETE") do %}
-					<button class="btn btn--negative" data-confirm="Remove this ban?">Remove ban</button>
+			<div class="margin-block-start">
+				{% if data.Banned %}
+					{% render "shared/form", view.Submission(view.BanPath(data.ID), "DELETE") do %}
+						<button class="btn btn--negative full-width" data-confirm="Remove this ban?"><img src="/assets/cancel.svg" alt=""><span>Remove ban</span></button>
+					{% end %}
+				{% else %}
+					{% render "shared/form", view.Submission(view.BanPath(data.ID), "POST") do %}
+						<button class="btn full-width" data-confirm="Ban this user? This logs them out, deletes their messages and blocks writes from their public IP addresses."><img src="/assets/cancel.svg" alt=""><span>Ban {{ data.Name }}</span></button>
+					{% end %}
 				{% end %}
-			{% else %}
-				{% render "shared/form", view.Submission(view.BanPath(data.ID), "POST") do %}
-					<button class="btn btn--negative" data-confirm="Ban this user? This logs them out, deletes their messages and blocks writes from their public IP addresses.">Ban {{ data.Name }}</button>
-				{% end %}
-			{% end %}
+			</div>
 			<script type="module" src="/assets/confirm.js"></script>
 		{% end %}
 	</div>

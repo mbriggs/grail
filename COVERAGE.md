@@ -7234,6 +7234,12 @@ directory and Chromium moderation and account settings passed under race.
 The PostgreSQL session tests remain required for joined record revisions
 and statement counts. The SQLite viewer is a read-only projection.
 
+At 1280×844 and 375×720, Once fills the profile panel with the ban
+and unban controls and insets the message button. TestBrowserModeration
+caught a 115px desktop ban button against Once’s 438px. It checks both
+widths and verifies that banning removes messaging and account recovery.
+The Once user, profile and ban controllers passed 45 tests (199 assertions).
+
 ### Message administration
 
 Once checks Current.user.can_administer? before processing edits

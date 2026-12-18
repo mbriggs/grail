@@ -50,7 +50,7 @@ func pageNumber(q url.Values) (int32, error) {
 
 type personPage struct {
 	accounts.Person
-	Transfer string
+	Transfer sharedLink
 }
 
 func (c *People) Show(ctx context.Context) (personPage, error) {

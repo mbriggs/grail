@@ -19,7 +19,7 @@ type Profiles struct{ ApplicationController }
 type profilePage struct {
 	chat.Profile
 	feedback
-	Transfer string
+	Transfer sharedLink
 }
 
 func (c Profiles) actions() web.Actions {
