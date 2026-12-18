@@ -43,12 +43,8 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 	if err != nil {
 		return accountPage{}, err
 	}
-	messages, err := c.feedback()
-	if err != nil {
-		return accountPage{}, err
-	}
 	people, err := c.Viewer.People(ctx, c.DB, 1)
-	return accountPage{AccountDetails: details, feedback: messages, People: people}, err
+	return accountPage{AccountDetails: details, feedback: c.feedback(), People: people}, err
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {

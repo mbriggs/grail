@@ -113,6 +113,6 @@ type linkForm struct{ Action, Message, Error string }
 func (f linkForm) Prompt() string { return cmp.Or(f.Error, f.Message) }
 
 func (c *Access) linkForm(action, prompt string) (linkForm, error) {
-	messages, err := c.feedback()
-	return linkForm{action, cmp.Or(messages.Notice, prompt), messages.Alert}, err
+	messages := c.feedback()
+	return linkForm{action, cmp.Or(messages.Notice, prompt), messages.Alert}, nil
 }

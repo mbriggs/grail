@@ -548,18 +548,14 @@ display codes in application code.
 
 [Campfire](examples/campfire/profile_test.go) reproduced a profile notice
 appearing in an account tab when both screens consumed the same cookie.
-Stockroom checks the destination inside its encrypted message.
-
-```go
-// Campfire
-profileAlert.set(w, r, "saved")
-
-// Stockroom
-flash.Set("notice", notice{Path: path, Text: text})
-```
-
-Neither approach guarantees exactly-once delivery between tabs viewing
-the same screen.
+The SQLite port reproduced the same failure in `TestProfileCredentials`.
+Rails sweeps messages on the next participating request. Keep that
+lifecycle in Load and Commit. Share Stockroom's narrower redirect
+convention through PutFor and TakeFor. The escaped path replaces the
+custom notice struct and staged deletion replaces a render wrapper.
+Campfire chooses which room screens finish a redirect through `/`.
+Both apps still share a cookie across tabs, so delivery to two tabs
+viewing the same screen can repeat. Build and runtime costs are unmeasured.
 
 ### D27. Keep encrypted column migrations application-owned
 

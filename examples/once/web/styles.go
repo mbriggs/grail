@@ -45,8 +45,7 @@ func (c *CustomStyles) Edit(ctx context.Context) (stylePage, error) {
 	if err != nil {
 		return stylePage{}, err
 	}
-	notice, err := c.alert(ctx)
-	return stylePage{css, notice}, err
+	return stylePage{css, c.feedback().Notice}, nil
 }
 
 func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
@@ -58,5 +57,5 @@ func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
 	if err := accounts.SetStyles(ctx, c.DB, c.UserID, css); err != nil {
 		return c.moderated(edit, err)
 	}
-	return c.redirectAlert(edit, "✓")
+	return c.redirectNotice(edit, "✓")
 }

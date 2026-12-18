@@ -39,8 +39,7 @@ func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
 	if err != nil {
 		return profilePage{}, err
 	}
-	messages, err := c.feedback()
-	return profilePage{Profile: profile, feedback: messages, Transfer: link}, err
+	return profilePage{Profile: profile, feedback: c.feedback(), Transfer: link}, nil
 }
 
 type photoControl struct {

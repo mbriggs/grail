@@ -83,6 +83,10 @@ func TestProfileCredentials(t *testing.T) {
 	client.Get(photo, 404)
 	upload(url.Values{}, 302)
 	client.Get(photo, 200)
+	if strings.Contains(client.Get("/account/edit", 200).Body.String(), "It may take up to 30 minutes") {
+		t.Fatal("account settings consumed the profile notice")
+	}
+	client.Do(httptest.NewRequest(http.MethodHead, path, nil), 200)
 	page = client.Get(path, 200).Body.String()
 	if !strings.Contains(page, "Hello &lt;world&gt;") || !strings.Contains(page, "It may take up to 30 minutes") || strings.Contains(client.Get(path, 200).Body.String(), "It may take up to 30 minutes") {
 		t.Fatal("expected unchanged bio and one avatar notice")

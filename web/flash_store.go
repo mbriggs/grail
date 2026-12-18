@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -125,4 +126,28 @@ func (s *FlashStore[T]) Commit(w HeaderWriter, r *http.Request, f *FlashMessages
 		return nil
 	}
 	return s.cookie.Set(w, r, flashValue[T]{Discard: []string{}, Flashes: f.next}, time.Now().Add(s.ttl))
+}
+
+// PutFor replaces the flash with one message for a redirect destination.
+// Use an escaped local path. The query and fragment stay out of the cookie.
+func (s *FlashStore[T]) PutFor(w HeaderWriter, r *http.Request, target string, value T) error {
+	if i := strings.IndexAny(target, "?#"); i >= 0 {
+		target = target[:i]
+	}
+	return s.Commit(w, r, &FlashMessages[T]{next: map[string]T{target: value}})
+}
+
+// TakeFor reads a PutFor message on a matching GET and stages deletion of
+// the whole cookie. Pass r.URL.EscapedPath() or the original path after a
+// redirect chain. Other requests leave the cookie untouched.
+func (s *FlashStore[T]) TakeFor(w HeaderWriter, r *http.Request, path string) (T, bool) {
+	if r.Method != http.MethodGet {
+		var zero T
+		return zero, false
+	}
+	value, ok := s.Load(r).Get(path)
+	if ok {
+		s.cookie.Delete(w, r)
+	}
+	return value, ok
 }

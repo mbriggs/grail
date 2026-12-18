@@ -245,3 +245,44 @@ func TestFlashClockSkew(t *testing.T) {
 		}
 	})
 }
+
+func TestFlashDestination(t *testing.T) {
+	s, err := NewFlashStore[int]("alerts", time.Minute, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := httptest.NewRecorder()
+	const path = "/join/a%2Fb"
+	if err := s.PutFor(seed, httptest.NewRequest("POST", "/", nil), path+"?token=secret#form", 0); err != nil {
+		t.Fatal(err)
+	}
+	cookie := seed.Result().Cookies()[0]
+	for _, tc := range []struct {
+		method, target string
+		match          bool
+	}{
+		{"GET", "/join/a/b", false},
+		{"HEAD", path, false},
+		{"POST", path, false},
+		{"GET", path + "?tab=1", true},
+	} {
+		r := httptest.NewRequest(tc.method, tc.target, nil)
+		r.AddCookie(cookie)
+		if got := s.Load(r).All(); !maps.Equal(got, map[string]int{path: 0}) {
+			t.Fatal(got)
+		}
+		w := httptest.NewRecorder()
+		value, ok := s.TakeFor(w, r, r.URL.EscapedPath())
+		if value != 0 || ok != tc.match {
+			t.Errorf("%s %s returned %d, %t", tc.method, tc.target, value, ok)
+		}
+		cookies := w.Result().Cookies()
+		if tc.match {
+			if len(cookies) != 1 || cookies[0].Name != cookie.Name || cookies[0].MaxAge >= 0 {
+				t.Error("missing cookie deletion")
+			}
+		} else if len(cookies) != 0 {
+			t.Errorf("%s %s changed the cookie", tc.method, tc.target)
+		}
+	}
+}

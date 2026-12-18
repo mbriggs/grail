@@ -71,7 +71,11 @@ func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, names
 	return c.found("/"), nil
 }
 
-var emptyRooms = web.Page("rooms/empty", (*Rooms).alert)
+// Welcome can render the empty page or redirect to the last room.
+var emptyRooms = web.Page("rooms/empty", func(c *Rooms, _ context.Context) (string, error) {
+	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
+	return messages.Alert, nil
+})
 
 func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
 	id, err := chat.NewestRoom(ctx, c.DB, c.UserID)
@@ -131,8 +135,8 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	messages, err := c.feedback()
-	return timeline{feedback: messages, FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
+	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
+	return timeline{feedback: messages, FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, nil
 }
 
 type Sidebars struct{ ApplicationController }

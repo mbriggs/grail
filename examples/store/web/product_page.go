@@ -50,22 +50,10 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 }
 
 func page[D any](c *productsController, entry web.View[*productsController, D], data D, status int) web.Response {
-	render := web.RenderView(c, entry, data, status)
-	if status != http.StatusOK || c.Request.Method != http.MethodGet {
-		return render
+	if status == http.StatusOK {
+		c.Notice, _ = c.notices.TakeFor(c, c.Request, c.Request.URL.EscapedPath())
 	}
-	flash := c.notices.Load(c.Request)
-	n, ok := flash.Get("notice")
-	if !ok || n.Path != c.Request.URL.Path {
-		return render
-	}
-	c.Notice = n.Text
-	return func(w http.ResponseWriter) error {
-		if err := c.notices.Commit(w, c.Request, flash); err != nil {
-			return err
-		}
-		return render(w)
-	}
+	return web.RenderView(c, entry, data, status)
 }
 
 func stylesheet(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") }

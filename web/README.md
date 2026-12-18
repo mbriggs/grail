@@ -1136,7 +1136,7 @@ Grail uses HttpOnly, SameSite=Lax and Path=/ with no Domain. HTTPS adds Secure a
 
 ## Flash messages
 
-Use a flash to carry short presentation messages across a redirect. Create one store at startup with a positive lifetime and independent encryption keys. Load once per participating handler and commit before writing headers.
+Use a flash to carry short presentation messages across a redirect. Create one store at startup with a positive lifetime and independent encryption keys.
 
 ```go
 notices, err := web.NewFlashStore[string]("messages", time.Minute, key)
@@ -1145,28 +1145,36 @@ if err != nil {
 }
 ```
 
-After saving a record, send a notice with the redirect.
+After saving a record, call `PutFor` before sending the redirect. It
+replaces any previous message and keeps the query and fragment out of
+the cookie. Limit dynamic text so a long name cannot cause
+`ErrCookieOverflow` after the save.
 
 ```go
-flash := notices.Load(r)
-flash.Set("notice", "Saved "+product.Name+".")
-if err := notices.Commit(w, r, flash); err != nil {
+if err := notices.PutFor(w, r, path, "Saved "+product.Name+"."); err != nil {
     web.Failure(w, r, err)
     return
 }
 http.Redirect(w, r, path, http.StatusSeeOther)
 ```
 
-At the destination, read the notice and commit again to remove it from the browser. Render text through html/template. Limit dynamic values so a long name cannot cause ErrCookieOverflow after the save.
+Read the notice before writing headers. Only a matching GET clears the
+cookie. An unrelated tab or HEAD request leaves it alone.
 
 ```go
-flash := notices.Load(r)
-page.Notice, _ = flash.Get("notice")
-if err := notices.Commit(w, r, flash); err != nil {
-    web.Failure(w, r, err)
-    return
-}
+page.Notice, _ = notices.TakeFor(w, r, r.URL.EscapedPath())
 ```
+
+Use the same escaped path at both ends. When a redirect leads through
+another page, pass the original destination to `TakeFor` at the final
+page. [Campfire](../examples/once/web/rooms.go) uses `/` when the welcome
+page redirects to the last room.
+
+For multiple keys or messages that need to survive another request,
+use `flash := notices.Load(r)` once per handler and call
+`notices.Commit(w, r, flash)` before writing headers. Keep this lifecycle
+in a separate store from destination messages, since `TakeFor` deletes
+the whole cookie on a match.
 
 | Operation | Visible now | Included at the next commit |
 | --- | --- | --- |
@@ -1180,4 +1188,4 @@ Keep and Discard take optional keys and apply to all messages when called with n
 
 The [store](flash_store.go) encrypts the Rails JSON flash value in a dedicated cookie. It has no automatic link to a login session. Clear it at session boundaries if needed. Concurrent requests can see the same messages and the last cookie write wins. Keep permissions, credentials and single-use actions in server-side state.
 
-[Stockroom](../examples/store/web/products.go) uses a typed destination and message. Only a GET for that destination consumes the notice. To compare the lifecycle with Action Dispatch directly, set GRAIL_RAILS_ROOT to the absolute Rails checkout path and run `go test -count=1 ./web -run Flash`.
+[Stockroom](../examples/store/web/products.go) uses the product path as its destination. To compare the lifecycle with Action Dispatch directly, set GRAIL_RAILS_ROOT to the absolute Rails checkout path and run `go test -count=1 ./web -run Flash`.

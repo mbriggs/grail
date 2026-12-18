@@ -21,7 +21,7 @@ import (
 type productsController struct {
 	web.Controller
 	DB      record.DB
-	notices *web.FlashStore[notice]
+	notices *web.FlashStore[string]
 	web.Paths
 	Copy                               locale.Messages
 	Submit, Cancel, Reload, ReloadPath string
@@ -29,20 +29,8 @@ type productsController struct {
 	Subscription                       web.Form[inventory.Subscriber]
 }
 
-type notice struct {
-	Path string
-	Text string
-}
-
-// A redirect can race a request from another tab. Only the destination
-// consumes the notice, and a new successful write supersedes an older one.
 func (c *productsController) redirectTo(path, text string) (web.Response, error) {
-	var flash web.FlashMessages[notice]
-	flash.Set("notice", notice{Path: path, Text: text})
-	if err := c.notices.Commit(c, c.Request, &flash); err != nil {
-		return nil, err
-	}
-	return c.Redirect(path), nil
+	return c.Redirect(path), c.notices.PutFor(c, c.Request, path, text)
 }
 
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.

@@ -31,7 +31,7 @@ type ApplicationController struct {
 	web.Paths
 	DB *sql.DB
 	accounts.Viewer
-	Alerts    *web.FlashStore[string]
+	Alerts    *web.FlashStore[feedback]
 	Invites   accounts.InvitationsByMail
 	Limits    web.Counter
 	FileLimit chat.AttachmentLimit
@@ -78,30 +78,21 @@ func (c *ApplicationController) streamError(entry web.View[ApplicationHelper, st
 
 type feedback struct{ Alert, Notice string }
 
-func (c *ApplicationController) feedback() (feedback, error) {
-	flash := c.Alerts.Load(c.Request)
-	alert, _ := flash.Get("alert")
-	notice, _ := flash.Get("notice")
-	return feedback{alert, notice}, c.Alerts.Commit(c, c.Request, flash)
-}
-
-func (c *ApplicationController) setFlash(key, message string) error {
-	flash := c.Alerts.Load(c.Request)
-	flash.Set(key, message)
-	return c.Alerts.Commit(c, c.Request, flash)
+func (c *ApplicationController) feedback() feedback {
+	messages, _ := c.Alerts.TakeFor(c, c.Request, c.Request.URL.EscapedPath())
+	return messages
 }
 
 func (c *ApplicationController) redirectAlert(target, message string) (web.Response, error) {
-	return c.found(target), c.setFlash("alert", message)
+	return c.found(target), c.Alerts.PutFor(c, c.Request, target, feedback{Alert: message})
 }
 
 func (c *ApplicationController) redirectNotice(target, message string) (web.Response, error) {
-	return c.found(target), c.setFlash("notice", message)
+	return c.found(target), c.Alerts.PutFor(c, c.Request, target, feedback{Notice: message})
 }
 
 func (c *ApplicationController) alert(context.Context) (string, error) {
-	messages, err := c.feedback()
-	return messages.Alert, err
+	return c.feedback().Alert, nil
 }
 
 // All controllers inheriting ApplicationController require sign-in.

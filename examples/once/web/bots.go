@@ -67,10 +67,9 @@ type botForm struct {
 	AvatarPath, Alert, Action, Method, KeyPath string
 }
 
-func (c *Bots) New(ctx context.Context) (botForm, error) {
+func (c *Bots) New(context.Context) (botForm, error) {
 	c.Heading = "New chat bot"
-	alert, err := c.alert(ctx)
-	return botForm{Action: botsPath, Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: alert}, err
+	return botForm{Action: botsPath, Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}, nil
 }
 
 func (c *Bots) Edit(ctx context.Context) (botForm, error) {
@@ -79,8 +78,7 @@ func (c *Bots) Edit(ctx context.Context) (botForm, error) {
 	if err != nil {
 		return botForm{}, err
 	}
-	alert, err := c.alert(ctx)
-	return botForm{BotEdit: edit, Action: c.Paths.Show(c.ResourceID), KeyPath: c.Paths.Show(c.ResourceID) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: alert}, err
+	return botForm{BotEdit: edit, Action: c.Paths.Show(c.ResourceID), KeyPath: c.Paths.Show(c.ResourceID) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
 }
 
 type botInput struct {

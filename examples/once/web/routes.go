@@ -140,7 +140,7 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	alerts, err := web.NewFlashStore[string]("alerts", 5*time.Minute, key)
+	alerts, err := web.NewFlashStore[feedback]("alerts", 5*time.Minute, key)
 	if err != nil {
 		return nil, err
 	}

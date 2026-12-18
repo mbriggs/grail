@@ -21,7 +21,7 @@ func Routes(db record.DB) http.Handler {
 
 // RoutesWithKeys shares flash messages across server replicas.
 func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
-	notices, err := web.NewFlashStore[notice]("store_flash", time.Minute, keys...)
+	notices, err := web.NewFlashStore[string]("store_flash", time.Minute, keys...)
 	if err != nil {
 		return nil, err
 	}

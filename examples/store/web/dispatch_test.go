@@ -13,16 +13,14 @@ import (
 )
 
 func TestEditorFailureKeepsNotice(t *testing.T) {
-	notices, err := web.NewFlashStore[notice]("store_flash", time.Minute, make([]byte, 32))
+	notices, err := web.NewFlashStore[string]("store_flash", time.Minute, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	const path = "/products/new"
 	r := httptest.NewRequest(http.MethodGet, path, nil)
-	var flash web.FlashMessages[notice]
-	flash.Set("notice", notice{Path: path, Text: "Try again"})
 	seed := httptest.NewRecorder()
-	if err := notices.Commit(seed, r, &flash); err != nil {
+	if err := notices.PutFor(seed, r, path, "Try again"); err != nil {
 		t.Fatal(err)
 	}
 	for _, cookie := range seed.Result().Cookies() {
