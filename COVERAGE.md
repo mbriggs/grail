@@ -8268,10 +8268,13 @@ removals and retained an untouched message. Grail also discarded an
 unsent edit on a removed message. The [Rails probe](examples/campfire/testdata/grail_moderation_browser_test.rb)
 and MessagesRemovedWhileAwayTest passed 31 assertions.
 
-Both Once profile pages return to the referring directory page or to
-the root on a direct visit. TestBrowserModeration follows the page two
-link back with JavaScript disabled. TestProfileBackPath also checks
-Grail’s same-origin restriction and fallback on a self-reference.
+The [Rails navigation probe](examples/campfire/testdata/grail_profile_navigation_test.rb)
+returned both roles from settings to their profiles and preserved a search
+query with punctuation. TestBrowserTransfers previously returned admins
+to `/`. Only the edit link now sends a same-origin referrer. Settings still
+send none. TestBrowserModeration and TestBrowserSearch follow Back without
+JavaScript to directory page two and the original bookmarked search.
+TestProfileBackPath checks the fallback for a self-reference or foreign origin.
 
 ### Message administration
 

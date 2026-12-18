@@ -91,6 +91,18 @@ try {
   await page.getByRole("link",{name:"My settings"}).click()
   await page.waitForURL("**/users/me/profile")
   await check("auto-login link",await page.locator("#session_transfer_url").inputValue())
+  for (const [tab,id] of [[viewer,2],[page,1]]) {
+    const profile = "/users/"+id
+    const publicProfile = await tab.goto(url+profile)
+    if (tab===page) assert.equal(publicProfile.headers()["referrer-policy"],"no-referrer")
+    await tab.getByRole("link",{name:"Edit my profile"}).click()
+    await tab.waitForURL(url+"/users/me/profile")
+    const back = tab.getByRole("link",{name:"Back",exact:true})
+    assert.equal(await back.getAttribute("href"),profile)
+    await back.click()
+    await tab.waitForURL(url+profile)
+    assert.equal(await tab.evaluate(() => document.referrer),"")
+  }
   await page.goto(url+"/users/2")
   const target = await page.locator("#session_transfer_url").inputValue()
   const guest = await browser.newContext()
