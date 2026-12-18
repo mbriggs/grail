@@ -13,6 +13,12 @@ body {
   font: 1rem/1.35 system-ui, sans-serif;
 }
 main > h1 { display: none }
+.skip-navigation {
+  position: fixed;
+  inset: calc(4rem + env(safe-area-inset-top)) auto auto calc(1rem + env(safe-area-inset-left));
+  z-index: 11;
+}
+.skip-navigation:not(:focus) { clip-path: inset(50%); pointer-events: none }
 .message-area--empty {
   position: absolute;
   inset: 0 var(--sidebar) 0 0;

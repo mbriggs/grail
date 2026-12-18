@@ -1,6 +1,5 @@
 <title>{{ data }}</title>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 {% render "shared/appearance" %}
 <link rel="stylesheet" href="/assets/_reset.css">
 <link rel="stylesheet" href="/assets/avatars.css">

@@ -2,7 +2,6 @@
 <html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
 	<meta charset="utf-8">
 	<meta name="turbo-cache-control" content="no-cache">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
 	{% render "shared/appearance" %}
 	<link rel="stylesheet" href="/assets/buttons.css">
 	<title>{{ view.Heading }}</title>

@@ -15,8 +15,17 @@ document.addEventListener("click", event => {
   draft.maxLength = 16
   draft.autocomplete = "off"
   frame.append(draft)
-  draft.focus({preventScroll:true})
+  draft.focus()
 })
+
+// The keyboard can resize the room before or after Turbo replaces the draft.
+// The room's scroll padding leaves space for the header and composer.
+function revealBoost() {
+  const field = document.activeElement
+  if (field?.matches(".boost-draft, .boost-form input")) field.scrollIntoView({block:"nearest"})
+}
+window.addEventListener("resize", revealBoost)
+document.addEventListener("focusin", revealBoost)
 
 document.addEventListener("turbo:fetch-request-error", event => {
   event.target.querySelector(":scope > .boost-draft")?.remove()

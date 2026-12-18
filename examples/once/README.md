@@ -433,7 +433,10 @@ one server process.
 
 ## Manage rooms
 
-Start in All Talk. If you have no rooms, open the room menu to start a
+Start in All Talk. Press Tab and then Enter on **Skip to main content**
+to move past the room list to the messages.
+
+If you have no rooms, open the room menu to start a
 ping or join a room when it appears. Choose **New Chat Room** to invite every active user,
 including future signups. Choose **Give only some access to this room**
 to limit membership to the checked people. The creator and administrators who belong to a shared

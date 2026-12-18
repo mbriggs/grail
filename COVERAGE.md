@@ -5971,7 +5971,17 @@ With touch enabled, live Once focused an invisible input before the
 boost field (9 Chromium assertions). Holding back the frame response
 reproduced missing focus in Grail. The composer test types during that
 wait and checks the submitted text. It also aborts an inline request
-and retries. This verifies focus and input, not OS keyboard visibility.
+and retries. Shrinking the viewport from 390 × 844 to 390 × 430 left
+the focused draft at y=574. Once requests a resizing viewport and scrolls
+the loaded form into view. Grail keeps zoom enabled and scrolls only as
+far as needed on focus and resize. TestBrowserComposer checks both boost
+links, the pending input, the loaded form and the composer. Removing the
+resize listener reproduced y=574. Real phone keyboards remain unverified.
+
+Once's skip link put the next Tab inside the main area in live Chromium.
+Grail's main element also wraps the sidebar. The room link targets the
+message list directly. TestBrowserComposer checks first focus and the next
+Tab after Enter. It failed on the missing link before the change.
 [Portraits](examples/once/web/portraits_test.go) cover signed links,
 initials, bot fallback, PNG replacement and conditional reads. Omitting
 the version change failed the second upload. Chromium decodes the live

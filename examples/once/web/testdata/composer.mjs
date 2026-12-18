@@ -44,6 +44,13 @@ try {
   await restored("And this one too")
   await room(1)
   await empty()
+  // Bypass the sidebar and header, regardless of how many rooms are listed.
+  await tab.keyboard.press("Tab")
+  const skip = tab.getByRole("link",{name:"Skip to main content"})
+  assert.ok(await skip.evaluate(link => link === document.activeElement && link.getBoundingClientRect().left >= 0))
+  await tab.keyboard.press("Enter")
+  await tab.keyboard.press("Tab")
+  assert.ok(await tab.evaluate(() => !!document.activeElement.closest("article.message")))
   await login(pat)
   await room(2)
   await empty()
@@ -207,7 +214,21 @@ try {
   reader.setDefaultTimeout(5000)
   await reader.goto(url+"/rooms/1")
   await reader.waitForSelector("[data-connected]", {state:"attached"})
+  assert.match(await reader.locator("meta[name=viewport]").getAttribute("content"), /interactive-widget=resizes-content/)
+  // Simulate the layout space left above a phone keyboard.
+  async function resizePhone(height) {
+    await reader.setViewportSize({width:390,height})
+    await reader.waitForFunction(h => innerHeight === h, height)
+    await reader.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  async function checkBoostPosition(input) {
+    const box = await input.boundingBox()
+    const composer = await reader.locator("#composer").boundingBox()
+    assert.ok(box.y >= 0 && box.y + box.height <= composer.y, JSON.stringify({box,composer}))
+    assert.ok(await input.evaluate(node => document.activeElement === node))
+  }
   const observed = reader.locator("article").filter({hasText:"Time to"})
+  await observed.evaluate(article => article.scrollIntoView({block:"end"}))
   // Neither the presentation update nor the sibling boosts stream should
   // replace the reader’s open Turbo frame or reset its selection.
   await observed.getByRole("button",{name:"Message options"}).tap()
@@ -221,6 +242,8 @@ try {
   await boostRequest
   try {
     assert.ok(await observed.evaluate(article => article.contains(document.activeElement) && document.activeElement.matches("input:enabled")))
+    await resizePhone(430)
+    await checkBoostPosition(observed.locator(".boost-draft"))
     await reader.keyboard.type("Hey!")
   } finally {
     loading.resolve()
@@ -229,6 +252,8 @@ try {
   assert.equal(await boostDraft.inputValue(),"Hey!")
   await reader.waitForFunction(() => document.activeElement.matches(".boost-form input"))
   assert.equal(await observed.locator(".boost-draft").count(),0)
+  await checkBoostPosition(boostDraft)
+  await resizePhone(844)
   await boostDraft.evaluate(input => input.setSelectionRange(1,3))
   async function checkDraft() {
     assert.deepEqual(await boostDraft.evaluate(input => [input.value,input.selectionStart,input.selectionEnd]),["Hey!",1,3])
@@ -387,15 +412,26 @@ try {
   await inlineBoost.tap()
   await failedBoost
   await observed.locator(".boost-draft").waitFor({state:"detached"})
+  await observed.evaluate(article => article.scrollIntoView({block:"end"}))
   await inlineBoost.tap()
   await boostDraft.waitFor()
+  await reader.waitForFunction(() => document.activeElement.matches(".boost-form input"))
+  await resizePhone(430)
+  await checkBoostPosition(boostDraft)
   await observed.getByRole("link",{name:"Cancel"}).tap()
   await boostDraft.waitFor({state:"detached"})
+  await resizePhone(844)
   await observed.locator(".boost-content").tap()
   const deleteOnPhone = observed.getByRole("button",{name:"Delete this boost"})
   assert.ok(await deleteOnPhone.evaluate(button => document.activeElement === button))
   await deleteOnPhone.tap()
   await post.locator(".boost").waitFor({state:"detached"})
+  const phoneEditor = reader.locator("#composer [contenteditable=true]")
+  await phoneEditor.tap()
+  await resizePhone(430)
+  const box = await phoneEditor.boundingBox()
+  assert.ok(box.y > 0 && box.y + box.height <= 430, JSON.stringify(box))
+  assert.ok(await phoneEditor.evaluate(node => node === document.activeElement))
   await spectator.close()
 
   // A quote carries visible text. Only the original keeps the signed slot.
