@@ -73,9 +73,9 @@ if err != nil {
 root.Handle("GET /assets/{name}", assets)
 ```
 
-Expose `assets.Path` through a view method such as
-`func (c *ShopController) Asset(name string) (string, error) { return c.assets.Path(name) }`.
-In a `.html.grail` view, `<img src="{{ view.Asset("logo.svg") }}" alt="Shop">` links to
+Give your controller an `Assets *web.Assets` field and set it to the same
+snapshot you mounted on the router. In a `.html.grail` view,
+`<img src="{{ view.Assets.Path("logo.svg") }}" alt="Shop">` links to
 `/assets/logo-<sha256>.svg`. A missing logical name returns an error.
 These URLs are public and immutable for a year. Publish new fingerprints
 before serving pages that reference them and retain older files at the

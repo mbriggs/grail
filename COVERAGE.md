@@ -2427,13 +2427,14 @@ validator yields 304. The previous validator retrieves the changed bytes.
 [Proxied requests](examples/campfire/proxy_test.go) fetch embedded CSS
 without creating a session or CSRF cookie.
 
-[Chromium](examples/campfire/web/testdata/assets.mjs) keeps two tabs in
-one cache on a single origin. Test-only markers on the real avatar script
+Chromium keeps two tabs in one cache on a single origin in both
+[PostgreSQL](examples/campfire/web/testdata/assets.mjs) and
+[SQLite](examples/once/web/testdata/assets.mjs) ports. Test-only markers on the real avatar script
 and CSS identify execution and computed style across both mixed pairs
 and the fully updated page. The server observes conditional requests for
 both. The first tab retains the old pair and its form, previews and clears
-an avatar, then submits to a second handler. PostgreSQL and a session cookie
-confirm signup. A temporary one-hour freshness lifetime reproduced stale
+an avatar, then submits to a second handler. A persisted user and a session
+cookie confirm signup. A temporary one-hour freshness lifetime reproduced stale
 script reuse on the first switch. This verifies compatible edits only.
 The browser also loads the fingerprinted lanyard on four navigations
 with one network request. [Snapshot tests](web/assets_test.go) change

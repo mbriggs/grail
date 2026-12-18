@@ -46,6 +46,7 @@ type ApplicationController struct {
 	web.Paths
 	DB *sql.DB
 	accounts.Viewer
+	Assets    *web.Assets
 	Alerts    *web.FlashStore[feedback]
 	MailLinks accounts.MailLinks
 	Limits    web.Counter

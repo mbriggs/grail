@@ -166,7 +166,7 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	}
 	revision := os.Getenv("GIT_REVISION")
 	base := ApplicationController{
-		DB: db, Alerts: alerts, MailLinks: links, FileLimit: limit,
+		DB: db, Assets: static, Alerts: alerts, MailLinks: links, FileLimit: limit,
 		Limits:  cache.NewMemoryCounters(1 << 20),
 		Version: cmp.Or(os.Getenv("APP_VERSION"), revision, "0"), revision: revision,
 		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/application")),

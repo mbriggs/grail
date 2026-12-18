@@ -3,7 +3,7 @@
 	{{ view.Submission(view.FormPath(), "POST").Hidden }}
 	<section class="nametag u-relative">
 		<div class="flex justify-center align-center pad-block">
-			<img src="/assets/lanyard.svg" class="nametag__lanyard" alt="">
+			<img src="{{ view.Assets.Path("lanyard.svg") }}" class="nametag__lanyard" alt="">
 		</div>
 		<div class="nametag__inner flex flex-column gap">
 			<fieldset class="flex flex-column center-block">
