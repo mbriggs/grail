@@ -94,7 +94,8 @@ func ReindexMessages(ctx context.Context, db *sql.DB) error {
 					return 0, err
 				}
 				// Keep attachment boundaries without persisting a revocable label.
-				docs, err := previews{}.scan(ctx, tx, []string{body}, "")
+				a := attachments{previews: previews{}}
+				docs, err := a.scan(ctx, tx, []string{body}, "")
 				if err != nil {
 					return 0, err
 				}

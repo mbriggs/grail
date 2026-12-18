@@ -204,7 +204,7 @@ func TestSearchPlan(t *testing.T) {
 		t.Fatal("search exit must not sort or scan the membership list")
 	}
 	labels := plan(attachmentLabels, `{"1":["2","file:example","emoji:3"]}`)
-	for _, index := range []string{"SEARCH m USING COVERING INDEX", "SEARCH f USING INDEX", "SEARCH e USING INTEGER PRIMARY KEY"} {
+	for _, index := range []string{"SEARCH m USING COVERING INDEX", "SEARCH a USING INTEGER PRIMARY KEY", "SEARCH f USING INDEX", "SEARCH e USING INTEGER PRIMARY KEY"} {
 		if !strings.Contains(labels, index) {
 			t.Fatalf("missing %q in attachment plan", index)
 		}

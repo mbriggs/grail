@@ -231,7 +231,6 @@ form:not(.formatting) #composer lexxy-toolbar { display: none }
   text-decoration: underline;
   cursor: pointer;
 }
-.mention { font-weight: 600; color: var(--color-link) }
 #outbox .message { margin-left: auto; opacity: .65 }
 #outbox .message--failed { opacity: 1; border: 1px solid #a21b1b }
 #outbox .lexxy-content { white-space: pre-wrap }

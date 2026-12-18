@@ -81,7 +81,7 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal("rejected post persisted", err)
 	}
 	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, db, 1, 1, render)
-	if err != nil || string(live) != `Hello <span class="mention" data-mention="2">Давид</span>` {
+	if err != nil || string(live) != `Hello <span class="mention" data-mention="2"><a href="/users/2" aria-label="Profile of Давид"><img src="`+list.Users[0].Avatar+`" alt="" width="18" height="18"></a>Давид</span>` {
 		t.Fatal(string(live), err)
 	}
 	m, err := Messages.Find(ctx, db, 1)
@@ -190,7 +190,9 @@ func TestEmojiAttachments(t *testing.T) {
 	}
 	exec(`DELETE FROM custom_emojis WHERE id=1; INSERT INTO custom_emojis(name,image,content_type) VALUES('campfire',x'05','image/png')`)
 	detail, err = ref.Find(ctx, db)
-	if err != nil || detail.Post.Body.Text != "Ada ☒" || strings.Contains(detail.Editor, list[0].Token) || strings.Contains(string(detail.Post.Body.HTML), "<img") {
+	markup := string(detail.Post.Body.HTML)
+	if err != nil || detail.Post.Body.Text != "Ada ☒" || strings.Contains(detail.Editor, list[0].Token) ||
+		strings.Count(markup, "<img") != 1 || !strings.Contains(markup, `<img src="`+matches.Users[0].Avatar+`"`) {
 		t.Fatal(detail, err)
 	}
 	if _, err := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(err, ErrBody) {
@@ -267,5 +269,59 @@ func TestChatDirectory(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestMentionPortraits(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	if err != nil || len(list.Users) != 1 {
+		t.Fatal(err)
+	}
+	grace := list.Users[0]
+	tag := `<action-text-attachment sgid="` + grace.Token + `"></action-text-attachment>`
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
+ INSERT INTO memberships(room_id,user_id) VALUES(2,1)`)
+	// Resolve one signed reference in two rooms, then scale to a full page.
+	for _, size := range []int{2, 100} {
+		probe := &historyProbe{DB: db}
+		sources := make([]string, size)
+		for i := range sources {
+			sources[i] = tag
+		}
+		bodies, err := pageBodies(ctx, probe, func(i int) int64 { return 1 + int64(i%2) }, sources, "")
+		if err != nil || probe.reads != 2 {
+			t.Fatalf("%d cards: reads=%d err=%v", size, probe.reads, err)
+		}
+		for i, b := range bodies {
+			html := string(b.content.HTML)
+			if i%2 == 1 {
+				if html != "@someone" {
+					t.Fatal("exposed a nonmember", html)
+				}
+			} else if !strings.Contains(html, grace.Avatar) || !strings.Contains(html, `href="/users/2"`) || b.content.Text != "Grace" {
+				t.Fatal("missing signed portrait or profile", html)
+			}
+		}
+	}
+	exec("INSERT INTO avatars(user_id,data,version) VALUES(2,zeroblob(128),17)")
+	bodies, err := messageBodies(ctx, db, 1, []string{`<a href="https://example.org/">` + tag + `</a>`}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(bodies[0].content.HTML)
+	if strings.Count(html, "<a ") != 1 || !strings.Contains(html, `href="https://example.org/"`) || !strings.Contains(html, "?v=p11") {
+		t.Fatal("linked mention", html)
+	}
+	editor, err := bodies[0].editable()
+	if err != nil || !strings.Contains(string(editor.HTML), "?v=p11") || strings.Contains(string(editor.HTML), grace.Avatar) {
+		t.Fatal("stale editor portrait", err)
 	}
 }

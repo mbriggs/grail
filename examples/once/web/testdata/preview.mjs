@@ -67,7 +67,10 @@ try {
   for (const title of ["Trix archive","Lexxy archive","Mixed archive"]) {
     const article = page.locator("article").filter({hasText:title})
     await article.locator(".og-embed__title").waitFor()
-    assert.equal(await article.locator("[dir=auto] a").count(),1)
+    const links = article.locator("[dir=auto] a")
+    assert.equal(await links.count(), title === "Mixed archive" ? 2 : 1)
+    assert.equal(await article.locator("[dir=auto] .og-embed__title a").count(),1)
+    if (title === "Mixed archive") assert.equal(await article.locator(".mention a img").count(),1)
     if (title === "Trix archive") {
       await held.promise
       await article.getByRole("button", {name:"Message options"}).click()

@@ -192,12 +192,13 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 var ErrBody = errors.New("invalid message body")
 
 // Scan a whole page together. Plain messages need no key or user lookup.
-func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, archiveHost string) ([]richtext.Document, error) {
+func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, archiveHost string) ([]richtext.Document, error) {
 	var signers attachmentKeys
 	var keyErr error
 	load := func() error {
 		if signers.user == nil && keyErr == nil {
 			signers, keyErr = attachmentSigners(ctx, db)
+			a.avatars = signers.avatars
 		}
 		return keyErr
 	}
@@ -236,8 +237,8 @@ func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, 
 			if archiveHost != "" {
 				card = card.ForHost(archiveHost)
 			}
-			id := "preview:" + strconv.Itoa(len(cards))
-			cards[id] = card
+			id := "preview:" + strconv.Itoa(len(a.previews))
+			a.previews[id] = card
 			return id, nil
 		}
 		return signers.user.Verify(token)
@@ -253,7 +254,8 @@ func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, 
 
 type attachments struct {
 	previews
-	images map[string]string
+	avatars accounts.AvatarPaths
+	images  map[string]string
 }
 
 // Deduplicate signature checks across the page, but never share a visibility
@@ -281,7 +283,7 @@ func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int)
 				ids[room] = append(ids[room], id)
 			}
 		}
-		bodies[i] = messageBody{cards: a.previews, doc: doc.WithMissing(missingAttachment), labels: labels[room]}
+		bodies[i] = messageBody{cards: a.previews, images: a.images, doc: doc.WithMissing(missingAttachment), labels: labels[room]}
 	}
 	if len(ids) != 0 {
 		if err := a.loadLabels(ctx, db, ids, labels); err != nil {
@@ -295,12 +297,12 @@ func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int)
 const attachmentLabels = `WITH wanted(room,id) AS (
  SELECT CAST(r.key AS INTEGER), ref.value FROM json_each(?) r CROSS JOIN json_each(r.value) ref
  )
- SELECT w.room,w.id,u.name,0 FROM wanted w
+ SELECT w.room,w.id,u.name,0,u.id,u.avatar_version FROM wanted w
  CROSS JOIN memberships m ON m.room_id=w.room AND m.user_id=w.id
- JOIN users u ON u.id=m.user_id AND u.status='active'
- UNION ALL SELECT w.room,w.id,':'||e.name||':',0 FROM wanted w
+ JOIN chat_directory u ON u.id=m.user_id
+ UNION ALL SELECT w.room,w.id,':'||e.name||':',0,NULL,NULL FROM wanted w
  CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'
- UNION ALL SELECT w.room,w.id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END
+ UNION ALL SELECT w.room,w.id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END,NULL,NULL
  FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)
  JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
 
@@ -317,11 +319,21 @@ func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64
 	for rows.Next() {
 		var id, name string
 		var room, message int64
-		if err := rows.Scan(&room, &id, &name, &message); err != nil {
+		var user, version sql.NullInt64
+		if err := rows.Scan(&room, &id, &name, &message, &user, &version); err != nil {
 			return err
 		}
 		labels[room][id] = name
-		if message != 0 {
+		if a.images == nil {
+			continue
+		}
+		if user.Valid {
+			path, err := a.avatars.Path(user.Int64, name, version)
+			if err != nil {
+				return err
+			}
+			a.images[id] = path
+		} else if message != 0 {
 			a.images[id] = fmt.Sprintf("/rooms/%d/messages/%d/attachment?preview&file=%s", room, message, strings.TrimPrefix(id, "file:"))
 		}
 	}
@@ -347,8 +359,17 @@ func emojiAttachment(number, label string) template.HTML {
 	return emojiImageTag(number, label) + template.HTML(`<span class="for-screen-reader" aria-hidden="true">`+template.HTMLEscapeString(label)+`</span>`)
 }
 
-func mention(id, label string) template.HTML {
-	return template.HTML(`<span class="mention" data-mention="` + template.HTMLEscapeString(id) + `">` + template.HTMLEscapeString(label) + `</span>`)
+func (s Suggestion) Attachment() template.HTML {
+	return mention(strconv.FormatInt(s.ID, 10), s.Name, s.Avatar, false)
+}
+
+func mention(id, label, avatar string, link bool) template.HTML {
+	id, label = template.HTMLEscapeString(id), template.HTMLEscapeString(label)
+	image := `<img src="` + template.HTMLEscapeString(avatar) + `" alt="" width="18" height="18">`
+	if link {
+		image = `<a href="/users/` + id + `" aria-label="Profile of ` + label + `">` + image + `</a>`
+	}
+	return template.HTML(`<span class="mention" data-mention="` + id + `">` + image + label + `</span>`)
 }
 
 func (b messageBody) editable() (richtext.Content, error) {
@@ -362,7 +383,7 @@ func (b messageBody) editable() (richtext.Content, error) {
 		if number, ok := strings.CutPrefix(id, "emoji:"); ok {
 			return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
 		}
-		return "application/vnd.campfire.mention", mention(id, label), nil
+		return "application/vnd.campfire.mention", mention(id, label, b.images[id], false), nil
 	})
 }
 
@@ -391,11 +412,12 @@ func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, erro
 	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
 		return emojiImageTag(number, label), nil
 	}
-	return mention(id, label), nil
+	return mention(id, label, a.images[id], !ref.InLink), nil
 }
 
 type messageBody struct {
 	cards   previews
+	images  map[string]string
 	doc     richtext.Document
 	labels  map[string]string
 	content Body
@@ -403,7 +425,7 @@ type messageBody struct {
 
 // Push and import quotes need no HTML rendering or shortcode lookup.
 func resolveBody(ctx context.Context, db sqlite.DB, room int64, source string) (messageBody, error) {
-	a := attachments{previews{}, make(map[string]string)}
+	a := attachments{previews: previews{}}
 	bodies, err := a.resolve(ctx, db, func(int) int64 { return room }, []string{source}, "")
 	if err != nil {
 		return messageBody{}, err
@@ -432,7 +454,7 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 
 func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
 	cards := previews{}
-	a := attachments{cards, make(map[string]string)}
+	a := attachments{previews: cards, images: make(map[string]string)}
 	bodies, err := a.resolve(ctx, db, roomAt, sources, archiveHost)
 	if err != nil {
 		return nil, err

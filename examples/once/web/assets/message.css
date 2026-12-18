@@ -1,6 +1,24 @@
 @import url("emoji.css");
 :root { --line: var(--color-border-darker) }
 message-content { display: block }
+.mention {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  vertical-align: middle;
+  font-weight: 600;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.mention img {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  object-fit: cover;
+  border-radius: 50%;
+  vertical-align: -.2em;
+  margin-inline-end: .25em;
+}
 .message {
   width: fit-content;
   max-width: 90%;

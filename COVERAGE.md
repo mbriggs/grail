@@ -6547,6 +6547,10 @@ a second delivery overwriting a completed copy and broadcasting again.
 
 ### Campfire recent searches
 
+Live Once displayed signed portraits linking to profiles in room and
+search results. TestMentionPortraits checks two reads for both 2 and
+100 cards, room-specific visibility and avatar updates in the editor.
+
 Once’s MessageFormatter looks for a numeric ID in the avatar URL.
 Live room and search cards used signed URLs and neither highlighted
 the reader’s mention. Campfire renders the visible member ID once and

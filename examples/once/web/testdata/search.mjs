@@ -62,6 +62,19 @@ try {
     const mine = cards.nth(index)
     const other = cards.nth(index === 8 ? 7 : 8)
     assert.equal(await cards.locator(".mention").count(),2)
+    for (const [i,user] of [[7,1],[8,2]]) {
+      const avatar = cards.nth(i).locator(".mention a")
+      assert.equal(await avatar.getAttribute("href"),"/users/"+user)
+      await avatar.locator("img").evaluate(img => img.decode())
+      const aligned = await avatar.evaluate(link => {
+        const name = document.createRange()
+        name.selectNodeContents(link.nextSibling)
+        const first = name.getClientRects()[0]
+        const portrait = link.querySelector("img").getBoundingClientRect()
+        return portrait.bottom > first.top && portrait.top < first.bottom
+      })
+      assert.ok(aligned, "portrait wrapped separately from the name")
+    }
     const color = card => card.evaluate(node => getComputedStyle(node).backgroundColor)
     assert.notEqual(await color(mine),await color(other))
     assert.equal(await color(other),await color(cards.nth(6)))
