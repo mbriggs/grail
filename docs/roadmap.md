@@ -144,8 +144,12 @@ its required regressions until the replacement passes equivalent checks.
   Firefox and Playwright WebKit.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
-- [ ] Replay realtime delivery, reconnects, revocation, presence, unread
-  state, jobs, mail, push, bots and operational recovery.
+- [ ] Reconcile the PostgreSQL replay and mid-render revocation checks
+  with [SQLite delivery](../examples/once/README.md). Queue a post,
+  change the roster or edit the message before delivery, and check what
+  existing readers and reconnecting readers may see. Preserve the
+  PostgreSQL regressions for any guarantees the new app cannot exercise.
+- [ ] Replay jobs, mail, push, bots and operational recovery.
 - [ ] Audit the 994 mapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
   [375 controller cases](../examples/once/testdata/controller-cases.txt),

@@ -119,6 +119,35 @@ try {
   assert.equal(await sidebar.evaluate(() => window.appBadge), 0)
   assert.ok(!await dot())
   assert.equal(await menu.getAttribute("aria-label"), "Room menu")
+  // A busy room can invalidate the directory again before the browser
+  // receives either of the first two snapshots. Only the last one applies.
+  const burst = await sidebar.evaluate(async () => {
+    const {cable} = await import("/assets/turbo.min.js")
+    const consumer = await cable.getConsumer()
+    const list = consumer.subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === "SidebarChannel")
+    const original = window.fetch
+    const body = await (await original("/users/me/sidebar")).text()
+    const release = Promise.withResolvers()
+    let requests = 0
+    window.fetch = async (path, options) => {
+      if (path !== "/users/me/sidebar") return original(path, options)
+      const version = ++requests
+      await release.promise
+      // A superseded login redirect must not reload the current room.
+      if (version === 1) return {redirected:true}
+      return new Response(body.replace('id="shared-rooms"', 'id="shared-rooms" data-version="'+version+'"'))
+    }
+    try {
+      const updates = Array.from({length:20}, () => list.received("refresh"))
+      const pending = requests
+      release.resolve()
+      await Promise.all(updates)
+      return {pending,requests,version:document.getElementById("shared-rooms").dataset.version}
+    } finally {
+      window.fetch = original
+    }
+  })
+  assert.deepEqual(burst,{pending:2,requests:3,version:"3"})
   await sidebar.setViewportSize({width:1280,height:844})
   await sidebar.evaluate(() => window.notifyAgain())
   await reconnect()

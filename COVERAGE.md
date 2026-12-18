@@ -5760,6 +5760,18 @@ badge. Removing the revision check restored the dot. With a controlled
 clock, TestUnreadAfterReadInSameSecond reads at 100 ms and posts at
 300 ms. Truncating the read event to seconds failed the test.
 
+The [31 channel cases](examples/once/testdata/channel-cases.txt) and
+Once’s unread and notification system suites passed 38 tests with 103
+assertions. All 13 mapped Grail tests passed under race. In Chromium,
+20 invalidations before the first response started 20 sidebar requests.
+Two concurrent reads let a newer snapshot overtake a slow one. The same
+burst now starts three requests in total. Moving the revision check
+after redirect handling reloaded the room and lost the notification stub.
+Nine PostgreSQL stream and session tests and seven SQLite delivery,
+restart and presence tests passed under race. PostgreSQL renders a
+retained reference on delivery. SQLite shares the published HTML and
+rechecks the recipient’s access. These runs establish separate contracts.
+
 Once’s `closing_notifications_test.rb` and Grail’s Chromium test supply
 a simulated notification list. Opening a room here or on another device
 closes only older notifications for that room, even after a reconnect

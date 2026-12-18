@@ -424,12 +424,32 @@ function messages(timeline, subscribe, signal, refreshRooms) {
 // list after subscribing and after each change, ignoring superseded reads.
 function sidebar(rooms, timeline, subscribe, signal) {
   let revision = 0
+  let running = 0
+  let queued = false
+  let connection = new AbortController()
   async function refreshRooms() {
-    const current = ++revision
+    // Let a read in another tab overtake a slow unread snapshot. Further
+    // invalidations only need one fresh snapshot when a slot opens.
+    if (running === 2) {
+      queued = true
+      return
+    }
+    running++
+    try {
+      do {
+        queued = false
+        await renderRooms(++revision)
+      } while (queued)
+    } finally {
+      running--
+    }
+  }
+
+  async function renderRooms(current) {
     let list
     try {
-      const response = await fetch("/users/me/sidebar", {signal, cache: "no-cache"})
-      if (signal.aborted) return
+      const response = await fetch("/users/me/sidebar", {signal:connection.signal, cache:"no-cache"})
+      if (current !== revision || signal.aborted) return
       if (response.redirected) return location.reload()
       if (!response.ok) throw new Error("Sidebar unavailable")
       const body = parser.parseFromString(await response.text(), "text/html")
@@ -482,7 +502,12 @@ function sidebar(rooms, timeline, subscribe, signal) {
       if (read.refresh) refreshRooms()
       dismissNotifications(read).catch(error => console.warn("Closing room notifications", error))
     },
-    disconnected() { revision++ }
+    disconnected() {
+      revision++
+      queued = false
+      connection.abort()
+      connection = new AbortController()
+    }
   })
   return refreshRooms
 }
