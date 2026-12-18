@@ -1,0 +1,110 @@
+package web
+
+import (
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"reflect"
+	"strconv"
+	"time"
+
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+)
+
+// TaggedForm prepares a partial HTML edit at startup. A form tag permits
+// assignment. A label tag on that field also opts into redisplay. Leave
+// secrets unlabelled and render upload controls separately.
+//
+// A submitted checkbox needs a hidden 0 before its optional 1.
+// Pass nil for the initial page or a parsed request for submission. Check
+// Form.Valid before saving. A malformed submission returns old unchanged.
+func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T], T) {
+	selection := params.Tagged[T](root).WithCheckboxes().Must()
+	var controls []taggedControl
+	t := reflect.TypeFor[T]()
+	for i := range t.NumField() {
+		field := t.Field(i)
+		label := field.Tag.Get("label")
+		if label == "" {
+			continue
+		}
+		name := field.Tag.Get("form")
+		if name == "" || name == "-" || field.Type == reflect.TypeFor[*multipart.FileHeader]() {
+			panic("web: label requires a permitted scalar field: " + field.Name)
+		}
+		controls = append(controls, taggedControl{i, Field{
+			Label: label, column: name, Name: root + "[" + name + "]", ID: root + "-" + name,
+		}})
+	}
+	return func(r *http.Request, paths Paths, id int64, old T) (Form[T], T) {
+		form := NewForm[T](root, paths, id, nil)
+		form.Fields = make([]Field, 0, len(controls))
+		var values url.Values
+		next := old
+		if r != nil {
+			values = r.PostForm
+			if r.MultipartForm != nil {
+				values = r.MultipartForm.Value
+			}
+			var err error
+			next, err = FormEdit(r, selection)(old)
+			if err != nil {
+				form.input = err.(model.Errors[T])
+			}
+		}
+		row := reflect.ValueOf(old)
+		for _, control := range controls {
+			field := control.field
+			field.setInitial(row.Field(control.index))
+			if raw := values[field.Name]; len(raw) > 0 {
+				field.redisplay(raw)
+				if field.Kind == "date" && form.input.First(field.column) != "" {
+					field.Kind = "text"
+				}
+			}
+			form.Fields = append(form.Fields, field)
+		}
+		return form, next
+	}
+}
+
+type taggedControl struct {
+	index int
+	field Field
+}
+
+func (f *Field) setInitial(value reflect.Value) {
+	if value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			f.setInitial(reflect.Zero(value.Type().Elem()))
+			if f.Kind != "checkbox" {
+				f.Value = ""
+			}
+			return
+		}
+		value = value.Elem()
+	}
+	f.Kind = "text"
+	switch value.Kind() {
+	case reflect.String:
+		f.Value = value.String()
+	case reflect.Int16, reflect.Int32, reflect.Int64:
+		f.Kind, f.Value = "integer", strconv.FormatInt(value.Int(), 10)
+	case reflect.Bool:
+		f.Kind, f.Value, f.Checked = "checkbox", "1", value.Bool()
+	case reflect.Struct:
+		f.Kind = "date"
+		if day := value.Interface().(time.Time); !day.IsZero() {
+			f.Value = day.Format(time.DateOnly)
+		}
+	}
+}
+
+func (f *Field) redisplay(raw []string) {
+	if f.Kind == "checkbox" {
+		f.Checked = len(raw) == 2 && raw[1] == "1"
+		return
+	}
+	f.Value = raw[0]
+}

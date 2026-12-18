@@ -100,6 +100,11 @@ This applies only to public assets. It leaves controller responses alone.
 
 ## Scalar form fields
 
+For a partial edit with a dedicated request struct, use
+[TaggedForm](../params/README.md#request-structs). It binds uploads and
+scalars together and keeps invalid text for redisplay. Use `Bind` for
+complete forms with individually chosen controls.
+
 Declare the permitted fields once in the controller. Bind a complete HTML
 submission into the operation input and check both conversion and domain
 errors before saving. For example, [Stockroom](../examples/store/web/products.go)

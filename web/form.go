@@ -32,6 +32,7 @@ type Form[T any] struct {
 	Issues    []model.Issue
 	scope     string
 	key       func(model.Attribute[T]) (string, bool)
+	input     model.Errors[T]
 	denied    bool
 	submitted url.Values
 	alternate map[string]bool
@@ -178,6 +179,9 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 			f.Issues = append(f.Issues, model.Issue{Field: field.column, Code: field.parseCode, Message: field.parseError})
 		}
 	}
+	for issue := range f.input.All() {
+		f.Issues = append(f.Issues, issue)
+	}
 	for issue := range errs.All() {
 		if !f.parseFailed(issue.Field) {
 			f.Issues = append(f.Issues, issue)
@@ -188,6 +192,9 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 }
 
 func (f *Form[T]) parseFailed(name string) bool {
+	if name != "" && f.input.First(name) != "" {
+		return true
+	}
 	for i := range f.Fields {
 		field := &f.Fields[i]
 		if name != "" && field.column == name && field.parseCode != "" {

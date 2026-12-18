@@ -3448,6 +3448,29 @@ field. A shared parent filter already serves messages, attachments and
 involvement. Keep access checks and redirects ahead of parsing where the
 application requires that order.
 
+### D127. Separate permission to edit from permission to redisplay
+
+Rails text fields use the value before conversion when the user supplied
+it. For a partial shop edit, `web.TaggedForm` assigns once through
+`params.Tagged` and retains raw text only for labelled controls. A file or
+password can be writable without appearing in the form fields. Keep
+`Permit` for Campfire signup. Like Once's UsersController, verified
+signup excludes the email field and takes its value from the token.
+
+In the external SQLite shop two labels and one binding call replaced
+two repeated field names, manual file collision checking and a separate
+edit. The helper adds 117 production lines and 110 test lines. No SQL
+or generated code changes. Go 1.27.5 arm64, two runs with a photo and
+two scalars, including validation. Valid input fell from 648 bytes in
+seven allocations to 424 in four. Invalid quantity fell from 704 bytes
+in nine to 592 in eight but took 477–485 ns versus 425–446 ns. The old
+path stopped before file assignment on conversion failure. Build time
+and artifact deltas remain unmeasured.
+
+Dropping input errors and echoing an unlabelled secret each failed
+TestTaggedEdit. TestVerifiedSignup and 18 Once signup and first-run
+tests passed.
+
 ## Pending
 
 None.

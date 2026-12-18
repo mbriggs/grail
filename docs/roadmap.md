@@ -130,10 +130,6 @@ Once Campfire checkout at `8a58768a38d3`. Derive each workflow from the
 Rails routes, implementation and tests. Retain the PostgreSQL port and
 its required regressions until the replacement passes equivalent checks.
 
-- [ ] Revisit tagged forms in the shop. Remove repeated field names
-  and the need to bind scalars twice for multipart redisplay and assignment.
-  Exercise registration with a server-verified email before replacing any
-  operation-specific allowlists. Never infer permission from a database column.
 - [ ] When the lint and editor tools land, retain the no-input partial
   cases in the syntax checks and tree-sitter corpus.
 - [ ] Compare keyboard visibility on a phone for both boost links and

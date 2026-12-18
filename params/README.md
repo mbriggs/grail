@@ -11,8 +11,8 @@ For example, a shop can let a seller edit a listing and upload a photo.
 
 ```go
 type listingEdit struct {
-    Name     string                `form:"name"`
-    Quantity int64                 `form:"quantity"`
+    Name     string                `form:"name" label:"Name"`
+    Quantity int64                 `form:"quantity" label:"Quantity"`
     Photo    *multipart.FileHeader `form:"photo"`
     OwnerID  int64
 }
@@ -30,32 +30,37 @@ Only explicit tags on directly declared exported fields grant access.
 Tags on embedded members, database tags, untagged fields and `form:"-"`
 grant none. Use a letter or underscore first, then letters, digits,
 underscores or hyphens. Names use ASCII. A tag takes no options.
-For `web.Bind`, use the same selection and typed field names such as
-`model.Field[listingEdit, int64]("quantity")`. The template still controls
-the labels and markup.
-
-For an edit page, bind the submitted text before converting the whole
-request. This keeps a malformed quantity such as `42x` visible. Here
-`old` is the authorized listing and `id` is its route ID.
+For HTML edits, prepare `web.TaggedForm` at startup. It uses the same
+allowlist and creates controls for the scalar fields with a `label` tag.
+Leave passwords and tokens unlabelled. Render file inputs separately.
+A label on a file or an unpermitted field fails at startup.
 
 ```go
-f := web.Bind(listingFields, "/items", id, r.PostForm)
-web.Text(&f, model.Field[listingEdit, string]("name"), "Name", old.Name)
-web.Integer(&f, model.Field[listingEdit, int64]("quantity"), "Quantity", old.Quantity)
-f.CheckMultipart(r.MultipartForm)
+var listingForm = web.TaggedForm[listingEdit]("item")
+```
+
+For the initial page, pass nil in place of the request. For an update,
+pass the request after form parsing. Here `old` is the authorized listing
+and `id` comes from the route.
+
+```go
+f, next := listingForm(r, "/items", id, old)
 if !f.Valid(model.Errors[listingEdit]{}) {
     w.WriteHeader(http.StatusUnprocessableEntity)
     return page.Execute(w, f)
 }
-next, err := web.FormEdit(r, listingFields)(old)
+// Validate next and check any upload size before saving.
 ```
 
-Pass an empty `model.Errors[listingEdit]{}` when there are no domain
-errors. Check `err` before using `next` since the file can still be invalid.
-With the form as the data for a Go HTML template, render the text fields
-inside the existing multipart form alongside its CSRF token and file input.
+Omitted fields retain their previous values. A submitted checkbox needs
+a hidden `0` followed by an optional `1`. If any input fails conversion,
+`next` is unchanged from `old`. The form keeps submitted text such as
+`42x` visible. Pass domain errors to `f.Valid` to display those too.
+Render `f.Summary` for errors without a visible control, including bad
+uploads. Include these fields alongside the CSRF token and file input.
 
 ```html
+{{range .Summary}}<p>{{.}}</p>{{end}}
 {{range .Fields}}
   <label>{{.Label}} <input name="{{.Name}}" value="{{.Value}}"></label>
   {{if .Error}}<span>{{.Error}}</span>{{end}}
