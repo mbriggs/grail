@@ -55,6 +55,26 @@ var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.gr
 var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, chat.Post]("messages/destroy.html.grail")
 
+// MessageStreams binds the three room events to one template revision.
+type MessageStreams struct {
+	Append  chat.AppendPost
+	Replace chat.ReplacePost
+	Remove  chat.RemovePost
+}
+
+// LoadMessageStreams loads the same templates for jobs without a request.
+func LoadMessageStreams() MessageStreams {
+	return messageStreams(loadViews(appendPost, replacePost, removePost).Snapshot())
+}
+
+func messageStreams(snapshot *web.ViewSnapshot) MessageStreams {
+	return MessageStreams{
+		Append:  appendPost.Renderer(snapshot, ApplicationHelper{}),
+		Replace: replacePost.Renderer(snapshot, ApplicationHelper{}),
+		Remove:  removePost.Renderer(snapshot, ApplicationHelper{}),
+	}
+}
+
 var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail chat.MessageDetail) string {
 	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
 })
@@ -227,7 +247,7 @@ func (c *Messages) openAttachment(_ context.Context, next func() error) error {
 }
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
-	render := appendPost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	render := messageStreams(c.ViewSnapshot()).Append
 	payload, err := c.draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
@@ -244,7 +264,7 @@ func (c *Messages) unavailable() web.Response {
 }
 
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
-	render := replacePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	render := messageStreams(c.ViewSnapshot()).Replace
 	payload, err := c.ref.Update(ctx, c.DB, c.draft, render)
 	if c.format == web.HTML && report.Single(err) && errors.Is(err, chat.ErrBody) {
 		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
@@ -258,7 +278,7 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
-	render := removePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	render := messageStreams(c.ViewSnapshot()).Remove
 	payload, err := c.ref.Destroy(ctx, c.DB, render)
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
 }
@@ -283,16 +303,6 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 	}, nil
 }
 
-// RenderRemoval shares the controller's Turbo Stream template with the worker.
-func RenderRemoval() func(chat.Post) ([]byte, error) {
-	return removePost.Renderer(loadViews(removePost).Snapshot(), ApplicationHelper{})
-}
-
-// RenderUpdate shares the replacement stream with the video worker.
-func RenderUpdate() func(chat.Post) ([]byte, error) {
-	return replacePost.Renderer(loadViews(replacePost).Snapshot(), ApplicationHelper{})
-}
-
 func historyCursor(q url.Values, h *chat.History) bool {
 	selected := false
 	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After, "around": &h.Around} {
@@ -306,9 +316,4 @@ func historyCursor(q url.Values, h *chat.History) bool {
 		}
 	}
 	return true
-}
-
-// RenderCreation shares the room's append template with webhook replies.
-func RenderCreation() func(chat.Post) ([]byte, error) {
-	return appendPost.Renderer(loadViews(appendPost).Snapshot(), ApplicationHelper{})
 }

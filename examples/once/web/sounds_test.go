@@ -17,7 +17,7 @@ func TestMessageSounds(t *testing.T) {
 		t.Fatal("sound catalog", len(files), err)
 	}
 	view := web.ApplicationHelper{}
-	render := web.RenderCreation()
+	render := web.LoadMessageStreams().Append
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".mp3")
 		var post chat.Post

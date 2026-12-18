@@ -813,6 +813,13 @@ lays out the change, including any newly visible author heading. The
 [browser check](web/testdata/catch-up.mjs) covers 390 and 1280 pixel
 viewports and changes below the visible area.
 
+Browser and bot actions bind [message streams](web/messages.go) to the
+request's template snapshot. The worker calls `LoadMessageStreams` once
+at startup. Webhook replies use `streams.Append`, video preparation uses
+`streams.Replace` and moderation uses `streams.Remove`. Each callback
+has its own Go type. Passing the removal callback to `Publish` fails
+at compile time.
+
 [The delivery test](web/messages_test.go) checks identical HTTP and
 retained Turbo Stream payloads, rollback on broadcast failure, and loss
 of membership between enqueue and delivery. [Concurrent readers](web/delivery_test.go)

@@ -76,7 +76,7 @@ func TestBoostFrames(t *testing.T) {
 	if err := chat.AddEmoji(ctx, db, 1, "campfire", icon); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (chat.Draft{Body: "Time to :campfire:", ClientMessageID: "party"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+	if _, err := (chat.Draft{Body: "Time to :campfire:", ClientMessageID: "party"}).Publish(ctx, db, 1, 1, web.LoadMessageStreams().Append); err != nil {
 		t.Fatal(err)
 	}
 	fields.Set("boost[content]", ":campfire:")

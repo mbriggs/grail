@@ -20,7 +20,7 @@ func (m BotMessage) resolve(ctx context.Context, tx sqlite.DB) (MessageRef, erro
 	return MessageRef{Room: m.Room, ID: m.ID, Host: m.Host, Viewer: accounts.Viewer{UserID: id}}, err
 }
 
-func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render func(Post) ([]byte, error)) (BotPost, error) {
+func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render ReplacePost) (BotPost, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return BotPost{}, err
@@ -48,7 +48,7 @@ func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render func
 	})
 }
 
-func (m BotMessage) Destroy(ctx context.Context, db *sql.DB, render func(Post) ([]byte, error)) error {
+func (m BotMessage) Destroy(ctx context.Context, db *sql.DB, render RemovePost) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		ref, err := m.resolve(ctx, tx)
 		if err != nil {

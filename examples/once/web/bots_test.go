@@ -172,7 +172,7 @@ func TestBotPartialEdit(t *testing.T) {
 func TestBrowserBots(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	poll := chat.Webhooks(db, 1<<20, web.RenderCreation())
+	poll := chat.Webhooks(db, 1<<20, web.LoadMessageStreams().Append)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/chat":

@@ -54,7 +54,7 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 		readers[id] = subscribe(key)
 	}
 
-	render := web.RenderCreation()
+	render := web.LoadMessageStreams().Append
 	renders := 0
 	post := func(body string) string {
 		t.Helper()
@@ -120,12 +120,13 @@ func TestQueuedMessageEdits(t *testing.T) {
 	defer cancel()
 
 	// Leave both subscriptions unread until the entire history has committed.
-	created, err := (chat.Draft{Body: "first draft"}).Publish(ctx, db, 1, 1, web.RenderCreation())
+	streams := web.LoadMessageStreams()
+	created, err := (chat.Draft{Body: "first draft"}).Publish(ctx, db, 1, 1, streams.Append)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ref := chat.MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	edited, err := ref.Update(ctx, db, chat.Draft{Body: "final copy"}, web.RenderUpdate())
+	edited, err := ref.Update(ctx, db, chat.Draft{Body: "final copy"}, streams.Replace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,9 +136,18 @@ func TestQueuedMessageEdits(t *testing.T) {
 	if strings.Contains(page, "first draft") || !strings.Contains(page, "final copy") {
 		t.Fatal("reconnect did not load the edited message")
 	}
-	removed, err := ref.Destroy(ctx, db, web.RenderRemoval())
+	removed, err := ref.Destroy(ctx, db, streams.Remove)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for target, payload := range map[string][]byte{
+		`action="append" target="messages_room_1"`:         created,
+		`action="replace" target="presentation_message_1"`: edited,
+		`action="remove" target="message_1"`:               removed,
+	} {
+		if !strings.Contains(string(payload), "<turbo-stream "+target+">") {
+			t.Fatalf("expected %s in %s", target, payload)
+		}
 	}
 	reader.Get("/rooms/1/messages/1", 404)
 

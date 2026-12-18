@@ -45,9 +45,10 @@ func run(args []string) error {
 		return err
 	}
 	imports := job.Worker{Queues: []job.Poll{chat.ImportJobs(db, limit)}}
-	bots := job.Worker{Queues: []job.Poll{chat.Webhooks(db, limit, web.RenderCreation())}}
-	worker := job.Worker{Queues: []job.Poll{chat.RoomCleanup(db), chat.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
-	media := job.Worker{Queues: []job.Poll{chat.PrepareMedia(db, web.RenderUpdate())}}
+	streams := web.LoadMessageStreams()
+	bots := job.Worker{Queues: []job.Poll{chat.Webhooks(db, limit, streams.Append)}}
+	worker := job.Worker{Queues: []job.Poll{chat.RoomCleanup(db), chat.BannedContent(db, streams.Remove), trimCable(db)}}
+	media := job.Worker{Queues: []job.Poll{chat.PrepareMedia(db, streams.Replace)}}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
 		push, err := newProvider(key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 		if err != nil {

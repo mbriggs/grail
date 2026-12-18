@@ -117,7 +117,7 @@ func TestModeration(t *testing.T) {
 	if err := chat.ReindexMessages(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	poll := chat.BannedContent(db, web.RenderRemoval())
+	poll := chat.BannedContent(db, web.LoadMessageStreams().Remove)
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	if ok, err := poll(ctx); !ok || err == nil {
 		t.Fatal("missing worker failure", ok, err)

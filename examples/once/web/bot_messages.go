@@ -114,7 +114,7 @@ func (c *BotMessages) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) Destroy(ctx context.Context) (web.Response, error) {
-	render := removePost.Renderer(c.ViewSnapshot(), ApplicationHelper{})
+	render := messageStreams(c.ViewSnapshot()).Remove
 	if err := c.target.Destroy(ctx, c.DB, render); err != nil {
 		return botFailure(err)
 	}
@@ -190,7 +190,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 }
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	render := appendPost.Renderer(c.ViewSnapshot(), ApplicationHelper{})
+	render := messageStreams(c.ViewSnapshot()).Append
 	id, err := draft.PublishAsBot(ctx, c.DB, c.Room, c.key, render)
 	if err != nil {
 		return botFailure(err)
@@ -200,7 +200,7 @@ func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Respon
 }
 
 func (c *BotMessages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	render := replacePost.Renderer(c.ViewSnapshot(), ApplicationHelper{})
+	render := messageStreams(c.ViewSnapshot()).Replace
 	post, err := c.target.Update(ctx, c.DB, draft, render)
 	if err != nil {
 		return botFailure(err)

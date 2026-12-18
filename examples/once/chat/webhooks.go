@@ -113,7 +113,7 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 	return req, nil
 }
 
-func Webhooks(db *sql.DB, limit AttachmentLimit, render func(Post) ([]byte, error)) job.Poll {
+func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) job.Poll {
 	return hooks.Poll(db, func(ctx context.Context, _ int64, id int64) error {
 		req, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (webhookRequest, error) { return loadWebhook(ctx, reader, id) })
 		if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
@@ -135,7 +135,7 @@ func Webhooks(db *sql.DB, limit AttachmentLimit, render func(Post) ([]byte, erro
 
 // Consume the delivery and publish the reply together. A cancellation
 // during HTTP or a redelivery after commit leaves no row to consume.
-func finishWebhook(ctx context.Context, db *sql.DB, id int64, d Draft, render func(Post) ([]byte, error)) error {
+func finishWebhook(ctx context.Context, db *sql.DB, id int64, d Draft, render AppendPost) error {
 	file, err := d.attachment()
 	if err != nil {
 		return err

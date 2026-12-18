@@ -12,7 +12,7 @@ import (
 
 // BannedContent deletes one page per transaction. A later page, the
 // broadcasts and acknowledgement commit together with the deletions.
-func BannedContent(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
+func BannedContent(db *sql.DB, render RemovePost) job.Poll {
 	return accounts.Removals.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, task accounts.Removal) error {
 		const limit = 50
 		changes, err := sqlite.Collect(ctx, tx, `DELETE FROM messages WHERE id IN (

@@ -7711,6 +7711,11 @@ The live reader got all three renders in order. A reader reconnecting
 after the edit saw the edited page and only the removal on the stream.
 Revoking membership after the first send stopped the second. An overlay
 checking only the first send leaked the edit and failed the test.
+
+Distinct message callbacks caught seven fixtures that published removals
+on creation. TestQueuedMessageEdits also checks the Turbo action and target.
+Binding the removal template to Append in an overlay failed that check.
+Once passed 25 message controller tests with 186 assertions.
 The two ports passed 17 focused race checks. Once passed 33 message
 controller and room channel tests with 196 assertions.
 

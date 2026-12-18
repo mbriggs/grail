@@ -37,7 +37,7 @@ func TestModerationRecovery(t *testing.T) {
 				os.Exit(stopped)
 			}
 		})
-		ok, err := chat.BannedContent(db, web.RenderRemoval())(ctx)
+		ok, err := chat.BannedContent(db, web.LoadMessageStreams().Remove)(ctx)
 		t.Fatalf("missed %s: worked=%v err=%v", stop, ok, err)
 	}
 
@@ -87,7 +87,7 @@ func TestModerationRecovery(t *testing.T) {
 	}
 	crash(job.Completed)
 	check(50, 1, 0)
-	if ok, err := chat.BannedContent(db, web.RenderRemoval())(ctx); !ok || err != nil {
+	if ok, err := chat.BannedContent(db, web.LoadMessageStreams().Remove)(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	check(51, 0, 0)

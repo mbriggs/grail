@@ -44,12 +44,13 @@ func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections int) (*
 	if err != nil {
 		b.Fatal(err)
 	}
+	streams := web.LoadMessageStreams()
 	for i := range 40 {
 		draft := chat.Draft{Body: fmt.Sprintf("Grailrender post %d", i)}
 		if rich {
 			draft.Body = richPost(draft.Body)
 		}
-		if _, err := draft.Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
+		if _, err := draft.Publish(ctx, db, room.ID, 1, streams.Append); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -223,7 +224,8 @@ func TestSearches(t *testing.T) {
 	}
 	page := reader.Get("/searches", 200)
 	csrf := webtest.Token(t, page)
-	if _, err := (chat.Draft{Body: "Hello world!"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+	streams := web.LoadMessageStreams()
+	if _, err := (chat.Draft{Body: "Hello world!"}).Publish(ctx, db, 1, 1, streams.Append); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(reader.Get("/searches?q=hello", 200).Body.String(), "Hello world!") {
@@ -234,7 +236,7 @@ func TestSearches(t *testing.T) {
 			t.Fatalf("unexpected results for %q", word)
 		}
 	}
-	if _, err := (chat.Draft{Body: "Salt and pepper"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+	if _, err := (chat.Draft{Body: "Salt and pepper"}).Publish(ctx, db, 1, 1, streams.Append); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct{ raw, heading string }{
@@ -307,10 +309,11 @@ func TestSearchDocuments(t *testing.T) {
 	}
 	path := "/searches?q=" + url.QueryEscape(term)
 	const escaped = `a ?&amp;&#43;#&#34;&lt;/h2&gt;`
+	streams := web.LoadMessageStreams()
 	published := 0
 	for _, hits := range []int{0, 1, 40} {
 		for ; published < hits; published++ {
-			if _, err := (chat.Draft{Body: "a h2"}).Publish(t.Context(), db, 1, 1, web.RenderRemoval()); err != nil {
+			if _, err := (chat.Draft{Body: "a h2"}).Publish(t.Context(), db, 1, 1, streams.Append); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -343,6 +346,7 @@ func TestBrowserSearch(t *testing.T) {
 	if err != nil || len(picker.Users) != 2 {
 		t.Fatal("expected both room members", err)
 	}
+	streams := web.LoadMessageStreams()
 	for i := range 12 {
 		body := fmt.Sprintf("Salt and pepper %d", i)
 		for _, user := range picker.Users {
@@ -350,7 +354,7 @@ func TestBrowserSearch(t *testing.T) {
 				body += ` <action-text-attachment sgid="` + user.Token + `"></action-text-attachment>`
 			}
 		}
-		if _, err := (chat.Draft{Body: body}).Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
+		if _, err := (chat.Draft{Body: body}).Publish(ctx, db, room.ID, 1, streams.Append); err != nil {
 			t.Fatal(err)
 		}
 	}

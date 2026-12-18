@@ -84,15 +84,20 @@ type Draft struct {
 	Limit           int64
 }
 
+// Each change sends a different event, even though all three consume a Post.
+type AppendPost func(Post) ([]byte, error)
+type ReplacePost func(Post) ([]byte, error)
+type RemovePost func(Post) ([]byte, error)
+
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
-func (d Draft) Publish(ctx context.Context, db sqlite.DB, room, user int64, render func(Post) ([]byte, error)) ([]byte, error) {
+func (d Draft) Publish(ctx context.Context, db sqlite.DB, room, user int64, render AppendPost) ([]byte, error) {
 	return d.publish(ctx, db, room, user, "", render)
 }
 
 // PublishAsBot rechecks the presented key after file preparation under
 // the same writer lock as membership, insertion and broadcast.
-func (d Draft) PublishAsBot(ctx context.Context, db sqlite.DB, room int64, key string, render func(Post) ([]byte, error)) (int64, error) {
+func (d Draft) PublishAsBot(ctx context.Context, db sqlite.DB, room int64, key string, render AppendPost) (int64, error) {
 	var id int64
 	_, err := d.publish(ctx, db, room, 0, key, func(post Post) ([]byte, error) {
 		id = post.ID
@@ -104,7 +109,7 @@ func (d Draft) PublishAsBot(ctx context.Context, db sqlite.DB, room int64, key s
 	return id, nil
 }
 
-func (d Draft) publish(ctx context.Context, db sqlite.DB, room, user int64, key string, render func(Post) ([]byte, error)) ([]byte, error) {
+func (d Draft) publish(ctx context.Context, db sqlite.DB, room, user int64, key string, render AppendPost) ([]byte, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return nil, err
@@ -128,7 +133,7 @@ func (d Draft) prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, filen
 	return prepareBody(ctx, tx, room, d.Body)
 }
 
-func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render func(Post) ([]byte, error)) ([]byte, error) {
+func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render AppendPost) ([]byte, error) {
 	clientID := d.ClientMessageID
 	if clientID == "" {
 		clientID = rand.Text()
@@ -377,7 +382,7 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	return detail, err
 }
 
-func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render ReplacePost) ([]byte, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return nil, err
@@ -387,7 +392,7 @@ func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render 
 	})
 }
 
-func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) ([]byte, error) {
 	return ref.change(ctx, tx, func(p Post) ([]byte, error) {
 		if file.Filename != "" {
 			if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
@@ -412,13 +417,13 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 	})
 }
 
-func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render RemovePost) ([]byte, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
 		return ref.destroy(ctx, tx, render)
 	})
 }
 
-func (ref MessageRef) destroy(ctx context.Context, tx *sqlite.Tx, render func(Post) ([]byte, error)) ([]byte, error) {
+func (ref MessageRef) destroy(ctx context.Context, tx *sqlite.Tx, render RemovePost) ([]byte, error) {
 	return ref.change(ctx, tx, func(p Post) ([]byte, error) {
 		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).DeleteAll(ctx, tx); err != nil {
 			return nil, err

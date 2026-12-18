@@ -17,14 +17,14 @@ import (
 
 const mediaJobs sqlitejob.Queue[int64] = "messages.media"
 
-func PrepareMedia(db *sql.DB, render func(Post) ([]byte, error)) job.Poll {
+func PrepareMedia(db *sql.DB, render ReplacePost) job.Poll {
 	return mediaJobs.Poll(db, func(ctx context.Context, _ int64, id int64) error {
 		return prepareMedia(ctx, db, id, render, media.Prepare)
 	})
 }
 
 // Pin the original across replacement. Run codecs without a transaction or a pool slot.
-func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) ([]byte, error), prepare func(context.Context, io.Reader, string) (media.Result, error)) error {
+func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost, prepare func(context.Context, io.Reader, string) (media.Result, error)) error {
 	var size int64
 	var kind, fileID string
 	err := sqlite.ScanRow(ctx, db, `SELECT byte_size,media_type,file_id FROM message_files

@@ -574,7 +574,7 @@ func TestPrivateRoomStreams(t *testing.T) {
 		return n
 	}
 	before, other := head(1), head(2)
-	if _, err := (chat.Draft{Body: "Private"}).Publish(ctx, db, room.ID, 3, web.RenderRemoval()); err != nil {
+	if _, err := (chat.Draft{Body: "Private"}).Publish(ctx, db, room.ID, 3, web.LoadMessageStreams().Append); err != nil {
 		t.Fatal(err)
 	}
 	if head(1) != before+1 || head(2) != other {
