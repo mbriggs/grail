@@ -16,6 +16,11 @@ func TestRepairStillImage(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
+	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(`#!/bin/sh
+echo '{"streams":[{}]}'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
 	tool := filepath.Join(dir, "ffmpeg")
 	if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf partial; exit 1"), 0700); err != nil {
 		t.Fatal(err)

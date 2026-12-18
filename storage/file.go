@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mbriggs/grail/storage/internal/dimensions"
 	"golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 )
@@ -160,13 +161,7 @@ func (source *Image) Fit(width, height int) image.Image {
 	if orientation >= 5 {
 		w, h = h, w
 	}
-	// Clamp to decoded dimensions first so products fit even a 32-bit int.
-	width, height = min(w, width), min(h, height)
-	if width*h <= height*w {
-		height = max(1, (width*h+w/2)/w)
-	} else {
-		width = max(1, (height*w+h/2)/h)
-	}
+	width, height = dimensions.Fit(w, h, width, height)
 	if orientation > 1 {
 		img = orientedThumbnail(img, orientation, width, height)
 	} else if width < w || height < h {

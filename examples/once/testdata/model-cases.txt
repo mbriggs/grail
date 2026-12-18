@@ -67,7 +67,7 @@ message 42 | chat.TestRoomMentions,chat.TestMovedMention,chat.TestWebhookDeliver
 message 53,69 | chat.TestHistoryPreviews,chat.TestSearchRooms,web.TestMessageCards | Load posts and boosts together. Grail resolves the bounded page before checking card cache entries. No lazy queries during render.
 message 81,90 | chat.TestHistoryBoundary,web.TestMessageHistory,web.TestBotHistory | Break timestamp ties by ID. Fetch one extra bot row for continuation without resolving it. Browser history uses an empty page as the end marker.
 message 102 | chat.TestMessageSearch | Search treats quoted operator words as text.
-message/attachment 7,45,89 | web.TestMessageFiles,storage.TestImageLimits | Show bounded PNG thumbnails. Keep the original without a thumbnail on decode failure or oversized input.
+message/attachment 7,45,89 | web.TestMessageFiles,storage.TestImageLimits,media.TestTileGrid | Show bounded PNG thumbnails. Check combined tiles and padded canvas for grids. Keep the original without a thumbnail on decode failure or oversized input.
 message/attachment 12,60,68,74,101 | web.TestBrowserMessageMedia,media.TestPrepare,media.TestPreviewDeadline,media.TestVideoTracks | Prepare a PNG poster in a worker. Use Once frame selection and a ten-second extraction deadline. Cap frames at 16 MP.
 message/attachment 17 | web.TestReplaceMessageFile | Clearing the caption falls back to the current filename in search.
 message/attachment 22,37 | web.TestLargeMessageFile,chat.TestMessageFileParts | Enforce the limit on upload. Lowering it leaves caption edits and the original intact.

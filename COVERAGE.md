@@ -7656,8 +7656,17 @@ TIFF as scan.bin, saw the preview arrive, reloaded and downloaded the
 unchanged original. TestRepairStillImage rejected a partial output and
 rebuilt the missing preview after a simulated decoder upgrade. Selecting
 TIFF for HEIC in an overlay failed TestStillImage.
-These checks cover single frames. They do not establish support for
-every HEIC grid or metadata transform.
+
+Four tiled HEIC samples originally returned only the first tile. The
+external module now checks six HEIC files, including a cropped grid,
+embedded thumbnails and a 1920 × 1280 grid scaled to 1200 × 800.
+HEIC and AVIF grids made with `heif-enc --cut-tiles 64` preserved a
+blue first tile and red last corner at 190 × 122. Forcing the first
+stream in an overlay failed TestTileGrid. HEIC and AVIF add a probe
+before decoding and a second for grouped streams. Metadata rotation
+on tiled images remains unverified. Once passed 26 attachment, avatar
+and custom emoji cases with 61 assertions. The mapped Go tests passed
+under race with Chromium.
 
 Campfire adds 20 net production lines and reuses the video job,
 publication transaction and one original read per MiB. Each eligible

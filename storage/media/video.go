@@ -57,12 +57,7 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 		return audio(ctx, path)
 	}
 	if strings.HasPrefix(media, "image/") {
-		input := stillInput(media)
-		if input == nil {
-			return Result{}, ErrMedia
-		}
-		poster, err := frame(ctx, path, 10*time.Second, input, "0:v:0", scale(1200, 800))
-		return Result{Poster: poster}, err
+		return still(ctx, path, media)
 	}
 	plan, err := inspect(ctx, path, media)
 	if err != nil {
@@ -108,14 +103,15 @@ func preview(parent context.Context, path string, limit time.Duration) ([]byte, 
 	// Once selects the next keyframe, scene change or frame at five
 	// seconds. Loop the first frame for clips with no second match.
 	const selectFrame = "select='eq(n,0)+eq(key,1)+gt(scene,0.015)+gte(t,5)',loop=loop=-1:size=2,trim=start_frame=1,"
-	return frame(parent, path, limit, videoInput(), "0:V:0", selectFrame+fit(1200, 800))
-}
-
-func frame(parent context.Context, path string, limit time.Duration, input []string, stream, filter string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
+	return frame(parent, ctx, path, videoInput(), "-map", "0:V:0", "-frames:v", "1", "-vf", selectFrame+fit(1200, 800))
+}
+
+func frame(parent, ctx context.Context, path string, input []string, args ...string) ([]byte, error) {
 	var poster bytes.Buffer
-	err := runWith(ctx, "ffmpeg", path, &poster, 4<<20, input, "-map", stream, "-frames:v", "1", "-vf", filter, "-threads", "1", "-pix_fmt", "rgba", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+	args = append(args, "-threads", "1", "-pix_fmt", "rgba", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+	err := runWith(ctx, "ffmpeg", path, &poster, 4<<20, input, args...)
 	if parent.Err() != nil {
 		return nil, parent.Err()
 	}

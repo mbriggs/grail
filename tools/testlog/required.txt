@@ -946,6 +946,7 @@ github.com/mbriggs/grail/storage/media.TestVideoTracks
 github.com/mbriggs/grail/storage/media.TestPreviewDeadline
 github.com/mbriggs/grail/storage/media.TestPrepare
 github.com/mbriggs/grail/storage/media.TestStillImage
+github.com/mbriggs/grail/storage/media.TestTileGrid
 github.com/mbriggs/grail/storage/media.TestAudioDuration
 github.com/mbriggs/grail/examples/once/chat.TestAudioPublication
 github.com/mbriggs/grail/examples/once/chat.TestVideoPublication
