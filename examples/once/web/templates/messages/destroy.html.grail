@@ -1,1 +1,1 @@
-<turbo-stream action="remove" target="message_{{ data.ID }}"></turbo-stream>
+<turbo-stream action="remove" target="message_{{ data }}"></turbo-stream>

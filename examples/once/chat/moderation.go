@@ -18,12 +18,12 @@ func BannedContent(db *sql.DB, render RemovePost) job.Poll {
 		changes, err := sqlite.Collect(ctx, tx, `DELETE FROM messages WHERE id IN (
  SELECT id FROM messages WHERE creator_id=? AND id<=? ORDER BY id LIMIT ?)
  RETURNING id, room_id`, []any{task.User, task.Through, limit}, func(row sqlite.Row) (cable.Broadcast, error) {
-			var post Post
-			if err := row.Scan(&post.ID, &post.RoomID); err != nil {
+			var id, room int64
+			if err := row.Scan(&id, &room); err != nil {
 				return cable.Broadcast{}, err
 			}
-			payload, err := render(post)
-			return cable.Broadcast{Topic: Topic(post.RoomID), Payload: payload}, err
+			payload, err := render(id)
+			return cable.Broadcast{Topic: Topic(room), Payload: payload}, err
 		})
 		if err != nil {
 			return err

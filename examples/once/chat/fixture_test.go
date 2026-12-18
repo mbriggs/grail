@@ -23,3 +23,5 @@ func presenceDB(t *testing.T) (*sql.DB, string) {
 	}
 	return db, token
 }
+
+func renderRemoval(int64) ([]byte, error) { return []byte("remove"), nil }

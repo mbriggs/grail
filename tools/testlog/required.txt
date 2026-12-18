@@ -848,6 +848,7 @@ github.com/mbriggs/grail/examples/once/accounts.TestSessionCredentialFence
 github.com/mbriggs/grail/examples/once/accounts.TestSessionSnapshot
 github.com/mbriggs/grail/examples/once/accounts.TestSessionHandoff
 github.com/mbriggs/grail/examples/once/chat.TestMessagePrivileges
+github.com/mbriggs/grail/examples/once/chat.TestRemoveUnrenderableMessage
 github.com/mbriggs/grail/examples/once/accounts.TestCredentialCommit
 github.com/mbriggs/grail/examples/once/accounts.TestRegistrationPassword
 github.com/mbriggs/grail/examples/once/accounts.TestResetRace

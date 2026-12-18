@@ -208,7 +208,7 @@ func TestSidebarOrder(t *testing.T) {
 	}
 	check(pair, self, true)
 	backdate()
-	if _, err := ref.Destroy(ctx, db, render); err != nil {
+	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
 		t.Fatal(err)
 	}
 	check(pair, self, true)

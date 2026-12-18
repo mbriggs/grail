@@ -80,7 +80,7 @@ func TestMessageReachability(t *testing.T) {
 	matches, err := SearchMessages(ctx, db, 1, "match", "")
 	check(History{}, matches, err, []int64{5}, nil)
 	checkRoomCursors(t, db, 1, 1, []int64{1, 3, 5})
-	if _, err := ref.Destroy(ctx, db, render); err != nil {
+	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
 		t.Fatal(err)
 	}
 	checkRoomCursors(t, db, 1, 1, []int64{3, 5})

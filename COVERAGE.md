@@ -7879,12 +7879,20 @@ on item_01. The live editor keeps its draft when a Turbo save fails.
 
 ### Deleting a message
 
-Once destroys the message before broadcasting its removal. Both Grail
-ports require TestTurboChangeRenderFailure to leave the response untouched
-for a generic 500 if the removal template is missing. SQLite renders
-inside the write transaction. The test caught an overlay that committed
+Once destroys the message and broadcasts its DOM target. Five Once
+controller cases passed for member, administrator and bot access
+(21 assertions). TestRemoveUnrenderableMessage reproduced a Grail bug
+where loading the editor blocked both permission checks and deletion
+for a deeply nested message. Removal only needs the ID.
+
+SQLite renders inside the write transaction. TestTurboChangeRenderFailure
+checks that a missing template leaves the response untouched for a
+generic 500. The test caught an overlay that committed
 the deletion despite returning the render error. A clean retry deletes
 the row and broadcasts exactly one copy of the HTTP response body.
+Chromium passed remote deletion during editing, file selection and upload
+failures. The upload-and-manage process was killed in the combined run
+and passed alone with the same binary and timeout.
 
 ### Campfire history access and revalidation
 

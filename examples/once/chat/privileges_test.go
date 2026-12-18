@@ -1,11 +1,42 @@
 package chat
 
 import (
+	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 )
+
+func TestRemoveUnrenderableMessage(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	body := strings.Repeat("<div>", 110) + "old import" + strings.Repeat("</div>", 110)
+	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,?,'import',1)", body); err != nil {
+		t.Fatal(err)
+	}
+	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
+	if _, err := ref.Find(ctx, db); !errors.Is(err, ErrBody) {
+		t.Fatalf("expected a stored message that cannot render, got %v", err)
+	}
+	render := func(id int64) ([]byte, error) {
+		if id != ref.ID {
+			t.Fatalf("removed message %d", id)
+		}
+		return []byte("remove"), nil
+	}
+	if _, err := ref.Destroy(ctx, db, render); !errors.Is(err, accounts.ErrForbidden) {
+		t.Errorf("without edit rights: %v", err)
+	}
+	ref.Viewer.Administrator = true
+	if _, err := ref.Destroy(ctx, db, render); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ref.Destroy(ctx, db, render); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("repeat removal: %v", err)
+	}
+}
 
 func TestMessagePrivileges(t *testing.T) {
 	ctx := t.Context()
@@ -39,7 +70,8 @@ func TestMessagePrivileges(t *testing.T) {
 		if _, err := ref.Update(ctx, db, Draft{Body: "replacement"}, reject); !errors.Is(err, accounts.ErrForbidden) {
 			t.Error("update", err)
 		}
-		if _, err := ref.Destroy(ctx, db, reject); !errors.Is(err, accounts.ErrForbidden) {
+		rejectRemoval := func(int64) ([]byte, error) { return nil, errors.New("unauthorized removal reached renderer") }
+		if _, err := ref.Destroy(ctx, db, rejectRemoval); !errors.Is(err, accounts.ErrForbidden) {
 			t.Error("destroy", err)
 		}
 	}

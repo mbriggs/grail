@@ -60,7 +60,7 @@ const missingRoomStream web.View[ApplicationHelper, string] = "messages/unavaila
 
 var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.grail")
 var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
-var removePost = web.View[ApplicationHelper, chat.Post]("messages/destroy.html.grail")
+var removePost = web.View[ApplicationHelper, int64]("messages/destroy.html.grail")
 
 // MessageStreams binds the three room events to one template revision.
 type MessageStreams struct {

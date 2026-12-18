@@ -85,10 +85,11 @@ type Draft struct {
 	Limit           int64
 }
 
-// Each change sends a different event, even though all three consume a Post.
 type AppendPost func(Post) ([]byte, error)
 type ReplacePost func(Post) ([]byte, error)
-type RemovePost func(Post) ([]byte, error)
+
+// RemovePost targets the message ID even if its content can no longer render.
+type RemovePost func(int64) ([]byte, error)
 
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
@@ -419,15 +420,20 @@ func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render 
 }
 
 func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) ([]byte, error) {
-	return ref.change(ctx, tx, func(p Post) ([]byte, error) {
-		if file.Filename != "" {
-			if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
-				return nil, err
-			}
-			if d.Body == "" && !d.ClearCaption {
-				return render(p)
-			}
+	detail, err := ref.find(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if !detail.CanAdminister {
+		return nil, accounts.ErrForbidden
+	}
+	p := detail.Post
+	if file.Filename != "" {
+		if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
+			return nil, err
 		}
+	}
+	if file.Filename == "" || d.Body != "" || d.ClearCaption {
 		body, err := d.prepareBody(ctx, tx, ref.Room, p.Filename)
 		if err != nil {
 			return nil, err
@@ -439,8 +445,12 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 		if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
 			return nil, err
 		}
-		return render(p)
-	})
+	}
+	payload, err := render(p)
+	if err != nil {
+		return nil, err
+	}
+	return payload, broadcastChange(ctx, tx, ref.Room, payload)
 }
 
 func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render RemovePost) ([]byte, error) {
@@ -450,23 +460,21 @@ func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render RemovePo
 }
 
 func (ref MessageRef) destroy(ctx context.Context, tx *sqlite.Tx, render RemovePost) ([]byte, error) {
-	return ref.change(ctx, tx, func(p Post) ([]byte, error) {
-		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).DeleteAll(ctx, tx); err != nil {
-			return nil, err
-		}
-		return render(p)
-	})
-}
-
-func (ref MessageRef) change(ctx context.Context, tx *sqlite.Tx, write func(Post) ([]byte, error)) ([]byte, error) {
-	detail, err := ref.find(ctx, tx)
+	allowed, err := ref.CanEdit(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	if !detail.CanAdminister {
+	if !allowed {
 		return nil, accounts.ErrForbidden
 	}
-	payload, err := write(detail.Post)
+	n, err := Messages.Where(Messages.ID.Eq(ref.ID), Messages.RoomID.Eq(ref.Room)).DeleteAll(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if n != 1 {
+		return nil, sql.ErrNoRows
+	}
+	payload, err := render(ref.ID)
 	if err != nil {
 		return nil, err
 	}

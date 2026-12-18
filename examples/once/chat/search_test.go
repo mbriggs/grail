@@ -148,7 +148,7 @@ func TestMessageSearch(t *testing.T) {
 	exec("UPDATE message_files SET filename='pixel.txt' WHERE message_id=2")
 	check("moon")
 	check("pixel", 2)
-	if _, err := ref.Destroy(ctx, db, render); err != nil {
+	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
 		t.Fatal(err)
 	}
 	check("shark")
