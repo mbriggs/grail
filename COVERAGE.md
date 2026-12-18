@@ -7678,6 +7678,13 @@ left one stale Edit link and failed the Chromium check.
 
 ### Editor frame selection
 
+TestMessageEditRollback is required on both engines. PostgreSQL cancels
+ROLLBACK. SQLite loses its reply after rejecting a blank caption and
+undoing the file write. Both return 422 on clean rollback and a generic
+500 with one report containing both causes on failure. Removing the
+single-cause check in Messages.Update returned 422 and failed the SQLite
+test. Once's 25 message controller tests passed 186 assertions.
+
 Both Campfire TestMessageEditFrame cases and PostgreSQL's 16 TestEditDocument
 cases passed under race. SQLite checks text and attachment GET and 422
 responses with five frame IDs including no header. It checks CSRF, Vary,

@@ -1,53 +1,15 @@
 package sqlite_test
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record/sqlite"
 	modern "modernc.org/sqlite"
 )
-
-// Keep the real SQLite transaction and change only what database/sql
-// learns about its outcome. A driver can return several errors together.
-type commitConnector struct {
-	base  driver.Driver
-	reply func(error) error
-}
-
-func (c commitConnector) Driver() driver.Driver { return c.base }
-func (c commitConnector) Connect(context.Context) (driver.Conn, error) {
-	conn, err := c.base.Open(":memory:")
-	if err != nil {
-		return nil, err
-	}
-	return commitConn{conn, c.reply}, nil
-}
-
-type commitConn struct {
-	driver.Conn
-	reply func(error) error
-}
-
-func (c commitConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	conn := c.Conn.(driver.ConnBeginTx)
-	tx, err := conn.BeginTx(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-	return commitTx{tx, c.reply}, nil
-}
-
-type commitTx struct {
-	driver.Tx
-	reply func(error) error
-}
-
-func (tx commitTx) Commit() error { return tx.reply(tx.Tx.Commit()) }
 
 func TestDeferredCommitReply(t *testing.T) {
 	t.Parallel()
@@ -65,7 +27,7 @@ func TestDeferredCommitReply(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
-			db := sql.OpenDB(commitConnector{&modern.Driver{}, tc.reply})
+			db := sql.OpenDB(testdb.SQLiteReplies{Base: &modern.Driver{}, DSN: ":memory:", Commit: tc.reply})
 			defer db.Close()
 			db.SetMaxOpenConns(1)
 			_, err := db.ExecContext(ctx, `PRAGMA foreign_keys=ON;

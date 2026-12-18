@@ -13,6 +13,7 @@ examples/campfire.TestSettingPairs examples/once/web.TestAccountSwitches
 examples/campfire.TestTimelineAccess examples/once/chat.TestHistoryAccess examples/once/web.TestTimelineAccess
 examples/campfire.TestTimelineRevalidation examples/once/web.TestMessageHistory examples/once/web.TestMessageCards
 examples/campfire.TestMessageEditFrame examples/once/web.TestMessageEditFrame
+examples/campfire.TestMessageEditRollback examples/once/web.TestMessageEditRollback
 examples/campfire.TestRequestReport examples/once/web.TestRequestReport
 examples/campfire.TestInvolvementCommit examples/once/chat.TestInvolvementCommit
 examples/campfire.TestRichMessageText examples/once/web.TestRichMessageText
