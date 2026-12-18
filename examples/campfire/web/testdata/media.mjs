@@ -121,7 +121,20 @@ async function checkTIFF(page) {
     await img.decode()
     return [img.naturalWidth,img.naturalHeight]
   }),[128,64])
-  assert.deepEqual(await (await page.request.get(url+await link.getAttribute("href"))).body(),buffer)
+  const original = await link.getAttribute("href")
+  assert.deepEqual(await (await page.request.get(url+original)).body(),buffer)
+  await page.goto(url+"/searches?q=scan")
+  await link.click()
+  const viewer = page.getByRole("dialog",{name:/Image Viewer/})
+  await page.waitForFunction(() => document.querySelector("dialog.lightbox img")?.naturalWidth > 0)
+  assert.deepEqual(await viewer.locator("img").evaluate(async img => {
+    await img.decode()
+    return [img.naturalWidth,img.naturalHeight]
+  }),[128,64])
+  assert.equal(await viewer.getByRole("link",{name:"Download file"}).getAttribute("href"),url+original)
+  await page.keyboard.press("Escape")
+  await viewer.waitFor({state:"detached"})
+  await page.goto(url+"/rooms/1")
 }
 
 async function checkMP3(page) {

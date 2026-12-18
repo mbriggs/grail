@@ -143,6 +143,7 @@ try {
   const ready = viewer.getByRole("button",{name:"Ready, tap to share"})
   await picture.click()
   await viewer.locator("img").evaluate(img=>img.decode())
+  assert.equal(await viewer.locator("img").evaluate(img=>img.currentSrc),await picture.evaluate(link=>link.href))
   const imageBox = await viewer.locator("img").boundingBox()
   assert.ok(Math.abs(imageBox.y + imageBox.height / 2 - 422) < 2)
   const download = viewer.getByRole("link",{name:"Download file"})

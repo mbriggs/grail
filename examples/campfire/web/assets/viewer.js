@@ -6,12 +6,15 @@ customElements.define("message-file", class extends HTMLElement {
     // A streamed replacement invalidates the open menu's download and share targets.
     this.closest("article")?.querySelector("message-actions:popover-open")?.hidePopover()
     const link = this.querySelector("a[download]")
-    if (link.querySelector("img")) {
+    const preview = link.querySelector("img")
+    if (preview) {
       link.onclick = event => {
         event.preventDefault()
         const dialog = document.querySelector("#image-viewer").content.firstElementChild.cloneNode(true)
         const image = dialog.querySelector("img")
         image.alt = link.download
+        // Some browsers can display only the processed preview (e.g. TIFF).
+        image.addEventListener("error", () => { image.src = preview.src }, {once:true})
         image.src = link.href
         const download = dialog.querySelector("a")
         download.href = link.href

@@ -7959,8 +7959,13 @@ The media worker uses a specific FFmpeg demuxer and decoder list for
 each additional still format. A separate Go module passed libvips
 8.18.7 TIFF, AVIF and HEIC samples through Upload.MediaType and Prepare
 with FFmpeg 9.0.2. All three returned 128 × 64 PNGs. Chromium posted
-TIFF as scan.bin, saw the preview arrive, reloaded and downloaded the
-unchanged original. TestRepairStillImage rejected a partial output and
+TIFF as scan.bin, saw the preview arrive and downloaded the unchanged
+original. Opening that search result failed with EncodingError. Rails
+Campfire’s lightbox loads the original. Grail retries once with the
+processed preview. TestBrowserMessageMedia checks the 128 × 64 viewer
+and original download URL in Chromium, Firefox and Playwright WebKit.
+TestBrowserMessageFiles checks that PNGs open at the original URL.
+TestRepairStillImage rejected a partial output and
 rebuilt the missing preview after a simulated decoder upgrade. Selecting
 TIFF for HEIC in an overlay failed TestStillImage.
 

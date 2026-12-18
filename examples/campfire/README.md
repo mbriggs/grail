@@ -767,7 +767,9 @@ For inputs up to 8 MiB, the server previews JPEG, GIF, PNG and WebP.
 The [media worker](../../storage/media/README.md) handles TIFF, AVIF
 and HEIC after posting. Install FFmpeg with these decoders on the worker
 and wherever you run preview repair. Larger images and failed conversions
-remain downloadable. The [upload checks](testdata/middleware-cases.txt)
+remain downloadable. If the browser cannot display the original image,
+the viewer shows the PNG preview. Download and Share use the original.
+The [upload checks](testdata/middleware-cases.txt)
 cover the distinction between originals, which always download as binary
 attachments, and generated previews and playback, which carry media types.
 Requests for multiple ranges receive HTTP 416.
