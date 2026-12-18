@@ -195,7 +195,7 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	})
 	public.Handle("GET /cable", sockets)
 	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
-	forms.MaxMultipartBytes = max(forms.MaxBytes, messageFormLimit(limit, maxMessageBody))
+	forms.MaxMultipartBytes = max(forms.MaxBytes, messageFormLimit(limit, chat.MaxMessageBody))
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 		handler = policy.Handler(handler)

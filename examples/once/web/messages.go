@@ -28,8 +28,6 @@ type Messages struct {
 	EditError string
 }
 
-const maxMessageBody = 64 << 10
-
 // Reserve space for multipart framing. Only browser uploads carry a caption.
 func messageFormLimit(limit chat.AttachmentLimit, caption int64) int64 {
 	if limit == 0 {
@@ -221,7 +219,7 @@ func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response,
 	}
 	draft := chat.Draft{ClientMessageID: input.ClientID}
 	if input.Body != nil {
-		if len(*input.Body) > maxMessageBody {
+		if len(*input.Body) > chat.MaxMessageBody {
 			return web.Head(400), nil
 		}
 		draft.Body = *input.Body

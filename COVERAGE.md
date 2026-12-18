@@ -7087,6 +7087,11 @@ TestWebhookReplies caught two spurious posts for blank file replies,
 one below the limit and one above it. Once's WebhookTest plus eight live
 probes passed 20 cases with 39 assertions. Both workers preserve leading
 spaces and non-ASCII bytes and flag late data after a long blank prefix.
+The same test caught a spurious failure message on a 70 KiB blank text
+reply. Once ignored it and posted a reply with a final nonblank byte
+(23 bot and webhook cases, 77 assertions). Grail ignores the blank
+reply and applies the same 64 KiB limit to nonblank webhook text as
+to browser and bot API messages.
 The [bot file probes](examples/once/testdata/grail_bot_upload_test.rb)
 check filenames and bytes. Host MIME lookup lost Markdown and chose
 `.m2a` for MP3. Six cases failed before switching to Once’s registry.

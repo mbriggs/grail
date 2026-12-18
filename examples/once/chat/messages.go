@@ -19,6 +19,9 @@ import (
 	"github.com/mbriggs/grail/storage"
 )
 
+// MaxMessageBody bounds incoming message markup in bytes for browsers, bots and webhook replies.
+const MaxMessageBody = 64 << 10
+
 type Body struct {
 	richtext.Content
 	OnlyEmoji bool

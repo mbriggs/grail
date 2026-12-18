@@ -139,8 +139,8 @@ func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Respon
 }
 
 func botText(r *http.Request) (string, web.Response) {
-	text, err := io.ReadAll(io.LimitReader(r.Body, maxMessageBody+1))
-	if err != nil || len(text) > maxMessageBody || !utf8.Valid(text) {
+	text, err := io.ReadAll(io.LimitReader(r.Body, chat.MaxMessageBody+1))
+	if err != nil || len(text) > chat.MaxMessageBody || !utf8.Valid(text) {
 		return "", web.Head(400)
 	}
 	if strings.TrimSpace(string(text)) == "" {

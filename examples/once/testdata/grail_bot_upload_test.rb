@@ -1,6 +1,17 @@
 require "test_helper"
 
 class GrailBotUploadTest < ActionDispatch::IntegrationTest
+  test "a long blank text acknowledgement stays silent until a nonblank byte arrives" do
+    blank = " " * (70 * 1024)
+    webhook = webhooks(:bender)
+    WebMock.stub_request(:post, webhook.url).to_return(
+      { status: 200, body: blank, headers: { "Content-Type" => "text/plain" } },
+      { status: 200, body: blank + "x", headers: { "Content-Type" => "text/html" } })
+    assert_no_difference("Message.count") { webhook.deliver(messages(:first)) }
+    assert_difference("Message.count", 1) { webhook.deliver(messages(:first)) }
+    assert_equal "x", Message.last.plain_text_body.strip
+  end
+
   test "webhook replies use the registered MIME symbol as the extension" do
     {
       "image/jpeg" => "jpeg", "text/markdown" => "md", "audio/mpeg" => "mp3",

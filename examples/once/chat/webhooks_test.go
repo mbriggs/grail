@@ -209,6 +209,8 @@ func TestWebhookReplies(t *testing.T) {
 		{"text", "text/plain; charset=utf-8", "Hello back!", 200, "Hello back!"},
 		{"empty text", "text/html; charset=utf-8", "", 200, ""},
 		{"blank", "text/html", " \r\n", 200, ""},
+		{"long blank text", "text/plain", strings.Repeat(" ", 70<<10), 200, ""},
+		{"late text", "text/html", strings.Repeat(" ", 70<<10) + "x", 200, "Failed to respond"},
 		{"stripped", "text/html", "<script>ignored()</script>", 200, ""},
 		{"empty", "image/jpeg", "", 200, ""},
 		{"blank file", "image/jpeg", " \t\n\v\f\r", 200, ""},
@@ -336,8 +338,16 @@ func TestWebhookFailure(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || reply.Body != "" || reported != 2 {
 		t.Fatal(reply, err, reported)
 	}
-	// The file limit falls inside a whitespace prefix. A broken response
-	// is neither an acknowledgement nor proof of an oversized attachment.
+	// A broken response after a long blank prefix isn't an acknowledgement.
+	brokenText := func() io.Reader {
+		return io.MultiReader(strings.NewReader(strings.Repeat(" ", MaxMessageBody+2)), iotest.ErrReader(io.ErrUnexpectedEOF))
+	}
+	if reply, err := webhookText(ctx, brokenText()); err != nil || reply.Body != "Failed to respond" {
+		t.Fatal(reply, err)
+	}
+	if reply, err := webhookText(cancelled, brokenText()); !errors.Is(err, context.Canceled) || reply.Body != "" {
+		t.Fatal(reply, err)
+	}
 	for _, kind := range []string{"image/jpeg", "application/x-grail-test"} {
 		broken := func() io.Reader {
 			return io.MultiReader(strings.NewReader("    "), iotest.ErrReader(io.ErrUnexpectedEOF))
