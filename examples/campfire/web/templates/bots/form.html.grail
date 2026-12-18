@@ -11,7 +11,7 @@
 			<label class="align-center center avatar__form gap">
 				<span class="btn input--file">
 					<img src="/assets/camera.svg" alt="" width="20" height="20">
-					<input type="file" class="input" accept="image/*" name="user[avatar]" aria-label="Upload bot avatar">
+					<input type="file" data-preview="preview" class="input" accept="image/*" name="user[avatar]" aria-label="Upload bot avatar">
 					<span class="for-screen-reader">Upload bot avatar</span>
 				</span>
 				<span class="avatar input--file txt-xx-large" style="--avatar-size: var(--btn-size)">

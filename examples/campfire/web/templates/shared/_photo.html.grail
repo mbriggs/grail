@@ -1,7 +1,7 @@
 <div class="align-center center avatar__form gap">
 	{% render "shared/upload", view.Submission(data.Action, "PATCH") do %}
 		<label class="btn btn--icon input--file"><img src="/assets/camera.svg" alt="" width="20" height="20">
-			<input id="avatar-file" name="{{ data.Field }}" type="file" accept="image/*" aria-label="{{ data.Label }}" data-auto-submit>
+			<input id="avatar-file" name="{{ data.Field }}" type="file" data-preview="preview" accept="image/*" aria-label="{{ data.Label }}" data-auto-submit>
 		</label>
 		<noscript><button>Upload {{ data.Label }}</button></noscript>
 	{% end %}

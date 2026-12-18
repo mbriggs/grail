@@ -48,6 +48,7 @@ func (c *CustomEmojis) permissions(ctx context.Context) (web.Response, error) {
 }
 
 type emojiList struct {
+	MaxSize       int
 	Items         []chat.Emoji
 	CanAdd, Empty bool
 	Name, Alert   string
@@ -55,7 +56,7 @@ type emojiList struct {
 
 func (c *CustomEmojis) Index(ctx context.Context) (emojiList, error) {
 	items, err := chat.Emojis(ctx, c.DB, c.UserID)
-	return emojiList{Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
+	return emojiList{MaxSize: chat.EmojiLimit, Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
 }
 
 func (c *CustomEmojis) Show(ctx context.Context) (web.Response, error) {

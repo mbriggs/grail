@@ -13,7 +13,7 @@
 			{{ view.Submission("/account/custom_emojis", "POST").Hidden }}
 			<label class="custom-emoji__preview center">
 				<img src="/assets/boost.svg" alt="" class="colorize--black">
-				<input type="file" name="custom_emoji[image]" accept="image/png,image/jpeg,image/gif,image/webp" required>
+				<input type="file" data-max-size="{{ data.MaxSize }}" name="custom_emoji[image]" accept="image/png,image/jpeg,image/gif,image/webp" required>
 				<span class="for-screen-reader">Choose an image</span>
 			</label>
 			<div class="flex align-center gap">

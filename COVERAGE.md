@@ -8089,6 +8089,13 @@ Chromium passed moderation, delivery, presence and room membership.
 
 ### Campfire emoji and attachment lookup
 
+Rails Campfire shares upload previews across avatars, logos and emoji
+and supplies the image limit from CustomEmoji. Its model, account
+controller and browser suites passed 22 cases with 114 assertions.
+Before sharing previewImage, Chromium could still fetch the emoji blob
+after decoding. TestBrowserCampfire checks release, fallback on decode
+failure and retaining the selected image after a name conflict.
+
 Once passed 11 cases with 30 assertions. A whitespace-only filter
 returned zero suggestions before the fix and 20 afterward. Two SQLite
 race runs checked catalog changes on existing messages, creator removal

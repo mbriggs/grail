@@ -171,6 +171,17 @@ try {
     if (process.env.ONCE_CAPTURE) await invite.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"emoji-"+width+".png"})
   }
   const picture = {name:"wave.png",mimeType:"image/png",buffer:Buffer.from(avatar,"base64")}
+  const preview = invite.locator(".custom-emoji__preview img")
+  const placeholder = await preview.evaluate(img => img.src)
+  await pick.setInputFiles(picture)
+  await invite.waitForFunction(() => document.querySelector(".custom-emoji__preview img").naturalWidth === 8)
+  const released = await preview.evaluate(async img => {
+    await img.decode()
+    return fetch(img.src).then(() => false, () => true)
+  })
+  assert.ok(released,"release the temporary emoji URL after decoding")
+  await pick.setInputFiles({...picture,buffer:Buffer.from("not an image")})
+  await invite.waitForFunction(src => document.querySelector(".custom-emoji__preview img").src === src, placeholder)
   let uploads = 0
   invite.on("request", r => {if(r.method()==="POST" && r.url().endsWith("/account/custom_emojis")) uploads++})
   await pick.setInputFiles({name:"wrong.txt",mimeType:"text/plain",buffer:Buffer.alloc(131073)})
