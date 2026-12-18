@@ -838,6 +838,7 @@ github.com/mbriggs/grail/webpush.TestPushPoolBound
 github.com/mbriggs/grail/webpush.TestPushReconnect
 github.com/mbriggs/grail/webpush.TestPushCancellation
 github.com/mbriggs/grail/examples/once/chat.TestRoomPush
+github.com/mbriggs/grail/examples/once/chat.TestPushDeviceFailures
 github.com/mbriggs/grail/examples/once/chat.TestPushWorkerShutdown
 github.com/mbriggs/grail/examples/once/chat.TestPushBadgeBatch
 github.com/mbriggs/grail/examples/once/cmd/worker.TestPushDeliveryAddress

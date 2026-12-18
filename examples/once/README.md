@@ -161,6 +161,9 @@ It joins visits to the same user’s session and exposes only room and user
 IDs and the two deadlines. Unread badges check presence at posting time.
 Push delivery checks again when the worker runs. [Device expiry](accounts/push.go)
 checks whether the device registered again during delivery.
+Each failed device produces its own `campfire.push` report. The worker
+continues sending to the other devices. Interrupting the worker during
+delivery can still cause a retry of the whole job.
 
 ## Import Slack or Discord history
 

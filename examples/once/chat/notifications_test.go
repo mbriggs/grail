@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
 )
@@ -346,5 +347,46 @@ func TestPushWorkerShutdown(t *testing.T) {
 		if ok, err := restarted(ctx); ok != want || err != nil || calls != 1 {
 			t.Fatalf("after restart: worked=%v, deliveries=%d, err=%v", ok, calls, err)
 		}
+	}
+}
+
+func TestPushDeviceFailures(t *testing.T) {
+	for _, mode := range []string{"same error", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			db, _ := presenceDB(t)
+			if _, err := db.Exec(`UPDATE memberships SET involvement='everything';
+INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'ok','key','auth','agent',1,1)`); err != nil {
+				t.Fatal(err)
+			}
+			var failures, successful atomic.Int32
+			ctx := report.WithSubscriber(t.Context(), "push", func(_ context.Context, event report.Event) {
+				if event.Source != "campfire.push" || !event.Handled || strings.Contains(event.Err.Error(), "private-device") {
+					t.Error("invalid push report", event.Source, event.Handled)
+				}
+				failures.Add(1)
+			})
+			if _, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+				t.Fatal(err)
+			}
+			poll := PushMessages(db, func(_ context.Context, s accounts.PushSubscription, _ []byte) error {
+				if s.Endpoint == "ok" {
+					successful.Add(1)
+					return nil
+				}
+				if mode == "panic" {
+					panic("private-device")
+				}
+				return accounts.ErrPushEndpoint
+			})
+			for _, want := range []bool{true, false} {
+				if ok, err := poll(ctx); ok != want || err != nil {
+					t.Fatal(ok, err)
+				}
+			}
+			if successful.Load() != 1 || failures.Load() != 2 {
+				t.Fatalf("successful deliveries %d, failure reports %d", successful.Load(), failures.Load())
+			}
+		})
 	}
 }

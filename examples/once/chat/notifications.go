@@ -147,21 +147,7 @@ func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 			var sends errgroup.Group
 			sends.SetLimit(10)
 			for _, d := range batch.devices {
-				sends.Go(func() error {
-					if err := ctx.Err(); err != nil {
-						return err
-					}
-					if err := deliver.send(ctx, db, d, batch.notice); err != nil {
-						// A stopped worker must release unfinished work, even
-						// if the provider wrapped or redacted the cancellation.
-						if ctx.Err() != nil {
-							return ctx.Err()
-						}
-						// One rejected device must not replay the room's other notifications.
-						report.Send(ctx, err, report.Options{Source: "campfire.push"})
-					}
-					return nil
-				})
+				sends.Go(func() error { return deliver.attempt(ctx, db, d, batch.notice) })
 				after = d.ID
 			}
 			if err := sends.Wait(); err != nil {
@@ -172,6 +158,30 @@ func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 			}
 		}
 	})
+}
+
+// Each device runs outside the queue worker's panic handler. Report its
+// failure independently so a retry won't duplicate successful deliveries.
+// Only worker cancellation should release the job for another attempt.
+func (deliver pushDelivery) attempt(ctx context.Context, db *sql.DB, d destination, n notification) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ctx = report.Scope(ctx)
+	defer func() {
+		if recover() != nil {
+			// A provider panic may contain the private subscription URL.
+			report.Send(ctx, errors.New("push delivery panicked"), report.Options{Source: "campfire.push", Severity: report.Error})
+			err = ctx.Err()
+		}
+	}()
+	if err := deliver.send(ctx, db, d, n); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		report.Send(ctx, err, report.Options{Source: "campfire.push"})
+	}
+	return nil
 }
 
 func (deliver pushDelivery) send(ctx context.Context, db *sql.DB, d destination, n notification) error {

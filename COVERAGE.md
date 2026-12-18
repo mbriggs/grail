@@ -7193,6 +7193,12 @@ badge read. On macOS a standalone Chrome 159 worker returned no native
 notifications with permission granted. Chrome's own notification backend
 passed three delivery runs. Chromium passed twice.
 
+TestPushDeviceFailures reproduced a worker crash on a provider panic
+and one report for two devices returning the same error. Like Once’s
+WebPush::Pool, Campfire isolates each send. Both failures reach the
+reporter and the healthy device receives one delivery. The worker
+keeps the panic value out of reports.
+
 TestPushWorkerShutdown stopped the worker inside the final device send.
 The original poll acknowledged the job and lost the notification.
 After grace expiry the worker now releases the claim with its attempt
