@@ -2124,6 +2124,12 @@ The [fresh shops](cmd/grail/new_test.go) on PostgreSQL and SQLite call a
 typed Show through `web.Page`. Create renders New on rejection.
 [Public view tests](web/views_test.go) cover reload during an action and
 discard staged responses on unknown names or mismatched data.
+[TestBrowserDevelopmentViews](web/development_test.go) exercises the
+application loader independently of the PostgreSQL room fixture. Rails
+Campfire enables development reloading through Action View’s resolver.
+Grail keeps serving the last valid page after an invalid edit. Chromium
+checked escaping and 40 rows over five edit cycles and caught a loader
+that stopped watching the file after a rejected edit.
 The [shop comparison](docs/view-study.md#generated-typed-pages) records
 the rendered screens and allocation cost.
 A [loopback server](web/controller_test.go) follows a halted request,

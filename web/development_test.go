@@ -1,16 +1,52 @@
 package web_test
 
 import (
+	"context"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 )
+
+func TestBrowserDevelopmentViews(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	script, err := filepath.Abs("testdata/development.mjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("GRAIL_RELOAD_VIEWS", "1")
+	files := catalogFiles("")
+	files["catalog/show.html.grail"].Data = []byte(`<h1>{{ data.Title }}</h1>
+{% for item in data.Items %}<article>{% render "card", item %}</article>{% end %}`)
+	if err := os.CopyFS("web/templates", files); err != nil {
+		t.Fatal(err)
+	}
+	type listing struct {
+		Title string
+		Items []string
+	}
+	index := web.Page("catalog/show", func(*catalogController, context.Context) (listing, error) {
+		return listing{"A <B>", make([]string, 40)}, nil
+	})
+	var c catalogController
+	c.Views = web.MustLoadApplicationViews(fstest.MapFS{}, index)
+	server := httptest.NewServer(web.Action(c, index.Run))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "node", script, server.URL).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
 
 func TestApplicationViews(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -28,6 +64,15 @@ func TestApplicationViews(t *testing.T) {
 		got, err := itemCard.Render(set.Snapshot(), catalogHelper{}, "")
 		if err != nil || string(got) != tc.want {
 			t.Fatalf("reload %q: got %q, %v", tc.flag, got, err)
+		}
+		if tc.flag == "1" {
+			if err := os.WriteFile(path, []byte("{{ data.Missing }}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := itemCard.Render(set.Snapshot(), catalogHelper{}, "")
+			if err != nil || string(got) != "disk" {
+				t.Fatalf("rejected edit lost the last valid disk template: %q, %v", got, err)
+			}
 		}
 	}
 	t.Setenv("GRAIL_RELOAD_VIEWS", "")
