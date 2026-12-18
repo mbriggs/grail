@@ -2,11 +2,9 @@ package web
 
 import (
 	"cmp"
-	"crypto/ecdh"
 	"database/sql"
 	"embed"
-	"encoding/base64"
-	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"os"
@@ -21,6 +19,7 @@ import (
 	"github.com/mbriggs/grail/examples/once/internal/boot"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/webpush"
 )
 
 var roomSegments = map[string]string{chat.Open: "opens", chat.Closed: "closeds", chat.Direct: "directs"}
@@ -175,14 +174,10 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/panel")),
 	}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
-		raw, err := base64.RawURLEncoding.DecodeString(key)
+		base.PushKey, err = webpush.ParsePublicKey(key)
 		if err != nil {
-			return nil, errors.New("invalid VAPID_PUBLIC_KEY encoding")
+			return nil, fmt.Errorf("VAPID_PUBLIC_KEY: %w", err)
 		}
-		if _, err := ecdh.P256().NewPublicKey(raw); err != nil {
-			return nil, errors.New("invalid VAPID_PUBLIC_KEY point")
-		}
-		base.PushKey = key
 	}
 	var passwords accounts.Passwords
 	if invites.Enabled() {

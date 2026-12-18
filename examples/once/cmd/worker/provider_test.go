@@ -13,6 +13,20 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
+func TestPushKeyMismatch(t *testing.T) {
+	public, _, err := webpush.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, private, err := webpush.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newProvider(public+"=", private+"=", "mailto:ops@example.org"); err == nil {
+		t.Fatal("accepted mismatched keys")
+	}
+}
+
 func TestPushDeliveryAddress(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))

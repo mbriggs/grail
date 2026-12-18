@@ -28,10 +28,10 @@ type Sender struct {
 
 var encoding = base64.RawURLEncoding.Strict()
 
-// New accepts an unpadded base64url P-256 private scalar and an HTTPS or
+// New accepts a padded or unpadded base64url P-256 private scalar and an HTTPS or
 // mailto contact URI for the operator (RFC 8292).
 func New(private, contact string) (*Sender, error) {
-	raw, err := encoding.DecodeString(private)
+	raw, err := decodeKey(private)
 	if err != nil {
 		return nil, errors.New("webpush: invalid private key encoding")
 	}

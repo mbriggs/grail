@@ -1,8 +1,18 @@
 # Web Push
 
-Use one sender per worker process. Give the browser the result of
-`sender.PublicKey()` as its PushManager application server key. Keep the
-unpadded base64url P-256 private scalar in the worker’s secret store.
+Generate the application identity once with
+`publicKey, privateKey, err := webpush.GenerateKey()`. Check the error
+before saving the pair. Keep the private key in the worker’s secret
+store. Changing identities requires new subscriptions.
+
+With separate web and worker processes, use `webpush.ParsePublicKey`
+in the web process to validate the configured public key and give the
+result to PushManager.subscribe as `applicationServerKey`. Compare it
+with `sender.PublicKey()` at worker startup. Both inputs accept padded
+or unpadded base64url. The public point must be uncompressed and the
+private scalar must be 32 bytes.
+
+Use one sender per worker process.
 
 ```go
 sender, err := webpush.New(privateKey, "mailto:ops@example.org")

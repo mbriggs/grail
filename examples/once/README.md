@@ -17,9 +17,19 @@ Ctrl-C stops both processes. For separate supervision, run the server
 without `--worker` and start `go run ./cmd/worker` in a second terminal
 with the same database and environment.
 
-For deployment, set `GRAIL_ENV=production` and supply the same
-`SECRET_KEY_BASE` to every web process. Generate it once with
-`openssl rand -hex 32` and keep it in your deployment secret store.
+For a new deployment, generate keys once in a private directory
+outside the checkout. The command refuses to overwrite an existing file.
+
+```sh
+go run ./cmd/generate-secrets "$HOME/campfire.env"
+```
+
+Transfer the values to your deployment secret store. Set
+`GRAIL_ENV=production` and supply the same `SECRET_KEY_BASE` to every
+web process. For push notifications, give both processes
+`VAPID_PUBLIC_KEY` and give only the worker `VAPID_PRIVATE_KEY` and
+`VAPID_CONTACT`. Leave both VAPID keys unset when push is disabled.
+Campfire reads environment variables. It never loads the file itself.
 Campfire derives separate keys for flash cookies and room stream names.
 Changing the secret discards pending alerts and requires open tabs to
 reload before reconnecting. Membership is checked on every subscription.
@@ -416,12 +426,14 @@ use your browser’s install menu. On iPhone and iPad, choose **Share** and
 **Add to Home Screen** in Safari, then open Campfire from the home screen
 to enable notifications. The installed app uses your account name and logo.
 
-Set `VAPID_PUBLIC_KEY` to the unpadded base64url encoding of an
-uncompressed P-256 public key to try browser registration on localhost
-or HTTPS. Click the bell to grant notification permission and subscribe.
+To add push to an existing deployment without changing the web secret,
+run `go run ./cmd/generate-secrets --push-only "$HOME/campfire-push.env"`.
+Keep an existing pair when moving from Once so subscriptions stay valid.
+Run `go run ./cmd/worker check` to verify the pair. On localhost or
+HTTPS, click the bell to grant notification permission and subscribe.
 Without a key, the bell changes the saved preference directly. The
 service worker handles incoming notifications and room links. Set the same
-`VAPID_PUBLIC_KEY` in the worker with its matching unpadded base64url
+`VAPID_PUBLIC_KEY` in the worker with its matching base64url
 `VAPID_PRIVATE_KEY` and an operator contact URI in `VAPID_CONTACT`
 (for example `mailto:ops@example.org`). Run the worker and use **Send
 test notification** on your subscription. The worker sends room previews

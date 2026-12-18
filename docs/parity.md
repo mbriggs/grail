@@ -80,6 +80,10 @@ status.
   are framework-supported. [Campfire](../examples/once/README.md#back-up-and-restore-a-running-installation)
   supplies the operator command corresponding to Once's `script/admin/prepare-backup`.
   Applications own retention and reconciliation of restored work.
+* [Web Push](../webpush/README.md) generates and validates VAPID keys.
+  [Campfire](../examples/once/README.md) combines Once's `generate-secrets`
+  and `create-vapid-key` in one command with a push-only option.
+  Deployment secret storage remains application-owned.
 * Inventory owns [remote publication](../examples/sqlite/README.md#shared-product-photos),
   [multipart archives](../examples/sqlite/README.md#archive-an-inventory-snapshot)
   and [gallery editing](../examples/sqlite/README.md#edit-a-gallery-in-the-browser).

@@ -3499,6 +3499,22 @@ Generated code stays unchanged. Build size, time and allocations remain
 unmeasured. [Recovery checks](examples/once/cmd/backup/main_test.go)
 exercise a concurrent writer and a duplicate destination.
 
+### D130. Keep the push identity across a Campfire move
+
+Once's web-push gem emits padded base64url. Accept either padding style
+for deployment keys and compare canonical public points. Leave browser
+subscription decoding unchanged. The web process needs only the public
+point. The worker checks its identity before delivery. Campfire owns
+the environment names and writes a new private file on explicit request.
+
+Two optional functions add 42 framework lines and 31 test lines.
+Campfire removes eight net lines from registration and delivery checks
+before adding the mismatch test and a 45-line operator command.
+The generated shop used the same functions without changes to generated
+code or database traffic. Build, binary and allocation costs remain
+unmeasured. [Checks](COVERAGE.md) cover Ruby interoperability and
+local Chromium delivery. Provider acceptance remains open.
+
 ## Pending
 
 None.

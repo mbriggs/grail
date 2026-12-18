@@ -700,6 +700,7 @@ github.com/mbriggs/grail/examples/once/web.TestConcurrentMessageDelivery
 github.com/mbriggs/grail/examples/once/web.TestMessageLinks
 github.com/mbriggs/grail/examples/once/web.TestPasswordRecovery
 github.com/mbriggs/grail/examples/once/cmd/backup.TestBackupRecovery
+github.com/mbriggs/grail/examples/once/cmd/generate-secrets.TestDeploymentKeys
 github.com/mbriggs/grail/examples/once/cmd/reset-password.TestAdminReset
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerCheck
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerReport
@@ -817,6 +818,7 @@ github.com/mbriggs/grail/examples/once/accounts.TestPushDuringValidation
 github.com/mbriggs/grail/examples/once/accounts.TestPushEndpoint
 github.com/mbriggs/grail/examples/once/accounts.TestPushRevocation
 github.com/mbriggs/grail/webpush.TestWebPushVector
+github.com/mbriggs/grail/webpush.TestVAPIDKeys
 github.com/mbriggs/grail/webpush.TestSignedRequest
 github.com/mbriggs/grail/webpush.TestPinnedPush
 github.com/mbriggs/grail/webpush.TestPushBursts
@@ -828,6 +830,7 @@ github.com/mbriggs/grail/webpush.TestPushCancellation
 github.com/mbriggs/grail/examples/once/chat.TestRoomPush
 github.com/mbriggs/grail/examples/once/chat.TestPushBadgeBatch
 github.com/mbriggs/grail/examples/once/cmd/worker.TestPushDeliveryAddress
+github.com/mbriggs/grail/examples/once/cmd/worker.TestPushKeyMismatch
 github.com/mbriggs/grail/examples/once/chat.TestWebhookDelivery
 github.com/mbriggs/grail/examples/once/chat.TestWebhookCancellation
 github.com/mbriggs/grail/examples/once/chat.TestWebhookReplies

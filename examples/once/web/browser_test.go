@@ -2,10 +2,7 @@ package web_test
 
 import (
 	"context"
-	"crypto/ecdh"
-	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/webpush"
 )
 
 func TestBrowserCampfire(t *testing.T) {
@@ -246,11 +244,10 @@ func TestBrowserPushBell(t *testing.T) {
 
 func configurePush(t *testing.T) string {
 	t.Helper()
-	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	public, _, err := webpush.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	public := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
 	t.Setenv("VAPID_PUBLIC_KEY", public)
 	return public
 }

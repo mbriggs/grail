@@ -22,7 +22,8 @@ func newProvider(public, private, contact string) (provider, error) {
 	if err != nil {
 		return provider{}, err
 	}
-	if sender.PublicKey() != public {
+	key, err := webpush.ParsePublicKey(public)
+	if err != nil || sender.PublicKey() != key {
 		return provider{}, errors.New("VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY")
 	}
 	return provider{sender, net.DefaultResolver.LookupNetIP, sender.Send}, nil

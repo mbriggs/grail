@@ -2,9 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ecdh"
-	"crypto/rand"
-	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -43,11 +40,12 @@ func TestBrowserPushDelivery(t *testing.T) {
 	_, err = (chat.RoomChange{Type: chat.Open, Name: "Designers"}).Save(ctx, db, 1, 0)
 	check(err)
 	check(chat.ChangeInvolvement(ctx, db, 1, 2, "everything"))
-	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	public, private, err := webpush.GenerateKey()
 	check(err)
-	sender, err := webpush.New(base64.RawURLEncoding.EncodeToString(key.Bytes()), "mailto:ops@example.org")
+	push, err := newProvider(public+"=", private+"=", "mailto:ops@example.org")
 	check(err)
-	t.Setenv("VAPID_PUBLIC_KEY", sender.PublicKey())
+	sender := push.sender
+	t.Setenv("VAPID_PUBLIC_KEY", public+"=")
 	app, err := web.Routes(db)
 	check(err)
 	server := httptest.NewServer(app)

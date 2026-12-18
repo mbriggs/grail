@@ -7085,6 +7085,12 @@ assertions. The archive matrix checks both encodings with independent
 image and link failures. Chromium opened archived previews. HTTP tests
 verified the Rails 7 signature exception in D107.
 
+Once's generate-secrets produced padded keys that failed the original
+Grail decoder. The worker accepted the pair after the fix and Ruby
+validated a Grail pair. [TestVAPIDKeys](webpush/key_test.go) failed
+with the old decoder. A generated shop matched the web and worker
+identities. Chromium passed registration, bell and delivery checks.
+
 Once Web Push passed 22 tests and 70 assertions. Ten race runs covered
 pinned reuse, disconnects, wrong certificates and lost replies. Removing
 idle cleanup saved one dial and failed TestPushReconnect. The generated
