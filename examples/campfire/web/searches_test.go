@@ -312,8 +312,14 @@ func TestSearches(t *testing.T) {
 		}
 	}
 	const query = "/searches?q=salt+AND"
+	for _, path := range []string{"/rooms/1", "/rooms/1/messages"} {
+		body := reader.Get(path+"?q=salt+AND", 200).Body.String()
+		if !strings.Contains(body, "Hello world!") || !strings.Contains(body, "Salt and pepper") {
+			t.Errorf("%s filtered the timeline by q", path)
+		}
+	}
 	result := reader.Get(query, 200)
-	if !strings.Contains(result.Body.String(), "Salt and pepper") || result.Header().Get("Cache-Control") != "no-store" {
+	if !strings.Contains(result.Body.String(), "Salt and pepper") || strings.Contains(result.Body.String(), "Hello world!") || result.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal(result.Header(), result.Body.String())
 	}
 	// The same signed-in user can open these pages with a different

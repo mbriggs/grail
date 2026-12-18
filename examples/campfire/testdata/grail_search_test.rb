@@ -1,6 +1,21 @@
 require "test_helper"
 
 class GrailSearchTest < ActionDispatch::IntegrationTest
+  test "only the search page filters messages by q" do
+    sign_in :david
+    room = rooms(:designers)
+    %w[Walnutprobe Hickoryprobe].each do |word|
+      room.messages.create!(creator: users(:david), body: word)
+    end
+    [room_url(room), room_messages_url(room), searches_url].each do |path|
+      get path, params: { q: "Walnutprobe" }
+      assert_response :success
+      messages = css_select(".message__body").map(&:text).join
+      assert_includes messages, "Walnutprobe"
+      assert_equal path != searches_url, messages.include?("Hickoryprobe"), path
+    end
+  end
+
   test "the room directory keeps its scope and explicit format on page two" do
     sign_in :david
     room = rooms(:designers)

@@ -7146,10 +7146,12 @@ with 268 assertions.
 opened the fifth and submitted it again. Both retained ten terms and
 promoted the fifth only on submission. Updating the existing SQLite row
 in place left it eighth and failed TestBrowserSearch. The PostgreSQL
-fixture's room query filters, 1,024-character limit, collapsed whitespace
-and rejection of punctuation-only terms are prototype behavior. Rails
-uses a dedicated search page and replaces each non-word character with a
-space. Grail retains D128's rejection of malformed request text.
+fixture's room filters, 1,024-character limit, collapsed whitespace
+and rejection of punctuation-only terms retire with it. [Rails](examples/campfire/testdata/grail_search_test.rb)
+and TestSearches return both posts when a room or timeline URL includes
+a search term. Only the search page filters by that term. Restoring the
+timeline filter in an overlay failed TestSearches. Grail replaces each
+non-word character with a space and rejects malformed request text (D128).
 
 [HTTP and Chromium](examples/campfire/web/searches_test.go) cover saved and
 unsaved queries, Escape, a canceled and confirmed clear, the last-room
