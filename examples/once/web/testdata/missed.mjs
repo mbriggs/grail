@@ -193,6 +193,23 @@ try {
   assert.ok(Math.abs((await reading.boundingBox()).y - beforeReconnect) < 2)
   assert.equal(await other.getByText("Catch up 16", {exact:true}).count(), 0)
 
+  // The first visible post can itself disappear during a disconnect.
+  // Keep the surviving conversation in place instead of jumping to now.
+  const firstVisible = await other.locator("[data-stream] article").evaluateAll(posts =>
+    posts.find(post => post.getBoundingClientRect().bottom > 0).dataset.messageId)
+  const top = (await reading.boundingBox()).y
+  await interrupt(() => deleteFrom(page, page.request, "/rooms/1/messages/"+firstVisible))
+  assert.equal(await other.locator("#message_"+firstVisible).count(),0)
+  assert.ok(await reading.isVisible(), "lost the reader's place after deleting the first visible post")
+  assert.ok(Math.abs((await reading.boundingBox()).y - top) < 2)
+  assert.equal(await other.getByText("Overflow 219").count(),0)
+
+  // Opening the deleted permalink afresh has no reading position to restore.
+  await page.goto(url+"/rooms/1/@"+firstVisible)
+  await page.waitForSelector("[data-connected]", {state:"attached"})
+  await page.getByText("Overflow 219").waitFor()
+  assert.equal(await page.locator("article.search-highlight").count(),0)
+
   // One full page in an empty room must replace even a stale article
   // from another room. Never trust the client's list of visible IDs.
   const stale = await other.locator("article").first().evaluate(article => article.outerHTML)

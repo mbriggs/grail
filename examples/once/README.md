@@ -1,8 +1,9 @@
 # Campfire on SQLite
 
 This is the fresh port of [Once Campfire](https://github.com/basecamp/once-campfire/tree/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93).
-The [PostgreSQL port](../campfire/README.md) remains in verification during
-the replacement. Start with an empty database from this directory.
+The Rails application defines the expected behavior. We keep running the
+[PostgreSQL prototype](../campfire/README.md) tests during the transition
+to retain framework coverage. Start with an empty database from this directory.
 
 ```sh
 bin/grail db:prepare
@@ -840,7 +841,9 @@ Shorter switches leave the current history alone.
 After subscribing, the room reloads the permalink window or fetches
 40-message pages from the latest post back to the old window. During
 reconnect it keeps the first visible post in place for a reader scrolled
-back in history. Unchanged posts keep their players and playback
+back in history. If that post was deleted, the room tries once more
+near the bottom of the viewport. Opening a deleted permalink directly
+shows the latest page. Unchanged posts keep their players and playback
 position. Message and boost drafts stay attached for posts still
 in the authorized window. Missed edits and boosts refresh around the
 open draft. Drafts live in the page and are lost on reload. Removing

@@ -355,6 +355,17 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       }
       let history = followSend ? await page() : await historySince(current, reader)
       if (generation !== current) return
+      // A deleted permalink returns the latest page. On reconnect only,
+      // retry once near the other edge of the viewport.
+      if (reader && history?.length && !history.some(post => post.id === reader.id)) {
+        const last = [...timeline.children].findLast(post => post.getBoundingClientRect().top < innerHeight)
+        const neighbor = last === reader ? reader.nextElementSibling : last
+        if (neighbor) {
+          reader = neighbor
+          history = await historySince(current, reader)
+          if (generation !== current) return
+        }
+      }
       if (history) history = await refreshEditors(current, history)
       if (generation !== current) return
       if (!history) return location.reload()

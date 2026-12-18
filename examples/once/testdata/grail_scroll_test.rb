@@ -1,6 +1,34 @@
 require "application_system_test_case"
 
 class GrailScrollTest < ApplicationSystemTestCase
+  test "reconnecting keeps the conversation when the first visible message was deleted" do
+    sign_in "jz@37signals.com"
+    room = rooms(:designers)
+    posts = 100.times.map do |i|
+      room.messages.create!(body: "Reading #{i}", creator: users(:kevin), client_message_id: "reading-#{i}")
+    end
+    visit room_at_message_path(room, posts[42])
+    wait_for_cable_connection
+    assert_selector "##{dom_id(posts[42])}.search-highlight"
+    first = evaluate_script <<~JS
+      (() => {
+        const list = document.querySelector(".messages")
+        return [...list.querySelectorAll(".message")].find(post =>
+          post.getBoundingClientRect().bottom > list.getBoundingClientRect().top).dataset.messageId
+      })()
+    JS
+    keep_cable_down
+    ActionCable.server.remote_connections.where(current_user: users(:jz)).disconnect(reconnect: true)
+    assert_no_selector "turbo-cable-stream-source[connected]", visible: false, wait: 10
+    room.messages.find(first).destroy!
+    let_cable_up
+    assert_no_selector "#message_#{first}", visible: :all
+    assert_message_text "Reading 42"
+    visit room_at_message_path(room, first)
+    assert_message_text "Reading 99"
+    assert_no_selector ".search-highlight"
+  end
+
   test "an edit above the reader keeps the following post in place" do
     sign_in "jz@37signals.com"
     room = rooms(:designers)

@@ -6190,6 +6190,12 @@ cases passed in Chrome (30 assertions). Separate Go overlays removing
 gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserMissedMessages
 respectively. The browser observes the socket frame before checking the DOM.
 
+The [Rails scroll probe](examples/once/testdata/grail_scroll_test.rb)
+confirmed that reconnecting after a deletion keeps surrounding posts,
+while opening the deleted link loads the latest page. Before the retry,
+TestBrowserMissedMessages lost the reader's post over 220 messages back.
+Chromium now checks its position within two pixels and both navigation paths.
+
 TestMessageReachability replays five membership states on both engines.
 SQLite follows Once by paging the room independently of search results.
 Removing the room predicate from the cursor lookup returned a page for
