@@ -173,6 +173,41 @@ func reportLatency(b *testing.B, path string, elapsed []time.Duration) {
 	}
 }
 
+// Replay Campfire's PostgreSQL rich-text regression against the SQLite
+// index and a second reader. See testdata/grail_search_test.rb for Once.
+func TestRichMessageText(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := signedIn(t, app, token)
+	const path = "/rooms/1/messages"
+	const body = "<blockquote><p>Plan <b>ahead</b></p></blockquote><ol><li>Review<ul><li>Ship</li></ul></li></ol>"
+	fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}, "message[body]": {"<section>" + body + "</section>"}}
+	author.Post(path, fields, 303)
+	check := func(query, markup, text string) {
+		t.Helper()
+		posts, err := chat.SearchMessages(t.Context(), db, 2, query, "")
+		if err != nil || len(posts) != 1 || posts[0].ID != 1 || string(posts[0].Body.HTML) != markup || posts[0].Body.Text != text {
+			t.Fatalf("search %q: %+v, %v", query, posts, err)
+		}
+		var indexed string
+		if err := db.QueryRow("SELECT body FROM message_search_index WHERE rowid=1").Scan(&indexed); err != nil || indexed != text {
+			t.Fatalf("indexed %q, want %q: %v", indexed, text, err)
+		}
+	}
+	check("plan ship", body, "“Plan ahead”\n\n1. Review\n  • Ship")
+	const caption = "<figure><figcaption>Delivered</figcaption></figure>"
+	fields.Set("_method", "PATCH")
+	fields.Set("message[body]", caption)
+	author.Post(path+"/1", fields, 302)
+	check("delivered", caption, "[Delivered]")
+	if posts, err := chat.SearchMessages(t.Context(), db, 2, "plan ship", ""); err != nil || len(posts) != 0 {
+		t.Fatalf("old words after edit: %+v, %v", posts, err)
+	}
+}
+
 func TestSearches(t *testing.T) {
 	db, _, token := twoReaders(t)
 	ctx := t.Context()
@@ -183,6 +218,9 @@ func TestSearches(t *testing.T) {
 	reader := webtest.New(t, app, "http://campfire.example")
 	reader.Get("/searches", 302)
 	reader.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	for _, query := range []string{"%00", "hello%00world", "%FF", "%ZZ", "hello&extra=%FF"} {
+		reader.Get("/searches?q="+query, 400)
+	}
 	page := reader.Get("/searches", 200)
 	csrf := webtest.Token(t, page)
 	if _, err := (chat.Draft{Body: "Hello world!"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {

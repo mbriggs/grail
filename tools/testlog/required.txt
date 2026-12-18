@@ -295,6 +295,7 @@ github.com/mbriggs/grail/examples/campfire.TestRequestReport
 github.com/mbriggs/grail/examples/campfire.TestShutdownEndsEvents
 github.com/mbriggs/grail/examples/campfire.TestInvolvementCommit
 github.com/mbriggs/grail/examples/campfire.TestRichMessageText
+github.com/mbriggs/grail/examples/campfire.TestSearches
 github.com/mbriggs/grail/examples/campfire.TestRoomFormSubmissions
 github.com/mbriggs/grail/examples/campfire.TestRoomAdministration
 github.com/mbriggs/grail/examples/campfire.TestRoomCleanupDependentFailure
@@ -905,6 +906,7 @@ github.com/mbriggs/grail/examples/once/chat.TestSearchPlan
 github.com/mbriggs/grail/examples/once/chat.TestSearchRooms
 github.com/mbriggs/grail/examples/once/chat.TestHistoryBoundary
 github.com/mbriggs/grail/examples/once/web.TestSearches
+github.com/mbriggs/grail/examples/once/web.TestRichMessageText
 github.com/mbriggs/grail/examples/once/web.TestBotAdministration
 github.com/mbriggs/grail/examples/once/web.TestBotPartialEdit
 github.com/mbriggs/grail/examples/once/web.TestCustomStyles

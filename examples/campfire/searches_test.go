@@ -63,6 +63,13 @@ func TestSearches(t *testing.T) {
 	} {
 		for _, path := range paths {
 			page := b.request(path+"?q="+url.QueryEscape(test.q), nil, nil)
+			// The room controllers reject NUL before dispatch (D128).
+			// The standalone HTTP handler still exercises SearchTerm's
+			// punctuation rules on the same input.
+			if path != "/searches" && strings.ContainsRune(test.q, 0) {
+				expect(t, page, 400, "")
+				continue
+			}
 			if path == "/rooms/1/messages" && test.count == 0 {
 				expect(t, page, 204, "")
 				continue
@@ -75,9 +82,13 @@ func TestSearches(t *testing.T) {
 		}
 	}
 	for _, path := range paths {
-		for _, q := range []string{"\xff", strings.Repeat(" ", 1024) + "x"} {
-			expect(t, b.request(path+"?q="+url.QueryEscape(q), nil, nil), 422, "")
+		invalid := 400
+		if path == "/searches" {
+			invalid = 422
 		}
+		expect(t, b.request(path+"?q=%FF", nil, nil), invalid, "")
+		long := strings.Repeat(" ", 1024) + "x"
+		expect(t, b.request(path+"?q="+url.QueryEscape(long), nil, nil), 422, "")
 	}
 	count, err := chat.Searches.Count(ctx, db)
 	if err != nil || count != 1 {

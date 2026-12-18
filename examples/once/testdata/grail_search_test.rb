@@ -1,6 +1,18 @@
 require "test_helper"
 
 class GrailSearchTest < ActionDispatch::IntegrationTest
+  test "nested lists and captions replace the indexed text on edit" do
+    messages = rooms(:designers).messages
+    body = "<section><blockquote><p>Plan <b>ahead</b></p></blockquote><ol><li>Review<ul><li>Ship</li></ul></li></ol></section>"
+    message = messages.create!(creator: users(:david), body: body)
+    assert_equal "“Plan ahead”\n\n1. Review\n  • Ship", message.reload.plain_text_body
+    assert_includes messages.search("plan ship"), message
+    message.update!(body: "<figure><figcaption>Delivered</figcaption></figure>")
+    assert_equal "[Delivered]", message.reload.plain_text_body
+    assert_not_includes messages.search("plan ship"), message
+    assert_includes messages.search("delivered"), message
+  end
+
   test "direct search links preserve input and show only searchable terms in the heading" do
     sign_in :david
     { "salt—AND" => "salt AND", "!?" => nil }.each do |raw, heading|

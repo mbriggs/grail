@@ -6491,6 +6491,12 @@ after deactivation and failed the regression.
 
 ### Campfire message search
 
+Both ports' TestRichMessageText and the [Once probe](examples/once/testdata/grail_search_test.rb)
+check nested list indentation and quotation marks, then replace the post
+with a caption. Searching for the old terms returns nothing. An overlay
+that indexed the edited HTML still found the caption but failed SQLite's
+exact text check. Once passed 10 tests with 44 assertions.
+
 [TestMessageSearch and TestSearchPlan](examples/once/chat/search_test.go)
 check the last 100 reachable matches, an older filename behind 1,100
 private hits, revocation, rollback, replacement text and literal operator
