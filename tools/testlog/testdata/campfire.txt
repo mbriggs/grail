@@ -7,7 +7,8 @@ internal/campfirepg.TestDirectConcurrency examples/campfire/chat.TestDirectRoomR
 internal/campfirepg.TestAudioRanges examples/campfire/web.TestAttachmentAccess examples/campfire/chat.TestAudioPublication
 internal/campfirepg.TestWideImageDownload examples/campfire/web.TestMessageFiles
 internal/campfirepg.TestMessageScalarFields examples/campfire/web.TestMessageParameterShapes examples/campfire/web.TestOptionalAttachment
-internal/campfirepg.TestFileAccess examples/campfire/web.TestAttachmentAccess examples/campfire/web.TestReplaceMessageFile
+internal/campfirepg.TestFileAccess examples/campfire/web.TestAttachmentAccess examples/campfire/web.TestReplaceMessageFile examples/campfire/web.TestVideoPlayback
+# Retire the PostgreSQL xmin assertion. Reuse identical chunks, rotate file identity.
 internal/campfirepg.TestIdenticalAttachmentDoesNotRewriteFile examples/campfire/chat.TestAttachmentPartReuse examples/campfire/chat.TestQuotedFileIdentity
 internal/campfirepg.TestFileQuote examples/campfire/chat.TestQuotedFileIdentity examples/campfire/chat.TestImportedFileQuote
 internal/campfirepg.TestFileLimitAndRollback examples/campfire/web.TestLargeMessageFile examples/campfire/chat.TestMessageFileParts
@@ -68,7 +69,8 @@ internal/campfirepg/web.TestRoomDocument examples/campfire/web.TestRoomPublicati
 # Different mechanisms. Preserve PostgreSQL-specific guarantees separately.
 internal/campfirepg.TestDirectRoomLock examples/campfire/chat.TestDirectRoomOwner
 internal/campfirepg.TestAttachmentStream examples/campfire/web.TestLargeMessageFile examples/campfire/web.TestStalledTransfers
-internal/campfirepg.TestAttachmentAbandonedUpload examples/campfire/web.TestStalledTransfers storage.TestSpoolUpload
+# TestMessageCreation checks transaction visibility and rollback across two connections.
+internal/campfirepg.TestAttachmentAbandonedUpload examples/campfire/chat.TestMessageCreation examples/campfire/web.TestStalledTransfers storage.TestSpoolUpload
 internal/campfirepg.TestShutdownEndsEvents examples/campfire.TestServerLifecycle
 internal/campfirepg/chat.TestMessageRevision recordgen.TestRecordScan
 internal/campfirepg.TestSessionRevisions record.TestRevisionWrites recordgen.TestAssociations recordgen.TestSQLiteAssociations examples/campfire/accounts.TestSessionHandoff
