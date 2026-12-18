@@ -1,5 +1,5 @@
 import "./confirm.js"
-import {editKeys} from "./edit-keys.js"
+import "./edit-keys.js"
 import {remember, rememberPart, editing, draftSelector, mergeHistory} from "./message_snapshots.js"
 import {group} from "./message.js"
 import {cable} from "./frames.js"
@@ -286,7 +286,6 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     editor.querySelector("[role=alert]").textContent = response.status === 422
       ? "Enter a message." : `Could not ${operation}. ${reason}`
   })
-  editKeys(timeline)
   timeline.addEventListener("turbo:frame-load", event => {
     const editor = event.target.querySelector(editing)
     if (!editor) return

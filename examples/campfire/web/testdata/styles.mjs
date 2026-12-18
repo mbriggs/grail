@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {unintendedSaves} from "./actions.mjs"
 import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
@@ -38,6 +39,7 @@ try {
     assert.equal(await page.locator("#injected").count(),0)
   }
   assert.equal(await link.count(),0)
+  assert.deepEqual(await unintendedSaves(input),[])
   await saveCSS('body { outline-color: rgb(1, 2, 3); } </style></textarea><h1 id="injected">Injected</h1>',"Control+Enter")
   const first = await link.getAttribute("href")
   assert.equal(await page.evaluate(()=>getComputedStyle(document.body).outlineColor),"rgb(1, 2, 3)")

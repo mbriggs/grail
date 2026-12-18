@@ -1,6 +1,28 @@
 require "application_system_test_case"
 
 class GrailCodeTest < ApplicationSystemTestCase
+  test "only exact control or command enter submits an edit" do
+    sign_in users(:david).email_address
+    room = rooms(:designers)
+    message = room.messages.create!(creator: users(:david), body: "Edit this")
+    [edit_account_custom_styles_path, edit_room_message_path(room, message)].each do |path|
+      visit path
+      form = find("form[data-action*='keydown.ctrl+enter']")
+      assert_equal [0, 1], form.evaluate_script(<<~JS)
+        (() => {
+          const saves = []
+          const keys = [{ctrlKey:true}, {metaKey:true}, {ctrlKey:true,shiftKey:true},
+                        {metaKey:true,altKey:true}, {ctrlKey:true,metaKey:true}]
+          keys.forEach((options, index) => {
+            this.requestSubmit = () => saves.push(index)
+            this.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true,...options}))
+          })
+          return saves
+        })()
+      JS
+    end
+  end
+
   test "room formats plain code and keeps markup in mixed blocks" do
     room = rooms(:designers)
     message = room.messages.create!(creator: users(:david), body:

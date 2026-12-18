@@ -13,11 +13,11 @@
 				</p>
 			</div>
 			<label class="flex align-start gap flex-item-grow">
-				<textarea class="input input--code" aria-label="Custom CSS" name="account[custom_styles]" placeholder="Add CSS styles…" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="16">
+				<textarea data-edit-keys class="input input--code" aria-label="Custom CSS" name="account[custom_styles]" placeholder="Add CSS styles…" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="16">
 {{ data.CSS }}</textarea>
 			</label>
 			{% render "shared/save", "Save changes" %}
 		</div>
 	{% end %}
 </section>
-<script type="module" src="/assets/custom-styles.js"></script>
+<script type="module" src="/assets/edit-keys.js"></script>

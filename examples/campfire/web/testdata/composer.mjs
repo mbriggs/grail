@@ -1,5 +1,5 @@
 import {openEditor} from "./editor.mjs"
-import {messageAction} from "./actions.mjs"
+import {messageAction, unintendedSaves} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -181,6 +181,7 @@ try {
   await direct.goto(single+"/edit")
   const fallback = direct.getByLabel("Edit message")
   const saved = await fallback.inputValue()
+  assert.deepEqual(await unintendedSaves(fallback),[])
   assert.match(saved,/<s>Claude<\/s>/)
   // When Lexxy fails to load, a rejected edit must stay editable as source
   // even if the module loads successfully on the error page.

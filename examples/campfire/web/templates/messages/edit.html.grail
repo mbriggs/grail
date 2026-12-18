@@ -11,7 +11,7 @@
 	<link rel="stylesheet" href="/assets/edit.css">
 {% end %}
 <turbo-frame id="edit_message_{{ data.Post.ID }}" class="message__body">
-	<div class="message__body-content--editing" data-room="{{ data.Post.RoomID }}" data-emoji="{{ data.HasEmoji }}">
+	<div data-edit-keys class="message__body-content--editing" data-room="{{ data.Post.RoomID }}" data-emoji="{{ data.HasEmoji }}">
 		{% if data.Post.Filename != "" %}
 			{% render "messages/attachment", data.Post %}
 		{% else %}

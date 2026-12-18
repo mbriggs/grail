@@ -7082,7 +7082,14 @@ until initialization passed 15 consecutive replays. [TestBrowserComposer](exampl
 tries to focus the editable node before the first animation frame.
 A Go overlay removing the guard failed that assertion.
 
-The [Once code probe](examples/campfire/testdata/grail_code_test.rb) checks
+The [Once editor probe](examples/campfire/testdata/grail_code_test.rb)
+checked Stimulus modifier matching in both message and CSS forms. Both
+Grail editors saved on three extra key combinations before the fix.
+They now share [one listener](examples/campfire/web/assets/edit-keys.js)
+for exact Ctrl or Command plus Enter. Both ignore input method composition.
+The composer keeps its separate touch and formatting rules.
+
+The same probe checks
 Go tokens, line breaks and mixed markup. TestBrowserMessageCode failed
 on unformatted room output, then passed in Chromium, Firefox and WebKit
 for live and reloaded posts, reconnects and a blocked script. Both apps

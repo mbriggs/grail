@@ -1,3 +1,22 @@
+// Exercise the native textarea before any editor library handles keydown.
+export function unintendedSaves(input) {
+  return input.evaluate(field => {
+    const attempts = []
+    let keys
+    const block = event => {
+      event.preventDefault()
+      attempts.push(keys)
+    }
+    field.form.addEventListener("submit", block)
+    for (keys of [{ctrlKey:true,shiftKey:true}, {metaKey:true,altKey:true},
+                  {ctrlKey:true,metaKey:true}, {ctrlKey:true,isComposing:true}]) {
+      field.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true,...keys}))
+    }
+    field.form.removeEventListener("submit", block)
+    return attempts
+  })
+}
+
 // History reads share the message URL. Only intercept the next write.
 export function nextPost(page, pattern, handle) {
   let used = false
