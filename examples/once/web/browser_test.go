@@ -368,3 +368,28 @@ func TestBrowserAccountSettings(t *testing.T) {
 		t.Fatal(settings, err)
 	}
 }
+
+func TestBrowserInlineEditor(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	icon, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := chat.AddEmoji(t.Context(), db, 1, "wave", icon); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "inline", token)
+
+	// Keep verified references, never the picker labels or editor markup.
+	for id, want := range []int{1, 3} {
+		message, err := chat.Messages.Find(t.Context(), db, int64(id+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(message.Body, `<action-text-attachment sgid="`) != want ||
+			strings.Contains(message.Body, "Kevin") || strings.Contains(message.Body, "contenteditable") {
+			t.Fatalf("message %d did not preserve %d signed slots", message.ID, want)
+		}
+	}
+}

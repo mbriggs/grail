@@ -6549,6 +6549,14 @@ Chromium, Firefox and Playwright WebKit checked the initial player
 without a poster and its live update. TestPlaybackWithoutPoster caught
 a second delivery overwriting a completed copy and broadcasting again.
 
+### Campfire mention editing
+
+Both TestBrowserInlineEditor suites check standalone mentions and
+deleting and undoing the second mention around a custom emoji. SQLite
+also compares the signed references after save and reload. Changing
+only the last signature in the edit response failed that comparison.
+Live Once restored the repeated mention and resolved one recipient.
+
 ### Campfire recent searches
 
 Live Once displayed signed portraits linking to profiles in room and
