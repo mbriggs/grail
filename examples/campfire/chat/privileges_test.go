@@ -1,13 +1,26 @@
 package chat
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/testdb"
 )
+
+// Check display and editor markup through the same reads as the two pages.
+func (ref MessageRef) displayAndEditor(ctx context.Context, db *sql.DB) (MessageDetail, error) {
+	detail, err := ref.Find(ctx, db)
+	if err != nil {
+		return MessageDetail{}, err
+	}
+	edit, err := ref.Editor(ctx, db)
+	detail.Editor = edit.Editor
+	return detail, err
+}
 
 func TestRemoveUnrenderableMessage(t *testing.T) {
 	ctx := t.Context()
@@ -66,6 +79,9 @@ func TestMessagePrivileges(t *testing.T) {
 		if err != nil || detail.CanAdminister || detail.Editor != "" {
 			t.Error("editor", detail.CanAdminister, err)
 		}
+		if _, err := ref.Editor(ctx, db); !errors.Is(err, accounts.ErrForbidden) {
+			t.Error("editor permission", err)
+		}
 		reject := func(Post) ([]byte, error) { return nil, errors.New("unauthorized write reached renderer") }
 		if _, err := ref.Update(ctx, db, Draft{Body: "replacement"}, reject); !errors.Is(err, accounts.ErrForbidden) {
 			t.Error("update", err)
@@ -79,6 +95,12 @@ func TestMessagePrivileges(t *testing.T) {
 	ref := MessageRef{Room: 1, ID: 1, Viewer: admin}
 	if allowed, err := ref.CanEdit(ctx, db); err != nil || !allowed {
 		t.Fatal("admin edit", allowed, err)
+	}
+	// A plain editor needs only the authorized lookup inside its snapshot.
+	pool, calls := testdb.SQLiteQueries(t, db)
+	edit, err := ref.Editor(ctx, pool)
+	if n := calls(); err != nil || edit.Editor != "original" || n != 3 {
+		t.Fatalf("editor %q in %d calls, want original in 3: %v", edit.Editor, n, err)
 	}
 	member := role("member")
 	denied(admin)

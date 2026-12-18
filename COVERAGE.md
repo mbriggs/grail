@@ -6881,6 +6881,12 @@ Chromium verified both readers saw the caption and a subsequent upload.
 Rails also allowed clearing both fields. Campfire keeps its text-or-file
 rule so a blank edit cannot erase the only content and leave an empty post.
 
+TestMessageEditFrame returned 500 for a reader when an imported file
+caption exceeded the rich text depth limit. Rails and Grail now return
+403 to the reader and show the author file controls without parsing the
+caption. TestMessagePrivileges counts one lookup between begin and commit
+for a plain editor. Only the display page needs boosts and shortcode expansion.
+
 Chromium caught an open text menu surviving a streamed file edit.
 The Once browser check passed 11 assertions. At 390 and 1280 pixels,
 both editors show the file with close and delete controls. Grail's

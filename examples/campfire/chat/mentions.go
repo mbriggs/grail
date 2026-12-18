@@ -477,10 +477,15 @@ func (a attachments) render(ctx context.Context, db sqlite.DB, room int64, sourc
 	return bodies, expandShortcodes(ctx, db, contents)
 }
 
-func (a attachments) pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
+func (a attachments) withMedia() attachments {
 	a.previews = previews{}
 	a.fileSizes = make(map[string]int64)
 	a.images = make(map[string]inlineImage)
+	return a
+}
+
+func (a attachments) pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
+	a = a.withMedia()
 	bodies, err := a.resolve(ctx, db, roomAt, sources)
 	if err != nil {
 		return nil, err

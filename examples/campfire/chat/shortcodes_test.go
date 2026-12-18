@@ -34,7 +34,7 @@ func TestLiteralEmoji(t *testing.T) {
 	if err := RemoveEmoji(ctx, db, 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	detail, err := ref.Find(ctx, db)
+	detail, err := ref.displayAndEditor(ctx, db)
 	if err != nil || strings.Contains(string(detail.Post.Body.Linked()), "<img") || !strings.Contains(detail.Editor, "&lt;b&gt; :campfire: :other:") {
 		t.Fatal(detail, err)
 	}

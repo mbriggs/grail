@@ -65,7 +65,7 @@ func searchPosts(ctx context.Context, db sqlite.DB, viewer int64, match, host st
 	if err != nil {
 		return nil, err
 	}
-	_, err = presentPosts(ctx, db, viewer, posts, sources, host)
+	err = presentPosts(ctx, db, viewer, posts, sources, host)
 	slices.Reverse(posts)
 	return posts, err
 }

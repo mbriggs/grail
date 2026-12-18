@@ -334,7 +334,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 		}
 		return posts, nil
 	}
-	_, err = presentPosts(ctx, db, h.Viewer, posts, sources, h.Host)
+	err = presentPosts(ctx, db, h.Viewer, posts, sources, h.Host)
 	if h.After == 0 && len(h.Around) == 0 {
 		slices.Reverse(posts)
 	}
@@ -342,16 +342,16 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 }
 
 // Resolve attachments in each post's room, then expand shortcodes for
-// the whole page. The editor also needs the resolved source document.
-func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post, sources []string, host string) ([]messageBody, error) {
+// the whole page.
+func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post, sources []string, host string) error {
 	bodies, err := attachments{host: host, stored: true}.pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for i := range posts {
 		posts[i].Body = bodies[i].content
 	}
-	return bodies, loadBoostsAndEmoji(ctx, db, viewer, posts)
+	return loadBoostsAndEmoji(ctx, db, viewer, posts)
 }
 
 // MessageRef always resolves through the viewer's active room membership.
@@ -366,10 +366,6 @@ type MessageDetail struct {
 	HasEmoji      bool
 	CanAdminister bool
 	Editor        string
-}
-
-func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, error) {
-	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) { return ref.find(ctx, db) })
 }
 
 const editPermission = `m.creator_id=viewer.id OR (? AND viewer.role='administrator')`
@@ -404,23 +400,42 @@ func (ref MessageRef) lookup(ctx context.Context, db sqlite.DB) (MessageDetail, 
 	return MessageDetail{Post: post, CanAdminister: allowed, HasEmoji: hasEmoji}, row.source, err
 }
 
-func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
-	detail, source, err := ref.lookup(ctx, db)
-	if err != nil {
-		return MessageDetail{}, err
-	}
-	posts := []Post{detail.Post}
-	bodies, err := presentPosts(ctx, db, ref.Viewer.UserID, posts, []string{source}, ref.Host)
-	if err != nil {
-		return MessageDetail{}, err
-	}
-	detail.Post = posts[0]
-	if detail.CanAdminister {
-		var editor richtext.Content
-		editor, err = bodies[0].editable()
+func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, error) {
+	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
+		detail, source, err := ref.lookup(ctx, db)
+		if err != nil {
+			return MessageDetail{}, err
+		}
+		posts := []Post{detail.Post}
+		err = presentPosts(ctx, db, ref.Viewer.UserID, posts, []string{source}, ref.Host)
+		detail.Post = posts[0]
+		return detail, err
+	})
+}
+
+// Editor checks permission before reading rich text. File messages offer
+// only a delete button, even if an imported caption cannot be rendered.
+func (ref MessageRef) Editor(ctx context.Context, db *sql.DB) (MessageDetail, error) {
+	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
+		detail, source, err := ref.lookup(ctx, db)
+		if err != nil {
+			return MessageDetail{}, err
+		}
+		if !detail.CanAdminister {
+			return MessageDetail{}, accounts.ErrForbidden
+		}
+		if detail.Post.Filename != "" {
+			return detail, nil
+		}
+		a := attachments{host: ref.Host, stored: true}.withMedia()
+		bodies, err := a.resolve(ctx, db, func(int) int64 { return ref.Room }, []string{source})
+		if err != nil {
+			return MessageDetail{}, err
+		}
+		editor, err := bodies[0].editable()
 		detail.Editor = string(editor.HTML)
-	}
-	return detail, err
+		return detail, err
+	})
 }
 
 func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render ReplacePost) ([]byte, error) {

@@ -169,15 +169,12 @@ func (c *Messages) Show(ctx context.Context) (chat.MessageDetail, error) {
 }
 
 func (c *Messages) loadEditor(ctx context.Context) (web.Response, error) {
-	detail, err := c.Show(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !detail.CanAdminister {
+	detail, err := c.ref.Editor(ctx, c.DB)
+	if report.IsOnly(err, accounts.ErrForbidden) {
 		return web.Head(403), nil
 	}
 	c.detail = detail
-	return nil, nil
+	return nil, err
 }
 
 func (c *Messages) Edit(context.Context) (chat.MessageDetail, error) {

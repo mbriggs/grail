@@ -102,7 +102,7 @@ func TestRoomMentions(t *testing.T) {
 	// account before handing the attachment to Lexxy.
 	exec(`UPDATE messages SET body=replace(body,'<action-text-attachment ', '<action-text-attachment content-type="application/octet-stream" ') WHERE id=1`)
 	exec("UPDATE users SET name='<em>New</em>',bio='On call' WHERE id=2")
-	detail, err := ref.Find(ctx, db)
+	detail, err := ref.displayAndEditor(ctx, db)
 	if err != nil || !strings.Contains(detail.Editor, token) || !strings.Contains(string(detail.Post.Body.HTML), "&lt;em&gt;New&lt;/em&gt;") {
 		t.Fatal("renamed", detail, err)
 	}
@@ -122,7 +122,7 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal("banned", history, err)
 	}
 	exec("UPDATE users SET status='active' WHERE id=2; DELETE FROM memberships WHERE user_id=2")
-	detail, err = ref.Find(ctx, db)
+	detail, err = ref.displayAndEditor(ctx, db)
 	if err != nil || detail.Editor != "Hello @someone" {
 		t.Fatal("revoked", detail, err)
 	}
@@ -187,12 +187,12 @@ func TestEmojiAttachments(t *testing.T) {
 		t.Fatal(string(live), err)
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
-	detail, err := ref.Find(ctx, db)
+	detail, err := ref.displayAndEditor(ctx, db)
 	if err != nil || !strings.Contains(detail.Editor, "application/vnd.campfire.custom-emoji") || strings.Contains(detail.Editor, "impostor") || !strings.Contains(string(detail.Post.Body.HTML), `src="/account/custom_emojis/1"`) {
 		t.Fatal(detail, err)
 	}
 	exec(`DELETE FROM custom_emojis WHERE id=1; INSERT INTO custom_emojis(name,image,content_type) VALUES('campfire',x'05','image/png')`)
-	detail, err = ref.Find(ctx, db)
+	detail, err = ref.displayAndEditor(ctx, db)
 	markup := string(detail.Post.Body.HTML)
 	if err != nil || detail.Post.Body.Text != "Ada ☒" || strings.Contains(detail.Editor, list[0].Token) ||
 		strings.Count(markup, "<img") != 1 || !strings.Contains(markup, `<img src="`+matches.Users[0].Avatar+`"`) {

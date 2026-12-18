@@ -95,7 +95,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(saved, err)
 	}
 	exec("UPDATE message_files SET filename='<i>renamed.png' WHERE message_id=1")
-	detail, err := reply.Find(ctx, db)
+	detail, err := reply.displayAndEditor(ctx, db)
 	if err != nil || !strings.Contains(detail.Editor, token) || !strings.Contains(string(detail.Post.Body.HTML), "&lt;i&gt;renamed.png") {
 		t.Fatal(detail, err)
 	}
@@ -141,7 +141,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		if query != "" {
 			exec(query)
 		}
-		detail, err := reply.Find(ctx, db)
+		detail, err := reply.displayAndEditor(ctx, db)
 		if err != nil || !strings.Contains(detail.Post.Body.Text, "[file unavailable]") || strings.Contains(detail.Editor, token) || strings.Contains(string(detail.Post.Body.HTML), "img") {
 			t.Fatal(detail, err)
 		}

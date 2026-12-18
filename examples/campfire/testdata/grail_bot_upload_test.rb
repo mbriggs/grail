@@ -1,6 +1,25 @@
 require "test_helper"
 
 class GrailBotUploadTest < ActionDispatch::IntegrationTest
+  test "file editor skips an imported caption and checks administration" do
+    host! "once.campfire.test"
+    sign_in :david
+    room = rooms(:designers)
+    post room_messages_url(room, format: :turbo_stream),
+      params: { message: { attachment: fixture_file_upload("moon.jpg", "image/jpeg"), body: "Hidden" } }
+    assert_response :success
+    message = Message.last
+    message.rich_text_body.update_column(:body, "<div>" * 110 + "broken" + "</div>" * 110)
+    path = edit_room_message_url(room, message)
+    get path
+    assert_response :success
+    assert_select "button[type=submit]"
+    assert_select "textarea", count: 0
+    sign_in :jz
+    get path
+    assert_response :forbidden
+  end
+
   test "only an explicit empty attachment clears a message file" do
     host! "once.campfire.test"
     sign_in :david

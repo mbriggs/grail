@@ -683,7 +683,7 @@ func TestUnverifiedMentions(t *testing.T) {
 }
 
 func TestMessageEditFrame(t *testing.T) {
-	db, token, _ := twoReaders(t)
+	db, token, readerToken := twoReaders(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -703,6 +703,14 @@ func TestMessageEditFrame(t *testing.T) {
 	req.Method = "PATCH"
 	author.Do(req, 302)
 	checkMessageEditor(t, author, path, true)
+
+	// An unreadable imported caption must not block the file controls.
+	reader := signedIn(t, app, readerToken)
+	if _, err := db.Exec("UPDATE messages SET body=? WHERE id=1", strings.Repeat("<div>", 110)+"broken"); err != nil {
+		t.Fatal(err)
+	}
+	reader.Get(path+"/edit", 403)
+	author.Get(path+"/edit", 200)
 }
 
 func checkMessageEditor(t *testing.T, author *webtest.Session, path string, attachment bool) {
