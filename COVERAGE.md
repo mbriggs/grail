@@ -6424,6 +6424,19 @@ replaced the winning poster and rendered twice. The regression failed.
 
 ### Campfire recent searches
 
+Once links directly to the last accessible room. The old welcome redirect
+sent Chromium to room 1 instead of room 3 after a second tab changed the
+cookie. `TestBrowserSearch` covers both tabs, revocation and the empty
+state. Against Once with the same recent query, the icon matched in size
+and position at 1280 × 844 and 375 × 720. Full-page normalized RMSE was
+0.038 and 0.077 respectively, with differences in controls and spacing.
+
+This adds one read to search. On SQLite with Go 1.27.5 on an M5 Pro,
+three 400 ms trials of `LastRoom` preferring the final room gave median
+times of 42 µs for two memberships and 41 µs for 10,000. Ordering by
+preference took 40 µs and 1,432 µs. Restoring that order by overlay
+failed `TestSearchPlan` on a temporary sort.
+
 [TestRecentSearches](examples/once/chat/search_test.go) reproduces the
 ten entries returned by a live Once transaction after 13 submissions
 including repeats. Once's search controller, searchable message and user

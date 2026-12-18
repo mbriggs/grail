@@ -83,12 +83,16 @@ func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
+	id, err := c.lastRoom(ctx)
+	return c.openRoom(ctx, id, err)
+}
+
+func (c *ApplicationController) lastRoom(ctx context.Context) (int64, error) {
 	var id int64
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
-	id, err := chat.LastRoom(ctx, c.DB, c.UserID, id)
-	return c.openRoom(ctx, id, err)
+	return chat.LastRoom(ctx, c.DB, c.UserID, id)
 }
 
 func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {

@@ -31,6 +31,9 @@ func TestWelcome(t *testing.T) {
 		if got := client.Get("/", 302).Header().Get("Location"); got != want {
 			t.Fatalf("welcome redirected to %q, want %q", got, want)
 		}
+		if !strings.Contains(client.Get("/searches", 200).Body.String(), `href="`+want+`" aria-label="Exit search"`) {
+			t.Fatalf("search should return to %q", want)
+		}
 	}
 	welcome("/rooms/1")
 	client.Get("/rooms/1", 200)
@@ -57,6 +60,9 @@ func TestWelcome(t *testing.T) {
 	}
 	client.Get("/", 200)
 	client.Get("/rooms", 200)
+	if !strings.Contains(client.Get("/searches", 200).Body.String(), `href="/" aria-label="Exit search"`) {
+		t.Fatal("search should return to the empty welcome page")
+	}
 	for _, cookie := range visit.Result().Cookies() {
 		if cookie.Name == "last_room" {
 			if cookie.Value != "2" || cookie.Path != "/" || !cookie.HttpOnly || cookie.Expires.Before(earliest) || cookie.Expires.After(latest) {

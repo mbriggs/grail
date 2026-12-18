@@ -20,9 +20,16 @@ func NewestRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
 
 // LastRoom falls back to the first accessible room if the cookie is stale.
 func LastRoom(ctx context.Context, db sqlite.DB, user, preferred int64) (int64, error) {
-	first := arel.Values(Memberships.RoomID, preferred).KeepOthers()
-	rooms := activeMemberships(user).InOrderOf(first).Order(Memberships.RoomID.Asc())
-	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms.Query()))
+	return sqlite.Pick(ctx, db, lastRoomQuery(user, preferred))
+}
+
+// Probe the preferred membership separately so choosing it never requires
+// sorting the user's entire room list. Both reads share the active user check.
+func lastRoomQuery(user, preferred int64) arel.Projection[int64] {
+	id := Memberships.RoomID
+	visit := Memberships.Where(Memberships.UserID.Eq(user), id.Eq(preferred))
+	first := activeMemberships(user).Order(id.Asc())
+	return arel.Scalar[*Membership](id.SelectFrom(visit.Query())).Coalesce(id).SelectFrom(first.Query())
 }
 
 type Header struct {

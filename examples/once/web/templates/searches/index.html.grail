@@ -1,5 +1,6 @@
 <link rel="stylesheet" href="/assets/lexxy-content.css">
 <link rel="stylesheet" href="/assets/room.css">
+<link rel="stylesheet" href="/assets/logo.css">
 <link rel="stylesheet" href="/assets/search.css">
 {% render "boosts/controls" %}
 {% render "messages/viewer", data %}
@@ -19,6 +20,9 @@
 	</nav>
 </header>
 <div id="search-results" data-viewer="{{ view.UserID }}">
+	{% if len(data.Posts) == 0 %}
+		<img src="/assets/search.svg" alt="{% if data.Query != "" %}No messages found{% else %}Search messages{% end %}">
+	{% end %}
 	{% for post in data.Posts %}
 		<article class="message" data-creator="{{ post.CreatorID }}">
 			<div class="message__body">
@@ -30,7 +34,7 @@
 	{% end %}
 </div>
 {% render "shared/form", view.Submission("/searches", "POST") do %}
-	<a href="/" aria-label="Exit search"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""></a>
+	<a href="{{ data.Exit }}" aria-label="Exit search"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""></a>
 	<div class="search-input">
 		<img src="/assets/search.svg" alt="" width="20" height="20">
 		<input type="text" role="searchbox" aria-label="Search" autofocus required name="q" value="{{ data.Input }}">
@@ -38,4 +42,5 @@
 		<button type="submit" aria-label="Submit search"><img src="/assets/arrow-up.svg" alt="" width="14" height="14"></button>
 	</div>
 {% end %}
+{% render "shared/logo" %}
 <script type="module" src="/assets/search.js"></script>

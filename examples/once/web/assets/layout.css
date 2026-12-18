@@ -27,34 +27,6 @@ body {
   }
 }
 
-#app-logo {
-  display: none;
-
-  @media (width >= 40em) {
-    block-size: var(--footer-height);
-    display: grid;
-    filter: saturate(0);
-    inline-size: 5vw;
-    inset: auto auto env(safe-area-inset-bottom) env(safe-area-inset-left);
-    opacity: 0.5;
-    padding-inline: 1vw;
-    place-items: center;
-    position: absolute;
-    transition: opacity 500ms ease-in-out, filter 500ms ease-in-out;
-
-    & img {
-      block-size: auto;
-      inline-size: 100%;
-      max-inline-size: 2.75em;
-    }
-
-    &:hover {
-      filter: none;
-      opacity: 1;
-    }
-  }
-}
-
 #nav {
   align-items: center;
   column-gap: var(--inline-space-half);

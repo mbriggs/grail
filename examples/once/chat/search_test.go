@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/once/accounts"
 )
 
@@ -193,6 +194,14 @@ func TestSearchPlan(t *testing.T) {
 		}
 		t.Log(plan)
 		return plan
+	}
+	query, args, err := lastRoomQuery(1, 2).BuildFirstFor(arel.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exit := plan(query, args...)
+	if strings.Contains(exit, "TEMP B-TREE") || strings.Count(exit, "SEARCH memberships USING COVERING INDEX") != 2 {
+		t.Fatal("search exit must not sort or scan the membership list")
 	}
 	labels := plan(attachmentLabels, `{"1":["2","file:example","emoji:3"]}`)
 	for _, index := range []string{"SEARCH m USING COVERING INDEX", "SEARCH f USING INDEX", "SEARCH e USING INTEGER PRIMARY KEY"} {

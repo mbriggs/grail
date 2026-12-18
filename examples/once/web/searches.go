@@ -2,11 +2,14 @@ package web
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/url"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/chat"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -24,6 +27,7 @@ func (c Searches) actions() web.Actions {
 }
 
 type results struct {
+	Exit   string
 	Input  string
 	Query  string
 	Recent []accounts.Search
@@ -31,11 +35,16 @@ type results struct {
 }
 
 func (c *Searches) Index(ctx context.Context) (results, error) {
-	page := results{Input: c.Query.Get("q")}
+	page := results{Input: c.Query.Get("q"), Exit: "/"}
+	room, err := c.lastRoom(ctx)
+	if err == nil {
+		page.Exit = web.Paths("/rooms").Show(room)
+	} else if !report.Single(err) || !errors.Is(err, sql.ErrNoRows) {
+		return results{}, err
+	}
 	if query := chat.SearchQuery(page.Input); strings.TrimSpace(query) != "" {
 		page.Query = query
 	}
-	var err error
 	page.Posts, err = chat.SearchMessages(ctx, c.DB, c.UserID, page.Query, c.Request.Host)
 	if err != nil {
 		return results{}, err

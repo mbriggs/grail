@@ -55,6 +55,9 @@ order. Follow the room name to open a message in context. Press Escape
 or choose **Clear search field** to reset the query without deleting
 history. **Clear recent searches** removes your ten most recent queries
 after confirmation. Visiting a shared search URL leaves history unchanged.
+**Exit search** returns to the room selected when the page loaded, even
+if you visit a different room in another tab. Opening the room checks
+membership again.
 
 The server and worker check the three room count triggers at startup.
 After rebuilding the messages table, run `go run ./cmd/worker check`
