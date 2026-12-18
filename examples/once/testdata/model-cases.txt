@@ -4,7 +4,7 @@ push/subscription 86,100,109,119,137 | worker.TestPushDeliveryAddress,worker.Tes
 push/subscription 128 | chat.TestPushBadgeBatch,worker.TestBrowserPushDelivery | Read unread counts by subscriber and apply the badge in the service worker.
 room/push 10,19,33,43,66,72,79,88 | chat.TestRoomPush | Check author exclusion, multiple devices, signed mentions, presence, invisible rooms and ban changes in shared and direct rooms.
 room/push 53 | chat.TestDeviceExpiry | Delete an expired subscription only if it has not been refreshed since the worker read it.
-room/push 92,106,121 | chat.TestRoomPush,worker.TestBrowserPushDelivery | Render plain text only for recipients, preserve @names and truncate at 200 characters. Include the room and post time for notification dismissal.
+room/push 92,106,121 | chat.TestRoomPush,chat.TestPushPayloadSize,worker.TestBrowserPushDelivery | Render plain text only for recipients, preserve @names and truncate at 200 characters. Include the room and post time for notification dismissal.
 user/bot 4,15,20,29,43,48,56 | chat.TestBotCredentials,chat.TestBlankWebhook | Create and rotate credentials, reject malformed keys, and skip both shared and direct deliveries without a URL.
 user/bot 63 | chat.TestWebhookDelivery,chat.TestWebhookAtomicity | Deliver a signed mention or direct message. Consume each delivery and publish its reply together.
 webhook 4,21,27,35,43,57,64,71,78 | chat.TestWebhookDelivery,chat.TestWebhookReplies | Check both reply paths, HTML and plain bodies, exact file limit and no reply for empty, blank or error responses.

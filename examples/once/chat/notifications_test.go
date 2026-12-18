@@ -390,3 +390,64 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 		})
 	}
 }
+
+func TestPushPayloadSize(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'device','key','auth','agent',1,1);
+ UPDATE memberships SET involvement='everything' WHERE user_id=1`); err != nil {
+		t.Fatal(err)
+	}
+	public, private, err := webpush.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender, err := webpush.New(private, "mailto:ops@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got notification
+	poll := PushMessages(db, func(ctx context.Context, _ accounts.PushSubscription, payload []byte) error {
+		req, err := sender.Request(ctx, "https://web.push.apple.com/one", public, "AAAAAAAAAAAAAAAAAAAAAA", payload)
+		if err != nil {
+			t.Errorf("cannot encrypt %d bytes: %v", len(payload), err)
+		} else {
+			req.Body.Close()
+		}
+		if err := json.Unmarshal(payload, &got); err != nil {
+			t.Error(err)
+		}
+		return nil
+	})
+	check := func(room int64, body, title, want string) {
+		t.Helper()
+		got = notification{}
+		if _, err := (Draft{Body: body}).Publish(ctx, db, room, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := poll(ctx); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if got.Title != title || got.Options.Body != want || got.Options.Data.Room != room {
+			t.Errorf("wrong notification for room %d: title %d bytes, body %d bytes", room, len(got.Title), len(got.Options.Body))
+		}
+	}
+	if _, err := db.Exec("UPDATE users SET name=? WHERE id=2", strings.Repeat("茶", 1500)); err != nil {
+		t.Fatal(err)
+	}
+	check(pair.ID, "hi", strings.Repeat("茶", 199)+"…", "hi")
+	// Each ampersand expands to six bytes in the JSON sent for encryption.
+	if _, err := db.Exec("UPDATE rooms SET name=? WHERE id=1", strings.Repeat("&", 201)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE users SET name=? WHERE id=2", strings.Repeat("&", 201)); err != nil {
+		t.Fatal(err)
+	}
+	short := strings.Repeat("&", 199) + "…"
+	check(1, strings.Repeat("&amp;", 201), short, short+": "+short)
+}

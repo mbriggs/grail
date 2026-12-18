@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/imports"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -231,10 +232,7 @@ func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (st
 	if strings.TrimSpace(plain) == "" {
 		plain = filename
 	}
-	text := []rune(plain)
-	if len(text) > 1000 {
-		text = append(text[:997], '.', '.', '.')
-	}
-	escaped := strings.ReplaceAll(html.EscapeString(string(text)), "\n", "<br>")
+	text := richtext.Truncate(plain, 1000, "...")
+	escaped := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	return fmt.Sprintf(`<blockquote><div>%s</div></blockquote><cite>%s <a href="/rooms/%d/@%d">#</a></cite>`, escaped, html.EscapeString(name), room, id), nil
 }

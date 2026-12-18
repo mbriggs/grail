@@ -15,6 +15,11 @@ if err != nil {
 Use `post.HTML` in an HTML body and `post.Text` for search. Reject an
 invalid fragment on error. Never fall back to rendering the submitted HTML.
 
+For a plain-text preview, use `richtext.Truncate(post.Text, 200, "…")`.
+The limit counts Unicode code points including the marker. A longer
+marker is itself clipped. Escape the result for its destination.
+For byte-limited transports, also check the encoded size.
+
 ## Links
 
 By default, links need an HTTP or HTTPS destination with a host and no

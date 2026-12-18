@@ -7318,6 +7318,14 @@ and a payload built for an empty audience. It now passes with the
 plain-text path shared by quotes and webhooks. The worker rechecked
 stored endpoints and changed DNS answers under the race detector.
 
+A 1,500-rune author and “hi” exceeded the push record in Once (4,647
+bytes direct, 4,658 shared) and Grail (4,631 direct). TestPushPayloadSize
+now encrypts notifications with 200 code points each for room, author
+and excerpt, including JSON escapes. [Truncate](richtext/README.md)
+also replaces the separate preview and imported quote implementations.
+A fresh SQLite shop used it for product summaries. Unlike Rails it clips
+a marker longer than the limit.
+
 Once bot and webhook models passed 20 tests and 43 assertions.
 TestWebhookFailureLog reproduced identical error types for four
 transport failures. The allowlisted worker field distinguishes six

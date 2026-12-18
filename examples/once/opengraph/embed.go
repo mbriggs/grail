@@ -4,7 +4,8 @@ import (
 	"html/template"
 	"net"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/mbriggs/grail/richtext"
 )
 
 // ForHost prepares a snapshot for readers' browsers. A remote page can
@@ -16,8 +17,8 @@ func (p Preview) ForHost(host string) Preview {
 	}
 	p.URL = external(p.URL, host)
 	p.Image = external(p.Image, host)
-	p.Title = truncate(p.Title, 280)
-	p.Description = truncate(p.Description, 560)
+	p.Title = richtext.Truncate(p.Title, 280, "…")
+	p.Description = richtext.Truncate(p.Description, 560, "…")
 	return p
 }
 
@@ -42,13 +43,6 @@ func external(raw, host string) string {
 		return ""
 	}
 	return raw
-}
-
-func truncate(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n-1]) + "…"
 }
 
 // HTML emits inline content, including in a paragraph in the editor.

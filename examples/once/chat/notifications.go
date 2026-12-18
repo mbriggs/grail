@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/webpush"
 	"golang.org/x/sync/errgroup"
 )
@@ -98,13 +98,15 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	if strings.TrimSpace(text) == "" {
 		text = filename
 	}
-	if utf8.RuneCountInString(text) > 200 {
-		text = string([]rune(text)[:199]) + "…"
-	}
+	// Three fields of 200 runes fit one push record even when JSON
+	// escapes every rune as six bytes. Keep the limits independent so a
+	// long name cannot crowd out the message.
+	text = richtext.Truncate(text, 200, "…")
+	author = richtext.Truncate(author, 200, "…")
 	n := &batch.notice
 	n.Title, n.Options.Body = author, text
 	if kind != Direct {
-		n.Title, n.Options.Body = room, author+": "+text
+		n.Title, n.Options.Body = richtext.Truncate(room, 200, "…"), author+": "+text
 	}
 	n.Options.Icon = "/account/logo"
 	data := &n.Options.Data
