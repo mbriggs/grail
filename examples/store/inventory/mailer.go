@@ -72,7 +72,7 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 	})
 }
 
-func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) {
+func (m RestockMailer) compose(event restock) (mailer.Message, error) {
 	origin, err := mailer.HTTPSOrigin(m.Origin)
 	if err != nil {
 		return mailer.Message{}, err
@@ -82,7 +82,7 @@ func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) 
 		return mailer.Message{}, err
 	}
 	msg.From.Address = m.From
-	msg.ID = fmt.Sprintf("restock-%d@%s", id, m.domain())
+	msg.ID = event.MessageID + "@" + m.domain()
 	return msg, nil
 }
 
@@ -96,9 +96,9 @@ func (m RestockMailer) Preview() ([]byte, error) {
 }
 
 func (m RestockMailer) preview() (mailer.Message, error) {
-	e := restock{ProductID: 1, Name: "Tea & coffee"}
+	e := restock{MessageID: "preview", ProductID: 1, Name: "Tea & coffee"}
 	e.Subscriber.Record = &Subscriber{Email: "reader@example.org", Token: "preview"}
-	return m.compose(0, e)
+	return m.compose(e)
 }
 
 // DeliverOne rechecks the subscription on every attempt. A cancellation
@@ -111,11 +111,11 @@ func (m RestockMailer) DeliverOne(ctx context.Context, db *pgxpool.Pool) (bool, 
 		{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }},
 		{Name: "provider", Report: true, Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, ErrMailUnavailable) }},
 	}}
-	return runner.PerformOne(ctx, db, func(ctx context.Context, id int64, event restock) error {
+	return runner.PerformOne(ctx, db, func(ctx context.Context, _ int64, event restock) error {
 		if err := event.resolve(ctx, db); err != nil {
 			return err
 		}
-		letter, err := m.compose(id, event)
+		letter, err := m.compose(event)
 		if err != nil {
 			return err
 		}

@@ -7686,7 +7686,15 @@ of “current”. TestBackupStaleWAL places that WAL after the first path
 check and verifies refusal, cleanup and unchanged WAL bytes.
 Once's prepare-backup script preserved
 room, user, message and migration counts and passed integrity_check.
-Offsite durability and external delivery reconciliation remain untested.
+[TestRestoredMailIdentity](examples/once/cmd/backup/mail_test.go)
+replayed a queued reset and issued new resets and invitations on both
+sides of a restore. Job numbers left three files for five deliveries.
+Random IDs stored at enqueue preserved all five, including one copy of
+the replay. Once also gave two separate resets distinct message IDs.
+Fresh PostgreSQL and SQLite shops preserved IDs across retries and
+changed them for new resets. Stockroom passed its PostgreSQL restock
+and acknowledgement tests under the race detector.
+Offsite durability and provider reconciliation remain untested.
 
 [TestRepairPreviews](examples/once/chat/repair_test.go) resumed across
 two pages after a failed write and skipped damaged originals. Removing

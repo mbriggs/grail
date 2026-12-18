@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/mail"
 
@@ -15,6 +16,7 @@ import (
 )
 
 type restock struct {
+	MessageID  string
 	ProductID  int64
 	Subscriber job.Reference[Subscriber, int64] `json:"SubscriberID"`
 	Name       string
@@ -109,7 +111,7 @@ func (p Product) enqueueRestocks(ctx context.Context, tx pgx.Tx) error {
 		return subscribers.FindInBatches(ctx, work, record.BatchOptions[Subscriber]{Size: 500}, func(page []Subscriber) error {
 			events := make([]restock, len(page))
 			for i, s := range page {
-				events[i] = restock{ProductID: p.ID, Subscriber: job.Ref[Subscriber](s.ID), Name: p.Name}
+				events[i] = restock{MessageID: rand.Text(), ProductID: p.ID, Subscriber: job.Ref[Subscriber](s.ID), Name: p.Name}
 			}
 			return restocks.EnqueueAllWith(ctx, work, events, job.Options{Batch: id})
 		})

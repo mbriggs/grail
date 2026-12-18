@@ -19,8 +19,11 @@ Use a printable subject of up to 980 UTF-8 bytes. The encoder folds
 long encoded subjects between complete words so mail readers can
 recover the original spacing.
 
-For a transport, supply a sender and a stable ASCII ID in `local@domain` form. Keep the same ID when
-retrying the same job. Give the provider the bare envelope addresses and
+For a transport, supply a sender and a stable ASCII ID in `local@domain`
+form. At enqueue time, store `crypto/rand.Text()` in the job payload as
+`MessageID`. A restored database can reuse job numbers. A random value
+keeps new deliveries distinct while retries keep the same ID.
+Give the provider the bare envelope addresses and
 the encoded bytes. The provider decides whether to deduplicate.
 
 Use `ParseSender` at startup when deriving IDs from a configured sender.
@@ -34,7 +37,7 @@ if err != nil {
 }
 msg.From = from
 msg.ReplyTo = mail.Address{Address: "help@example.org"}
-msg.ID = fmt.Sprintf("reset-%d@%s", jobID, domain)
+msg.ID = delivery.MessageID + "@" + domain
 wire, err := msg.Encode(time.Now())
 if err != nil {
     return err

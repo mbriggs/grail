@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 
 	"github.com/mbriggs/grail/job/sqlite"
@@ -10,7 +11,12 @@ import (
 
 type verification struct{ Address, Code string }
 
-const verifications sqlitejob.Queue[verification] = "users.verify"
+type verificationDelivery struct {
+	verification
+	MessageID string
+}
+
+const verifications sqlitejob.Queue[verificationDelivery] = "users.verify"
 
 func (m MailLinks) Address(code, token string) string {
 	if !m.Enabled() {
@@ -27,5 +33,5 @@ func RequestVerification(ctx context.Context, db *sql.DB, code, address string) 
 	if !mailer.ValidAddress(address) {
 		return ErrRegistration
 	}
-	return verifications.Enqueue(ctx, db, verification{address, code})
+	return verifications.Enqueue(ctx, db, verificationDelivery{verification{address, code}, rand.Text()})
 }

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
-	"fmt"
 	"net/mail"
 	"net/url"
 	"time"
@@ -76,15 +75,15 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		return m.Deliver(ctx, message)
 	}
 
-	reset := func(ctx context.Context, id int64, req resetRequest) error {
-		user, err := req.owner(ctx, db)
+	reset := func(ctx context.Context, _ int64, delivery resetDelivery) error {
+		user, err := delivery.owner(ctx, db)
 		if report.IsOnly(err, signed.ErrInvalid) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		token, err := links.resets.EncryptURL(req, time.Now().Add(resetLifetime))
+		token, err := links.resets.EncryptURL(delivery.resetRequest, time.Now().Add(resetLifetime))
 		if err != nil {
 			return err
 		}
@@ -99,9 +98,9 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			Link:      origin + "/session/password_resets/" + token,
 			Lifetime:  calendar.Decompose(resetLifetime).String(),
 		}
-		return send(ctx, views, page, fmt.Sprintf("reset-%d", id), user.Email(), "Reset your password")
+		return send(ctx, views, page, delivery.MessageID, user.Email(), "Reset your password")
 	}
-	verify := func(ctx context.Context, id int64, v verification) error {
+	verify := func(ctx context.Context, _ int64, v verificationDelivery) error {
 		// Check the invitation, policy and membership in one snapshot on each attempt.
 		var page accountMail
 		var member *string
@@ -114,25 +113,25 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		if err != nil {
 			return err
 		}
-		key := fmt.Sprintf("verify-%d", id)
+
 		if member != nil {
 			page.Button = "Sign in"
 			page.FirstName = FirstName(*member)
 			page.Link = origin + "/session/new?email_address=" + url.QueryEscape(v.Address)
 			page.ResetLink = origin + "/session/password_resets/new"
-			return send(ctx, existing, page, key, v.Address, "You already have an account on "+page.Account)
+			return send(ctx, existing, page, v.MessageID, v.Address, "You already have an account on "+page.Account)
 		}
-		token, err := links.invitations.EncryptURL(v, time.Now().Add(verificationLifetime))
+		token, err := links.invitations.EncryptURL(v.verification, time.Now().Add(verificationLifetime))
 		if err != nil {
 			return err
 		}
 		page.Button = "Finish signing up"
 		page.Lifetime = calendar.Decompose(verificationLifetime).String()
 		page.Link = origin + "/join/" + v.Code + "?verification_token=" + token
-		return send(ctx, join, page, key, v.Address, "Finish joining "+page.Account)
+		return send(ctx, join, page, v.MessageID, v.Address, "Finish joining "+page.Account)
 	}
 	return sqlitejob.Select(db, nil,
-		sqlitejob.Runner[resetRequest]{Queue: resets}.Handle(reset),
-		sqlitejob.Runner[verification]{Queue: verifications}.Handle(verify),
+		sqlitejob.Runner[resetDelivery]{Queue: resets}.Handle(reset),
+		sqlitejob.Runner[verificationDelivery]{Queue: verifications}.Handle(verify),
 	)
 }

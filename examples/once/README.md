@@ -127,7 +127,10 @@ itself untouched. Point `GRAIL_SQLITE_PATH` at the working copy and run
 deployment settings. Review changes since the backup before resuming
 traffic. A restore can reinstate revoked sessions and memberships, and
 jobs can repeat mail, push or webhook deliveries already sent. Reconcile
-access and pending work before restarting both processes.
+access and pending work before restarting both processes. A queued email
+retains its Message-ID across a restore when the sender domain stays the
+same. Compare it with your provider’s delivery records. SMTP can deliver
+the same ID twice. The local file outbox replaces the matching file.
 
 ## Where to put a change
 

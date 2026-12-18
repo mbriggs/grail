@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"strings"
@@ -22,7 +23,12 @@ func resetFor(user User) resetRequest {
 	return resetRequest{user.ID, TokenDigest(user.Email() + "\x00" + user.PasswordDigest)}
 }
 
-const resets sqlitejob.Queue[resetRequest] = "passwords.reset"
+type resetDelivery struct {
+	resetRequest
+	MessageID string
+}
+
+const resets sqlitejob.Queue[resetDelivery] = "passwords.reset"
 
 func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	address, err := NormalizeEmail(email)
@@ -36,7 +42,7 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	if err != nil {
 		return err
 	}
-	return resets.Enqueue(ctx, db, resetFor(user))
+	return resets.Enqueue(ctx, db, resetDelivery{resetFor(user), rand.Text()})
 }
 
 func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {

@@ -144,6 +144,9 @@ func TestPasswordReset(t *testing.T) {
 	firstID := requestID
 	send(email, 303)
 	alternate := drain()
+	if len(sending) != 3 || sending[2] == sending[0] {
+		t.Fatal("a new reset reused a previous message ID")
+	}
 	if len(attempts) != 3 || requestID == "" || requestID == firstID || attempts[2] != requestID || job.CurrentEnvironment(ctx).RequestID != "" {
 		t.Fatal("another reset inherited a previous request ID")
 	}
