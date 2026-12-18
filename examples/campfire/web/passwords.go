@@ -17,7 +17,7 @@ type PasswordResets struct {
 func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
 	return web.Filters[*PasswordResets]{
 		{Skip: "session"},
-		{Before: (*PasswordResets).loginPage},
+		{Before: (*PasswordResets).loginPage, Only: []string{"New"}},
 		{Before: (*PasswordResets).throttle, Only: []string{"Create", "Update"}},
 	}
 }
@@ -56,10 +56,10 @@ func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 }
 
 func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
-	r := c.Request
-	email, err := web.ParamText(r, "email_address")
+	email, err := web.ParamText(c.Request, "email_address")
 	if err != nil {
-		return requestResetPage.Render(c, linkForm{Action: resetPath, Error: "Check your email address."}, http.StatusBadRequest), nil
+		form := linkForm{Action: resetPath, Error: "Check your email address."}
+		return requestResetPage.Render(c, form, http.StatusBadRequest), c.loadBrand(ctx)
 	}
 	address, err := accounts.NormalizeEmail(email)
 	if err != nil {
@@ -89,7 +89,7 @@ func (c *PasswordResets) edit(ctx context.Context, message string, status int) (
 	}
 	c.Heading = "Choose a new password"
 	form := resetForm{Action: c.Request.URL.EscapedPath(), Email: email, Error: message}
-	return web.RenderView(c, resetPage, form, status), nil
+	return web.RenderView(c, resetPage, form, status), c.loadBrand(ctx)
 }
 
 func (c *PasswordResets) linkFailure(err error) (web.Response, error) {

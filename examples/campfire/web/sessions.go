@@ -39,15 +39,22 @@ func (*Sessions) Filters() web.Filters[*Sessions] {
 }
 
 func (c *Access) loginPage(ctx context.Context) (web.Response, error) {
-	page, err := accounts.SignInPage(ctx, c.DB)
-	if err != nil {
+	if err := c.loadBrand(ctx); err != nil {
 		return nil, err
 	}
-	if !page.HasUsers && c.Request.PathValue("token") == "" && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
+	if !c.Brand.HasUsers {
 		return c.Redirect("/first_run"), nil
 	}
-	c.Brand, c.StylesVersion = page, page.StylesVersion
 	return nil, nil
+}
+
+func (c *Access) loadBrand(ctx context.Context) error {
+	page, err := accounts.SignInPage(ctx, c.DB)
+	if err != nil {
+		return err
+	}
+	c.Brand, c.StylesVersion = page, page.StylesVersion
+	return nil
 }
 
 type loginForm struct{ ReturnTo, Email, Error string }
@@ -57,14 +64,11 @@ func (c *Sessions) New(context.Context) (loginForm, error) {
 }
 
 func (c *Sessions) rejectLogin(ctx context.Context, status int, email string) (web.Response, error) {
-	if response, err := c.loginPage(ctx); response != nil || err != nil {
-		return response, err
-	}
 	form := loginForm{ReturnTo: c.ReturnTo("/"), Email: email, Error: "Check your email address and password."}
 	if status == http.StatusTooManyRequests {
 		form.Error = "Try again later."
 	}
-	return signInPage.Render(c, form, status), nil
+	return signInPage.Render(c, form, status), c.loadBrand(ctx)
 }
 
 func (c *Sessions) Create(ctx context.Context) (web.Response, error) {

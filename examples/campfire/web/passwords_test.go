@@ -25,15 +25,20 @@ func TestPasswordRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	pool, queries := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, app, "https://other.example")
 	const newPath = "/session/password_resets/new"
-	request := func(email string) {
+	request := func(email string, want int64) {
 		csrf := webtest.Token(t, client.Get(newPath, 200))
+		queries()
 		w := client.Post("/session/password_resets", url.Values{"email_address": {email}, "authenticity_token": {csrf}}, 302)
+		if got := queries(); got != want {
+			t.Errorf("request used %d statements, want %d", got, want)
+		}
 		if got := w.Header().Get("Location"); got != newPath {
 			t.Fatal(got)
 		}
@@ -51,11 +56,19 @@ func TestPasswordRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request("nobody@example.org")
+	// A file with the same name as the text field must not enqueue mail.
+	mixed := url.Values{"email_address": {"ada@example.org"}, "authenticity_token": {webtest.Token(t, client.Get(newPath, 200))}}
+	badEmail := webtest.Multipart(t, "/session/password_resets", mixed, webtest.File{Field: "email_address", Name: "extra"})
+	if page := client.Do(badEmail, 400); !strings.Contains(page.Body.String(), "<strong>Campfire</strong>") {
+		t.Fatal("missing account name on rejected request")
+	}
+	// Both requests check the client address and look up the recipient.
+	// Only an existing recipient adds a job. Redirects need no branding.
+	request("nobody@example.org", 2)
 	if ok, err := poll(ctx); ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	request("ADA@example.org")
+	request("ADA@example.org", 3)
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -80,11 +93,19 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal("password manager did not receive the verified username")
 	}
 	values := url.Values{"email_address": {"other@example.org"}, "password": {"new passphrase"}, "_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, edit)}}
+	badPassword := webtest.Multipart(t, path, values, webtest.File{Field: "password", Name: "extra"})
+	if page := client.Do(badPassword, 422); !strings.Contains(page.Body.String(), "<strong>Campfire</strong>") {
+		t.Fatal("missing account name on rejected password")
+	}
 	invalid := url.Values{"password": {"   "}, "_method": {"PUT"}, "authenticity_token": {webtest.Token(t, edit)}}
 	if w := client.Post(path, invalid, 422); w.Header().Get("Referrer-Policy") != "no-referrer" || !strings.Contains(w.Body.String(), "ada@example.org") {
 		t.Fatal("missing referrer policy or verified username on invalid password")
 	}
+	queries()
 	webtest.AssertRedirect(t, client.Post(path, values, 302), "/")
+	if got := queries(); got != 9 {
+		t.Errorf("reset used %d statements, want 9", got)
+	}
 	client.Get("/rooms/1", 200)
 	if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("old session survived")
@@ -183,5 +204,19 @@ func TestResetAccess(t *testing.T) {
 	}
 	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending").Scan(&count); err != nil || count != 3 {
 		t.Fatal(count, err)
+	}
+	// The four requests above and password submissions share an IP limit.
+	// Only requests for mail count toward the separate address limit.
+	for attempt := 5; attempt <= 11; attempt++ {
+		csrf := webtest.Token(t, client.Get(path+"/new", 200))
+		form := url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "password": {"new password"}}
+		webtest.AssertRedirect(t, client.Post(path+"/invalid", form, 302), path+"/new")
+		want := "That link has expired"
+		if attempt == 11 {
+			want = "Too many requests"
+		}
+		if !strings.Contains(client.Get(path+"/new", 200).Body.String(), want) {
+			t.Fatalf("attempt %d should report %q", attempt, want)
+		}
 	}
 }

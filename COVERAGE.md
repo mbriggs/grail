@@ -7913,6 +7913,14 @@ checks that status and session survive. Both passed twice under race.
 
 ### Campfire password changes
 
+Rails Campfire with a memory cache and TestResetAccess both blocked the
+fourth mail request for one address and the eleventh combined request
+from one IP. Excluding updates from the IP limit failed on attempt 11.
+Grail also trims address whitespace before counting. Loading branding
+only for rendered forms cut SQLite statements from 3 to 2 for unknown
+addresses, 4 to 3 for known addresses and 10 to 9 for a successful reset.
+Ten focused tests passed under race, including Chromium login.
+
 Once passed 20 user and password reset cases with 64 assertions.
 TestResetRace releases both requests after both lookups. Removing the
 digest predicate from the update let both resets commit and failed the
