@@ -52,6 +52,13 @@ and expiry and returns a stable ID. The application must separately
 authorize the viewer. For example, restrict the lookup to the current
 room's visible members.
 
+For Rails data, verify the signed Global ID with the original verifier
+settings and the `attachable` purpose. Keep the full ID during lookup.
+`gid://notes/Person/1` and `gid://notes/Emoji/1` refer to different
+records. A valid signature can outlive the record or a reader's access.
+The [Action Text comparison](attachments_rails_test.go) shows how to read
+both canonical tags and Trix figures with a URL-safe SHA-256 JSON verifier.
+
 ```go
 func display(source string, verify func(string) (string, error),
     visible func([]string) (map[string]string, error)) (richtext.Content, error) {

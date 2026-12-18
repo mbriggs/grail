@@ -4551,11 +4551,12 @@ a peer received after a partial network write.
 
 ## Trix figure import
 
-[Action Text's Trix adapter](internal/campfirepg/testdata/inline.rb)
-converts a stored quotation with repeated signed references to editable
-figures and back. [Campfire](internal/campfirepg/web/inline_test.go)
-imports those figures and compares canonical markup, editor labels and
-plain text. The Go reader accepts a figure's `data-trix-attachment`
+[Action Text](richtext/testdata/attachments.rb) resolves a Go-signed
+person and a Rails-signed emoji with the same numeric ID in PostgreSQL.
+[TestRailsAttachments](richtext/attachments_rails_test.go) checks repeated
+references, missing records, a different purpose, canonical markup and
+editor text. Disabling Trix import lost all three slots and failed the
+comparison. The Go reader accepts a figure's `data-trix-attachment`
 JSON with an exact `sgid` key. Rails also merges composed attributes.
 Grail takes no identity from that second object and discards supplied
 filenames, captions, content, URLs and child markup. Before this change
@@ -5946,7 +5947,9 @@ Once. Grail’s Chromium test reloads the saved table, lists, link,
 heading, quote, code lines and mention. Without the Lexxy content
 class, table borders computed as separate. The stored Trix fixture
 uses a Grail-signed user reference. TestArchivedPreviews edits archived
-Open Graph cards. Importing Rails SGIDs remains unverified.
+Open Graph cards. The framework comparison uses matching verifier
+settings. Migrating an existing Campfire installation's signing keys
+and record IDs remains unverified.
 
 Once passed [47 helper cases](examples/campfire/testdata/helper-cases.txt)
 with 192 assertions. All 25 mapped tests passed under race. Once keeps
