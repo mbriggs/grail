@@ -230,30 +230,46 @@ func TestDirectSearchCards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (chat.Draft{Body: "Shared agenda"}).Publish(ctx, db, room.ID, 1, web.LoadMessageStreams().Append); err != nil {
+	if _, err := db.ExecContext(ctx, "UPDATE users SET bio='Tools & support' WHERE id=1"); err != nil {
 		t.Fatal(err)
+	}
+	live, err := (chat.Draft{Body: "Shared agenda"}).Publish(ctx, db, room.ID, 1, web.LoadMessageStreams().Append)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const titleAttr = `title="Ada – Tools &amp; support"`
+	if !bytes.Contains(live, []byte(titleAttr)) {
+		t.Fatal("missing author bio in live message")
 	}
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	author, reader := signedIn(t, app, first), signedIn(t, app, second)
-	check := func(client *webtest.Session, title string) {
+	check := func(client *webtest.Session, title, participants string) {
 		t.Helper()
+		roomPage := client.Get(fmt.Sprintf("/rooms/%d", room.ID), 200).Body.String()
+		if !strings.Contains(roomPage, "<title>"+title+"</title>") {
+			t.Fatalf("expected personalized room title %q", title)
+		}
 		page := client.Get("/searches?q=agenda", 200).Body.String()
-		if !strings.Contains(page, "Shared agenda") || !strings.Contains(page, "→ <span>"+title+"</span>") || strings.Contains(page, "Message options") {
-			t.Fatalf("expected a read-only result with direct room title %q", title)
+		if !strings.Contains(page, titleAttr) {
+			t.Fatal("missing author bio in search")
+		}
+		if !strings.Contains(page, "Shared agenda") || !strings.Contains(page, "→ <span>"+participants+"</span>") || strings.Contains(page, "Message options") {
+			t.Fatalf("expected a read-only result naming %q", participants)
 		}
 	}
-	check(author, "&lt;em&gt;Kevin&lt;/em&gt;")
-	check(reader, "Ada")
-	check(author, "&lt;em&gt;Kevin&lt;/em&gt;")
+	const kevin = "&lt;em&gt;Kevin&lt;/em&gt;"
+	check(author, kevin, "Ada and "+kevin)
+	check(reader, "Ada", "Ada and "+kevin)
+	check(author, kevin, "Ada and "+kevin)
 	// Changing the other participant's name leaves the message untouched.
 	if _, err := db.ExecContext(ctx, "UPDATE users SET name='Pat' WHERE id=2"); err != nil {
 		t.Fatal(err)
 	}
-	check(author, "Pat")
-	check(reader, "Ada")
+	check(author, "Pat", "Ada and Pat")
+	check(reader, "Ada", "Ada and Pat")
 }
 
 func TestSearches(t *testing.T) {

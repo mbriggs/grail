@@ -6872,9 +6872,12 @@ and search fragments share a 32 MiB cache and the complete post key.
 On an M5 Pro, five 500 ms trials with 100 plain hits reduced median warm
 request time from 1.48 to 0.73 ms and allocations from 21,814 to 5,078
 at about 1.71 MB per request in both cases. BenchmarkFullSearch exercises
-that page. TestDirectSearchCards alternates readers and renames a direct
-participant without touching the message. Omitting the room name from
-the key failed on the second reader.
+that page. The [Once search probe](examples/once/testdata/grail_search_test.rb)
+confirmed that direct results name every participant. TestDirectSearchCards
+caught the personalized title leaking into search. It checks both readers,
+a rename without a message edit and the author tooltip on live and cached
+posts. TestMessageCards caught a stale 304 after a bio change. The existing
+author joins now supply that field without another query.
 
 On that warm path, the Go allocation profile attributed 494 MiB over
 1,000 requests to growing the fragment output buffer. Joining the ordered

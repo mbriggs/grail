@@ -1,6 +1,19 @@
 require "test_helper"
 
 class GrailSearchTest < ActionDispatch::IntegrationTest
+  test "direct search cards name the room and show the author's bio" do
+    sign_in :david
+    users(:david).update!(bio: "Tools & support")
+    post rooms_directs_url, params: { user_ids: [users(:jz).id] }
+    room = Room.last
+    assert_redirected_to room_url(room)
+    room.messages.create!(creator: users(:david), body: "Uniqueagenda")
+    get searches_url(q: "Uniqueagenda")
+    assert_response :success
+    assert_select ".message__author[title=?]", "David – Tools & support"
+    assert_equal ["David", "JZ"], css_select(".message__room a").first.text.split(" and ").sort
+  end
+
   test "blank autocomplete terms show the directory and preserve nonblank spaces" do
     sign_in :david
     get autocompletable_users_url(format: :json)

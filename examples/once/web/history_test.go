@@ -278,6 +278,10 @@ func TestMessageCards(t *testing.T) {
 		}
 		tag = fresh
 	}
+	exec("UPDATE users SET bio='Tools & <support>' WHERE id=1")
+	check(`title="Ada – Tools &amp; &lt;support&gt;"`, "Tools & <support>")
+	exec("UPDATE users SET bio='  ' WHERE id=1")
+	check(`title="Ada"`, "Ada –")
 	exec("UPDATE users SET name='Edited' WHERE id=2")
 	check("Edited boosted Hi", "Kevin")
 	exec("UPDATE boosts SET content='Bye' WHERE id=1")

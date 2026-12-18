@@ -2,6 +2,6 @@
 	<a class="message__avatar" href="/users/{{ data.CreatorID }}" data-turbo-frame="_top" aria-label="Profile of {{ data.Author }}">
 		<img width="36" height="36" loading="lazy" src="{{ data.Avatar }}" alt="">
 	</a>
-	<strong class="message__author">{{ data.Author }}</strong>
+	<strong class="message__author" title="{{ view.AuthorTitle(data) }}">{{ data.Author }}</strong>
 	<a class="permalink" data-turbo="false" href="{{ view.Permalink(data) }}"><time datetime="{{ data.Timestamp() }}">Permalink</time>{% if data.RoomName != "" %} → <span>{{ data.RoomName }}</span>{% end %}</a>
 </message-meta>

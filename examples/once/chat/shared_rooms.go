@@ -32,13 +32,17 @@ func directoryRefresh(user int64) cable.Broadcast {
 	return cable.Broadcast{Topic: DirectoryTopic(user), Payload: []byte("refresh")}
 }
 
-// A direct room has a different display name for each participant.
-const roomTitle = `
+// The room and sidebar omit the viewer. Shared search cards name everyone.
+const roomTitle = directNames + " AND other.user_id<>viewer.id" + nameOrder
+const searchRoomTitle = directNames + nameOrder
+
+const directNames = `
  CASE WHEN r.type='Rooms::Direct' THEN coalesce(
    (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)
     FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following
           FROM memberships other JOIN users u ON other.user_id=u.id
-          WHERE other.room_id=r.id AND other.user_id<>viewer.id
+          WHERE other.room_id=r.id`
+const nameOrder = `
           WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)
  ELSE r.name END`
 

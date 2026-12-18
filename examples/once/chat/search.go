@@ -38,7 +38,7 @@ func indexMessage(ctx context.Context, tx *sqlite.Tx, id int64, text, filename s
 
 // Keep the FTS cursor outermost. Walk newest first until 100 visible
 // messages have matched, even across long runs of private results.
-const searchSQL = postFields + "," + roomTitle + `
+const searchSQL = postFields + "," + searchRoomTitle + `
  FROM message_search_index idx CROSS JOIN messages m ON m.id=idx.rowid
  CROSS JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?1
  JOIN rooms r ON r.id=m.room_id

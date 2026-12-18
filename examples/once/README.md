@@ -58,7 +58,8 @@ bypass card caching. The page keeps its own viewer and session state.
 
 Choose **Search** beside the message field. Submit words to search
 your rooms and save the query. The newest 100 matches appear in message
-order. Follow the room name to open a message in context. Press Escape
+order. Direct results list everyone in the conversation, including you.
+Follow the room name to open a message in context. Press Escape
 or choose **Clear search field** to reset the query without deleting
 history. **Clear recent searches** removes your ten most recent queries
 after confirmation. Visiting a shared search URL leaves history unchanged.

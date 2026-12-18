@@ -46,7 +46,7 @@ type Post struct {
 	RoomName, Avatar            string
 	CreatedAt                   int64
 	ID, RoomID, CreatorID       int64
-	Author, ClientID            string
+	Author, AuthorBio, ClientID string
 	Body                        Body
 	Filename, MediaType, FileID string
 	HasPreview, HasPlayback     bool
@@ -139,11 +139,11 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if clientID == "" {
 		clientID = rand.Text()
 	}
-	var author string
+	var author, bio string
 	var direct bool
 	var photo accounts.AvatarLink
-	err := sqlite.ScanRow(ctx, tx, "SELECT u.name,r.type='Rooms::Direct',"+accounts.AvatarFields+memberFrom+
-		"JOIN rooms r ON r.id=m.room_id"+accounts.AvatarJoins+activeMember, []any{room, user}, &author, &direct, &photo.Secret, &photo.Version)
+	err := sqlite.ScanRow(ctx, tx, "SELECT u.name,u.bio,r.type='Rooms::Direct',"+accounts.AvatarFields+memberFrom+
+		"JOIN rooms r ON r.id=m.room_id"+accounts.AvatarJoins+activeMember, []any{room, user}, &author, &bio, &direct, &photo.Secret, &photo.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,7 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	}
 	post := Post{
 		ID: m.ID, RoomID: room, CreatorID: user, Author: author, Avatar: avatar, CreatedAt: m.CreatedAt,
-		ClientID: clientID, Body: body.display,
+		AuthorBio: bio, ClientID: clientID, Body: body.display,
 	}
 	post.setFile(&file)
 	payload, err := render(post)
@@ -215,7 +215,7 @@ type History struct {
 	Around        []int64 // First surviving post in reading order, or a single permalink.
 }
 
-const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,
+const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,u.bio,m.creator_id,
  coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,
  coalesce(f.preview_width,0),coalesce(f.preview_height,0),f.playable_size IS NOT NULL,
  coalesce(f.duration,0),coalesce(f.file_id,''),m.created_at,` + accounts.AvatarFields
@@ -490,7 +490,7 @@ type postRow struct {
 }
 
 func (r *postRow) fields(last any) []any {
-	return []any{&r.ID, &r.RoomID, &r.source, &r.ClientID, &r.Author, &r.CreatorID, &r.Filename, &r.MediaType,
+	return []any{&r.ID, &r.RoomID, &r.source, &r.ClientID, &r.Author, &r.AuthorBio, &r.CreatorID, &r.Filename, &r.MediaType,
 		&r.HasPreview, &r.PreviewWidth, &r.PreviewHeight, &r.HasPlayback, &r.Duration, &r.FileID, &r.CreatedAt, &r.photo.Secret, &r.photo.Version, last}
 }
 
