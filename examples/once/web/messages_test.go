@@ -671,11 +671,28 @@ func TestMessageEditFrame(t *testing.T) {
 	const path = "/rooms/1/messages/1"
 	csrf := webtest.Token(t, author.Get("/rooms/1", 200))
 	author.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Original"}}, 303)
+	checkMessageEditor(t, author, path, false)
+
+	photo, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := webtest.Multipart(t, path, url.Values{"authenticity_token": {csrf}},
+		webtest.File{Field: "message[attachment]", Name: "A<&.png", Data: photo})
+	req.Method = "PATCH"
+	author.Do(req, 302)
+	checkMessageEditor(t, author, path, true)
+}
+
+func checkMessageEditor(t *testing.T, author *webtest.Session, path string, attachment bool) {
+	t.Helper()
+	var csrf string
 	const raw = "</textarea><script>alert(1)</script>"
 	// A matching frame omits only the layout. Other frame IDs must
 	// return the same full document as a direct visit, even on errors.
 	direct := make(map[int]string)
 	for _, id := range []string{"", "edit_message_1", "edit_message_2", "edit_message_01", "../messages/edit"} {
+		frame := id == "edit_message_1"
 		check := func(req *http.Request, status int) string {
 			t.Helper()
 			if id != "" {
@@ -683,7 +700,6 @@ func TestMessageEditFrame(t *testing.T) {
 			}
 			w := author.Do(req, status)
 			body := w.Body.String()
-			frame := id == "edit_message_1"
 			if strings.HasPrefix(body, "<!doctype html>") == frame || !strings.Contains(body, `<turbo-frame id="edit_message_1"`) ||
 				frame && strings.Contains(body, "<script") || !slices.Contains(w.Header().Values("Vary"), "Turbo-Frame") || !slices.Contains(w.Header().Values("Vary"), "Accept") {
 				t.Fatalf("editor %q: status %d, headers %v", id, status, w.Header())
@@ -702,15 +718,40 @@ func TestMessageEditFrame(t *testing.T) {
 			}
 			return body
 		}
-		if body := check(httptest.NewRequest("GET", path+"/edit", nil), 200); !strings.Contains(body, "Original") {
+		body := check(httptest.NewRequest("GET", path+"/edit", nil), 200)
+		if attachment {
+			checkAttachmentEditor(t, body, frame)
+			req := webtest.Multipart(t, path, url.Values{"authenticity_token": {csrf}},
+				webtest.File{Field: "message[attachment]", Name: "..", Data: []byte("rejected")})
+			req.Method = "PATCH"
+			body = check(req, 422)
+			checkAttachmentEditor(t, body, frame)
+			if !strings.Contains(body, "Enter a valid message.") {
+				t.Fatal("missing attachment error")
+			}
+			continue
+		}
+		if !strings.Contains(body, "Original") {
 			t.Fatal("saved message changed")
 		}
 		form := url.Values{"authenticity_token": {csrf}, "message[body]": {"\n" + raw}}
 		req := httptest.NewRequest("PATCH", path, strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		body := check(req, 422)
+		body = check(req, 422)
 		if strings.Contains(body, raw) || strings.Contains(body, "Original") || !strings.Contains(body, ">\n\n&lt;/textarea&gt;&lt;script&gt;") || !strings.Contains(body, `aria-invalid="true"`) || !strings.Contains(body, "Enter a valid message.") {
 			t.Fatal("rejected source must stay escaped in the editor")
 		}
+	}
+}
+
+func checkAttachmentEditor(t *testing.T, body string, frame bool) {
+	t.Helper()
+	for _, want := range []string{`download="A-&amp;.png"`, `alt="A-&amp;.png"`, `aria-label="Delete message"`, `aria-label="Close editor and discard changes"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("attachment editor missing %s", want)
+		}
+	}
+	if strings.Contains(body, "<textarea") || strings.Contains(body, "/assets/edit.js") || strings.Contains(body, `id="image-viewer"`) == frame {
+		t.Fatalf("wrong attachment editor controls for frame=%t", frame)
 	}
 }

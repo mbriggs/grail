@@ -7515,9 +7515,12 @@ and deletes reach the renderer in TestMessagePrivileges.
 
 ### Editor frame selection
 
-Both Campfire TestMessageEditFrame cases passed under race. SQLite
-checks full and framed GET and 422 responses, CSRF, escaped rejected
-source, unchanged stored text and Vary. Chromium composer and message
+Both Campfire TestMessageEditFrame cases and PostgreSQL's 16 TestEditDocument
+cases passed under race. SQLite checks text and attachment GET and 422
+responses with five frame IDs including no header. It checks CSRF, Vary,
+escaped input and filenames, and the original preview after a rejected
+replacement. Removing the standalone viewer failed the direct GET.
+Chromium composer and message
 identity passed. An external shop rendered a basket by itself or in a
 layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
 on item_01. The live editor keeps its draft when a Turbo save fails.
