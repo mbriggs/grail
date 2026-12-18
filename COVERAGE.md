@@ -6858,6 +6858,9 @@ still require an indexed lookup and two reads in one snapshot.
 Single-line results measured 87 CSS pixels apart in Once at both
 375 and 1280 pixels. The replay failed at 78 in Grail and now checks
 within four pixels of Once, long query counts and keyboard clearing.
+The Rails search probe shows the room on the left for the author's own
+posts. TestBrowserSearch caught the reversed order and checks both
+sides with a long room name, full accessible label and visible author.
 At 375×720 dark and 1280×844 light both showed the newest hit above
 the input, with recents above on mobile and beside results on desktop.
 Fixtures differ in authors, timestamps and reactions. Once also displays

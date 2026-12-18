@@ -63,7 +63,23 @@ main > form > a { width: 2.65rem; flex: none }
   filter: var(--colorize-black);
   opacity: .2;
 }
-#search-results .permalink span { color: var(--color-link); text-decoration: underline }
+#search-results message-meta, #search-results .permalink {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: .3rem;
+}
+#search-results .message--me :is(message-meta, .permalink) { flex-direction: row-reverse }
+#search-results .message__author, #search-results .permalink span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#search-results .message__author { flex: none; max-width: 45% }
+#search-results .permalink time { flex: none }
+#search-results .permalink span { color: var(--color-link); text-decoration: underline; order: 2 }
+#search-results .permalink:has(span)::before { content: "→"; order: 1 }
+#search-results .message--me .permalink:has(span)::before { content: "←" }
 @media (width > 48rem) {
   .search-tools { left: .9375rem; top: 1.5rem; z-index: 1 }
   #app-logo { --footer-height: 5.6rem; box-sizing: border-box }

@@ -953,7 +953,7 @@ export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb > /dev/null
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
-for probe in composer setup_trace room_routes search moderation attachment_edit sound sound_browser code badge ping visibility scroll upload; do
+for probe in composer setup_trace room_routes search search_browser moderation attachment_edit sound sound_browser code badge ping visibility scroll upload; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb

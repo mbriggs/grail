@@ -152,7 +152,20 @@ try {
   const field = page.getByRole("searchbox",{name:"Search"})
   const reset = page.getByRole("button",{name:"Clear search field"})
   const posts = page.locator("#search-results article")
+  async function checkHeading(article, own) {
+    const label = article.locator(".permalink span")
+    const author = article.locator(".message__author")
+    await article.getByRole("link",{name:/Private( planning){14}/}).waitFor()
+    const arrow = await article.locator(".permalink").evaluate(link => getComputedStyle(link,"::before").content)
+    assert.equal(arrow, JSON.stringify(own ? "←" : "→"))
+    assert.ok(await author.evaluate(node => node.scrollWidth <= node.clientWidth), "short author stays readable")
+    const room = await label.boundingBox()
+    const name = await author.boundingBox()
+    assert.equal(room.x < name.x, own, "room label belongs on the far side of the author")
+    assert.ok(room.height < 30 && Math.abs(room.y - name.y) < 4, "single-line search heading")
+  }
   async function checkResults(width) {
+    await checkHeading(posts.first(),false)
     await checkMentions(posts,8)
     // Once's unthreaded single-line results are about 87 CSS pixels apart.
     const pitch = await posts.evaluateAll(items => items[10].getBoundingClientRect().top - items[9].getBoundingClientRect().top)
@@ -201,7 +214,10 @@ try {
   await author.emulateMedia({reducedMotion:"reduce"})
   const authorPosts = author.locator("#search-results article")
   await checkMentions(authorPosts,7)
+  await checkHeading(authorPosts.first(),true)
   assert.equal(await authorPosts.nth(7).evaluate(card => getComputedStyle(card).animationName),"none")
+  await author.setViewportSize({width:375,height:720})
+  await checkHeading(authorPosts.first(),true)
   await author.close()
   const link = posts.last().getByRole("link",{name:/Private/})
   assert.equal(await link.getAttribute("href"),"/rooms/"+room+"/@12")

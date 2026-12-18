@@ -256,7 +256,7 @@ func TestDirectSearchCards(t *testing.T) {
 		if !strings.Contains(page, titleAttr) {
 			t.Fatal("missing author bio in search")
 		}
-		if !strings.Contains(page, "Shared agenda") || !strings.Contains(page, "→ <span>"+participants+"</span>") || strings.Contains(page, "Message options") {
+		if !strings.Contains(page, "Shared agenda") || !strings.Contains(page, "</time><span>"+participants+"</span></a>") || strings.Contains(page, "Message options") {
 			t.Fatalf("expected a read-only result naming %q", participants)
 		}
 	}
@@ -404,7 +404,7 @@ func TestBrowserSearch(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE users SET bio='Tools & "support"' WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}
-	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private" + strings.Repeat(" planning", 14), Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
