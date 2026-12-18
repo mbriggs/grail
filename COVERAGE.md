@@ -6833,7 +6833,11 @@ forms. The form received 503 during the import and 201 after release.
 [Bot history](examples/once/web/bot_history_test.go) walks 82 messages
 with identical timestamps in both directions. Grail breaks ties by ID.
 Removing the extra row from the query lost the next link and failed the
-test. [A second WAL connection](examples/once/chat/history_test.go)
+test. Moving credential verification into the page snapshot reduced an
+empty history request from seven SQLite calls to five. A malformed cursor
+initially returned 400 to a nonmember. The test requires 404 and still
+expects a login redirect without credentials.
+[A second WAL connection](examples/once/chat/history_test.go)
 deletes a post between the count and page reads. The first snapshot sees
 both and the next sees neither. Once's bot controller, message pagination
 and room counter suites passed 38 tests with 134 assertions.

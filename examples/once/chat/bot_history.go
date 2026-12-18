@@ -29,20 +29,8 @@ const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''
  FROM messages m JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + `
  LEFT JOIN message_files f ON f.message_id=m.id` + historyMembership
 
-// The credential, membership, total and posts must agree even when the
-// room changes while a client is fetching a page.
-func (h History) BotPage(ctx context.Context, db *sql.DB, key string) (BotPage, error) {
-	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (BotPage, error) {
-		id, err := accounts.AuthenticateBot(ctx, reader, key)
-		if err != nil {
-			return BotPage{}, err
-		}
-		h.Viewer = id
-		return h.botPage(ctx, reader)
-	})
-}
-
-func (h History) botPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
+// BotPage reads membership, total and posts in the caller's authenticated snapshot.
+func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
 	var total int64
 	err := sqlite.ScanRow(ctx, db, `SELECT r.messages_count FROM rooms r JOIN memberships m ON m.room_id=r.id WHERE r.id=? AND m.user_id=?`, []any{h.Room, h.Viewer}, &total)
 	if err != nil {

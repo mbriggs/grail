@@ -99,12 +99,12 @@ func TestBotHistorySnapshot(t *testing.T) {
 	probe := &historyProbe{writer: db, match: "FROM messages m"}
 	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (BotPage, error) {
 		probe.DB = reader
-		return h.botPage(ctx, probe)
+		return h.BotPage(ctx, probe)
 	})
 	if err != nil || probe.reads != 2 || page.Total != 1 || len(page.Posts) != 1 || page.Posts[0].Body.Text != "hello" {
 		t.Fatalf("%d reads, page %v: %v", probe.reads, page, err)
 	}
-	if fresh, err := h.botPage(ctx, db); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
+	if fresh, err := h.BotPage(ctx, db); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
 		t.Fatal("stale after commit", fresh, err)
 	}
 }
@@ -171,7 +171,7 @@ func TestHistoryBoundary(t *testing.T) {
 	check := func(first int64, more bool) {
 		t.Helper()
 		probe := &historyProbe{DB: db}
-		page, err := h.botPage(ctx, probe)
+		page, err := h.BotPage(ctx, probe)
 		if err != nil || page.More != more || len(page.Posts) != 40 || probe.reads != 2 {
 			t.Fatalf("bot page: %d posts, more=%v, reads=%d: %v", len(page.Posts), page.More, probe.reads, err)
 		}

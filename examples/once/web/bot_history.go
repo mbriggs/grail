@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/chat"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -47,18 +48,33 @@ func (c *BotAccess) message(p chat.BotPost) apiMessage {
 }
 
 func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
-	h := chat.History{Room: c.Room, Host: c.Request.Host}
+	h := chat.History{Host: c.Request.Host}
 	if !historyCursor(c.Query, &h) || h.Around != 0 {
+		// A rejected cursor has no page query to check membership.
+		if halt, err := c.authorizeRoom(ctx); halt != nil || err != nil {
+			return halt, err
+		}
 		return web.Head(400), nil
 	}
-	page, err := h.BotPage(ctx, c.DB, c.key)
-	if err != nil {
-		return botFailure(err)
-	}
+	// Pin credentials, membership, count and posts to the same snapshot.
+	return sqlite.Snapshot(ctx, c.DB, func(db sqlite.DB) (web.Response, error) {
+		if halt, err := c.authenticate(ctx, db); err != nil || halt != nil {
+			return halt, err
+		}
+		h.Room, h.Viewer = c.Room, c.actor
+		page, err := h.BotPage(ctx, db)
+		if err != nil {
+			return botFailure(err)
+		}
+		return c.history(page, h.After != 0), nil
+	})
+}
+
+func (c *BotMessages) history(page chat.BotPage, newer bool) web.Response {
 	c.Header().Set("X-Total-Count", strconv.FormatInt(page.Total, 10))
 	if page.More {
 		param, id := "before", page.Posts[0].ID
-		if h.After != 0 {
+		if newer {
 			param, id = "after", page.Posts[len(page.Posts)-1].ID
 		}
 		key := "bot"
@@ -72,5 +88,5 @@ func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
 	for i, p := range page.Posts {
 		messages[i] = c.message(p)
 	}
-	return web.RenderJSON(messages, 200), nil
+	return web.RenderJSON(messages, 200)
 }

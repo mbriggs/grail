@@ -8,6 +8,10 @@ import (
 
 type BotBoosts struct{ BotAccess }
 
+func (*BotBoosts) Filters() web.Filters[*BotBoosts] {
+	return web.Filters[*BotBoosts]{{Before: (*BotBoosts).authorizeRoom}}
+}
+
 func (c BotBoosts) actions() web.Actions {
 	c.Views = loadViews(appendBoost, removeBoost)
 	return web.BindActions(c, web.Methods[*BotBoosts]{Create: (*BotBoosts).Create, Destroy: (*BotBoosts).Destroy})

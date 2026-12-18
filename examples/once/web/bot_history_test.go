@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -22,7 +23,8 @@ func TestBotHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	pool, calls := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,12 +41,17 @@ func TestBotHistory(t *testing.T) {
 		return client.Do(req, code)
 	}
 	get(api, false, 302)
+	get(api+"?after=bad", false, 302)
 	for _, key := range []string{"bot_key", "bot%5Fkey"} {
 		if w := get("/rooms/1/messages?"+key+"="+bot.Key(), false, 403); w.Header().Get("Location") != "" {
 			t.Fatal("redirected a bot credential")
 		}
 	}
+	calls()
 	empty := get(path, false, 200)
+	if n := calls(); n != 5 {
+		t.Errorf("empty history used %d calls, want snapshot, credential, membership with count, page and commit", n)
+	}
 	if empty.Body.String() != "[]\n" || empty.Header().Get("X-Total-Count") != "0" || empty.Header().Get("Link") != "" {
 		t.Fatal(empty.Body.String(), empty.Header())
 	}
@@ -178,4 +185,5 @@ func TestBotHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	get(api, true, 404)
+	get(api+"?after=bad", true, 404)
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/chat"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -30,10 +31,6 @@ type BotAccess struct {
 	target   chat.BotMessage
 }
 
-func (*BotAccess) Filters() web.Filters[*BotAccess] {
-	return web.Filters[*BotAccess]{{Before: (*BotAccess).authenticate}}
-}
-
 func headerKey(r *http.Request) string {
 	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	switch {
@@ -46,7 +43,7 @@ func headerKey(r *http.Request) string {
 	return ""
 }
 
-func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
+func (c *BotAccess) authenticate(ctx context.Context, db sqlite.DB) (web.Response, error) {
 	c.Header().Set("Cache-Control", "no-store")
 	c.Header().Set("Referrer-Policy", "no-referrer")
 	room, err := web.PathID(c.Request, "room")
@@ -57,38 +54,50 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 		if key == "" || key == "bot" {
 			continue
 		}
-		id, err := accounts.AuthenticateBot(ctx, c.DB, key)
+		id, err := accounts.AuthenticateBot(ctx, db, key)
 		if err == accounts.ErrUnauthorized {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		ok, err := chat.Member(ctx, c.DB, id, room)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, sql.ErrNoRows
-		}
 		c.Room, c.key, c.byHeader = room, key, i == 0
 		c.actor = id
-		if c.Request.PathValue("message") != "" {
-			id, err := web.PathID(c.Request, "message")
-			if err != nil {
-				return nil, err
-			}
-			c.target = chat.BotMessage{Room: room, ID: id, Host: c.Request.Host, Key: key}
-		}
 		return nil, nil
 	}
 	return c.Redirect("/session/new"), nil
+}
+
+// Check access before consuming a request body. Writes recheck under the writer lock.
+func (c *BotAccess) authorizeRoom(ctx context.Context) (web.Response, error) {
+	if halt, err := c.authenticate(ctx, c.DB); halt != nil || err != nil {
+		return halt, err
+	}
+	ok, err := chat.Member(ctx, c.DB, c.actor, c.Room)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	if c.Request.PathValue("message") != "" {
+		id, err := web.PathID(c.Request, "message")
+		if err != nil {
+			return nil, err
+		}
+		c.target = chat.BotMessage{Room: c.Room, ID: id, Host: c.Request.Host, Key: c.key}
+	}
+	return nil, nil
 }
 
 type BotMessages struct {
 	BotAccess
 	limit   chat.AttachmentLimit
 	uploads *web.UploadLimit
+}
+
+func (*BotMessages) Filters() web.Filters[*BotMessages] {
+	return web.Filters[*BotMessages]{{Before: (*BotMessages).authorizeRoom, Except: []string{"Index"}}}
 }
 
 func (c BotMessages) actions() web.Actions {
