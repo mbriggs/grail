@@ -1,6 +1,19 @@
 require "test_helper"
 
 class GrailSearchTest < ActionDispatch::IntegrationTest
+  test "blank autocomplete terms show the directory and preserve nonblank spaces" do
+    sign_in :david
+    get autocompletable_users_url(format: :json)
+    ids = response.parsed_body.pluck("value")
+    assert_includes ids, users(:david).id
+    get autocompletable_users_url(format: :json), params: { filter: " ", query: "\u00a0\t" }
+    assert_equal ids, response.parsed_body.pluck("value")
+    get autocompletable_users_url, params: { query: "\u00a0" }
+    assert_select "lexxy-prompt-item[search=David]"
+    get autocompletable_users_url(format: :json), params: { query: " David " }
+    assert_empty response.parsed_body
+  end
+
   test "nested lists and captions replace the indexed text on edit" do
     messages = rooms(:designers).messages
     body = "<section><blockquote><p>Plan <b>ahead</b></p></blockquote><ol><li>Review<ul><li>Ship</li></ul></li></ol></section>"

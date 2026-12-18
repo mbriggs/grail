@@ -253,10 +253,20 @@ func TestChatDirectory(t *testing.T) {
  INSERT INTO memberships(room_id,user_id) VALUES(1,2),(1,3),(1,4)`); err != nil {
 		t.Fatal(err)
 	}
+	pool, calls := testdb.SQLiteQueries(t, db)
 	for _, room := range []int64{0, 1} {
-		page, err := (UserSearch{RoomID: room}).Suggestions(ctx, db, 1)
+		calls()
+		page, err := (UserSearch{RoomID: room}).Suggestions(ctx, pool, 1)
+		if n := calls(); n != 2 {
+			t.Errorf("room %d used %d reads, want signing key and authorized directory", room, n)
+		}
 		if err != nil || len(page.Users) != 2 || page.Users[0].Name != "Ada" || page.Users[1].Name != "Zoe" || !strings.HasSuffix(page.Users[0].Avatar, "?v=p11") {
 			t.Fatalf("room %d expected Ada with photo version 17 and Zoe, got %d suggestions, %v", room, len(page.Users), err)
+		}
+		for _, viewer := range []int64{3, 4} {
+			if _, err := (UserSearch{RoomID: room}).Suggestions(ctx, db, viewer); !errors.Is(err, sql.ErrNoRows) {
+				t.Errorf("inactive viewer %d in room %d: %v", viewer, room, err)
+			}
 		}
 		for _, kind := range []string{Open, Closed} {
 			people, err := roomPeople(ctx, db, 1, room, kind)

@@ -6421,14 +6421,18 @@ and Inventory, including nine lines saved in WarehouseSlots. Ignoring
 Rows.Err returned a partial slice on integer overflow and failed
 TestCollect. Build costs and allocation changes remain unmeasured.
 
-All five Once autocomplete controller tests passed. StartingPingsTest
+Both Once autocomplete controllers and the [search probes](examples/once/testdata/grail_search_test.rb)
+passed 13 tests. StartingPingsTest
 timed out at sidebar sign-in twice and passed with a diagnostic 15-second
 Capybara wait. Grail's TestBrowserRoomPeople failed on the missing
 combobox before the port and passed twice after. TestPingSuggestions
 checks the result cap, Unicode, revoked access and directory fallback.
-Live Once requests confirmed that blank room IDs, including Unicode
-whitespace, use the directory. Grail returned 404 before the fix and
-still rejects duplicate IDs even when the first is blank.
+Live Once requests confirmed that blank room IDs and blank search terms,
+including Unicode whitespace, use the directory. Before the fixes Grail
+returned 404 for a blank room and no matches for a blank fallback query.
+Duplicate IDs still fail. TestChatDirectory caught inactive viewers receiving
+global suggestions. Checking access in the directory query also cut room
+lookups from three reads to two, including the signing key.
 The JSON client inserts names as text instead of parsing HTML entities.
 Both pickers share keyboard and request handling in Campfire. The normal
 ping form skips the directory query. Each search returns up to 20 people

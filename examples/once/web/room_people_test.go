@@ -81,6 +81,12 @@ func TestPingSuggestions(t *testing.T) {
 		return s.Do(r, status)
 	}
 	second := s.Get(path+"?filter=visitor&page=2", 200)
+	if body := s.Get(path+"?query=%C2%A0", 200).Body.String(); strings.Count(body, "<lexxy-prompt-item ") != 20 {
+		t.Error("blank query hid the HTML directory")
+	}
+	if page := getJSON("filter=+&query=%C2%A0%09", 200); page.Header().Get("X-Total-Count") != "24" {
+		t.Error("blank fallback query hid the JSON directory", page.Header())
+	}
 	if strings.Count(second.Body.String(), "<lexxy-prompt-item ") != 1 || second.Header().Get("X-Total-Count") != "" {
 		t.Fatal(second.Header(), second.Body)
 	}
@@ -101,6 +107,7 @@ func TestPingSuggestions(t *testing.T) {
 		{"room_id=&query=дав", 1, "Давид"},
 		{"room_id=+%C2%A0&query=дав", 1, "Давид"},
 		{"filter=+&query=дав", 1, "Давид"},
+		{"query=+Давид+", 0, ""},
 		{"query=visitor", 20, "Visitor"},
 		{"query=visitor&page=2", 1, "Visitor"},
 		{"room_id=1&filter=ДАВ", 0, ""},

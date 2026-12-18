@@ -89,33 +89,45 @@ type SuggestionPage struct {
 	More  bool
 }
 
-func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
-	scope := ""
-	var args []any
-	if s.RoomID != 0 {
-		if _, err := RoomHeader(ctx, db, viewer, s.RoomID); err != nil {
-			return SuggestionPage{}, err
-		}
-		scope = ` JOIN memberships m ON u.id=m.user_id
- JOIN memberships viewer ON viewer.room_id=m.room_id AND viewer.user_id=?
- WHERE m.room_id=?`
-		args = []any{viewer, s.RoomID}
+// Both pickers ignore blank input but preserve spaces in a search term.
+func pickerTerm(query string) string {
+	if strings.TrimSpace(query) == "" {
+		return ""
 	}
+	return query
+}
+
+func (s UserSearch) directory(ctx context.Context, db *sql.DB, viewer int64) (*sql.Rows, error) {
+	query := `SELECT u.id,u.name,u.avatar_version FROM chat_directory u
+ JOIN chat_directory viewer ON viewer.id=?`
+	args := []any{viewer}
+	if s.RoomID != 0 {
+		query += ` JOIN memberships m ON u.id=m.user_id
+ JOIN memberships access ON access.room_id=m.room_id AND access.user_id=viewer.id
+ WHERE m.room_id=?`
+		args = append(args, s.RoomID)
+	}
+	return db.QueryContext(ctx, query+" ORDER BY lower(u.name),u.id", args...)
+}
+
+func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,u.avatar_version FROM chat_directory u`+scope+` ORDER BY lower(u.name),u.id`, args...)
+	rows, err := s.directory(ctx, db, viewer)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
 	defer rows.Close()
 	fold := cases.Fold()
-	query := fold.String(s.Query)
+	query := fold.String(pickerTerm(s.Query))
 	const size = 20
 	offset := int64(max(s.Page, 1)-1) * size
 	page := SuggestionPage{Users: []Suggestion{}}
+	visible := false
 	for (s.Count || len(page.Users) < size) && rows.Next() {
+		visible = true
 		var id int64
 		var name string
 		var version sql.NullInt64
@@ -124,7 +136,7 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		}
 		// SQLite TEXT can contain malformed bytes from an imported directory.
 		name = strings.ToValidUTF8(name, "\uFFFD")
-		if !strings.Contains(fold.String(name), query) {
+		if query != "" && !strings.Contains(fold.String(name), query) {
 			continue
 		}
 		page.Total++
@@ -141,8 +153,15 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		}
 		page.Users = append(page.Users, Suggestion{ID: id, Name: name, Token: token, Avatar: avatar})
 	}
+	if err := rows.Err(); err != nil {
+		return SuggestionPage{}, err
+	}
+	// An authorized directory always includes the viewer before filtering.
+	if !visible {
+		return SuggestionPage{}, sql.ErrNoRows
+	}
 	page.More = page.Total > offset+size
-	return page, rows.Err()
+	return page, nil
 }
 
 type EmojiSuggestion struct {
@@ -163,30 +182,21 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(query) == "" {
-		query = ""
-	}
-	rows, err := db.QueryContext(ctx, `SELECT id,name FROM custom_emojis WHERE instr(name,?1)>0
- ORDER BY instr(name,?1)=1 DESC,name LIMIT 20`, strings.ToLower(query))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var list []EmojiSuggestion
-	for rows.Next() {
+	const matches = `SELECT id,name FROM custom_emojis WHERE instr(name,?1)>0
+ ORDER BY instr(name,?1)=1 DESC,name LIMIT 20`
+	return sqlite.Collect(ctx, db, matches, []any{strings.ToLower(pickerTerm(query))}, func(row sqlite.Row) (EmojiSuggestion, error) {
 		var e EmojiSuggestion
-		if err := rows.Scan(&e.ID, &e.Name); err != nil {
-			return nil, err
+		if err := row.Scan(&e.ID, &e.Name); err != nil {
+			return e, err
 		}
 		token, err := keys.emoji.Sign(strconv.FormatInt(e.ID, 10), time.Time{})
 		if err != nil {
-			return nil, err
+			return e, err
 		}
 		// A colon here looks like a URL scheme to the editor sanitizer.
 		e.Token = "emoji." + token
-		list = append(list, e)
-	}
-	return list, rows.Err()
+		return e, nil
+	})
 }
 
 var ErrBody = errors.New("invalid message body")
