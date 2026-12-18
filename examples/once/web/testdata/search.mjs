@@ -151,6 +151,14 @@ try {
   await page.reload()
   assert.equal(await posts.count(),0)
   assert.equal(await recent.count(),1)
+  // requestSubmit() without a button must still ask before clearing history.
+  let question
+  page.once("dialog", dialog => {
+    question = dialog.message()
+    return dialog.dismiss()
+  })
+  await clear.evaluate(button => button.form.requestSubmit())
+  assert.equal(question, "Are you sure you want to clear your recent searches?")
   page.once("dialog", d=>d.dismiss())
   await clear.click()
   assert.equal(await recent.count(),1)

@@ -13,7 +13,7 @@
 		{% end %}
 		{% if len(data.Recent) > 0 %}
 			{% render "shared/form", view.Submission("/searches/clear", "DELETE") do %}
-				<button aria-label="Clear recent searches" title="Clear recent searches"><img src="/assets/broom.svg" alt="" width="20" height="20"></button>
+				<button data-confirm="Are you sure you want to clear your recent searches?" aria-label="Clear recent searches" title="Clear recent searches"><img src="/assets/broom.svg" alt="" width="20" height="20"></button>
 			{% end %}
 		{% end %}
 	</nav>

@@ -1,4 +1,6 @@
 document.addEventListener("submit", event => {
-  const question = event.submitter?.dataset.confirm
+  // requestSubmit() can submit a destructive form without a button.
+  const button = event.submitter ?? event.target.querySelector("button[data-confirm]")
+  const question = button?.dataset.confirm
   if (question && !window.confirm(question)) event.preventDefault()
 })
