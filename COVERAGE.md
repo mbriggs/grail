@@ -7984,6 +7984,14 @@ raised the latter to 1,035 and failed the test. One push job delivered
 once per remaining device and skipped a membership removed during the
 first batch. Once passed 21 push, creation and mention tests.
 
+Once’s Room::MessagePusher merges User.active into its subscription
+query. Chat shares that rule across room and test sends through
+active_push_devices (51 generated lines). Bypassing the view sent two
+room notifications and one test to a banned user. TestRoomPush and
+TestDeviceExpiry caught both. SQLite kept the membership range scan
+and per-user device sort. Once’s push, pool and persistent request
+suites passed 20 tests with 72 assertions.
+
 TestPushRevocation removes a member during the first ten sends.
 Restoring the 100-device snapshot sent a later device the message
 and exposed the removed name to another member. Checking ten at a

@@ -185,6 +185,15 @@ func TestDeviceExpiry(t *testing.T) {
 		}
 		return webpush.ErrExpired
 	})
+	// A queued test must observe the same account suspension as a room post.
+	check(TestNotification(ctx, db, 1, 1))
+	_, err = db.Exec("UPDATE users SET status='banned' WHERE id=1")
+	check(err)
+	if ok, err := poll(ctx); !ok || err != nil || attempts.Load() != 0 {
+		t.Fatal("test sent after ban", ok, err, attempts.Load())
+	}
+	_, err = db.Exec("UPDATE users SET status='active' WHERE id=1")
+	check(err)
 	for _, keep := range []bool{true, false} {
 		check(TestNotification(ctx, db, 1, 1))
 		if ok, err := poll(ctx); !ok || err != nil {

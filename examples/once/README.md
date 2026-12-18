@@ -167,11 +167,16 @@ depends on room membership, mentions and presence. Chat owns the
 [room_presences view](db/migrate/20261217195000_room_presences.sql).
 It joins visits to the same user’s session and exposes only room and user
 IDs and the two deadlines. Unread badges check presence at posting time.
+Room posts and test notifications both read Chat’s
+[active_push_devices view](db/migrate/20261218104500_active_push_devices.sql).
+Banning someone suspends delivery and keeps their registrations for
+when they return. The view leaves browser details in Accounts.
 The worker checks membership, presence and mention names before each
 group of up to ten concurrent deliveries. Removing a member takes
 effect for the next group. It cannot recall messages already handed
 to the current group. [Device expiry](accounts/push.go) checks whether
-the device registered again during delivery.
+the device registered again during delivery. An HTTP 410 removes only
+the registration that was sent. A 404 or 429 leaves it in place.
 Each failed device produces its own `campfire.push` report. The worker
 continues sending to the other devices. Interrupting the worker during
 delivery can still cause a retry of the whole job.

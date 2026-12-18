@@ -121,11 +121,11 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 
 // Seek by room membership first. Ordering by device alone would sort
 // the whole room again for every page.
-const roomDevices = ` JOIN memberships m ON m.user_id=u.id AND m.room_id=?
- WHERE (m.user_id,p.id)>(?,?) AND u.status='active' AND u.id<>?
- AND (m.involvement='everything' OR (m.involvement='mentions' AND u.id IN (SELECT value FROM json_each(?))))
+const roomDevices = ` JOIN memberships m ON m.user_id=p.user_id AND m.room_id=?
+ WHERE (m.user_id,p.id)>(?,?) AND p.user_id<>?
+ AND (m.involvement='everything' OR (m.involvement='mentions' AND p.user_id IN (SELECT value FROM json_each(?))))
  AND NOT EXISTS (SELECT 1 FROM room_presences v
- WHERE v.room_id=m.room_id AND v.user_id=u.id AND v.present_until>=? AND v.expires_at>?)
+ WHERE v.room_id=m.room_id AND v.user_id=m.user_id AND v.present_until>=? AND v.expires_at>?)
  ORDER BY m.user_id,p.id LIMIT ?`
 
 func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCursor, mentions string) ([]destination, error) {
@@ -135,7 +135,7 @@ func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCurso
 
 const deviceBadges = `SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,
  (SELECT count(*) FROM memberships WHERE user_id=p.user_id AND unread_at IS NOT NULL)
- FROM push_subscriptions p JOIN users u ON u.id=p.user_id
+ FROM active_push_devices p
 `
 
 func destinations(ctx context.Context, db sqlite.DB, where string, args ...any) ([]destination, error) {
@@ -221,7 +221,7 @@ func TestNotification(ctx context.Context, db *sql.DB, user, device int64) error
 
 func (j pushJob) test(ctx context.Context, db sqlite.DB) (pushBatch, error) {
 	var b pushBatch
-	devices, err := destinations(ctx, db, `WHERE p.id=? AND p.user_id=? AND u.status='active'`, j.Device, j.User)
+	devices, err := destinations(ctx, db, `WHERE p.id=? AND p.user_id=?`, j.Device, j.User)
 	if err != nil {
 		return b, err
 	}

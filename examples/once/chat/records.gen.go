@@ -10,6 +10,57 @@ import (
 	"slices"
 )
 
+type ActivePushDevice struct {
+	ID        *int64  `db:"id"`
+	UserID    *int64  `db:"user_id"`
+	Endpoint  *string `db:"endpoint"`
+	P256dhKey *string `db:"p256dh_key"`
+	AuthKey   *string `db:"auth_key"`
+	UpdatedAt *int64  `db:"updated_at"`
+}
+
+type opsActivePushDevice struct{}
+
+var batchesActivePushDevice = record.BatchSchema[ActivePushDevice]{Keys: []record.BatchKey{}, Columns: map[string]func(*ActivePushDevice) any{}}
+
+func relationActivePushDevice() sqlite.Relation[ActivePushDevice] {
+	return sqlite.FromView[ActivePushDevice]("", "active_push_devices", []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "updated_at"}, func(row *ActivePushDevice) []any {
+		return []any{&row.ID, &row.UserID, &row.Endpoint, &row.P256dhKey, &row.AuthKey, &row.UpdatedAt}
+	}).WithBatchSchema(&batchesActivePushDevice)
+}
+
+type tableActivePushDevice struct {
+	sqlite.Relation[ActivePushDevice]
+	opsActivePushDevice
+	ID        arel.Number[*ActivePushDevice, int64, int64, float64]
+	UserID    arel.Number[*ActivePushDevice, int64, int64, float64]
+	Endpoint  arel.SQLiteText[*ActivePushDevice]
+	P256dhKey arel.SQLiteText[*ActivePushDevice]
+	AuthKey   arel.SQLiteText[*ActivePushDevice]
+	UpdatedAt arel.Number[*ActivePushDevice, int64, int64, float64]
+}
+
+var ActivePushDevices = tableActivePushDevice{
+	Relation:  relationActivePushDevice(),
+	ID:        arel.NumericColumn[*ActivePushDevice, int64, int64, float64]("id"),
+	UserID:    arel.NumericColumn[*ActivePushDevice, int64, int64, float64]("user_id"),
+	Endpoint:  arel.SQLiteTextColumn[*ActivePushDevice]("endpoint"),
+	P256dhKey: arel.SQLiteTextColumn[*ActivePushDevice]("p256dh_key"),
+	AuthKey:   arel.SQLiteTextColumn[*ActivePushDevice]("auth_key"),
+	UpdatedAt: arel.NumericColumn[*ActivePushDevice, int64, int64, float64]("updated_at"),
+}
+
+func (opsActivePushDevice) Diff(before, after *ActivePushDevice) record.Diff[ActivePushDevice] {
+	var d record.Diff[ActivePushDevice]
+	record.CompareNullable(&d, &ActivePushDevices.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &ActivePushDevices.UserID, before.UserID, after.UserID)
+	record.CompareNullable(&d, &ActivePushDevices.Endpoint, before.Endpoint, after.Endpoint)
+	record.CompareNullable(&d, &ActivePushDevices.P256dhKey, before.P256dhKey, after.P256dhKey)
+	record.CompareNullable(&d, &ActivePushDevices.AuthKey, before.AuthKey, after.AuthKey)
+	record.CompareNullable(&d, &ActivePushDevices.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	return d
+}
+
 type Boost struct {
 	revision  *Boost   `db:"-" json:"-"`
 	ID        int64    `db:"id"`
