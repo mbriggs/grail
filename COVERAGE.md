@@ -5731,10 +5731,13 @@ forged user and topic fields and subscription after logout.
 [Room rendering](examples/campfire/web/history_test.go) took seven SQLite
 statements on both reads at 1, 20, 40 and 41 messages with distinct emoji
 shared by each message and its boost. Separate catalog lookups took eight
-and failed all eight checks. Both apps rendered up to 40 pairs.
+and failed all eight checks. Both apps rendered posts 2–82 around post 42
+and 44–83 after its deletion. The permalink took seven statements and the
+fallback took eight. Each visible boost carried its own post’s emoji.
+Reducing the forward window by one failed the comparison at 80 cards.
 The [Rails probe](examples/campfire/testdata/grail_room_queries_test.rb)
-passed 25 assertions and counted 2, 21, 41 and 41 uncached emoji queries
-on first reads. Rails served the smaller repeats without SQL.
+passed 49 assertions and counted 2, 21, 41, 41, 82 and 41 uncached emoji
+queries on first reads. Rails served the smaller repeats without SQL.
 
 Two PostgreSQL prototype checks now run independently in
 [TestAssociations](recordgen/testdata/preload_revision_test.go).

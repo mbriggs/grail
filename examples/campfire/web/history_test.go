@@ -23,7 +23,30 @@ func TestRoomQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, token)
-	for n := 1; n <= 41; n++ {
+	// Session, BEGIN, room, messages, boosts, emoji catalog, COMMIT.
+	// A deleted anchor needs one extra read for the latest messages.
+	check := func(path string, first, last int, statements int64) {
+		t.Helper()
+		for pass := range 2 {
+			queries()
+			page := client.Get(path, 200).Body.String()
+			if got := queries(); got != statements {
+				t.Errorf("%s posts %d–%d, pass %d used %d statements, want %d", path, first, last, pass, got, statements)
+			}
+			cards := strings.Split(page, `<article class="message" id="message_`)[1:]
+			if len(cards) != last-first+1 {
+				t.Fatalf("%s: got %d cards, want posts %d–%d", path, len(cards), first, last)
+			}
+			for i, card := range cards {
+				id := first + i
+				if !strings.HasPrefix(card, fmt.Sprintf(`%d"`, id)) || strings.Count(card, `id="boost_`) != 1 ||
+					strings.Count(card, fmt.Sprintf(`alt=":item%d:"`, id)) != 2 {
+					t.Fatalf("%s: expected post %d and its boost with matching emoji", path, id)
+				}
+			}
+		}
+	}
+	for n := 1; n <= 83; n++ {
 		// Alternate creators and boosters. Each pair uses a different
 		// shortcode so caching a single emoji cannot hide extra reads.
 		code := fmt.Sprintf("item%d", n)
@@ -37,22 +60,16 @@ func TestRoomQueries(t *testing.T) {
 		if _, err := db.Exec("INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(?,?,?,?)", n, 2-n%2, ":"+code+":", n); err != nil {
 			t.Fatal(err)
 		}
-		if n != 1 && n != 20 && n < 40 {
-			continue
-		}
-		for pass := range 2 {
-			queries()
-			page := client.Get("/rooms/1", 200).Body.String()
-			// Session, BEGIN, room, messages, boosts, emoji catalog, COMMIT.
-			if got := queries(); got != 7 {
-				t.Errorf("%d messages, pass %d used %d statements, want 7", n, pass, got)
-			}
-			visible := min(n, 40)
-			if strings.Count(page, `<article class="message"`) != visible || strings.Count(page, `id="boost_`) != visible || strings.Count(page, `class="custom-emoji"`) != 2*visible {
-				t.Fatalf("expected %d visible messages and boosts with emoji", visible)
-			}
+		switch n {
+		case 1, 20, 40, 41:
+			check("/rooms/1", max(1, n-39), n, 7)
 		}
 	}
+	check("/rooms/1/@42", 2, 82, 7)
+	if _, err := db.Exec("DELETE FROM messages WHERE id=42"); err != nil {
+		t.Fatal(err)
+	}
+	check("/rooms/1/@42", 44, 83, 8)
 }
 
 func TestTimelineAccess(t *testing.T) {

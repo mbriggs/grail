@@ -42,7 +42,7 @@ internal/campfirepg.TestRoomPublication examples/campfire/web.TestRoomPublicatio
 internal/campfirepg/web.TestAssetDeployment web.TestLogicalAsset web.TestAssetSnapshot examples/campfire/web.TestRegistrationAssets
 internal/campfirepg/web.TestProfileSections examples/campfire/web.TestProfileSections
 internal/campfirepg/web.TestProfileStaging examples/campfire/web.TestProfileStaging
-internal/campfirepg/web.TestHistoryRefresh examples/campfire/chat.TestPermalinkPlan examples/campfire/chat.TestPermalinkWindow examples/campfire/web.TestMessageHistory
+internal/campfirepg/web.TestHistoryRefresh examples/campfire/chat.TestPermalinkPlan examples/campfire/chat.TestPermalinkWindow examples/campfire/web.TestMessageHistory examples/campfire/web.TestRoomQueries
 internal/campfirepg/web.TestPermalinkSnapshot examples/campfire/chat.TestPermalinkSnapshot
 internal/campfirepg/web.TestTimelineDuringReload examples/campfire/web.TestTimelineDuringReload
 internal/campfirepg/web.TestRoomMethods examples/campfire/web.TestRoomMethods
