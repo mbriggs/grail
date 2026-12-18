@@ -86,7 +86,7 @@ main a { color: inherit }
 #room-menu a:hover { text-decoration: underline }
 #room-menu > form { min-width: 0 }
 #shared-rooms > div { margin-bottom: .5rem }
-#shared-rooms a, #room-menu > a, main > button, main > form > button, .message form > button:not(.btn) {
+#shared-rooms a, #room-menu > a, main > button, main > form > button, :is(.boost-form, .boost-delete) > button {
   display: inline-block;
   width: fit-content;
   padding: .54rem 1rem;

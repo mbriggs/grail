@@ -6097,6 +6097,11 @@ Once’s menu, boost and offline removal suites passed 10 tests with
 80 assertions. Its file
 menu at 390 and 1280 CSS pixels used eight reactions and New boost in
 three columns, then download, share and copy. Grail keeps visible labels.
+Comparing viewer screenshots at both widths exposed white text on white
+buttons. At 320px a failed share also overlapped Close. TestBrowserMessageFiles
+caught both and checks that closing the menu aborts a download and clears
+a pending retry. Rails Campfire passed 15 menu, upload and sharing tests
+(85 assertions). Both browsers used a simulated share sheet.
 The old Quick boost control
 failed the first Message options click. Chromium checks lazy creation,
 reopening, dismissal, clipboard contents, editing permissions and file

@@ -123,6 +123,9 @@ try {
     await page.getByRole("button",{name:"Message options"}).click()
     const menu = page.locator(".message__actions-menu")
     await menu.waitFor()
+    const cells = await menu.locator(".quick-boosts > *").evaluateAll(items => items.map(item => item.offsetWidth))
+    assert.equal(cells.length,9)
+    assert.ok(Math.max(...cells) - Math.min(...cells) <= 1, String(cells))
     assert.equal(await menu.getByRole("link",{name:"Download"}).evaluate(a=>a.href),await picture.evaluate(a=>a.href))
     assert.equal(await menu.getByRole("button",{name:"Reply"}).count(),0)
     const menuShare = menu.getByRole("button",{name:"Share",exact:true})
@@ -144,9 +147,21 @@ try {
   assert.ok(Math.abs(imageBox.y + imageBox.height / 2 - 422) < 2)
   const download = viewer.getByRole("link",{name:"Download file"})
   const close = viewer.getByRole("button",{name:"Close image viewer"})
-  for (const control of [close, download, share]) await control.click({trial:true})
-  assert.ok((await download.boundingBox()).y > 750)
-  if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-390.png"})
+  for (const width of [1280,390]) {
+    await page.setViewportSize({width,height:844})
+    for (const control of [close, download, share]) await control.click({trial:true})
+    assert.ok((await download.boundingBox()).y > 750)
+    if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-"+width+".png"})
+    // A room form rule once made both buttons white on white while
+    // Download, a link, remained legible.
+    const colors = control => control.evaluate(node => {
+      const {color,backgroundColor} = getComputedStyle(node)
+      return [color,backgroundColor]
+    })
+    const palette = await colors(download)
+    assert.notEqual(palette[0],palette[1])
+    for (const button of [close,share]) assert.deepEqual(await colors(button),palette)
+  }
   assert.equal(await download.getAttribute("download"),"picture.png")
   let downloads = 0
   await page.route(/\/attachment\?file=[a-f0-9]{32}$/, route => {
@@ -155,10 +170,16 @@ try {
     if (downloads === 1) return route.fulfill({status:404})
     return route.continue()
   })
+  await page.setViewportSize({width:320,height:568})
   await share.click()
   await page.evaluate(()=>window.refuse = true)
-  await viewer.getByText("Couldn't share this file").click()
+  const failedShare = viewer.getByText("Couldn't share this file")
+  const failureBox = await failedShare.boundingBox()
+  if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-320.png"})
+  assert.ok(failureBox.x + failureBox.width < (await close.boundingBox()).x, "Share overlaps Close")
+  await failedShare.click()
   await ready.waitFor()
+  await page.setViewportSize({width:390,height:844})
   await page.evaluate(()=>window.refuse = false)
   await ready.click()
   await share.click()
@@ -171,14 +192,14 @@ try {
   await page.locator("dialog.lightbox").waitFor({state:"detached"})
   await picture.click()
   await share.waitFor()
-  async function interruptShare(interrupt) {
+  async function interruptShare(control, interrupt) {
     const paused = Promise.withResolvers()
     await page.route(/\/attachment\?file=[a-f0-9]{32}$/, async route => {
       await paused.promise
       await route.continue()
     }, {times:1})
     const pending = page.waitForRequest(req => req.resourceType()==="fetch" && req.url().includes("/attachment?file="))
-    await share.click()
+    await control.click()
     const request = await pending
     try {
       await Promise.all([page.waitForEvent("requestfailed", req => req === request), interrupt()])
@@ -186,9 +207,25 @@ try {
       paused.resolve()
     }
     await page.locator("dialog.lightbox").waitFor({state:"detached"})
+    await page.locator("message-actions .share-file").waitFor({state:"detached"})
     assert.equal(await page.evaluate(() => shares.length),0)
   }
-  await interruptShare(() => close.click())
+  await interruptShare(share, () => close.click())
+  // The menu is reused. Closing it must cancel a slow download and
+  // discard any bytes waiting for a second tap before the next opening.
+  const openMenu = () => postWithPicture.getByRole("button",{name:"Message options"}).click()
+  const fileMenu = postWithPicture.locator("message-actions")
+  const menuShare = fileMenu.getByRole("button",{name:"Share",exact:true})
+  await openMenu()
+  await interruptShare(menuShare, () => page.keyboard.press("Escape"))
+  await openMenu()
+  await menuShare.click()
+  await fileMenu.getByRole("button",{name:"Ready, tap to share"}).waitFor()
+  await page.keyboard.press("Escape")
+  await openMenu()
+  await menuShare.waitFor()
+  assert.equal(await fileMenu.locator(".share-file").count(),1)
+  await page.keyboard.press("Escape")
   await editor.pressSequentially("Notes for the team")
   for (const type of ["paste","drop"]) {
     await editor.evaluate((node,type)=>{
@@ -352,7 +389,7 @@ try {
   // download the new bytes under the old name or silently switch images.
   const stale = await picture.evaluate(a => [a.href, a.querySelector("img").src])
   await picture.click()
-  await interruptShare(async () => {
+  await interruptShare(share, async () => {
     const changed = await context.request.patch(stale[0].split("/attachment")[0],{maxRedirects:0,multipart:{
       authenticity_token:csrf, "message[attachment]":{...file("updated.png"),buffer:other}
     }})

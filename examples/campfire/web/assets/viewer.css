@@ -39,7 +39,8 @@ message-file :is(.message__attachment, video)[width] {
   cursor: pointer; text-decoration: none;
 }
 .lightbox form a { top: auto; bottom: max(1rem, env(safe-area-inset-bottom)) }
-.lightbox button[type=button] { right: auto; left: max(1rem, env(safe-area-inset-left)); max-width: 42vw }
+.lightbox button { max-width: 42vw; overflow-wrap: anywhere }
+.lightbox button[type=button] { right: auto; left: max(1rem, env(safe-area-inset-left)) }
 message-file video, message-file audio { max-width: 100%; max-height: 50dvh }
 campfire-audio:not([hidden]) { display: flex; gap: .6rem; align-items: center }
 campfire-audio input { min-width: 0; flex: 1; accent-color: #075e62 }
