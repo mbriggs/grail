@@ -5928,6 +5928,11 @@ Once passed 33 model/channel cases and six sidebar cases. The presence,
 unread room and notification suites passed 65 assertions across 11
 system tests with no skips. TestSidebarOrder checks direct recency through repeat
 posts, edits and deletes. Chromium checks the live order and reload.
+After a hidden reconnect, returning within five seconds keeps the visit
+active. TestBrowserPresence saw the 50-second refresh and subsequent
+absence. Removing the visibility guard sent a duplicate `present` that
+failed the frame check even though SQLite still counted one visit.
+The tab uses an extended Cable timeout while its clock advances.
 
 Once’s `unread_rooms_test.rb` orders notices by read time. Grail
 refetches the authorized sidebar. TestBrowserPresence waits for the first

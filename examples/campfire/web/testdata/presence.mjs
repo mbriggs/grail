@@ -47,6 +47,13 @@ try {
   await stalled.close()
 
   const tab = await visit(ada,1,true)
+  // Only the page clock advances. Real server pings can't keep up with
+  // it, so drive reconnects explicitly instead of timing out the socket.
+  await tab.evaluate(async () => {
+    const {cable} = await import("/assets/turbo.min.js")
+    const consumer = await cable.getConsumer()
+    consumer.connection.monitor.constructor.staleThreshold = 300
+  })
   const sidebar = await visit(ada,2)
   const sender = await visit(pat,1)
   const badge = sidebar.locator('#rooms [data-room="1"] .unread')
@@ -73,10 +80,17 @@ try {
     },state)
   }
   async function reconnect() {
-    for (const action of ["disconnect","connect"]) {
-      await cableConnection(tab,action)
-      await count(action==="connect"?1:0)
-    }
+    await cableConnection(tab,"disconnect")
+    await count(0)
+    // A connected timeline doesn't mean the presence timer has started.
+    const confirmed = tab.waitForEvent("websocket").then(socket => socket.waitForEvent("framereceived", {
+      predicate({payload}) {
+        const frame = JSON.parse(payload)
+        return frame.type === "confirm_subscription" && JSON.parse(frame.identifier).channel === "PresenceChannel"
+      }
+    }))
+    await Promise.all([cableConnection(tab,"connect"), confirmed])
+    await count(1)
   }
   await count(1)
   // A background tab receives no visibilitychange on initial connection.
@@ -88,6 +102,24 @@ try {
   await visibility("hidden")
   await tab.clock.fastForward(5100)
   await count(0)
+  // Returning during the reconnect grace period should neither end the
+  // new visit nor send a duplicate read that dismisses newer notifications.
+  const actions = []
+  tab.on("websocket", socket => socket.on("framesent", ({payload}) => {
+    const frame = JSON.parse(payload)
+    if (frame.command === "message" && JSON.parse(frame.identifier).channel === "PresenceChannel") {
+      actions.push(JSON.parse(frame.data).action)
+    }
+  }))
+  await reconnect()
+  await visibility("visible")
+  await tab.clock.fastForward(5100)
+  await count(1)
+  await tab.clock.fastForward(45000)
+  await visibility("hidden")
+  await tab.clock.fastForward(5100)
+  await count(0)
+  assert.deepEqual(actions,["refresh","absent"])
   await reconnect()
   await tab.clock.fastForward(5100)
   await count(0)
