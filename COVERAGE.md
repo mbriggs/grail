@@ -6060,8 +6060,11 @@ normalization, file bounds, GIF bytes, duplicate forms and concurrent
 inserts. Changing the unique conflict to an overwrite gave four winners
 instead of one. Chromium caught a lost preview after Turbo replaced the
 form. It now checks a second submission, duplicate-name recovery and
-removal. The Once model, controller and autocomplete tests passed 89
-assertions in 19 cases. The live Once model and Grail in Chromium returned
+removal. The catalog and deletion share the creator-or-admin rule from
+Rails Campfire’s User#can_administer?. Removing the admin branch failed
+TestEmojiCatalog after the creator left. The Rails model, controller,
+autocomplete, helper and browser suites passed 140 assertions in 30 cases.
+The live Once model and Grail in Chromium returned
 the same two-frame WebP unchanged. Before [frame validation](storage/webp.go),
 Go read its dimensions but rejected the image. [Storage tests](storage/file_test.go)
 cover truncation, corrupt later frames, alpha and the frame limit.

@@ -92,6 +92,12 @@ func TestEmojiCatalog(t *testing.T) {
 		t.Fatal(emoji, err)
 	}
 	check(":wave: " + string(emojiImageTag("1", ":hello:")))
-	exec("DELETE FROM custom_emojis")
+	catalog, err := Emojis(ctx, db, 1)
+	if err != nil || len(catalog) != 1 || !catalog[0].Removable {
+		t.Fatal(catalog, err)
+	}
+	if err := RemoveEmoji(ctx, db, 1, emoji.ID); err != nil {
+		t.Fatal(err)
+	}
 	check(":wave: :hello:")
 }
