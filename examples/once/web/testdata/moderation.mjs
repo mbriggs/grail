@@ -118,6 +118,32 @@ try {
   await ban.waitFor()
   await other.reload()
   await other.waitForURL("**/session/new*")
+  // A second ban is lifted before its cleanup job starts.
+  async function returnAndPost(text) {
+    await other.goto(url+"/rooms/1")
+    await other.getByLabel("Email address").fill("pat@example.org")
+    await other.getByLabel("Password").fill("other secret")
+    await other.getByRole("button",{name:"Go",exact:true}).click()
+    await other.waitForSelector("[data-connected]",{state:"attached"})
+    await post(other,text)
+    await page.getByText(text,{exact:true}).waitFor()
+  }
+  await returnAndPost("Before the second ban")
+  admin.once("dialog",d=>d.accept())
+  await ban.click()
+  await undo.waitFor()
+  admin.once("dialog",d=>d.accept())
+  await undo.click()
+  await ban.waitFor()
+  await returnAndPost("After the ban was lifted")
+  assert.ok((await context.request.post(jobs+"/moderation")).ok())
+  for (const reader of [page,other]) {
+    await reader.getByText("Before the second ban").waitFor({state:"detached"})
+    await reader.getByText("After the ban was lifted").waitFor()
+  }
+  await other.reload()
+  await other.getByText("After the ban was lifted").waitFor()
+  assert.equal(await other.getByText("Before the second ban").count(),0)
   await admin.goto(new URL("/account/edit",page.url()).href)
   const promote = admin.getByRole("button",{name:"Make Grace an administrator"})
   await promote.click()

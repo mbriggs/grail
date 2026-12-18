@@ -6073,8 +6073,14 @@ session revocation, 502 directory entries and rollback on enqueue or
 broadcast failure. The Once models, controllers and disconnected-reader
 cases passed 87 assertions across 18 tests. Chromium checks live and
 reconnected readers. Grail denies self-bans and deletes up to 50 posts
-per transaction through the last message ID at ban time. Removing that
-bound in an overlay deleted a post written after unbanning.
+per transaction through the last message ID at ban time.
+
+The [delayed cleanup probe](examples/once/testdata/grail_moderation_test.rb)
+signed the member back in after unbanning and posted before the worker
+ran. Once deleted both posts because the job loads the user’s messages
+at execution time. TestBrowserModeration checks that Grail preserves the
+new post for both readers and after reload. Removing the cutoff in a Go
+overlay failed that check.
 
 [TestModerationRecovery](examples/once/web/moderation_recovery_test.go)
 exits a worker during continuation enqueue and again just after commit.
@@ -6082,9 +6088,9 @@ After lease expiry and restart, each of 51 posts across two rooms had
 one removal in its room log. Substituting Poll for PollTx committed
 50 premature deletions and left two jobs at the first exit.
 
-The [Once authorization probe](examples/once/testdata/grail_moderation_test.rb)
-checks five member requests with invalid targets or missing fields.
-TestAccountMembers caught a 404 on a malformed ban target. Controller
+The Once moderation suite checks five member requests with invalid targets
+or missing fields. TestAccountMembers caught a 404 on a malformed ban
+target. Controller
 filters now return 403 before ID and form validation. The domain still
 checks administrator rights inside the write transaction.
 

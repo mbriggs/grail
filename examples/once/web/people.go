@@ -85,7 +85,10 @@ func (c *People) BanPath(id int64) string { return web.Paths("/users").Show(id) 
 type Bans struct{ ApplicationController }
 
 func (*Bans) Filters() web.Filters[*Bans] {
-	return web.Filters[*Bans]{{Before: (*Bans).requireAdmin}}
+	return web.Filters[*Bans]{
+		{Before: (*Bans).requireAdmin},
+		{Before: (*Bans).RequireID},
+	}
 }
 
 func (c Bans) actions() web.Actions {
@@ -97,11 +100,8 @@ func (c *Bans) Create(ctx context.Context) (web.Response, error) { return c.set(
 func (c *Bans) Destroy(ctx context.Context) (web.Response, error) { return c.set(ctx, false) }
 
 func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	return c.moderated(web.Paths("/users").Show(id), accounts.SetBan(ctx, c.DB, c.UserID, id, ban))
+	err := accounts.SetBan(ctx, c.DB, c.UserID, c.ResourceID, ban)
+	return c.moderated(web.Paths("/users").Show(c.ResourceID), err)
 }
 
 func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
