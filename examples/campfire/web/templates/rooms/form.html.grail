@@ -54,15 +54,19 @@
 					</div>
 				{% end %}
 			</section>
+			{% render "shared/form", view.Submission(data.Action, "DELETE") do %}
+				<button class="btn btn--negative center" aria-label="Delete Ping" data-confirm="Delete this ping and all its messages? This cannot be undone."><img src="/assets/trash.svg" alt="" width="20" height="20">Ping</button>
+			{% end %}
+			<script type="module" src="/assets/confirm.js"></script>
 		{% else %}
 			<h1 class="txt-x-large">{{ data.Name }}</h1>
 			{% render "rooms/people", data %}
 		{% end %}
 	</section>
-	{% if data.Deletable %}
+	{% if data.DeletePath != "" %}
 		<section class="panel txt-align-center">
 			{% render "shared/form", view.Submission(data.DeletePath, "DELETE") do %}
-				<button class="btn btn--negative max-width" aria-label="Delete room" data-confirm="Delete this room and all its messages? This cannot be undone."><img src="/assets/trash.svg" alt="" width="20" height="20"><span class="overflow-ellipsis">{% if data.Direct %}Ping{% else %}{{ data.Name }}{% end %}</span></button>
+				<button class="btn btn--negative max-width" aria-label="Delete room" data-confirm="Delete this room and all its messages? This cannot be undone."><img src="/assets/trash.svg" alt="" width="20" height="20"><span class="overflow-ellipsis">{{ data.Name }}</span></button>
 			{% end %}
 			<script type="module" src="/assets/confirm.js"></script>
 		</section>

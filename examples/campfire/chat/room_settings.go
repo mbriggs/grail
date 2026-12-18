@@ -38,7 +38,7 @@ func roomSettings(ctx context.Context, db sqlite.DB, user, id int64, kind string
 // Writes repeat this check under the writer lock. Only the directs
 // controller lets every participant administer the conversation.
 func editAccess(ctx context.Context, db sqlite.DB, user, id int64, namespace string) (RoomSettings, error) {
-	const query = `SELECT r.name,r.type,viewer.role='administrator' OR r.creator_id=viewer.id` + roomAccess + ` AND r.id=? AND viewer.role<>'bot'`
+	const query = `SELECT ` + roomTitle + `,r.type,viewer.role='administrator' OR r.creator_id=viewer.id` + roomAccess + ` AND r.id=? AND viewer.role<>'bot'`
 	var room RoomSettings
 	if err := sqlite.ScanRow(ctx, db, query, []any{user, id}, &room.Name, &room.Type, &room.CanAdminister); err != nil {
 		return RoomSettings{}, err
@@ -81,13 +81,23 @@ func roomPeople(ctx context.Context, db sqlite.DB, viewer, room int64, kind stri
 	}
 	query := "SELECT id,name,avatar_version,false FROM chat_directory ORDER BY lower(name),id"
 	var args []any
-	if kind != Open {
-		query = `SELECT u.id,u.name,u.avatar_version,
- m.user_id IS NOT NULL AS selected
- FROM chat_directory u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=?1
- WHERE ?3 OR (?1=0 AND u.id<>?2) OR (?1<>0 AND m.user_id IS NOT NULL)
+	switch {
+	case kind == Direct && room != 0:
+		// A ban or deactivation removes someone from the picker, but
+		// their existing pings still belong to the same participants.
+		query = `SELECT u.id,u.name,a.version,true
+ FROM memberships m JOIN users u ON u.id=m.user_id
+ LEFT JOIN avatars a ON a.user_id=u.id
+ WHERE m.room_id=? ORDER BY u.id`
+		args = []any{room}
+	case kind == Direct:
+		query = "SELECT id,name,avatar_version,false FROM chat_directory WHERE id<>? ORDER BY lower(name),id"
+		args = []any{viewer}
+	case kind == Closed:
+		query = `SELECT u.id,u.name,u.avatar_version,m.user_id IS NOT NULL AS selected
+ FROM chat_directory u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=?
  ORDER BY selected DESC,lower(u.name),u.id`
-		args = []any{room, viewer, kind == Closed}
+		args = []any{room}
 	}
 	people, err := sqlite.Collect(ctx, db, query, args, func(row sqlite.Row) (RoomPerson, error) {
 		var p RoomPerson

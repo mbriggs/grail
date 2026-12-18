@@ -54,7 +54,7 @@ func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
 
 type roomForm struct {
 	Back, Name, Action, Method, Error string
-	Direct, Open, Editable, Deletable bool
+	Direct, Open, Editable            bool
 	SwitchPath                        string
 	DeletePath                        string
 	People                            []chat.RoomPerson
@@ -89,11 +89,8 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 		form.Action = c.Paths.Show(id)
 		form.Method = "PATCH"
 		form.Editable = room.CanAdminister && !form.Direct
-		form.Deletable = room.CanAdminister
-		form.DeletePath = web.Paths("/rooms").Show(id)
-		if form.Direct {
-			c.Heading = "Edit settings for Ping"
-			form.DeletePath = form.Action
+		if form.Editable {
+			form.DeletePath = web.Paths("/rooms").Show(id)
 		}
 	}
 	if !form.Direct {

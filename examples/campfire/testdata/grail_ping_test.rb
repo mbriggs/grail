@@ -1,6 +1,38 @@
 require "application_system_test_case"
 
 class GrailPingTest < ApplicationSystemTestCase
+  test "ping settings show retained participants and identify self pings" do
+    sign_in "kevin@37signals.com"
+    other = users(:david)
+    room = rooms(:david_and_kevin)
+    other.ban
+    check_settings room, "David"
+    other.unban
+    other.deactivate
+    check_settings room, "David"
+    self_ping = Rooms::Direct.create_for({ creator: users(:kevin) }, users: [users(:kevin)])
+    check_settings self_ping, "Kevin"
+  end
+
+  test "group settings leave out the viewer" do
+    sign_in "kevin@37signals.com"
+    viewer, first, second = users(:kevin, :david, :jason)
+    first.update!(name: "Mary Ann Lee")
+    second.update!(name: "Давид")
+    room = Rooms::Direct.create_for({ creator: viewer }, users: [viewer, first, second])
+    first.ban
+    browser = page.driver.browser
+    [1280, 375].each do |width|
+      browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: width, height: 844, deviceScaleFactor: 1, mobile: false
+      visit edit_rooms_direct_path(room)
+      assert_equal ["Mary Ann Lee", "Давид"].sort, all(".member strong", count: 2).map(&:text).sort
+      assert_title "Edit settings for #{room.users.without(viewer).pluck(:name).to_sentence}", exact: true
+      browser.save_screenshot("#{ENV['ONCE_CAPTURE']}settings-#{width}.png") if ENV["ONCE_CAPTURE"]
+    end
+  ensure
+    page.driver.browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
+  end
+
   test "enter prefers a matching first name over an earlier surname" do
     users(:david).update!(name: "Alex Jason")
     sign_in "kevin@37signals.com"
@@ -38,4 +70,14 @@ class GrailPingTest < ApplicationSystemTestCase
     assert_selector "a.direct__new"
     assert_no_selector "#ping_people"
   end
+
+  private
+    def check_settings(room, name)
+      visit edit_rooms_direct_path(room)
+      assert_title "Edit settings for #{name}", exact: true
+      assert_selector ".directs--edit .member", count: 1
+      assert_selector ".member strong", exact_text: name
+      dismiss_confirm(/delete this ping and all messages/i) { find("button[aria-label='Delete Ping']").click }
+      assert_current_path edit_rooms_direct_path(room)
+    end
 end

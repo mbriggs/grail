@@ -221,11 +221,26 @@ func TestStalePingSelection(t *testing.T) {
 		t.Helper()
 		return url.Values{"authenticity_token": {webtest.Token(t, admin.Get(path+"/new?list=1", 200))}, "user_ids[]": ids}
 	}
+	settings := func(room, title string, names ...string) {
+		t.Helper()
+		body := admin.Get(path+strings.TrimPrefix(room, "/rooms")+"/edit", 200).Body.String()
+		if strings.Count(body, `class="member `) != len(names) || !strings.Contains(body, "<title>Edit settings for "+title+"</title>") {
+			t.Errorf("wrong participants or title for %s, want %s", room, title)
+		}
+		for _, name := range names {
+			if !strings.Contains(body, "<strong>"+name+"</strong>") {
+				t.Errorf("%s settings lost %s", room, name)
+			}
+		}
+	}
 	group := admin.Post(path, ping("2", "3"), 302).Header().Get("Location")
 	pair := admin.Post(path, ping("3"), 302).Header().Get("Location")
 	if group == pair {
 		t.Fatal("group collapsed to pair")
 	}
+	original := admin.Post(path, ping("2"), 302).Header().Get("Location")
+	self := admin.Post(path, ping(), 302).Header().Get("Location")
+	settings(self, "Ada", "Ada")
 	stale := ping("3", "2", "3")
 	reject := func() {
 		t.Helper()
@@ -235,6 +250,8 @@ func TestStalePingSelection(t *testing.T) {
 			t.Fatal("expected the active selection and an explanation")
 		}
 		admin.Get(group, 200)
+		settings(original, "grace", "grace")
+		settings(group, "grace and pat", "grace", "pat")
 		if got := admin.Post(path, ping("3"), 302).Header().Get("Location"); got != pair {
 			t.Fatal("inactive participant disappeared from the group identity", got)
 		}
@@ -401,7 +418,7 @@ func TestRoomManagement(t *testing.T) {
 	post(creator, "DELETE", "/rooms/1", 403)
 	admin.Get("/rooms/3", 200)
 	creator.Get("/rooms/2", 200)
-	if !strings.Contains(creator.Get(direct+"/3/edit", 200).Body.String(), "Delete room") {
+	if !strings.Contains(creator.Get(direct+"/3/edit", 200).Body.String(), `aria-label="Delete Ping"`) {
 		t.Fatal("no direct delete form")
 	}
 	if got := post(admin, "DELETE", direct+"/3", 302); got != "/" {

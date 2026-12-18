@@ -8135,6 +8135,15 @@ Turbo reloading the old room on a 422 when the layouts tracked
 different session metadata. TestBrowserRoomPeople now checks the
 remaining selection and opens the new ping after confirmation.
 
+The [Rails picker and settings probes](examples/campfire/testdata/grail_ping_test.rb)
+passed 33 assertions. TestStalePingSelection caught the active directory
+dropping a participant after both ban and deactivation. Existing pings
+now read retained memberships in the same snapshot as viewer access.
+New pings still require active recipients. At 1280 and 375 px Chromium
+showed the same two names and centered Delete Ping button in both apps.
+Avatar colors and initials differed, and Grail’s mobile cards were 6 px
+shorter. Dismissing the confirmation preserved the group after reload.
+
 The PostgreSQL port passed TestDirectConcurrency and TestDirectRoomLock. Their
 replacements keep twelve competing writers in TestDirectRoomRace and
 check exact participants and missing IDs in TestDirectLookup and

@@ -295,6 +295,26 @@ try {
   assert.equal(await page.getByRole("checkbox",{checked:true}).count(),1)
   await submit.click()
   await page.getByRole("heading",{name:"Ping with Давид",level:1,exact:true}).waitFor()
+  // The old group still identifies both participants after the ban.
+  await page.goto(url+"/rooms/directs/6/edit")
+  assert.equal(await page.title(),"Edit settings for Mary Ann Lee and Давид")
+  const cards = page.locator(".directs--edit .member")
+  assert.deepEqual(await cards.locator("strong").allTextContents(),["Mary Ann Lee","Давид"])
+  for (const avatar of await cards.locator("img").all()) await avatar.evaluate(img=>img.decode())
+  const remove = page.getByRole("button",{name:"Delete Ping"})
+  for (const width of [1280,375]) {
+    await page.setViewportSize({width,height:844})
+    await remove.click({trial:true})
+    if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"settings-"+width+".png"})
+  }
+  const dialog = page.waitForEvent("dialog")
+  const click = remove.click()
+  const question = await dialog
+  assert.match(question.message(),/delete this ping and all its messages/i)
+  await question.dismiss()
+  await click
+  await page.reload()
+  assert.equal(await cards.count(),2)
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()
