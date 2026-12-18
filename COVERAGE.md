@@ -6886,6 +6886,10 @@ caption exceeded the rich text depth limit. Rails and Grail now return
 403 to the reader and show the author file controls without parsing the
 caption. TestMessagePrivileges counts one lookup between begin and commit
 for a plain editor. Only the display page needs boosts and shortcode expansion.
+The standalone message returned 500 on that same caption before the fix.
+The Rails probe and TestMessageEditFrame check the file on its own, in
+history, in the room and in search. TestHistoryPreviews checks one report,
+two reads and both neighboring emoji captions across 40 files.
 
 Chromium caught an open text menu surviving a streamed file edit.
 The Once browser check passed 11 assertions. At 390 and 1280 pixels,
@@ -7214,6 +7218,9 @@ The compiled reindex command reported only the ID and cause, then
 indexed all 103 messages after repair.
 An external shop used richtext.ScanError to locate one bad product
 description. Forcing every index to zero failed TestScanFailure.
+The same shop used LinkPolicy.ScanEach to keep the products on both
+sides of that error visible. Clearing the verification cache between
+documents doubled verifier calls and failed TestScanEach.
 The [reference commands](examples/campfire/README.md#repeat-the-rails-comparison)
 passed 21 tests including the five boost controller cases. On-screen
 keyboard behavior on real touch devices remains unverified.

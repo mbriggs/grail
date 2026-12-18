@@ -10,6 +10,12 @@ class GrailBotUploadTest < ActionDispatch::IntegrationTest
     assert_response :success
     message = Message.last
     message.rich_text_body.update_column(:body, "<div>" * 110 + "broken" + "</div>" * 110)
+    [room_message_url(room, message), room_messages_url(room), room_url(room), searches_url(q: "Hidden")].each do |url|
+      get url
+      assert_response :success
+      assert_includes response.body, "moon.jpg", url
+      assert_not_includes response.body, ">broken<", url
+    end
     path = edit_room_message_url(room, message)
     get path
     assert_response :success

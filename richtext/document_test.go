@@ -243,3 +243,48 @@ func TestMissingReferenceText(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestScanEach(t *testing.T) {
+	const slot = `<action-text-attachment sgid="valid"></action-text-attachment>`
+	broken := slot + strings.Repeat("<div>", 110) + "private"
+	calls := 0
+	scan := LinkPolicy{LocalPaths: true}.ScanEach([]string{slot, broken, slot, `<a href="/local">ok</a>`}, func(token string) (string, error) {
+		calls++
+		return token, nil
+	})
+	for range 2 {
+		n := 0
+		for doc, err := range scan {
+			switch n {
+			case 1:
+				bad, ok := errors.AsType[*ScanError](err)
+				empty, renderErr := doc.Display(nil, "?")
+				if !ok || bad.Index != n || renderErr != nil || empty != (Content{}) || len(doc.References()) != 0 {
+					t.Fatal(n, bad, empty, renderErr)
+				}
+			case 3:
+				content, renderErr := doc.Display(nil, "?")
+				if err != nil || renderErr != nil || !strings.Contains(string(content.HTML), `href="/local"`) {
+					t.Fatal(content, err, renderErr)
+				}
+			default:
+				if err != nil || !slices.Equal(doc.References(), []string{"valid"}) {
+					t.Fatal(n, err, doc.References())
+				}
+			}
+			n++
+		}
+		if n != 4 {
+			t.Fatal(n)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("verified %d times, want once per iteration", calls)
+	}
+	for range (LinkPolicy{}).ScanEach([]string{"plain", slot}, func(string) (string, error) {
+		t.Fatal("verified beyond break")
+		return "", nil
+	}) {
+		break
+	}
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -143,6 +144,25 @@ func TestHistoryPreviews(t *testing.T) {
 	posts, err := (History{Viewer: 1, Room: 1}).page(ctx, probe)
 	if err != nil || len(posts) != 40 || probe.reads != 2 {
 		t.Fatalf("%d posts, %d reads: %v", len(posts), probe.reads, err)
+	}
+	// A damaged file caption must not displace neighboring messages,
+	// suppress emoji styling, or cause the rest of the page to be retried.
+	broken := strings.Repeat("<div>", 110) + "private"
+	if _, err := db.Exec("UPDATE messages SET body=CASE id WHEN 20 THEN ? ELSE '🎉' END WHERE id IN (19,20,21)", broken); err != nil {
+		t.Fatal(err)
+	}
+	reports := 0
+	ctx = report.WithSubscriber(ctx, "caption", func(_ context.Context, event report.Event) {
+		if event.Source != "campfire.caption" || strings.Contains(event.Err.Error(), "private") {
+			t.Error(event.Source, event.Err)
+		}
+		reports++
+	})
+	probe.reads = 0
+	posts, err = (History{Viewer: 1, Room: 1}).page(ctx, probe)
+	if err != nil || len(posts) != 40 || probe.reads != 2 || reports != 1 ||
+		!posts[18].Body.OnlyEmoji || posts[19].Body.Text != "" || !posts[20].Body.OnlyEmoji {
+		t.Fatalf("mixed captions: %d posts, %d reads, %d reports: %v", len(posts), probe.reads, reports, err)
 	}
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {

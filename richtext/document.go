@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"iter"
 	"slices"
 )
 
@@ -59,46 +60,66 @@ func ScanMany(sources []string, verify func(string) (string, error)) ([]Document
 
 // ScanMany applies this link policy to the document and all its renders.
 func (p LinkPolicy) ScanMany(sources []string, verify func(string) (string, error)) ([]Document, error) {
-	if verify == nil {
-		return nil, errors.New("richtext: missing reference verifier")
-	}
-	verified := make(map[string]string)
-	docs := make([]Document, len(sources))
-	for i, source := range sources {
-		d := &docs[i]
-		d.links = p
-		// HTML5 repair can move slots. Bind identities in the final tree's
-		// order and never replay the verifier while repairing the markup.
-		var tokens []string
-		out, err := canonical(source, func(s string) (Content, error) {
-			tokens = tokens[:0]
-			return p.parse(s, func(token string, _ Inline) (slot, error) {
-				tokens = append(tokens, token)
-				return slot{retain: true}, nil
-			})
-		})
+	docs := make([]Document, 0, len(sources))
+	for doc, err := range p.ScanEach(sources, verify) {
 		if err != nil {
-			return nil, &ScanError{Index: i, Err: err}
+			return nil, err
 		}
-		if len(tokens) == 0 {
-			d.ordinary = out
-			continue
-		}
-		d.source = string(out.HTML)
-		d.ids = make([]string, len(tokens))
-		for j, token := range tokens {
-			id, ok := verified[token]
-			if !ok && token != "" {
-				id, err = verify(token)
-				if err != nil {
-					id = ""
-				}
-				verified[token] = id
-			}
-			d.ids[j] = id
-		}
+		docs = append(docs, doc)
 	}
 	return docs, nil
+}
+
+// ScanEach yields one document per source, sharing verification only within
+// this iteration. A parse failure yields a zero Document and a *ScanError.
+// Continue to read later documents or break to stop verification. A nil
+// verifier yields one configuration error and stops before reading sources.
+func (p LinkPolicy) ScanEach(sources []string, verify func(string) (string, error)) iter.Seq2[Document, error] {
+	return func(yield func(Document, error) bool) {
+		if verify == nil {
+			yield(Document{}, errors.New("richtext: missing reference verifier"))
+			return
+		}
+		verified := make(map[string]string)
+		for i, source := range sources {
+			if !yield(p.scanDocument(i, source, verify, verified)) {
+				return
+			}
+		}
+	}
+}
+
+func (p LinkPolicy) scanDocument(i int, source string, verify func(string) (string, error), verified map[string]string) (Document, error) {
+	// HTML5 repair can move slots. Bind identities in the final tree's
+	// order and never replay the verifier while repairing the markup.
+	var tokens []string
+	out, err := canonical(source, func(s string) (Content, error) {
+		tokens = tokens[:0]
+		return p.parse(s, func(token string, _ Inline) (slot, error) {
+			tokens = append(tokens, token)
+			return slot{retain: true}, nil
+		})
+	})
+	if err != nil {
+		return Document{}, &ScanError{Index: i, Err: err}
+	}
+	if len(tokens) == 0 {
+		return Document{links: p, ordinary: out}, nil
+	}
+	d := Document{links: p, source: string(out.HTML)}
+	d.ids = make([]string, len(tokens))
+	for j, token := range tokens {
+		id, ok := verified[token]
+		if !ok && token != "" {
+			id, err = verify(token)
+			if err != nil {
+				id = ""
+			}
+			verified[token] = id
+		}
+		d.ids[j] = id
+	}
+	return d, nil
 }
 
 // References preserves repetitions and leaves an empty ID at rejected slots.

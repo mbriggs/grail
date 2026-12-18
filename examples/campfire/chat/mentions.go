@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
 	"golang.org/x/text/cases"
@@ -210,7 +211,7 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) 
 			sources[i] = converted
 		}
 	}
-	docs, err := messageLinks.ScanMany(sources, func(token string) (string, error) {
+	verify := func(token string) (string, error) {
 		if err := load(); err != nil {
 			return "", err
 		}
@@ -235,16 +236,30 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) 
 			return id, nil
 		}
 		return signers.user.Verify(token)
-	})
-	if keyErr != nil {
-		return nil, keyErr
 	}
-	return docs, err
+	docs := make([]richtext.Document, 0, len(sources))
+	for doc, err := range messageLinks.ScanEach(sources, verify) {
+		if keyErr != nil {
+			return nil, keyErr
+		}
+		if err != nil {
+			bad, ok := errors.AsType[*richtext.ScanError](err)
+			if !ok || a.cards == nil || a.cards[bad.Index].Filename == "" {
+				return nil, err
+			}
+			// The file renders independently of its caption. Never expose
+			// the malformed markup or suppress errors on writes or reindex.
+			report.Send(ctx, err, report.Options{Source: "campfire.caption"})
+		}
+		docs = append(docs, doc)
+	}
+	return docs, nil
 }
 
 // Only stored messages can contain imported cards. Signed previews are
 // filtered for the current host on both submission and readback.
 type attachments struct {
+	cards  []Post
 	host   string
 	stored bool
 	previews

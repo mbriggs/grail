@@ -711,6 +711,12 @@ func TestMessageEditFrame(t *testing.T) {
 	}
 	reader.Get(path+"/edit", 403)
 	author.Get(path+"/edit", 200)
+	for _, url := range []string{path, "/rooms/1/messages", "/rooms/1", "/searches?q=Original"} {
+		page := reader.Get(url, 200).Body.String()
+		if !strings.Contains(page, "A-&amp;.png") || strings.Contains(page, "broken") {
+			t.Fatalf("%s: missing attachment or exposed caption", url)
+		}
+	}
 }
 
 func checkMessageEditor(t *testing.T, author *webtest.Session, path string, attachment bool) {

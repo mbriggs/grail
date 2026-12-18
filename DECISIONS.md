@@ -1214,9 +1214,11 @@ if err != nil {
 display, err := doc.Display(labels, "[unavailable]")
 ```
 
-For a page, ScanMany shares verification. Keep authorization separate for
-each room. DisplayWith passes the visible ID, label and surrounding
-link, quote and code flags together for each occurrence. This keeps
+For an atomic batch, ScanMany stops on the first malformed document.
+For independent records, LinkPolicy.ScanEach lets the application
+choose a fallback per record. Both share verification across the batch.
+Keep authorization separate for each room. DisplayWith passes the visible
+ID, label and surrounding link, quote and code flags for each occurrence. This keeps
 HTML traversal in the sanitizer. Campfire chooses when to show a file
 preview and Inventory chooses when to link a photo. Returning empty
 HTML keeps the escaped label. A helper error

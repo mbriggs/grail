@@ -67,6 +67,17 @@ func scanPosts(ids []int64, sources []string, verify func(string) (string, error
 }
 ```
 
+When a page can show a fallback for one damaged record, range over
+`policy.ScanEach(sources, verify)` with a `richtext.LinkPolicy`. Each
+iteration yields a document and an error. A parse failure yields an empty
+document and a `*richtext.ScanError` with the source index. Check the
+error before rendering. You can continue to later records or break early.
+The loop verifies each distinct token once, even across a failed record.
+
+[Campfire](../examples/campfire/chat/mentions.go) can still show a file
+when its hidden caption is unreadable. It stops on a malformed text
+message and rejects all parse failures during reindexing.
+
 For Rails data, verify the signed Global ID with the original verifier
 settings and the `attachable` purpose. Keep the full ID during lookup.
 `gid://notes/Person/1` and `gid://notes/Emoji/1` refer to different
