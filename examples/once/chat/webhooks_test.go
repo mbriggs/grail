@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/iotest"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -210,8 +211,15 @@ func TestWebhookReplies(t *testing.T) {
 		{"blank", "text/html", " \r\n", 200, ""},
 		{"stripped", "text/html", "<script>ignored()</script>", 200, ""},
 		{"empty", "image/jpeg", "", 200, ""},
+		{"blank file", "image/jpeg", " \t\n\v\f\r", 200, ""},
+		{"long blank file", "image/jpeg", strings.Repeat(" ", 12), 200, ""},
+		{"leading whitespace", "image/jpeg", " \r\nabc ", 200, "attachment.jpg"},
+		{"non-ASCII bytes", "image/jpeg", "\u00a0", 200, "attachment.jpg"},
+		{"late data", "image/jpeg", strings.Repeat(" ", 12) + "a", 200, "Failed to respond with a file larger than 10 bytes"},
 		{"ignored", "text/plain", "error", 500, ""},
 		{"unknown", "application/x-grail-test", "unknown", 200, ""},
+		{"large unknown", "application/x-grail-test", "12345678901", 200, "Failed to respond with a file larger than 10 bytes"},
+		{"large untyped", "", "12345678901", 200, "Failed to respond with a file larger than 10 bytes"},
 		{"accepted", "text/plain", "wait", 202, ""},
 		{"redirect", "text/plain", "redirect", 307, ""},
 		{"file", "image/jpeg", "1234567890", 200, "attachment.jpg"},
@@ -258,7 +266,7 @@ func TestWebhookReplies(t *testing.T) {
 			if len(posts) != 2 || posts[1].CreatorID != 3 || posts[1].Body.Text+posts[1].Filename != tc.want {
 				t.Fatal("reply", posts)
 			}
-			if tc.name == "file" {
+			if tc.want == "attachment.jpg" {
 				_, r, err := (MessageRef{Room: room, Viewer: accounts.Viewer{UserID: 1}, ID: posts[1].ID}).Attachment("").File(ctx, db)
 				if err != nil {
 					t.Fatal(err)
@@ -321,6 +329,21 @@ func TestWebhookFailure(t *testing.T) {
 	reply, err := webhookFailure(cancelled, context.Canceled)
 	if !errors.Is(err, context.Canceled) || reply.Body != "" || reported != 2 {
 		t.Fatal(reply, err, reported)
+	}
+	// The file limit falls inside a whitespace prefix. A broken response
+	// is neither an acknowledgement nor proof of an oversized attachment.
+	for _, kind := range []string{"image/jpeg", "application/x-grail-test"} {
+		broken := func() io.Reader {
+			return io.MultiReader(strings.NewReader("    "), iotest.ErrReader(io.ErrUnexpectedEOF))
+		}
+		reply, err := webhookFile(ctx, broken(), kind, 2)
+		if err != nil || reply.Body != "Failed to respond" || reply.File != nil {
+			t.Fatal(kind, reply, err)
+		}
+		reply, err = webhookFile(cancelled, broken(), kind, 2)
+		if !errors.Is(err, context.Canceled) || reply.Body != "" || reply.File != nil {
+			t.Fatal(kind, reply, err)
+		}
 	}
 }
 

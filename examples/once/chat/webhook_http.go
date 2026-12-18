@@ -48,7 +48,7 @@ func (w webhookRequest) post(ctx context.Context, limit AttachmentLimit) (Draft,
 	}
 	kind, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if err != nil {
-		return Draft{}, nil
+		kind = ""
 	}
 	if kind == "text/plain" || kind == "text/html" {
 		text, err := io.ReadAll(io.LimitReader(res.Body, (64<<10)+1))
@@ -101,22 +101,66 @@ func webhookReason(err error) string {
 	}
 }
 
-func webhookFile(ctx context.Context, src io.Reader, kind string, limit AttachmentLimit) (Draft, error) {
+// Once checks the binary response for ASCII whitespace. Inspect the bytes
+// as they spool so leading spaces and non-ASCII bytes survive unchanged.
+type webhookBody struct {
+	src     io.Reader
+	present bool
+}
+
+func (b *webhookBody) Read(p []byte) (int, error) {
+	n, err := b.src.Read(p)
+	if !b.present {
+		b.present = len(bytes.TrimLeft(p[:n], " \t\n\v\f\r")) != 0
+	}
+	return n, err
+}
+
+func (b *webhookBody) oversized(ctx context.Context, limit AttachmentLimit) (Draft, error) {
+	// A long, blank acknowledgement is still silent. Stop at the first
+	// non-space byte, EOF or the request deadline without spooling more.
+	var buf [4096]byte
+	for !b.present {
+		_, err := b.Read(buf[:])
+		if err == io.EOF && !b.present {
+			return Draft{}, nil
+		}
+		if err != nil && err != io.EOF {
+			return webhookFailure(ctx, err)
+		}
+	}
+	return Draft{Body: "Failed to respond with a file larger than " + limit.ErrorLabel()}, nil
+}
+
+func (b *webhookBody) spool(kind string, maxBytes int64) (*storage.Upload, error) {
 	exts, err := mime.ExtensionsByType(kind)
 	if err != nil || len(exts) == 0 {
-		return Draft{}, nil
+		// No filename for this type. Once still reports an oversized reply.
+		if maxBytes == math.MaxInt64 {
+			return nil, nil
+		}
+		n, err := io.Copy(io.Discard, io.LimitReader(b, maxBytes+1))
+		if err == nil && n > maxBytes {
+			return nil, storage.ErrUploadTooLarge
+		}
+		return nil, err
 	}
 	ext := exts[0]
 	if kind == "image/jpeg" {
 		ext = ".jpg"
 	}
+	return storage.SpoolUpload(b, "attachment"+ext, kind, maxBytes)
+}
+
+func webhookFile(ctx context.Context, src io.Reader, kind string, limit AttachmentLimit) (Draft, error) {
+	body := &webhookBody{src: src}
 	maxBytes := int64(limit)
 	if limit == 0 {
 		maxBytes = math.MaxInt64
 	}
-	file, err := storage.SpoolUpload(src, "attachment"+ext, kind, maxBytes)
+	file, err := body.spool(kind, maxBytes)
 	if errors.Is(err, storage.ErrUploadTooLarge) {
-		return Draft{Body: "Failed to respond with a file larger than " + limit.ErrorLabel()}, nil
+		return body.oversized(ctx, limit)
 	}
 	if err != nil {
 		var local *os.PathError
@@ -125,7 +169,10 @@ func webhookFile(ctx context.Context, src io.Reader, kind string, limit Attachme
 		}
 		return webhookFailure(ctx, err)
 	}
-	if file.Size == 0 {
+	if file == nil {
+		return Draft{}, nil
+	}
+	if !body.present {
 		file.Close()
 		return Draft{}, nil
 	}

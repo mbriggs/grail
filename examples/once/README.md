@@ -273,6 +273,10 @@ Return 200 with UTF-8 plain text or HTML (up to 64 KiB) to post a reply,
 or a recognized media type such as `image/jpeg` to attach a file. For
 a later reply, send an empty acknowledgement and POST to `room.api_path`
 with the bearer header. Non-200 responses and empty bodies post nothing.
+An attachment containing only ASCII whitespace also counts as an
+acknowledgement. For a real file, leading whitespace counts toward the
+limit and stays in the file. Unrecognized types produce no attachment,
+but the worker still reports an oversized nonblank reply.
 The worker gives the entire exchange seven seconds. A timeout, broken
 connection or oversized file produces a failure message in the room.
 For connection failures, look for `source=campfire.webhook` in the worker
