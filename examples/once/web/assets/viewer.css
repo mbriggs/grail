@@ -17,6 +17,10 @@ message-file :is(.message__attachment, video)[width] {
 .message__body:not(:has(.message__body-content--editing)) .message-file:has(.message__attachment) {
   margin: .6rem -1rem 0;
 }
+/* Make room for the inline options button and a two-digit hour. */
+@media (width < 40em) {
+  [data-stream] .message__body:has(.message__attachment) .message__meta { margin-inline: -.5rem }
+}
 .message__attachment { margin-inline: auto; display: block; max-width: 100%; max-height: 50dvh; cursor: zoom-in }
 .lightbox {
   border: none; padding: 0; width: 100vw; height: 100dvh;

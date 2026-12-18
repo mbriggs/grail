@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="/assets/logo.css">
 <link rel="stylesheet" href="/assets/search.css">
 {% render "boosts/controls" %}
-{% render "messages/viewer", data %}
+{% render "messages/viewer" %}
 <header class="search-tools">
 	{% if data.Query != "" %}
 		<h2><span>“{{ data.Query }}”</span> {{ len(data.Posts) }}</h2>

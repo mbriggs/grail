@@ -1,8 +1,14 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/lexxy-editor.css">
-	<link rel="stylesheet" href="/assets/lexxy-content.css">
+	{% if data.Post.Filename != "" %}
+		{% render "messages/viewer" %}
+		<script type="module" src="/assets/message.js"></script>
+		<script type="module" src="/assets/confirm.js"></script>
+	{% else %}
+		<link rel="stylesheet" href="/assets/lexxy-editor.css">
+		<link rel="stylesheet" href="/assets/lexxy-content.css">
+		<script type="module" src="/assets/edit.js"></script>
+	{% end %}
 	<link rel="stylesheet" href="/assets/edit.css">
-	<script type="module" src="/assets/edit.js"></script>
 {% end %}
 <turbo-frame id="edit_message_{{ data.Post.ID }}" class="message__body">
 	<div class="message__body-content--editing" data-room="{{ data.Post.RoomID }}" data-emoji="{{ data.HasEmoji }}">

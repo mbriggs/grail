@@ -6428,6 +6428,12 @@ Chromium check caught an empty text editor and a stale delivery warning
 covering Delete. It checks button size, clickability and keyboard focus.
 Room styling and control placement still differ.
 
+Direct navigation to an image edit URL opened the viewer in Once (four
+assertions). Grail only supplied it through the room. TestBrowserMessageFiles
+timed out on the standalone dialog before the fix. It now checks Escape,
+the download name and a single viewer after a frame edit. The standalone
+file editor loads the viewer and confirmation scripts without Lexxy.
+
 Once's size parser, attachment model and upload browser suites passed
 19 tests with 70 assertions, including video cases still open in Grail.
 [Chromium](examples/once/web/testdata/files.mjs) exercises selection,
@@ -6482,7 +6488,8 @@ At 390 and 1280 CSS pixels wide, Once and Grail both display the 284 × 312
 Campfire icon at 142 × 156. Chromium screenshots exposed extra padding
 around Grail's image. TestBrowserMessageFiles checks the card width and
 holds the preview request open to check the reserved space (previously
-0 × 0). The comparison covers the attachment only. Room content, theme
+0 × 0). A wider clock made the card 143.27 pixels wide. The test checks
+both the live clock and a two-digit hour. The comparison covers the attachment only. Room content, theme
 and Grail's file reply button differ. TestMessageFiles checks dimensions
 in the live response, room and permalink. TestRepairPreviews measures an
 older poster with its original removed. TestBrowserMessageMedia holds a
