@@ -15,6 +15,65 @@ import (
 	"github.com/mbriggs/grail/testdb"
 )
 
+func TestTimelineAccess(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	pool, take := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const path = "/rooms/1/messages"
+	// Session, BEGIN, authorized messages, all boosts, COMMIT. A denied
+	// page checks membership instead of loading boosts and rolls back.
+	get := func(target, tag string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest("GET", target, nil)
+		if tag != "" {
+			req.Header.Set("If-None-Match", tag)
+		}
+		take()
+		w := client.Do(req, status)
+		if n := take(); n != 5 {
+			t.Errorf("%s (%d) used %d calls, want 5", target, status, n)
+		}
+		return w
+	}
+	check := func(messages, boosts int) string {
+		t.Helper()
+		page := get(path, "", 200)
+		body := page.Body.String()
+		if strings.Count(body, `<article class="message"`) != messages || strings.Count(body, `id="boost_`) != boosts {
+			t.Fatalf("expected %d messages and %d boosts", messages, boosts)
+		}
+		tag := page.Header().Get("ETag")
+		if tag == "" || get(path, tag, 304).Header().Get("ETag") != tag {
+			t.Fatal("missing or unstable history validator")
+		}
+		get(path+"/1", "", 200)
+		get(path+"/1/edit", "", 200)
+		return tag
+	}
+	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'private message','first',1)"); err != nil {
+		t.Fatal(err)
+	}
+	check(1, 0)
+	if _, err := db.Exec(`WITH RECURSIVE n(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM n WHERE i<40)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT i,1,1,'private message','post-'||i,i FROM n;
+ INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,2,'Nice',1 FROM messages`); err != nil {
+		t.Fatal(err)
+	}
+	tag := check(40, 40)
+	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	denied := get(path, tag, 404)
+	if denied.Header().Get("ETag") != "" || strings.Contains(denied.Body.String(), "private message") {
+		t.Fatal("revoked viewer received message data")
+	}
+}
+
 func TestMessageHistory(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	app, err := web.Routes(db)
@@ -279,7 +338,8 @@ func TestMessageSnapshot(t *testing.T) {
 // A failed render must publish neither the cookie nor the private article.
 func TestRoomPublication(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	pool, take := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +349,11 @@ func TestRoomPublication(t *testing.T) {
 	}
 	check := func(status int, want bool) {
 		t.Helper()
+		take()
 		response := signedIn(t, app, token).Get("/rooms/1", status)
+		if n := take(); n != 6 {
+			t.Errorf("room (%d) used %d calls, want 6", status, n)
+		}
 		var visit string
 		for _, cookie := range response.Result().Cookies() {
 			if cookie.Name == "last_room" {

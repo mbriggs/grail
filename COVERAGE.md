@@ -7451,7 +7451,13 @@ TestHistoryAccess reproduced post-ban room IDs from both redirects
 and a successful shared-room lookup. A single active-membership
 relation now scopes all three. TestRoomPublication failed the boosts
 read after staging last_room and observed neither the cookie nor
-the private article. The PostgreSQL publication test passed too.
+the private article. SQLite made six driver calls on success and on
+rollback. The PostgreSQL publication test passed too.
+
+SQLite TestTimelineAccess counted five calls including BEGIN and COMMIT
+for one plain post and for 40 posts with 40 boosts. A per-post boost
+lookup overlay raised both the 200 and 304 paths to 44 calls. Membership
+removal returned 404 without an ETag even with the last valid tag.
 
 SQLite matched the PostgreSQL two-read session and settings path.
 TestInvolvementCommit observed the refresh inside a caller transaction
