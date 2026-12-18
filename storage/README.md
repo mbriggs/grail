@@ -63,8 +63,9 @@ For audio duration, video posters and browser playback copies, see [media](media
 
 ### Image previews
 
-Grail checks the file bytes and uses only the PNG, JPEG, GIF and WebP
+The in-process helpers check file bytes and use only PNG, JPEG, GIF and WebP
 decoders. Importing another image codec cannot enable it for uploads.
+For TIFF, AVIF and HEIC, [prepare a PNG in a worker](media/README.md).
 For other formats, offer the original as a download or reject the upload.
 
 For several sizes, decode once. Each thumbnail uses the original pixels

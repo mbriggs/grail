@@ -744,8 +744,11 @@ original or playback file, Campfire checks that the file and room membership
 still match the ones that started the download. A part already loaded can
 finish sending. Leaving and rejoining requires a new request.
 
-The server attempts image previews for inputs up
-to 8 MiB. Larger images remain downloadable. The [upload checks](testdata/middleware-cases.txt)
+For inputs up to 8 MiB, the server previews JPEG, GIF, PNG and WebP.
+The [media worker](../../storage/media/README.md) handles TIFF, AVIF
+and HEIC after posting. Install FFmpeg with these decoders on the worker
+and wherever you run preview repair. Larger images and failed conversions
+remain downloadable. The [upload checks](testdata/middleware-cases.txt)
 cover the distinction between originals, which always download as binary
 attachments, and generated previews and playback, which carry media types.
 Requests for multiple ranges receive HTTP 416.

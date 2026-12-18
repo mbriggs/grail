@@ -96,3 +96,20 @@ func TestSpoolUpload(t *testing.T) {
 		t.Fatal(files, err)
 	}
 }
+
+func TestStillMediaType(t *testing.T) {
+	for header, want := range map[string]string{
+		"II*\x00": "image/tiff",
+		"MM\x00*": "image/tiff",
+		"\x00\x00\x00\x10ftypavif\x00\x00\x00\x00": "image/avif",
+		"\x00\x00\x00\x10ftypheic\x00\x00\x00\x00": "image/heic",
+		"\x00\x00\x00\x10ftypheix\x00\x00\x00\x00": "image/heic",
+		"\x00\x00\x00\x20ftypheic\x00\x00\x00\x00": "application/octet-stream",
+		"\x00\x00\x00\x10ftypmif1\x00\x00\x00\x00": "application/octet-stream",
+		"plain": "text/plain",
+	} {
+		if got := mediaType([]byte(header), "image/avif"); got != want {
+			t.Errorf("%q: got %s, want %s", header, got, want)
+		}
+	}
+}

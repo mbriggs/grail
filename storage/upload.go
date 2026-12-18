@@ -86,6 +86,9 @@ func (u *Upload) MediaType() (string, error) {
 }
 
 func mediaType(data []byte, hint string) string {
+	if kind := stillType(data); kind != "" {
+		return kind
+	}
 	detected, _, _ := mime.ParseMediaType(http.DetectContentType(data))
 	declared, _, _ := mime.ParseMediaType(hint)
 	switch detected {
@@ -116,4 +119,26 @@ func mediaType(data []byte, hint string) string {
 		}
 	}
 	return detected
+}
+
+// Look at the primary brand before DetectContentType checks MP4-compatible brands.
+func stillType(data []byte) string {
+	if len(data) < 4 {
+		return ""
+	}
+	switch string(data[:4]) {
+	case "II*\x00", "MM\x00*":
+		return "image/tiff"
+	}
+	size := binary.BigEndian.Uint32(data)
+	if size < 16 || size%4 != 0 || size > uint32(len(data)) {
+		return ""
+	}
+	switch string(data[4:12]) {
+	case "ftypavif":
+		return "image/avif"
+	case "ftypheic", "ftypheix":
+		return "image/heic"
+	}
+	return ""
 }

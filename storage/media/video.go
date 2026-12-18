@@ -1,4 +1,4 @@
-// Package media measures audio duration and prepares posters and browser playback copies with FFmpeg.
+// Package media measures audio duration and prepares still images, posters and browser playback copies with FFmpeg.
 package media
 
 import (
@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// Result contains audio duration in seconds or the completed video outputs.
+// Result contains audio duration in seconds, a PNG still in Poster, or the completed video outputs.
 // Close MP4 after saving it, including when only the playback copy succeeded.
 type Result struct {
 	Duration float64
@@ -55,6 +55,14 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	}
 	if strings.HasPrefix(media, "audio/") {
 		return audio(ctx, path)
+	}
+	if strings.HasPrefix(media, "image/") {
+		input := stillInput(media)
+		if input == nil {
+			return Result{}, ErrMedia
+		}
+		poster, err := frame(ctx, path, 10*time.Second, input, "0:v:0", scale(1200, 800))
+		return Result{Poster: poster}, err
 	}
 	plan, err := inspect(ctx, path, media)
 	if err != nil {
@@ -97,13 +105,17 @@ func convert(ctx context.Context, path, output string, plan []string) (*os.File,
 }
 
 func preview(parent context.Context, path string, limit time.Duration) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(parent, limit)
-	defer cancel()
 	// Once selects the next keyframe, scene change or frame at five
 	// seconds. Loop the first frame for clips with no second match.
 	const selectFrame = "select='eq(n,0)+eq(key,1)+gt(scene,0.015)+gte(t,5)',loop=loop=-1:size=2,trim=start_frame=1,"
+	return frame(parent, path, limit, videoInput(), "0:V:0", selectFrame+fit(1200, 800))
+}
+
+func frame(parent context.Context, path string, limit time.Duration, input []string, stream, filter string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, limit)
+	defer cancel()
 	var poster bytes.Buffer
-	err := run(ctx, "ffmpeg", path, &poster, 4<<20, "-map", "0:V:0", "-frames:v", "1", "-vf", selectFrame+fit(1200, 800), "-threads", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+	err := runWith(ctx, "ffmpeg", path, &poster, 4<<20, input, "-map", stream, "-frames:v", "1", "-vf", filter, "-threads", "1", "-pix_fmt", "rgba", "-c:v", "png", "-f", "image2pipe", "pipe:1")
 	if parent.Err() != nil {
 		return nil, parent.Err()
 	}
@@ -133,7 +145,11 @@ func stage(path string, src io.Reader) error {
 }
 
 func fit(w, h int) string {
-	return "scale=w='min(" + strconv.Itoa(w) + ",iw)':h='min(" + strconv.Itoa(h) + ",ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+	return scale(w, h) + ":force_divisible_by=2"
+}
+
+func scale(w, h int) string {
+	return "scale=w='min(" + strconv.Itoa(w) + ",iw)':h='min(" + strconv.Itoa(h) + ",ih)':force_original_aspect_ratio=decrease"
 }
 
 type stream struct {
@@ -204,8 +220,17 @@ func (w limitedOutput) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
+func videoInput() []string {
+	return []string{"-format_whitelist", "mov,matroska,ogg,avi,mp3,wav,flac,aac"}
+}
+
 func run(ctx context.Context, tool, path string, out *bytes.Buffer, max int, args ...string) error {
-	input := []string{"-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,ogg,avi,mp3,wav,flac,aac", "-max_pixels", "16000000", "-threads", "2", "-i", path}
+	return runWith(ctx, tool, path, out, max, videoInput(), args...)
+}
+
+func runWith(ctx context.Context, tool, path string, out *bytes.Buffer, max int, formats []string, args ...string) error {
+	input := append([]string{"-v", "error", "-protocol_whitelist", "file"}, formats...)
+	input = append(input, "-max_pixels", "16000000", "-threads", "2", "-i", path)
 	cmd := exec.CommandContext(ctx, tool, append(input, args...)...)
 	// The codec processes have no use for application credentials.
 	cmd.Env = []string{"LC_ALL=C"}

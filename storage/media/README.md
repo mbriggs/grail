@@ -1,8 +1,17 @@
-# Audio duration and video playback
+# Still images, audio duration and video playback
 
 Run `media.Prepare` in a background worker with FFmpeg and ffprobe on
 its PATH. Use a build with libx264, AAC and PNG support. Keep the
 original available for download, including when conversion fails.
+
+Use the type from `storage.Upload.MediaType()`. When
+`media.StillImage(mediaType)` is true, Prepare renders the first frame
+as a PNG in `result.Poster`, fitting within 1200 × 800. It selects
+TIFF, AV1 for AVIF, or HEVC for HEIC. The worker needs FFmpeg support
+for the container and decoder. Some builds cannot read HEIC files.
+Still images have a ten-second conversion deadline, a 16-million-pixel
+decode limit and a 4 MiB output limit. Use `storage.Thumbnail` for
+JPEG, GIF, PNG and WebP.
 
 ```go
 result, err := media.Prepare(ctx, original, mediaType)

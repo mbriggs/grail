@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/job"
@@ -17,6 +18,11 @@ import (
 
 const mediaJobs sqlitejob.Queue[int64] = "messages.media"
 
+func backgroundMedia(kind string, size int64) bool {
+	return strings.HasPrefix(kind, "video/") || strings.HasPrefix(kind, "audio/") ||
+		media.StillImage(kind) && size <= previewLimit
+}
+
 func PrepareMedia(db *sql.DB, render ReplacePost) job.Poll {
 	return mediaJobs.Poll(db, func(ctx context.Context, _ int64, id int64) error {
 		return prepareMedia(ctx, db, id, render, media.Prepare)
@@ -28,13 +34,15 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 	var size int64
 	var kind, fileID string
 	err := sqlite.ScanRow(ctx, db, `SELECT byte_size,media_type,file_id FROM message_files
- WHERE message_id=? AND preview IS NULL AND playable_size IS NULL AND duration IS NULL
- AND (media_type LIKE 'video/%' OR media_type LIKE 'audio/%')`, []any{id}, &size, &kind, &fileID)
+ WHERE message_id=? AND preview IS NULL AND playable_size IS NULL AND duration IS NULL`, []any{id}, &size, &kind, &fileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if !backgroundMedia(kind, size) {
+		return nil
 	}
 	src := originalParts(ctx, db, id, size, fileID)
 	result, err := prepare(ctx, src, kind)
@@ -119,13 +127,24 @@ func originalParts(ctx context.Context, db *sql.DB, id, size int64, fileID strin
 	})
 }
 
+func repairImage(ctx context.Context, src *io.SectionReader, f *MessageFile) ([]byte, error) {
+	if !media.StillImage(f.MediaType) {
+		return imagePreview(src, f.ByteSize)
+	}
+	result, err := media.Prepare(ctx, src, f.MediaType)
+	if errors.Is(err, media.ErrMedia) {
+		return nil, nil
+	}
+	return result.Poster, err
+}
+
 // RepairPreviews rebuilds missing image thumbnails and measures existing
 // previews without dimensions. Database errors stop the resumable scan.
 func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, err error) {
 	missing := MessageFiles.Where(MessageFiles.Preview.IsNull(), MessageFiles.MediaType.Glob("image/*"), MessageFiles.ByteSize.Lte(previewLimit))
 	err = missing.FindEach(ctx, db, record.BatchOptions[MessageFile]{Size: 100}, func(f *MessageFile) error {
 		src := originalParts(ctx, db, f.MessageID, f.ByteSize, f.FileID)
-		preview, err := imagePreview(src, f.ByteSize)
+		preview, err := repairImage(ctx, src, f)
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, io.ErrUnexpectedEOF) || err == nil && preview == nil {
 			skipped++
 			return nil

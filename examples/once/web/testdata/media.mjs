@@ -98,11 +98,30 @@ try {
   await play.waitFor()
   await page.locator('video[poster][src$="&playable"]').waitFor()
   await checkMP3(page)
+  await checkTIFF(page)
   await page.goto(url+(await download.getAttribute("href")).split("/attachment")[0])
   await play.waitFor()
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()
+}
+
+async function checkTIFF(page) {
+  const buffer = execFileSync("ffmpeg", ["-v","error","-f","lavfi","-i",
+    "color=red:s=128x64","-frames:v","1","-c:v","tiff","-f","image2pipe","pipe:1"])
+  await page.locator("#files").setInputFiles({name:"scan.bin",mimeType:"application/octet-stream",buffer})
+  await page.getByRole("button",{name:"Send",exact:true}).click()
+  const link = page.locator('message-file a[download="scan.bin"]')
+  await page.getByRole("link",{name:"Download scan.bin"}).waitFor()
+  assert.equal((await page.request.get(worker)).status(),200)
+  const image = link.locator("img")
+  await image.waitFor()
+  await page.reload()
+  assert.deepEqual(await image.evaluate(async img => {
+    await img.decode()
+    return [img.naturalWidth,img.naturalHeight]
+  }),[128,64])
+  assert.deepEqual(await (await page.request.get(url+await link.getAttribute("href"))).body(),buffer)
 }
 
 async function checkMP3(page) {

@@ -7623,10 +7623,12 @@ literal CSRF names survived unchanged.
 
 ### Once library comparisons
 
-The [library inventory](examples/once/testdata/lib-cases.txt) tracks
-settings, log redaction, case folding and WAL ownership. Once passed
-40 cases. Two checkpoint child startups missed the one-second deadline
-under load. Replaying seed 42498 passed all 16 checkpoint tests.
+Across the [library inventory](examples/once/testdata/lib-cases.txt),
+Once passed 118 of 119 cases with 471 assertions on macOS. The remaining
+case passed separately on Linux. All 47 mapped Grail tests passed
+under race, including Chromium. Two checkpoint child startups previously
+missed the one-second deadline under load. Replaying seed 42498 passed
+all 16 checkpoint tests.
 Removing the join closed the maintenance pool during an active tick.
 Before scrubbing malformed names, a search for the replacement character
 missed the corresponding imported name.
@@ -7638,8 +7640,31 @@ No live provider or inbox was involved.
 
 Once image loaders (config/initializers/vips.rb) passed 16 cases.
 `bin/rails test test/lib/vips_loader_policy_test.rb -v` skipped NIfTI
-because libvips lacks niftiload. Before explicit codec selection, importing
+because Homebrew libvips lacks niftiload. In a Debian container, build
+libvips 8.16.1 with `-Dnifti=enabled` and libnifti-dev. Confirm
+`vips -l` lists niftiload, then run the original test with `-n /NIFTI/`.
+A standalone Minitest harness supplied the Rails test DSL and ran the
+two Vips.block calls from Once's initializer with ruby-vips 2.2.5.
+All three assertions passed. Before explicit codec selection, importing
 BMP and TIFF enabled both and a foreign header parser ran on uploads.
+
+The media worker uses a specific FFmpeg demuxer and decoder list for
+each additional still format. A separate Go module passed libvips
+8.18.7 TIFF, AVIF and HEIC samples through Upload.MediaType and Prepare
+with FFmpeg 9.0.2. All three returned 128 × 64 PNGs. Chromium posted
+TIFF as scan.bin, saw the preview arrive, reloaded and downloaded the
+unchanged original. TestRepairStillImage rejected a partial output and
+rebuilt the missing preview after a simulated decoder upgrade. Selecting
+TIFF for HEIC in an overlay failed TestStillImage.
+These checks cover single frames. They do not establish support for
+every HEIC grid or metadata transform.
+
+Campfire adds 20 net production lines and reuses the video job,
+publication transaction and one original read per MiB. Each eligible
+still adds one enqueue and a worker pass. The framework adds 71 net
+production lines and one optional predicate, media.StillImage. Tests
+add 127 lines. Generated code is unchanged. Build time, artifact size
+and allocations were not measured.
 
 Once's two audio analyzer tests passed. The external shop measured
 2.008 s for voice-note.webm and 2.024 s for tone.mp3 and rejected a

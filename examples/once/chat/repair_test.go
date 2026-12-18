@@ -2,11 +2,51 @@ package chat
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/testdata"
 )
+
+func TestRepairStillImage(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	tool := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf partial; exit 1"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	src := []byte("\x00\x00\x00\x10ftypheic\x00\x00\x00\x00")
+	d := Draft{File: upload("photo.bin", src)}
+	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
+	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := PrepareMedia(db, render)(ctx); err != nil || !ok {
+		t.Fatalf("failed codec should finish the job: %v, %v", ok, err)
+	}
+	if n, skipped, err := RepairPreviews(ctx, db); err != nil || n != 0 || skipped != 1 {
+		t.Fatal(n, skipped, err)
+	}
+	want := testdata.AvatarPNG(t)
+	if err := os.WriteFile(filepath.Join(dir, "preview"), want, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\n/bin/cat \"${0%/*}/preview\""), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if n, skipped, err := RepairPreviews(ctx, db); err != nil || n != 1 || skipped != 0 {
+		t.Fatal(n, skipped, err)
+	}
+	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
+	if got, err := ref.Attachment("").Preview(ctx, db); err != nil || !bytes.Equal(got, want) {
+		t.Fatal("missing repaired still", err)
+	}
+}
 
 func TestRepairPreviews(t *testing.T) {
 	ctx := t.Context()

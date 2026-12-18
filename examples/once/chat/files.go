@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/storage/media"
 )
 
 const partSize = 1 << 20
@@ -53,7 +54,7 @@ func (d Draft) attachment() (MessageFile, error) {
 		return MessageFile{}, err
 	}
 	file := MessageFile{Filename: name, ByteSize: d.File.Size, MediaType: kind}
-	if strings.HasPrefix(kind, "image/") {
+	if strings.HasPrefix(kind, "image/") && !media.StillImage(kind) {
 		preview, err := imagePreview(d.File, d.File.Size)
 		if err != nil {
 			return MessageFile{}, err
@@ -79,7 +80,7 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFil
 	if err := sqlite.ScanRow(ctx, tx, insert, args, &f.FileID); err != nil {
 		return err
 	}
-	if strings.HasPrefix(f.MediaType, "video/") || strings.HasPrefix(f.MediaType, "audio/") {
+	if backgroundMedia(f.MediaType, f.ByteSize) {
 		if err := mediaJobs.Enqueue(ctx, tx, id); err != nil {
 			return err
 		}

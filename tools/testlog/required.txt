@@ -624,6 +624,7 @@ github.com/mbriggs/grail/storage.TestDiskNames
 github.com/mbriggs/grail/storage.TestDownload
 github.com/mbriggs/grail/storage.TestOpenUpload
 github.com/mbriggs/grail/storage.TestSpoolUpload
+github.com/mbriggs/grail/storage.TestStillMediaType
 github.com/mbriggs/grail/storage.TestInterruptedDownload
 github.com/mbriggs/grail/storage.TestImageLimits
 github.com/mbriggs/grail/storage.TestAnimatedWebP
@@ -944,11 +945,13 @@ github.com/mbriggs/grail/storage/media.TestPlayback
 github.com/mbriggs/grail/storage/media.TestVideoTracks
 github.com/mbriggs/grail/storage/media.TestPreviewDeadline
 github.com/mbriggs/grail/storage/media.TestPrepare
+github.com/mbriggs/grail/storage/media.TestStillImage
 github.com/mbriggs/grail/storage/media.TestAudioDuration
 github.com/mbriggs/grail/examples/once/chat.TestAudioPublication
 github.com/mbriggs/grail/examples/once/chat.TestVideoPublication
 github.com/mbriggs/grail/examples/once/chat.TestMediaJobRecovery
 github.com/mbriggs/grail/examples/once/chat.TestRepairPreviews
+github.com/mbriggs/grail/examples/once/chat.TestRepairStillImage
 github.com/mbriggs/grail/examples/once/chat.TestReplacedVideo
 github.com/mbriggs/grail/examples/once/chat.TestVideoRedelivery
 github.com/mbriggs/grail/examples/once/chat.TestPlaybackWithoutPoster
