@@ -17,7 +17,7 @@ import (
 func TestResetExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
-		db, _ := presenceDB(t)
+		db, old := presenceDB(t)
 		ctx := t.Context()
 		links, err := NewMailLinks(strings.Repeat("ab", 32))
 		if err != nil {
@@ -35,7 +35,33 @@ func TestResetExpiry(t *testing.T) {
 		if email, err := links.ResetEmail(ctx, db, token); err != nil || email == "" {
 			t.Fatal(email, err)
 		}
-		time.Sleep(time.Millisecond)
+		// A valid lookup can finish just before the deadline. Hold the
+		// only connection until the replacement is queued and time runs out.
+		db.SetMaxOpenConns(1)
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waits := db.Stats().WaitCount
+		// The synctest clock advances only when the caller blocks.
+		time.AfterFunc(time.Millisecond, func() {
+			if err := conn.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		session, resetErr := links.replace(ctx, db, user, token, "replacement digest")
+		if db.Stats().WaitCount != waits+1 {
+			t.Fatal("replacement did not wait for the connection")
+		}
+		if !errors.Is(resetErr, signed.ErrInvalid) || session != "" {
+			t.Fatal("late replacement", resetErr)
+		}
+		if current, err := Users.Find(ctx, db, user.ID); err != nil || current.PasswordDigest != user.PasswordDigest {
+			t.Fatal("late replacement changed the password", err)
+		}
+		if id, err := Resume(ctx, db, old); err != nil || id != user.ID {
+			t.Fatal("late replacement revoked the original session", err)
+		}
 		if _, err := links.ResetEmail(ctx, db, token); !errors.Is(err, signed.ErrInvalid) {
 			t.Fatal("expired username", err)
 		}

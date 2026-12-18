@@ -7921,6 +7921,13 @@ accepted an all-whitespace password before sharing the reset check.
 Once disables model password validations. Grail enforces the 72-byte
 bcrypt limit on the server even for multibyte input.
 
+Rails Campfire checks token expiry at lookup. TestResetExpiry holds
+SQLite’s only connection between lookup and replacement until the exact
+15-minute deadline. Moving the final check ahead of the wait committed
+the late reset. With the check inside the transaction the password and
+original session survived. Expiry and competing resets passed three
+times under race. Rails passed four model cases with ten assertions.
+
 ### Campfire room membership
 
 Once passed 31 room and membership cases with 75 assertions. Before D119,
