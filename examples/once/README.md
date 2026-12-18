@@ -691,8 +691,10 @@ title and description stable across edits. Replies quote the link
 without copying the card.
 
 Use **Attach files**, drop files in the room or paste them into the
-composer. Each file becomes a separate message when you send. A failed
-upload leaves the other files in the queue. Pick the file again to retry.
+composer. Preview images and play voice notes locally before sending.
+Select a filename to remove that file. Each file becomes a separate
+message when you send. A failed upload leaves the other files in the
+queue. Pick the file again to retry.
 The browser saves text drafts only.
 
 An author or administrator can also send a multipart PATCH to
@@ -945,7 +947,7 @@ export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb > /dev/null
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
-for probe in setup_trace room_routes search moderation attachment_edit sound sound_browser code badge ping visibility scroll; do
+for probe in setup_trace room_routes search moderation attachment_edit sound sound_browser code badge ping visibility scroll upload; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb

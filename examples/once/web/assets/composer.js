@@ -310,7 +310,6 @@ function attachments(form, editor, signal) {
   const picker = form.querySelector("#attach")
   const list = form.querySelector("#picked-files")
   const files = []
-  const previews = new Map()
   picker.hidden = false
   picker.onclick = () => input.click()
   input.onchange = () => {
@@ -333,41 +332,60 @@ function attachments(form, editor, signal) {
   }, {signal})
   signal.addEventListener("abort", takeFiles)
   function add(items) {
-    files.push(...items)
-    files.sort((a,b) => a.name.localeCompare(b.name))
-    list.replaceChildren(...files.map(file => {
-      const button = document.createElement("button")
-      button.type = "button"
-      button.textContent = file.name + " ×"
-      button.setAttribute("aria-label", "Remove " + file.name)
-      const item = document.createElement("div")
-      if (file.type.startsWith("audio/")) {
-        const player = document.createElement("campfire-audio")
-        player.dataset.name = file.name
-        const audio = document.createElement("audio")
-        audio.controls = true
-        if (!previews.has(file)) previews.set(file, URL.createObjectURL(file))
-        audio.src = previews.get(file)
-        player.append(audio)
-        item.append(player)
+    // Insert only new entries. Rebuilding the list stops audio playback.
+    for (const file of items) {
+      const entry = pendingFile(file, Number(input.dataset.limit))
+      entry.node.querySelector("button").onclick = () => {
+        files.splice(files.indexOf(entry), 1)
+        entry.release()
       }
-      button.onclick = () => {
-        files.splice(files.indexOf(file), 1)
-        item.remove()
-        if (previews.has(file)) URL.revokeObjectURL(previews.get(file))
-        previews.delete(file)
-      }
-      item.append(button)
-      return item
-    }))
+      const next = files.findIndex(other => file.name.localeCompare(other.file.name) < 0)
+      const index = next < 0 ? files.length : next
+      list.insertBefore(entry.node, files[index]?.node ?? null)
+      files.splice(index, 0, entry)
+    }
   }
   function takeFiles() {
-    list.replaceChildren()
-    for (const url of previews.values()) URL.revokeObjectURL(url)
-    previews.clear()
-    return files.splice(0)
+    return files.splice(0).map(entry => {
+      entry.release()
+      return entry.file
+    })
   }
   return {add, takeFiles}
+}
+
+function pendingFile(file, limit) {
+  const node = document.getElementById("picked-file").content.firstElementChild.cloneNode(true)
+  const button = node.querySelector("button")
+  button.setAttribute("aria-label", "Remove " + file.name)
+  button.title = file.name
+  button.querySelector("bdi").textContent = file.name
+  const thumbnail = button.querySelector(".file-thumbnail")
+  let url
+  if (file.type.startsWith("audio/")) {
+    const player = document.createElement("campfire-audio")
+    player.dataset.name = file.name
+    const audio = document.createElement("audio")
+    audio.controls = true
+    url = URL.createObjectURL(file)
+    audio.src = url
+    player.append(audio)
+    thumbnail.remove()
+    node.prepend(player)
+  } else if (file.type.startsWith("image/") && !(limit > 0 && file.size > limit)) {
+    const image = new Image()
+    image.alt = ""
+    image.loading = "lazy"
+    image.onerror = () => image.remove()
+    url = URL.createObjectURL(file)
+    image.src = url
+    thumbnail.append(image)
+  }
+  function release() {
+    node.remove()
+    if (url) URL.revokeObjectURL(url)
+  }
+  return {node, file, release}
 }
 
 function upload(url, body, item) {

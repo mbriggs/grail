@@ -6532,7 +6532,13 @@ from 1 KiB up, 163 matched. One byte below 1 PiB, Rails' logarithm
 selects PB early. Grail changes units at exact powers of 1024. The
 composer uses IEC labels and sub-KiB messages keep lowercase byte names.
 
-Once’s five upload system tests passed 31 assertions. Its uploader
+Once’s five upload system tests and the [selection probe](examples/once/testdata/grail_upload_test.rb)
+passed 38 assertions. Chromium caught missing local thumbnails and a
+disconnected voice player after a second pick. It checks filename order
+and blob URL release on removal and send. Grail keeps existing players
+and skips decoding oversized images. Once rebuilds the list on each pick.
+
+Once’s uploader
 checks the media type and the message controller reconciles pending
 items as posts appear. Grail cleared a pending file on an empty 200
 stream. [Chromium](examples/once/web/testdata/files.mjs) now checks

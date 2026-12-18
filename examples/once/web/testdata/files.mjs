@@ -29,9 +29,30 @@ try {
   await editor.waitFor()
   const icon = await (await context.request.get(url+"/assets/campfire-icon.png")).body()
   const file = name => ({name,mimeType:"image/png",buffer:icon})
-  await input.setInputFiles([file("picture.png"),file("bad.png"),file("skip.png"),{...file("big.png"),buffer:Buffer.alloc(1048577)}])
+  const picked = page.locator("#picked-files")
+  const localImage = name => picked.getByRole("button",{name:"Remove "+name}).locator("img")
+  await input.setInputFiles([file("picture.png"),file("skip.png")])
+  assert.equal(await picked.locator("img").count(),2)
+  const kept = await localImage("picture.png").elementHandle()
+  const removed = await localImage("skip.png").getAttribute("src")
+  const source = await kept.evaluate(async image => {
+    await image.decode()
+    return image.src
+  })
+  assert.match(source,/^blob:/)
+  assert.equal(await kept.evaluate(image => getComputedStyle(image).objectFit),"cover")
+  await input.setInputFiles([file("bad.png"),{...file("big.png"),buffer:Buffer.alloc(1048577)}])
+  assert.equal(await picked.locator("img").count(),3)
+  assert.ok(await kept.evaluate(image => image.isConnected))
+  assert.deepEqual(await picked.getByRole("button").evaluateAll(nodes => nodes.map(node => node.ariaLabel)),
+    ["Remove bad.png","Remove big.png","Remove picture.png","Remove skip.png"])
+  const available = url => page.evaluate(url => fetch(url).then(r => r.ok, () => false),url)
   await page.getByRole("button",{name:"Remove skip.png"}).click()
+  assert.equal(await available(removed),false)
+  assert.equal(await available(source),true)
+  assert.equal(uploads,0)
   await send.click()
+  assert.equal(await available(source),false)
   for (const text of ["bad.png","big.png is larger than 1 MiB"]) {
     await page.locator(".message--failed").filter({hasText:text}).waitFor()
   }
@@ -211,6 +232,7 @@ try {
     },type)
     await page.getByRole("button",{name:"Remove "+type+".txt"}).waitFor()
   }
+  assert.equal(await picked.locator("img").count(),0)
   await send.click()
   for (const name of ["paste","drop"]) await page.locator('article a[download="'+name+'.txt"]').waitFor()
   await page.locator("article blockquote").filter({hasText:"picture.png"}).waitFor()
