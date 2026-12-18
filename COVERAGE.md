@@ -6997,9 +6997,12 @@ TestWebhookReplies caught two spurious posts for blank file replies,
 one below the limit and one above it. Once's WebhookTest plus eight live
 probes passed 20 cases with 39 assertions. Both workers preserve leading
 spaces and non-ASCII bytes and flag late data after a long blank prefix.
-Grail keeps the existing `.jpg` spelling and skips unknown types where
-Once creates `attachment.`. The binary whitespace rule belongs to bot
-acknowledgements. Ordinary storage uploads preserve all bytes.
+The [bot file probes](examples/once/testdata/grail_bot_upload_test.rb)
+check filenames and bytes. Host MIME lookup lost Markdown and chose
+`.m2a` for MP3. Six cases failed before switching to Once’s registry.
+For unregistered types Grail keeps the bytes and uses `.bin` in place
+of Once’s trailing dot. Regenerate from the pinned Once checkout with
+`RAILS_ENV=test bundle exec ruby ../grail/examples/once/testdata/webhook_types.rb | gofmt > ../grail/examples/once/chat/webhook_types.gen.go`.
 
 TestWebhookRecovery forced a broadcast failure and then a failed queue
 acknowledgement. The bot received two POSTs for the same message.

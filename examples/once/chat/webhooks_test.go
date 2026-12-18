@@ -213,16 +213,22 @@ func TestWebhookReplies(t *testing.T) {
 		{"empty", "image/jpeg", "", 200, ""},
 		{"blank file", "image/jpeg", " \t\n\v\f\r", 200, ""},
 		{"long blank file", "image/jpeg", strings.Repeat(" ", 12), 200, ""},
-		{"leading whitespace", "image/jpeg", " \r\nabc ", 200, "attachment.jpg"},
-		{"non-ASCII bytes", "image/jpeg", "\u00a0", 200, "attachment.jpg"},
+		{"leading whitespace", "image/jpeg", " \r\nabc ", 200, "attachment.jpeg"},
+		{"non-ASCII bytes", "image/jpeg", "\u00a0", 200, "attachment.jpeg"},
 		{"late data", "image/jpeg", strings.Repeat(" ", 12) + "a", 200, "Failed to respond with a file larger than 10 bytes"},
 		{"ignored", "text/plain", "error", 500, ""},
-		{"unknown", "application/x-grail-test", "unknown", 200, ""},
+		{"unknown", "application/x-grail-test", "unknown", 200, "attachment.bin"},
+		{"missing type", "", "unknown", 200, ""},
+		{"invalid type", "bad", "unknown", 200, ""},
+		{"markdown", "text/markdown; charset=utf-8", "hello", 200, "attachment.md"},
+		{"audio", "audio/mpeg", "song", 200, "attachment.mp3"},
+		{"video", "video/mp4", "clip", 200, "attachment.mp4"},
+		{"alias", "application/problem+json", "{}", 200, "attachment.json"},
 		{"large unknown", "application/x-grail-test", "12345678901", 200, "Failed to respond with a file larger than 10 bytes"},
 		{"large untyped", "", "12345678901", 200, "Failed to respond with a file larger than 10 bytes"},
 		{"accepted", "text/plain", "wait", 202, ""},
 		{"redirect", "text/plain", "redirect", 307, ""},
-		{"file", "image/jpeg", "1234567890", 200, "attachment.jpg"},
+		{"file", "image/jpeg", "1234567890", 200, "attachment.jpeg"},
 		{"large", "image/jpeg", "12345678901", 200, "Failed to respond with a file larger than 10 bytes"},
 		{"encoded", "text/plain", "\xff", 200, "Failed to respond"},
 	} {
@@ -266,7 +272,7 @@ func TestWebhookReplies(t *testing.T) {
 			if len(posts) != 2 || posts[1].CreatorID != 3 || posts[1].Body.Text+posts[1].Filename != tc.want {
 				t.Fatal("reply", posts)
 			}
-			if tc.want == "attachment.jpg" {
+			if strings.HasPrefix(tc.want, "attachment.") {
 				_, r, err := (MessageRef{Room: room, Viewer: accounts.Viewer{UserID: 1}, ID: posts[1].ID}).Attachment("").File(ctx, db)
 				if err != nil {
 					t.Fatal(err)

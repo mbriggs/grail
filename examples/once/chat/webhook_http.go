@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -133,9 +135,8 @@ func (b *webhookBody) oversized(ctx context.Context, limit AttachmentLimit) (Dra
 }
 
 func (b *webhookBody) spool(kind string, maxBytes int64) (*storage.Upload, error) {
-	exts, err := mime.ExtensionsByType(kind)
-	if err != nil || len(exts) == 0 {
-		// No filename for this type. Once still reports an oversized reply.
+	if !strings.Contains(kind, "/") {
+		// No media type. Once still reports an oversized reply.
 		if maxBytes == math.MaxInt64 {
 			return nil, nil
 		}
@@ -145,10 +146,9 @@ func (b *webhookBody) spool(kind string, maxBytes int64) (*storage.Upload, error
 		}
 		return nil, err
 	}
-	ext := exts[0]
-	if kind == "image/jpeg" {
-		ext = ".jpg"
-	}
+	// Use Once's registry on every host. Keep unfamiliar payloads as
+	// binary downloads without copying any header text into the filename.
+	ext := cmp.Or(webhookExtensions[kind], ".bin")
 	return storage.SpoolUpload(b, "attachment"+ext, kind, maxBytes)
 }
 
