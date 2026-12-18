@@ -43,7 +43,7 @@ internal/campfirepg/web.TestRailsAppearance examples/campfire/web.TestRailsAppea
 internal/campfirepg/web.TestRailsPermalink examples/campfire/chat.TestRailsPermalink
 
 # Accounts and invitations
-internal/campfirepg.TestCredentialForms examples/campfire/web.TestSessions examples/campfire/web.TestProfileParameterShapes
+internal/campfirepg.TestCredentialForms examples/campfire/web.TestRegistrationFields examples/campfire/web.TestSessions examples/campfire/web.TestInvitation examples/campfire/web.TestVerifiedSignup
 internal/campfirepg.TestFirstRun examples/campfire/web.TestFirstRun
 internal/campfirepg.TestSimultaneousSetup examples/campfire/accounts.TestSetupRace
 internal/campfirepg.TestStaleSignIn examples/campfire/accounts.TestSessionCredentialFence

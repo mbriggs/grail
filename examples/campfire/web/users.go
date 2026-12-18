@@ -65,15 +65,17 @@ func (c *Users) verifyEmail(context.Context) (web.Response, error) {
 	if !c.verificationRequired() {
 		return nil, nil
 	}
-	token := c.Query.Get("verification_token")
-	c.VerifiedEmail = c.MailLinks.Address(c.Request.PathValue("code"), token)
-	if c.VerifiedEmail == "" {
-		target := c.FormPath() + "/email_verification"
-		if token != "" {
-			return c.redirectAlert(target, "That link has expired. Ask for a new one.")
-		}
+	target := c.FormPath() + "/email_verification"
+	tokens := c.Query["verification_token"]
+	if len(tokens) == 0 || (len(tokens) == 1 && tokens[0] == "") {
 		return web.RedirectTo(target, 302), nil
 	}
-	c.token = token
-	return nil, nil
+	if len(tokens) == 1 {
+		c.VerifiedEmail = c.MailLinks.Address(c.Request.PathValue("code"), tokens[0])
+		if c.VerifiedEmail != "" {
+			c.token = tokens[0]
+			return nil, nil
+		}
+	}
+	return c.redirectAlert(target, "That link has expired. Ask for a new one.")
 }

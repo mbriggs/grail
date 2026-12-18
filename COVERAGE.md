@@ -7663,6 +7663,11 @@ sides of the sign-in limit with the test environment’s null cache.
 TestSessions caught the missing email on HTTP 429. Campfire retains one
 escaped address, omits the password and gives a distinct retry hint.
 
+Rails signup and verification passed 22 tests with 75 assertions.
+Grail requires one value per scalar. TestVerifiedSignup caught a GET
+accepting the first of two verification tokens. Both GET and POST now
+request a fresh link, and repeated email fields enqueue no mail.
+
 Once's session suite and a frozen-clock probe at one hour and one second
 later passed (5 runs, 13 assertions). TestSessionActivity replays the
 PostgreSQL refresh, rollback, revocation and ban outcomes on SQLite,

@@ -109,6 +109,11 @@ func TestVerifiedSignup(t *testing.T) {
 			t.Fatal(ok, err)
 		}
 	}
+	requestAddress.Add("email_address", "other@example.org")
+	webtest.AssertRedirect(t, guest.Post(verify, requestAddress, 302), verify)
+	if !strings.Contains(guest.Get(verify, 200).Body.String(), "Enter an email") {
+		t.Fatal("expected a prompt for a single address")
+	}
 	drain(false)
 	for _, bad := range []string{"a@example.org,b@example.org", "John <j@example.org>", "bogus"} {
 		request(bad, "Enter an email")
@@ -140,6 +145,9 @@ func TestVerifiedSignup(t *testing.T) {
 	if !ok || !strings.HasPrefix(link, path+"?verification_token=") {
 		t.Fatal("missing link")
 	}
+	ambiguous := link + "&verification_token=other"
+	webtest.AssertRedirect(t, guest.Get(ambiguous, 302), verify)
+	webtest.AssertRedirect(t, guest.Post(ambiguous, requestAddress, 302), verify)
 	page := guest.Get(link, 200)
 	if !strings.Contains(page.Body.String(), "grace@example.org") || page.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("unverified page")

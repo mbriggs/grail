@@ -54,6 +54,10 @@ func TestInvitation(t *testing.T) {
 	fields := url.Values{"user[name]": {"Grace"}, "user[password]": {"secret123456"}, "user[email_address]": {"grace@example.org"}, "user[role]": {"administrator"}}
 	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
 	rejectOversizedAvatar(t, guest, path, fields)
+	fields.Add("user[name]", "second")
+	webtest.AssertRedirect(t, guest.Post(path, fields, 302), path)
+	fields.Set("user[name]", "Grace")
+	guest.Get(path, 200)
 	webtest.AssertRedirect(t, admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, setup)}}, 302), "/account/edit")
 	guest.Post(path, fields, 404)
 	guest.Get(path, 404)
