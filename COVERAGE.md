@@ -7239,6 +7239,11 @@ overlay resetting room restrictions when voice notes changed. The room
 header reads the flag without another query. One typed loop renders all
 four settings, including the conditional email switch.
 
+Rails Campfire’s audio recorder discards on Stimulus disconnect and releases
+late microphone grants. TestBrowserVoiceNotes switches rooms during both
+recording and permission lookup. Removing the abort listener left a track
+live after the first switch in Chromium, even with pagehide cleanup intact.
+
 ### Campfire profile photos
 
 Once’s profile and avatar suites plus a live upload probe passed 29 tests
