@@ -8375,10 +8375,10 @@ of 400. Once has no format or remove_attachment field from the prototype.
 Browser and bot writes share the upload lifetime around the draft save.
 
 Once denied an edit after demotion in an open room (seven live
-assertions). TestBrowserModeration checks the same 403, a visible
-explanation, preservation of an unsent edit and continued access to
-the member's own editor. Keeping the administrator flag after denial
-left one stale Edit link and failed the Chromium check.
+assertions). TestBrowserModeration checks 403 on open, delete and save,
+preservation of the draft and continued access to the member's own
+editor. Chromium caught a stale Edit link when the administrator flag
+survived denial and a misleading “Could not save” on refused deletion.
 
 ### Editor frame selection
 

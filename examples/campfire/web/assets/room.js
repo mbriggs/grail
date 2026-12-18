@@ -280,8 +280,11 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     }
     if (!editor) return
     event.preventDefault()
+    const operation = event.target.elements?._method?.value === "DELETE" ? "delete" : "save"
+    const reason = response.status === 403
+      ? "You no longer have permission." : "Check your connection and access to this room."
     editor.querySelector("[role=alert]").textContent = response.status === 422
-      ? "Enter a message." : "Could not save. Check your connection and access to this room."
+      ? "Enter a message." : `Could not ${operation}. ${reason}`
   })
   editKeys(timeline)
   timeline.addEventListener("turbo:frame-load", event => {
