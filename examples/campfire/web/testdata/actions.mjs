@@ -46,6 +46,19 @@ export async function messageAction(article, name) {
   await article.getByRole(role, {name, exact:true}).click()
 }
 
+export function transferFiles(target, type, ...names) {
+  return target.evaluate((node, {type,names}) => {
+    const files = new DataTransfer()
+    if (type === "paste") files.setData("text/plain", "Clipboard fallback")
+    for (const name of names) files.items.add(new File(["hello"], name, {type:"text/plain"}))
+    const options = {bubbles:true,cancelable:true}
+    const event = type === "paste" ? new ClipboardEvent(type,{...options,clipboardData:files})
+      : new DragEvent(type,{...options,dataTransfer:files})
+    node.dispatchEvent(event)
+    return event.defaultPrevented
+  }, {type,names})
+}
+
 export async function deleteFrom(page, session, path) {
   const token = await page.locator("form:has(#composer) [name=authenticity_token]").inputValue()
   const response = await session.delete(new URL(path,page.url()).href, {

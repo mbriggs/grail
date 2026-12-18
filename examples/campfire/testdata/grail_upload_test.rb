@@ -1,6 +1,29 @@
 require "application_system_test_case"
 
 class GrailUploadTest < ApplicationSystemTestCase
+  test "only the message area and composer take files for the current room" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    type_in_composer "Unsent"
+    execute_script <<~JS
+      function transfer(selector, type, name) {
+        const files = new DataTransfer()
+        if (type === "paste") files.setData("text/plain", "Clipboard fallback")
+        files.items.add(new File(["attachment"], name))
+        const options = { bubbles: true, cancelable: true }
+        const event = type === "paste"
+          ? new ClipboardEvent(type, { ...options, clipboardData: files })
+          : new DragEvent(type, { ...options, dataTransfer: files })
+        document.querySelector(selector).dispatchEvent(event)
+      }
+      transfer(".composer__context-btn", "drop", "outside.txt")
+      transfer("#message-area", "drop", "history<b>.txt")
+      transfer("#composer button", "paste", "paste.txt")
+    JS
+    assert_equal %w[history<b>.txt paste.txt], all(".composer__file-caption").map { it.text.delete(" \n") }
+    assert_equal "Unsent", composer_editor.text
+  end
+
   test "adding a file leaves an open draft alone but deleting the post removes the editor" do
     room = rooms(:designers)
     message = room.messages.create!(creator: users(:jz), body: "Original")

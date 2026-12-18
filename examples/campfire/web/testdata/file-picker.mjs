@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
+import {transferFiles} from "./actions.mjs"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token] = process.argv.slice(2)
@@ -30,6 +31,14 @@ try {
     await remove.click()
   }
   assert.equal(await picked.getByRole("button").count(),0)
+  const editor = page.locator("#composer [contenteditable=true]")
+  await editor.pressSequentially("Unsent")
+  // Even outside the drop targets the browser must not open a file over the draft.
+  assert.ok(await transferFiles(page.locator(".search-link"), "drop", "outside.txt"))
+  assert.ok(await transferFiles(page.locator("[data-stream]"), "drop", "history<b>.txt"))
+  assert.ok(await transferFiles(page.locator("#attach"), "paste", "paste.txt"))
+  assert.deepEqual(await picked.locator("bdi").allTextContents(), ["history<b>.txt","paste.txt"])
+  assert.equal(await editor.innerText(),"Unsent")
 } finally {
   await browser.close()
 }

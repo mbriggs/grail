@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
-import {nextPost} from "./actions.mjs"
+import {nextPost, transferFiles} from "./actions.mjs"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token] = process.argv.slice(2)
@@ -227,16 +227,11 @@ try {
   assert.equal(await fileMenu.locator(".share-file").count(),1)
   await page.keyboard.press("Escape")
   await editor.pressSequentially("Notes for the team")
-  for (const type of ["paste","drop"]) {
-    await editor.evaluate((node,type)=>{
-      const files = new DataTransfer()
-      if (type === "paste") files.items.add(new File(["extra"],"extra.txt",{type:"text/plain"}))
-      files.items.add(new File(["hello"],type+".txt",{type:"text/plain"}))
-      node.dispatchEvent(type==="paste" ? new ClipboardEvent(type,{bubbles:true,cancelable:true,clipboardData:files}) :
-        new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:files}))
-    },type)
-    await page.getByRole("button",{name:"Remove "+type+".txt"}).waitFor()
-  }
+  assert.ok(await transferFiles(editor, "paste", "extra.txt", "paste.txt"))
+  await page.getByRole("button",{name:"Remove paste.txt"}).waitFor()
+  assert.ok(await transferFiles(editor, "drop", "drop.txt"))
+  await page.getByRole("button",{name:"Remove drop.txt"}).waitFor()
+  assert.equal(await editor.innerText(),"Notes for the team")
   await page.getByRole("button",{name:"Remove extra.txt"}).click()
   assert.equal(await picked.locator("img").count(),0)
   // Hold the first file on the wire. Text must arrive independently,

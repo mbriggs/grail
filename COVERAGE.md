@@ -6741,13 +6741,24 @@ from 1 KiB up, 163 matched. One byte below 1 PiB, Rails' logarithm
 selects PB early. Grail changes units at exact powers of 1024. The
 composer uses IEC labels and sub-KiB messages keep lowercase byte names.
 
-Once’s five upload system tests and the [browser probes](examples/campfire/testdata/grail_upload_test.rb)
-passed 58 assertions. At 390px the [picker test](examples/campfire/web/testdata/file-picker.mjs)
+The [Rails upload probes](examples/campfire/testdata/grail_upload_test.rb)
+passed 32 assertions. Grail queued a file dropped on Search and missed
+a paste on Attach. Both composers now accept drops on history and the
+composer, preserve the draft and display `history<b>.txt` literally.
+Grail also prevents an outside drop from navigating away.
+At 390px the [picker test](examples/campfire/web/testdata/file-picker.mjs)
 caught clipped extensions on otherwise identical CSV and PDF names.
 Chromium also caught missing local thumbnails and a
 disconnected voice player after a second pick. It checks filename order
 and blob URL release on removal and send. Grail keeps existing players
 and skips decoding oversized images. Once rebuilds the list on each pick.
+
+The PostgreSQL upload fixture’s fixed 5 MiB limit, eight-item rejection
+and Restore button for files can retire. Rails Campfire checks each file
+against the configured limit and marks failed uploads. Grail likewise
+continues the batch and requires picking the file again. The fixture’s
+image reply is also specific to that port. Rails MessageMenuTest and
+TestBrowserMessageFiles both exclude Reply on files.
 
 Rails Campfire and Grail kept the draft when a remote edit added a file.
 Closing the editor revealed the file. Deleting the post removed the

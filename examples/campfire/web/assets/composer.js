@@ -239,7 +239,7 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
     }
   } catch { /* Ignore unavailable storage or a damaged outbox. */ }
 
-  const {takeFiles, add} = attachments(form, editor, signal)
+  const {takeFiles, add} = attachments(form, timeline, signal)
   const stopRecording = voiceNotes(form, add, signal)
   // Send text without waiting for an upload. Preserve order within each queue.
   const uploads = {tail: Promise.resolve(), size: 0}
@@ -324,7 +324,7 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
   }
 }
 
-function attachments(form, editor, signal) {
+function attachments(form, timeline, signal) {
   const input = form.querySelector("#files")
   const picker = form.querySelector("#attach")
   const list = form.querySelector("#picked-files")
@@ -335,19 +335,24 @@ function attachments(form, editor, signal) {
     add(input.files)
     input.value = ""
   }
-  editor.addEventListener("paste", event => {
+  form.addEventListener("paste", event => {
     if (!event.clipboardData?.files.length) return
     event.preventDefault()
     event.stopImmediatePropagation()
     add(event.clipboardData.files)
-  }, true)
+  }, {capture:true, signal})
+  // Prevent a dropped file from replacing the page. Only the message
+  // history and composer accept attachments for this room.
+  const accepts = target => timeline.contains(target) || form.contains(target)
   document.addEventListener("dragover", event => {
-    if (event.dataTransfer.types.includes("Files")) event.preventDefault()
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = accepts(event.target) ? "copy" : "none"
   }, {signal})
   document.addEventListener("drop", event => {
     if (!event.dataTransfer.files.length) return
     event.preventDefault()
-    add(event.dataTransfer.files)
+    if (accepts(event.target)) add(event.dataTransfer.files)
   }, {signal})
   signal.addEventListener("abort", takeFiles)
   function add(items) {

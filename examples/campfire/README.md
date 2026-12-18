@@ -720,8 +720,9 @@ missing preview leaves the link usable. A signed snapshot keeps the
 title and description stable across edits. Replies quote the link
 without copying the card.
 
-Use **Attach files**, drop files in the room or paste them into the
-composer. Preview images and play voice notes locally before sending.
+Use **Attach files**, drop files on the message history or composer,
+or paste them into the composer. Preview images and play voice notes
+locally before sending.
 Select a filename to remove that file. Each file becomes a separate
 message when you send. Campfire uploads the files in the order shown,
 one at a time. You can keep sending text while they upload. A failed
