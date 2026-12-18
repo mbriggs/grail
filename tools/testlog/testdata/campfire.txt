@@ -46,7 +46,7 @@ internal/campfirepg/web.TestHistoryRefresh examples/campfire/chat.TestPermalinkP
 internal/campfirepg/web.TestPermalinkSnapshot examples/campfire/chat.TestPermalinkSnapshot
 internal/campfirepg/web.TestTimelineDuringReload examples/campfire/web.TestTimelineDuringReload
 internal/campfirepg/web.TestRoomMethods examples/campfire/web.TestRoomMethods
-internal/campfirepg/web.TestRoomPatterns examples/campfire/web.TestRoomPatterns
+internal/campfirepg/web.TestRoomPatterns examples/campfire/web.TestRoomPatterns examples/campfire/web.TestBotMessages web.TestResourceRoutes
 internal/campfirepg.TestVerification examples/campfire/web.TestVerifiedSignup examples/campfire/accounts.TestVerificationExpiry examples/campfire/accounts.TestAccountMailRecovery
 internal/campfirepg.TestSessionSnapshot examples/campfire/accounts.TestSessionSnapshot examples/campfire/accounts.TestSessionHandoff
 internal/campfirepg.TestSessionQueries examples/campfire/web.TestSessionQueries

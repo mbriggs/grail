@@ -202,6 +202,9 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	}
 	browser := uploads.Handler(handler)
 	regular := forms.Handler(browser)
+	// Journey matches message detail before the bot collection where
+	// {room}/messages/{id} and {room}/{bot_key}/messages intersect.
+	dynamic.Handle("GET /rooms/{room}/messages/messages", regular)
 	dynamic.Handle("/", regular)
 	// Only opaque exports bypass the form size limit. The action authenticates
 	// the administrator before reading the stream. Multipart keeps its cap.

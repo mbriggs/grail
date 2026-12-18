@@ -1,6 +1,17 @@
 require "test_helper"
 
 class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
+  test "message detail precedes bot history for reads only" do
+    path = "/rooms/#{rooms(:watercooler).id}/messages/messages"
+    post path, params: +"From a bot", headers: { "Authorization" => "Bearer #{users(:bender).bot_key}" }
+    assert_response :created
+    sign_in :david
+    %i[get head].each do |method|
+      error = assert_raises(ActiveRecord::RecordNotFound) { public_send(method, path) }
+      assert_equal "Message", error.model
+    end
+  end
+
   test "stale room links redirect home without revealing membership" do
     sign_in :kevin
     private_room = rooms(:david_and_jason)

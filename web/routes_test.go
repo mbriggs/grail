@@ -44,6 +44,10 @@ var requests = []struct{ method, path, action string }{
 	{"POST", "/rooms/3/bot/messages", "messages/by_bots#create"},
 	{"DELETE", "/searches/clear", "searches#clear"},
 	{"POST", "/rooms/3/abc/messages", "messages/by_bots#create"},
+	{"GET", "/rooms/3/abc/messages", "messages/by_bots#index"},
+	{"GET", "/rooms/3/messages/messages", "messages#show"},
+	{"HEAD", "/rooms/3/messages/messages", "messages#show"},
+	{"POST", "/rooms/3/messages/messages", "messages/by_bots#create"},
 	{"DELETE", "/rooms/3/abc/messages/7/boosts/8", "messages/boosts/by_bots#destroy"},
 }
 
@@ -68,7 +72,9 @@ func routeFixture(m *http.ServeMux) {
 	rooms.Scope("bot").Resources("messages", "id", web.Actions{Create: action("messages/by_bots#create")})
 	fallback := http.NewServeMux()
 	keyed := web.NewRoutes(fallback).Scope("rooms/{room_id}/{bot_key}")
-	botMessages := keyed.Resources("messages", "message_id", web.Actions{Create: action("messages/by_bots#create")})
+	botMessages := keyed.Resources("messages", "message_id", web.Actions{
+		Index: action("messages/by_bots#index"), Create: action("messages/by_bots#create"),
+	})
 	botMessages.Resources("boosts", "id", web.Actions{Destroy: action("messages/boosts/by_bots#destroy")})
 	web.NewRoutes(fallback).Resources("rooms/opens", "id", web.Actions{Show: action("rooms/opens#show")})
 	m.Handle("/rooms/", fallback)
@@ -77,7 +83,7 @@ func routeFixture(m *http.ServeMux) {
 }
 
 func TestResourceRoutes(t *testing.T) {
-	runCase := testcases.Expect(t, 26)
+	runCase := testcases.Expect(t, 30)
 	mux := http.NewServeMux()
 	routeFixture(mux)
 	for _, tc := range requests {
@@ -90,7 +96,7 @@ func TestResourceRoutes(t *testing.T) {
 				id := ""
 				switch tc.action {
 				case "messages#show", "messages#edit", "messages#update", "messages#destroy":
-					id = "4"
+					id, _, _ = strings.Cut(strings.TrimPrefix(tc.path, "/rooms/"+room+"/messages/"), "/")
 				}
 				if r.PathValue("room_id") != room || r.PathValue("id") != id {
 					t.Errorf("%s: room_id=%q id=%q", tc.path, r.PathValue("room_id"), r.PathValue("id"))
@@ -278,7 +284,7 @@ routes.draw do
        resources :messages, controller: "messages/by_bots", only: :create
      end
      scope path: ":bot_key", as: :bot do
-       resources :messages, controller: "messages/by_bots", only: :create do
+       resources :messages, controller: "messages/by_bots", only: %i[index create] do
          resources :boosts, controller: "messages/boosts/by_bots", only: :destroy
        end
      end

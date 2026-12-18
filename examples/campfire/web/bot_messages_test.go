@@ -89,6 +89,11 @@ func TestBotMessages(t *testing.T) {
 			t.Fatalf("wrong message %d: %+v", i, p)
 		}
 	}
+	// The same path matches a message ID on reads and a bot key on POST.
+	const overlap = "/rooms/1/messages/messages"
+	post(overlap, "Bearer "+bot.Key(), "From a bot", 201)
+	client.Get(overlap, 404)
+	client.Do(httptest.NewRequest("HEAD", overlap, nil), 404)
 	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=3"); err != nil {
 		t.Fatal(err)
 	}

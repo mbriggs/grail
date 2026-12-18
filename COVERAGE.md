@@ -8139,6 +8139,11 @@ closed and direct controllers passed 24 tests with 98 assertions.
 TestRoomPatterns and grail_room_routes_test.rb replayed 21 common
 verb and path cases against Grail and Once Journey. TestRoomMethods
 checks the Allow union, including DELETE on shared-room members.
+The full router also sees bot routes. Before the fix, a member reading
+`/rooms/1/messages/messages` got a login redirect. Rails Campfire looks
+up a message and returns 404. TestBotMessages checks GET and HEAD through
+the browser stack and POST through the bot API. The live Journey comparison
+checks the winning actions for all three methods.
 
 ### Room delivery and reconnects
 
