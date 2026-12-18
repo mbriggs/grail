@@ -98,17 +98,17 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 	}
 	body := bodies[0]
 	p.Message.Body.HTML = string(body.content.HTML)
-	p.Message.Body.Plain = filename
-	if body.content.Text != "" {
+	plain := plainTextBody(body.content.Text, filename)
+	if !body.content.ordinary && strings.TrimSpace(body.content.Text) != "" {
 		// Remove the recipient's signed slots without deleting ordinary
 		// occurrences of their name or another user's identical label.
 		recipient := strconv.FormatInt(bot.UserID, 10)
-		content, err := body.plain(recipient)
+		plain, err = body.plain(recipient)
 		if err != nil {
 			return webhookRequest{}, err
 		}
-		p.Message.Body.Plain = strings.TrimSpace(content)
 	}
+	p.Message.Body.Plain = strings.TrimSpace(plain)
 	return req, nil
 }
 

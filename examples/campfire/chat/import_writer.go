@@ -229,10 +229,7 @@ func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (st
 	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(plain) == "" {
-		plain = filename
-	}
-	text := richtext.Truncate(plain, 1000, "...")
+	text := richtext.Truncate(plainTextBody(plain, filename), 1000, "...")
 	escaped := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	return fmt.Sprintf(`<blockquote><div>%s</div></blockquote><cite>%s <a href="/rooms/%d/@%d">#</a></cite>`, escaped, html.EscapeString(name), room, id), nil
 }

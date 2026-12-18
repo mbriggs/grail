@@ -46,6 +46,35 @@ func webhookRoom(t *testing.T, endpoint string) (*sql.DB, int64, string) {
 
 func hookRender(p Post) ([]byte, error) { return []byte(string(p.Body.HTML) + p.Filename), nil }
 
+func TestWebhookCaption(t *testing.T) {
+	ctx := t.Context()
+	db, room, mention := webhookRoom(t, "https://bot.example/messages")
+	d := Draft{File: upload("report.txt", []byte("report"))}
+	if _, err := d.Publish(ctx, db, room, 1, hookRender); err != nil {
+		t.Fatal(err)
+	}
+	// Imported markup can have a blank caption even on a nonempty row.
+	// Decide whether to use the filename before removing the recipient.
+	for _, tc := range []struct{ source, want string }{
+		{"<div>&nbsp;</div>", "report.txt"},
+		{"<p> Ready </p>", "Ready"},
+		{mention, ""},
+	} {
+		if _, err := db.Exec("UPDATE messages SET body=? WHERE id=1", tc.source); err != nil {
+			t.Fatal(err)
+		}
+		// Updating the source cancels the previous delivery.
+		var delivery int64
+		if err := db.QueryRow("INSERT INTO webhook_deliveries(message_id,room_id,bot_id) VALUES(1,?,3) RETURNING id", room).Scan(&delivery); err != nil {
+			t.Fatal(err)
+		}
+		req, err := loadWebhook(ctx, db, delivery)
+		if err != nil || req.payload.Message.Body.Plain != tc.want {
+			t.Fatalf("got %q, want %q: %v", req.payload.Message.Body.Plain, tc.want, err)
+		}
+	}
+}
+
 func TestBlankWebhook(t *testing.T) {
 	db, direct, mention := webhookRoom(t, "")
 	for room, text := range map[int64]string{1: mention, direct: "ping"} {

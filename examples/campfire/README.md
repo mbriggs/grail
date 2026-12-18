@@ -727,8 +727,9 @@ The browser saves text drafts only.
 
 An author or administrator can also send a multipart PATCH to
 `/rooms/1/messages/42` with `message[attachment]` to replace the file.
-Omit `message[body]` to keep the caption, supply a new caption to change
-both together, or send an empty string to clear it. The timeline shows
+Omit `message[body]` to keep the caption or supply a new caption to change
+both together. An empty string, whitespace or an empty editor paragraph
+clears the caption. The timeline shows
 the file alone. Search still uses the stored caption, falling back to
 the filename when the caption is empty. A message without a file still
 requires text.

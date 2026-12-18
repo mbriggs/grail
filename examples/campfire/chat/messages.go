@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
@@ -26,6 +27,13 @@ type Body struct {
 	richtext.Content
 	OnlyEmoji bool
 	ordinary  bool
+}
+
+func plainTextBody(text, filename string) string {
+	if strings.TrimSpace(text) == "" {
+		return filename
+	}
+	return text
 }
 
 // Key the final pass by the exact sanitized, emoji-expanded markup. An

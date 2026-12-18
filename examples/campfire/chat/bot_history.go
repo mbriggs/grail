@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -89,8 +88,6 @@ func readBotPosts(ctx context.Context, db sqlite.DB, room int64, host string, ro
 }
 
 func botBody(body Body, filename string) Body {
-	if strings.TrimSpace(body.Text) == "" {
-		body.Text = filename
-	}
+	body.Text = plainTextBody(body.Text, filename)
 	return body
 }

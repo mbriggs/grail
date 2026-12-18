@@ -6715,6 +6715,13 @@ statements to 12. Comparing the reply with history also caught a signed
 preview image that should disappear on the current host. Only stored
 messages may supply unsigned archive cards.
 
+The [Rails probe](examples/campfire/testdata/grail_bot_upload_test.rb)
+accepted a blank editor paragraph on upload and whitespace on edit.
+TestOptionalAttachment and TestReplaceMessageFile first returned 422.
+Both now check filename search. TestWebhookCaption caught an empty
+delivery for a stored nonbreaking space. Rails uses the filename before
+removing the recipient, so a mention-only caption still delivers empty text.
+
 Go stops parsing at the closing multipart boundary. An oversized streamed
 epilogue previously reached the browser handler (204) and created a bot
 message (201). [Whole-request checks](web/upload_test.go) now reject
@@ -8195,7 +8202,7 @@ left one stale Edit link and failed the Chromium check.
 ### Editor frame selection
 
 TestMessageEditRollback is required on both engines. PostgreSQL cancels
-ROLLBACK. SQLite loses its reply after rejecting a blank caption and
+ROLLBACK. SQLite loses its reply after rejecting an invalid reference and
 undoing the file write. Both return 422 on clean rollback and a generic
 500 with one report containing both causes on failure. Removing the
 single-cause check in Messages.Update returned 422 and failed the SQLite

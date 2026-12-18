@@ -1,6 +1,34 @@
 require "test_helper"
 
 class GrailBotUploadTest < ActionDispatch::IntegrationTest
+  test "a blank editor caption falls back to the current filename" do
+    host! "once.campfire.test"
+    sign_in :david
+    room = rooms(:watercooler)
+    post room_messages_url(room, format: :turbo_stream),
+      params: { message: { attachment: fixture_file_upload("moon.jpg", "image/jpeg"), body: "<div><br></div>" } }
+    assert_response :success
+    message = Message.last
+    assert_equal "moon.jpg", message.plain_text_body
+    delivered = []
+    hook = webhooks(:bender)
+    WebMock.stub_request(:post, hook.url).to_return do |request|
+      delivered << JSON.parse(request.body).dig("message", "body", "plain")
+      { status: 200, body: "" }
+    end
+    ["<div>&nbsp;</div>", "<p> Ready </p>", mention_attachment_for(:bender)].each do |caption|
+      message.update!(body: caption)
+      hook.deliver(message.reload)
+    end
+    assert_equal ["moon.jpg", "Ready", ""], delivered
+
+    ["Caption", " ", "<div><br></div>"].each do |body|
+      patch room_message_url(room, message), params: { message: { body: body } }
+      assert_response :redirect
+      assert_equal(body == "Caption" ? body : "moon.jpg", message.reload.plain_text_body)
+    end
+  end
+
   test "a bot can replace deeply nested content and the reply matches history" do
     room = rooms(:watercooler)
     key = users(:bender).bot_key

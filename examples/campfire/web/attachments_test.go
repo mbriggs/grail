@@ -42,6 +42,12 @@ func TestOptionalAttachment(t *testing.T) {
 	if got := strings.Count(author.Get("/rooms/1", 200).Body.String(), "Text without a file"); got != 1 {
 		t.Fatalf("got %d copies of the message, want one", got)
 	}
+	fields.Set("message[body]", "<div><br></div>")
+	post(422, empty)
+	post(303, webtest.File{Field: empty.Field, Name: "moon.txt", Data: []byte("moon")})
+	if !strings.Contains(author.Get("/searches?q=moon", 200).Body.String(), "moon.txt") {
+		t.Fatal("blank editor caption hid the filename from search")
+	}
 }
 
 func messageFileID(t *testing.T, db *sql.DB, message int64) string {
@@ -228,6 +234,19 @@ func TestReplaceMessageFile(t *testing.T) {
 	for _, caption := range []string{"New text", ""} {
 		author.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {token}, "message[body]": {caption}}, 302)
 		check("third.txt", caption)
+	}
+	edit(author, "fourth.txt", 302, "Caption")
+	edit(author, "fifth.txt", 302, " ")
+	check("fifth.txt", "")
+	edit(author, "sixth.txt", 302, "<div><br></div>")
+	check("sixth.txt", "")
+	edit(author, "seventh.txt", 302)
+	check("seventh.txt", "")
+	for _, term := range []string{"Caption", "fourth", "fifth", "sixth", "seventh"} {
+		page := reader.Get("/searches?q="+term, 200).Body.String()
+		if strings.Contains(page, "seventh.txt") != (term == "seventh") {
+			t.Fatalf("wrong filename match for %q", term)
+		}
 	}
 }
 
@@ -596,7 +615,8 @@ func TestMessageParameterShapes(t *testing.T) {
 		t.Helper()
 		var s [5]int
 		err := db.QueryRow(`SELECT (SELECT count(*) FROM messages),
- (SELECT count(*) FROM messages WHERE body='original'),
+ (SELECT count(*) FROM messages m JOIN message_files f ON f.message_id=m.id
+  WHERE m.body='original' AND f.filename='note.txt'),
  (SELECT count(*) FROM message_file_parts WHERE data=cast('old' AS blob)),
  (SELECT count(*) FROM grail_jobs_pending), (SELECT count(*) FROM grail_cable_messages)`).
 			Scan(&s[0], &s[1], &s[2], &s[3], &s[4])
@@ -613,6 +633,19 @@ func TestMessageParameterShapes(t *testing.T) {
 	}
 	before := snapshot()
 	for _, target := range []string{path, path + "/1"} {
+		edit := url.Values{"authenticity_token": {token}, "message[body]": {"changed"}}
+		if target != path {
+			edit.Set("_method", "PATCH")
+		}
+		for _, text := range []string{"", "text"} {
+			edit.Set(file.Field, text)
+			rejected(author.Do(webtest.Multipart(t, target, edit, file), 400))
+		}
+		edit.Del(file.Field)
+		edit.Set("message[body]", strings.Repeat("x", chat.MaxMessageBody+1))
+		rejected(author.Do(webtest.Multipart(t, target, edit, file), 400))
+		edit.Set("message[body]", strings.Repeat("<div>", 110)+"deep")
+		author.Do(webtest.Multipart(t, target, edit, file), 422)
 		for _, key := range []string{"message[body]", "message[client_message_id]"} {
 			values := url.Values{"authenticity_token": {token}, "message[body]": {"changed"}, "message[client_message_id]": {"new"}}
 			if target != path {

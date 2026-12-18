@@ -526,6 +526,11 @@ func (d Draft) prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, filen
 		}
 	}
 	if strings.TrimSpace(body.content.Text) == "" {
+		// Editors can submit an empty paragraph. Store it as an absent
+		// caption so later file replacements also rename the search entry.
+		if filename != "" && len(refs) == 0 {
+			return preparedBody{}, nil
+		}
 		return preparedBody{}, ErrBody
 	}
 	markup, text, err := body.doc.Stored(body.labels, "@someone", "@")

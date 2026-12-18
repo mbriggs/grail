@@ -24,15 +24,8 @@ func SearchQuery(raw string) string {
 
 const writeIndex = "INSERT OR REPLACE INTO message_search_index(rowid,body) VALUES(?,?)"
 
-func searchText(text, filename string) string {
-	if strings.TrimSpace(text) == "" {
-		return filename
-	}
-	return text
-}
-
 func indexMessage(ctx context.Context, tx *sqlite.Tx, id int64, text, filename string) error {
-	_, err := tx.ExecContext(ctx, writeIndex, id, searchText(text, filename))
+	_, err := tx.ExecContext(ctx, writeIndex, id, plainTextBody(text, filename))
 	return err
 }
 
@@ -121,7 +114,7 @@ func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error)
 		if err != nil {
 			return 0, err
 		}
-		args = append(args, e.id, searchText(plain.Text, e.filename))
+		args = append(args, e.id, plainTextBody(plain.Text, e.filename))
 	}
 	_, err = tx.ExecContext(ctx, writeIndex+strings.Repeat(",(?,?)", len(page)-1), args...)
 	if len(page) < size {

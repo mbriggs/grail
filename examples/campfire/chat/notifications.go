@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -99,13 +98,10 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 	if err != nil {
 		return batch, err
 	}
-	if strings.TrimSpace(text) == "" {
-		text = filename
-	}
 	// Three fields of 200 runes fit one push record even when JSON
 	// escapes every rune as six bytes. Keep the limits independent so a
 	// long name cannot crowd out the message.
-	text = richtext.Truncate(text, 200, "…")
+	text = richtext.Truncate(plainTextBody(text, filename), 200, "…")
 	author = richtext.Truncate(author, 200, "…")
 	n := &batch.notice
 	n.Title, n.Options.Body = author, text

@@ -897,6 +897,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestPushBadgeBatch
 github.com/mbriggs/grail/examples/campfire/cmd/worker.TestPushDeliveryAddress
 github.com/mbriggs/grail/examples/campfire/cmd/worker.TestPushKeyMismatch
 github.com/mbriggs/grail/examples/campfire/chat.TestWebhookDelivery
+github.com/mbriggs/grail/examples/campfire/chat.TestWebhookCaption
 github.com/mbriggs/grail/examples/campfire/chat.TestWebhookRecovery
 github.com/mbriggs/grail/examples/campfire/chat.TestWebhookCancellation
 github.com/mbriggs/grail/examples/campfire/chat.TestWebhookReplies

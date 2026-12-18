@@ -24,7 +24,7 @@ func TestMessageEditRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Both edits write the file before rejecting the blank caption. Only
+	// Both edits write the file before rejecting the invalid reference. Only
 	// the second loses the rollback reply. Verify state on the original pool.
 	var rollbacks int
 	requests := sql.OpenDB(fault.SQLiteReplies{Base: db.Driver(), DSN: dsn, Rollback: func(err error) error {
@@ -48,7 +48,8 @@ func TestMessageEditRollback(t *testing.T) {
 	})
 	reject := func(status int) string {
 		t.Helper()
-		fields := url.Values{"authenticity_token": {csrf}, "message[body]": {" "}}
+		const invalidReference = `<action-text-attachment sgid="invalid"></action-text-attachment>`
+		fields := url.Values{"authenticity_token": {csrf}, "message[body]": {invalidReference}}
 		file := webtest.File{Field: "message[attachment]", Name: "draft.txt", Data: []byte("draft")}
 		r := webtest.Multipart(t, "/rooms/1/messages/1", fields, file)
 		r.Method = "PATCH"
