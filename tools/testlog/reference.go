@@ -14,13 +14,14 @@ var referenceMinimum = map[string]int{
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
 	"GRAIL_SOLID_QUEUE_ROOT":   8,
-	"GRAIL_PLAYWRIGHT":         65,
+	"GRAIL_PLAYWRIGHT":         66,
 }
 
 // These browser tests also use the Rails checkout. Excluding browser
 // tests must leave the full set of standalone Rails checks required.
 var railsBrowsers = []testKey{
 	{"github.com/mbriggs/grail/actioncable", "TestBrowserCableOrigins"},
+	{"github.com/mbriggs/grail/actioncable", "TestBrowserStreamRevocation"},
 	{"github.com/mbriggs/grail/internal/campfirepg", "TestBrowserRevocationDuringRender"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserDirectPhoto"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryForm"},

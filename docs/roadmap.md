@@ -175,9 +175,9 @@ any independent Grail guarantees as framework tests.
   Review [PostgreSQL test leads](../tools/testlog/testdata/campfire.txt)
   against Rails Campfire. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.
-  Preserve PostgreSQL replay and mid-render revocation coverage in the
-  framework suites at cutover.
-  They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
+  Keep the [PostgreSQL replay](../actioncable/stream_test.go) and
+  [mid-render revocation](../actioncable/revocation_test.go) checks at
+  cutover. They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
   from SQLite. Run on PostgreSQL as well as SQLite. Compare application
   code, generated code, query counts and build costs. Remove the PostgreSQL
   fixture and its links only after the cutover checks pass.

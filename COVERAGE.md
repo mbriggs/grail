@@ -7576,6 +7576,13 @@ removal, deletion and revocation before transmit. An overlay that sent
 a rendered value despite a delivery error leaked “hello photo” to the
 revoked reader and failed the test.
 
+[TestBrowserStreamRevocation](actioncable/revocation_test.go) blocked two
+PostgreSQL lookups during replay, replaced one membership without a
+notification and resumed both. The Rails client in Chromium received one
+caption on the retained subscription and one rejection on the old one.
+The same faulty delivery overlay sent the caption to both. Three race
+runs and the original PostgreSQL browser check passed.
+
 Four Campfire channels traded a local wrapper for `Forward` (16 fewer
 application lines, 21 more framework lines, one public function, no
 generation changes). Subscription and each message still call the
