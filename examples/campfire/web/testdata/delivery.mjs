@@ -409,6 +409,17 @@ try {
   await cableConnection(recovery,"connect")
   assert.equal(await recovery.locator("form:has(#composer)").evaluate(node => node.inert),false)
   assert.equal(await draft.textContent(),"Keep this draft")
+  // Leaving during backoff must cancel the scheduled retry as well as
+  // the online listener. A cached document shouldn't rejoin the room.
+  await drop(true)
+  await recovery.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true})))
+  await online()
+  await recovery.clock.fastForward(6000)
+  assert.equal(await recovery.evaluate(async () => {
+    const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
+    return consumer.connection.monitor.isRunning()
+  }),false)
+  assert.equal(await connected.count(),0)
   await recovery.close()
 
   // Leave the open tab's cookies intact, including the stale session token.

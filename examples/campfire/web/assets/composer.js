@@ -223,7 +223,6 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
       if (entries.length) sessionStorage.setItem(key, JSON.stringify(entries))
     } catch { /* Storage can be disabled. */ }
   }
-  addEventListener("pagehide", saveOutbox, {signal})
   signal.addEventListener("abort", saveOutbox)
   const delivered = new Set(Array.from(timeline.children)
     .filter(node => node.dataset.creator === timeline.dataset.viewer)

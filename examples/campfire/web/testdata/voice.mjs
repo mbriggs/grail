@@ -95,12 +95,14 @@ try {
   await released()
   await record.waitFor()
   assert.equal(await drafts.locator("audio").count(),0)
+  await page.reload()
   await page.evaluate(()=>{ window.allow = null; window.delay = true })
   await record.click()
   await page.waitForFunction(()=>!!window.allow)
   await page.evaluate(()=>{ dispatchEvent(new PageTransitionEvent("pagehide")); allow() })
   await released()
   assert.equal(await stop.count(),0)
+  await page.reload()
   // Room navigation replaces the composer without firing pagehide.
   await page.setViewportSize({width:1280,height:844})
   const switchRoom = async id => {

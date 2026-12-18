@@ -6,13 +6,16 @@ import {cable} from "./frames.js"
 
 const consumer = await cable.getConsumer()
 const parser = new DOMParser()
-addEventListener("pagehide", () => consumer.disconnect())
-addEventListener("pageshow", event => { if (event.persisted) location.reload() })
 
 // Turbo replaces the body but keeps the document and its Cable connection.
 // Release the old room while its editor is still attached.
 let visit
 document.addEventListener("turbo:before-render", () => visit?.abort())
+addEventListener("pagehide", () => {
+  visit?.abort()
+  consumer.disconnect()
+})
+addEventListener("pageshow", event => { if (event.persisted) location.reload() })
 document.addEventListener("turbo:render", connect)
 connect()
 

@@ -7412,7 +7412,7 @@ four settings, including the conditional email switch.
 Rails Campfire’s audio recorder discards on Stimulus disconnect and releases
 late microphone grants. TestBrowserVoiceNotes switches rooms during both
 recording and permission lookup. Removing the abort listener left a track
-live after the first switch in Chromium, even with pagehide cleanup intact.
+live after the first switch in Chromium.
 
 ### Campfire profile photos
 
@@ -8480,6 +8480,13 @@ the browser stack and POST through the bot API. The live Journey comparison
 checks the winning actions for all three methods.
 
 ### Room delivery and reconnects
+
+TestBrowserDelivery dispatched a persisted `pagehide` during the room’s
+retry delay. Chromium restarted Cable within six simulated seconds.
+Ending the visit before disconnect now cancels that retry, saves the
+outbox and releases the microphone through the same handlers as Turbo
+navigation. Chromium, Firefox and WebKit checked recording cleanup.
+Rails Campfire passed 14 reconnect, catch-up, removal and recording cases.
 
 Rails Membership resets connections after removal. RoomMessagesChannel
 checks membership again on subscribe. All eight Rails room stream tests

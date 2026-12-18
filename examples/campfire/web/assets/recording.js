@@ -42,12 +42,10 @@ export function voiceNotes(form, add, signal) {
   new MutationObserver(() => {
     if (form.inert) current?.stop?.()
   }).observe(form, {attributes:true, attributeFilter:["inert"]})
-  function leave() {
+  signal.addEventListener("abort", () => {
     current?.stop?.()
     current = null
-  }
-  addEventListener("pagehide", leave, {signal})
-  signal.addEventListener("abort", leave)
+  })
   return () => {
     // Sending text during a pending permission prompt cancels the request.
     if (!current?.finished) {
