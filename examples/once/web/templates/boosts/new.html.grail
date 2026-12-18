@@ -1,9 +1,9 @@
 <turbo-frame id="new_boost_message_{{ data.MessageID }}">
 	<form action="{{ view.Paths }}" method="post" class="boost-form" data-turbo-frame="boosting_message_{{ data.MessageID }}">
 		<img width="20" height="20" src="{{ data.Avatar }}" alt="{{ data.Name }}">
-		<input aria-label="Add a boost" name="boost[content]" autofocus required maxlength="16" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="boost_prompt_menu_{{ data.MessageID }}">
+		<input aria-label="Add a boost" name="boost[content]" autofocus required maxlength="16" pattern="\S.{0,15}" title="Start with a non-space character and use up to 16 characters." autocomplete="off" autocorrect="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="boost_prompt_menu_{{ data.MessageID }}">
 		<ul data-anchored role="listbox" class="lexxy-prompt-menu" id="boost_prompt_menu_{{ data.MessageID }}"></ul>
 		<button type="submit">Submit</button>
-		<a href="{{ view.Paths }}" data-turbo-frame="boosting_message_{{ data.MessageID }}">Cancel</a>
+		<a href="{{ view.Paths }}">Cancel</a>
 	</form>
 </turbo-frame>

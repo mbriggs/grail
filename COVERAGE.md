@@ -6730,6 +6730,13 @@ The [bot replay](examples/once/web/testdata/bots.mjs) removes the last
 reaction during a draft. Canceling then hides the link. This adds no
 script, controller, framework API or database read to page rendering.
 
+TestBrowserComposer held the Cancel response while another tab deleted
+a boost. Replacing the whole frame restored the deleted reaction. Letting
+Turbo target the inner editor preserved the live list. Once passed four
+boost system cases (37 assertions). A live Once check also accepted
+`Longer :campfire:` after completion bypassed maxlength. Grail checks
+the completed text in the form because the server rejects 17 characters.
+
 ### Campfire message page costs
 
 On an M5 Pro, five samples of 30 authenticated in-process GETs each

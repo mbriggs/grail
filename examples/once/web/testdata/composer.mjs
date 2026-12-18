@@ -296,6 +296,16 @@ try {
   await boost.press("Escape")
   assert.equal(await boost.inputValue(),":campfire: :")
   assert.equal(await boost.getAttribute("aria-activedescendant"),null)
+  // A scripted completion can bypass the browser's maxlength check.
+  for (const [prefix,valid] of [["Great :ca",true],["Longer :ca",false]]) {
+    await boost.fill(prefix)
+    await option.waitFor()
+    await boost.press("Enter")
+    assert.equal(await boost.inputValue(),prefix.replace(":ca",":campfire:"))
+    assert.equal(await boost.evaluate(input => input.checkValidity()),valid)
+  }
+  await boost.fill("   ")
+  assert.equal(await boost.evaluate(input => input.checkValidity()),false)
   await boost.fill(":campfire:")
   await post.getByRole("button",{name:"Submit"}).click()
   await post.locator(".boost " + image).waitFor()
@@ -398,10 +408,31 @@ try {
   const detail = await context.newPage()
   await detail.goto(new URL(await post.getByText("View message").getAttribute("href"), url).href)
   assert.equal(await detail.getByRole("button",{name:"Message options"}).count(),0)
-  await detail.locator(".boost-content").click()
-  await detail.getByRole("button",{name:"Delete this boost"}).click()
-  await detail.locator(".boost").waitFor({state:"detached"})
-  await observed.locator(".boost").waitFor({state:"detached"})
+  // Cancel reads the list before the other tab deletes the boost, but
+  // its response reaches this tab after the live removal.
+  await post.getByRole("link",{name:"Add a boost"}).click()
+  await boost.waitFor()
+  const cancelRead = Promise.withResolvers()
+  const releaseCancel = Promise.withResolvers()
+  await tab.route("**/boosts", async route => {
+    const response = await route.fetch()
+    cancelRead.resolve()
+    await releaseCancel.promise
+    await route.fulfill({response})
+  }, {times:1})
+  await post.getByRole("link",{name:"Cancel"}).click()
+  await cancelRead.promise
+  try {
+    await detail.locator(".boost-content").click()
+    await detail.getByRole("button",{name:"Delete this boost"}).click()
+    await detail.locator(".boost").waitFor({state:"detached"})
+    await observed.locator(".boost").waitFor({state:"detached"})
+    await post.locator(".boost").waitFor({state:"detached"})
+  } finally {
+    releaseCancel.resolve()
+  }
+  await boost.waitFor({state:"detached"})
+  assert.equal(await post.locator(".boost").count(),0)
   await detail.close()
   await checkDraft()
   await observed.getByRole("button",{name:"Submit"}).tap()

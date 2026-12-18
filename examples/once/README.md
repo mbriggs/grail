@@ -551,7 +551,9 @@ reply to text. Authors and administrators can edit from the same menu.
 For files, the menu offers a download and, on supported devices, sharing.
 Choose **Reply** beside a file to quote it.
 
-Choose **New boost** (+) for up to 16 characters. If someone has already
+Choose **New boost** (+) for up to 16 characters. Start with a non-space
+character. A custom emoji counts as its full name including both colons.
+If someone has already
 reacted, choose **Add a boost** beside the reactions in the room or in
 search results. Type `:` to find an emoji. Arrow keys change the
 selection, Enter or Tab inserts it, and Escape closes the list. Only the
