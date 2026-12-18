@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
@@ -13,7 +13,7 @@ import (
 
 type PasswordResets struct {
 	Access
-	Links domain.Passwords
+	Links accounts.Passwords
 }
 
 func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
@@ -71,7 +71,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Render(c, "session/link", linkForm{Action: resetPath, Error: "Check your email address."}, http.StatusBadRequest), nil
 	}
-	address, err := domain.NormalizeEmail(email)
+	address, err := accounts.NormalizeEmail(email)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	} else if !ok {
 		return c.reject("Too many requests. Try again in a few minutes.")
 	}
-	if err := domain.RequestReset(ctx, c.DB, email); err != nil {
+	if err := accounts.RequestReset(ctx, c.DB, email); err != nil {
 		return nil, err
 	}
 	return c.redirectNotice(resetPath+"/new", "Check your email for a link to choose a new password.")
@@ -115,7 +115,7 @@ func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)
 	}
 	session, err := c.Links.Reset(ctx, c.DB, c.Request.PathValue("token"), password)
-	if report.Single(err) && errors.Is(err, domain.ErrPassword) {
+	if report.Single(err) && errors.Is(err, accounts.ErrPassword) {
 		return c.edit(ctx, err.Error(), http.StatusUnprocessableEntity)
 	}
 	if err != nil {

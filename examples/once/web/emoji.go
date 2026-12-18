@@ -4,7 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
@@ -16,7 +17,7 @@ type CustomEmojis struct {
 
 const emojiPath = "/account/custom_emojis"
 
-var emojiFields = params.Permit(domain.CustomEmojis.Name).Must()
+var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
 var emojiFailure = web.View[ApplicationHelper, string]("emojis/error.html.grail")
 
 func (c CustomEmojis) actions() web.Actions {
@@ -34,7 +35,7 @@ func (*CustomEmojis) Filters() web.Filters[*CustomEmojis] {
 }
 
 func (c *CustomEmojis) permissions(ctx context.Context) (web.Response, error) {
-	allowed, err := domain.CanAddEmoji(ctx, c.DB, c.UserID)
+	allowed, err := accounts.CanAddEmoji(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -46,18 +47,18 @@ func (c *CustomEmojis) permissions(ctx context.Context) (web.Response, error) {
 }
 
 type emojiList struct {
-	Items         []domain.Emoji
+	Items         []chat.Emoji
 	CanAdd, Empty bool
 	Name, Alert   string
 }
 
 func (c *CustomEmojis) Index(ctx context.Context) (emojiList, error) {
-	items, err := domain.Emojis(ctx, c.DB, c.UserID)
+	items, err := chat.Emojis(ctx, c.DB, c.UserID)
 	return emojiList{Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
 }
 
 func (c *CustomEmojis) Show(ctx context.Context) (web.Response, error) {
-	emoji, err := domain.CustomEmojis.Find(ctx, c.DB, c.ResourceID)
+	emoji, err := chat.CustomEmojis.Find(ctx, c.DB, c.ResourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -76,12 +77,12 @@ func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
 	}
 	input, err := web.Permitted(c.Request, emojiFields)
 	if err != nil {
-		err = domain.ErrEmojiName
+		err = chat.ErrEmojiName
 	} else {
 		err = c.add(ctx, input.Name)
 	}
 	switch err {
-	case domain.ErrEmojiName, domain.ErrEmojiImage, domain.ErrEmojiSize, domain.ErrEmojiTaken:
+	case chat.ErrEmojiName, chat.ErrEmojiImage, chat.ErrEmojiSize, chat.ErrEmojiTaken:
 		if format == web.TurboStream {
 			return c.streamError(emojiFailure, err.Error(), 422), nil
 		}
@@ -97,20 +98,20 @@ func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *CustomEmojis) add(ctx context.Context, name string) error {
-	file, ok := web.SingleFile(c.Request, "custom_emoji[image]", domain.EmojiLimit)
+	file, ok := web.SingleFile(c.Request, "custom_emoji[image]", chat.EmojiLimit)
 	if !ok {
-		return domain.ErrEmojiSize
+		return chat.ErrEmojiSize
 	}
 	if file == nil {
-		return domain.ErrEmojiImage
+		return chat.ErrEmojiImage
 	}
 	data, err := web.ReadUpload(file)
 	if err != nil {
 		return err
 	}
-	return domain.AddEmoji(ctx, c.DB, c.UserID, name, data)
+	return chat.AddEmoji(ctx, c.DB, c.UserID, name, data)
 }
 
 func (c *CustomEmojis) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(emojiPath, domain.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(emojiPath, chat.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
 }

@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -21,7 +22,7 @@ func TestInvitation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestInvitation(t *testing.T) {
 	code := regexp.MustCompile(`^[a-zA-Z0-9]{4}(-[a-zA-Z0-9]{4}){2}$`)
 	link := func() string {
 		t.Helper()
-		invite, err := domain.Invitations.Find(ctx, db, 1)
+		invite, err := accounts.Invitations.Find(ctx, db, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,10 +68,10 @@ func TestInvitation(t *testing.T) {
 	path = link()
 	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
 	guest.Post(path, fields, 302)
-	if user, err := domain.Users.Find(ctx, db, 2); err != nil || user.Role != "member" {
+	if user, err := accounts.Users.Find(ctx, db, 2); err != nil || user.Role != "member" {
 		t.Fatal(user.Role, err)
 	}
-	memberships, err := domain.Memberships.Where(domain.Memberships.UserID.Eq(2)).Order(domain.Memberships.RoomID.Asc()).All(ctx, db)
+	memberships, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(2)).Order(chat.Memberships.RoomID.Asc()).All(ctx, db)
 	if err != nil || len(memberships) != 2 {
 		t.Fatal("new member grants", err)
 	}

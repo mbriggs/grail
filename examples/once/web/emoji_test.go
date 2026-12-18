@@ -15,7 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -28,7 +29,7 @@ func TestCustomEmoji(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func TestCustomEmoji(t *testing.T) {
 	}
 	const html = "text/html"
 	const stream = "text/vnd.turbo-stream.html"
-	for _, bad := range [][]byte{nil, []byte("<svg/>"), icon[:40], oversized, make([]byte, domain.EmojiLimit+1)} {
+	for _, bad := range [][]byte{nil, []byte("<svg/>"), icon[:40], oversized, make([]byte, chat.EmojiLimit+1)} {
 		if !strings.Contains(upload(member, "wave", bad, html, 422), "Use a") {
 			t.Fatal("no image error")
 		}
@@ -81,7 +82,7 @@ func TestCustomEmoji(t *testing.T) {
 		}
 	}
 	upload(member, " :Wa:ve_+-: ", icon, html, 302)
-	list, err := domain.Emojis(ctx, db, 2)
+	list, err := chat.Emojis(ctx, db, 2)
 	if err != nil || len(list) != 1 || list[0].Shortcode() != ":wave_+-:" || !list[0].Removable {
 		t.Fatal(list, err)
 	}
@@ -112,7 +113,7 @@ func TestCustomEmoji(t *testing.T) {
 	policy := url.Values{"authenticity_token": {csrf(admin)}, "_method": {"PATCH"}, "account[restrict_custom_emoji_to_administrators]": {"0", "1"}}
 	admin.Post("/account", policy, 302)
 	upload(member, "new", icon, html, 403)
-	if err := domain.AddEmoji(ctx, db, 2, "spoof", icon); !errors.Is(err, domain.ErrForbidden) {
+	if err := chat.AddEmoji(ctx, db, 2, "spoof", icon); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatal(err)
 	}
 	frame := image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{color.Black, color.White})
@@ -121,7 +122,7 @@ func TestCustomEmoji(t *testing.T) {
 		t.Fatal(err)
 	}
 	upload(admin, "12345678901234", data.Bytes(), html, 302)
-	entries, err := domain.Emojis(ctx, db, 2)
+	entries, err := chat.Emojis(ctx, db, 2)
 	if err != nil || len(entries) != 2 || entries[0].Removable || entries[0].Name != "12345678901234" {
 		t.Fatal(entries, err)
 	}
@@ -146,7 +147,7 @@ func TestEmojiNameRace(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	db.SetMaxOpenConns(4)
-	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"}); err != nil {
+	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"}); err != nil {
 		t.Fatal(err)
 	}
 	icon, err := os.ReadFile("assets/app-icon-192.png")
@@ -158,7 +159,7 @@ func TestEmojiNameRace(t *testing.T) {
 	for _, name := range []string{"wave", ":Wave:", "wa:ve", " WAVE "} {
 		go func() {
 			<-start
-			results <- domain.AddEmoji(ctx, db, 1, name, icon)
+			results <- chat.AddEmoji(ctx, db, 1, name, icon)
 		}()
 	}
 	close(start)
@@ -167,7 +168,7 @@ func TestEmojiNameRace(t *testing.T) {
 		switch err := <-results; err {
 		case nil:
 			winners++
-		case domain.ErrEmojiTaken:
+		case chat.ErrEmojiTaken:
 		default:
 			t.Error(err)
 		}
@@ -178,7 +179,7 @@ func TestEmojiNameRace(t *testing.T) {
 	if _, err := db.Exec(`CREATE TRIGGER audit BEFORE INSERT ON custom_emojis BEGIN SELECT RAISE(ABORT,'audit failed'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := domain.AddEmoji(ctx, db, 1, "other", icon); err == nil || errors.Is(err, domain.ErrEmojiTaken) {
+	if err := chat.AddEmoji(ctx, db, 1, "other", icon); err == nil || errors.Is(err, chat.ErrEmojiTaken) {
 		t.Fatal("masked unrelated database failure", err)
 	}
 }

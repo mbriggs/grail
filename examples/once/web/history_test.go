@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -20,7 +21,7 @@ func TestMessageHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +165,7 @@ func TestMessageCards(t *testing.T) {
 	INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,2,'Hi',1)`)
 	cardKey := func(viewer int64) string {
 		t.Helper()
-		posts, err := (domain.History{Room: 1, Viewer: viewer}).Page(t.Context(), db)
+		posts, err := (chat.History{Room: 1, Viewer: viewer}).Page(t.Context(), db)
 		if err != nil || len(posts) != 1 || posts[0].PresentationKey() == "" {
 			t.Fatal("missing shared card", err)
 		}
@@ -242,28 +243,28 @@ func TestMessageSnapshot(t *testing.T) {
 	if page := client.Get(path, 200).Body.String(); !strings.Contains(page, "Earlier") {
 		t.Fatal("missing original card")
 	}
-	old, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (domain.Message, error) {
-		first, err := domain.Messages.Find(ctx, reader, 1)
+	old, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (chat.Message, error) {
+		first, err := chat.Messages.Find(ctx, reader, 1)
 		if err != nil {
-			return domain.Message{}, err
+			return chat.Message{}, err
 		}
 		first.Body = "Request-local"
-		if original, ok := domain.Messages.Original(first); !ok || original.Body != "Earlier" || !domain.Messages.Diff(&original, &first).Any() {
+		if original, ok := chat.Messages.Original(first); !ok || original.Body != "Earlier" || !chat.Messages.Diff(&original, &first).Any() {
 			t.Fatal("local edit changed the persisted revision")
 		}
 		if _, err := db.ExecContext(ctx, "UPDATE messages SET body='Later' WHERE id=1"); err != nil {
-			return domain.Message{}, err
+			return chat.Message{}, err
 		}
-		return domain.Messages.Find(ctx, reader, first.ID)
+		return chat.Messages.Find(ctx, reader, first.ID)
 	})
 	if err != nil || old.Body != "Earlier" || old.CreatedAt != posted {
 		t.Fatal("snapshot", old.Body, old.CreatedAt, err)
 	}
-	original, ok := domain.Messages.Original(old)
-	if !ok || domain.Messages.Diff(&original, &old).Any() {
+	original, ok := chat.Messages.Original(old)
+	if !ok || chat.Messages.Diff(&original, &old).Any() {
 		t.Fatal("lost persisted revision")
 	}
-	fresh, err := domain.Messages.Find(ctx, db, 1)
+	fresh, err := chat.Messages.Find(ctx, db, 1)
 	if err != nil || fresh.Body != "Later" || fresh.CreatedAt != posted {
 		t.Fatal("fresh read", fresh.Body, fresh.CreatedAt, err)
 	}

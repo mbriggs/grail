@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -30,7 +30,7 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 			attempts = append(attempts, job.CurrentEnvironment(ctx).RequestID)
 		}
 	})
-	poll := domain.RoomCleanup(db)
+	poll := chat.RoomCleanup(db)
 	var constraint interface{ Code() int }
 	const foreignKey = 787 // SQLITE_CONSTRAINT_FOREIGNKEY
 	if ok, err := poll(worker); !ok || !errors.As(err, &constraint) || constraint.Code() != foreignKey {

@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -22,7 +23,7 @@ func TestModeration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	admin, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,11 +70,11 @@ func TestModeration(t *testing.T) {
 	csrf := webtest.Token(t, victim.Get("/rooms/1", 200))
 	victim.Post("/users/1/ban", url.Values{"authenticity_token": {csrf}}, 403)
 	victim.Post("/users/1/ban", url.Values{"_method": {"DELETE"}, "authenticity_token": {csrf}}, 403)
-	if err := domain.SetBan(ctx, db, 1, 1, true); !errors.Is(err, domain.ErrForbidden) {
+	if err := accounts.SetBan(ctx, db, 1, 1, true); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatal("self-ban", err)
 	}
 	exec("CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'offline'); END")
-	if err := domain.SetBan(ctx, db, 1, 2, true); err == nil {
+	if err := accounts.SetBan(ctx, db, 1, 2, true); err == nil {
 		t.Fatal("accepted failed enqueue")
 	}
 	count("bans", 0)
@@ -113,10 +114,10 @@ func TestModeration(t *testing.T) {
 	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages WHERE body='after'")
 	exec("INSERT INTO message_files(message_id,filename,byte_size) SELECT id,'file',1 FROM messages")
 	exec("INSERT INTO message_file_parts SELECT id,0,x'01' FROM messages")
-	if err := domain.ReindexMessages(ctx, db); err != nil {
+	if err := chat.ReindexMessages(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	poll := domain.BannedContent(db, web.RenderRemoval())
+	poll := chat.BannedContent(db, web.RenderRemoval())
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	if ok, err := poll(ctx); !ok || err == nil {
 		t.Fatal("missing worker failure", ok, err)
@@ -141,7 +142,7 @@ func TestModeration(t *testing.T) {
 	count("boosts WHERE booster_id=2", 1)
 	count("grail_jobs_pending", 0)
 	count("messages WHERE body IN ('keep','after')", 2)
-	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 100)
+	events, err := (cable.SQLite{DB: db}).Read(ctx, chat.Topic(1), 0, 100)
 	if err != nil || len(events) != 51 {
 		t.Fatal("removal events", len(events), err)
 	}
@@ -150,7 +151,7 @@ func TestModeration(t *testing.T) {
 func TestPeopleVisibility(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ func TestAccountMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +227,7 @@ func TestAccountMembers(t *testing.T) {
  VALUES(2,'https://push.example.org','key','auth','agent',1,1);
  INSERT INTO rooms(name,type,creator_id) VALUES('Private',?,1);
  INSERT INTO memberships(room_id,user_id) VALUES (1,2),(2,1),(2,2);
- INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,2,'Keep me','m',1)`, domain.Direct); err != nil {
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,2,'Keep me','m',1)`, chat.Direct); err != nil {
 		t.Fatal(err)
 	}
 
@@ -266,7 +267,7 @@ func TestAccountMembers(t *testing.T) {
 	}
 	check := func(restricted, voice bool) {
 		t.Helper()
-		a, err := (domain.Viewer{UserID: 1, Administrator: true}).AccountSettings(ctx, db)
+		a, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(ctx, db)
 		if err != nil || a.RestrictRoomCreation != restricted || a.VoiceNotesEnabled != voice {
 			t.Fatalf("room restriction %t, voice notes %t: %v", a.RestrictRoomCreation, a.VoiceNotesEnabled, err)
 		}
@@ -300,14 +301,14 @@ func TestAccountMembers(t *testing.T) {
 	if err != nil || rooms != 2 || messages != 1 || sessions != 0 {
 		t.Fatalf("rooms %d messages %d sessions %d: %v", rooms, messages, sessions, err)
 	}
-	user, err := domain.Users.Find(ctx, db, 2)
+	user, err := accounts.Users.Find(ctx, db, 2)
 	if err != nil || user.Status != "deactivated" || !strings.HasPrefix(user.Email(), "customer-deactivated-") || !strings.HasSuffix(user.Email(), "@example.org") {
 		t.Fatal("deactivation did not release the original address", err)
 	}
-	if n, err := domain.Searches.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.Searches.Count(ctx, db); err != nil || n != 0 {
 		t.Fatal("search history retained", n, err)
 	}
-	if n, err := domain.PushSubscriptions.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.PushSubscriptions.Count(ctx, db); err != nil || n != 0 {
 		t.Fatal("push subscription retained", n, err)
 	}
 	signInForTest(t, db) // The original email is available again.

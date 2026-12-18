@@ -11,7 +11,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -29,11 +30,11 @@ type ApplicationController struct {
 	ApplicationHelper
 	web.Paths
 	DB *sql.DB
-	domain.Viewer
+	accounts.Viewer
 	Alerts    *web.FlashStore[string]
-	Invites   domain.InvitationsByMail
+	Invites   accounts.InvitationsByMail
 	Limits    web.Counter
-	FileLimit domain.AttachmentLimit
+	FileLimit chat.AttachmentLimit
 	Heading   string
 	Scheme    string
 	PushKey   string
@@ -137,12 +138,12 @@ func (c *ApplicationController) preparePage(context.Context) (web.Response, erro
 
 func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	ctx = domain.WithDevice(ctx, web.RemoteIP(r), r.UserAgent())
+	ctx = accounts.WithDevice(ctx, web.RemoteIP(r), r.UserAgent())
 	c.Request = r.WithContext(ctx)
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return nil, nil
 	}
-	blocked, err := domain.AddressBlocked(ctx, c.DB)
+	blocked, err := accounts.AddressBlocked(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +159,8 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 	if r.URL.Query().Has("bot_key") {
 		return web.Head(http.StatusForbidden), nil
 	}
-	viewer, err := domain.CurrentViewer(ctx, c.DB, sessionCookie.Token(r))
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+	viewer, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(r))
+	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		login := "/session/new"
 		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && path != "/session" && web.LocalPath(path) {
 			login += "?return_to=" + url.QueryEscape(path)

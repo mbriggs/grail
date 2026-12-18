@@ -7,7 +7,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
 )
@@ -15,7 +16,7 @@ import (
 func TestPushDeliveryAddress(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
-	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	sender, err := webpush.New("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", "mailto:ops@example.org")
@@ -55,7 +56,7 @@ func TestPushDeliveryAddress(t *testing.T) {
 		{"https://web.push.apple.com:22/one", public, 0, 0},
 	} {
 		sends, lookups = 0, 0
-		if err := domain.TestNotification(ctx, db, 1, 1); err != nil || lookups != 0 {
+		if err := chat.TestNotification(ctx, db, 1, 1); err != nil || lookups != 0 {
 			t.Fatal("enqueue", err, lookups)
 		}
 		// Change the stored endpoint or DNS answer between enqueue and delivery.

@@ -1,0 +1,260 @@
+package chat
+
+import (
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/accounts"
+)
+
+func TestRecentSearches(t *testing.T) {
+	db, _ := presenceDB(t)
+	ctx := t.Context()
+	record := func(user int64, q string) {
+		t.Helper()
+		if err := accounts.RecordSearch(ctx, db, user, SearchQuery(q)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(user int64, want ...string) {
+		t.Helper()
+		rows, err := accounts.RecentSearches(ctx, db, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.Query)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("user %d history %q, want %q", user, got, want)
+		}
+	}
+	record(1, "one")
+	record(1, "café—東京_2!")
+	record(1, "!?!")
+	check(1, "café 東京_2 ", "one")
+	for _, q := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "one", "eleven", "eleven"} {
+		record(2, q)
+	}
+	check(2, "eleven", "one", "ten", "nine", "eight", "seven", "six", "five", "four", "three")
+	if err := accounts.ClearSearches(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	record(1, "mine")
+	if _, err := db.Exec(`CREATE TRIGGER reject_deactivation BEFORE UPDATE OF status ON users
+ BEGIN SELECT RAISE(ABORT,'try again'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.Deactivate(ctx, db, 1, 2); err == nil {
+		t.Fatal("expected rollback")
+	}
+	check(2, "eleven", "one", "ten", "nine", "eight", "seven", "six", "five", "four", "three")
+	if _, err := db.Exec("DROP TRIGGER reject_deactivation"); err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.Deactivate(ctx, db, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.RecordSearch(ctx, db, 2, "late"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	check(2)
+	check(1, "mine")
+}
+
+func TestMessageSearch(t *testing.T) {
+	db, _ := presenceDB(t)
+	ctx := t.Context()
+	db.SetMaxOpenConns(1)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
+	publish := func(d Draft) {
+		t.Helper()
+		if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(q string, want ...int64) {
+		t.Helper()
+		posts, err := SearchMessages(ctx, db, 2, q, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, p := range posts {
+			got = append(got, p.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("query %q got %v want %v", q, got, want)
+		}
+	}
+	publish(Draft{Body: "<strong>Salt and eels</strong> Say hi, NOT bye"})
+	check("strong")
+	check("salt AND", 1)
+	check(`say "hi NOT`, 1)
+	check("AND", 1)
+	check("eel", 1)
+	check("OR")
+	check("NOT", 1)
+	check("NEAR")
+	check("?!")
+	check("salt OR")
+	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
+	fail := func(Post) ([]byte, error) { return nil, errors.New("render") }
+	if _, err := ref.Update(ctx, db, Draft{Body: "sharks"}, fail); err == nil {
+		t.Fatal("accepted failed edit")
+	}
+	check("eel", 1)
+	check("shark")
+	if _, err := ref.Update(ctx, db, Draft{Body: "sharks"}, render); err != nil {
+		t.Fatal(err)
+	}
+	check("eel")
+	check("NOT")
+	check("shark", 1)
+	publish(Draft{File: upload("moon.txt", []byte("secret"))})
+	check("moon", 2)
+	check("secret")
+	// Once asserts no index queries when adding or deleting a boost.
+	// Hide the table for both writes, including on a file-only post.
+	exec("ALTER TABLE message_search_index RENAME TO hidden_index")
+	reaction := func(Reaction) ([]byte, error) { return []byte("ok"), nil }
+	for _, id := range []int64{1, 2} {
+		target := BoostTarget{MessageID: id, Viewer: 2}
+		boost, err := target.Add(ctx, db, "Nice", reaction)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := target.Remove(ctx, db, boost.ID, reaction); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("ALTER TABLE hidden_index RENAME TO message_search_index")
+	check("shark", 1)
+	check("moon", 2)
+	exec("UPDATE message_files SET filename='pixel.txt' WHERE message_id=2")
+	check("moon")
+	check("pixel", 2)
+	if _, err := ref.Destroy(ctx, db, render); err != nil {
+		t.Fatal(err)
+	}
+	check("shark")
+	exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
+ WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<101)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT 1,1,'<b>needle</b>','public-'||n,n FROM seq;
+ WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1100)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT 2,1,'pixel needle','private-'||n,n FROM seq`)
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	check("pixel", 2)
+	want := make([]int64, 100)
+	for i := range want {
+		want[i] = int64(i + 4)
+	}
+	check("needle", want...)
+	exec("DELETE FROM memberships WHERE user_id=2")
+	check("pixel")
+	check("needle")
+}
+
+func TestSearchPlan(t *testing.T) {
+	db, _ := presenceDB(t)
+	plan := func(query string, args ...any) string {
+		t.Helper()
+		rows, err := db.Query("EXPLAIN QUERY PLAN "+query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var plan string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan += detail + "\n"
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		t.Log(plan)
+		return plan
+	}
+	labels := plan(attachmentLabels, `{"1":["2","file:example","emoji:3"]}`)
+	for _, index := range []string{"SEARCH m USING COVERING INDEX", "SEARCH f USING INDEX", "SEARCH e USING INTEGER PRIMARY KEY"} {
+		if !strings.Contains(labels, index) {
+			t.Fatalf("missing %q in attachment plan", index)
+		}
+	}
+	search := plan(searchSQL, 1, "cat")
+	if strings.Contains(search, "TEMP B-TREE") || !strings.Contains(search, "VIRTUAL TABLE INDEX") || !strings.Contains(search, "SEARCH m USING INTEGER PRIMARY KEY") {
+		t.Fatal("expected ordered FTS scan with primary key lookups")
+	}
+}
+
+func TestSearchRooms(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	if err != nil || len(list.Users) != 1 {
+		t.Fatal(list, err)
+	}
+	var file string
+	if _, err := (Draft{File: upload("menu.txt", []byte("today"))}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
+		file = p.FileID
+		return []byte("posted"), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	token, err := (MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}).Quote(ctx, db, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An archived body can carry the same valid tokens into a different room.
+	tag := func(token string) string {
+		return `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
+	}
+	body := "lunch " + tag(list.Users[0].Token) + " " + tag(token) + " :wave:"
+	if _, err := db.ExecContext(ctx, `INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',x'01','image/png');
+ WITH RECURSIVE n(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM n WHERE i<20)
+ INSERT INTO rooms(id,name,type,creator_id) SELECT i,'Other'||i,'Rooms::Closed',1 FROM n;
+ INSERT INTO memberships(room_id,user_id) SELECT id,1 FROM rooms WHERE id>1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT id,1,?,'copy'||id,id FROM rooms ORDER BY id`, body); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	probe := &historyProbe{DB: db}
+	posts, err := searchPosts(ctx, probe, 1, "lunch", "")
+	if err != nil || len(posts) != 20 {
+		t.Fatal(len(posts), err)
+	}
+	for i, post := range posts {
+		html := string(post.Body.HTML)
+		if post.RoomID != int64(i+1) || strings.Contains(html, "Grace") != (i == 0) || strings.Contains(html, "menu.txt") != (i == 0) || !strings.Contains(html, "custom-emoji") {
+			t.Fatal(post.RoomID, html)
+		}
+	}
+	// One read each for matches, signing key, scoped labels, shortcodes and boosts.
+	if probe.reads != 5 {
+		t.Fatalf("20 rooms needed %d reads, want 5", probe.reads)
+	}
+}

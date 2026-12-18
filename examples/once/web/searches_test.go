@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -39,12 +40,12 @@ func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections int) (*
 	db.SetMaxOpenConns(connections)
 	db.SetMaxIdleConns(connections)
 	ctx := b.Context()
-	room, err := (domain.RoomChange{Type: domain.Closed, Name: "All Talk", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "All Talk", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		b.Fatal(err)
 	}
 	for i := range 40 {
-		draft := domain.Draft{Body: fmt.Sprintf("Grailrender post %d", i)}
+		draft := chat.Draft{Body: fmt.Sprintf("Grailrender post %d", i)}
 		if rich {
 			draft.Body = richPost(draft.Body)
 		}
@@ -155,7 +156,7 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 					}
 				}
 			}
-			if n, err := domain.Messages.Count(b.Context(), db); err != nil || n != int64(40+2*round) {
+			if n, err := chat.Messages.Count(b.Context(), db); err != nil || n != int64(40+2*round) {
 				b.Fatalf("stored %d messages after %d rounds: %v", n, round, err)
 			}
 			reportLatency(b, "room", samples[0])
@@ -184,7 +185,7 @@ func TestSearches(t *testing.T) {
 	reader.SetCookie(&http.Cookie{Name: "session_token", Value: token})
 	page := reader.Get("/searches", 200)
 	csrf := webtest.Token(t, page)
-	if _, err := (domain.Draft{Body: "Hello world!"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+	if _, err := (chat.Draft{Body: "Hello world!"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(reader.Get("/searches?q=hello", 200).Body.String(), "Hello world!") {
@@ -195,7 +196,7 @@ func TestSearches(t *testing.T) {
 			t.Fatalf("unexpected results for %q", word)
 		}
 	}
-	if _, err := (domain.Draft{Body: "Salt and pepper"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+	if _, err := (chat.Draft{Body: "Salt and pepper"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct{ raw, heading string }{
@@ -222,7 +223,7 @@ func TestSearches(t *testing.T) {
 		other.Post("/searches", url.Values{"authenticity_token": {first}, "q": {"salt"}}, 403)
 		other.Post("/searches", url.Values{"authenticity_token": {second}, "q": {"a", "b"}}, 400)
 	}
-	if recent, err := domain.RecentSearches(ctx, db, 2); err != nil || len(recent) != 0 {
+	if recent, err := accounts.RecentSearches(ctx, db, 2); err != nil || len(recent) != 0 {
 		t.Fatal(recent, err)
 	}
 	reader.Post("/searches", url.Values{"q": {"salt"}}, 403)
@@ -242,7 +243,7 @@ func TestSearches(t *testing.T) {
 		t.Fatal(fresh.Body.String())
 	}
 	reader.Post("/searches/clear", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, fresh)}}, 302)
-	if recent, err := domain.RecentSearches(ctx, db, 2); err != nil || len(recent) != 0 {
+	if recent, err := accounts.RecentSearches(ctx, db, 2); err != nil || len(recent) != 0 {
 		t.Fatal(recent, err)
 	}
 }
@@ -251,12 +252,12 @@ func TestBrowserSearch(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, reader := twoReaders(t)
 	ctx := t.Context()
-	room, err := (domain.RoomChange{Type: domain.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range 12 {
-		if _, err := (domain.Draft{Body: fmt.Sprintf("Salt and pepper %d", i)}).Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
+		if _, err := (chat.Draft{Body: fmt.Sprintf("Salt and pepper %d", i)}).Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
 			t.Fatal(err)
 		}
 	}

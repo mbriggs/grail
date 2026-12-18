@@ -3,7 +3,7 @@ package web
 import (
 	"context"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -25,7 +25,7 @@ func (*FirstRuns) Filters() web.Filters[*FirstRuns] {
 }
 
 func (c *FirstRuns) preventRepeats(ctx context.Context) (web.Response, error) {
-	exists, err := domain.Accounts.Exists(ctx, c.DB)
+	exists, err := accounts.Accounts.Exists(ctx, c.DB)
 	if exists {
 		return c.found("/"), nil
 	}
@@ -33,5 +33,5 @@ func (c *FirstRuns) preventRepeats(ctx context.Context) (web.Response, error) {
 }
 
 func (c *FirstRuns) Create(ctx context.Context) (web.Response, error) {
-	return c.registered(domain.SetUp(ctx, c.DB, c.input))
+	return c.registered(accounts.SetUp(ctx, c.DB, c.input))
 }

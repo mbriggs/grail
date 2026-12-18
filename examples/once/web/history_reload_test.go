@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
 )
@@ -18,7 +18,7 @@ import (
 // The collection, cached card and nested presentation must change together.
 func TestTimelineDuringReload(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	if _, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','test',1)"); err != nil {

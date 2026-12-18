@@ -1,14 +1,14 @@
 # Once helper and lines | Grail package.Test | comparison and limits
-content_filters 5,14,24,55,64 | domain.TestLinkPreview,domain.TestArchivedPreviews,opengraph.TestEmbed | Suppress a solo preview URL, including X aliases, and retain surrounding prose.
+content_filters 5,14,24,55,64 | chat.TestLinkPreview,chat.TestArchivedPreviews,opengraph.TestEmbed | Suppress a solo preview URL, including X aliases, and retain surrounding prose.
 content_filters 33,40,48 | opengraph.TestEmbed | Distinguish profile photos from content images in Twitter cards.
 content_filters 73,169,177 | richtext.TestLinksAndFormatting,richtext.TestListsAndTables,richtext.TestPreformattedEdit | Preserve supported formatting, tables and code. Compare semantics across editor versions.
 content_filters 84,92,100,108,118,126,137,148 | richtext.TestContent,richtext.TestLinkPolicy,richtext.TestFilteredText | Per-call filtering and URI policy. Grail can discard more markup than Once.
-content_filters 187 | domain.TestRoomMentions | Resolve a signed mention within its room.
-custom_emojis_helper 4,11,15,21,25 | domain.TestLiteralEmoji,domain.TestOnlyEmoji,domain.TestEmojiAttachments | Substitute known shortcodes outside code and distinguish emoji-only messages.
-messages_helper 4 | domain.TestPresentationReuse,domain.TestLiteralEmoji | Reuse the final linking pass by sanitized HTML after emoji expansion. Parsing and slot authorization still run on each read.
+content_filters 187 | chat.TestRoomMentions | Resolve a signed mention within its room.
+custom_emojis_helper 4,11,15,21,25 | chat.TestLiteralEmoji,chat.TestOnlyEmoji,chat.TestEmojiAttachments | Substitute known shortcodes outside code and distinguish emoji-only messages.
+messages_helper 4 | chat.TestPresentationReuse,chat.TestLiteralEmoji | Reuse the final linking pass by sanitized HTML after emoji expansion. Parsing and slot authorization still run on each read.
 messages_helper 16,24,32 | richtext.TestLinkPolicy,richtext.TestLinksAndFormatting,web.TestMessageDelivery | Filter unsafe markup before presentation.
 messages_helper 40,49,56,68,74 | richtext.TestAutoLink,web.TestMessageLinks | Link decoded text on display while preserving anchors, attributes, preformatted whitespace and editable source.
 messages_helper 81,87,94,100,107,118 | web.TestMessageFiles,web.TestVideoPlayback | Serve prepared media and fallback links. Compare failed poster and document rendering separately.
-messages_helper 134,144,154 | domain.TestQuotedFileIdentity,web.TestMessageFiles | Once shows the filename without a preview for historical inline blobs. Grail quotes can include a previously generated preview. Historical blob imports remain open.
-rich_text_helper 5,18 | domain.TestArchivedPreviews,domain.TestLinkPreview | Rebuild archived cards from validated details.
-rich_text_helper 38,48 | domain.TestRoomMentions,web.TestMessageLinks,web.TestBrowserComposer | Preserve ordinary edits and signed mentions. Check legacy Trix mention metadata separately.
+messages_helper 134,144,154 | chat.TestQuotedFileIdentity,web.TestMessageFiles | Once shows the filename without a preview for historical inline blobs. Grail quotes can include a previously generated preview. Historical blob imports remain open.
+rich_text_helper 5,18 | chat.TestArchivedPreviews,chat.TestLinkPreview | Rebuild archived cards from validated details.
+rich_text_helper 38,48 | chat.TestRoomMentions,web.TestMessageLinks,web.TestBrowserComposer | Preserve ordinary edits and signed mentions. Check legacy Trix mention metadata separately.

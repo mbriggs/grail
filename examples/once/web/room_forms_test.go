@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -45,21 +45,21 @@ func TestRoomFormSubmissions(t *testing.T) {
 		admin.Do(webtest.Multipart(t, path, fields, webtest.File{Field: key, Name: "field.txt", Data: []byte("3")}), 400)
 	}
 	ctx := t.Context()
-	room, err := domain.Rooms.Find(ctx, db, 1)
-	if err != nil || room.Type != domain.Open || room.Name == name {
+	room, err := chat.Rooms.Find(ctx, db, 1)
+	if err != nil || room.Type != chat.Open || room.Name == name {
 		t.Fatal(room, err)
 	}
-	if n, err := domain.Memberships.Where(domain.Memberships.RoomID.Eq(1)).Count(ctx, db); err != nil || n != 3 {
+	if n, err := chat.Memberships.Where(chat.Memberships.RoomID.Eq(1)).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 	fields.Set("authenticity_token", webtest.Token(t, response))
 	fields["user_ids[]"] = []string{"1", "2"}
-	fields.Set("room[type]", domain.Direct)
+	fields.Set("room[type]", chat.Direct)
 	fields.Set("room[id]", "77")
 	fields.Set("room[creator_id]", "2")
 	admin.Post(path+"?room[name]=Other", fields, 302)
-	saved, err := domain.Rooms.Find(ctx, db, 1)
-	if err != nil || saved.Name != name || saved.Type != domain.Closed || saved.CreatorID != room.CreatorID {
+	saved, err := chat.Rooms.Find(ctx, db, 1)
+	if err != nil || saved.Name != name || saved.Type != chat.Closed || saved.CreatorID != room.CreatorID {
 		t.Fatal(saved, err)
 	}
 }

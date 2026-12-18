@@ -10,7 +10,8 @@ import (
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
@@ -23,15 +24,15 @@ type roomStreams struct {
 
 func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 	token := sessionCookie.Token(r)
-	user, err := domain.Resume(r.Context(), s.db, token)
-	if errors.Is(err, domain.ErrUnauthorized) {
+	user, err := accounts.Resume(r.Context(), s.db, token)
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return actioncable.Connection{}, actioncable.ErrUnauthorized
 	}
 	if err != nil {
 		return actioncable.Connection{}, err
 	}
 	connection := applicationConnection{s, token, user}
-	remote, err := domain.RemoteUser(user).Subscribe(r.Context(), s.listener)
+	remote, err := accounts.RemoteUser(user).Subscribe(r.Context(), s.listener)
 	if err != nil {
 		return actioncable.Connection{}, err
 	}
@@ -55,8 +56,8 @@ type applicationConnection struct {
 }
 
 func (c applicationConnection) check(ctx context.Context) error {
-	id, err := domain.Resume(ctx, c.db, c.token)
-	if errors.Is(err, domain.ErrUnauthorized) || err == nil && id != c.user {
+	id, err := accounts.Resume(ctx, c.db, c.token)
+	if errors.Is(err, accounts.ErrUnauthorized) || err == nil && id != c.user {
 		return actioncable.ErrUnauthorized
 	}
 	return err
@@ -73,7 +74,7 @@ func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return actioncable.Channel{}, actioncable.ErrReject
 	}
-	return actioncable.Forward[string](ctx, c.listener, domain.Topic(room), c.roomAccess(room))
+	return actioncable.Forward[string](ctx, c.listener, chat.Topic(room), c.roomAccess(room))
 }
 
 func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error)) actioncable.Subscribe {
@@ -90,7 +91,7 @@ func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error))
 }
 
 func roomError(err error) error {
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		return actioncable.ErrUnauthorized
 	}
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
@@ -106,7 +107,7 @@ func (c applicationConnection) action(run func(context.Context, *sql.DB) error) 
 }
 
 func (c applicationConnection) subscribePresence(ctx context.Context, room int64) (actioncable.Channel, error) {
-	visit, err := domain.Enter(ctx, c.db, c.token, room)
+	visit, err := chat.Enter(ctx, c.db, c.token, room)
 	if err != nil {
 		return actioncable.Channel{}, err
 	}
@@ -123,13 +124,13 @@ func (c applicationConnection) subscribePresence(ctx context.Context, room int64
 }
 
 func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) (actioncable.Channel, error) {
-	ch, err := actioncable.Forward[json.RawMessage](ctx, c.listener, domain.TypingTopic(room), c.roomAccess(room))
+	ch, err := actioncable.Forward[json.RawMessage](ctx, c.listener, chat.TypingTopic(room), c.roomAccess(room))
 	if err != nil {
 		return actioncable.Channel{}, err
 	}
 	notify := func(typing bool) actioncable.Action {
 		return c.action(func(ctx context.Context, db *sql.DB) error {
-			return domain.NotifyTyping(ctx, db, c.token, room, typing)
+			return chat.NotifyTyping(ctx, db, c.token, room, typing)
 		})
 	}
 	ch.Actions = map[string]actioncable.Action{"start": notify(true), "stop": notify(false)}
@@ -138,16 +139,16 @@ func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) 
 
 func (c applicationConnection) roomAccess(room int64) func(context.Context) error {
 	return func(ctx context.Context) error {
-		return roomError(domain.CheckRoomSession(ctx, c.db, c.token, c.user, room))
+		return roomError(accounts.CheckRoomSession(ctx, c.db, c.token, c.user, room))
 	}
 }
 
 func (c applicationConnection) subscribeImports(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
-	return actioncable.Forward[string](ctx, c.listener, domain.ImportTopic, c.adminAccess)
+	return actioncable.Forward[string](ctx, c.listener, chat.ImportTopic, c.adminAccess)
 }
 
 func (c applicationConnection) adminAccess(ctx context.Context) error {
-	viewer, err := domain.CurrentViewer(ctx, c.db, c.token)
+	viewer, err := accounts.CurrentViewer(ctx, c.db, c.token)
 	if err != nil {
 		return roomError(err)
 	}
@@ -159,5 +160,5 @@ func (c applicationConnection) adminAccess(ctx context.Context) error {
 
 // The client never selects the user whose room list it observes.
 func (c applicationConnection) subscribeSidebar(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
-	return actioncable.Forward[string](ctx, c.listener, domain.DirectoryTopic(c.user), c.check)
+	return actioncable.Forward[string](ctx, c.listener, chat.DirectoryTopic(c.user), c.check)
 }

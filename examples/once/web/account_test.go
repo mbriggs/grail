@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -19,9 +19,9 @@ func TestAccountSwitches(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := signedIn(t, app, token)
-	read := func() domain.AccountDetails {
+	read := func() accounts.AccountDetails {
 		t.Helper()
-		details, err := (domain.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
+		details, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
 		if err != nil {
 			t.Fatal(err)
 		}

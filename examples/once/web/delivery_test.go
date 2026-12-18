@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 )
 
@@ -50,7 +50,7 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 	renders := 0
 	post := func(body string) string {
 		t.Helper()
-		payload, err := (domain.Draft{Body: body}).Publish(ctx, db, 1, 1, func(p domain.Post) ([]byte, error) {
+		payload, err := (chat.Draft{Body: body}).Publish(ctx, db, 1, 1, func(p chat.Post) ([]byte, error) {
 			renders++
 			return render(p)
 		})

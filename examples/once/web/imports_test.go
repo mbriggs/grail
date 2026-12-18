@@ -16,7 +16,8 @@ import (
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/testdata"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -62,7 +63,7 @@ func TestImportAdministration(t *testing.T) {
 	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") != "60" {
 		t.Fatal(p.Body.String())
 	}
-	poll := domain.ImportJobs(db, 1024)
+	poll := chat.ImportJobs(db, 1024)
 	if worked, err := poll(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -75,7 +76,7 @@ func TestImportAdministration(t *testing.T) {
 			t.Fatal(loc)
 		}
 	}
-	run, err := domain.ImportRuns.Find(ctx, db, 1)
+	run, err := chat.ImportRuns.Find(ctx, db, 1)
 	if err != nil || run.CreatorID != 1 || run.Status != "pending" || run.Failure != "" || run.Attempt != 1 {
 		t.Fatal("retry did not requeue the original import", run, err)
 	}
@@ -92,7 +93,7 @@ func TestImportAdministration(t *testing.T) {
 	if worked, err := poll(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	run, err = domain.ImportRuns.Find(ctx, db, run.ID)
+	run, err = chat.ImportRuns.Find(ctx, db, run.ID)
 	if err != nil || run.Status != "failed" || run.Failure != "unreadable" || run.Attempt != 2 {
 		t.Fatal("retry did not process the same archive", run, err)
 	}
@@ -138,7 +139,7 @@ func TestImportUpload(t *testing.T) {
 	client.Post(importsPath, url.Values{"authenticity_token": {csrf}, "export": {archive}}, 413)
 	submit(importsPath, csrf, 302, true)
 	submit(importsPath, csrf, 302, false)
-	if worked, err := domain.ImportJobs(db, 1024)(t.Context()); !worked || err != nil {
+	if worked, err := chat.ImportJobs(db, 1024)(t.Context()); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	if loc := client.Get(importsPath+"/1", 302).Header().Get("Location"); loc != "/rooms/1" {
@@ -175,7 +176,7 @@ func TestOverlappingImports(t *testing.T) {
 	}
 	role := func(actor, user int64, role string) {
 		t.Helper()
-		if err := domain.ChangeRole(t.Context(), db, actor, user, role); err != nil {
+		if err := accounts.ChangeRole(t.Context(), db, actor, user, role); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -208,7 +209,7 @@ func TestOverlappingImports(t *testing.T) {
 func TestBrowserImports(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	poll := domain.ImportJobs(db, 1024)
+	poll := chat.ImportJobs(db, 1024)
 	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ok, err := poll(r.Context()); !ok || err != nil {
 			t.Errorf("import poll %v %v", ok, err)
@@ -221,7 +222,7 @@ func TestBrowserImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "imports", admin, worker.URL, archive)
-	run, err := domain.ImportProgress(t.Context(), db, 3)
+	run, err := chat.ImportProgress(t.Context(), db, 3)
 	if err != nil || run.Status != "completed" || run.Source != "discord" || run.RoomsImported != 2 || run.RoomsTotal != 2 {
 		t.Fatal(run, err)
 	}
@@ -258,7 +259,7 @@ func TestImportSubscription(t *testing.T) {
 	}
 	defer ch.Close()
 	log := cable.SQLite{DB: db}
-	if _, err := log.Broadcast(ctx, domain.ImportTopic, []byte("refresh")); err != nil {
+	if _, err := log.Broadcast(ctx, chat.ImportTopic, []byte("refresh")); err != nil {
 		t.Fatal(err)
 	}
 	// Revoke after a committed notification but before it reaches the socket.

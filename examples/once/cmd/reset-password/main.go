@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/internal/boot"
 	"github.com/mbriggs/grail/report"
 )
@@ -39,12 +39,12 @@ func run(ctx context.Context, args []string, in io.Reader) error {
 		password = strings.TrimSuffix(password, "\n")
 	}
 	if !utf8.ValidString(password) || strings.ContainsAny(password, "\r\n\x00") {
-		return domain.ErrPassword
+		return accounts.ErrPassword
 	}
 	db, err := boot.Database(ctx)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	return domain.AdminResetPassword(ctx, db, args[0], password)
+	return accounts.AdminResetPassword(ctx, db, args[0], password)
 }

@@ -145,6 +145,40 @@ as a separate check. Splitting reuses unchanged archives on edits. The
 parallel cold peak remains substantial. A cohesive large domain remains
 expensive even with the smaller API.
 
+## Campfire domain packages
+
+The shop can keep one records package. Campfire uses the same generator
+with [two owners](../../examples/once/grail.json) under D100. Chat imports
+accounts. Push targeting and webhook delivery stay with chat because
+they need message rendering, membership and revocation checks. Accounts
+owns the lifetime of credentials and devices. Registration still grants
+rooms in the transaction that creates the user.
+
+Go 1.27.5 arm64, compared to the 25-table domain at `a62e0bba`.
+The linked build also includes the embedded menu fix at `11c38024`.
+
+| Measure | Domain | Accounts and chat |
+|---|---:|---:|
+| Generated lines / bytes | 5,114 / 216,064 | 4,958 / 206,811 |
+| Largest archive bytes | 341,464,610 | 208,100,658 |
+| Combined archive bytes | 341,464,610 | 365,330,660 |
+| Linked bytes | 93,255,810 | 90,547,586 |
+| Dependencies including roots | 336 | 337 |
+| Short Go doc lines | 191 | 109 + 99 |
+
+The first split produced 427,283,518 archive bytes. Keeping device
+and role checks in accounts and returning a typed active-user query
+and key for the membership join reduced duplicate instantiations.
+Accept the remaining 7% combined increase for independent ownership.
+The split added 105 handwritten Go lines, 22 configuration lines and
+111 Go test lines. Framework code stayed unchanged. Rebuild time,
+compiler memory and runtime allocations were unmeasured.
+
+`TestMemberAccountStatus` requires one statement before, during and
+after a ban. Removing the status filter or joining on room ID instead
+of user ID each admitted a banned member and failed the test. Omitting
+the first room grant broke the registration rollback regression.
+
 ## Application and tool dependencies
 
 For the same checkout and toolchain, build the first onboarding shops

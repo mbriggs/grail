@@ -38,7 +38,7 @@ return saveRecording(ctx, file, kind)
 `MediaType` reads up to 512 bytes and leaves the file position unchanged.
 For containers such as WebM, the declared type can help choose between
 audio and video controls. Treat both the filename and the declared type
-as untrusted. [Campfire](../examples/once/domain/files.go) decodes images
+as untrusted. [Campfire](../examples/once/chat/files.go) decodes images
 under a separate byte limit and serves originals as binary downloads.
 
 For a stream such as an HTTP response, use `storage.SpoolUpload`. It

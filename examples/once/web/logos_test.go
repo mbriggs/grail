@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/image/bmp"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
@@ -86,7 +86,7 @@ func TestAccountLogo(t *testing.T) {
 	}
 	manifest("Campfire", "")
 	stock, small := logo("", 512), logo("?size=small", 192)
-	token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestAccountLogo(t *testing.T) {
 	if got := guest.Get(path+"?size=small", 200).Body.Bytes(); !bytes.Equal(got, storage.Thumbnail(jpg.Bytes(), 192, 192)) {
 		t.Fatal("small logo was not resized from the original")
 	}
-	brand, err := domain.SignInPage(t.Context(), db)
+	brand, err := accounts.SignInPage(t.Context(), db)
 	if err != nil || brand.LogoVersion == "" {
 		t.Fatal(brand, err)
 	}

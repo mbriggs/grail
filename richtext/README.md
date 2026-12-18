@@ -101,5 +101,5 @@ an empty token for an unavailable attachment or an error to abort.
 
 Pass the result to `Scan` or `ScanMany` to verify all tokens, including
 those already in the archive. Never run the importer on a form post.
-[Campfire](../examples/once/domain/preview.go) imports archived link
+[Campfire](../examples/once/chat/preview.go) imports archived link
 previews and requires signed tokens on edits.

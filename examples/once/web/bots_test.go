@@ -11,7 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -42,7 +43,7 @@ func TestBotAdministration(t *testing.T) {
 	if got := client.Post(path, fields, 302).Header().Get("Location"); got != path {
 		t.Fatal(got)
 	}
-	key, err := domain.BotCredentials.Find(ctx, db, 3)
+	key, err := accounts.BotCredentials.Find(ctx, db, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestBotAdministration(t *testing.T) {
 	client.Post(path+"/3", fields, 403)
 	fields.Del("_method")
 	client.Post(path, fields, 403)
-	if _, err := domain.AuthenticateBot(ctx, db, key.Key()); err != nil {
+	if _, err := accounts.AuthenticateBot(ctx, db, key.Key()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,10 +89,10 @@ func TestBotAdministration(t *testing.T) {
 	if got := manager.Post(path+"/3", remove, 302).Header().Get("Location"); got != path {
 		t.Fatal(got)
 	}
-	if bot, err := domain.Users.Find(ctx, db, 3); err != nil || bot.Status != "deactivated" {
+	if bot, err := accounts.Users.Find(ctx, db, 3); err != nil || bot.Status != "deactivated" {
 		t.Fatal("bot still active", err)
 	}
-	if _, err := domain.AuthenticateBot(ctx, db, key.Key()); !errors.Is(err, domain.ErrUnauthorized) {
+	if _, err := accounts.AuthenticateBot(ctx, db, key.Key()); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("deleted bot credential", err)
 	}
 	manager.Post(path+"/3", remove, 404)
@@ -127,7 +128,7 @@ func TestBotPartialEdit(t *testing.T) {
 		t.Fatal(got)
 	}
 	client.Post(path, fields, 302)
-	before, avatar, err := domain.BotForEdit(t.Context(), db, 1, 3)
+	before, avatar, err := accounts.BotForEdit(t.Context(), db, 1, 3)
 	if err != nil || before.Name != "Bender" || before.WebhookURL != "" {
 		t.Fatal(before, err)
 	}
@@ -139,14 +140,14 @@ func TestBotPartialEdit(t *testing.T) {
 	}
 	const icon = "assets/app-icon-192.png"
 	upload(bot, icon, url.Values{"user[name]": {"one", "two"}}, 400)
-	after, unchanged, err := domain.BotForEdit(t.Context(), db, 1, 3)
+	after, unchanged, err := accounts.BotForEdit(t.Context(), db, 1, 3)
 	if err != nil || unchanged != avatar || after.Name != before.Name {
 		t.Fatal("invalid edit persisted", err)
 	}
 	if got := upload(bot, icon, url.Values{}, 302); got != path {
 		t.Fatal(got)
 	}
-	after, changed, err := domain.BotForEdit(t.Context(), db, 1, 3)
+	after, changed, err := accounts.BotForEdit(t.Context(), db, 1, 3)
 	if err != nil || changed == avatar || after.Name != before.Name {
 		t.Fatal("avatar-only update", err)
 	}
@@ -154,7 +155,7 @@ func TestBotPartialEdit(t *testing.T) {
 	fields.Set("_method", "PUT")
 	fields.Set("user[name]", "Bender's Friend")
 	client.Post(bot, fields, 302)
-	after, _, err = domain.BotForEdit(t.Context(), db, 1, 3)
+	after, _, err = accounts.BotForEdit(t.Context(), db, 1, 3)
 	if err != nil || after.Name != "Bender's Friend" {
 		t.Fatal(after, err)
 	}
@@ -163,7 +164,7 @@ func TestBotPartialEdit(t *testing.T) {
 func TestBrowserBots(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	poll := domain.Webhooks(db, 1<<20, web.RenderCreation())
+	poll := chat.Webhooks(db, 1<<20, web.RenderCreation())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/chat":

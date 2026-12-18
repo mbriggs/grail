@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -17,8 +17,8 @@ func (c Involvements) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*Involvements]{Show: show.Run, Update: (*Involvements).Update}, web.HTMLOnly)
 }
 
-func (c *Involvements) Show(ctx context.Context) (domain.Involvement, error) {
-	return domain.RoomInvolvement(ctx, c.DB, c.UserID, c.roomID)
+func (c *Involvements) Show(ctx context.Context) (chat.Involvement, error) {
+	return chat.RoomInvolvement(ctx, c.DB, c.UserID, c.roomID)
 }
 
 func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
@@ -26,8 +26,8 @@ func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	err = domain.ChangeInvolvement(ctx, c.DB, c.UserID, c.roomID, mode)
-	if report.Single(err) && errors.Is(err, domain.ErrRoomInput) {
+	err = chat.ChangeInvolvement(ctx, c.DB, c.UserID, c.roomID, mode)
+	if report.Single(err) && errors.Is(err, chat.ErrRoomInput) {
 		return web.Head(422), nil
 	}
 	if err != nil {

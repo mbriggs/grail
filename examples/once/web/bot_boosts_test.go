@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -18,10 +19,10 @@ import (
 func TestBotBoosts(t *testing.T) {
 	ctx := t.Context()
 	db, _, _ := twoReaders(t)
-	if err := domain.CreateBot(ctx, db, 1, domain.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := domain.BotCredentials.Find(ctx, db, 3)
+	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	}
 	send("DELETE", fmt.Sprintf("%s/%d", api, boost.ID), "", 204)
 	body := &onRead{strings.NewReader("stale"), func() {
-		if err := domain.ResetBotKey(ctx, db, 1, 3); err != nil {
+		if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
 			t.Fatal(err)
 		}
 	}}
@@ -89,11 +90,11 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	if body.before != nil {
 		t.Fatal("did not race key rotation")
 	}
-	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 10)
+	events, err := (cable.SQLite{DB: db}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 4 || !bytes.Contains(events[0].Payload, []byte("👀")) || !bytes.Contains(events[1].Payload, []byte(`target="boost_2"`)) {
 		t.Fatalf("unexpected boost events (%d): %v", len(events), err)
 	}
-	post, err := (domain.BoostTarget{MessageID: 1, Viewer: 1}).List(ctx, db)
+	post, err := (chat.BoostTarget{MessageID: 1, Viewer: 1}).List(ctx, db)
 	if err != nil || len(post.Boosts) != 1 || post.Boosts[0].Body.Text != "original" {
 		t.Fatal(post, err)
 	}

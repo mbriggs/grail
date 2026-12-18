@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/testdb"
@@ -36,11 +36,11 @@ func TestVerifiedSignup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := domain.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, db, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,13 +63,13 @@ func TestVerifiedSignup(t *testing.T) {
 	for _, invalid := range []string{" ", "a\rb", "a\tb", strings.Repeat("é", 101)} {
 		rename.Set("account[name]", invalid)
 		admin.Post("/account", rename, 302)
-		if !strings.Contains(admin.Get("/account/edit", 200).Body.String(), domain.ErrAccountName.Error()) {
+		if !strings.Contains(admin.Get("/account/edit", 200).Body.String(), accounts.ErrAccountName.Error()) {
 			t.Fatal("missing validation error")
 		}
 	}
 	rename["account[name]"] = []string{"first", "second"}
 	admin.Post("/account", rename, 400)
-	account, err := domain.Accounts.Find(ctx, db, 1)
+	account, err := accounts.Accounts.Find(ctx, db, 1)
 	if err != nil || !account.VerifyEmailAddresses || account.Name != "Team & Co" {
 		t.Fatal(account, err)
 	}
@@ -89,8 +89,8 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Fatal(got)
 	}
 	var message mailer.Message
-	sender := domain.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
-	links, err := domain.NewInvitationsByMail(secret)
+	sender := accounts.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
+	links, err := accounts.NewInvitationsByMail(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Fatal("replay did not require sign-in with the verified address")
 	}
 	replay.Get("/rooms/1", 302)
-	user, err := domain.Users.Find(ctx, db, 2)
+	user, err := accounts.Users.Find(ctx, db, 2)
 	if err != nil || user.Email() != "grace@example.org" {
 		t.Fatal("address substitution", err)
 	}
@@ -193,7 +193,7 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	drain(false)
 	guest.Get(link, 404)
-	next, err := domain.Invitations.Find(ctx, db, 1)
+	next, err := accounts.Invitations.Find(ctx, db, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

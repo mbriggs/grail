@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -37,7 +37,7 @@ type apiMessage struct {
 	URL string `json:"url"`
 }
 
-func (c *BotAccess) message(p domain.BotPost) apiMessage {
+func (c *BotAccess) message(p chat.BotPost) apiMessage {
 	m := apiMessage{ID: p.ID, CreatedAt: p.CreatedAt.Format(apiTime)}
 	m.Body.Text, m.Body.HTML = p.Body.Text, string(p.Body.HTML)
 	m.Creator = apiUser{p.CreatorID, p.Name, p.Role, c.AbsoluteURL(p.Avatar)}
@@ -47,7 +47,7 @@ func (c *BotAccess) message(p domain.BotPost) apiMessage {
 }
 
 func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
-	h := domain.History{Room: c.Room, Host: c.Request.Host}
+	h := chat.History{Room: c.Room, Host: c.Request.Host}
 	if !historyCursor(c.Request, &h) || h.Around != 0 {
 		return web.Head(400), nil
 	}

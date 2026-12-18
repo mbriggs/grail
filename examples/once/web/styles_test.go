@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -59,7 +59,7 @@ func TestCustomStyles(t *testing.T) {
 	fields.Set("authenticity_token", webtest.Token(t, client.Get("/users/me/profile", 200)))
 	fields.Set("account[custom_styles]", "bad")
 	client.Post(path, fields, 403)
-	if err := domain.SetStyles(t.Context(), db, 2, "bad"); err != domain.ErrForbidden {
+	if err := accounts.SetStyles(t.Context(), db, 2, "bad"); err != accounts.ErrForbidden {
 		t.Fatal(err)
 	}
 	if got := guest.Get(path, 200).Body.String(); got != css {

@@ -16,13 +16,14 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/internal/boot"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
 
-var roomSegments = map[string]string{domain.Open: "opens", domain.Closed: "closeds", domain.Direct: "directs"}
+var roomSegments = map[string]string{chat.Open: "opens", chat.Closed: "closeds", chat.Direct: "directs"}
 
 func roomPaths(kind string) web.Paths { return web.Paths("/rooms/" + roomSegments[kind]) }
 
@@ -46,7 +47,7 @@ type Application struct {
 	Sockets *actioncable.Server
 }
 
-func routes(base ApplicationController, names *signed.Verifier[int64], passwords domain.Passwords, uploads *web.UploadLimit, public *http.ServeMux) http.Handler {
+func routes(base ApplicationController, names *signed.Verifier[int64], passwords accounts.Passwords, uploads *web.UploadLimit, public *http.ServeMux) http.Handler {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	access := Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
@@ -112,7 +113,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
 	shared := web.NewRoutes(http.NewServeMux()).Scope("rooms")
-	for _, kind := range []string{domain.Open, domain.Closed, domain.Direct} {
+	for _, kind := range []string{chat.Open, chat.Closed, chat.Direct} {
 		shared.Resources(roomSegments[kind], "id", RoomForms{base, kind}.actions())
 	}
 	// grail:resources
@@ -147,11 +148,11 @@ func Routes(db *sql.DB) (*Application, error) {
 		return nil, err
 	}
 	secret := boot.MailKey()
-	invites, err := domain.NewInvitationsByMail(secret)
+	invites, err := accounts.NewInvitationsByMail(secret)
 	if err != nil {
 		return nil, err
 	}
-	limit, err := domain.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
+	limit, err := chat.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
 	if err != nil {
 		return nil, err
 	}
@@ -172,9 +173,9 @@ func Routes(db *sql.DB) (*Application, error) {
 		}
 		base.PushKey = key
 	}
-	var passwords domain.Passwords
+	var passwords accounts.Passwords
 	if invites.Enabled() {
-		passwords, err = domain.NewPasswords(secret)
+		passwords, err = accounts.NewPasswords(secret)
 		if err != nil {
 			return nil, err
 		}

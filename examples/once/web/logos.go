@@ -6,7 +6,7 @@ import (
 	"mime/multipart"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
@@ -28,7 +28,7 @@ func (*Logos) Filters() web.Filters[*Logos] {
 
 func (c *Logos) Show(ctx context.Context) (web.Response, error) {
 	small := c.Request.URL.Query().Get("size") == "small"
-	data, err := domain.LogoImage(ctx, c.DB, small)
+	data, err := accounts.LogoImage(ctx, c.DB, small)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (c *Logos) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Logos) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated("/account/edit", domain.RemoveLogo(ctx, c.DB, c.UserID))
+	return c.moderated("/account/edit", accounts.RemoveLogo(ctx, c.DB, c.UserID))
 }
 
 func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.Response, error) {
@@ -55,8 +55,8 @@ func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.R
 	if err != nil {
 		return nil, err
 	}
-	err = domain.SetLogo(ctx, c.DB, c.UserID, data)
-	if err == domain.ErrLogo {
+	err = accounts.SetLogo(ctx, c.DB, c.UserID, data)
+	if err == accounts.ErrLogo {
 		return c.redirectAlert("/account/edit", err.Error())
 	}
 	return c.saved(err)

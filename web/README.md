@@ -807,7 +807,7 @@ func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML
 Register the fragment alongside every page that calls
 `{{ view.MessageCards(data.Posts) }}`. [Campfire](../examples/once/web/messages.go)
 uses the same card for the initial room and older messages. Its
-[key](../examples/once/domain/messages.go) includes the author and
+[key](../examples/once/chat/messages.go) includes the author and
 ordered boosts because either can change without touching the message.
 Keep viewer-specific state outside the fragment.
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
@@ -24,8 +24,8 @@ func (c Account) actions() web.Actions {
 }
 
 type accountPage struct {
-	domain.AccountDetails
-	People domain.PeoplePage
+	accounts.AccountDetails
+	People accounts.PeoplePage
 	feedback
 }
 
@@ -52,10 +52,10 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {
-	return c.moderated("/account/edit", domain.RotateInvite(ctx, c.DB, c.UserID))
+	return c.moderated("/account/edit", accounts.RotateInvite(ctx, c.DB, c.UserID))
 }
 
-type setting = model.Field[domain.Settings, bool]
+type setting = model.Field[accounts.Settings, bool]
 
 const (
 	roomCreation setting = "restrict_room_creation"
@@ -65,7 +65,7 @@ const (
 )
 
 var accountFields = params.Permit(
-	model.Field[domain.Settings, string]("name"), roomCreation, voiceNotes, customEmoji, verifyEmail,
+	model.Field[accounts.Settings, string]("name"), roomCreation, voiceNotes, customEmoji, verifyEmail,
 ).WithRoot("account").WithCheckboxes().Must()
 
 type accountSwitch struct {
@@ -74,7 +74,7 @@ type accountSwitch struct {
 	Checked     bool
 }
 
-func (c *Account) Switches(a domain.AccountDetails) []accountSwitch {
+func (c *Account) Switches(a accounts.AccountDetails) []accountSwitch {
 	switches := []accountSwitch{
 		{roomCreation, "Must be admin to create new rooms", "crown", a.RestrictRoomCreation},
 		{voiceNotes, "Voice notes", "microphone", a.VoiceNotesEnabled},
@@ -99,7 +99,7 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 		}
 		file, ok := web.SingleFile(r, "account[logo]", 1<<20)
 		if !ok {
-			return c.redirectAlert("/account/edit", domain.ErrLogo.Error())
+			return c.redirectAlert("/account/edit", accounts.ErrLogo.Error())
 		}
 		return c.upload(ctx, file)
 	}
@@ -110,8 +110,8 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	if edit.VerifyEmailAddresses != nil && !c.Invites.Enabled() {
 		return web.Head(404), nil
 	}
-	err = domain.UpdateSettings(ctx, c.DB, c.UserID, edit)
-	if err == domain.ErrAccountName {
+	err = accounts.UpdateSettings(ctx, c.DB, c.UserID, edit)
+	if err == accounts.ErrAccountName {
 		return c.redirectAlert("/account/edit", err.Error())
 	}
 	return c.saved(err)

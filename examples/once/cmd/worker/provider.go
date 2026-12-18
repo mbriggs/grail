@@ -9,7 +9,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/webpush"
 )
@@ -34,7 +35,7 @@ type provider struct {
 }
 
 func (p provider) poll(db *sql.DB) job.Poll {
-	return domain.PushMessages(db, func(ctx context.Context, s domain.PushSubscription, payload []byte) error {
+	return chat.PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		ip, err := s.Resolve(ctx, p.lookup)

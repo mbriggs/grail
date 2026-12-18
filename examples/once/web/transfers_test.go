@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -31,7 +31,7 @@ func TestSessionTransfer(t *testing.T) {
 	if !strings.Contains(page.Body.String(), origin+"/session/transfers/") || page.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("missing protected administrator recovery link")
 	}
-	token, err := domain.TransferToken(t.Context(), db, 1, 2)
+	token, err := accounts.TransferToken(t.Context(), db, 1, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestSessionTransfer(t *testing.T) {
 	if !strings.Contains(visitor.Get("/session", 200).Body.String(), "pat@example.org") {
 		t.Fatal("wrong session")
 	}
-	if err := domain.SetBan(t.Context(), db, 1, 2, true); err != nil {
+	if err := accounts.SetBan(t.Context(), db, 1, 2, true); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(client.Get("/users/2", 200).Body.String(), prefix) {
@@ -99,7 +99,7 @@ func TestTransferReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.TransferToken(t.Context(), db, 1, 2)
+	token, err := accounts.TransferToken(t.Context(), db, 1, 2)
 	if err != nil {
 		t.Fatal(err)
 	}

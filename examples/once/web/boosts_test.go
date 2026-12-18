@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -19,7 +20,7 @@ func TestBoostFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,10 +73,10 @@ func TestBoostFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := domain.AddEmoji(ctx, db, 1, "campfire", icon); err != nil {
+	if err := chat.AddEmoji(ctx, db, 1, "campfire", icon); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (domain.Draft{Body: "Time to :campfire:", ClientMessageID: "party"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
+	if _, err := (chat.Draft{Body: "Time to :campfire:", ClientMessageID: "party"}).Publish(ctx, db, 1, 1, web.RenderRemoval()); err != nil {
 		t.Fatal(err)
 	}
 	fields.Set("boost[content]", ":campfire:")

@@ -11,7 +11,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -25,7 +26,7 @@ type BotAccess struct {
 	Room     int64
 	key      string
 	byHeader bool
-	target   domain.BotMessage
+	target   chat.BotMessage
 }
 
 func (*BotAccess) Filters() web.Filters[*BotAccess] {
@@ -55,14 +56,14 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 		if key == "" || key == "bot" {
 			continue
 		}
-		id, err := domain.AuthenticateBot(ctx, c.DB, key)
-		if err == domain.ErrUnauthorized {
+		id, err := accounts.AuthenticateBot(ctx, c.DB, key)
+		if err == accounts.ErrUnauthorized {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		ok, err := domain.Member(ctx, c.DB, id, room)
+		ok, err := chat.Member(ctx, c.DB, id, room)
 		if err != nil {
 			return nil, err
 		}
@@ -75,7 +76,7 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 			if err != nil {
 				return nil, err
 			}
-			c.target = domain.BotMessage{Room: room, ID: id, Host: c.Request.Host, Key: key}
+			c.target = chat.BotMessage{Room: room, ID: id, Host: c.Request.Host, Key: key}
 		}
 		return nil, nil
 	}
@@ -84,7 +85,7 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 
 type BotMessages struct {
 	BotAccess
-	limit   domain.AttachmentLimit
+	limit   chat.AttachmentLimit
 	uploads *web.UploadLimit
 }
 
@@ -114,7 +115,7 @@ func (c *BotMessages) Destroy(ctx context.Context) (web.Response, error) {
 	return web.Head(204), nil
 }
 
-type saveDraft func(context.Context, domain.Draft) (web.Response, error)
+type saveDraft func(context.Context, chat.Draft) (web.Response, error)
 
 func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Response, error) {
 	r := c.Request
@@ -129,7 +130,7 @@ func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Respon
 	if rejection != nil {
 		return rejection, nil
 	}
-	return save(ctx, domain.Draft{Body: text})
+	return save(ctx, chat.Draft{Body: text})
 }
 
 func botText(r *http.Request) (string, web.Response) {
@@ -184,10 +185,10 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 		return nil, err
 	}
 	defer file.Close()
-	return save(ctx, domain.Draft{File: file, Limit: int64(c.limit)})
+	return save(ctx, chat.Draft{File: file, Limit: int64(c.limit)})
 }
 
-func (c *BotMessages) publish(ctx context.Context, draft domain.Draft) (web.Response, error) {
+func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	render := appendPost.Renderer(c.ViewSnapshot(), ApplicationHelper{})
 	id, err := draft.PublishAsBot(ctx, c.DB, c.Room, c.key, render)
 	if err != nil {
@@ -197,7 +198,7 @@ func (c *BotMessages) publish(ctx context.Context, draft domain.Draft) (web.Resp
 	return web.Head(201), nil
 }
 
-func (c *BotMessages) replace(ctx context.Context, draft domain.Draft) (web.Response, error) {
+func (c *BotMessages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	render := replacePost.Renderer(c.ViewSnapshot(), ApplicationHelper{})
 	post, err := c.target.Update(ctx, c.DB, draft, render)
 	if err != nil {
@@ -209,9 +210,9 @@ func (c *BotMessages) replace(ctx context.Context, draft domain.Draft) (web.Resp
 func botFailure(err error) (web.Response, error) {
 	if report.Single(err) {
 		switch {
-		case errors.Is(err, domain.ErrBody), errors.Is(err, domain.ErrBoost):
+		case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrBoost):
 			return web.Head(422), nil
-		case errors.Is(err, domain.ErrUnauthorized), errors.Is(err, domain.ErrForbidden):
+		case errors.Is(err, accounts.ErrUnauthorized), errors.Is(err, accounts.ErrForbidden):
 			return web.Head(403), nil
 		}
 	}

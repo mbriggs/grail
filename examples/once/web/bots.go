@@ -5,7 +5,7 @@ import (
 	"mime/multipart"
 	"regexp"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
@@ -34,8 +34,8 @@ func (*Bots) Filters() web.Filters[*Bots] {
 	}
 }
 
-func (c *Bots) Index(ctx context.Context) ([]domain.BotListing, error) {
-	return domain.BotDirectory(ctx, c.DB, c.UserID)
+func (c *Bots) Index(ctx context.Context) ([]accounts.BotListing, error) {
+	return accounts.BotDirectory(ctx, c.DB, c.UserID)
 }
 
 // These values are pasted into a shell. Limit the request authority to
@@ -63,7 +63,7 @@ func (c *Bots) Commands(id int64, key string) []command {
 }
 
 type botForm struct {
-	domain.BotEdit
+	accounts.BotEdit
 	AvatarPath, Alert, Action, Method, KeyPath string
 }
 
@@ -75,7 +75,7 @@ func (c *Bots) New(ctx context.Context) (botForm, error) {
 
 func (c *Bots) Edit(ctx context.Context) (botForm, error) {
 	c.Heading = "Edit bot"
-	edit, avatar, err := domain.BotForEdit(ctx, c.DB, c.UserID, c.ResourceID)
+	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, c.ResourceID)
 	if err != nil {
 		return botForm{}, err
 	}
@@ -84,7 +84,7 @@ func (c *Bots) Edit(ctx context.Context) (botForm, error) {
 }
 
 type botInput struct {
-	domain.BotEdit
+	accounts.BotEdit
 	Photo *multipart.FileHeader `db:"avatar"`
 }
 
@@ -105,20 +105,20 @@ func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 		return response, err
 	}
 	if c.ResourceID == 0 {
-		err = domain.CreateBot(ctx, c.DB, c.UserID, edit)
+		err = accounts.CreateBot(ctx, c.DB, c.UserID, edit)
 	} else {
-		err = domain.UpdateBot(ctx, c.DB, c.UserID, c.ResourceID, edit)
+		err = accounts.UpdateBot(ctx, c.DB, c.UserID, c.ResourceID, edit)
 	}
-	if err == domain.ErrBot {
+	if err == accounts.ErrBot {
 		return c.redirectAlert(path, err.Error())
 	}
 	return c.moderated(botsPath, err)
 }
 
 func (c *Bots) ResetKey(ctx context.Context) (web.Response, error) {
-	return c.moderated(botsPath, domain.ResetBotKey(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(botsPath, accounts.ResetBotKey(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *Bots) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(botsPath, domain.DeactivateBot(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(botsPath, accounts.DeactivateBot(ctx, c.DB, c.UserID, c.ResourceID))
 }

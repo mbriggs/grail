@@ -16,7 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
@@ -31,13 +32,13 @@ func TestBrowserCampfire(t *testing.T) {
 	secret := strings.Repeat("de", 32)
 	t.Setenv("RESET_KEY", secret)
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	links, err := domain.NewInvitationsByMail(secret)
+	links, err := accounts.NewInvitationsByMail(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var link string
-		sender := domain.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(_ context.Context, m mailer.Message) error {
+		sender := accounts.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(_ context.Context, m mailer.Message) error {
 			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
 			link, _, _ = strings.Cut(tail, "\n")
 			return nil
@@ -61,7 +62,7 @@ func TestBrowserModeration(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := roomMembers(t, "Grace")
 	// Only the test process can advance worker queues.
-	cleanup := domain.BannedContent(db, web.RenderRemoval())
+	cleanup := chat.BannedContent(db, web.RenderRemoval())
 	jobs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" && r.URL.Path == "/moderation" {
 			if ok, err := cleanup(r.Context()); !ok || err != nil {
@@ -86,7 +87,7 @@ func TestBrowserModeration(t *testing.T) {
 func twoReaders(t testing.TB) (*sql.DB, string, string) {
 	t.Helper()
 	db, token, second := roomMembers(t, "<em>Kevin</em>")
-	if _, err := (domain.RoomChange{Type: domain.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
+	if _, err := (chat.RoomChange{Type: chat.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	return db, token, second
@@ -96,15 +97,15 @@ func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	t.Helper()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	ctx := t.Context()
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := domain.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, db, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := (domain.InvitationsByMail{}).Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
+	second, err := (accounts.InvitationsByMail{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,16 +133,16 @@ func TestBrowserComposer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"basecamp", "campfire"} {
-		if err := domain.AddEmoji(ctx, db, 1, name, icon); err != nil {
+		if err := chat.AddEmoji(ctx, db, 1, name, icon); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// Start with stored Trix markup, bypassing the current editor and write path.
-	archive, err := (domain.RoomChange{Type: domain.Open, Name: "Archive"}).Save(ctx, db, 1, 0)
+	archive, err := (chat.RoomChange{Type: chat.Open, Name: "Archive"}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	matches, err := (domain.UserSearch{RoomID: archive.ID, Query: "Kevin"}).Suggestions(ctx, db, 1)
+	matches, err := (chat.UserSearch{RoomID: archive.ID, Query: "Kevin"}).Suggestions(ctx, db, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal("archive mention", err)
 	}
@@ -164,7 +165,7 @@ func TestBrowserPresence(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
 	for _, users := range [][]int64{{2}, {1}} {
-		if _, err := (domain.RoomChange{Type: domain.Direct, Users: users}).Save(t.Context(), db, 1, 0); err != nil {
+		if _, err := (chat.RoomChange{Type: chat.Direct, Users: users}).Save(t.Context(), db, 1, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -205,7 +206,7 @@ func TestBrowserPushRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "push", token, second)
-	if any, err := domain.PushSubscriptions.Exists(t.Context(), db); err != nil || any {
+	if any, err := accounts.PushSubscriptions.Exists(t.Context(), db); err != nil || any {
 		t.Fatal("device subscription survived sign out", err)
 	}
 }
@@ -243,7 +244,7 @@ func TestBrowserMessageFiles(t *testing.T) {
 func TestBrowserMessageMedia(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	poll := domain.PrepareMedia(db, web.RenderUpdate())
+	poll := chat.PrepareMedia(db, web.RenderUpdate())
 	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ok, err := poll(r.Context()); err != nil || !ok {
 			t.Errorf("prepare media: %v %v", ok, err)
@@ -267,16 +268,16 @@ func TestBrowserLogin(t *testing.T) {
 	t.Setenv("APP_VERSION", "0")
 	db, _, _ := twoReaders(t)
 	name := "37signals"
-	if err := domain.UpdateSettings(t.Context(), db, 1, domain.Settings{Name: &name}); err != nil {
+	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
-	links, err := domain.NewPasswords(os.Getenv("RESET_KEY"))
+	links, err := accounts.NewPasswords(os.Getenv("RESET_KEY"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var path string
-		worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error {
+		worker := accounts.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error {
 			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
 			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
 				return fmt.Errorf("wrong reset recipient")
@@ -300,7 +301,7 @@ func TestBrowserLogin(t *testing.T) {
 	}))
 	defer inbox.Close()
 	runRoomBrowser(t, db, "login", inbox.URL)
-	if count, err := domain.Sessions.Where(domain.Sessions.UserID.Eq(1)).Count(t.Context(), db); err != nil || count != 1 {
+	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), db); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 }
@@ -327,7 +328,7 @@ func TestBrowserAccountSettings(t *testing.T) {
 	t.Setenv("RESET_KEY", strings.Repeat("da", 32))
 	db, admin, _ := twoReaders(t)
 	runRoomBrowser(t, db, "account-settings", admin)
-	settings, err := (domain.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
+	settings, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
 	if err != nil || !settings.RestrictRoomCreation || settings.VoiceNotesEnabled || settings.VerifyEmailAddresses || settings.Name != "Our chat" {
 		t.Fatal(settings, err)
 	}

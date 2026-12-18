@@ -3124,7 +3124,7 @@ application checks membership. A typo should never silently remove
 the operator's disk budget. One optional FormProtection field keeps
 large multipart requests separate from ordinary form bodies.
 
-Campfire owns the SQLite schema. A [part](examples/once/domain/files.go)
+Campfire owns the SQLite schema. A [part](examples/once/chat/files.go)
 is at most 1 MiB. This adds one generated table and a statement per
 part on write and sequential read. It preserves atomic message creation,
 broadcast and cleanup without a separate object store. A slow reader
@@ -3343,7 +3343,7 @@ before running the callback.
 The application changes remove seven production lines overall, the
 framework ten. No generated code changes. Both paths reuse the same
 transaction and savepoint SQL, without probing the connection. Only the
-outer commit runs commit callbacks. [Creation faults](examples/once/domain/creation_test.go)
+outer commit runs commit callbacks. [Creation faults](examples/once/chat/creation_test.go)
 and [callback histories](record/history_test.go) check both rollback
 boundaries. Build time, artifact size and allocations remain unmeasured.
 

@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -28,7 +29,7 @@ func (c RoomForms) actions() web.Actions {
 		New: roomPage.Run, Edit: roomPage.Run,
 		Create: (*RoomForms).Save, Destroy: (*RoomForms).Destroy,
 	}
-	if c.Kind != domain.Direct {
+	if c.Kind != chat.Direct {
 		methods.Show = (*RoomForms).Show
 		methods.Update = (*RoomForms).Save
 	}
@@ -44,7 +45,7 @@ func (*RoomForms) Filters() web.Filters[*RoomForms] {
 }
 
 func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
-	if c.Kind != domain.Direct && !c.CanCreateRooms {
+	if c.Kind != chat.Direct && !c.CanCreateRooms {
 		return web.Head(403), nil
 	}
 	return nil, nil
@@ -55,7 +56,7 @@ type roomForm struct {
 	Direct, Open, Editable, Deletable bool
 	SwitchPath                        string
 	DeletePath                        string
-	People                            []domain.RoomPerson
+	People                            []chat.RoomPerson
 	Ping                              bool
 }
 
@@ -63,9 +64,9 @@ func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
 
 func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 	if c.ResourceID == 0 {
-		return c.form(ctx, domain.Room{Name: "New room"})
+		return c.form(ctx, chat.Room{Name: "New room"})
 	}
-	room, allowed, err := domain.RoomForEdit(ctx, c.DB, c.UserID, c.ResourceID, c.Kind)
+	room, allowed, err := chat.RoomForEdit(ctx, c.DB, c.UserID, c.ResourceID, c.Kind)
 	if err != nil {
 		return roomForm{}, err
 	}
@@ -84,7 +85,7 @@ func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
-	room, err := domain.SharedRoom(ctx, c.DB, c.UserID, c.ResourceID)
+	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.ResourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -92,8 +93,8 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 	return c.found(web.Paths("/rooms").Show(room.ID)), nil
 }
 
-func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error) {
-	form := roomForm{Editable: room.ID == 0, Open: c.Kind == domain.Open, Name: room.Name, Direct: c.Kind == domain.Direct, Action: string(c.Paths), Method: "POST"}
+func (c *RoomForms) form(ctx context.Context, room chat.Room) (roomForm, error) {
+	form := roomForm{Editable: room.ID == 0, Open: c.Kind == chat.Open, Name: room.Name, Direct: c.Kind == chat.Direct, Action: string(c.Paths), Method: "POST"}
 	if form.Direct && room.ID == 0 && c.Request.Method != http.MethodPost && !c.Request.URL.Query().Has("list") {
 		form.Ping = true
 		return form, nil
@@ -103,16 +104,16 @@ func (c *RoomForms) form(ctx context.Context, room domain.Room) (roomForm, error
 		form.Method = "PATCH"
 	}
 	if !form.Direct {
-		other := roomPaths(domain.Open)
+		other := roomPaths(chat.Open)
 		if form.Open {
-			other = roomPaths(domain.Closed)
+			other = roomPaths(chat.Closed)
 		}
 		form.SwitchPath = other.New()
 		if room.ID != 0 {
 			form.SwitchPath = other.Edit(room.ID)
 		}
 	}
-	people, err := domain.RoomPeople(ctx, c.DB, c.UserID, room.ID, c.Kind)
+	people, err := chat.RoomPeople(ctx, c.DB, c.UserID, room.ID, c.Kind)
 	form.People = people
 	return form, err
 }
@@ -125,9 +126,9 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	room, err := change.Save(ctx, c.DB, c.UserID, c.ResourceID)
 	if report.Single(err) {
 		switch {
-		case errors.Is(err, domain.ErrForbidden):
+		case errors.Is(err, accounts.ErrForbidden):
 			return web.Head(403), nil
-		case errors.Is(err, domain.ErrRoomInput):
+		case errors.Is(err, chat.ErrRoomInput):
 			return c.rejected(ctx, change)
 		}
 	}
@@ -135,13 +136,13 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	// Skip the redirect through a room the editor can no longer visit.
-	if change.Type == domain.Closed && !slices.Contains(change.Users, c.UserID) {
+	if change.Type == chat.Closed && !slices.Contains(change.Users, c.UserID) {
 		return c.redirectAlert("/", "Room not found or inaccessible")
 	}
 	return c.found(web.Paths("/rooms").Show(room.ID)), nil
 }
 
-func (c *RoomForms) rejected(ctx context.Context, change domain.RoomChange) (web.Response, error) {
+func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange) (web.Response, error) {
 	form, err := c.Form(ctx)
 	if err != nil {
 		return nil, err
@@ -165,12 +166,12 @@ func (c *RoomForms) rejected(ctx context.Context, change domain.RoomChange) (web
 	return roomPage.Render(c, form, http.StatusUnprocessableEntity), nil
 }
 
-func (c *RoomForms) change(r *http.Request) (domain.RoomChange, bool) {
-	change := domain.RoomChange{Type: c.Kind}
+func (c *RoomForms) change(r *http.Request) (chat.RoomChange, bool) {
+	change := chat.RoomChange{Type: c.Kind}
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
 		return change, false
 	}
-	if c.Kind != domain.Direct {
+	if c.Kind != chat.Direct {
 		name, err := params.Scalar[string](r.PostForm["room[name]"])
 		if err != nil {
 			return change, false

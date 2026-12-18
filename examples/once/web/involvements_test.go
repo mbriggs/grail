@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
@@ -19,7 +20,7 @@ import (
 func TestInvolvement(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
 	app, err := web.Routes(db)
@@ -45,7 +46,7 @@ func TestInvolvement(t *testing.T) {
 	}
 	head := func(id int64) int64 {
 		t.Helper()
-		n, err := (cable.SQLite{DB: db}).Head(ctx, domain.DirectoryTopic(id))
+		n, err := (cable.SQLite{DB: db}).Head(ctx, chat.DirectoryTopic(id))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +72,7 @@ func TestInvolvement(t *testing.T) {
 	admin, member := head(1), head(2)
 	exec("CREATE TRIGGER fail_refresh BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	post(500, "invisible")
-	row, err := domain.Memberships.Find(ctx, db, 1, 2)
+	row, err := chat.Memberships.Find(ctx, db, 1, 2)
 	if err != nil || row.Involvement != "mentions" || head(2) != member {
 		t.Fatal("visibility escaped rollback", row, err)
 	}
@@ -81,8 +82,8 @@ func TestInvolvement(t *testing.T) {
 		kind  string
 		modes []string
 	}{
-		{domain.Open, []string{"mentions", "everything", "nothing", "invisible"}},
-		{domain.Direct, []string{"everything", "nothing"}},
+		{chat.Open, []string{"mentions", "everything", "nothing", "invisible"}},
+		{chat.Direct, []string{"everything", "nothing"}},
 	} {
 		if _, err := db.ExecContext(ctx, "UPDATE rooms SET type=?", group.kind); err != nil {
 			t.Fatal(err)
@@ -98,7 +99,7 @@ func TestInvolvement(t *testing.T) {
 					if (from == "invisible") != (to == "invisible") {
 						member++
 					}
-					row, err := domain.Memberships.Find(ctx, db, 1, 2)
+					row, err := chat.Memberships.Find(ctx, db, 1, 2)
 					if err != nil || row.Involvement != to || head(2) != member || head(1) != admin {
 						t.Fatal(to, err, row, head(2), member)
 					}
@@ -127,11 +128,11 @@ func TestInvolvementRace(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	db.SetMaxOpenConns(2)
-	if _, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
 	log := cable.SQLite{DB: db}
-	topic := domain.DirectoryTopic(1)
+	topic := chat.DirectoryTopic(1)
 	before, err := log.Head(ctx, topic)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +140,7 @@ func TestInvolvementRace(t *testing.T) {
 	start := make(chan struct{})
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { <-start; results <- domain.ChangeInvolvement(ctx, db, 1, 1, "invisible") }()
+		go func() { <-start; results <- chat.ChangeInvolvement(ctx, db, 1, 1, "invisible") }()
 	}
 	close(start)
 	for range 2 {
@@ -151,7 +152,7 @@ func TestInvolvementRace(t *testing.T) {
 		t.Fatal(before, after, err)
 	}
 	// A settings page may still be open after access was revoked.
-	settings, err := domain.RoomInvolvement(ctx, db, 1, 1)
+	settings, err := chat.RoomInvolvement(ctx, db, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func TestInvolvementRace(t *testing.T) {
 	if settings.Next() != "mentions" {
 		t.Fatal("mixed room and membership snapshots")
 	}
-	if err := domain.ChangeInvolvement(ctx, db, 1, 1, settings.Next()); !errors.Is(err, sql.ErrNoRows) {
+	if err := chat.ChangeInvolvement(ctx, db, 1, 1, settings.Next()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if after, err := log.Head(ctx, topic); err != nil || after != before+1 {
@@ -173,11 +174,11 @@ func TestBrowserProfileMemberships(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
 	ctx := t.Context()
-	direct, err := (domain.RoomChange{Type: domain.Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	direct, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := domain.ChangeInvolvement(ctx, db, 1, 2, "invisible"); err != nil {
+	if err := chat.ChangeInvolvement(ctx, db, 1, 2, "invisible"); err != nil {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "memberships", admin)
@@ -188,7 +189,7 @@ func TestBrowserProfileMemberships(t *testing.T) {
 		{1, 1, "invisible"}, {2, 1, "mentions"}, {direct.ID, 1, "nothing"},
 		{1, 2, "mentions"}, {2, 2, "mentions"}, {direct.ID, 2, "everything"},
 	} {
-		got, err := domain.RoomInvolvement(ctx, db, tc.user, tc.room)
+		got, err := chat.RoomInvolvement(ctx, db, tc.user, tc.room)
 		if err != nil || got.Mode != tc.want {
 			t.Errorf("%+v: %+v, %v", tc, got, err)
 		}

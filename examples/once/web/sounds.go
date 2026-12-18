@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 )
 
 var soundNames = strings.Join(slices.Sorted(maps.Keys(sounds)), " ")
@@ -19,7 +19,7 @@ type sound struct {
 	Width, Height     int
 }
 
-func (ApplicationHelper) Sound(p domain.Post) sound {
+func (ApplicationHelper) Sound(p chat.Post) sound {
 	if p.Filename != "" {
 		return sound{}
 	}

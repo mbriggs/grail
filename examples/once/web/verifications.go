@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/url"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/web"
 )
@@ -43,7 +43,7 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	target := r.URL.EscapedPath()
 	raw, err := web.FormText(r, "email_address")
-	address, normalizeErr := domain.NormalizeEmail(raw)
+	address, normalizeErr := accounts.NormalizeEmail(raw)
 	if err != nil || normalizeErr != nil || !mailer.ValidAddress(address) {
 		return c.redirectAlert(target, "Enter an email address like name@example.com.")
 	}
@@ -57,7 +57,7 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	if !allowed {
 		return c.redirectAlert(target, "Too many requests. Try again in a few minutes.")
 	}
-	if err := domain.RequestVerification(ctx, c.DB, r.PathValue("code"), address); err != nil {
+	if err := accounts.RequestVerification(ctx, c.DB, r.PathValue("code"), address); err != nil {
 		return nil, err
 	}
 	return c.redirectNotice(target, "Check your email for a link to finish signing up.")

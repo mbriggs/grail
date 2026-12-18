@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cable"
-	domain "github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/internal/boot"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/job"
@@ -40,14 +41,14 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
-	limit, err := domain.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
+	limit, err := chat.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
 	if err != nil {
 		return err
 	}
-	imports := job.Worker{Queues: []job.Poll{domain.ImportJobs(db, limit)}}
-	bots := job.Worker{Queues: []job.Poll{domain.Webhooks(db, limit, web.RenderCreation())}}
-	worker := job.Worker{Queues: []job.Poll{domain.RoomCleanup(db), domain.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
-	media := job.Worker{Queues: []job.Poll{domain.PrepareMedia(db, web.RenderUpdate())}}
+	imports := job.Worker{Queues: []job.Poll{chat.ImportJobs(db, limit)}}
+	bots := job.Worker{Queues: []job.Poll{chat.Webhooks(db, limit, web.RenderCreation())}}
+	worker := job.Worker{Queues: []job.Poll{chat.RoomCleanup(db), chat.BannedContent(db, web.RenderRemoval()), trimCable(db)}}
+	media := job.Worker{Queues: []job.Poll{chat.PrepareMedia(db, web.RenderUpdate())}}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
 		push, err := newProvider(key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 		if err != nil {
@@ -91,7 +92,7 @@ func trimCable(db *sql.DB) job.Poll {
 }
 
 func mailQueues(db *sql.DB, key string, outbox *mailer.Delivery) ([]job.Poll, error) {
-	passwords, err := domain.NewPasswords(key)
+	passwords, err := accounts.NewPasswords(key)
 	if err != nil {
 		return nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
 	}
@@ -104,12 +105,12 @@ func mailQueues(db *sql.DB, key string, outbox *mailer.Delivery) ([]job.Poll, er
 		host, _, _ := strings.Cut(os.Getenv("TLS_DOMAIN"), ",")
 		origin = "https://" + strings.TrimSpace(host)
 	}
-	delivery := domain.AccountMailer{Passwords: passwords, Origin: origin, From: *from, Deliver: outbox.Send}
+	delivery := accounts.AccountMailer{Passwords: passwords, Origin: origin, From: *from, Deliver: outbox.Send}
 	poll, err := delivery.ResetPoll(db)
 	if err != nil {
 		return nil, err
 	}
-	invites, err := domain.NewInvitationsByMail(key)
+	invites, err := accounts.NewInvitationsByMail(key)
 	if err != nil {
 		return nil, err
 	}

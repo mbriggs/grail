@@ -6,14 +6,14 @@ import (
 	"math"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
 const importsPath = "/account/imports"
 
-const importProgress web.View[*Imports, domain.ImportRun] = "imports/show.html.grail"
+const importProgress web.View[*Imports, chat.ImportRun] = "imports/show.html.grail"
 
 type Imports struct {
 	ApplicationController
@@ -39,7 +39,7 @@ func (*Imports) Filters() web.Filters[*Imports] {
 }
 
 func (c *Imports) running(ctx context.Context) (web.Response, error) {
-	run, err := domain.RunningImport(ctx, c.DB)
+	run, err := chat.RunningImport(ctx, c.DB)
 	if err != nil || run == nil {
 		return nil, err
 	}
@@ -73,11 +73,11 @@ func (c *Imports) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	defer file.Close()
-	return c.progress(domain.StartImport(ctx, c.DB, c.UserID, file))
+	return c.progress(chat.StartImport(ctx, c.DB, c.UserID, file))
 }
 
 func (c *Imports) Retry(ctx context.Context) (web.Response, error) {
-	return c.progress(domain.RetryImport(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.progress(chat.RetryImport(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *Imports) progress(id int64, err error) (web.Response, error) {
@@ -85,12 +85,12 @@ func (c *Imports) progress(id int64, err error) (web.Response, error) {
 }
 
 func (c *Imports) Show(ctx context.Context) (web.Response, error) {
-	run, err := domain.ImportProgress(ctx, c.DB, c.ResourceID)
+	run, err := chat.ImportProgress(ctx, c.DB, c.ResourceID)
 	if err != nil {
 		return nil, err
 	}
 	if run.Status == "completed" {
-		room, err := domain.Rooms.First(ctx, c.DB)
+		room, err := chat.Rooms.First(ctx, c.DB)
 		if err != nil {
 			return nil, err
 		}

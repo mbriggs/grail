@@ -44,7 +44,7 @@ formats, protocols and pixels but do not sandbox the codecs. A hard kill
 can leave temporary files. Use a private temporary directory with cleanup
 on worker restart.
 
-[Campfire](../../examples/once/domain/media.go) treats `media.ErrMedia`
+[Campfire](../../examples/once/chat/media.go) treats `media.ErrMedia`
 as a failed conversion, reports it and keeps the original. This includes
 a nonzero codec exit. Check installed encoders if many files fail.
 Missing executables and storage errors propagate to job retries.

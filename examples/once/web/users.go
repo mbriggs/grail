@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -37,11 +37,11 @@ func (*Users) Filters() web.Filters[*Users] {
 }
 
 func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response, error) {
-	_, err := domain.CurrentViewer(ctx, c.DB, sessionCookie.Token(c.Request))
+	_, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(c.Request))
 	if err == nil {
 		return c.found("/"), nil
 	}
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		return nil, nil
 	}
 	return nil, err
@@ -49,14 +49,14 @@ func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response,
 
 func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 	c.Joining = true
-	page, err := domain.JoinPage(ctx, c.DB, c.Request.PathValue("code"))
+	page, err := accounts.JoinPage(ctx, c.DB, c.Request.PathValue("code"))
 	c.Brand, c.StylesVersion = page, page.StylesVersion
 	return nil, err
 }
 
 func (c *Users) Create(ctx context.Context) (web.Response, error) {
 	token, err := c.Invites.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, c.input)
-	if report.Single(err) && errors.Is(err, domain.ErrRegistered) {
+	if report.Single(err) && errors.Is(err, accounts.ErrRegistered) {
 		return c.found("/session/new?email_address=" + url.QueryEscape(c.input.Email)), nil
 	}
 	return c.registered(token, err)

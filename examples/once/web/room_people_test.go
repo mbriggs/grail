@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -170,7 +170,7 @@ func TestSidebarPings(t *testing.T) {
 	check(19, 2, 3, 6, 7)
 	start := func(ids ...int64) {
 		t.Helper()
-		if _, err := (domain.RoomChange{Type: domain.Direct, Users: ids}).Save(t.Context(), db, 1, 0); err != nil {
+		if _, err := (chat.RoomChange{Type: chat.Direct, Users: ids}).Save(t.Context(), db, 1, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -185,7 +185,7 @@ func TestSidebarPings(t *testing.T) {
 func TestSidebarRevalidation(t *testing.T) {
 	ctx := t.Context()
 	db, token, _ := twoReaders(t)
-	create := func(change domain.RoomChange) int64 {
+	create := func(change chat.RoomChange) int64 {
 		t.Helper()
 		room, err := change.Save(ctx, db, 1, 0)
 		if err != nil {
@@ -193,9 +193,9 @@ func TestSidebarRevalidation(t *testing.T) {
 		}
 		return room.ID
 	}
-	shared := create(domain.RoomChange{Type: domain.Open, Name: "aardvark"})
-	pair := create(domain.RoomChange{Type: domain.Direct, Users: []int64{2}})
-	self := create(domain.RoomChange{Type: domain.Direct})
+	shared := create(chat.RoomChange{Type: chat.Open, Name: "aardvark"})
+	pair := create(chat.RoomChange{Type: chat.Direct, Users: []int64{2}})
+	self := create(chat.RoomChange{Type: chat.Direct})
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestSidebarRevalidation(t *testing.T) {
 	client := signedIn(t, app, token)
 	post := func(room int64) {
 		t.Helper()
-		_, err := (domain.Draft{Body: "Hello"}).Publish(ctx, db, room, 2, func(domain.Post) ([]byte, error) { return []byte("post"), nil })
+		_, err := (chat.Draft{Body: "Hello"}).Publish(ctx, db, room, 2, func(chat.Post) ([]byte, error) { return []byte("post"), nil })
 		if err != nil {
 			t.Fatal(err)
 		}

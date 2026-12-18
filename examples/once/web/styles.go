@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -27,7 +27,7 @@ func (*CustomStyles) Filters() web.Filters[*CustomStyles] {
 }
 
 func (c *CustomStyles) Show(ctx context.Context) (web.Response, error) {
-	css, err := domain.Styles(ctx, c.DB)
+	css, err := accounts.Styles(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (c *CustomStyles) Show(ctx context.Context) (web.Response, error) {
 type stylePage struct{ CSS, Notice string }
 
 func (c *CustomStyles) Edit(ctx context.Context) (stylePage, error) {
-	css, err := domain.Styles(ctx, c.DB)
+	css, err := accounts.Styles(ctx, c.DB)
 	if err != nil {
 		return stylePage{}, err
 	}
@@ -55,7 +55,7 @@ func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	const edit = "/account/custom_styles/edit"
-	if err := domain.SetStyles(ctx, c.DB, c.UserID, css); err != nil {
+	if err := accounts.SetStyles(ctx, c.DB, c.UserID, css); err != nil {
 		return c.moderated(edit, err)
 	}
 	return c.redirectAlert(edit, "✓")

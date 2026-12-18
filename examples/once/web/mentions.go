@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
@@ -19,13 +19,13 @@ func (c EmojiSuggestions) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*EmojiSuggestions]{Index: index.Run}, web.HTMLOnly)
 }
 
-func (c *EmojiSuggestions) Index(ctx context.Context) ([]domain.EmojiSuggestion, error) {
-	return domain.EmojiSuggestions(ctx, c.DB, c.Request.URL.Query().Get("filter"))
+func (c *EmojiSuggestions) Index(ctx context.Context) ([]chat.EmojiSuggestion, error) {
+	return chat.EmojiSuggestions(ctx, c.DB, c.Request.URL.Query().Get("filter"))
 }
 
 type UserSuggestions struct{ ApplicationController }
 
-const mentionPrompt web.View[*UserSuggestions, []domain.Suggestion] = "mentions/index.html.grail"
+const mentionPrompt web.View[*UserSuggestions, []chat.Suggestion] = "mentions/index.html.grail"
 
 func (c UserSuggestions) actions() web.Actions {
 	c.Views = loadViews(mentionPrompt)
@@ -49,7 +49,7 @@ func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	search := domain.UserSearch{Query: query, Page: number, Count: format == web.JSON}
+	search := chat.UserSearch{Query: query, Page: number, Count: format == web.JSON}
 	if q.Has("room_id") {
 		room, invalid := params.Scalar[int64](q["room_id"])
 		if invalid != nil || room <= 0 {

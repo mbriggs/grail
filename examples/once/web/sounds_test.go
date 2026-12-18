@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 )
 
@@ -20,7 +20,7 @@ func TestMessageSounds(t *testing.T) {
 	render := web.RenderCreation()
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".mp3")
-		var post domain.Post
+		var post chat.Post
 		post.Body.Text = "/play " + name
 		sound := view.Sound(post)
 		if sound.Name != name {
@@ -49,7 +49,7 @@ func TestMessageSounds(t *testing.T) {
 		"/play Bell", "/play missing", "/play  bell", "/play bell!", "/play bell<br>later",
 	} {
 		want := input == "<p>/play <strong>bell</strong></p>" || input == " /play bell "
-		draft := domain.Draft{Body: input}
+		draft := chat.Draft{Body: input}
 		body, err := draft.Publish(t.Context(), db, 1, 1, render)
 		if err != nil || bytes.Contains(body, []byte("<message-sound ")) != want {
 			t.Fatalf("%q: %s %v", input, body, err)

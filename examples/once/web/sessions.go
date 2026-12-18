@@ -6,14 +6,14 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
 type Access struct {
 	ApplicationController
-	Brand        domain.LoginPage
+	Brand        accounts.LoginPage
 	SupportEmail string
 	Joining      bool
 }
@@ -41,7 +41,7 @@ func (*Sessions) Filters() web.Filters[*Sessions] {
 }
 
 func (c *Access) loginPage(ctx context.Context) (web.Response, error) {
-	page, err := domain.SignInPage(ctx, c.DB)
+	page, err := accounts.SignInPage(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (c *Sessions) New(context.Context) (loginForm, error) {
 
 func (c *Sessions) Show(ctx context.Context) (string, error) {
 	c.Heading = "Account"
-	user, err := domain.Users.Find(ctx, c.DB, c.UserID)
+	user, err := accounts.Users.Find(ctx, c.DB, c.UserID)
 	return cmp.Or(user.Email(), user.Name), err
 }
 
@@ -89,8 +89,8 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if emailErr != nil || passwordErr != nil {
 		return c.rejectLogin(ctx, http.StatusBadRequest, email)
 	}
-	token, err := domain.SignIn(ctx, c.DB, email, password, sessionCookie.Token(r))
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+	token, err := accounts.SignIn(ctx, c.DB, email, password, sessionCookie.Token(r))
+	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		return c.rejectLogin(ctx, http.StatusUnauthorized, email)
 	}
 	if err != nil {
@@ -101,7 +101,7 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 	endpoint, _ := web.FormText(c.Request, "push_subscription_endpoint")
-	if err := domain.SignOut(ctx, c.DB, sessionCookie.Token(c.Request), endpoint); err != nil {
+	if err := accounts.SignOut(ctx, c.DB, sessionCookie.Token(c.Request), endpoint); err != nil {
 		return nil, err
 	}
 	return c.transition("", "/")

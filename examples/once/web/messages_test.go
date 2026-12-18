@@ -18,7 +18,8 @@ import (
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -56,7 +57,7 @@ func TestMessageDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,7 @@ func TestMessageDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	post(500)
-	if ok, err := domain.Messages.Exists(t.Context(), db); ok || err != nil {
+	if ok, err := chat.Messages.Exists(t.Context(), db); ok || err != nil {
 		t.Fatalf("message survived: %v, %v", ok, err)
 	}
 	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
@@ -111,7 +112,7 @@ func TestMessageDelivery(t *testing.T) {
 	}
 	reply := post(200)
 	payload := reply.Body.Bytes()
-	events, err := (cable.SQLite{DB: db}).Read(t.Context(), domain.Topic(1), 0, 2)
+	events, err := (cable.SQLite{DB: db}).Read(t.Context(), chat.Topic(1), 0, 2)
 	if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, payload) {
 		t.Fatalf("broadcast differs: %v", err)
 	}
@@ -137,7 +138,7 @@ func TestMessageDelivery(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO memberships(user_id,room_id,involvement) VALUES(1,1,'mentions')"); err != nil {
 		t.Fatal(err)
 	}
-	if err := domain.SignOut(ctx, db, token, ""); err != nil {
+	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if msg, err := conn.Remote.Next(ctx); err != nil || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
@@ -165,14 +166,14 @@ func TestMessageAdministration(t *testing.T) {
 		}
 		return signedIn(t, app, token)
 	}
-	admin := client(domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
-	invite, err := domain.Invitations.Find(ctx, db, 1)
+	admin := client(accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
+	invite, err := accounts.Invitations.Find(ctx, db, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var appInvite domain.InvitationsByMail
+	var appInvite accounts.InvitationsByMail
 	join := func(name string) *webtest.Session {
-		return client(appInvite.Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
+		return client(appInvite.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
 	}
 	author, reader := join("grace"), join("pat")
 	const path = "/rooms/1/messages/1"
@@ -210,7 +211,7 @@ func TestMessageAdministration(t *testing.T) {
 	exec("DROP TRIGGER fail")
 	check := func(want string) {
 		t.Helper()
-		post, err := domain.Messages.Find(ctx, db, 1)
+		post, err := chat.Messages.Find(ctx, db, 1)
 		if err != nil || post.Body != want {
 			t.Fatalf("message = %q, %v", post.Body, err)
 		}
@@ -246,7 +247,7 @@ func TestMessageAdministration(t *testing.T) {
 	author.Get(path, 404)
 	write(admin, "DELETE", path, "", 303)
 	reader.Get(path, 404)
-	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 10)
+	events, err := (cable.SQLite{DB: db}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 5 {
 		t.Fatalf("events=%d, %v", len(events), err)
 	}
@@ -269,7 +270,7 @@ func TestSidebarIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,8 +284,8 @@ func TestSidebarIdentity(t *testing.T) {
 	defer sub.Close()
 	log := cable.SQLite{DB: db}
 	if err := log.BroadcastBatch(ctx, []cable.Broadcast{
-		{Topic: domain.DirectoryTopic(2), Payload: []byte("another user")},
-		{Topic: domain.DirectoryTopic(1), Payload: []byte("own")},
+		{Topic: chat.DirectoryTopic(2), Payload: []byte("another user")},
+		{Topic: chat.DirectoryTopic(1), Payload: []byte("own")},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +299,7 @@ func TestSidebarIdentity(t *testing.T) {
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
-	if err := domain.SignOut(ctx, db, token, ""); err != nil {
+	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrUnauthorized) {
@@ -308,7 +309,7 @@ func TestSidebarIdentity(t *testing.T) {
 
 func TestMentionPicker(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	token, err := domain.SetUp(t.Context(), db, domain.Registration{Name: "<em>Давид</em>", Email: "d@example.org", Password: "secret"})
+	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "<em>Давид</em>", Email: "d@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +357,7 @@ func TestMentionPicker(t *testing.T) {
 
 func BenchmarkMentionPicker(b *testing.B) {
 	db := testdb.SQLite(b, os.DirFS("../db/migrate"))
-	token, err := domain.SetUp(b.Context(), db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+	token, err := accounts.SetUp(b.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -390,7 +391,7 @@ func TestTypingIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,11 +438,11 @@ func TestTypingIdentity(t *testing.T) {
 		t.Fatalf("revoked reader: %v", err)
 	}
 	log := cable.SQLite{DB: db}
-	events, err := log.Read(ctx, domain.TypingTopic(1), 0, 2)
+	events, err := log.Read(ctx, chat.TypingTopic(1), 0, 2)
 	if err != nil || len(events) != 1 {
 		t.Fatalf("events %v, %v", events, err)
 	}
-	if err := domain.SignOut(ctx, db, token, ""); err != nil {
+	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ch.Actions["start"](ctx, nil); !errors.Is(err, actioncable.ErrUnauthorized) {
@@ -541,11 +542,11 @@ func TestPrivateRoomStreams(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO users(name,email_address,password_digest) VALUES('Grace','g@example.org','g')"); err != nil {
 		t.Fatal(err)
 	}
-	room, err := (domain.RoomChange{Type: domain.Direct, Users: []int64{3}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{3}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := domain.Member(ctx, db, 2, room.ID); err != nil || ok {
+	if ok, err := chat.Member(ctx, db, 2, room.ID); err != nil || ok {
 		t.Fatalf("expected an outsider, member=%t err=%v", ok, err)
 	}
 	app, err := web.Routes(db)
@@ -562,14 +563,14 @@ func TestPrivateRoomStreams(t *testing.T) {
 	log := cable.SQLite{DB: db}
 	head := func(user int64) int64 {
 		t.Helper()
-		n, err := log.Head(ctx, domain.DirectoryTopic(user))
+		n, err := log.Head(ctx, chat.DirectoryTopic(user))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
 	before, other := head(1), head(2)
-	if _, err := (domain.Draft{Body: "Private"}).Publish(ctx, db, room.ID, 3, web.RenderRemoval()); err != nil {
+	if _, err := (chat.Draft{Body: "Private"}).Publish(ctx, db, room.ID, 3, web.RenderRemoval()); err != nil {
 		t.Fatal(err)
 	}
 	if head(1) != before+1 || head(2) != other {
@@ -596,7 +597,7 @@ func TestMessageLinks(t *testing.T) {
 	if !strings.Contains(edit, body) {
 		t.Fatal(edit)
 	}
-	post, err := domain.Messages.Find(t.Context(), db, 1)
+	post, err := chat.Messages.Find(t.Context(), db, 1)
 	if err != nil || post.Body != body {
 		t.Fatal(post.Body, err)
 	}
@@ -629,7 +630,7 @@ func TestMissingComposerRoom(t *testing.T) {
 			t.Errorf("wrong composer response for %s", tc.accept)
 		}
 	}
-	if any, err := domain.Messages.Exists(t.Context(), db); err != nil || any {
+	if any, err := chat.Messages.Exists(t.Context(), db); err != nil || any {
 		t.Fatal(any, err)
 	}
 }

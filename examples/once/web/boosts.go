@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -12,12 +12,12 @@ import (
 
 type Boosts struct {
 	ApplicationController
-	target domain.BoostTarget
+	target chat.BoostTarget
 }
 
-var boostFields = params.Permit(domain.Boosts.Content).Must()
-var appendBoost = web.View[ApplicationHelper, domain.Reaction]("boosts/create.html.grail")
-var removeBoost = web.View[ApplicationHelper, domain.Reaction]("boosts/destroy.html.grail")
+var boostFields = params.Permit(chat.Boosts.Content).Must()
+var appendBoost = web.View[ApplicationHelper, chat.Reaction]("boosts/create.html.grail")
+var removeBoost = web.View[ApplicationHelper, chat.Reaction]("boosts/destroy.html.grail")
 
 func (c Boosts) actions() web.Actions {
 	index := web.Page("boosts/index", (*Boosts).Index).WithoutLayout()
@@ -35,16 +35,16 @@ func (*Boosts) Filters() web.Filters[*Boosts] {
 
 func (c *Boosts) setMessage(context.Context) (web.Response, error) {
 	id, err := web.PathID(c.Request, "message")
-	c.target = domain.BoostTarget{MessageID: id, Viewer: c.UserID}
+	c.target = chat.BoostTarget{MessageID: id, Viewer: c.UserID}
 	c.Paths = web.Paths("/messages").Nested(id, "boosts")
 	return nil, err
 }
 
-func (c *Boosts) Index(ctx context.Context) (domain.Post, error) {
+func (c *Boosts) Index(ctx context.Context) (chat.Post, error) {
 	return c.target.List(ctx, c.DB)
 }
 
-func (c *Boosts) New(ctx context.Context) (domain.Reaction, error) {
+func (c *Boosts) New(ctx context.Context) (chat.Reaction, error) {
 	return c.target.New(ctx, c.DB)
 }
 
@@ -55,7 +55,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	}
 	render := appendBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	_, err = c.target.Add(ctx, c.DB, input.Content, render)
-	if report.Single(err) && errors.Is(err, domain.ErrBoost) {
+	if report.Single(err) && errors.Is(err, chat.ErrBoost) {
 		return web.Head(422), nil
 	}
 	if err != nil {

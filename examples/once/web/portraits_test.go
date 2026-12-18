@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -18,7 +19,7 @@ import (
 func TestPortrait(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada Lovelace", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada Lovelace", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestPortrait(t *testing.T) {
 	webtest.New(t, app, origin).Get(old, 302)
 	client.Get("/users/1/avatar", 404)
 	client.Get(strings.Replace(old, "/users/", "/users/x", 1), 404)
-	matches, err := (domain.UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 1)
+	matches, err := (chat.UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal(matches, err)
 	}
@@ -79,14 +80,14 @@ func TestPortrait(t *testing.T) {
 	if len(revalidate(304)) != 0 {
 		t.Fatal("304 body")
 	}
-	update := func(edit domain.ProfileEdit) {
+	update := func(edit accounts.ProfileEdit) {
 		t.Helper()
-		if _, err := domain.UpdateProfile(ctx, db, 1, token, edit); err != nil {
+		if _, err := accounts.UpdateProfile(ctx, db, 1, token, edit); err != nil {
 			t.Fatal(err)
 		}
 	}
 	name := "Éda <Grace> O'Neil"
-	update(domain.ProfileEdit{Name: &name})
+	update(accounts.ProfileEdit{Name: &name})
 	if link() == old || !bytes.Contains(revalidate(200), []byte(">GON</text>")) {
 		t.Fatal("stale initials")
 	}
@@ -96,7 +97,7 @@ func TestPortrait(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		update(domain.ProfileEdit{Avatar: data})
+		update(accounts.ProfileEdit{Avatar: data})
 		current := link()
 		checkPerson(current)
 		if current == old || current == previous || !bytes.Equal(revalidate(200), data) {
@@ -108,7 +109,7 @@ func TestPortrait(t *testing.T) {
 		}
 		previous = current
 	}
-	update(domain.ProfileEdit{Avatar: []byte("invalid")})
+	update(accounts.ProfileEdit{Avatar: []byte("invalid")})
 	if !bytes.Contains(revalidate(200), []byte(">GON</text>")) {
 		t.Fatal("missing fallback")
 	}

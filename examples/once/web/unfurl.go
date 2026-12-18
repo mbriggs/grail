@@ -5,7 +5,7 @@ import (
 	"encoding/json/v2"
 	"strings"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/opengraph"
 	"github.com/mbriggs/grail/web"
 )
@@ -34,7 +34,7 @@ func (c *UnfurlLinks) Create(ctx context.Context) (web.Response, error) {
 	if preview == nil {
 		return web.Head(204), nil
 	}
-	card, err := domain.PreviewLink(ctx, c.DB, c.Request.Host, *preview)
+	card, err := chat.PreviewLink(ctx, c.DB, c.Request.Host, *preview)
 	if err != nil {
 		return nil, err
 	}

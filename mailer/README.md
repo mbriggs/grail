@@ -66,7 +66,7 @@ For links in email, pass the configured public site address to
 port and strips a trailing slash. Append an application path such as
 `origin + "/session/new?email_address=" + url.QueryEscape(address)`.
 Keep the host independent of incoming request headers.
-See [Campfire’s account emails](../examples/once/domain/account_mailer.go).
+See [Campfire’s account emails](../examples/once/accounts/account_mailer.go).
 
 ## Inline images
 

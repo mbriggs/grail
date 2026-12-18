@@ -10,7 +10,8 @@ import (
 	"strconv"
 
 	"github.com/mbriggs/grail/cache"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
@@ -19,10 +20,10 @@ import (
 
 type Messages struct {
 	RoomScoped
-	ref        domain.MessageRef
+	ref        chat.MessageRef
 	format     string
-	detail     domain.MessageDetail
-	draft      domain.Draft
+	detail     chat.MessageDetail
+	draft      chat.Draft
 	attachment *multipart.FileHeader
 	EditError  string
 }
@@ -35,23 +36,23 @@ type messageInput struct {
 
 var messageFields = params.Tagged[messageInput]("message").Must()
 
-var messageCard = web.Fragment[ApplicationHelper, domain.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
+var messageCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
 var messageCards = cache.NewMemory[template.HTML](32 << 20)
 
-func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML, error) {
-	return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, domain.Post.PresentationKey)
+func (c *ApplicationController) MessageCards(posts []chat.Post) (template.HTML, error) {
+	return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
 }
 
-var messageList = web.View[*Messages, []domain.Post]("messages/index.html.grail")
+var messageList = web.View[*Messages, []chat.Post]("messages/index.html.grail")
 
 const missingRoom web.View[*Messages, string] = "messages/unavailable.html.grail"
 const missingRoomStream web.View[ApplicationHelper, string] = "messages/unavailable_stream.html.grail"
 
-var appendPost = web.View[ApplicationHelper, domain.Post]("messages/create.html.grail")
-var replacePost = web.View[ApplicationHelper, domain.Post]("messages/update.html.grail")
-var removePost = web.View[ApplicationHelper, domain.Post]("messages/destroy.html.grail")
+var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.grail")
+var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
+var removePost = web.View[ApplicationHelper, chat.Post]("messages/destroy.html.grail")
 
-var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail domain.MessageDetail) string {
+var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail chat.MessageDetail) string {
 	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
 })
 
@@ -81,7 +82,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 
 func (c *Messages) setMessage(context.Context) (web.Response, error) {
 	id, err := web.ID(c.Request)
-	c.ref = domain.MessageRef{Host: c.Request.Host, Viewer: c.Viewer, Room: c.roomID, ID: id}
+	c.ref = chat.MessageRef{Host: c.Request.Host, Viewer: c.Viewer, Room: c.roomID, ID: id}
 	return nil, err
 }
 
@@ -107,7 +108,7 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 }
 
 func (c *Messages) Index(ctx context.Context) (web.Response, error) {
-	h := domain.History{Host: c.Request.Host, Room: c.roomID, Viewer: c.UserID}
+	h := chat.History{Host: c.Request.Host, Room: c.roomID, Viewer: c.UserID}
 	if !historyCursor(c.Request, &h) {
 		return web.Head(400), nil
 	}
@@ -121,7 +122,7 @@ func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	return web.RenderPrivate(c, messageList, posts), nil
 }
 
-func (c *Messages) Show(ctx context.Context) (domain.MessageDetail, error) {
+func (c *Messages) Show(ctx context.Context) (chat.MessageDetail, error) {
 	return c.ref.Find(ctx, c.DB)
 }
 
@@ -137,7 +138,7 @@ func (c *Messages) loadEditor(ctx context.Context) (web.Response, error) {
 	return nil, nil
 }
 
-func (c *Messages) Edit(context.Context) (domain.MessageDetail, error) {
+func (c *Messages) Edit(context.Context) (chat.MessageDetail, error) {
 	return c.detail, nil
 }
 
@@ -166,7 +167,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 		}
 		// Avoid decoding an outsider's upload. Writes recheck under the
 		// writer lock in case membership changes during processing.
-		member, err := domain.Member(ctx, c.DB, c.UserID, c.roomID)
+		member, err := chat.Member(ctx, c.DB, c.UserID, c.roomID)
 		if err != nil {
 			return nil, err
 		}
@@ -214,7 +215,7 @@ func (c *Messages) unavailable() web.Response {
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 	render := replacePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	payload, err := c.ref.Update(ctx, c.DB, c.draft, render)
-	if c.format == web.HTML && report.Single(err) && errors.Is(err, domain.ErrBody) {
+	if c.format == web.HTML && report.Single(err) && errors.Is(err, chat.ErrBody) {
 		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
 			return halt, err
 		}
@@ -232,10 +233,10 @@ func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, domain.ErrBody) {
+	if report.Single(err) && errors.Is(err, chat.ErrBody) {
 		return web.Head(422), nil
 	}
-	if report.Single(err) && errors.Is(err, domain.ErrForbidden) {
+	if report.Single(err) && errors.Is(err, accounts.ErrForbidden) {
 		return web.Head(403), nil
 	}
 	if err != nil {
@@ -252,16 +253,16 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 }
 
 // RenderRemoval shares the controller's Turbo Stream template with the worker.
-func RenderRemoval() func(domain.Post) ([]byte, error) {
+func RenderRemoval() func(chat.Post) ([]byte, error) {
 	return removePost.Renderer(loadViews(removePost).Snapshot(), ApplicationHelper{})
 }
 
 // RenderUpdate shares the replacement stream with the video worker.
-func RenderUpdate() func(domain.Post) ([]byte, error) {
+func RenderUpdate() func(chat.Post) ([]byte, error) {
 	return replacePost.Renderer(loadViews(replacePost).Snapshot(), ApplicationHelper{})
 }
 
-func historyCursor(r *http.Request, h *domain.History) bool {
+func historyCursor(r *http.Request, h *chat.History) bool {
 	q := r.URL.Query()
 	selected := false
 	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After, "around": &h.Around} {
@@ -278,6 +279,6 @@ func historyCursor(r *http.Request, h *domain.History) bool {
 }
 
 // RenderCreation shares the room's append template with webhook replies.
-func RenderCreation() func(domain.Post) ([]byte, error) {
+func RenderCreation() func(chat.Post) ([]byte, error) {
 	return appendPost.Renderer(loadViews(appendPost).Snapshot(), ApplicationHelper{})
 }

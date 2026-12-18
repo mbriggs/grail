@@ -6,7 +6,7 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -29,10 +29,10 @@ func (c People) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run, Update: (*People).Update, Destroy: (*People).Destroy}, web.HTMLOnly)
 }
 
-func (c *People) Index(ctx context.Context) (domain.PeoplePage, error) {
+func (c *People) Index(ctx context.Context) (accounts.PeoplePage, error) {
 	page, err := pageNumber(c.Request.URL.Query())
 	if err != nil {
-		return domain.PeoplePage{}, err
+		return accounts.PeoplePage{}, err
 	}
 	return c.Viewer.People(ctx, c.DB, int64(page))
 }
@@ -49,7 +49,7 @@ func pageNumber(q url.Values) (int32, error) {
 }
 
 type personPage struct {
-	domain.Person
+	accounts.Person
 	Transfer string
 }
 
@@ -67,18 +67,18 @@ func (ApplicationHelper) AccountUserPath(id int64) string {
 	return web.Paths("/account/users").Show(id)
 }
 
-var roleFields = params.Permit(domain.Users.Role).Must()
+var roleFields = params.Permit(accounts.Users.Role).Must()
 
 func (c *People) Update(ctx context.Context) (web.Response, error) {
 	user, err := web.Permitted(c.Request, roleFields)
 	if err != nil {
 		return web.Head(400), nil
 	}
-	return c.moderated("/account/edit", domain.ChangeRole(ctx, c.DB, c.UserID, c.ResourceID, user.Role))
+	return c.moderated("/account/edit", accounts.ChangeRole(ctx, c.DB, c.UserID, c.ResourceID, user.Role))
 }
 
 func (c *People) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated("/account/edit", domain.Deactivate(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated("/account/edit", accounts.Deactivate(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *People) BanPath(id int64) string { return web.Paths("/users").Show(id) + "/ban" }
@@ -102,11 +102,11 @@ func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.moderated(web.Paths("/users").Show(id), domain.SetBan(ctx, c.DB, c.UserID, id, ban))
+	return c.moderated(web.Paths("/users").Show(id), accounts.SetBan(ctx, c.DB, c.UserID, id, ban))
 }
 
 func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, domain.ErrForbidden) {
+	if report.Single(err) && errors.Is(err, accounts.ErrForbidden) {
 		return web.Head(403), nil
 	}
 	if err != nil {

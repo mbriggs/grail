@@ -45,4 +45,4 @@ The sender retains pools for up to 15 approved IP addresses, with up to
 host and port within that pool. Bound concurrent sends in the worker.
 
 See [Campfire’s worker](../examples/once/cmd/worker/provider.go) and
-[endpoint checks](../examples/once/domain/push.go).
+[endpoint checks](../examples/once/accounts/push.go).

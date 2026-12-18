@@ -6,7 +6,8 @@ import (
 	"mime/multipart"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -16,7 +17,7 @@ const profilePath = "/users/me/profile"
 
 type Profiles struct{ ApplicationController }
 type profilePage struct {
-	domain.Profile
+	chat.Profile
 	feedback
 	Transfer string
 }
@@ -29,7 +30,7 @@ func (c Profiles) actions() web.Actions {
 }
 
 func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
-	profile, err := domain.ProfileFor(ctx, c.DB, c.UserID)
+	profile, err := chat.ProfileFor(ctx, c.DB, c.UserID)
 	if err != nil {
 		return profilePage{}, err
 	}
@@ -58,7 +59,7 @@ func (p profilePage) AvatarControl() photoControl {
 }
 
 type profileInput struct {
-	domain.ProfileEdit
+	accounts.ProfileEdit
 	Photo *multipart.FileHeader `db:"avatar"`
 }
 
@@ -82,7 +83,7 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 	if response, err := c.avatar(input.Photo, &edit.Avatar, profilePath); response != nil || err != nil {
 		return response, err
 	}
-	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionCookie.Token(c.Request), edit)
+	token, err := accounts.UpdateProfile(ctx, c.DB, c.UserID, sessionCookie.Token(c.Request), edit)
 	if err != nil {
 		return c.rejected(edit, err)
 	}
@@ -98,16 +99,16 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 	return c.redirectNotice(profilePath, notice)
 }
 
-func (c *Profiles) rejected(edit domain.ProfileEdit, err error) (web.Response, error) {
+func (c *Profiles) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
 	if !report.Single(err) {
 		return nil, err
 	}
 	switch {
-	case errors.Is(err, domain.ErrUnauthorized):
+	case errors.Is(err, accounts.ErrUnauthorized):
 		return c.found("/session/new"), nil
-	case errors.Is(err, domain.ErrChallenge) && edit.Challenge == "":
+	case errors.Is(err, accounts.ErrChallenge) && edit.Challenge == "":
 		return c.redirectAlert(profilePath, "Enter your current password to change your email address or password.")
-	case errors.Is(err, domain.ErrChallenge), errors.Is(err, domain.ErrProfile), errors.Is(err, domain.ErrPassword), errors.Is(err, domain.ErrRegistered):
+	case errors.Is(err, accounts.ErrChallenge), errors.Is(err, accounts.ErrProfile), errors.Is(err, accounts.ErrPassword), errors.Is(err, accounts.ErrRegistered):
 		return c.redirectAlert(profilePath, err.Error())
 	}
 	return nil, err
@@ -121,13 +122,13 @@ func (c Avatars) actions() web.Actions {
 
 func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
 	if token := c.Request.PathValue("token"); token != "me" {
-		portrait, err := domain.PortraitFor(ctx, c.DB, token)
+		portrait, err := accounts.PortraitFor(ctx, c.DB, token)
 		if err != nil {
 			return nil, err
 		}
 		return c.portrait(portrait)
 	}
-	avatar, err := domain.Avatars.Find(ctx, c.DB, c.UserID)
+	avatar, err := accounts.Avatars.Find(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +143,7 @@ func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Avatars) Destroy(ctx context.Context) (web.Response, error) {
-	_, err := domain.Avatars.Where(domain.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
+	_, err := accounts.Avatars.Where(accounts.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
 	return c.found(profilePath), err
 }
 

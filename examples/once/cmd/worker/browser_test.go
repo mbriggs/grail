@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
@@ -33,15 +34,15 @@ func TestBrowserPushDelivery(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ada, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	ada, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	check(err)
-	invite, err := domain.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, db, 1)
 	check(err)
-	pat, err := (domain.InvitationsByMail{}).Join(ctx, db, invite.Code, "", domain.Registration{Name: "Pat", Email: "pat@example.org", Password: "second secret"})
+	pat, err := (accounts.InvitationsByMail{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: "Pat", Email: "pat@example.org", Password: "second secret"})
 	check(err)
-	_, err = (domain.RoomChange{Type: domain.Open, Name: "Designers"}).Save(ctx, db, 1, 0)
+	_, err = (chat.RoomChange{Type: chat.Open, Name: "Designers"}).Save(ctx, db, 1, 0)
 	check(err)
-	check(domain.ChangeInvolvement(ctx, db, 1, 2, "everything"))
+	check(chat.ChangeInvolvement(ctx, db, 1, 2, "everything"))
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	check(err)
 	sender, err := webpush.New(base64.RawURLEncoding.EncodeToString(key.Bytes()), "mailto:ops@example.org")

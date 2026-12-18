@@ -1,18 +1,18 @@
 # Once model suite and test lines | Go regressions | behavior or difference
-push/subscription 8,12,19,26,33,40,47,55,63,71,80,144 | domain.TestPushEndpoint,domain.TestPushRegistration | Validate provider boundaries, port and HTTPS. Require a public address and pin it.
+push/subscription 8,12,19,26,33,40,47,55,63,71,80,144 | accounts.TestPushEndpoint,accounts.TestPushRegistration | Validate provider boundaries, port and HTTPS. Require a public address and pin it.
 push/subscription 86,100,109,119,137 | worker.TestPushDeliveryAddress,worker.TestBrowserPushDelivery | Resolve again during delivery. Check DNS changes and rejected stored hosts and ports without contacting a provider.
-push/subscription 128 | domain.TestPushBadgeBatch,worker.TestBrowserPushDelivery | Read unread counts by subscriber and apply the badge in the service worker.
-room/push 10,19,33,43,66,72,79,88 | domain.TestRoomPush | Check author exclusion, multiple devices, signed mentions, presence, invisible rooms and ban changes in shared and direct rooms.
-room/push 53 | domain.TestDeviceExpiry | Delete an expired subscription only if it has not been refreshed since the worker read it.
-room/push 92,106,121 | domain.TestRoomPush,worker.TestBrowserPushDelivery | Render plain text only for recipients, preserve @names and truncate at 200 characters. Include the room and post time for notification dismissal.
-user/bot 4,15,20,29,43,48,56 | domain.TestBotCredentials,domain.TestBlankWebhook | Create and rotate credentials, reject malformed keys, and skip both shared and direct deliveries without a URL.
-user/bot 63 | domain.TestWebhookDelivery,domain.TestWebhookAtomicity | Deliver a signed mention or direct message. Consume each delivery and publish its reply together.
-webhook 4,21,27,35,43,57,64,71,78 | domain.TestWebhookDelivery,domain.TestWebhookReplies | Check both reply paths, HTML and plain bodies, exact file limit and no reply for empty, blank or error responses.
-webhook 85,93,104 | domain.TestWebhookFailure,domain.TestWebhookFailureLog | Separate timeout and unreachable replies. Give operators a failure category without logging endpoint credentials.
-record_cache 28,48,58,71,79 | web.TestMessageSnapshot,domain.TestPermalinkSnapshot,domain.TestBotHistorySnapshot | D60. Read persisted values per request. A foreign commit during a read leaves one consistent SQLite snapshot. The next read sees the commit. No record snapshots enter a shared cache.
+push/subscription 128 | chat.TestPushBadgeBatch,worker.TestBrowserPushDelivery | Read unread counts by subscriber and apply the badge in the service worker.
+room/push 10,19,33,43,66,72,79,88 | chat.TestRoomPush | Check author exclusion, multiple devices, signed mentions, presence, invisible rooms and ban changes in shared and direct rooms.
+room/push 53 | chat.TestDeviceExpiry | Delete an expired subscription only if it has not been refreshed since the worker read it.
+room/push 92,106,121 | chat.TestRoomPush,worker.TestBrowserPushDelivery | Render plain text only for recipients, preserve @names and truncate at 200 characters. Include the room and post time for notification dismissal.
+user/bot 4,15,20,29,43,48,56 | chat.TestBotCredentials,chat.TestBlankWebhook | Create and rotate credentials, reject malformed keys, and skip both shared and direct deliveries without a URL.
+user/bot 63 | chat.TestWebhookDelivery,chat.TestWebhookAtomicity | Deliver a signed mention or direct message. Consume each delivery and publish its reply together.
+webhook 4,21,27,35,43,57,64,71,78 | chat.TestWebhookDelivery,chat.TestWebhookReplies | Check both reply paths, HTML and plain bodies, exact file limit and no reply for empty, blank or error responses.
+webhook 85,93,104 | chat.TestWebhookFailure,chat.TestWebhookFailureLog | Separate timeout and unreachable replies. Give operators a failure category without logging endpoint credentials.
+record_cache 28,48,58,71,79 | web.TestMessageSnapshot,chat.TestPermalinkSnapshot,chat.TestBotHistorySnapshot | D60. Read persisted values per request. A foreign commit during a read leaves one consistent SQLite snapshot. The next read sees the commit. No record snapshots enter a shared cache.
 response_cache 22,47 | web.TestMessageCards,web.TestCachedShortcode,web.TestSearches,view.TestFragmentReload | D60. Recheck access and render from current data. Key only viewer-independent cards by content and template digest. No database observer to clear.
 response_cache 34,53 | cache.TestMemory,view.TestFragmentCollection,web.TestMessageCards | D60. Bound fragments by bytes with LRU eviction and bypass private items. Allow parallel cold renders. Compare four-reader bursts in COVERAGE.md.
-room/messages_count 9,15,33,57,69,82 | domain.TestRoomMessageCounts,domain.TestBotHistorySnapshot,boot.TestCountRecovery | SQL triggers alone cover seed data, bulk writes, moves, deletes and rollback. Bot pages read totals and posts in one snapshot.
+room/messages_count 9,15,33,57,69,82 | chat.TestRoomMessageCounts,chat.TestBotHistorySnapshot,boot.TestCountRecovery | SQL triggers alone cover seed data, bulk writes, moves, deletes and rollback. Bot pages read totals and posts in one snapshot.
 room/messages_count_lifecycle 24,41,64,92,128,165,196 | boot.TestCountRecovery,boot.TestCountRepairTransaction | Recheck all three definitions inside the writer transaction. Race two repairs and a writer, fail during recount, then write through the original connection.
 room/messages_count_tasks 47,73,87,110 | boot.TestCountRecovery,boot.TestCountRepairTransaction | D118. Each command targets one SQLite file. Native snapshots carry triggers before seeds. Repair after out-of-band DDL runs at application startup or worker check, including with no new migration.
 opengraph/document 4,14,24 | opengraph.TestPreviewDocument | Accept property and name. Drop broken text while preserving valid Unicode without a charset declaration.
@@ -24,69 +24,69 @@ opengraph/metadata 4,28,36,56,77,82,87,173 | opengraph.TestPreview,opengraph.Tes
 opengraph/metadata 108,129,150 | opengraph.TestPreviewDocument,opengraph.TestPreviewBounds | Extract text after decoding entities and reject missing required text.
 account 4,19,26 | web.TestBrowserAccountSettings,web.TestInvitation,web.TestVerifiedSignup | Persist switches as typed columns. Require verification only when mail is configured.
 account 38,44,50,54 | web.TestAccountLogo | Publish both PNG sizes together. Reject BMP and oversized replacements before publication. Fall back to stock when absent or unreadable.
-account/joinable 4,10 | web.TestInvitation,domain.TestInvitationRecheck | Check generated and rotated codes, invalidation and concurrent registration.
-first_run 10,15,20 | web.TestFirstRun,domain.TestSetupRace,domain.TestSetupRollback | One administrator, open room, membership and session commit together.
-session 4,10,21,32 | web.TestSessions,domain.TestSessionCredentialFence | Check the same credentials and active status at insertion after password verification.
-ban 4,20 | domain.TestBanAddresses,web.TestBannedAddress | Normalize mapped addresses and reject invalid or private addresses before retention and again at ban time.
-user/bannable 4,11,22 | web.TestPeopleVisibility,domain.TestBanAddresses,domain.TestBanRollback,web.TestModeration | Limit visibility, revoke all sessions and ban distinct public addresses in one transaction.
+account/joinable 4,10 | web.TestInvitation,accounts.TestInvitationRecheck | Check generated and rotated codes, invalidation and concurrent registration.
+first_run 10,15,20 | web.TestFirstRun,accounts.TestSetupRace,accounts.TestSetupRollback | One administrator, open room, membership and session commit together.
+session 4,10,21,32 | web.TestSessions,accounts.TestSessionCredentialFence | Check the same credentials and active status at insertion after password verification.
+ban 4,20 | accounts.TestBanAddresses,web.TestBannedAddress | Normalize mapped addresses and reject invalid or private addresses before retention and again at ban time.
+user/bannable 4,11,22 | web.TestPeopleVisibility,accounts.TestBanAddresses,accounts.TestBanRollback,web.TestModeration | Limit visibility, revoke all sessions and ban distinct public addresses in one transaction.
 user/role 4,8,15 | web.TestInvitation,web.TestRoomManagement,web.TestModeration | Enforce roles at registration, room creation, creator edits and administration.
-user/transferable 4,8,16,25,33 | domain.TestTransfer,domain.TestTransferExpiry,domain.TestTransferRecheck | Bind four-hour links to credentials and recheck active status on redemption. Name and email changes preserve links.
+user/transferable 4,8,16,25,33 | accounts.TestTransfer,accounts.TestTransferExpiry,accounts.TestTransferRecheck | Bind four-hour links to credentials and recheck active status on redemption. Name and email changes preserve links.
 user/avatar 4,10,16,20,25,33 | web.TestAvatarVariants,web.TestPortrait,web.TestFirstRun | Decode uploads before publication and ignore claimed dimensions. No pre-uploaded blob references. Leave existing avatars alone on unrelated edits.
-user 4 | domain.TestFirstName | Use the first word in greetings.
-user 9,14,22,30 | domain.TestRegistrationPassword,web.TestProfileChallengeLimit,web.TestProfileCredentials,reset.TestAdminReset | Check the current password for credential changes and store blank email as NULL. Reject passwords beyond bcrypt's 72-byte limit even on direct writes.
-user 38,47 | web.TestPasswordRecovery,web.TestResetAccess,domain.TestResetExpiry,domain.TestSessionCredentialFence | Require an active recipient and recheck the password, address and expiry at the write.
+user 4 | accounts.TestFirstName | Use the first word in greetings.
+user 9,14,22,30 | accounts.TestRegistrationPassword,web.TestProfileChallengeLimit,web.TestProfileCredentials,reset.TestAdminReset | Check the current password for credential changes and store blank email as NULL. Reject passwords beyond bcrypt's 72-byte limit even on direct writes.
+user 38,47 | web.TestPasswordRecovery,web.TestResetAccess,accounts.TestResetExpiry,accounts.TestSessionCredentialFence | Require an active recipient and recheck the password, address and expiry at the write.
 user 60,66 | web.TestInvitation | Grant all open rooms in the signup transaction with mentions enabled. Grail memberships omit Rails bookkeeping timestamps.
 user 78,90 | web.TestAccountMembers | Keep direct history, release the address with a random suffix and remove sessions, searches and push endpoints.
-user 96,104,112,123,134,143,152 | domain.TestCredentialCommit,domain.TestProfileRotation,web.TestProfileCredentials,reset.TestAdminReset | Revoke only the owner's devices on password change and disconnect after commit, even across a second save. Rollback and ordinary profile edits preserve access.
-user_password_reset 9,19 | domain.TestResetRace,web.TestPasswordRecovery | Release two requests after both token lookups and hashes. Only the winning password and session work. A stale lookup cannot authorize a second write.
-membership 8,19,30,36,45,54,66 | domain.TestUnreadTransitions,domain.TestPresence | A live visit prevents unread badges through the exact one-minute boundary. Absent, stale and revoked visits do not.
-membership 75,84,95,106 | domain.TestConcurrentVisits,domain.TestPresence | Each tab owns a visit. A stale tab refreshing alongside two newer ones makes three live visits. Leaving removes only its own row.
-membership 116 | domain.TestMembershipRevocation,domain.TestRoomCleanup,web.TestPresenceIdentity | Reconnect idle sockets on membership removal. Recheck each subscription independently.
-room 6,11,16,22,42,103 | domain.TestRoomMatrix,domain.TestDirectLookup,web.TestRoomManagement | Exercise room types, creators and administrators across 504 membership revisions. New shared memberships start with mentions.
-room 28 | domain.TestUnreadTransitions | Preserve the oldest unread timestamp in a shared room and exclude the author.
-room 49,60,73,92 | domain.TestRoomCleanup | Close access before enqueue. Commit the disconnect with removal. Interrupt the second message deletion and resume from the first committed deletion, including files and search rows.
-rooms/direct_concurrency 16 | domain.TestDirectRoomRace | Twelve competing writers reuse the same pair in either order.
-rooms/direct 4,11,17,22,32 | domain.TestDirectLookup,domain.TestDirectRoomRace,web.TestRoomManagement | Match the entire participant set in one query before and after adding unrelated rooms. Direct memberships start with everything.
-rooms/open 4,9 | web.TestRoomBroadcasts,domain.TestRoomMatrix | Include all active users on creation and reopening.
+user 96,104,112,123,134,143,152 | accounts.TestCredentialCommit,accounts.TestProfileRotation,web.TestProfileCredentials,reset.TestAdminReset | Revoke only the owner's devices on password change and disconnect after commit, even across a second save. Rollback and ordinary profile edits preserve access.
+user_password_reset 9,19 | accounts.TestResetRace,web.TestPasswordRecovery | Release two requests after both token lookups and hashes. Only the winning password and session work. A stale lookup cannot authorize a second write.
+membership 8,19,30,36,45,54,66 | chat.TestUnreadTransitions,chat.TestPresence | A live visit prevents unread badges through the exact one-minute boundary. Absent, stale and revoked visits do not.
+membership 75,84,95,106 | chat.TestConcurrentVisits,chat.TestPresence | Each tab owns a visit. A stale tab refreshing alongside two newer ones makes three live visits. Leaving removes only its own row.
+membership 116 | chat.TestMembershipRevocation,chat.TestRoomCleanup,web.TestPresenceIdentity | Reconnect idle sockets on membership removal. Recheck each subscription independently.
+room 6,11,16,22,42,103 | chat.TestRoomMatrix,chat.TestDirectLookup,web.TestRoomManagement | Exercise room types, creators and administrators across 504 membership revisions. New shared memberships start with mentions.
+room 28 | chat.TestUnreadTransitions | Preserve the oldest unread timestamp in a shared room and exclude the author.
+room 49,60,73,92 | chat.TestRoomCleanup | Close access before enqueue. Commit the disconnect with removal. Interrupt the second message deletion and resume from the first committed deletion, including files and search rows.
+rooms/direct_concurrency 16 | chat.TestDirectRoomRace | Twelve competing writers reuse the same pair in either order.
+rooms/direct 4,11,17,22,32 | chat.TestDirectLookup,chat.TestDirectRoomRace,web.TestRoomManagement | Match the entire participant set in one query before and after adding unrelated rooms. Direct memberships start with everything.
+rooms/open 4,9 | web.TestRoomBroadcasts,chat.TestRoomMatrix | Include all active users on creation and reopening.
 custom_emoji 4,11,19,32 | web.TestCustomEmoji,web.TestEmojiNameRace | Normalize names, enforce uniqueness under contention, reject oversized or invalid images, resize stills and keep GIF animation.
-custom_emoji 41,57 | domain.TestEmojiCatalog,domain.TestLiteralEmoji,domain.TestEmojiAttachments | Once versions its fragment cache. Resolve names against the current catalog on each page. Replacing an emoji updates literal shortcodes but leaves signed references missing.
-custom_emoji 66 | domain.TestEmojiAttachments | Match literal substrings, prefer prefixes and limit suggestions to 20. A blank filter lists all names up to that limit.
-custom_emoji 75 | domain.TestEmojiCatalog | Deleting a creator clears ownership and preserves the image.
-action_text_attachment 8,18,26 | domain.TestRoomMentions,domain.TestEmojiAttachments | Missing and unverified identities render as placeholders. Reject them on submission, including unsigned user IDs that Once recovers after key rotation (D107).
-message/creation 11,29 | domain.TestMessageCreation,domain.TestMessageSearch,domain.TestRoomMentions | Index plain text after storing attachments. Use filenames for file-only posts and placeholders for mentions so revoked names cannot leak through search.
-message/creation 43,53,67 | domain.TestMessageCreation | Fail index insertion, fail unread updates inside a recoverable savepoint and undo a successful post through outer rollback. Check messages, files, parts, index, count, unread state, jobs and broadcasts.
-message/creation 79,112 | domain.TestMessageCreation,domain.TestRoomPush | Publish marks unread and queues the push inside the message transaction when subscriptions exist. Once enqueues after commit. No separate receive call is needed.
-message/mentionee 4,24 | domain.TestMovedMention | Plain text needs no lookup. Recheck a moved mention as membership in the destination changes.
+custom_emoji 41,57 | chat.TestEmojiCatalog,chat.TestLiteralEmoji,chat.TestEmojiAttachments | Once versions its fragment cache. Resolve names against the current catalog on each page. Replacing an emoji updates literal shortcodes but leaves signed references missing.
+custom_emoji 66 | chat.TestEmojiAttachments | Match literal substrings, prefer prefixes and limit suggestions to 20. A blank filter lists all names up to that limit.
+custom_emoji 75 | chat.TestEmojiCatalog | Deleting a creator clears ownership and preserves the image.
+action_text_attachment 8,18,26 | chat.TestRoomMentions,chat.TestEmojiAttachments | Missing and unverified identities render as placeholders. Reject them on submission, including unsigned user IDs that Once recovers after key rotation (D107).
+message/creation 11,29 | chat.TestMessageCreation,chat.TestMessageSearch,chat.TestRoomMentions | Index plain text after storing attachments. Use filenames for file-only posts and placeholders for mentions so revoked names cannot leak through search.
+message/creation 43,53,67 | chat.TestMessageCreation | Fail index insertion, fail unread updates inside a recoverable savepoint and undo a successful post through outer rollback. Check messages, files, parts, index, count, unread state, jobs and broadcasts.
+message/creation 79,112 | chat.TestMessageCreation,chat.TestRoomPush | Publish marks unread and queues the push inside the message transaction when subscriptions exist. Once enqueues after commit. No separate receive call is needed.
+message/mentionee 4,24 | chat.TestMovedMention | Plain text needs no lookup. Recheck a moved mention as membership in the destination changes.
 message/pagination 4 | web.TestMessageHistory,web.TestBrowserMissedMessages,web.TestBrowserCatchUp | Rebuild authorized history on reconnect without a client clock. Editing across the newest page boundary preserves creation order.
-message/searchable 7,18,28,40,87 | domain.TestMessageSearch,domain.TestMessageCreation | Index plain text and filenames, replace old words on edits and remove them on deletion. Boost and unboost with the index offline. Body updates go through the message.
-message/searchable 48,56,71 | domain.TestMessageSearch,domain.TestSearchPlan,domain.TestSearchRooms | Walk FTS row IDs until 100 authorized hits, then reverse the page. Check 1100 intervening private hits, revocation and room-scoped file and mention lookup.
-message 7 | domain.TestMessageCreation,domain.TestMessageFanout,domain.TestRoomPush | Enqueue one push transactionally when devices exist.
-message 13 | domain.TestOnlyEmoji | Preserve Once emoji-only classification with spaces and line breaks.
-message 20,31 | richtext.TestRailsPlainText,domain.TestHistoryBoundary,domain.TestRoomMentions,domain.TestMessageSearch | Compare Action Text fragments, preserve readable table and preformatted separators, reload edits and resolve mentions. Go strings are immutable.
-message 42 | domain.TestRoomMentions,domain.TestMovedMention,domain.TestWebhookDelivery | Resolve current members and notify a repeated bot mention once.
-message 53,69 | domain.TestHistoryPreviews,domain.TestSearchRooms,web.TestMessageCards | Load posts and boosts together. Grail resolves the bounded page before checking card cache entries. No lazy queries during render.
-message 81,90 | domain.TestHistoryBoundary,web.TestMessageHistory,web.TestBotHistory | Break timestamp ties by ID. Fetch one extra bot row for continuation without resolving it. Browser history uses an empty page as the end marker.
-message 102 | domain.TestMessageSearch | Search treats quoted operator words as text.
+message/searchable 7,18,28,40,87 | chat.TestMessageSearch,chat.TestMessageCreation | Index plain text and filenames, replace old words on edits and remove them on deletion. Boost and unboost with the index offline. Body updates go through the message.
+message/searchable 48,56,71 | chat.TestMessageSearch,chat.TestSearchPlan,chat.TestSearchRooms | Walk FTS row IDs until 100 authorized hits, then reverse the page. Check 1100 intervening private hits, revocation and room-scoped file and mention lookup.
+message 7 | chat.TestMessageCreation,chat.TestMessageFanout,chat.TestRoomPush | Enqueue one push transactionally when devices exist.
+message 13 | chat.TestOnlyEmoji | Preserve Once emoji-only classification with spaces and line breaks.
+message 20,31 | richtext.TestRailsPlainText,chat.TestHistoryBoundary,chat.TestRoomMentions,chat.TestMessageSearch | Compare Action Text fragments, preserve readable table and preformatted separators, reload edits and resolve mentions. Go strings are immutable.
+message 42 | chat.TestRoomMentions,chat.TestMovedMention,chat.TestWebhookDelivery | Resolve current members and notify a repeated bot mention once.
+message 53,69 | chat.TestHistoryPreviews,chat.TestSearchRooms,web.TestMessageCards | Load posts and boosts together. Grail resolves the bounded page before checking card cache entries. No lazy queries during render.
+message 81,90 | chat.TestHistoryBoundary,web.TestMessageHistory,web.TestBotHistory | Break timestamp ties by ID. Fetch one extra bot row for continuation without resolving it. Browser history uses an empty page as the end marker.
+message 102 | chat.TestMessageSearch | Search treats quoted operator words as text.
 message/attachment 7,45,89 | web.TestMessageFiles,storage.TestImageLimits | Show bounded PNG thumbnails. Keep the original without a thumbnail on decode failure or oversized input.
 message/attachment 12,60,68,74,101 | web.TestBrowserMessageMedia,media.TestPrepare,media.TestPreviewDeadline,media.TestVideoTracks | Prepare a PNG poster in a worker. Use Once frame selection and a ten-second extraction deadline. Cap frames at 16 MP.
 message/attachment 17 | web.TestReplaceMessageFile | Clearing the caption falls back to the current filename in search.
-message/attachment 22,37 | web.TestLargeMessageFile,domain.TestMessageFileParts | Enforce the limit on upload. Lowering it leaves caption edits and the original intact.
-message/attachment 53 | domain.TestVideoRedelivery | An unreadable video stays downloadable.
-message/playable_video 6,25,33 | media.TestPlayback,domain.TestVideoPublication,web.TestVideoPlayback,web.TestBrowserMessageMedia | Encode HEVC, remux compatible MOV and keep compatible MP4. Serve authorized ranges on the copy and retain original bytes.
-message/playable_video 41,50 | domain.TestVideoRedelivery,domain.TestVideoPublication,domain.TestReplacedVideo | Skip failed conversion and discard a late copy on deletion or replacement.
+message/attachment 22,37 | web.TestLargeMessageFile,chat.TestMessageFileParts | Enforce the limit on upload. Lowering it leaves caption edits and the original intact.
+message/attachment 53 | chat.TestVideoRedelivery | An unreadable video stays downloadable.
+message/playable_video 6,25,33 | media.TestPlayback,chat.TestVideoPublication,web.TestVideoPlayback,web.TestBrowserMessageMedia | Encode HEVC, remux compatible MOV and keep compatible MP4. Serve authorized ranges on the copy and retain original bytes.
+message/playable_video 41,50 | chat.TestVideoRedelivery,chat.TestVideoPublication,chat.TestReplacedVideo | Skip failed conversion and discard a late copy on deletion or replacement.
 message/playable_video 61 | web.TestMessageFiles,media.TestAudioDuration | Images use local thumbnails and audio uses duration probing alone.
 import/archive 4,12,18 | imports.TestDiscovery,imports.TestExports | Ignore macOS metadata and unwrap a common folder. Accept standalone Discord JSON.
 import/archive 30,48,63 | imports.TestArchiveBounds | Bound decompression and reject damaged archives and invalid JSON.
 import/discord/text 4,10,15,19,26 | imports.TestImportMarkup,imports.TestImportMentions | Preserve formatting, links, code, emoji, quotes and longest whole-name matches using signed references.
-import/discord 9,40,50,56,65 | domain.TestDiscordAccess,domain.TestImportHistory,imports.TestDiscordMessages | Merge separately uploaded public threads with known parents. Isolate private and orphan threads. Import mentioned users without granting membership.
-import/discord 75,98,110 | imports.TestMessageOrder,imports.TestExports,domain.TestImportHistory,domain.TestImportBoundaries | Keep embeds and command replies, omit ordinary link previews, resolve bundled backslash paths and use fallback text for unavailable files.
-import/discord 118,124 | imports.TestDiscovery,imports.TestArchiveBounds,domain.TestImportFailures | Recognize a channel named messages and explain invalid input.
+import/discord 9,40,50,56,65 | chat.TestDiscordAccess,chat.TestImportHistory,imports.TestDiscordMessages | Merge separately uploaded public threads with known parents. Isolate private and orphan threads. Import mentioned users without granting membership.
+import/discord 75,98,110 | imports.TestMessageOrder,imports.TestExports,chat.TestImportHistory,chat.TestImportBoundaries | Keep embeds and command replies, omit ordinary link previews, resolve bundled backslash paths and use fallback text for unavailable files.
+import/discord 118,124 | imports.TestDiscovery,imports.TestArchiveBounds,chat.TestImportFailures | Recognize a channel named messages and explain invalid input.
 import/download 8,15,21,29,41 | imports.TestDownload | Bound redirects and body size, reject private destinations, invalid addresses and login responses.
 import/download 35 | imports.TestDroppedDownload | Discard partial bytes on a broken response.
-import/origin 4,10 | domain.TestImportAtomicity,domain.TestResumeHistory | Race repeated writes and reconstruct deleted destinations.
-import/slack/people 4,12 | domain.TestImportHistory,domain.TestSlackDestination | Preserve guests without email and match mixed-case addresses to existing users.
+import/origin 4,10 | chat.TestImportAtomicity,chat.TestResumeHistory | Race repeated writes and reconstruct deleted destinations.
+import/slack/people 4,12 | chat.TestImportHistory,chat.TestSlackDestination | Preserve guests without email and match mixed-case addresses to existing users.
 import/slack/text 9,16,23,27,32,36 | imports.TestImportMarkup,imports.TestImportMentions | Convert formatting, tokens, quotes and code. Preserve literal brackets.
-import/slack 10,57,65 | imports.TestSlackMessages,domain.TestImportHistory | Replay the export without duplicate records, notifications or unread markers.
-import/slack 73,83,94 | domain.TestSlackDestination,imports.TestSlackResume | Preserve existing history, omit private download tokens and skip link previews.
-import/writer 8,14,25 | domain.TestImportAtomicity,domain.TestImportedFileQuote,domain.TestImportHistory | Commit source identity with content, quote same-room messages, place files after text and omit empty posts.
-import 4,19,39,47,56 | domain.TestImportFailures,domain.TestWaitingImport,domain.TestStalledImport,web.TestOverlappingImports,web.TestBrowserImports | Retry a crash, serialize imports, reject duplicate claims and distinguish waiting from stalled work.
+import/slack 10,57,65 | imports.TestSlackMessages,chat.TestImportHistory | Replay the export without duplicate records, notifications or unread markers.
+import/slack 73,83,94 | chat.TestSlackDestination,imports.TestSlackResume | Preserve existing history, omit private download tokens and skip link previews.
+import/writer 8,14,25 | chat.TestImportAtomicity,chat.TestImportedFileQuote,chat.TestImportHistory | Commit source identity with content, quote same-room messages, place files after text and omit empty posts.
+import 4,19,39,47,56 | chat.TestImportFailures,chat.TestWaitingImport,chat.TestStalledImport,web.TestOverlappingImports,web.TestBrowserImports | Retry a crash, serialize imports, reject duplicate claims and distinguish waiting from stalled work.

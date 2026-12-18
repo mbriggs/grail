@@ -11,7 +11,8 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web/webtest"
@@ -21,10 +22,10 @@ func TestBotMessages(t *testing.T) {
 	t.Setenv("MAX_ATTACHMENT_SIZE", "10 KB")
 	db, admin, _ := twoReaders(t)
 	ctx := t.Context()
-	if err := domain.CreateBot(ctx, db, 1, domain.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := domain.BotCredentials.Find(ctx, db, 3)
+	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestBotMessages(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	posts, err := (domain.History{Room: 1, Viewer: 1}).Page(ctx, db)
+	posts, err := (chat.History{Room: 1, Viewer: 1}).Page(ctx, db)
 	if err != nil || len(posts) != 5 {
 		t.Fatal(len(posts), err)
 	}
@@ -117,10 +118,10 @@ func (r *onRead) Read(p []byte) (int, error) {
 func TestBotRotationDuringPost(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	ctx := t.Context()
-	if err := domain.CreateBot(ctx, db, 1, domain.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := domain.BotCredentials.Find(ctx, db, 3)
+	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +130,7 @@ func TestBotRotationDuringPost(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := &onRead{strings.NewReader("stale"), func() {
-		if err := domain.ResetBotKey(ctx, db, 1, 3); err != nil {
+		if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
 			t.Fatal(err)
 		}
 	}}
@@ -139,7 +140,7 @@ func TestBotRotationDuringPost(t *testing.T) {
 	if body.before != nil {
 		t.Fatal("did not read request body")
 	}
-	if exists, err := domain.Messages.Exists(ctx, db); err != nil || exists {
+	if exists, err := chat.Messages.Exists(ctx, db); err != nil || exists {
 		t.Fatal("message committed after key rotation", err)
 	}
 }
@@ -147,10 +148,10 @@ func TestBotRotationDuringPost(t *testing.T) {
 func TestBotEdits(t *testing.T) {
 	ctx := t.Context()
 	db, admin, _ := twoReaders(t)
-	if err := domain.CreateBot(ctx, db, 1, domain.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := domain.BotCredentials.Find(ctx, db, 3)
+	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +208,7 @@ func TestBotEdits(t *testing.T) {
 	}
 	attach("old.txt")
 	attach("new.txt")
-	ref := domain.MessageRef{Room: 1, ID: 1, Viewer: domain.Viewer{UserID: 1}}
+	ref := chat.MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
 	name, r, err := ref.File(ctx, db)
 	if err != nil || name != "new.txt" {
 		t.Fatal(name, err)
@@ -215,7 +216,7 @@ func TestBotEdits(t *testing.T) {
 	if b, err := io.ReadAll(r); err != nil || string(b) != "new.txt" {
 		t.Fatal(string(b), err)
 	}
-	if rows, err := domain.SearchMessages(ctx, db, 1, "Deployed", ""); err != nil || len(rows) != 1 || rows[0].ID != 1 {
+	if rows, err := chat.SearchMessages(ctx, db, 1, "Deployed", ""); err != nil || len(rows) != 1 || rows[0].ID != 1 {
 		t.Fatal(rows, err)
 	}
 	if _, err := db.Exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END"); err != nil {
@@ -230,7 +231,7 @@ func TestBotEdits(t *testing.T) {
 		t.Fatal("failed broadcast committed", err)
 	}
 	body := &onRead{strings.NewReader("stale"), func() {
-		if err := domain.ResetBotKey(ctx, db, 1, 3); err != nil {
+		if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
 			t.Fatal(err)
 		}
 	}}
@@ -240,17 +241,17 @@ func TestBotEdits(t *testing.T) {
 	if body.before != nil {
 		t.Fatal("rotation did not run")
 	}
-	bot, err = domain.BotCredentials.Find(ctx, db, 3)
+	bot, err = accounts.BotCredentials.Find(ctx, db, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
 	path = "/rooms/1/" + bot.Key() + "/messages"
 	client.Do(httptest.NewRequest("DELETE", path+"/1", nil), 204)
 	send("DELETE", api+"/1", "", 404)
-	if posts, err := (domain.History{Room: 1, Viewer: 1}).Page(ctx, db); err != nil || len(posts) != 1 || posts[0].Body.Text != "unchanged" {
+	if posts, err := (chat.History{Room: 1, Viewer: 1}).Page(ctx, db); err != nil || len(posts) != 1 || posts[0].Body.Text != "unchanged" {
 		t.Fatal(posts, err)
 	}
-	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 10)
+	events, err := (cable.SQLite{DB: db}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 5 || !bytes.Contains(events[1].Payload, []byte("Deployed")) || !bytes.Contains(events[3].Payload, []byte("new.txt")) || !bytes.Contains(events[4].Payload, []byte(`action="remove"`)) {
 		t.Fatalf("unexpected retained changes (%d): %v", len(events), err)
 	}

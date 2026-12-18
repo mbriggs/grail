@@ -2,54 +2,54 @@
 fragment_cache 28 | view.TestFragmentCollection,web.TestMessageCards | The shared store holds cards rendered with stateless helpers. Page state stays outside it.
 fragment_cache 46,56,66 | web.TestMessageHistory | Revalidate rendered bytes after direct body and author changes without touching timestamps.
 fragment_cache 75,90 | web.TestMessageCards,view.TestFragmentCollection | Another room's rename and a reader switch leave the card key unchanged. The page identifies the current reader.
-fragment_cache 110 | domain.TestPermalinkSnapshot,web.TestMessageHistory | Reads use one SQLite snapshot. A subsequent read sees the foreign edit. Once also checks a write between capture and lookup.
+fragment_cache 110 | chat.TestPermalinkSnapshot,web.TestMessageHistory | Reads use one SQLite snapshot. A subsequent read sees the foreign edit. Once also checks a write between capture and lookup.
 fragment_cache 123 | web.TestBrowserMissedMessages,web.TestMessageCards | Reconnect and paginated reads cover changed cards. Compare the refresh stream separately.
-fragment_cache 138 | web.TestBotHistory,domain.TestBotHistorySnapshot | Bot JSON has its own authenticated snapshot. It still renders on every request.
+fragment_cache 138 | web.TestBotHistory,chat.TestBotHistorySnapshot | Bot JSON has its own authenticated snapshot. It still renders on every request.
 fragment_cache 163 | web.TestMessageDelivery | Broadcasts render the transaction's post without reading shared cards. Grail does not reload a detached record.
-messages_caching 11 | web.TestMessageHistory,domain.TestPermalinkSnapshot | Editing replaces a previously rendered card. Grail still loads current presentation data before reuse.
-messages_caching 30,56 | web.TestMessageCards,domain.TestPermalinkSnapshot | Load boosts in order in one query and include them in the card key. An edit or deletion changes the rendered card.
-messages_caching 70 | web.TestMessageFiles,web.TestVideoPlayback,domain.TestHistoryPreviews | Forty images and videos with and without previews take two reads including boosts. Files bypass shared cards.
+messages_caching 11 | web.TestMessageHistory,chat.TestPermalinkSnapshot | Editing replaces a previously rendered card. Grail still loads current presentation data before reuse.
+messages_caching 30,56 | web.TestMessageCards,chat.TestPermalinkSnapshot | Load boosts in order in one query and include them in the card key. An edit or deletion changes the rendered card.
+messages_caching 70 | web.TestMessageFiles,web.TestVideoPlayback,chat.TestHistoryPreviews | Forty images and videos with and without previews take two reads including boosts. Files bypass shared cards.
 messages/by_bots_controller 11,18,26,34,50 | web.TestBotMessages | Post UTF-8 with a header or path key. An unrelated header still allows the path credential.
 messages/by_bots_controller 39,57 | web.TestBotMessages | Upload a file and enforce the size limit.
-messages/by_bots_controller 64,72 | domain.TestWebhookDelivery | Suppress self-mentions and direct replies to the sending bot.
+messages/by_bots_controller 64,72 | chat.TestWebhookDelivery | Suppress self-mentions and direct replies to the sending bot.
 messages/by_bots_controller 78,88,105 | web.TestBotMessages | Reject blank and malformed posts and forged human credentials.
 messages/by_bots_controller 96,224,241,251,263,273,283 | web.TestBotEdits | Edit UTF-8, reject malformed or blank edits and enforce bot ownership and membership.
-messages/by_bots_controller 116,124,143,166,181,190 | web.TestBotHistory,domain.TestBotHistorySnapshot | Check empty and populated pages, order, fields and cursors in both directions. Header authentication keeps keys out of links.
+messages/by_bots_controller 116,124,143,166,181,190 | web.TestBotHistory,chat.TestBotHistorySnapshot | Check empty and populated pages, order, fields and cursors in both directions. Header authentication keeps keys out of links.
 messages/by_bots_controller 202,207,212,219 | web.TestBotHistory,web.TestBotMessages | Check keys and membership on reads and writes. Reject bot_key on the browser index before redirecting.
 messages/by_bots_controller 294,304 | web.TestBotEdits | Delete only the bot's own message.
 messages/boosts_controller 9,34 | web.TestBoostFrames,web.TestBrowserComposer | Tap both boost links, recover from a failed frame request and check all eight button values against their emoji and accessible names. Submit with CSRF protection.
-messages/boosts_controller 16 | web.TestBoostQueries,domain.TestBoosts | Adding a third reaction by another author still loads every booster and avatar in one read.
-messages/boosts_controller 25,61 | web.TestBoostFrames,web.TestBrowserComposer,domain.TestBoosts | Commit each change with its room broadcast. The sender follows a 303 back to the frame on delete. Check delivery to another browser and rollback on failed publication.
+messages/boosts_controller 16 | web.TestBoostQueries,chat.TestBoosts | Adding a third reaction by another author still loads every booster and avatar in one read.
+messages/boosts_controller 25,61 | web.TestBoostFrames,web.TestBrowserComposer,chat.TestBoosts | Commit each change with its room broadcast. The sender follows a 303 back to the frame on delete. Check delivery to another browser and rollback on failed publication.
 messages/boosts/by_bots_controller 10,28,37 | web.TestBotBoosts | Return and broadcast emoji and text boosts.
 messages/boosts/by_bots_controller 43,53,61,68,75,82 | web.TestBotBoosts | Reject invalid bodies, invalid credentials, inaccessible rooms and messages from other rooms.
 messages/boosts/by_bots_controller 91,99,105,113 | web.TestBotBoosts | Enforce ownership and credentials on removal and broadcast the change.
 sessions_controller 7,12,20,25 | web.TestSessions,web.TestFirstRun,web.TestUpgradePage | Serve sign-in, redirect an empty installation and check browser support.
 sessions_controller 30,100,107,132 | web.TestSessions,web.TestSessionQueries,framework.TestSessionCookie | Check login, rejection, rotation and logout with an unavailable cable log. Opaque session cookies expire with the browser and the database checks expiry.
-sessions_controller 39,52,65 | domain.TestSessionCredentialFence | Change credentials or status after password verification and refuse the stale session write.
+sessions_controller 39,52,65 | accounts.TestSessionCredentialFence | Change credentials or status after password verification and refuse the stale session write.
 sessions_controller 78,89 | web.TestResetAccess,web.TestSocketSession | Reject persisted sessions after a ban or deactivation on resume and socket recheck.
-sessions_controller 120,144 | web.TestMessageDelivery,domain.TestPushRevocation | Sign out, read the reconnect command and check the device subscription is removed.
+sessions_controller 120,144 | web.TestMessageDelivery,accounts.TestPushRevocation | Sign out, read the reconnect command and check the device subscription is removed.
 sessions/transfers_controller 4,14,23 | web.TestSessionTransfer,web.TestTransferReports | Open and redeem a transfer as a guest. On failure report the route pattern and suppress referrers.
-sessions/transfers_controller 29,40,55 | domain.TestTransfer,domain.TestTransferRecheck | Reject old links and recheck status and credentials before replacing a session.
+sessions/transfers_controller 29,40,55 | accounts.TestTransfer,accounts.TestTransferRecheck | Reject old links and recheck status and credentials before replacing a session.
 sessions/password_resets_controller 4,35,46,54,77,85,95 | web.TestPasswordRecovery | Use the configured origin, hide account existence and reject malformed, deactivated and spent links. Check token disclosure on failed session writes.
-sessions/password_resets_controller 65 | domain.TestResetExpiry | Check both username lookup and reset at the exact 15-minute expiry boundary.
+sessions/password_resets_controller 65 | accounts.TestResetExpiry | Check both username lookup and reset at the exact 15-minute expiry boundary.
 sessions/password_resets_controller 105,120,128 | web.TestResetAccess | Check recipient eligibility, first run and disabled reset routes.
 first_runs_controller 10,15,22,34 | web.TestFirstRun | Only an empty installation offers setup. Reject an over-budget PNG before creating the account, administrator, first room or session.
-first_runs_controller 43 | domain.TestSetupRace,domain.TestSetupRollback | Five writers enter setup together on SQLite. Only the winner gets a session. A failed session insert rolls back setup.
-accounts/join_codes_controller 8,15 | web.TestInvitation,domain.TestInvitationRecheck | Only administrators rotate links. Reject stale forms and recheck the code inside the signup transaction.
+first_runs_controller 43 | accounts.TestSetupRace,accounts.TestSetupRollback | Five writers enter setup together on SQLite. Only the winner gets a session. A failed session insert rolls back setup.
+accounts/join_codes_controller 8,15 | web.TestInvitation,accounts.TestInvitationRecheck | Only administrators rotate links. Reject stale forms and recheck the code inside the signup transaction.
 users_controller 8 | web.TestSessionTransfer | View a user as an administrator or member.
 users_controller 14,19,26,31,43,52,109 | web.TestInvitation | Reject signed-in visitors, invalid links and oversized avatars. Join open rooms only. Duplicates need login. Disabled mail bypasses the verification setting.
-users_controller 60,72,88,100,123 | web.TestVerifiedSignup,domain.TestVerificationExpiry | Use only the verified address, retain it on form errors, reject expired proofs and check error reports for link secrets.
+users_controller 60,72,88,100,123 | web.TestVerifiedSignup,accounts.TestVerificationExpiry | Use only the verified address, retain it on form errors, reject expired proofs and check error reports for link secrets.
 users/email_verifications_controller 9,14,23,32,42,53 | web.TestVerifiedSignup | Check normalized recipients, one mailbox per request, indistinguishable notices and address limits. Grail picks the template at delivery.
 users/email_verifications_controller 62,72,81 | web.TestVerifiedSignup | Check invalid code, disabled verification and signed-in access before enqueueing.
 users/avatars_controller 8,13,21,29 | web.TestPortrait,web.TestProfileCredentials | Serve initials or the stored preview. Upload creates WebP before saving. Fall back to initials on corrupt data and reject forged tokens.
 users/profiles_controller 8,14 | web.TestInstallHelp,web.TestBrowserProfileMemberships | Show the current user's profile, memberships and platform-specific installation help.
 users/profiles_controller 21,101,152,159,166 | web.TestProfileCredentials,web.TestProfileChallengeLimit | Keep other sessions on ordinary edits. An unchanged email and empty challenge need no reauthentication.
 users/profiles_controller 30,56,68,81,111 | web.TestProfileCredentials | Rotate the cookie, reject both old tokens and disconnect a live subscriber even when the same save replaces the avatar.
-users/profiles_controller 46,91 | domain.TestProfileRotation | Fence a superseded digest before issuing the session. Grail rolls the whole change back. A failed post-commit disconnect cannot undo revocation.
+users/profiles_controller 46,91 | accounts.TestProfileRotation | Fence a superseded digest before issuing the session. Grail rolls the whole change back. A failed post-commit disconnect cannot undo revocation.
 users/profiles_controller 119,124,134 | web.TestProfileCredentials,web.TestProfileChallengeLimit | Reject password and email changes without a correct challenge. Keep sibling edits atomic.
 users/profiles_controller 129,196 | web.TestProfileParameterShapes | Reject the entire request with 400 for Rails multi-parameter keys and JSON bodies. Grail accepts flat browser fields only.
 users/profiles_controller 174,189 | web.TestProfileChallengeLimit | Count nonempty challenges including spaces. After ten attempts ordinary edits remain available.
-users/profiles_controller 206 | domain.TestPushRevocation | Reject the previous device token and allow registration with the new session.
+users/profiles_controller 206 | accounts.TestPushRevocation | Reject the previous device token and allow registration with the new session.
 users/profiles_controller 218,224 | web.TestProfileChallengeLimit | No profile route for another user. Reject a pixel bomb before saving an avatar.
 accounts_controller 8,13,23,35,44 | web.TestBrowserAccountSettings,web.TestAccountMembers | Change settings without submitting the draft account name. Use hidden zero and checked one in a flat field. Hide verification while mail is off.
 accounts_controller 55,87 | web.TestBrowserAccountSettings,web.TestPeopleVisibility,web.TestBrowserModeration | Separate administrators from members and follow lazy frames across page boundaries. Include banned members only for administrators.
@@ -61,41 +61,41 @@ accounts/custom_emojis_controller 8,19,30,71,88 | web.TestCustomEmoji,web.TestBr
 accounts/custom_emojis_controller 39,48,59 | web.TestCustomEmoji,web.TestEmojiNameRace,web.TestBrowserCampfire | A name conflict returns an alert in HTML or replaces just the Turbo error target. Retry with the original file.
 accounts/custom_styles_controller 8,17,26,36,45,50,59 | web.TestCustomStyles,web.TestBrowserCustomStyles | Serve inert public CSS and link only populated styles. Restrict edits to administrators.
 accounts/bots_controller 8,18,27,36,45 | web.TestBotAdministration,web.TestBotPartialEdit,web.TestBrowserBots | Exercise both command formats, blank webhook, rename and oversized images on creation and avatar-only updates.
-accounts/bots_controller 58,66 | web.TestBotAdministration,web.TestBrowserBots,domain.TestBotCredentials | Remove the webhook without rotating credentials and revoke access on deactivation.
-accounts/bots/keys_controller 8 | web.TestBrowserBots,domain.TestBotCredentials | Confirm regeneration and reject the old key.
-accounts/imports_controller 8,22,34,39,46 | web.TestImportAdministration,web.TestImportUpload,web.TestOverlappingImports,web.TestBrowserImports,domain.TestQueuedImport | Check creator, exclusive admission, progress, redirect to the first room and unreadable exports. Recheck administration at publication.
-accounts/imports/retries_controller 9,18,27 | web.TestImportAdministration,domain.TestStalledImport | Requeue the same run once for two requests, poll its archive again and deny member retries.
+accounts/bots_controller 58,66 | web.TestBotAdministration,web.TestBrowserBots,chat.TestBotCredentials | Remove the webhook without rotating credentials and revoke access on deactivation.
+accounts/bots/keys_controller 8 | web.TestBrowserBots,chat.TestBotCredentials | Confirm regeneration and reject the old key.
+accounts/imports_controller 8,22,34,39,46 | web.TestImportAdministration,web.TestImportUpload,web.TestOverlappingImports,web.TestBrowserImports,chat.TestQueuedImport | Check creator, exclusive admission, progress, redirect to the first room and unreadable exports. Recheck administration at publication.
+accounts/imports/retries_controller 9,18,27 | web.TestImportAdministration,chat.TestStalledImport | Requeue the same run once for two requests, poll its archive again and deny member retries.
 welcome_controller 8,14 | web.TestWelcome | Remember the visited room for 20 years. Fall back to the oldest accessible room by insertion ID after revocation or a bad cookie.
 qr_code_controller 4,16,22 | web.TestQRCode | Match the Active Support year for public SVGs, keep credentials private and reject invalid encodings and oversized inputs.
 searches_controller 9,16,23,32,41,50,59 | web.TestSearches,web.TestBrowserSearch | Match literal operator words, recheck membership, save and clear history. Exit through the welcome redirect so membership is current.
 rooms_controller 8,13,90 | web.TestWelcome | The index ignores the visit cookie. Showing a room sets it for the home page.
-rooms_controller 18,28,49 | web.TestBoostFrames,web.TestBrowserComposer,domain.TestLiteralEmoji | Enable shortcodes when emoji exist. Share the menu template across posts and retain per-message edit links for keyboard access.
+rooms_controller 18,28,49 | web.TestBoostFrames,web.TestBrowserComposer,chat.TestLiteralEmoji | Enable shortcodes when emoji exist. Share the menu template across posts and retain per-message edit links for keyboard access.
 rooms_controller 38,75 | web.TestAccountMembers,web.TestBrowserVoiceNotes,web.TestNotificationHelp,web.TestBrowserPushBell | Respect voice settings and show platform instructions on permission denial when push is configured.
-rooms_controller 95,110,126 | opengraph.TestPreviewURLs,domain.TestArchivedPreviews,domain.TestLinkPreview,web.TestBrowserLinkPreview | Filter off-scheme and same-host destinations on archived previews. Require signed previews on new writes.
-rooms_controller 140,148,161 | web.TestRoomManagement,domain.TestRoomCleanup | Enforce creator and administrator permissions. Remove access and enqueue cleanup together before deleting history.
+rooms_controller 95,110,126 | opengraph.TestPreviewURLs,chat.TestArchivedPreviews,chat.TestLinkPreview,web.TestBrowserLinkPreview | Filter off-scheme and same-host destinations on archived previews. Require signed previews on new writes.
+rooms_controller 140,148,161 | web.TestRoomManagement,chat.TestRoomCleanup | Enforce creator and administrator permissions. Remove access and enqueue cleanup together before deleting history.
 rooms/opens_controller 8,13,27 | web.TestRoomSelfRemoval,web.TestRoomManagement | Remember the shared room before redirecting. Enforce restricted creation.
-rooms/opens_controller 18,36,47,56 | web.TestRoomBroadcasts,web.TestRoomManagement,domain.TestRoomMatrix | Update all active members. Send one private sidebar refresh per recipient instead of one global Turbo broadcast. Forbidden edits send none.
-rooms/opens_controller 61,71 | web.TestRoomManagement,domain.TestRoomMatrix | Neither the creator nor an administrator can publish a direct conversation.
+rooms/opens_controller 18,36,47,56 | web.TestRoomBroadcasts,web.TestRoomManagement,chat.TestRoomMatrix | Update all active members. Send one private sidebar refresh per recipient instead of one global Turbo broadcast. Forbidden edits send none.
+rooms/opens_controller 61,71 | web.TestRoomManagement,chat.TestRoomMatrix | Neither the creator nor an administrator can publish a direct conversation.
 rooms/closeds_controller 8,13,32 | web.TestRoomSelfRemoval,web.TestRoomManagement | Both shared routes resolve a closed room. Restrict creation on GET and POST.
-rooms/closeds_controller 18,42,53,58 | web.TestRoomBroadcasts,web.TestRoomManagement,domain.TestRoomMatrix | Check exact grants and revocations. Refresh former members once to remove stale entries without sending room data.
-rooms/closeds_controller 69,81 | web.TestRoomManagement,domain.TestRoomMatrix,web.TestRoomSelfRemoval | Reject direct conversion. After self-removal redirect straight home with the same alert. Direct visits to inaccessible rooms return 404.
-rooms/directs_controller 8,17 | web.TestRoomManagement,domain.TestDirectRoomRace | Include the requester and reuse the conversation for the same set of participants.
-rooms/directs_controller 24,35,45,55 | web.TestRoomManagement,domain.TestRoomCleanup | Allow a participant to delete a direct conversation. Reject outsiders and attempts to delete shared rooms through this route. Run cleanup to verify deletion.
+rooms/closeds_controller 18,42,53,58 | web.TestRoomBroadcasts,web.TestRoomManagement,chat.TestRoomMatrix | Check exact grants and revocations. Refresh former members once to remove stale entries without sending room data.
+rooms/closeds_controller 69,81 | web.TestRoomManagement,chat.TestRoomMatrix,web.TestRoomSelfRemoval | Reject direct conversion. After self-removal redirect straight home with the same alert. Direct visits to inaccessible rooms return 404.
+rooms/directs_controller 8,17 | web.TestRoomManagement,chat.TestDirectRoomRace | Include the requester and reuse the conversation for the same set of participants.
+rooms/directs_controller 24,35,45,55 | web.TestRoomManagement,chat.TestRoomCleanup | Allow a participant to delete a direct conversation. Reject outsiders and attempts to delete shared rooms through this route. Run cleanup to verify deletion.
 rooms/involvements_controller 8,13,29,38,47 | web.TestInvolvement,web.TestInvolvementRace | Check every mode transition, including non-admin updates. Refresh only the member crossing the shared room visibility boundary.
 rooms/refreshes_controller 8,23,32 | web.TestBrowserMissedMessages,web.TestBrowserCatchUp,web.TestMessageHistory | Rebuild from authorized history instead of taking shown IDs and a client clock. Remove deleted and foreign posts and reconcile edits with new arrivals.
 rooms/refreshes_controller 57 | web.TestMessageHistory | Recheck membership before honoring a history validator or returning a page.
 rooms/refreshes_controller 65,77 | web.TestBrowserMissedMessages | Recover exactly 40 and 45 missed posts. Page backward to overlap the previous window instead of sending a Turbo incomplete marker.
 users/sidebars_controller 8,16,24 | web.TestSidebarRevalidation,web.TestRoomManagement | Render both open rooms and identify unread conversations separately in shared and direct lists. Revalidate unchanged HTML and remove revoked rooms.
-users/sidebars_controller 31,48,59 | web.TestSidebarRevalidation,domain.TestSidebarOrder | Another post to an unread direct moves it ahead of a newer conversation and changes the validator. Grail renders the new order on the server without Once's client sort attribute. Shared rooms keep case-insensitive name order.
+users/sidebars_controller 31,48,59 | web.TestSidebarRevalidation,chat.TestSidebarOrder | Another post to an unread direct moves it ahead of a newer conversation and changes the validator. Grail renders the new order on the server without Once's client sort attribute. Shared rooms keep case-insensitive name order.
 users/bans_controller 8,22,37,74 | web.TestModeration | Deduplicate public addresses across sessions, skip private ones and revoke every session. Unbanning clears the addresses and restores access only after a new login.
 users/bans_controller 46,54 | web.TestModeration | Queue removal at ban time. Roll back a failed broadcast and retry in pages. Unlike Once's lookup at execution time, preserve posts created after unbanning by recording the last message ID.
 users/bans_controller 66,90 | web.TestModeration,web.TestPeopleVisibility | Reject both actions by non-admins before target lookup.
-users/push_subscriptions_controller 9,21 | domain.TestPushRegistration | Create once, then advance the timestamp without replacing the original user agent.
-users/push_subscriptions_controller 33,43,54 | web.TestPushSubscriptions,domain.TestPushEndpoint | Reject unsupported hosts and private DNS answers. Revalidate old rows before touching them. The private address fixture exercises the resolver directly.
+users/push_subscriptions_controller 9,21 | accounts.TestPushRegistration | Create once, then advance the timestamp without replacing the original user agent.
+users/push_subscriptions_controller 33,43,54 | web.TestPushSubscriptions,accounts.TestPushEndpoint | Reject unsupported hosts and private DNS answers. Revalidate old rows before touching them. The private address fixture exercises the resolver directly.
 users/push_subscriptions_controller 71,78 | web.TestPushSubscriptions | Delete only a signed-in user's own device. A revoked session follows Grail's 303 sign-in redirect on POST.
-users/push_subscriptions_controller 88,98 | domain.TestPushDuringValidation,domain.TestPushRegistration | End the session during DNS validation. The writer rechecks the session before either insert or refresh. The domain returns ErrUnauthorized.
+users/push_subscriptions_controller 88,98 | accounts.TestPushDuringValidation,accounts.TestPushRegistration | End the session during DNS validation. The writer rechecks the session before either insert or refresh. The domain returns ErrUnauthorized.
 users/push_subscriptions_controller 109 | web.TestBrowserPushRegistration | Chromium checks the session marker and request payload, retries a failed sync and posts again after rotation. The browser fixture intercepts delivery.
-users/push_subscriptions_controller 124,151 | domain.TestPushRegistration,domain.TestPushDuringValidation | Synchronize two tabs at DNS lookup. Also commit a competing insert on a separate connection during validation and check that its row is refreshed.
+users/push_subscriptions_controller 124,151 | accounts.TestPushRegistration,accounts.TestPushDuringValidation | Synchronize two tabs at DNS lookup. Also commit a competing insert on a separate connection during validation and check that its row is refreshed.
 unfurl_links_controller 8,21,33,40,55 | opengraph.TestPreview,opengraph.TestPreviewBounds,web.TestUnfurlLink | Compare parsed fields, strip markup, reject empty metadata and reject missing URLs. Exercise successful metadata with a fixture transport and unavailable previews at the HTTP boundary.
 unfurl_links_controller 62,70 | opengraph.TestPreview | Check the rewritten Twitter and X request targets and the resulting metadata.
 unfurl_links_controller 78,87,101 | publichttp.TestStalledResponse,publichttp.TestTricklingResponse | A local pipe checks idle timeout and the total deadline while reading slow headers and bodies.
@@ -103,11 +103,11 @@ unfurl_links_controller 114,126 | opengraph.TestPreviewRedirectDeadline,opengrap
 autocompletable/users_controller 8,15,34,41 | web.TestPingSuggestions,web.TestMentionPicker | One endpoint serves HTML prompts and JSON results. Check Unicode matching, room membership and denied access.
 autocompletable/users_controller 25 | web.TestPingSuggestions,web.TestBrowserRoomPeople,web.TestMentionPicker | Once returns HTML entities in JSON. Grail preserves names as text for DOM insertion and escapes the HTML prompt.
 autocompletable/custom_emojis_controller 8 | web.TestCustomEmoji | Check the signed prompt, image alt text and plain text shortcode.
-autocompletable/custom_emojis_controller 20,28 | domain.TestEmojiAttachments | Check the 20-result cap and prefix matches before substring matches.
+autocompletable/custom_emojis_controller 20,28 | chat.TestEmojiAttachments | Check the 20-result cap and prefix matches before substring matches.
 active_storage_authentication 8,19,29 | web.TestAttachmentAccess,web.TestMessageFiles | Once protects otherwise unused Active Storage metadata and PUT routes. Grail mounts neither. Only an authenticated room member can commit the multipart upload.
 active_storage_authentication 44 | web.TestAttachmentAccess,web.TestVideoPlayback | Once allows public reads of a signed disk URL. Grail checks current membership on every file request, including resumed playback.
 active_storage_processed_representations 4,13,54 | web.TestMessageFiles | Serve the stored image thumbnail directly. An absent preview returns 404.
-active_storage_processed_representations 23,32,42 | web.TestBrowserMessageMedia,domain.TestVideoPublication,web.TestVideoPlayback | The video worker publishes the resized poster and playback copy in one transaction. A failed render exposes neither. No intermediate frame URL exists.
+active_storage_processed_representations 23,32,42 | web.TestBrowserMessageMedia,chat.TestVideoPublication,web.TestVideoPlayback | The video worker publishes the resized poster and playback copy in one transaction. A failed render exposes neither. No intermediate frame URL exists.
 ranged_downloads 16,24,36 | web.TestAttachmentAccess,web.TestLargeMessageFile | GET and HEAD serve the same range metadata. SQLite streams chunks directly, so there is no whole-file handoff to Thruster.
 video_playback 9 | web.TestVideoPlayback | Resume the same URL after two hours and deny it after membership removal.
 concerns/block_banned_requests 11,19,27 | web.TestBannedAddress,web.TestModeration | An IP ban blocks posting but allows reading. The same signed-in user can post from another address.
@@ -120,12 +120,12 @@ messages_controller 72,86,163 | web.TestMessageDelivery,web.TestMessageFiles,web
 messages_controller 104 | web.TestLargeMessageFile,web.TestBrowserMessageFiles | The browser shows the size limit. An oversized request gets 400 at Grail's request boundary. Once reports a 422 model error.
 messages_controller 116 | web.TestBrowserMessageMedia | The browser reads duration from the audio element and displays the file name and playback controls. Once supplies duration as markup.
 messages_controller 130 | web.TestBrowserComposer,web.TestMessageCards | The clipboard gets the current browser origin. Shared message markup uses relative paths.
-messages_controller 175,187,197,211 | domain.TestUnreadTransitions,domain.TestRoomRead,web.TestPrivateRoomStreams | Once queues unread delivery. Grail writes refreshes for changed memberships in the post transaction. Reading clears unread state with no deferred job left to replay.
-messages_controller 287 | domain.TestWebhookDelivery,domain.TestWebhookAtomicity | A bot mention enqueues delivery in the same transaction as the post.
+messages_controller 175,187,197,211 | chat.TestUnreadTransitions,chat.TestRoomRead,web.TestPrivateRoomStreams | Once queues unread delivery. Grail writes refreshes for changed memberships in the post transaction. Reading clears unread state with no deferred job left to replay.
+messages_controller 287 | chat.TestWebhookDelivery,chat.TestWebhookAtomicity | A bot mention enqueues delivery in the same transaction as the post.
 cached_responses 31,200 | web.TestPagePolicy,web.TestCachedShortcode,web.TestRoomManagement | Recompute the enforcing policy per host. Frames revalidate independently. Grail stores no complete response by origin or frame.
 cached_responses 43,56,209 | web.TestMessageCards,web.TestMessageHistory,web.TestSearches,web.TestSidebarRevalidation,view.TestFragmentCollection | Grail renders the four read actions each time. Shared cards can bypass storage with an empty key. Once also supports a zero page budget and skips queries on hits.
 cached_responses 65 | web.TestFormMetadata,web.TestSearches | Grail keeps masked tokens per session and rejects tokenless same-origin writes.
-cached_responses 82,228 | web.TestCachedShortcode,domain.TestLiteralEmoji | Preserve literal token names. Adding a custom emoji changes a previously literal shortcode and invalidates the history validator.
+cached_responses 82,228 | web.TestCachedShortcode,chat.TestLiteralEmoji | Preserve literal token names. Adding a custom emoji changes a previously literal shortcode and invalidates the history validator.
 cached_responses 92,183 | web.TestCachedShortcode | Once negotiates and reuses compressed pages. Grail serves identity HTML even when gzip is offered. Verify revalidation on history. Room pages carry fresh form tokens.
 cached_responses 115,164,172 | web.TestMessageHistory,web.TestMessageCards,web.TestSidebarRevalidation | Revalidate the actual HTML after posts, direct author and body edits, and boost changes.
 cached_responses 130,141 | web.TestRoomManagement,web.TestSessions,web.TestProfileCredentials | Check membership and session state on each request. Changing the password invalidates other sessions.

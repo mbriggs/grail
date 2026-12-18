@@ -5,7 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -15,7 +16,7 @@ type PushSubscriptions struct{ ApplicationController }
 
 const pushPath = "/users/me/push_subscriptions"
 
-var pushFields = params.Permit(domain.PushSubscriptions.Endpoint, domain.PushSubscriptions.P256dhKey, domain.PushSubscriptions.AuthKey).Must()
+var pushFields = params.Permit(accounts.PushSubscriptions.Endpoint, accounts.PushSubscriptions.P256dhKey, accounts.PushSubscriptions.AuthKey).Must()
 
 func (c PushSubscriptions) actions() web.Actions {
 	c.Paths, c.Heading = pushPath, "Push Notification Subscriptions"
@@ -24,8 +25,8 @@ func (c PushSubscriptions) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*PushSubscriptions]{Index: index.Run, Create: (*PushSubscriptions).Create, Destroy: (*PushSubscriptions).Destroy})
 }
 
-func (c *PushSubscriptions) Index(ctx context.Context) ([]domain.PushSubscription, error) {
-	return domain.PushSubscriptions.Where(domain.PushSubscriptions.UserID.Eq(c.UserID)).Order(domain.PushSubscriptions.ID.Asc()).All(ctx, c.DB)
+func (c *PushSubscriptions) Index(ctx context.Context) ([]accounts.PushSubscription, error) {
+	return accounts.Devices(c.UserID).Order(accounts.PushSubscriptions.ID.Asc()).All(ctx, c.DB)
 }
 
 func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
@@ -34,7 +35,7 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	var sub domain.PushSubscription
+	var sub accounts.PushSubscription
 	if object != nil {
 		sub, err = pushFields.ApplyJSON(sub, object)
 	} else {
@@ -44,11 +45,11 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	sub.UserAgent = r.UserAgent()
-	err = sub.Register(ctx, c.DB, sessionCookie.Token(r))
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+	err = sub.Register(ctx, c.DB, sessionCookie.Token(r), nil)
+	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		return web.Head(401), nil
 	}
-	if report.Single(err) && errors.Is(err, domain.ErrPushEndpoint) {
+	if report.Single(err) && errors.Is(err, accounts.ErrPushEndpoint) {
 		return web.Head(422), nil
 	}
 	return web.Head(http.StatusOK), err
@@ -59,7 +60,7 @@ func (c *PushSubscriptions) Destroy(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = domain.PushSubscriptions.Where(domain.PushSubscriptions.UserID.Eq(c.UserID), domain.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
+	_, err = accounts.Devices(c.UserID).Where(accounts.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
 	return c.Redirect(pushPath), err
 }
 
@@ -78,5 +79,5 @@ func (c *TestNotifications) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.Redirect(pushPath), domain.TestNotification(ctx, c.DB, c.UserID, id)
+	return c.Redirect(pushPath), chat.TestNotification(ctx, c.DB, c.UserID, id)
 }

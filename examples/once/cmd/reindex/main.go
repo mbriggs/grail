@@ -5,7 +5,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/internal/boot"
 )
 
@@ -15,7 +15,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	err = domain.ReindexMessages(ctx, db)
+	err = chat.ReindexMessages(ctx, db)
 	db.Close()
 	if err != nil {
 		log.Fatal(err)

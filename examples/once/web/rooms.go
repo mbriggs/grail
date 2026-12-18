@@ -8,7 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
@@ -55,10 +56,10 @@ func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
 }
 
 func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
-	err := domain.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
+	err := chat.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
 	if report.Single(err) {
 		switch {
-		case errors.Is(err, domain.ErrForbidden):
+		case errors.Is(err, accounts.ErrForbidden):
 			return web.Head(403), nil
 		case errors.Is(err, sql.ErrNoRows):
 			return c.redirectAlert("/", "Room not found or inaccessible")
@@ -73,7 +74,7 @@ func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, names
 var emptyRooms = web.Page("rooms/empty", (*Rooms).alert)
 
 func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
-	id, err := domain.NewestRoom(ctx, c.DB, c.UserID)
+	id, err := chat.NewestRoom(ctx, c.DB, c.UserID)
 	return c.openRoom(ctx, id, err)
 }
 
@@ -82,7 +83,7 @@ func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
-	id, err := domain.LastRoom(ctx, c.DB, c.UserID, id)
+	id, err := chat.LastRoom(ctx, c.DB, c.UserID, id)
 	return c.openRoom(ctx, id, err)
 }
 
@@ -98,11 +99,11 @@ func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response
 
 type timeline struct {
 	feedback
-	FileLimit  domain.AttachmentLimit
+	FileLimit  chat.AttachmentLimit
 	ID, Anchor int64
-	domain.Header
+	chat.Header
 	Action, Stream string
-	Posts          []domain.Post
+	Posts          []chat.Post
 }
 
 func (c *ApplicationController) rememberRoom(id int64) {
@@ -115,7 +116,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	header, err := domain.RoomHeader(ctx, c.DB, c.UserID, id)
+	header, err := chat.RoomHeader(ctx, c.DB, c.UserID, id)
 	if err != nil {
 		return timeline{}, err
 	}
@@ -126,7 +127,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	}
 	// Missing or malformed anchors open the newest page.
 	anchor, _ := web.PathID(c.Request, "message")
-	posts, err := (domain.History{Host: c.Request.Host, Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
+	posts, err := (chat.History{Host: c.Request.Host, Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
 	if err != nil {
 		return timeline{}, err
 	}
@@ -136,7 +137,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 
 type Sidebars struct{ ApplicationController }
 
-var sidebar = web.View[*Sidebars, domain.Sidebar]("rooms/sidebar.html.grail")
+var sidebar = web.View[*Sidebars, chat.Sidebar]("rooms/sidebar.html.grail")
 
 func (c Sidebars) actions() web.Actions {
 	c.Views = loadViews(sidebar)
@@ -144,7 +145,7 @@ func (c Sidebars) actions() web.Actions {
 }
 
 func (c *Sidebars) Show(ctx context.Context) (web.Response, error) {
-	data, err := domain.SidebarFor(ctx, c.DB, c.UserID)
+	data, err := chat.SidebarFor(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
 	}

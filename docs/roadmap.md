@@ -130,19 +130,6 @@ Once Campfire checkout at `8a58768a38d3`. Derive each workflow from the
 Rails routes, implementation and tests. Retain the PostgreSQL port and
 its required regressions until the replacement passes equivalent checks.
 
-- [ ] Split `examples/once/domain` by responsibility under
-  [D100](../DECISIONS.md#d100-where-do-generated-associations-stop).
-  Start with accounts and chat. Trace registration and room grants,
-  session checks and device removal, posting and push or webhook
-  delivery, and history imports before deciding which operations
-  deserve separate notification and integration packages. Compare
-  Once's models and jobs with the Go call sites. Keep controllers
-  calling domain operations and keep the write and its jobs in one
-  transaction. Give each table one owner in `grail.json`. Use IDs,
-  batched reads or consumer-owned views across packages, retaining
-  database foreign keys and package-local generated associations.
-  Verify rollback, revocation, query counts and generated records.
-  Compare imports, public APIs and build costs before and after.
 - [ ] Revisit tagged forms in the shop. Remove repeated field names
   and the need to bind scalars twice for multipart redisplay and assignment.
   Exercise registration with a server-verified email before replacing any

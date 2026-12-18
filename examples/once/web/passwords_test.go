@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/testdb"
@@ -22,7 +22,7 @@ func TestPasswordRecovery(t *testing.T) {
 	secret := strings.Repeat("ab", 32)
 	t.Setenv("RESET_KEY", secret)
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "first secret"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "first secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,12 +42,12 @@ func TestPasswordRecovery(t *testing.T) {
 			t.Fatal("missing notice")
 		}
 	}
-	links, err := domain.NewPasswords(secret)
+	links, err := accounts.NewPasswords(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var delivery mailer.Message
-	worker := domain.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Name: "Campfire", Address: "noreply@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
+	worker := accounts.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Name: "Campfire", Address: "noreply@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
 	poll, err := worker.ResetPoll(db)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal(got)
 	}
 	client.Get("/rooms/1", 200)
-	if _, err := domain.Resume(ctx, db, token); !errors.Is(err, domain.ErrUnauthorized) {
+	if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("old session survived")
 	}
 	if got := client.Get(path, 302).Header().Get("Location"); got != newPath {
@@ -98,7 +98,7 @@ func TestPasswordRecovery(t *testing.T) {
 	if !strings.Contains(client.Get(newPath, 200).Body.String(), "expired") {
 		t.Fatal("missing expiry notice")
 	}
-	if _, err := domain.SignIn(ctx, db, "ada@example.org", "new passphrase", ""); err != nil {
+	if _, err := accounts.SignIn(ctx, db, "ada@example.org", "new passphrase", ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -148,7 +148,7 @@ func TestResetAccess(t *testing.T) {
 	if client.Get(path+"/new", 302).Header().Get("Location") != "/first_run" {
 		t.Fatal("expected first run")
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "initial secret"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "initial secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,10 +156,10 @@ func TestResetAccess(t *testing.T) {
 		if _, err := db.Exec("UPDATE users SET " + change); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := domain.Resume(ctx, db, token); !errors.Is(err, domain.ErrUnauthorized) {
+		if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
 			t.Fatal("session still usable", change)
 		}
-		if err := domain.RequestReset(ctx, db, "ada@example.org"); err != nil {
+		if err := accounts.RequestReset(ctx, db, "ada@example.org"); err != nil {
 			t.Fatal(err)
 		}
 	}

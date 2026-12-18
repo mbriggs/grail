@@ -4715,7 +4715,7 @@ even on a rename that sends no caption.
 
 ## Quoted files
 
-SQLite [TestQuotedFileIdentity](examples/once/domain/quotes_test.go) covers
+SQLite [TestQuotedFileIdentity](examples/once/chat/quotes_test.go) covers
 forgery, revocation, renames, replacement, stale edits and deletion.
 Removing the room predicate with a Go overlay let a dual member reuse a
 quote and failed the test. Two migration round trips preserved the file
@@ -5600,7 +5600,7 @@ query after authentication. The write reads memberships before and
 after and broadcasts in one statement. End-to-end SQL counts and
 large-room fanout costs remain unmeasured.
 
-[The room matrix](examples/once/domain/room_matrix_test.go) compares
+[The room matrix](examples/once/chat/room_matrix_test.go) compares
 504 writes with a three-bit membership model. It crosses three room
 types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
@@ -5720,7 +5720,7 @@ sidebar link without replacing the timeline. Once’s involvement, mention
 and push suites passed 111 assertions in 19 cases. Grail saves the
 preference. Browser push delivery remains open.
 
-[Presence](examples/once/domain/presence_test.go) checks 96 unread
+[Presence](examples/once/chat/presence_test.go) checks 96 unread
 transitions across room types, notification modes, senders, prior state
 and the microseconds around expiry. Expiring at equality broke the
 boundary cases. [Chromium](examples/once/web/testdata/presence.mjs)
@@ -5756,7 +5756,7 @@ closes only older notifications for that room, even after a reconnect
 with no badge. TestRoomRead rejects the broadcast and checks that the
 read rolls back. These checks do not exercise push delivery.
 
-[Subscription registration](examples/once/domain/push_test.go) checks
+[Subscription registration](examples/once/accounts/push_test.go) checks
 concurrent tabs, revocation during DNS, password rotation and deactivation.
 Moving the session check before DNS let a signed-out request succeed and
 failed TestPushRegistration. Once passed 147 assertions in 45 subscription
@@ -5768,7 +5768,7 @@ account scoping and deletion. [Moderation](examples/once/web/moderation_test.go)
 through ban and unban. Once passed 64 assertions across 15 room push and
 ban cases.
 
-[Offline delivery](examples/once/domain/notifications_test.go) exercises
+[Offline delivery](examples/once/chat/notifications_test.go) exercises
 the SQLite worker with a capture callback. Removing the ban check in
 an overlay delivered two unwanted notifications. Removing the renewal
 check deleted a resynced device. Both regressions failed as expected.
@@ -5830,7 +5830,7 @@ the same two-frame WebP unchanged. Before [frame validation](storage/webp.go),
 Go read its dimensions but rejected the image. [Storage tests](storage/file_test.go)
 cover truncation, corrupt later frames, alpha and the frame limit.
 
-[Signed emoji](examples/once/domain/mentions_test.go) shares one lookup
+[Signed emoji](examples/once/chat/mentions_test.go) shares one lookup
 with mentions per page. Swapping the emoji verifier for the user verifier
 accepted a forged type and failed the test. Deletion followed by name
 reuse leaves a missing attachment. The [gallery](examples/sqlite/gallery_test.go)
@@ -5845,7 +5845,7 @@ keeps its meaning. The browser checks image revalidation (304 then 404)
 and reconnect after deletion. The original signed slot shows ☒ and the
 quote shows the literal name.
 
-[Literal shortcodes](examples/once/domain/shortcodes_test.go) follow the
+[Literal shortcodes](examples/once/chat/shortcodes_test.go) follow the
 current name on reload. Both ports use [ReplaceText](richtext/replace.go)
 to keep attributes and code intact. Allowing replacement inside code
 failed both the framework and SQLite regressions. The display fuzzer now
@@ -5853,9 +5853,9 @@ checks that decoding and re-escaping text preserves sanitized markup.
 Once’s helper and room controller passed 21 assertions in seven tests.
 The SQLite port generates the emoji ranges from Once’s String#all_emoji?
 on Ruby 4.0.10. Chromium clicks a suggestion and compares the resulting
-image height to an inline emoji. [Boost writes](examples/once/domain/boosts_test.go) check revoked access,
+image height to an inline emoji. [Boost writes](examples/once/chat/boosts_test.go) check revoked access,
 owner-only deletion and rollback on failed append and removal broadcasts.
-[Room cleanup](examples/once/domain/destroy_room_test.go) checks the boost
+[Room cleanup](examples/once/chat/destroy_room_test.go) checks the boost
 count after each interrupted delete and retry. [ScanRow](examples/sqlite/scan_row_test.go)
 covers the pool and the managed savepoint whose QueryRowContext methods
 return different types. The shared read removes manual cursor handling
@@ -5921,7 +5921,7 @@ failed the [alpha regression](storage/webp/thumbnail_test.go). Chromium
 decoded a profile upload and checked its MIME type. A fresh SQLite shop
 served a 40×50 preview from an 80×100 PNG through public imports.
 Both ports use a per-room stream. Grail commits the event with its boost.
-[Permalinks](examples/once/domain/history_test.go) read the anchor and
+[Permalinks](examples/once/chat/history_test.go) read the anchor and
 boosts in two queries on one WAL snapshot. Bypassing sqlite.Snapshot
 lost both boosts during a concurrent deletion and exposed a later rename
 in [Inventory](examples/sqlite/snapshot_test.go). [Ban cleanup](examples/once/web/moderation_test.go)
@@ -5995,7 +5995,7 @@ to 47,136,450 bytes. Build time remains unmeasured. The HTTP regression
 also checks an identity signed before a server restart and access after
 membership removal.
 
-[Room mentions](examples/once/domain/mentions_test.go) check forged,
+[Room mentions](examples/once/chat/mentions_test.go) check forged,
 cross-room and revoked references, Unicode matching and renames.
 Removing the room predicate in an overlay allowed a cross-room write.
 Seven upstream autocomplete and composer tests passed (35 assertions).
@@ -6092,7 +6092,7 @@ checks the direct-only permission exception and the empty welcome page.
 [Chromium](examples/once/web/testdata/room.mjs) cancels a deletion, accepts
 it, then checks both the sender and a connected reader leave the room.
 
-[Cleanup](examples/once/domain/destroy_room_test.go) injects failed enqueue
+[Cleanup](examples/once/chat/destroy_room_test.go) injects failed enqueue
 and second-message delete errors. With the writer released between deletes,
 the retry has two messages left. Three temporary Go overlays broke the
 tests as expected. Keeping the room open admitted later signups, treating
@@ -6122,7 +6122,7 @@ retry after timing out during sign-in.
 [Chromium](examples/once/web/testdata/preview.mjs) intercepts the unfurl
 response with a real signed fixture and serves a local image. It checks a
 quoted image attribute, posting, reload, card width and reply text.
-[SQLite](examples/once/domain/preview_test.go) rejects a changed token
+[SQLite](examples/once/chat/preview_test.go) rejects a changed token
 and checks that a submitted caption cannot replace the signed title.
 The generated shop used WithPlainText for a catalog photo caption.
 These tests do not contact public sites or compare screenshots pixel by pixel.
@@ -6240,7 +6240,7 @@ second tab starting a ping. It caught the old page navigation and a
 a message refresh picks up another user's name and uploaded avatar.
 A profile edit alone does not broadcast to every account member.
 
-The [sidebar](examples/once/domain/shared_rooms.go) uses two reads in one
+The [sidebar](examples/once/chat/shared_rooms.go) uses two reads in one
 snapshot. The second read combines suggestions with direct participants.
 TestSidebarParticipants checks self pings through five other people.
 The Chromium check caught group portraits rendered at 48 px instead
@@ -6332,7 +6332,7 @@ tests count surviving files across retries. TestRoomPush checks the
 filename fallback and caption precedence. A generated SQLite shop
 accepted a photo-only form using a typed multipart header. It also
 accepted 2 MiB with a 3 MiB multipart budget and rejected a 129-byte
-ordinary body under a 128-byte limit. [File parts](examples/once/domain/files_test.go)
+ordinary body under a 128-byte limit. [File parts](examples/once/chat/files_test.go)
 cover second-insert failure, exact reads across boundaries and revoked
 membership between reads. With one database connection, TestLargeMessageFile
 revoked access during a slow HTTP write and stopped at 1 MiB. Bypassing
@@ -6392,14 +6392,14 @@ A generated shop used Once's clip.mp4, clip-hevc.mov and alpha-centuri.mov.
 The MP4 needed no copy, ffprobe found H.264 and AAC after conversion,
 and remuxing preserved the encoded video checksum. A playlist failed.
 
-[SQLite](examples/once/domain/media_test.go) covers edits and deletion
+[SQLite](examples/once/chat/media_test.go) covers edits and deletion
 during conversion, failed rendering, revocation between parts and
 competing deliveries. Removing the final preview guard in a Go overlay
 replaced the winning poster and rendered twice. The regression failed.
 
 ### Campfire recent searches
 
-[TestRecentSearches](examples/once/domain/search_test.go) reproduces the
+[TestRecentSearches](examples/once/chat/search_test.go) reproduces the
 ten entries returned by a live Once transaction after 13 submissions
 including repeats. Once's search controller, searchable message and user
 tests passed 113 assertions across 33 tests. The SQLite regression also
@@ -6409,13 +6409,13 @@ after deactivation and failed the regression.
 
 ### Campfire message search
 
-[TestMessageSearch and TestSearchPlan](examples/once/domain/search_test.go)
+[TestMessageSearch and TestSearchPlan](examples/once/chat/search_test.go)
 check the last 100 reachable matches, an older filename behind 1,100
 private hits, revocation, rollback, replacement text and literal operator
 words. SQLite used an ordered FTS5 scan, covering membership index and
 primary-key lookups without a temporary sort. Removing the membership
 join returned 100 private messages instead of the single visible file
-and failed the regression. [Mentions](examples/once/domain/mentions_test.go)
+and failed the regression. [Mentions](examples/once/chat/mentions_test.go)
 check label privacy before and after reindexing. [Ban cleanup](examples/once/web/moderation_test.go)
 checks the index count at failure, retry and completion.
 
@@ -6447,7 +6447,7 @@ The [browser replay](examples/once/web/testdata/search.mjs) checks both
 day breaks, removal of the midnight post before Cable catches up, and
 ungrouped search hits in the room's palette. The browser owns local
 time and grouping. Campfire selects portrait metadata with the author
-and keeps signing keys out of rendered posts. The [permalink checks](examples/once/domain/history_test.go)
+and keeps signing keys out of rendered posts. The [permalink checks](examples/once/chat/history_test.go)
 still require an indexed lookup and two reads in one snapshot.
 Single-line results measured 87 CSS pixels apart in Once at both
 375 and 1280 pixels. The replay failed at 78 in Grail and now checks
@@ -6459,7 +6459,7 @@ TestBrowserSearch. The [direct link probe](examples/once/testdata/grail_search_t
 keeps punctuation in the input and replaces it with spaces in the heading.
 TestSearches caught both the raw heading and an extra punctuation-only heading.
 The eight Message::Searchable cases and MessageTest
-line 102 map to [TestMessageSearch and TestSearchPlan](examples/once/domain/search_test.go).
+line 102 map to [TestMessageSearch and TestSearchPlan](examples/once/chat/search_test.go).
 Grail edits the message directly and tests filename replacement with
 SQL. There is no separate Action Text row. Renaming the FTS table during
 boost writes checks that text and file reactions leave the index alone.
@@ -6555,12 +6555,12 @@ forms. The form received 503 during the import and 201 after release.
 [Bot history](examples/once/web/bot_history_test.go) walks 82 messages
 with identical timestamps in both directions. Grail breaks ties by ID.
 Removing the extra row from the query lost the next link and failed the
-test. [A second WAL connection](examples/once/domain/history_test.go)
+test. [A second WAL connection](examples/once/chat/history_test.go)
 deletes a post between the count and page reads. The first snapshot sees
 both and the next sees neither. Once's bot controller, message pagination
 and room counter suites passed 38 tests with 134 assertions.
 
-[TestReplacedVideo](examples/once/domain/media_test.go) swaps a same-size
+[TestReplacedVideo](examples/once/chat/media_test.go) swaps a same-size
 attachment while the codec runs. Before checking file identity, both the
 download and the codec read replacement bytes and the old poster attached
 to the new file. All three operations now stop at the replacement.
@@ -6582,7 +6582,7 @@ propagates source errors, rewinds and leaves no temporary directory entry.
 A generated shop imported a seven-byte HTTP recording, identified it
 without consuming it and rejected the same response at six bytes.
 
-[Webhook delivery](examples/once/domain/webhooks_test.go) checks signed
+[Webhook delivery](examples/once/chat/webhooks_test.go) checks signed
 mentions, direct rooms, HTTP replies, file limits and six revocations
 during a request with one database connection. Replacing the consuming
 DELETE with a SELECT produced three messages on replay instead of two.
@@ -6673,7 +6673,7 @@ forces a fresh document and composer.
 ### Campfire device transfers
 
 Once’s transfer, profile and QR suites passed 38 cases with 156 assertions.
-[Transfer tests](examples/once/domain/transfers_test.go) replay a ban and
+[Transfer tests](examples/once/accounts/transfers_test.go) replay a ban and
 password change after lookup. Removing the expiry check after session
 creation let a four-hour-old link commit. A forced insert failure
 [reported the route pattern](examples/once/web/transfers_test.go)

@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -16,7 +16,7 @@ type Manifest struct {
 }
 
 func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
-	page, err := domain.SignInPage(ctx, c.DB)
+	page, err := accounts.SignInPage(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}

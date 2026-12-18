@@ -81,6 +81,26 @@ The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.
 
+## Where to put a change
+
+[Accounts](accounts) owns identities, sessions, credentials and registered
+devices. [Chat](chat) owns rooms, membership and messages. Assign each
+table to one package in [grail.json](grail.json). SQLite enforces foreign
+keys between packages. For example, [room access](chat/rooms.go) joins
+memberships to active users in one query. Banning a user preserves the
+membership and immediately denies access.
+
+Follow the transaction when a change affects both packages.
+[Registration](accounts/setup.go) grants open rooms before issuing a
+session. [Banning](accounts/moderation.go) revokes sessions and enqueues
+message cleanup with a cutoff. [Chat](chat/moderation.go) deletes only
+messages through that cutoff and broadcasts the removals.
+
+For notifications, [posting](chat/messages.go) queues work in the same
+transaction as the message. [Recipient selection](chat/notifications.go)
+depends on room membership, mentions and presence. [Device expiry](accounts/push.go)
+checks whether the device registered again during delivery.
+
 ## Import Slack or Discord history
 
 With the worker running, sign in as an administrator and
@@ -266,14 +286,14 @@ logs and analytics. QR URLs encode the entire link. Grail's request
 reporter records the matched route pattern. Configure proxies separately.
 
 Keep SQL in the domain. [Rooms](web/rooms.go) passes the signed-in user
-to [membership-scoped lookups](domain/rooms.go). The
+to [membership-scoped lookups](chat/rooms.go). The
 [connection](web/channel.go) checks the session and the room channel
 checks access at subscription and before each delivery.
 
 ## Coverage
 
 Compare the upstream first-run controller and model tests with
-[TestFirstRun](web/first_run_test.go) and [the setup race](domain/setup_test.go).
+[TestFirstRun](web/first_run_test.go) and [the setup race](accounts/setup_test.go).
 SQLite reserves the singleton account and inserts the user, optional
 avatar, room, membership and session in one transaction. A failure at the
 session insert leaves setup open. An encrypted, process-local flash cookie
@@ -346,7 +366,7 @@ Selecting the same people again opens the same conversation. A direct
 conversation cannot become an open or closed room. Choose **Settings for this Ping**
 to delete it for everyone. Any participant can do this. Only the creator
 or an administrator who belongs to a shared room can delete it from its
-edit page. [Deletion](domain/destroy_room.go) closes an open room before
+edit page. [Deletion](chat/destroy_room.go) closes an open room before
 removing memberships so new signups cannot join while cleanup is pending.
 Use the bell to cycle between mentions, all messages, off and hidden.
 Hiding a room removes the sidebar link on your other devices. You can
@@ -386,7 +406,7 @@ After five seconds in the background a tab stops
 marking that room as read. A second visible tab keeps the room active.
 
 [Room forms](web/room_forms.go) take their room type from the route.
-[The domain](domain/shared_rooms.go) checks access, changes membership
+[Chat](chat/shared_rooms.go) checks access, changes membership
 and signals affected users in one SQLite write transaction. The browser
 fetches its own authorized room list on subscription and on each signal.
 Room data stays out of notifications.
@@ -406,7 +426,7 @@ code. You can correct a rejected signup without requesting another link.
 Reopening a used link in another browser still requires sign-in. Existing
 members receive a sign-in link with their email filled in and a link to
 request a password reset. [All three account emails](testdata/mailer-cases.txt)
-use paired [HTML and plain text templates](domain/account_mailer).
+use paired [HTML and plain text templates](accounts/account_mailer).
 Rotating the code
 invalidates outstanding signup links. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process

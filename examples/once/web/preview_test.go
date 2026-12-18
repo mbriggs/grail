@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/opengraph"
 	"github.com/mbriggs/grail/internal/testcases"
 )
@@ -14,7 +14,7 @@ import (
 func TestBrowserLinkPreview(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	matches, err := (domain.UserSearch{RoomID: 2, Query: "Kevin"}).Suggestions(t.Context(), db, 1)
+	matches, err := (chat.UserSearch{RoomID: 2, Query: "Kevin"}).Suggestions(t.Context(), db, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal("archive mention", err)
 	}
@@ -36,7 +36,7 @@ func TestBrowserLinkPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	card, err := domain.PreviewLink(t.Context(), db, "chat.example", opengraph.Preview{
+	card, err := chat.PreviewLink(t.Context(), db, "chat.example", opengraph.Preview{
 		Title: "A normal looking link", Description: "No <b>markup</b>", URL: "https://news.example/article",
 		Image: `https://img.example/photo.png?from=" style="outline:9px solid red`,
 	})

@@ -1,0 +1,469 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/opengraph"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/signed"
+	"golang.org/x/text/cases"
+)
+
+var messageLinks = richtext.LinkPolicy{LocalPaths: true, Mailto: true}
+
+type Suggestion struct {
+	ID     int64  `json:"value"`
+	Name   string `json:"name"`
+	Token  string `json:"sgid"`
+	Avatar string `json:"avatar_url"`
+}
+
+type attachmentKeys struct {
+	user, emoji, file *signed.Verifier[string]
+	preview           *signed.Verifier[opengraph.Preview]
+}
+
+func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error) {
+	key, err := accounts.SigningSecret(ctx, db)
+	if err != nil {
+		return attachmentKeys{}, err
+	}
+	user, err := signed.New[string]("campfire/user", key)
+	if err != nil {
+		return attachmentKeys{}, err
+	}
+	emoji, err := signed.New[string]("campfire/custom-emoji", key)
+	if err != nil {
+		return attachmentKeys{}, err
+	}
+	file, err := signed.New[string]("campfire/message-file", key)
+	if err != nil {
+		return attachmentKeys{}, err
+	}
+	preview, err := signed.New[opengraph.Preview]("campfire/preview", key)
+	return attachmentKeys{user, emoji, file, preview}, err
+}
+
+// Quote issues a reference only for the file the reader actually saw.
+func (ref MessageRef) Quote(ctx context.Context, db *sql.DB, file string) (string, error) {
+	var id string
+	if err := sqlite.ScanRow(ctx, db, "SELECT f.file_id FROM message_files f"+fileAccess+" AND f.file_id=?", []any{ref.Room, ref.ID, ref.Viewer.UserID, file}, &id); err != nil {
+		return "", err
+	}
+	keys, err := attachmentSigners(ctx, db)
+	if err != nil {
+		return "", err
+	}
+	token, err := keys.file.Sign(id, time.Time{})
+	if err != nil {
+		return "", err
+	}
+	return "file." + token, nil
+}
+
+type UserSearch struct {
+	RoomID int64
+	Query  string
+	Page   int32
+	Count  bool // Continue past the page for clients that request a total.
+}
+
+type SuggestionPage struct {
+	Users []Suggestion
+	Total int64
+	More  bool
+}
+
+func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
+	scope := " WHERE u.status='active'"
+	var args []any
+	if s.RoomID != 0 {
+		if _, err := RoomHeader(ctx, db, viewer, s.RoomID); err != nil {
+			return SuggestionPage{}, err
+		}
+		scope = ` JOIN memberships m ON u.id=m.user_id
+ JOIN memberships viewer ON viewer.room_id=m.room_id AND viewer.user_id=?
+ WHERE m.room_id=? AND u.status='active'`
+		args = []any{viewer, s.RoomID}
+	}
+	keys, err := attachmentSigners(ctx, db)
+	if err != nil {
+		return SuggestionPage{}, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,`+accounts.AvatarFields+` FROM users u`+accounts.AvatarJoins+scope+` ORDER BY lower(u.name),u.id`, args...)
+	if err != nil {
+		return SuggestionPage{}, err
+	}
+	defer rows.Close()
+	fold := cases.Fold()
+	query := fold.String(s.Query)
+	const size = 20
+	offset := int64(max(s.Page, 1)-1) * size
+	page := SuggestionPage{Users: []Suggestion{}}
+	for (s.Count || len(page.Users) < size) && rows.Next() {
+		var id int64
+		var name string
+		var link accounts.AvatarLink
+		if err := rows.Scan(&id, &name, &link.Secret, &link.Version); err != nil {
+			return SuggestionPage{}, err
+		}
+		// SQLite TEXT can contain malformed bytes from an imported directory.
+		name = strings.ToValidUTF8(name, "\uFFFD")
+		if !strings.Contains(fold.String(name), query) {
+			continue
+		}
+		page.Total++
+		if page.Total <= offset || len(page.Users) == size {
+			continue
+		}
+		token, err := keys.user.Sign(strconv.FormatInt(id, 10), time.Time{})
+		if err != nil {
+			return SuggestionPage{}, err
+		}
+		avatar, err := link.Path(id, name)
+		if err != nil {
+			return SuggestionPage{}, err
+		}
+		page.Users = append(page.Users, Suggestion{ID: id, Name: name, Token: token, Avatar: avatar})
+	}
+	page.More = page.Total > offset+size
+	return page, rows.Err()
+}
+
+type EmojiSuggestion struct {
+	Emoji
+	Token string
+}
+
+func (e EmojiSuggestion) Image() template.HTML {
+	return emojiImageTag(strconv.FormatInt(e.ID, 10), e.Shortcode())
+}
+
+func (e EmojiSuggestion) Attachment() template.HTML {
+	return emojiAttachment(strconv.FormatInt(e.ID, 10), e.Shortcode())
+}
+
+func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSuggestion, error) {
+	keys, err := attachmentSigners(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(query) == "" {
+		query = ""
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id,name FROM custom_emojis WHERE instr(name,?1)>0
+ ORDER BY instr(name,?1)=1 DESC,name LIMIT 20`, strings.ToLower(query))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []EmojiSuggestion
+	for rows.Next() {
+		var e EmojiSuggestion
+		if err := rows.Scan(&e.ID, &e.Name); err != nil {
+			return nil, err
+		}
+		token, err := keys.emoji.Sign(strconv.FormatInt(e.ID, 10), time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		// A colon here looks like a URL scheme to the editor sanitizer.
+		e.Token = "emoji." + token
+		list = append(list, e)
+	}
+	return list, rows.Err()
+}
+
+var ErrBody = errors.New("invalid message body")
+
+// Scan a whole page together. Plain messages need no key or user lookup.
+func (cards previews) scan(ctx context.Context, db sqlite.DB, sources []string, archiveHost string) ([]richtext.Document, error) {
+	var signers attachmentKeys
+	var keyErr error
+	load := func() error {
+		if signers.user == nil && keyErr == nil {
+			signers, keyErr = attachmentSigners(ctx, db)
+		}
+		return keyErr
+	}
+	if archiveHost != "" {
+		for i, source := range sources {
+			if !strings.Contains(source, opengraph.ContentType) {
+				continue
+			}
+			if err := load(); err != nil {
+				return nil, err
+			}
+			converted, err := signers.importCard(archiveHost, source)
+			if err != nil {
+				return nil, err
+			}
+			sources[i] = converted
+		}
+	}
+	docs, err := messageLinks.ScanMany(sources, func(token string) (string, error) {
+		if err := load(); err != nil {
+			return "", err
+		}
+		if raw, ok := strings.CutPrefix(token, "file."); ok {
+			id, err := signers.file.Verify(raw)
+			return "file:" + id, err
+		}
+		if raw, ok := strings.CutPrefix(token, "emoji."); ok {
+			id, err := signers.emoji.Verify(raw)
+			return "emoji:" + id, err
+		}
+		if raw, ok := strings.CutPrefix(token, "preview."); ok {
+			card, err := signers.preview.Verify(raw)
+			if err != nil {
+				return "", err
+			}
+			if archiveHost != "" {
+				card = card.ForHost(archiveHost)
+			}
+			id := "preview:" + strconv.Itoa(len(cards))
+			cards[id] = card
+			return id, nil
+		}
+		return signers.user.Verify(token)
+	})
+	if keyErr != nil {
+		return nil, keyErr
+	}
+	if err != nil {
+		return nil, ErrBody
+	}
+	return docs, nil
+}
+
+type attachments struct {
+	previews
+	images map[string]string
+}
+
+// Deduplicate signature checks across the page, but never share a visibility
+// decision across rooms. Search can return the same token in several rooms.
+func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
+	docs, err := a.scan(ctx, db, sources, archiveHost)
+	if err != nil {
+		return nil, err
+	}
+	bodies := make([]messageBody, len(docs))
+	ids := make(map[int64][]string)
+	labels := make(map[int64]map[string]string)
+	for i, doc := range docs {
+		room := roomAt(i)
+		refs := doc.References()
+		if len(refs) > 0 && labels[room] == nil {
+			labels[room] = make(map[string]string)
+		}
+		for _, id := range refs {
+			if card, ok := a.previews[id]; ok {
+				labels[room][id] = card.Title
+				doc = doc.WithPlainText(a.previews.plainText)
+			} else if _, seen := labels[room][id]; !seen && id != "" {
+				labels[room][id] = ""
+				ids[room] = append(ids[room], id)
+			}
+		}
+		bodies[i] = messageBody{cards: a.previews, doc: doc.WithMissing(missingAttachment), labels: labels[room]}
+	}
+	if len(ids) != 0 {
+		if err := a.loadLabels(ctx, db, ids, labels); err != nil {
+			return nil, err
+		}
+	}
+	return bodies, nil
+}
+
+// Walk the requested pairs first, then probe the membership and file indexes.
+const attachmentLabels = `WITH wanted(room,id) AS (
+ SELECT CAST(r.key AS INTEGER), ref.value FROM json_each(?) r CROSS JOIN json_each(r.value) ref
+ )
+ SELECT w.room,w.id,u.name,0 FROM wanted w
+ CROSS JOIN memberships m ON m.room_id=w.room AND m.user_id=w.id
+ JOIN users u ON u.id=m.user_id AND u.status='active'
+ UNION ALL SELECT w.room,w.id,':'||e.name||':',0 FROM wanted w
+ CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'
+ UNION ALL SELECT w.room,w.id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END
+ FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)
+ JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
+
+func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64][]string, labels map[int64]map[string]string) error {
+	keys, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := db.QueryContext(ctx, attachmentLabels, string(keys))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		var room, message int64
+		if err := rows.Scan(&room, &id, &name, &message); err != nil {
+			return err
+		}
+		labels[room][id] = name
+		if message != 0 {
+			a.images[id] = fmt.Sprintf("/rooms/%d/messages/%d/attachment?preview&file=%s", room, message, strings.TrimPrefix(id, "file:"))
+		}
+	}
+	return rows.Err()
+}
+
+func missingAttachment(id string) string {
+	if strings.HasPrefix(id, "file:") {
+		return "[file unavailable]"
+	}
+	if strings.HasPrefix(id, "emoji:") {
+		return "☒"
+	}
+	return "@someone"
+}
+
+func emojiImageTag(id, label string) template.HTML {
+	alt := template.HTMLEscapeString(label)
+	return template.HTML(`<img class="custom-emoji" src="/account/custom_emojis/` + template.HTMLEscapeString(id) + `" alt="` + alt + `" title="` + alt + `" loading="lazy">`)
+}
+
+func emojiAttachment(number, label string) template.HTML {
+	return emojiImageTag(number, label) + template.HTML(`<span class="for-screen-reader" aria-hidden="true">`+template.HTMLEscapeString(label)+`</span>`)
+}
+
+func mention(label string) template.HTML {
+	return template.HTML(`<span class="mention">` + template.HTMLEscapeString(label) + `</span>`)
+}
+
+func (b messageBody) editable() (richtext.Content, error) {
+	return b.doc.EditorWith(b.labels, "@someone", func(id, label string) (string, template.HTML, error) {
+		if strings.HasPrefix(id, "file:") {
+			return "application/vnd.campfire.file", template.HTML(template.HTMLEscapeString(label)), nil
+		}
+		if card, ok := b.cards[id]; ok {
+			return opengraph.ContentType, card.HTML(), nil
+		}
+		if number, ok := strings.CutPrefix(id, "emoji:"); ok {
+			return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
+		}
+		return "application/vnd.campfire.mention", mention(label), nil
+	})
+}
+
+func (a attachments) displayAttachment(id, label string) (template.HTML, error) {
+	if strings.HasPrefix(id, "file:") {
+		name := template.HTMLEscapeString(label)
+		var image string
+		if src := a.images[id]; src != "" {
+			image = `<img loading="lazy" alt="" src="` + template.HTMLEscapeString(src) + `">`
+		}
+		return template.HTML(`<span class="quoted-file">` + image + name + `</span>`), nil
+	}
+	if card, ok := a.previews[id]; ok {
+		return card.HTML(), nil
+	}
+	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
+		return emojiImageTag(number, label), nil
+	}
+	return mention(label), nil
+}
+
+type messageBody struct {
+	cards   previews
+	doc     richtext.Document
+	labels  map[string]string
+	content Body
+}
+
+// Push and import quotes need no HTML rendering or shortcode lookup.
+func resolveBody(ctx context.Context, db sqlite.DB, room int64, source string) (messageBody, error) {
+	a := attachments{previews{}, make(map[string]string)}
+	bodies, err := a.resolve(ctx, db, func(int) int64 { return room }, []string{source}, "")
+	if err != nil {
+		return messageBody{}, err
+	}
+	return bodies[0], nil
+}
+
+// Quotes, notifications and webhook text include @names. Only a webhook omits
+// its recipient, identified by the signed slot rather than its label.
+func (b messageBody) plain(omit string) (string, error) {
+	content, err := b.doc.WithPlainText(func(id, label string) string {
+		if id == omit || strings.HasPrefix(id, "preview:") {
+			return ""
+		}
+		if !strings.Contains(id, ":") {
+			return "@" + label
+		}
+		return label
+	}).Display(b.labels, "@someone")
+	return content.Text, err
+}
+
+func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
+	return pageBodies(ctx, db, func(int) int64 { return room }, sources, archiveHost)
+}
+
+func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
+	cards := previews{}
+	a := attachments{cards, make(map[string]string)}
+	bodies, err := a.resolve(ctx, db, roomAt, sources, archiveHost)
+	if err != nil {
+		return nil, err
+	}
+	contents := make([]*Body, len(bodies))
+	for i, b := range bodies {
+		body, err := b.doc.DisplayWith(b.labels, "@someone", a.displayAttachment)
+		if err != nil {
+			return nil, err
+		}
+		ids := b.doc.References()
+		if len(ids) == 1 {
+			if card, ok := cards[ids[0]]; ok && card.Matches(body.Text) {
+				body.HTML = card.HTML()
+			}
+		}
+		bodies[i].content = Body{Content: body, ordinary: len(ids) == 0}
+		contents[i] = &bodies[i].content
+	}
+	return bodies, expandShortcodes(ctx, db, contents)
+}
+
+type preparedBody struct {
+	refs              []string
+	markup, indexText string
+	display           Body
+}
+
+// Resolve and authorize submitted references inside the message transaction.
+func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (preparedBody, error) {
+	// Action Text strips the source before parsing, preserving spaces inside tags.
+	input = strings.Trim(input, " \t\n\r\v\f")
+	bodies, err := messageBodies(ctx, tx, room, []string{input}, "")
+	if err != nil {
+		return preparedBody{}, err
+	}
+	body := bodies[0]
+	refs := body.doc.References()
+	for _, id := range refs {
+		if body.labels[id] == "" {
+			return preparedBody{}, ErrBody
+		}
+	}
+	if strings.TrimSpace(body.content.Text) == "" {
+		return preparedBody{}, ErrBody
+	}
+	markup, text, err := body.doc.Stored(body.labels, "@someone", "@")
+	return preparedBody{refs, markup, text, body.content}, err
+}

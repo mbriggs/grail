@@ -6,7 +6,7 @@ import (
 	"mime/multipart"
 	"net/url"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
@@ -16,13 +16,13 @@ import (
 
 type Registration struct {
 	Access
-	input         domain.Registration
+	input         accounts.Registration
 	VerifiedEmail string
 	token         string
 }
 
 type registrationInput struct {
-	domain.Registration
+	accounts.Registration
 	Photo *multipart.FileHeader `db:"avatar"`
 }
 
@@ -51,10 +51,10 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 	if c.VerifiedEmail != "" {
 		fields = verifiedFields
 	}
-	initial := registrationInput{Registration: domain.Registration{Email: c.VerifiedEmail}}
+	initial := registrationInput{Registration: accounts.Registration{Email: c.VerifiedEmail}}
 	input, err := web.FormEdit(c.Request, fields)(initial)
 	if err != nil {
-		return c.redirectAlert(c.FormPath(), domain.ErrRegistration.Error())
+		return c.redirectAlert(c.FormPath(), accounts.ErrRegistration.Error())
 	}
 
 	c.input = input.Registration
@@ -84,7 +84,7 @@ func (c *ApplicationController) avatar(file *multipart.FileHeader, dst *[]byte, 
 }
 
 func (c *Registration) registered(token string, err error) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, domain.ErrRegistration) {
+	if report.Single(err) && errors.Is(err, accounts.ErrRegistration) {
 		return c.redirectAlert(c.FormPath(), err.Error())
 	}
 	if err != nil {

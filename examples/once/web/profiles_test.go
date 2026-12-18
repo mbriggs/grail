@@ -17,7 +17,7 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/mbriggs/grail/actioncable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -34,11 +34,11 @@ func TestProfileCredentials(t *testing.T) {
 	if err := png.Encode(&avatar, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse", Avatar: avatar.Bytes()})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse", Avatar: avatar.Bytes()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := domain.SignIn(ctx, db, "ada@example.org", "correct horse", "")
+	other, err := accounts.SignIn(ctx, db, "ada@example.org", "correct horse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +89,11 @@ func TestProfileCredentials(t *testing.T) {
 	}
 	update(url.Values{"user[email_address]": {"wrong@example.org"}, "user[name]": {"Bad"}}, 302)
 	update(url.Values{"user[password]": {"wrong"}, "user[password_challenge]": {"wrong"}}, 302)
-	u, err := domain.Users.Find(ctx, db, 1)
+	u, err := accounts.Users.Find(ctx, db, 1)
 	if err != nil || u.Name != "Ada" || u.Email() != "ada@example.org" || u.Role != "administrator" {
 		t.Fatal("unauthorized change", err)
 	}
-	if _, err := domain.Resume(ctx, db, other); err != nil {
+	if _, err := accounts.Resume(ctx, db, other); err != nil {
 		t.Fatal(err)
 	}
 	change := url.Values{"user[password]": {"second password"}, "user[password_challenge]": {"correct horse"}, "user[email_address]": {"NEW@example.org"}}
@@ -101,7 +101,7 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	update(change, 500)
-	if _, err := domain.Resume(ctx, db, other); err != nil {
+	if _, err := accounts.Resume(ctx, db, other); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
@@ -117,7 +117,7 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal("missing updated address")
 	}
 	for _, old := range []string{token, other} {
-		if _, err := domain.Resume(ctx, db, old); !errors.Is(err, domain.ErrUnauthorized) {
+		if _, err := accounts.Resume(ctx, db, old); !errors.Is(err, accounts.ErrUnauthorized) {
 			t.Fatal("old session survived", err)
 		}
 	}
@@ -131,20 +131,20 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal("stale connection")
 	}
 	update(url.Values{"user[email_address]": {""}}, 302)
-	if u, err := domain.Users.Find(ctx, db, 1); err != nil || u.Email() != "new@example.org" {
+	if u, err := accounts.Users.Find(ctx, db, 1); err != nil || u.Email() != "new@example.org" {
 		t.Fatal("address cleared without a password", err)
 	}
 	update(url.Values{"user[email_address]": {""}, "user[password_challenge]": {"second password"}}, 302)
-	if u, err := domain.Users.Find(ctx, db, 1); err != nil || u.EmailAddress != nil {
+	if u, err := accounts.Users.Find(ctx, db, 1); err != nil || u.EmailAddress != nil {
 		t.Fatal("blank address should persist as NULL", err)
 	}
 	update(url.Values{"user[email_address]": {"ada@example.org"}, "user[password_challenge]": {"second password"}}, 302)
-	if u, err := domain.Users.Find(ctx, db, 1); err != nil || u.Email() != "ada@example.org" {
+	if u, err := accounts.Users.Find(ctx, db, 1); err != nil || u.Email() != "ada@example.org" {
 		t.Fatal("could not restore address", err)
 	}
 	update(url.Values{"user[password]": {"third password"}, "user[password_challenge]": {"second password"}}, 302)
 	client.Get(path, 200)
-	if _, err := domain.SignIn(ctx, db, "ada@example.org", "third password", ""); err != nil {
+	if _, err := accounts.SignIn(ctx, db, "ada@example.org", "third password", ""); err != nil {
 		t.Fatal("password-only rotation", err)
 	}
 }
@@ -180,11 +180,11 @@ func TestProfileChallengeLimit(t *testing.T) {
 	submit("Blocked", "new password", " ", blocked)
 	submit("Blocked", "new password", "secret123456", blocked)
 	submit("Blocked", "new password", "", "Enter your current password")
-	if u, err := domain.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
+	if u, err := accounts.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
 		t.Fatal("refused edit changed the user", err)
 	}
 	submit("Allowed", "", "", "✓")
-	if u, err := domain.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Allowed" {
+	if u, err := accounts.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Allowed" {
 		t.Fatal("ordinary edit throttled", err)
 	}
 	rejectOversizedAvatar(t, client, path, fields())
@@ -192,7 +192,7 @@ func TestProfileChallengeLimit(t *testing.T) {
 	foreign := fields()
 	foreign.Set("user[name]", "Blocked")
 	client.Post("/users/2/profile", foreign, 404)
-	if u, err := domain.Users.Find(t.Context(), db, 2); err != nil || u.Name != "<em>Kevin</em>" {
+	if u, err := accounts.Users.Find(t.Context(), db, 2); err != nil || u.Name != "<em>Kevin</em>" {
 		t.Fatal("edited another user", err)
 	}
 }
@@ -220,10 +220,10 @@ func TestProfileParameterShapes(t *testing.T) {
 		r.Header.Set("X-CSRF-Token", csrf)
 		client.Do(r, 400)
 	}
-	if u, err := domain.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
+	if u, err := accounts.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
 		t.Fatal("partial edit survived a malformed credential", err)
 	}
-	if _, err := domain.Resume(t.Context(), db, token); err != nil {
+	if _, err := accounts.Resume(t.Context(), db, token); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -255,7 +255,7 @@ func TestAvatarVariants(t *testing.T) {
 	for _, invalid := range [][]byte{bitmap(t), oversized} {
 		upload(invalid)
 		client.Get(photo, 404)
-		if n, err := domain.Avatars.Count(t.Context(), db); err != nil || n != 0 {
+		if n, err := accounts.Avatars.Count(t.Context(), db); err != nil || n != 0 {
 			t.Fatal(n, err)
 		}
 	}
@@ -276,7 +276,7 @@ func TestAvatarVariants(t *testing.T) {
 	edit := fields()
 	edit.Set("user[name]", "Ada Lovelace")
 	client.Post(path, edit, 302)
-	user, err := domain.Users.Find(t.Context(), db, 1)
+	user, err := accounts.Users.Find(t.Context(), db, 1)
 	if err != nil || user.Name != "Ada Lovelace" {
 		t.Fatal(user.Name, err)
 	}

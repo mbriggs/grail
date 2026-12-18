@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
@@ -18,7 +18,7 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	query := c.Request.URL.Query()
-	ref := domain.MessageRef{Viewer: c.Viewer, Room: c.roomID, ID: id}
+	ref := chat.MessageRef{Viewer: c.Viewer, Room: c.roomID, ID: id}
 	if query.Has("quote") {
 		token, err := ref.Quote(ctx, c.DB, query.Get("quote"))
 		if err != nil {

@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -82,14 +83,14 @@ func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *web
 		}
 		return signedIn(t, app, token)
 	}
-	admin := session(domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
-	invite, err := domain.Invitations.Find(ctx, db, 1)
+	admin := session(accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
+	invite, err := accounts.Invitations.Find(ctx, db, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var links domain.InvitationsByMail
+	var links accounts.InvitationsByMail
 	join := func(name string) *webtest.Session {
-		return session(links.Join(ctx, db, invite.Code, "", domain.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
+		return session(links.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
 	}
 	return db, admin, join("grace"), join("pat")
 }
@@ -101,7 +102,7 @@ func TestRoomBroadcasts(t *testing.T) {
 	heads := func() (positions [3]int64) {
 		t.Helper()
 		for i := range positions {
-			n, err := log.Head(ctx, domain.DirectoryTopic(int64(i+1)))
+			n, err := log.Head(ctx, chat.DirectoryTopic(int64(i+1)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -134,7 +135,7 @@ func TestRoomBroadcasts(t *testing.T) {
 	save(creator, "POST", "/rooms/opens", "Garden", "/rooms/2", all)
 	save(guest, "PUT", "/rooms/opens/2", "Forbidden", "", [3]int64{})
 	save(creator, "PUT", "/rooms/opens/2", "Orchard", "/rooms/2", all)
-	room, err := domain.Rooms.Find(ctx, db, 2)
+	room, err := chat.Rooms.Find(ctx, db, 2)
 	if err != nil || room.Name != "Orchard" {
 		t.Fatal(room, err)
 	}
@@ -249,14 +250,14 @@ func TestRoomManagement(t *testing.T) {
 		}
 	}
 	guest.Get("/rooms/3", 404)
-	room, err := domain.Rooms.Find(ctx, db, 3)
-	if err != nil || room.Type != domain.Direct {
+	room, err := chat.Rooms.Find(ctx, db, 3)
+	if err != nil || room.Type != chat.Direct {
 		t.Fatal(room, err)
 	}
 	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[restrict_room_creation]": {"0", "1"}}, 302)
 	menu(creator, "/rooms/1", false)
 	menu(admin, "/rooms/1", true)
-	if _, err := (domain.RoomChange{Type: domain.Open, Name: "Stale"}).Save(ctx, db, 2, 0); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := (chat.RoomChange{Type: chat.Open, Name: "Stale"}).Save(ctx, db, 2, 0); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatalf("stale permission at insert: %v", err)
 	}
 	creator.Get(open+"/new", 403)
@@ -273,10 +274,10 @@ func TestRoomManagement(t *testing.T) {
 		t.Fatal(got)
 	}
 	creator.Get("/rooms/4", 404)
-	if worked, err := domain.RoomCleanup(db)(ctx); err != nil || !worked {
+	if worked, err := chat.RoomCleanup(db)(ctx); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
-	if _, err := domain.Rooms.Find(ctx, db, 4); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := chat.Rooms.Find(ctx, db, 4); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("direct room survived cleanup", err)
 	}
 	post(guest, "DELETE", direct+"/1", 302)
@@ -356,8 +357,8 @@ func TestRoomSelfRemoval(t *testing.T) {
 		owner.Post(path, fields, 404)
 	}
 	owner.Get("/rooms/2", 404)
-	room, err := domain.Rooms.Find(t.Context(), db, 2)
-	if err != nil || room.Name != "Just us" || room.Type != domain.Closed {
+	room, err := chat.Rooms.Find(t.Context(), db, 2)
+	if err != nil || room.Name != "Just us" || room.Type != chat.Closed {
 		t.Fatal(room, err)
 	}
 	other.Get("/rooms/2", 200)

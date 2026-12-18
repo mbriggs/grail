@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -44,7 +44,7 @@ func TestPushSubscriptions(t *testing.T) {
 	send(`{"other":{}}`, 400)
 	send(`{"push_subscription":null}`, 400)
 	send(`{"push_subscription":{"endpoint":"https://example.org/new","p256dh_key":"key","auth_key":"secret"}}`, 422)
-	if row, err := domain.PushSubscriptions.Find(t.Context(), db, 1); err != nil || row.UpdatedAt != 1 {
+	if row, err := accounts.PushSubscriptions.Find(t.Context(), db, 1); err != nil || row.UpdatedAt != 1 {
 		t.Fatal("invalid endpoint was refreshed", err)
 	}
 	client.Post(path, url.Values{"authenticity_token": {csrf}, "push_subscription[endpoint]": {"https://example.org/mine"}, "push_subscription[p256dh_key]": {"key"}, "push_subscription[auth_key]": {"secret"}}, 422)
@@ -59,11 +59,11 @@ func TestPushSubscriptions(t *testing.T) {
 			t.Fatal(w.Header())
 		}
 	}
-	rows, err := domain.PushSubscriptions.All(t.Context(), db)
+	rows, err := accounts.PushSubscriptions.All(t.Context(), db)
 	if err != nil || len(rows) != 1 || rows[0].UserID != 2 {
 		t.Fatal("cross-account delete", err)
 	}
-	if err := domain.SignOut(t.Context(), db, token, ""); err != nil {
+	if err := accounts.SignOut(t.Context(), db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	send(`{"push_subscription":{"endpoint":"https://example.org/new"}}`, 303)

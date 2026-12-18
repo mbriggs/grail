@@ -24,7 +24,7 @@ begin
     "boot" => "examples/once/internal/boot",
     "cache" => "cache", "view" => "internal/view", "richtext" => "richtext", "opengraph" => "examples/once/opengraph",
     "sqlite" => "record/sqlite", "worker" => "examples/once/cmd/worker", "mailer" => "mailer",
-    "web" => "examples/once/web", "domain" => "examples/once/domain",
+    "web" => "examples/once/web", "chat" => "examples/once/chat", "accounts" => "examples/once/accounts",
     "cli" => "cmd/grail", "framework" => "web", "reset" => "examples/once/cmd/reset-password",
     "push" => "webpush", "publichttp" => "publichttp", "actioncable" => "actioncable", "storage" => "storage", "media" => "storage/media", "inventory" => "examples/sqlite"
   }

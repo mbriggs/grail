@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/internal/boot"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -31,11 +31,11 @@ func TestAdminReset(t *testing.T) {
 	}
 	defer db.Close()
 	const email = "ada@example.org"
-	first, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: email, Password: "old password"})
+	first, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: email, Password: "old password"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := domain.SignIn(ctx, db, email, "old password", "")
+	second, err := accounts.SignIn(ctx, db, email, "old password", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestAdminReset(t *testing.T) {
 	}
 	exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'https://push.example.org','key','auth','agent',1,1)`)
-	remote, err := domain.RemoteUser(1).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: db}}.Shared())
+	remote, err := accounts.RemoteUser(1).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: db}}.Shared())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestAdminReset(t *testing.T) {
 		t.Fatal("accepted or exposed a password argument")
 	}
 	for _, input := range []string{"", "  \n", "first\nsecond", "trailing\r", strings.Repeat("茶", 25), "bad\x00"} {
-		if !errors.Is(reset(email, input), domain.ErrPassword) {
+		if !errors.Is(reset(email, input), accounts.ErrPassword) {
 			t.Fatal("accepted invalid password")
 		}
 	}
@@ -77,21 +77,21 @@ func TestAdminReset(t *testing.T) {
 	}
 	exec("DROP TRIGGER keep_push")
 	for _, token := range []string{first, second} {
-		if _, err := domain.Resume(ctx, db, token); err != nil {
+		if _, err := accounts.Resume(ctx, db, token); err != nil {
 			t.Fatal("lost session on rollback", err)
 		}
 	}
-	if _, err := domain.SignIn(ctx, db, email, "old password", ""); err != nil {
+	if _, err := accounts.SignIn(ctx, db, email, "old password", ""); err != nil {
 		t.Fatal("lost password on rollback", err)
 	}
 	password := strings.Repeat("茶", 24)
 	if err := reset("ADA@example.org", password+"\r\n"); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := domain.Sessions.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.Sessions.Count(ctx, db); err != nil || n != 0 {
 		t.Fatalf("remaining sessions %d: %v", n, err)
 	}
-	if n, err := domain.PushSubscriptions.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.PushSubscriptions.Count(ctx, db); err != nil || n != 0 {
 		t.Fatalf("remaining endpoints %d: %v", n, err)
 	}
 	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -99,10 +99,10 @@ func TestAdminReset(t *testing.T) {
 	if msg, err := remote.Next(wait); err != nil || msg.Position != 1 || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
 		t.Fatalf("disconnect %v: %v", msg, err)
 	}
-	if _, err := domain.SignIn(ctx, db, email, "old password", ""); !errors.Is(err, domain.ErrUnauthorized) {
+	if _, err := accounts.SignIn(ctx, db, email, "old password", ""); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("old password survived", err)
 	}
-	if _, err := domain.SignIn(ctx, db, email, password, ""); err != nil {
+	if _, err := accounts.SignIn(ctx, db, email, password, ""); err != nil {
 		t.Fatal(err)
 	}
 }

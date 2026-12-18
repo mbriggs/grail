@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -28,8 +28,8 @@ func (c *Transfers) Show(context.Context) (web.Submission, error) {
 
 func (c *Transfers) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	token, err := domain.AcceptTransfer(ctx, c.DB, r.PathValue("token"), sessionCookie.Token(r))
-	if report.Single(err) && errors.Is(err, domain.ErrUnauthorized) {
+	token, err := accounts.AcceptTransfer(ctx, c.DB, r.PathValue("token"), sessionCookie.Token(r))
+	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		return web.Head(http.StatusBadRequest), nil
 	}
 	if err != nil {
@@ -39,7 +39,7 @@ func (c *Transfers) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *ApplicationController) transfer(ctx context.Context, target int64) (string, error) {
-	token, err := domain.TransferToken(ctx, c.DB, c.UserID, target)
+	token, err := accounts.TransferToken(ctx, c.DB, c.UserID, target)
 	if err != nil {
 		return "", err
 	}

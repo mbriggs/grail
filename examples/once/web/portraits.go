@@ -10,12 +10,12 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *Avatars) portrait(p domain.Portrait) (web.Response, error) {
+func (c *Avatars) portrait(p accounts.Portrait) (web.Response, error) {
 	data := p.Data
 	photo := storage.Preview(data)
 	if photo == nil {
@@ -46,7 +46,7 @@ var avatarColors = [...]string{
 
 // Once uses Ruby /\b\w/. Boundaries recognize Unicode word characters
 // but only ASCII word initials can enter the SVG.
-func initials(p domain.Portrait) []byte {
+func initials(p accounts.Portrait) []byte {
 	var letters strings.Builder
 	word := false
 	for _, r := range p.Name {
