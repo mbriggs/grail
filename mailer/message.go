@@ -59,6 +59,24 @@ func HTTPSOrigin(raw string) (string, error) {
 	return "https://" + u.Host, nil
 }
 
+// ParseSender reads a configured From address with an optional display name.
+// It returns the mailbox and its ASCII domain for constructing stable Message-IDs.
+// Use an ASCII domain label (punycode) for internationalized domains.
+func ParseSender(raw string) (mail.Address, string, error) {
+	from, err := mail.ParseAddress(raw)
+	if err != nil || !printable(raw) {
+		return mail.Address{}, "", errors.New("mailer: invalid sender")
+	}
+	if _, err := address(from.Address, from.Name); err != nil {
+		return mail.Address{}, "", err
+	}
+	_, domain, _ := strings.Cut(from.Address, "@")
+	if nonASCII(domain) {
+		return mail.Address{}, "", errors.New("mailer: sender domain must be ASCII for Message-IDs")
+	}
+	return *from, domain, nil
+}
+
 // ValidAddress checks whether Encode can write a single bare address.
 func ValidAddress(raw string) bool {
 	if len(raw) > 980 || !printable(raw) || strings.ContainsAny(raw, "<>") {

@@ -70,6 +70,14 @@ func TestWorkerCheck(t *testing.T) {
 	defer func() { os.Args = args }()
 	os.Args = []string{args[0], "check"}
 	main()
+	t.Run("sender", func(t *testing.T) {
+		for _, from := range []string{"team@équipe.example", strings.Repeat("a", 981) + " <team@example.org>"} {
+			t.Setenv("RESET_FROM", from)
+			if err := run([]string{"check"}); err == nil {
+				t.Error("accepted a sender that cannot produce account mail")
+			}
+		}
+	})
 	t.Run("relay", func(t *testing.T) {
 		t.Setenv("SMTP_ADDRESS", "smtp.example.org")
 		if err := run([]string{"check"}); err == nil {

@@ -399,7 +399,8 @@ Leave the key unset or set `SMTP_ENABLED=false` on both to disable
 account mail. Configure the worker with `RESET_FROM` (for example,
 `Campfire <team@example.org>`) and `RESET_ORIGIN` (for example,
 `https://chat.example.org:8443`). Without an explicit origin the first
-host in `TLS_DOMAIN` supplies the public HTTPS address.
+host in `TLS_DOMAIN` supplies the public HTTPS address. The sender’s
+domain must be ASCII because it also supplies the Message-ID domain.
 
 Choose one [delivery destination](../../mailer/README.md#smtp-submission).
 Set `RESET_OUTBOX` to a private directory outside the checkout for local

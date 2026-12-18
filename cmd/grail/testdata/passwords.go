@@ -48,7 +48,7 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer outbox.Close()
-	delivery := domain.PasswordMailer{Passwords: links, From: "support@example.org", Origin: "https://shop.example", Deliver: mailer.FileDelivery(outbox)}
+	delivery := domain.PasswordMailer{Passwords: links, From: "Shop <support@example.org>", Origin: "https://shop.example", Deliver: mailer.FileDelivery(outbox)}
 	// Fail once before local capture. The worker never receives the HTTP context.
 	var attempts []string
 	var logs bytes.Buffer
@@ -56,6 +56,9 @@ func TestPasswordReset(t *testing.T) {
 	provider := delivery.Deliver
 	temporary := errors.New("provider rejected reset@example.org")
 	delivery.Deliver = func(ctx context.Context, m mailer.Message) error {
+		if m.From.Name != "Shop" || m.From.Address != "support@example.org" || !strings.HasSuffix(m.ID, "@example.org") {
+			t.Error("incorrect configured sender or message ID")
+		}
 		attempts = append(attempts, job.CurrentEnvironment(ctx).RequestID)
 		sending = append(sending, m.ID)
 		if len(attempts) == 1 {

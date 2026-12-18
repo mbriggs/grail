@@ -2,7 +2,6 @@ package accounts
 
 import (
 	"context"
-	"net/mail"
 	"strings"
 	"testing"
 
@@ -22,7 +21,7 @@ func TestAccountMailRecovery(t *testing.T) {
 	}
 	var sent []mailer.Message
 	worker := AccountMailer{
-		Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"},
+		Origin: "https://campfire.example", From: "team@example.org",
 		Deliver: func(_ context.Context, m mailer.Message) error { sent = append(sent, m); return nil },
 	}
 	poll, err := worker.Poll(db, links)
@@ -69,5 +68,7 @@ func TestAccountMailRecovery(t *testing.T) {
 	replay(RequestReset(ctx, db, "ada@example.org"), "", "Reset your password")
 	replay(RequestReset(ctx, db, "ada@example.org"), "UPDATE users SET email_address='other@example.org' WHERE id=1", "")
 	replay(RequestVerification(ctx, db, invite.Code, "pat@example.org"), "UPDATE users SET email_address='pat@example.org' WHERE id=2", "You already have an account on ")
+	replay(RequestVerification(ctx, db, invite.Code, "new@example.org"), "UPDATE accounts SET verify_email_addresses=0", "")
+	exec("UPDATE accounts SET verify_email_addresses=1")
 	replay(RequestVerification(ctx, db, invite.Code, "new@example.org"), "UPDATE invitations SET code='rotated'", "")
 }

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/job"
@@ -23,15 +22,8 @@ var accountMailFiles embed.FS
 
 type AccountMailer struct {
 	Origin  string
-	From    mail.Address
+	From    string
 	Deliver func(context.Context, mailer.Message) error
-}
-
-func (m AccountMailer) origin() (string, error) {
-	if m.Deliver == nil || !mailer.ValidAddress(m.From.Address) {
-		return "", errors.New("invalid account mailer configuration")
-	}
-	return mailer.HTTPSOrigin(m.Origin)
 }
 
 type accountMail struct {
@@ -42,19 +34,15 @@ func accountViews(action string) (*mailer.Views[struct{}, accountMail], error) {
 	return mailer.LoadViews[struct{}, accountMail](accountMailFiles, "account_mailer/"+action)
 }
 
-func (m AccountMailer) send(ctx context.Context, views *mailer.Views[struct{}, accountMail], page accountMail, id, to, subject string) error {
-	_, host, _ := strings.Cut(m.From.Address, "@")
-	message, err := views.Render(struct{}{}, page, mailer.Message{
-		ID: id + "@" + host, From: m.From, To: []mail.Address{{Address: to}}, Subject: subject,
-	})
-	if err != nil {
-		return err
-	}
-	return m.Deliver(ctx, message)
-}
-
 func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
-	origin, err := m.origin()
+	if m.Deliver == nil {
+		return nil, errors.New("missing account mail delivery")
+	}
+	from, host, err := mailer.ParseSender(m.From)
+	if err != nil {
+		return nil, err
+	}
+	origin, err := mailer.HTTPSOrigin(m.Origin)
 	if err != nil {
 		return nil, err
 	}
@@ -73,6 +61,16 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	if err != nil {
 		return nil, err
 	}
+	send := func(ctx context.Context, views *mailer.Views[struct{}, accountMail], page accountMail, id, to, subject string) error {
+		message, err := views.Render(struct{}{}, page, mailer.Message{
+			ID: id + "@" + host, From: from, To: []mail.Address{{Address: to}}, Subject: subject,
+		})
+		if err != nil {
+			return err
+		}
+		return m.Deliver(ctx, message)
+	}
+
 	reset := func(ctx context.Context, id int64, req resetRequest) error {
 		user, err := req.owner(ctx, db)
 		if report.Single(err) && errors.Is(err, signed.ErrInvalid) {
@@ -86,7 +84,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			return err
 		}
 		page := accountMail{FirstName: FirstName(user.Name), Link: origin + "/session/password_resets/" + token}
-		return m.send(ctx, views, page, fmt.Sprintf("reset-%d", id), user.Email(), "Reset your password")
+		return send(ctx, views, page, fmt.Sprintf("reset-%d", id), user.Email(), "Reset your password")
 	}
 	verify := func(ctx context.Context, id int64, v verification) error {
 		// Check the invitation, policy and membership in one snapshot on each attempt.
@@ -106,14 +104,14 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			page.FirstName = FirstName(*member)
 			page.Link = origin + "/session/new?email_address=" + url.QueryEscape(v.Address)
 			page.ResetLink = origin + "/session/password_resets/new"
-			return m.send(ctx, existing, page, key, v.Address, "You already have an account on "+page.Account)
+			return send(ctx, existing, page, key, v.Address, "You already have an account on "+page.Account)
 		}
 		token, err := links.invitations.EncryptURL(v, time.Now().Add(24*time.Hour))
 		if err != nil {
 			return err
 		}
 		page.Link = origin + "/join/" + v.Code + "?verification_token=" + token
-		return m.send(ctx, join, page, key, v.Address, "Finish joining "+page.Account)
+		return send(ctx, join, page, key, v.Address, "Finish joining "+page.Account)
 	}
 	return sqlitejob.Select(db, nil,
 		sqlitejob.Runner[resetRequest]{Queue: resets}.Handle(reset),

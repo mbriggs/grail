@@ -6998,9 +6998,18 @@ Once selects the mailer action before enqueue. Rails renders it at
 delivery. Campfire rechecks the recipient on every attempt. In
 `TestAccountMailRecovery`, a failed SQLite acknowledgement after send
 replayed the same message ID, switched a new member to sign-in mail,
-and suppressed stale resets and retired invites. Removing the reset
-revision check sent stale mail and failed the test. Once's two mailer
-and two controller suites passed 23 cases with 100 assertions.
+and suppressed stale resets and retired invites. Disabling verification
+also stopped redelivery. Removing either the reset revision check or
+the verification policy check sent stale mail and failed the test.
+Once's two mailer and two controller suites passed 23 cases with
+100 assertions.
+
+Before the fix, TestWorkerCheck accepted a sender with a non-ASCII Message-ID domain
+and one with an oversized display name. Both fail encoding. Campfire
+and generated password workers now use mailer.ParseSender once at startup.
+Campfire lost seven application lines. Both generated shops delivered
+with a display name and preserved the ID on retry. The change adds one
+function and no database calls. Build cost was not measured.
 
 ### Account settings and logo variants
 

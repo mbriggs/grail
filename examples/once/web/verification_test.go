@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"context"
-	"net/mail"
 	"net/url"
 	"os"
 	"strings"
@@ -89,7 +88,7 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Fatal(got)
 	}
 	var message mailer.Message
-	sender := accounts.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
+	sender := accounts.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
 	links, err := accounts.NewMailLinks(secret)
 	if err != nil {
 		t.Fatal(err)

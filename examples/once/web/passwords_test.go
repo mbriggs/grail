@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/mail"
 	"net/url"
 	"os"
 	"strings"
@@ -47,7 +46,7 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var delivery mailer.Message
-	worker := accounts.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Name: "Campfire", Address: "noreply@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
+	worker := accounts.AccountMailer{Origin: "https://campfire.example", From: "Campfire <noreply@example.org>", Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
 	poll, err := worker.Poll(db, links)
 	if err != nil {
 		t.Fatal(err)

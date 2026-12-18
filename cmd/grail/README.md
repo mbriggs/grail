@@ -202,11 +202,14 @@ commands from the app root. Replace the origin with your HTTPS endpoint.
 ```sh
 export RESET_KEY="$(openssl rand -hex 32)"
 export RESET_ORIGIN=https://shop.example.org
-export RESET_FROM=support@example.org
+export RESET_FROM="Shop <support@example.org>"
 export RESET_OUTBOX="$(mktemp -d)"
 go run ./cmd/passwords check
 bin/grail server --worker ./cmd/passwords
 ```
+
+`RESET_FROM` accepts a single mailbox with an optional display name.
+The worker uses its ASCII domain for reset email IDs.
 
 Use `--worker` with one local Go command. Grail builds both commands
 before starting either. Ctrl-C or SIGTERM to the CLI interrupts both.

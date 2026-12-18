@@ -168,6 +168,8 @@ func TestInvalidHeaders(t *testing.T) {
 		func(l *Message) { l.To[0].Address += extra },
 		func(l *Message) { l.From.Address += extra },
 		func(l *Message) { l.From.Name = extra },
+		func(l *Message) { l.From.Name = strings.Repeat("a", 981) },
+		func(l *Message) { l.ID = "reset-42@équipe.example" },
 		func(l *Message) { l.To[0].Name = "\xff" },
 		func(l *Message) { l.ReplyTo.Address = "a@example.org" + extra },
 		func(l *Message) { l.ReplyTo.Name = "No address" },
@@ -360,6 +362,31 @@ func TestHTTPSOrigin(t *testing.T) {
 	for _, raw := range []string{"", "http://example.org", "https://", "https://:443", "https://example.org:", "https://example.org:0", "https://example.org:65536", "https://example.org:bad", "https://me:secret@example.org", "https://example.org/path", "https://example.org//", "https://example.org?", "https://example.org/#"} {
 		if base, err := HTTPSOrigin(raw); base != "" || err == nil || strings.Contains(err.Error(), "secret") {
 			t.Fatalf("origin %q: %q, %v", raw, base, err)
+		}
+	}
+}
+
+func TestParseSender(t *testing.T) {
+	for raw, name := range map[string]string{
+		"team@example.org":                   "",
+		"Équipe <team@example.org>":          "Équipe",
+		`"Support, Team" <team@example.org>`: "Support, Team",
+	} {
+		from, domain, err := ParseSender(raw)
+		if err != nil || from.Name != name || from.Address != "team@example.org" || domain != "example.org" {
+			t.Fatalf("%q: %v, %q, %v", raw, from, domain, err)
+		}
+		msg := example()
+		msg.From, msg.ID = from, "reset-42@"+domain
+		if _, err := msg.Encode(time.Unix(0, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, raw := range []string{"", "invalid", "a@example.org,b@example.org", "team@équipe.example",
+		"Team\r\n <team@example.org>", strings.Repeat("a", 981) + " <team@example.org>"} {
+		from, domain, err := ParseSender(raw)
+		if err == nil || from != (mail.Address{}) || domain != "" {
+			t.Errorf("accepted invalid sender %q", raw)
 		}
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/mail"
 	"os"
 	"os/signal"
 	"strings"
@@ -96,15 +95,11 @@ func mailPoll(db *sql.DB, key string, outbox *mailer.Delivery) (job.Poll, error)
 	if err != nil {
 		return nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
 	}
-	from, err := mail.ParseAddress(os.Getenv("RESET_FROM"))
-	if err != nil {
-		return nil, errors.New("set RESET_FROM to a single sender address")
-	}
 	origin := os.Getenv("RESET_ORIGIN")
 	if origin == "" {
 		host, _, _ := strings.Cut(os.Getenv("TLS_DOMAIN"), ",")
 		origin = "https://" + strings.TrimSpace(host)
 	}
-	delivery := accounts.AccountMailer{Origin: origin, From: *from, Deliver: outbox.Send}
+	delivery := accounts.AccountMailer{Origin: origin, From: os.Getenv("RESET_FROM"), Deliver: outbox.Send}
 	return delivery.Poll(db, links)
 }

@@ -23,10 +23,18 @@ For a transport, supply a sender and a stable ASCII ID in `local@domain` form. K
 retrying the same job. Give the provider the bare envelope addresses and
 the encoded bytes. The provider decides whether to deduplicate.
 
+Use `ParseSender` at startup when deriving IDs from a configured sender.
+It accepts a bare mailbox or a display name and mailbox. The display name
+can contain Unicode. Supply an ASCII domain so the ID can use it too.
+
 ```go
-msg.From = mail.Address{Name: "Stockroom", Address: "support@example.org"}
+from, domain, err := mailer.ParseSender("Stockroom <support@example.org>")
+if err != nil {
+    return err
+}
+msg.From = from
 msg.ReplyTo = mail.Address{Address: "help@example.org"}
-msg.ID = fmt.Sprintf("reset-%d@example.org", jobID)
+msg.ID = fmt.Sprintf("reset-%d@%s", jobID, domain)
 wire, err := msg.Encode(time.Now())
 if err != nil {
     return err
