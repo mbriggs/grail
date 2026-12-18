@@ -15,7 +15,6 @@ import (
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -123,8 +122,6 @@ func (c *BotMessages) Destroy(ctx context.Context) (web.Response, error) {
 	return web.Head(204), nil
 }
 
-type saveDraft func(context.Context, chat.Draft) (web.Response, error)
-
 func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Response, error) {
 	r := c.Request
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -182,12 +179,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 		return busy, nil
 	}
 	defer release()
-	file, err := storage.OpenUpload(part)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	return save(ctx, chat.Draft{File: file, Limit: int64(c.limit)})
+	return save.withFile(ctx, chat.Draft{Limit: int64(c.limit)}, part)
 }
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {

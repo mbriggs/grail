@@ -7710,6 +7710,12 @@ query on browser file edits. Moderators need both the authenticated
 and current roles. Removing the writer check let unauthorized updates
 and deletes reach the renderer in TestMessagePrivileges.
 
+Rails ParamBuilder kept the last repeated message body. Both Grail ports
+reject duplicate scalars and file collisions on create and update. Running
+TestMessageParameterShapes with last-value binding produced 303 instead
+of 400. Once has no format or remove_attachment field from the prototype.
+Browser and bot writes share the upload lifetime around the draft save.
+
 Once denied an edit after demotion in an open room (seven live
 assertions). TestBrowserModeration checks the same 403, a visible
 explanation, preservation of an unsent edit and continued access to

@@ -20,12 +20,10 @@ import (
 
 type Messages struct {
 	RoomScoped
-	ref        chat.MessageRef
-	format     string
-	detail     chat.MessageDetail
-	draft      chat.Draft
-	attachment *multipart.FileHeader
-	EditError  string
+	ref       chat.MessageRef
+	format    string
+	detail    chat.MessageDetail
+	EditError string
 }
 
 const maxMessageBody = 64 << 10
@@ -96,9 +94,6 @@ func (*Messages) Filters() web.Filters[*Messages] {
 	return web.Filters[*Messages]{
 		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
 		{Before: (*Messages).negotiate},
-		{Before: (*Messages).authorizeUpdate, Only: []string{"Update"}},
-		{Before: (*Messages).input, Only: []string{"Create", "Update"}},
-		{Around: (*Messages).openAttachment, Only: []string{"Create", "Update"}},
 		{Before: (*Messages).loadEditor, Only: []string{"Edit"}},
 	}
 }
@@ -188,66 +183,66 @@ func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Re
 	return nil, nil
 }
 
-func (c *Messages) authorizeUpdate(ctx context.Context) (web.Response, error) {
-	return authorizeEdit(ctx, c.DB, c.ref)
+type saveDraft func(context.Context, chat.Draft) (web.Response, error)
+
+func (save saveDraft) withFile(ctx context.Context, draft chat.Draft, part *multipart.FileHeader) (web.Response, error) {
+	file, err := storage.OpenUpload(part)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	draft.File = file
+	return save(ctx, draft)
 }
 
-func (c *Messages) input(ctx context.Context) (web.Response, error) {
+func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response, error) {
 	r := c.Request
 	input, err := web.Permitted(r, messageFields)
 	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil {
 		return web.Head(400), nil
 	}
-	c.draft.ClientMessageID = input.ClientID
+	draft := chat.Draft{ClientMessageID: input.ClientID}
 	if input.Body != nil {
 		if len(*input.Body) > maxMessageBody {
 			return web.Head(400), nil
 		}
-		c.draft.Body = *input.Body
-		c.draft.ClearCaption = *input.Body == ""
+		draft.Body = *input.Body
+		draft.ClearCaption = *input.Body == ""
 	}
-	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
-		part := input.Attachment
-		if len(r.MultipartForm.File) != 1 || part == nil {
-			return web.Head(400), nil
-		}
-		if r.Method == http.MethodPost {
-			member, err := chat.Member(ctx, c.DB, c.UserID, c.roomID)
-			if err != nil {
-				return nil, err
-			}
-			if !member {
-				return c.unavailable(), nil
-			}
-		}
-		if c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
-			return attachmentTooLarge(c.FileLimit), nil
-		}
-		c.draft.Limit = int64(c.FileLimit)
-		c.attachment = part
+	if r.MultipartForm == nil || len(r.MultipartForm.File) == 0 {
+		return save(ctx, draft)
 	}
-	return nil, nil
+	part := input.Attachment
+	if len(r.MultipartForm.File) != 1 || part == nil {
+		return web.Head(400), nil
+	}
+	if r.Method == http.MethodPost {
+		member, err := chat.Member(ctx, c.DB, c.UserID, c.roomID)
+		if err != nil {
+			return nil, err
+		}
+		if !member {
+			return c.unavailable(), nil
+		}
+	}
+	draft.Limit = int64(c.FileLimit)
+	if draft.Limit > 0 && part.Size > draft.Limit {
+		return attachmentTooLarge(c.FileLimit), nil
+	}
+	return save.withFile(ctx, draft, part)
 }
 
 func attachmentTooLarge(limit chat.AttachmentLimit) web.Response {
 	return web.RenderText("Attachment is larger than "+limit.ErrorLabel(), 422)
 }
 
-func (c *Messages) openAttachment(_ context.Context, next func() error) error {
-	if c.attachment != nil {
-		file, err := storage.OpenUpload(c.attachment)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		c.draft.File = file
-	}
-	return next()
+func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+	return c.withDraft(ctx, c.publish)
 }
 
-func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	render := messageStreams(c.ViewSnapshot()).Append
-	payload, err := c.draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
+	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
@@ -263,14 +258,21 @@ func (c *Messages) unavailable() web.Response {
 }
 
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
+	if halt, err := authorizeEdit(ctx, c.DB, c.ref); err != nil || halt != nil {
+		return halt, err
+	}
+	return c.withDraft(ctx, c.replace)
+}
+
+func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	render := messageStreams(c.ViewSnapshot()).Replace
-	payload, err := c.ref.Update(ctx, c.DB, c.draft, render)
+	payload, err := c.ref.Update(ctx, c.DB, draft, render)
 	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
 		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
 			return halt, err
 		}
 		c.EditError = "Enter a valid message."
-		c.detail.Editor = c.draft.Body
+		c.detail.Editor = draft.Body
 		return editMessage.Render(c, c.detail, http.StatusUnprocessableEntity), nil
 	}
 	return c.respond(payload, err, web.RedirectTo(roomMessages(c.roomID).Show(c.ref.ID), 302))

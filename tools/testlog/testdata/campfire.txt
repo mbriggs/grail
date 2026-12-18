@@ -6,6 +6,7 @@
 examples/campfire.TestDirectConcurrency examples/once/chat.TestDirectRoomRace examples/once/chat.TestDirectLookup
 examples/campfire.TestAudioRanges examples/once/web.TestAttachmentAccess examples/once/chat.TestAudioPublication
 examples/campfire.TestWideImageDownload examples/once/web.TestMessageFiles
+examples/campfire.TestMessageScalarFields examples/once/web.TestMessageParameterShapes examples/once/web.TestOptionalAttachment
 examples/campfire.TestFileAccess examples/once/web.TestAttachmentAccess examples/once/web.TestReplaceMessageFile
 examples/campfire.TestIdenticalAttachmentDoesNotRewriteFile examples/once/chat.TestAttachmentPartReuse examples/once/chat.TestQuotedFileIdentity
 examples/campfire.TestFileQuote examples/once/chat.TestQuotedFileIdentity examples/once/chat.TestImportedFileQuote

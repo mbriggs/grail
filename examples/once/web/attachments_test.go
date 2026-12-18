@@ -555,3 +555,56 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 		}
 	}
 }
+
+func TestMessageParameterShapes(t *testing.T) {
+	db, ada, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := signedIn(t, app, ada)
+	const path = "/rooms/1/messages"
+	token := webtest.Token(t, author.Get("/rooms/1", 200))
+	fields := url.Values{"authenticity_token": {token}, "message[body]": {"original"}}
+	file := webtest.File{Field: "message[attachment]", Name: "note.txt", Data: []byte("old")}
+	author.Do(webtest.Multipart(t, path, fields, file), 303)
+
+	snapshot := func() [5]int {
+		t.Helper()
+		var s [5]int
+		err := db.QueryRow(`SELECT (SELECT count(*) FROM messages),
+ (SELECT count(*) FROM messages WHERE body='original'),
+ (SELECT count(*) FROM message_file_parts WHERE data=cast('old' AS blob)),
+ (SELECT count(*) FROM grail_jobs_pending), (SELECT count(*) FROM grail_cable_messages)`).
+			Scan(&s[0], &s[1], &s[2], &s[3], &s[4])
+		if err != nil || s[1] != 1 || s[2] != 1 {
+			t.Fatal(s, err)
+		}
+		return s
+	}
+	rejected := func(res *httptest.ResponseRecorder) {
+		t.Helper()
+		if res.Header().Get("Location") != "" || strings.Contains(res.Body.String(), "changed") {
+			t.Fatal("ambiguous input redirected or reflected", res.Header(), res.Body)
+		}
+	}
+	before := snapshot()
+	for _, target := range []string{path, path + "/1"} {
+		for _, key := range []string{"message[body]", "message[client_message_id]"} {
+			values := url.Values{"authenticity_token": {token}, "message[body]": {"changed"}, "message[client_message_id]": {"new"}}
+			if target != path {
+				values.Set("_method", "PATCH")
+			}
+			collision := webtest.File{Field: key, Name: "extra.txt", Data: []byte("extra")}
+			rejected(author.Do(webtest.Multipart(t, target, values, collision), 400))
+			values.Add(key, "again")
+			rejected(author.Post(target, values, 400))
+			rejected(author.Do(webtest.Multipart(t, target, values, file), 400))
+			values.Del(key)
+			rejected(author.Do(webtest.Multipart(t, target, values, collision), 400))
+		}
+	}
+	if after := snapshot(); after != before {
+		t.Fatalf("ambiguous submissions changed state from %v to %v", before, after)
+	}
+}
