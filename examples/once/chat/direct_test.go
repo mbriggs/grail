@@ -65,7 +65,7 @@ func TestDirectNames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		profile, err := chat.ProfileFor(ctx, db, 1)
+		profile, err := chat.RoomsForProfile(ctx, db, 1)
 		if err != nil || len(profile.Directs) != i+1 || profile.Directs[i].ID != room.ID || profile.Directs[i].Name != want {
 			t.Fatal(want, profile.Directs, err)
 		}

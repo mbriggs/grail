@@ -177,6 +177,26 @@ func Directory(ctx context.Context, db sqlite.DB, user int64) ([]DirectoryEntry,
  lower(r.name),r.id`)
 }
 
+type ProfileRooms struct {
+	Shared, Directs []DirectoryEntry
+}
+
+func RoomsForProfile(ctx context.Context, db sqlite.DB, user int64) (ProfileRooms, error) {
+	var p ProfileRooms
+	rooms, err := directory(ctx, db, user, " ORDER BY lower(r.name),r.id")
+	if err != nil {
+		return ProfileRooms{}, err
+	}
+	for _, room := range rooms {
+		if room.Shared() {
+			p.Shared = append(p.Shared, room)
+		} else {
+			p.Directs = append(p.Directs, room)
+		}
+	}
+	return p, nil
+}
+
 func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]DirectoryEntry, error) {
 	return sqlite.Collect(ctx, db, directorySQL+order, []any{user}, func(row sqlite.Row) (DirectoryEntry, error) {
 		var r DirectoryEntry
@@ -184,8 +204,6 @@ func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]D
 		return r, err
 	})
 }
-
-// Read with the session for navigation and again inside the creation transaction.
 
 func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
 	access := activeMemberships(user).Where(Memberships.RoomID.Eq(id))

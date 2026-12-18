@@ -128,6 +128,12 @@ keys between packages. For example, [room access](chat/rooms.go) joins
 memberships to active users in one query. Banning a user preserves the
 membership and immediately denies access.
 
+The [profile controller](web/profiles.go) combines private details from
+[Accounts](accounts/profile.go) with memberships from [Chat](chat/shared_rooms.go).
+Chat only needs the viewer's ID. The [query count test](web/session_queries_test.go)
+checks that the page uses four reads for the session, profile, memberships
+and sign-in link.
+
 Follow the transaction when a change affects both packages.
 [Registration](accounts/setup.go) grants open rooms before issuing a
 session. [Banning](accounts/moderation.go) revokes sessions and enqueues

@@ -10,6 +10,25 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+type Profile struct {
+	Name, Email, Bio, AvatarPath string
+	Avatar                       bool
+}
+
+func (v Viewer) Profile(ctx context.Context, db sqlite.DB) (Profile, error) {
+	var p Profile
+	var avatar AvatarLink
+	err := sqlite.ScanRow(ctx, db, `SELECT u.name,coalesce(u.email_address,''),u.bio,`+AvatarFields+
+		` FROM users u`+AvatarJoins+` WHERE u.id=? AND u.status='active'`,
+		[]any{v.UserID}, &p.Name, &p.Email, &p.Bio, &avatar.Secret, &avatar.Version)
+	if err != nil {
+		return Profile{}, err
+	}
+	p.Avatar = avatar.Version.Valid
+	p.AvatarPath, err = avatar.Path(v.UserID, p.Name)
+	return p, err
+}
+
 type ProfileEdit struct {
 	Name      *string `db:"name"`
 	Email     *string `db:"email_address"`

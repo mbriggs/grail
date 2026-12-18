@@ -17,7 +17,8 @@ const profilePath = "/users/me/profile"
 
 type Profiles struct{ ApplicationController }
 type profilePage struct {
-	chat.Profile
+	accounts.Profile
+	chat.ProfileRooms
 	feedback
 	Transfer sharedLink
 }
@@ -30,16 +31,20 @@ func (c Profiles) actions() web.Actions {
 }
 
 func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
-	profile, err := chat.ProfileFor(ctx, c.DB, c.UserID)
+	profile, err := c.Viewer.Profile(ctx, c.DB)
 	if err != nil {
 		return profilePage{}, err
 	}
 	c.Heading = profile.Name
+	rooms, err := chat.RoomsForProfile(ctx, c.DB, c.UserID)
+	if err != nil {
+		return profilePage{}, err
+	}
 	link, err := c.transfer(ctx, c.UserID)
 	if err != nil {
 		return profilePage{}, err
 	}
-	return profilePage{Profile: profile, feedback: c.feedback(), Transfer: link}, nil
+	return profilePage{Profile: profile, ProfileRooms: rooms, feedback: c.feedback(), Transfer: link}, nil
 }
 
 type photoControl struct {

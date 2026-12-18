@@ -34,4 +34,6 @@ func TestSessionQueries(t *testing.T) {
 	check("login", 5)
 	client.Get("/rooms", 302)
 	check("authenticated room index", 2)
+	client.Get("/users/me/profile", 200)
+	check("session, profile, memberships and transfer link", 4)
 }

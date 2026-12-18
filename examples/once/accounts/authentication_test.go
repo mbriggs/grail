@@ -128,6 +128,28 @@ func TestSessionActivity(t *testing.T) {
 	}
 }
 
+func TestViewerProfile(t *testing.T) {
+	db, token := presenceDB(t)
+	ctx := t.Context()
+	viewer, err := CurrentViewer(ctx, db, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := viewer.Profile(ctx, db)
+	if err != nil || p.Name != "Ada" || p.Email != "ada@example.org" || p.AvatarPath == "" {
+		t.Fatal(p, err)
+	}
+	if _, err := db.Exec("UPDATE users SET status='banned' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := viewer.Profile(ctx, db); !errors.Is(err, sql.ErrNoRows) || p != (Profile{}) {
+		t.Fatal("stale viewer read a banned profile", err)
+	}
+}
+
 func TestProfileRotation(t *testing.T) {
 	db, token := presenceDB(t)
 	var failures int
