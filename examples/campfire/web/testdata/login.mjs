@@ -78,7 +78,10 @@ try {
   await submit.click()
   await page.waitForURL(url + target)
   await page.getByLabel("Account name").waitFor()
-  const recovery = await browser.newPage({colorScheme:"dark", reducedMotion:"reduce"})
+  const hasDestination = async tab => (await tab.context().cookies()).some(c => c.name === "sign_in_destination")
+  assert.equal(await hasDestination(page),false)
+  const context = await browser.newContext({colorScheme:"dark", reducedMotion:"reduce"})
+  const recovery = await context.newPage()
   recovery.setDefaultTimeout(5000)
   recovery.on("pageerror", e => errors.push(e))
   async function capture(stage) {
@@ -90,20 +93,26 @@ try {
       if (process.env.ONCE_CAPTURE) await recovery.screenshot({path:process.env.ONCE_CAPTURE+stage+"-"+width+".png",caret:"initial"})
     }
   }
+  async function requestReset(tab) {
+    await tab.getByLabel("Email address").fill("ada@example.org")
+    const submission = tab.waitForResponse(r => r.request().method() === "POST" && r.url() === url + "/session/password_resets")
+    await tab.getByRole("button",{name:"Email me a link"}).click()
+    const requestID = (await submission).headers()["x-request-id"]
+    assert.ok(requestID)
+    await tab.getByText(/Check your email/).waitFor()
+    const mail = await tab.request.post(process.argv[3])
+    assert.equal(mail.status(),200)
+    assert.equal(mail.headers()["x-job-request-id"],requestID)
+    const reset = new URL(await mail.text(),url)
+    assert.equal(reset.origin,url)
+    assert.equal(reset.search,"")
+    return reset.href
+  }
   await recovery.goto(url + "/session/new")
   await recovery.getByText("Forgot your password?").click()
   await recovery.getByText(/We'll email you a link/).waitFor()
   await capture("request")
-  await recovery.getByLabel("Email address").fill("ada@example.org")
-  const submission = recovery.waitForResponse(r => r.request().method() === "POST" && r.url() === url + "/session/password_resets")
-  await recovery.getByRole("button",{name:"Email me a link"}).click()
-  const requestID = (await submission).headers()["x-request-id"]
-  assert.ok(requestID)
-  await recovery.getByText(/Check your email/).waitFor()
-  const mail = await recovery.request.post(process.argv[3])
-  assert.equal(mail.status(),200)
-  assert.equal(mail.headers()["x-job-request-id"],requestID)
-  const link = url + await mail.text()
+  const link = await requestReset(recovery)
   const edit = await recovery.goto(link)
   assert.equal(edit.headers()["referrer-policy"],"no-referrer")
   const username = recovery.locator("input[autocomplete=username]")
@@ -120,6 +129,37 @@ try {
   await page.waitForURL("**/session/new*")
   await recovery.goto(link)
   await recovery.getByRole("status").filter({hasText:"That link has expired"}).waitFor()
+
+  // A second tab still has an editable profile when the first logs out.
+  const profile = url + "/users/me/profile"
+  const editor = await context.newPage()
+  editor.setDefaultTimeout(5000)
+  editor.on("pageerror", e => errors.push(e))
+  await editor.goto(profile)
+  const bio = editor.getByLabel("Bio",{exact:true})
+  const original = await bio.inputValue()
+  await bio.fill("Stale edit")
+  await recovery.goto(profile)
+  await recovery.getByRole("button",{name:"Log out"}).click()
+  await recovery.waitForURL("**/session/new*")
+  const stale = editor.waitForResponse(r => r.request().method()==="POST" && r.url()===profile)
+  await editor.getByRole("button",{name:"Save profile"}).click()
+  assert.equal((await stale).status(),403)
+
+  // Only the browser remembers the destination while the link travels by mail.
+  const destination = profile + "?tab=one%20two&filter=all"
+  await editor.goto(destination)
+  assert.equal(new URL(editor.url()).pathname,"/session/new")
+  assert.equal(await hasDestination(editor),true)
+  await editor.getByText("Forgot your password?").click()
+  const next = await requestReset(editor)
+  await editor.evaluate(() => fetch("/rooms/1").then(r => r.text()))
+  await recovery.goto(next)
+  await recovery.getByLabel("New password").fill("another secret123456")
+  await recovery.getByRole("button",{name:"Save and sign in"}).click()
+  await recovery.waitForURL(destination)
+  assert.equal(await hasDestination(recovery),false)
+  assert.equal(await recovery.getByLabel("Bio",{exact:true}).inputValue(),original)
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

@@ -8031,6 +8031,13 @@ checks that status and session survive. Both passed twice under race.
 
 ### Campfire password changes
 
+The Rails setup trace and TestBrowserLogin both left the profile unchanged
+when another tab signed out before submission. Rails integration redirected
+to sign-in. Chromium received 403 for the stale Grail form. A fresh visit
+and emailed reset in another tab restored the exact profile query despite
+a background fetch, then cleared the destination cookie. Forcing reset
+to redirect home sent Chromium to `/rooms/1` and failed the check.
+
 Rails Campfire’s [live reset probe](examples/campfire/testdata/grail_setup_trace_test.rb)
 accepted an issued link after an email change. Active Model checks the
 password salt. Grail also checks the recipient so the previous mailbox

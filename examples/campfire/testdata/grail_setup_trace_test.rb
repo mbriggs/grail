@@ -1,6 +1,18 @@
 require "test_helper"
 
 class GrailSetupTraceTest < ActionDispatch::IntegrationTest
+  test "a profile form left open across logout cannot change the user" do
+    sign_in :david
+    get user_profile_url
+    assert_response :ok
+    delete session_url
+    assert_redirected_to root_url
+    assert_no_changes -> { users(:david).reload.bio } do
+      patch user_profile_url, params: { user: { bio: "Stale edit" } }
+      assert_redirected_to new_session_url
+    end
+  end
+
   test "reset links follow the password salt across an email address change" do
     user = users(:david)
     link = session_password_reset_url(user.password_reset_token)
