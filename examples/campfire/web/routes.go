@@ -142,6 +142,14 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
+	returnKey, err := keys.GenerateKey("campfire sign-in destination", 32)
+	if err != nil {
+		return nil, err
+	}
+	destination, err := web.NewEncryptedCookie[string]("sign_in_destination", returnKey)
+	if err != nil {
+		return nil, err
+	}
 	streamKey, err := keys.GenerateKey("campfire room streams", 32)
 	if err != nil {
 		return nil, err
@@ -166,7 +174,8 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	}
 	revision := os.Getenv("GIT_REVISION")
 	base := ApplicationController{
-		DB: db, Assets: static, Alerts: alerts, MailLinks: links, FileLimit: limit,
+		destination: destination,
+		DB:          db, Assets: static, Alerts: alerts, MailLinks: links, FileLimit: limit,
 		Limits:  cache.NewMemoryCounters(1 << 20),
 		Version: cmp.Or(os.Getenv("APP_VERSION"), revision, "0"), revision: revision,
 		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/application")),

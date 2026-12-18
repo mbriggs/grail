@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -43,7 +44,8 @@ type ApplicationController struct {
 	web.ViewContent
 	ApplicationHelper
 	web.Paths
-	DB *sql.DB
+	DB          *sql.DB
+	destination *web.EncryptedCookie[string]
 	accounts.Viewer
 	Assets    *web.Assets
 	Alerts    *web.FlashStore[feedback]
@@ -163,7 +165,7 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 	}
 	viewer, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(r))
 	if report.IsOnly(err, accounts.ErrUnauthorized) {
-		return c.RedirectToLogin("/session/new", "/"), nil
+		return c.RedirectToLogin("/session/new", "/"), c.rememberDestination()
 	}
 	if err != nil {
 		return nil, err
@@ -178,8 +180,30 @@ func (c *ApplicationController) PushSession() string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte("push-session:"+sessionCookie.Token(c.Request))))
 }
 
+// Sign-in links can arrive by email or QR code. Keep the destination
+// in the requesting browser so it never travels with the link.
+func (c *ApplicationController) rememberDestination() error {
+	r := c.Request
+	dest := r.Header.Get("Sec-Fetch-Dest")
+	if r.Method != http.MethodGet || (dest != "" && dest != "document") || r.Header.Get("Turbo-Frame") != "" {
+		return nil
+	}
+	path := r.URL.RequestURI()
+	if path != "/" && web.LocalPath(path) {
+		err := c.destination.Set(c, r, path, time.Now().Add(15*time.Minute))
+		if err != web.ErrCookieOverflow {
+			return err
+		}
+	}
+	// A home visit or oversized URL supersedes any previous destination.
+	c.destination.Take(c, r)
+	return nil
+}
+
+// An explicit form destination wins over later requests from other tabs.
 func (c *ApplicationController) transition(token, target string) (web.Response, error) {
-	return web.RedirectTo(target, 302), sessionCookie.Set(c, c.Request, token)
+	saved, _ := c.destination.Take(c, c.Request)
+	return web.RedirectTo(cmp.Or(target, saved, "/"), 302), sessionCookie.Set(c, c.Request, token)
 }
 
 func (c *ApplicationController) requireAdmin(context.Context) (web.Response, error) {

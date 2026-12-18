@@ -111,5 +111,5 @@ func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return c.linkFailure(err)
 	}
-	return c.transition(session, "/")
+	return c.transition(session, "")
 }

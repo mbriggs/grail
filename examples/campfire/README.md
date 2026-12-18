@@ -412,6 +412,12 @@ link only with its intended recipient. Opening it signs that browser
 in as the linked user, replacing its previous session. The link works
 for four hours and stops working after a password change.
 
+If Campfire asks you to sign in while opening a page, a password reset
+or sign-in link opened in that browser can take you back to the page.
+Campfire remembers the most recent destination in an encrypted cookie
+for 15 minutes and clears it on sign-in or sign-out. The link itself
+contains no destination. On another device it opens your home page.
+
 Treat these links and their QR codes as credentials. Use HTTPS and
 exclude `/session/transfers/`, `/join/` and `/qr_code/` paths from access
 logs and analytics. QR URLs encode the entire link. Grail's request

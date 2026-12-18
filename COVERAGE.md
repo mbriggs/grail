@@ -2298,6 +2298,18 @@ from account settings to a room. [Chromium](examples/campfire/web/testdata/login
 kept the original query in Grail’s form. Removing it on retry sent the
 browser to the room and failed the test. The destination grants no access.
 
+The same Rails probe confirmed that password resets and session transfers
+consume the saved room URL once, including its query. Both Grail handlers
+initially redirected home. A link can open on another device, so Campfire
+keeps the path in a 15-minute encrypted browser cookie. Rails uses
+`session.delete`. Grail uses `EncryptedCookie.Take` and gives the login
+form precedence. Counting background fetches sent Chromium to a different
+room in [the transfer test](examples/campfire/web/testdata/transfers.mjs).
+Campfire ignores requests marked as background loads and Turbo frames.
+Generated apps require a separate login after resetting a password, so
+the link policy stays here. Five Rails probes passed 36 assertions and
+16 Go tests passed under race, including Chromium login and transfer.
+
 RedirectToLogin pairs with ReturnTo. It replaces five lines with one in
 Campfire and [generated authentication](#editable-session-handlers), removes
 one generated import and adds 19 framework lines including docs. Both

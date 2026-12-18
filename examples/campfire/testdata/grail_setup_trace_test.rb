@@ -1,6 +1,23 @@
 require "test_helper"
 
 class GrailSetupTraceTest < ActionDispatch::IntegrationTest
+  [:reset, :transfer].each do |link|
+    test "return after following a #{link} link in the same browser" do
+      user = users(:david)
+      target = room_url(rooms(:designers)) + "?tab=one%20two&filter=all"
+      get target
+      assert_redirected_to new_session_url
+      if link == :reset
+        patch session_password_reset_url(user.password_reset_token), params: { password: "another secret123456" }
+      else
+        put session_transfer_url(user.transfer_id)
+      end
+      assert_redirected_to target
+      put session_transfer_url(user.reload.transfer_id)
+      assert_redirected_to root_url
+    end
+  end
+
   [false, true].each do |background|
     test "return after a failed sign-in with background request #{background}" do
       target = edit_account_url + "?section=style&tab=one%20two"

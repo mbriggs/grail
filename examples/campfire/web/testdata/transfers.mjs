@@ -100,6 +100,17 @@ try {
   await other.waitForURL(url+"/rooms/*")
   await other.goto(url+"/users/me/profile")
   assert.equal(await other.getByLabel("Email address").inputValue(),"pat@example.org")
+  const returning = await browser.newPage()
+  returning.setDefaultTimeout(5000)
+  const destination = url+"/users/me/profile?tab=one%20two&filter=all"
+  await returning.goto(destination)
+  await returning.waitForURL(url+"/session/new?*")
+  await returning.evaluate(() => fetch("/rooms/1").then(response => response.text()))
+  await returning.goto(target,{waitUntil:"commit"})
+  await returning.waitForURL(destination)
+  assert.equal(await returning.getByLabel("Email address").inputValue(),"pat@example.org")
+  await returning.goto(target,{waitUntil:"commit"})
+  await returning.waitForURL(url+"/rooms/*")
   await page.goto(url+"/users/me/profile")
   assert.equal(await page.getByLabel("Email address").inputValue(),"ada@example.org")
 } finally {

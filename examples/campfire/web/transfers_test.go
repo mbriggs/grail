@@ -3,6 +3,7 @@ package web_test
 import (
 	"encoding/base64"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -50,12 +51,32 @@ func TestSessionTransfer(t *testing.T) {
 	fields.Set("token", "invalid")
 	visitor.Post(prefix+"invalid", fields, 400)
 	visitor.Get("/users/me/profile", 302)
+	frame := httptest.NewRequest(http.MethodGet, "/rooms/1", nil)
+	frame.Header.Set("Turbo-Frame", "messages")
+	visitor.Do(frame, 302)
 	response := visitor.Post(prefix+token, fields, 302)
-	if response.Header().Get("Location") != "/" || response.Header().Get("Referrer-Policy") != "no-referrer" {
+	webtest.AssertRedirect(t, response, "/users/me/profile")
+	if response.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("transfer redirect")
 	}
 	if !strings.Contains(visitor.Get("/users/me/profile", 200).Body.String(), "pat@example.org") {
 		t.Fatal("wrong session")
+	}
+	expectHome := func(browser *webtest.Session) {
+		t.Helper()
+		fields.Set("authenticity_token", webtest.Token(t, browser.Get(prefix+token, 200)))
+		webtest.AssertRedirect(t, browser.Post(prefix+token, fields, 302), "/")
+	}
+	// Neither a subsequent transfer nor a different browser inherits the destination.
+	expectHome(visitor)
+	expectHome(webtest.New(t, app, origin))
+	// A new request for home or a URL too large for a cookie must clear
+	// the old target without preventing sign-in.
+	for _, path := range []string{"/", "/rooms/1?q=" + strings.Repeat("x", 4096)} {
+		guest := webtest.New(t, app, origin)
+		guest.Get("/users/me/profile", 302)
+		guest.Get(path, 302)
+		expectHome(guest)
 	}
 	if err := accounts.SetBan(t.Context(), db, 1, 2, true); err != nil {
 		t.Fatal(err)

@@ -34,7 +34,7 @@ func (c *Transfers) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.transition(token, "/")
+	return c.transition(token, "")
 }
 
 func (c *ApplicationController) transfer(ctx context.Context, target int64) (sharedLink, error) {

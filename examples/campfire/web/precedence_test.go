@@ -1,6 +1,7 @@
 package web
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,11 +10,21 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func roomRouter(t *testing.T, db *sql.DB) http.Handler {
+	t.Helper()
+	destination, err := web.NewEncryptedCookie[string]("sign_in_destination", make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return routes{}.handler(ApplicationController{DB: db, destination: destination}, http.NewServeMux())
+}
+
 func TestRoomPrecedence(t *testing.T) {
-	app := routes{}.handler(ApplicationController{}, http.NewServeMux())
+	app := roomRouter(t, nil)
 	client := webtest.New(t, app, "http://campfire.example")
 	for path, want := range map[string]string{
 		"/rooms/opens/@43":           "GET /rooms/{room}/{message}",
@@ -54,7 +65,7 @@ func TestRoomPatterns(t *testing.T) {
 	}
 	// Write actions check the remote address before resuming a session.
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	app := routes{}.handler(ApplicationController{DB: db}, http.NewServeMux())
+	app := roomRouter(t, db)
 	run := testcases.Expect(t, 21)
 	for line := range strings.Lines(string(data)) {
 		fields := strings.Fields(line)
@@ -90,7 +101,7 @@ func TestRoomPatterns(t *testing.T) {
 }
 
 func TestRoomMethods(t *testing.T) {
-	app := routes{}.handler(ApplicationController{}, http.NewServeMux())
+	app := roomRouter(t, nil)
 	client := webtest.New(t, app, "http://campfire.example")
 	for _, tc := range []struct{ method, path, allow string }{
 		{"POST", "/rooms/123", "DELETE, GET, HEAD"},

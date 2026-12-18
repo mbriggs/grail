@@ -17,6 +17,11 @@ import (
 )
 
 func TestPasswordRecovery(t *testing.T) {
+	t.Run("direct", func(t *testing.T) { passwordRecovery(t, "/") })
+	t.Run("from room", func(t *testing.T) { passwordRecovery(t, "/rooms/1?tab=one%20two&filter=all") })
+}
+
+func passwordRecovery(t *testing.T, target string) {
 	ctx := t.Context()
 	secret := strings.Repeat("ab", 32)
 	t.Setenv("RESET_KEY", secret)
@@ -31,6 +36,9 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, app, "https://other.example")
+	if target != "/" {
+		client.Get(target, 302)
+	}
 	const newPath = "/session/password_resets/new"
 	request := func(email string, want int64) {
 		csrf := webtest.Token(t, client.Get(newPath, 200))
@@ -102,7 +110,7 @@ func TestPasswordRecovery(t *testing.T) {
 		t.Fatal("missing referrer policy or verified username on invalid password")
 	}
 	queries()
-	webtest.AssertRedirect(t, client.Post(path, values, 302), "/")
+	webtest.AssertRedirect(t, client.Post(path, values, 302), target)
 	if got := queries(); got != 9 {
 		t.Errorf("reset used %d statements, want 9", got)
 	}
