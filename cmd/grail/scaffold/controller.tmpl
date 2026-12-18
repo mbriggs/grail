@@ -27,19 +27,20 @@ func (*<%.Controller%>) Filters() web.Filters[*<%.Controller%>] {
  }
 }
 
+var new<%.Model%>Page = web.Page("<%.Table%>/new",(*<%.Controller%>).New)
+var edit<%.Model%>Page = web.Page("<%.Table%>/edit",(*<%.Controller%>).Edit)
+
 func(c <%.Controller%>) actions(collection string) web.Actions {
  c.Paths=web.Paths("/"+collection)
  c.Heading="<%.Controller%>"
  index:=web.Page("<%.Table%>/index",(*<%.Controller%>).Index)
  show:=web.Page("<%.Table%>/show",(*<%.Controller%>).Show)
- newPage:=web.Page("<%.Table%>/new",(*<%.Controller%>).New)
- edit:=web.Page("<%.Table%>/edit",(*<%.Controller%>).Edit)
- c.Views=loadViews(index,show,newPage,edit)
+ c.Views=loadViews(index,show,new<%.Model%>Page,edit<%.Model%>Page)
  return web.BindActions(c,web.Methods[*<%.Controller%>]{
   Index:index.Run,
-  New:newPage.Run,
+  New:new<%.Model%>Page.Run,
   Show:show.Run,
-  Edit:edit.Run,
+  Edit:edit<%.Model%>Page.Run,
   Create:(*<%.Controller%>).Create,
   Update:(*<%.Controller%>).Update,
   Destroy:(*<%.Controller%>).Destroy,
@@ -134,12 +135,11 @@ func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
  if f.Valid(errs){return c.Redirect(c.Paths.Show(row.ID)),nil}
  }
  <%else%>if !f.Valid(in.Validate()){<%end%>
- target:="<%.Table%>/new"
  if id!=0{
  if _,err:=domain.<%.Relation%>.Find(ctx,c.DB,id);err!=nil{return nil,err}
- <%if .LockType%>return web.Render(c,"<%.Table%>/edit",<%.Model%>Editor{f,version},http.StatusUnprocessableEntity),nil<%else%>target="<%.Table%>/edit"<%end%>
+ return edit<%.Model%>Page.Render(c,<%if .LockType%><%.Model%>Editor{f,version}<%else%>f<%end%>,http.StatusUnprocessableEntity),nil
  }
- return web.Render(c,target,f,http.StatusUnprocessableEntity),nil
+ return new<%.Model%>Page.Render(c,f,http.StatusUnprocessableEntity),nil
  <%if not .References%>}
  row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
  if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}

@@ -20,13 +20,14 @@ type Access struct {
 
 type Sessions struct{ Access }
 
+var signInPage = web.Page("session/new", (*Sessions).New).WithLayout("layouts/panel")
+
 func (c Sessions) actions() web.Actions {
 	c.Heading, c.Paths = "Sign in", "/session"
-	login := web.Page("session/new", (*Sessions).New).WithLayout("layouts/panel")
 	account := web.Page("session/show", (*Sessions).Show)
-	c.Views = loadViews(login, account)
+	c.Views = loadViews(signInPage, account)
 	return web.BindActions(c, web.Methods[*Sessions]{
-		New:     login.Run,
+		New:     signInPage.Run,
 		Create:  (*Sessions).Create,
 		Destroy: (*Sessions).Destroy,
 		Show:    account.Run,
@@ -72,7 +73,7 @@ func (c *Sessions) rejectLogin(ctx context.Context, status int, email string) (w
 	if status == http.StatusTooManyRequests {
 		form.Error = "Try again later."
 	}
-	return web.Render(c, "session/new", form, status), nil
+	return signInPage.Render(c, form, status), nil
 }
 
 func (c *Sessions) Create(ctx context.Context) (web.Response, error) {

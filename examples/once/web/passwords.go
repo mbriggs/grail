@@ -26,12 +26,13 @@ func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
 
 const resetPage web.View[*PasswordResets, resetForm] = "passwords/show.html.grail"
 
+var requestResetPage = web.Page("session/link", (*PasswordResets).New).WithLayout("layouts/panel")
+
 func (c PasswordResets) actions() web.Actions {
 	c.Heading = "Reset your password"
-	start := web.Page("session/link", (*PasswordResets).New).WithLayout("layouts/panel")
-	c.Views = loadViews(start, web.WithLayout(resetPage, "layouts/panel"))
+	c.Views = loadViews(requestResetPage, web.WithLayout(resetPage, "layouts/panel"))
 	return web.BindActions(c, web.Methods[*PasswordResets]{
-		New:    start.Run,
+		New:    requestResetPage.Run,
 		Create: (*PasswordResets).Create,
 		Show:   (*PasswordResets).Show,
 		Update: (*PasswordResets).Update,
@@ -69,7 +70,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	email, err := web.FormText(r, "email_address")
 	if err != nil {
-		return web.Render(c, "session/link", linkForm{Action: resetPath, Error: "Check your email address."}, http.StatusBadRequest), nil
+		return requestResetPage.Render(c, linkForm{Action: resetPath, Error: "Check your email address."}, http.StatusBadRequest), nil
 	}
 	address, err := accounts.NormalizeEmail(email)
 	if err != nil {

@@ -23,6 +23,8 @@ type Sessions struct{
  ResetEnabled bool
 }
 
+var signInPage = web.Page("session/new",(*Sessions).New)
+
 func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions,error){
  c:=Sessions{ApplicationController:ApplicationController{DB:db},Limits:cache.NewMemoryCounters(1<<20)}
  c.Heading="Account"
@@ -34,11 +36,10 @@ func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions,
  c.ResetEnabled=true
  resets=PasswordResets{ApplicationController:ApplicationController{DB:db},Links:passwords,Limits:c.Limits}.actions()
  }
- login:=web.Page("session/new",(*Sessions).New)
  account:=web.Page("session/show",(*Sessions).Show)
- c.Views=loadViews(login,account)
+ c.Views=loadViews(signInPage,account)
  return web.BindActions(c,web.Methods[*Sessions]{
- New:login.Run,
+ New:signInPage.Run,
  Create:(*Sessions).Create,
  Destroy:(*Sessions).Destroy,
  Show:account.Run,
@@ -89,14 +90,14 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  form:=loginForm{ReturnTo:c.ReturnTo("/session")}
  if !allowed{
  form.Error="Try again later."
- return web.Render(c,"session/new",form,http.StatusTooManyRequests),nil
+ return signInPage.Render(c,form,http.StatusTooManyRequests),nil
  }
  email,emailErr:=web.FormText(r, "email_address")
  password,passwordErr:=web.FormText(r, "password")
  form.Error="Check your email address and password."
- if emailErr!=nil||passwordErr!=nil{return web.Render(c,"session/new",form,http.StatusBadRequest),nil}
+ if emailErr!=nil||passwordErr!=nil{return signInPage.Render(c,form,http.StatusBadRequest),nil}
  token,err:=domain.SignIn(ctx,c.DB,email,password,sessionCookie.Token(r))
- if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return web.Render(c,"session/new",form,http.StatusUnauthorized),nil}
+ if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return signInPage.Render(c,form,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
  return c.Redirect(form.ReturnTo),sessionCookie.Set(c,c.Request,token)
 }

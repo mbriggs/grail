@@ -20,11 +20,12 @@ const emojiPath = "/account/custom_emojis"
 var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
 var emojiFailure = web.View[ApplicationHelper, string]("emojis/error.html.grail")
 
+var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index)
+
 func (c CustomEmojis) actions() web.Actions {
 	c.Heading, c.Paths = "Custom emoji", emojiPath
-	index := web.Page("emojis/index", (*CustomEmojis).Index)
-	c.Views = loadViews(index, emojiFailure)
-	return web.BindActions(c, web.Methods[*CustomEmojis]{Index: index.Run, Show: (*CustomEmojis).Show, Create: (*CustomEmojis).Create, Destroy: (*CustomEmojis).Destroy})
+	c.Views = loadViews(emojiIndex, emojiFailure)
+	return web.BindActions(c, web.Methods[*CustomEmojis]{Index: emojiIndex.Run, Show: (*CustomEmojis).Show, Create: (*CustomEmojis).Create, Destroy: (*CustomEmojis).Destroy})
 }
 
 func (*CustomEmojis) Filters() web.Filters[*CustomEmojis] {
@@ -91,7 +92,7 @@ func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
 			return nil, loadErr
 		}
 		page.Name, page.Alert = input.Name, err.Error()
-		return web.Render(c, "emojis/index", page, 422), nil
+		return emojiIndex.Render(c, page, 422), nil
 	default:
 		return c.moderated(emojiPath, err)
 	}

@@ -575,10 +575,17 @@ The scaffold's `loadViews` validates the registered templates at startup.
 An invalid template stops startup.
 
 ```go
-show := web.Page("products/show", (*Products).Show)
-newPage := web.Page("products/new", (*Products).New)
-c.Views = loadViews(show, newPage)
-mux.HandleFunc("GET /products/{id}", web.Action(c, show.Run))
+var newProductPage = web.Page("products/new", (*Products).New)
+
+func (c Products) actions() web.Actions {
+    show := web.Page("products/show", (*Products).Show)
+    c.Views = loadViews(show, newProductPage)
+    return web.BindActions(c, web.Methods[*Products]{
+        Show: show.Run,
+        New: newProductPage.Run,
+        Create: (*Products).Create,
+    })
+}
 ```
 
 For an empty response, return `web.Head(http.StatusNoContent), nil`.
@@ -623,12 +630,11 @@ the field type when it loads the view. A rejected Create
 can render New's form without running New or replacing submitted values.
 
 ```go
-return web.Render(c, "products/new", form, http.StatusUnprocessableEntity), nil
+return newProductPage.Render(c, form, http.StatusUnprocessableEntity), nil
 ```
 
-The name, controller and concrete data type must match a registered entry.
-Dispatch checks this explicit render at response time. A mismatch discards
-the staged response.
+Go checks the controller and form against the signature of `Products.New`.
+The GET and the rejected POST share the page's layout and frame rules.
 
 When an action can redirect or render its own page, declare the view once
 and register it with `loadViews(web.WithLayout(progress, "layouts/panel"))`.
