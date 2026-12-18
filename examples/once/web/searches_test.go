@@ -294,8 +294,18 @@ func TestBrowserSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	picker, err := (chat.UserSearch{RoomID: room.ID}).Suggestions(ctx, db, 1)
+	if err != nil || len(picker.Users) != 2 {
+		t.Fatal("expected both room members", err)
+	}
 	for i := range 12 {
-		if _, err := (chat.Draft{Body: fmt.Sprintf("Salt and pepper %d", i)}).Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
+		body := fmt.Sprintf("Salt and pepper %d", i)
+		for _, user := range picker.Users {
+			if i == 6+int(user.ID) {
+				body += ` <action-text-attachment sgid="` + user.Token + `"></action-text-attachment>`
+			}
+		}
+		if _, err := (chat.Draft{Body: body}).Publish(ctx, db, room.ID, 1, web.RenderRemoval()); err != nil {
 			t.Fatal(err)
 		}
 	}

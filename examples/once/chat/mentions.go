@@ -347,8 +347,8 @@ func emojiAttachment(number, label string) template.HTML {
 	return emojiImageTag(number, label) + template.HTML(`<span class="for-screen-reader" aria-hidden="true">`+template.HTMLEscapeString(label)+`</span>`)
 }
 
-func mention(label string) template.HTML {
-	return template.HTML(`<span class="mention">` + template.HTMLEscapeString(label) + `</span>`)
+func mention(id, label string) template.HTML {
+	return template.HTML(`<span class="mention" data-mention="` + template.HTMLEscapeString(id) + `">` + template.HTMLEscapeString(label) + `</span>`)
 }
 
 func (b messageBody) editable() (richtext.Content, error) {
@@ -362,7 +362,7 @@ func (b messageBody) editable() (richtext.Content, error) {
 		if number, ok := strings.CutPrefix(id, "emoji:"); ok {
 			return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
 		}
-		return "application/vnd.campfire.mention", mention(label), nil
+		return "application/vnd.campfire.mention", mention(id, label), nil
 	})
 }
 
@@ -391,7 +391,7 @@ func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, erro
 	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
 		return emojiImageTag(number, label), nil
 	}
-	return mention(label), nil
+	return mention(id, label), nil
 }
 
 type messageBody struct {

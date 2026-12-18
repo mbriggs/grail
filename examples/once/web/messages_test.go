@@ -346,7 +346,7 @@ func TestMentionPicker(t *testing.T) {
 	fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "message[body]": {`<action-text-attachment sgid="` + match[1] + `" content="forged"></action-text-attachment>`}}
 	restarted.Post("/rooms/1/messages", fields, 303)
 	shown := restarted.Get("/rooms/1", 200).Body.String()
-	if !strings.Contains(shown, `<span class="mention">&lt;em&gt;Давид&lt;/em&gt;</span>`) || strings.Contains(shown, match[1]) || strings.Contains(shown, "forged") {
+	if !strings.Contains(shown, `<span class="mention" data-mention="1">&lt;em&gt;Давид&lt;/em&gt;</span>`) || strings.Contains(shown, match[1]) || strings.Contains(shown, "forged") {
 		t.Fatal(shown)
 	}
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {

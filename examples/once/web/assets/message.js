@@ -35,6 +35,10 @@ export function group(post) {
 // Message links navigate outside the editing frame.
 customElements.define("message-content", class extends HTMLElement {
   connectedCallback() {
+    // A cached message is shared. Match the resolved identity here, even
+    // when an edit replaces only the body and leaves the article in place.
+    const viewer = this.closest("[data-viewer]")?.dataset.viewer
+    this.classList.toggle("message--mentioned", !!viewer && !!this.querySelector(`[data-mention="${viewer}"]`))
     for (const link of this.querySelectorAll("a[href]")) {
       link.target = link.origin === location.origin ? "_top" : "_blank"
     }

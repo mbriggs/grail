@@ -10,6 +10,20 @@ message-content { display: block }
   padding: .6rem 1rem;
   overflow-wrap: anywhere;
 }
+.message:has(message-content.message--mentioned) {
+  background: oklch(var(--lch-red) / .1);
+  html[data-color-scheme="dark"] & { background: oklch(var(--lch-red) / .2) }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-color-scheme]) & { background: oklch(var(--lch-red) / .2) }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: mention-wiggle .4s;
+  }
+}
+@keyframes mention-wiggle {
+  20%, 60% { rotate: 3deg }
+  40%, 80% { rotate: -3deg }
+}
 message-meta { display: block; font-size: .8rem }
 .message__avatar img { border-radius: 50%; object-fit: cover; display: block }
 .permalink { color: var(--color-text-subtle); text-decoration: none }

@@ -6547,6 +6547,14 @@ a second delivery overwriting a completed copy and broadcasting again.
 
 ### Campfire recent searches
 
+Once’s MessageFormatter looks for a numeric ID in the avatar URL.
+Live room and search cards used signed URLs and neither highlighted
+the reader’s mention. Campfire renders the visible member ID once and
+lets each browser match its reader. Before the fix both mentions had
+the same background. TestBrowserSearch checks opposite highlights for
+two readers, reduced motion and the latest page after a hit is deleted.
+Chromium captures at 1280 × 844 and 375 × 720 showed one tinted card.
+
 Once links directly to the last accessible room. The old welcome redirect
 sent Chromium to room 1 instead of room 3 after a second tab changed the
 cookie. `TestBrowserSearch` covers both tabs, revocation and the empty

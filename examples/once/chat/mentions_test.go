@@ -81,7 +81,7 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal("rejected post persisted", err)
 	}
 	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, db, 1, 1, render)
-	if err != nil || string(live) != `Hello <span class="mention">Давид</span>` {
+	if err != nil || string(live) != `Hello <span class="mention" data-mention="2">Давид</span>` {
 		t.Fatal(string(live), err)
 	}
 	m, err := Messages.Find(ctx, db, 1)

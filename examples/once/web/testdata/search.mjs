@@ -1,3 +1,4 @@
+import {deleteFrom} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -55,6 +56,17 @@ try {
     row.classList.contains("message--threaded"),
     row.querySelector(".permalink time")?.textContent
   ])), [[true,false,"11:59 PM"],[true,true,"12:00 AM"],[false,true,"12:05 AM"],[false,false,"12:10 AM"]])
+  // Both people see the same two signed mentions. Only the reader's own
+  // mention gets the highlight, even on an unthreaded search card.
+  async function checkMentions(cards, index) {
+    const mine = cards.nth(index)
+    const other = cards.nth(index === 8 ? 7 : 8)
+    assert.equal(await cards.locator(".mention").count(),2)
+    const color = card => card.evaluate(node => getComputedStyle(node).backgroundColor)
+    assert.notEqual(await color(mine),await color(other))
+    assert.equal(await color(other),await color(cards.nth(6)))
+  }
+  await checkMentions(messages,8)
   const first = await metadata(messages.first())
   const days = page.locator("[data-stream] .message__day-separator:visible")
   assert.deepEqual(await days.allTextContents(),["January 1, 2030","January 2, 2030"])
@@ -101,11 +113,12 @@ try {
   const reset = page.getByRole("button",{name:"Clear search field"})
   const posts = page.locator("#search-results article")
   async function checkResults(width) {
+    await checkMentions(posts,8)
     // Once's unthreaded single-line results are about 87 CSS pixels apart.
     const pitch = await posts.evaluateAll(items => items[10].getBoundingClientRect().top - items[9].getBoundingClientRect().top)
     assert.ok(Math.abs(pitch - 87) < 4, "result spacing: " + pitch)
     assert.ok(await reset.isVisible())
-    if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"search-"+width+".png"})
+    if (process.env.ONCE_CAPTURE) await page.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"search-"+width+".png"})
   }
   const recent = page.locator("#recent a")
   const clear = page.getByRole("button",{name:"Clear recent searches"})
@@ -142,6 +155,12 @@ try {
   assert.match(await posts.last().textContent(),/Salt and pepper 11/)
   await page.waitForFunction(() => document.querySelector("#search-results").lastElementChild.getBoundingClientRect().bottom <= document.querySelector("main > form").getBoundingClientRect().top)
   await checkResults(1280)
+  const author = await visit(admin,"/searches?q=pepper")
+  await author.emulateMedia({reducedMotion:"reduce"})
+  const authorPosts = author.locator("#search-results article")
+  await checkMentions(authorPosts,7)
+  assert.equal(await authorPosts.nth(7).evaluate(card => getComputedStyle(card).animationName),"none")
+  await author.close()
   const link = posts.last().getByRole("link",{name:/Private/})
   assert.equal(await link.getAttribute("href"),"/rooms/"+room+"/@12")
   assert.ok(await link.locator("time").getAttribute("datetime"))
@@ -202,6 +221,22 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),375)
   await recent.click()
   await posts.last().waitFor()
+
+  // Delete a mention while the reader still has its result. A stale
+  // permalink should open the latest page without selecting another post.
+  const writer = await visit(admin,"/rooms/"+room)
+  await deleteFrom(writer,writer.request,"/rooms/"+room+"/messages/9")
+  await writer.close()
+  await posts.nth(8).locator(".permalink").click()
+  await page.waitForURL(url+"/rooms/"+room+"/@9")
+  const stream = page.locator("[data-stream][data-connected]")
+  await stream.locator("#message_12").waitFor()
+  assert.equal(await stream.locator("#message_9, .search-highlight, .message--mentioned").count(),0)
+  await page.goBack()
+  await page.waitForURL(searchURL)
+  await posts.last().waitFor()
+  assert.equal(await posts.count(),11)
+  assert.equal(await posts.locator(".message--mentioned").count(),0)
 
   // Open the actual result, then lose access while away from search.
   // Back navigation must not restore the previous private results.
