@@ -92,9 +92,9 @@ normal module checksum resolution and installation under D57.
 
 ## Completion standard
 
-Stop porting a product feature once its reusable behavior has a regression
-and a real caller. Keep [product integrations](../examples/campfire/PORT.md#campfire-product-backlog)
-separate.
+For framework work, prove reusable behavior with a regression and a real
+caller. For the [Campfire replacement](#campfire-replacement), also verify
+the complete user workflow and product integrations against Rails Campfire.
 
 Use the [eight measures](../DESIGN.md#evaluating-a-change) and
 [verification guide](../CORRECTNESS.md). Show the application before and
