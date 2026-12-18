@@ -7847,6 +7847,9 @@ and unban controls and insets the message button. TestBrowserModeration
 caught a 115px desktop ban button against Once’s 438px. It checks both
 widths and verifies that banning removes messaging and account recovery.
 The Once user, profile and ban controllers passed 45 tests (199 assertions).
+With a text POST held until member removal, both browsers stopped Cable
+retries, redirected to sign-in and left history unchanged. An overlay
+requesting reconnect on deactivation failed TestBrowserModeration.
 
 Both Once profile pages return to the referring directory page or to
 the root on a direct visit. TestBrowserModeration follows the page two

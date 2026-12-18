@@ -1,4 +1,4 @@
-import {deleteFrom} from "./actions.mjs"
+import {deleteFrom, nextPost} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -86,8 +86,7 @@ try {
     await editor.waitFor()
     await input.setInputFiles(file(name))
     const response = page.waitForResponse(r => r.url() === path+"/messages" && r.request().method() === "POST")
-    await page.route(path+"/messages", async route => {
-      if (route.request().method() !== "POST") return route.fallback()
+    await nextPost(page, path+"/messages", async route => {
       await revoke()
       await route.continue()
     })

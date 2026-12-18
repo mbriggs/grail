@@ -1,5 +1,5 @@
 import {cableConnection} from "./connection.mjs"
-import {messageAction, post, readers, replace} from "./actions.mjs"
+import {messageAction, nextPost, post, readers, replace} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -149,9 +149,27 @@ try {
   await promote.click()
   await admin.getByRole("button",{name:"Make Grace a member"}).click()
   await promote.waitFor()
-  admin.once("dialog",d=>d.accept())
-  await admin.getByRole("button",{name:"Remove Grace"}).click()
-  await admin.getByRole("link",{name:"Grace"}).waitFor({state:"detached"})
+  // Hold the actual POST until the administrator has removed its sender.
+  await nextPost(other, "**/rooms/1/messages", async route => {
+    await other.locator("[data-pending-message]").getByText("In transit").waitFor()
+    admin.once("dialog",d=>d.accept())
+    await admin.getByRole("button",{name:"Remove Grace"}).click()
+    await admin.getByRole("link",{name:"Grace"}).waitFor({state:"detached"})
+    await other.locator("[data-connected]").waitFor({state:"detached"})
+    assert.equal(await other.evaluate(async () => {
+      const {cable} = await import("/assets/turbo.min.js")
+      return (await cable.getConsumer()).connection.monitor.isRunning()
+    }), false)
+    await route.continue()
+  })
+  const input = other.locator("#composer [contenteditable=true]")
+  await input.pressSequentially("In transit")
+  await input.press("Enter")
+  await other.waitForURL(target => target.pathname === "/session/new")
+  await page.reload()
+  await page.waitForSelector("[data-connected]",{state:"attached"})
+  await page.getByText("After the ban was lifted").waitFor()
+  assert.equal(await page.getByText("In transit").count(),0)
   assert.ok((await context.request.post(jobs+"/directory")).ok())
   await admin.goto(new URL("/account/edit",page.url()).href)
   for (const [last,next] of [["0500","0501"],["1000","1001"]]) {

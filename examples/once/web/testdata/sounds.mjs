@@ -1,4 +1,4 @@
-import {messageAction} from "./actions.mjs"
+import {messageAction, nextPost} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -31,10 +31,10 @@ try {
   const editor = sender.locator("#composer [contenteditable=true]")
   let release
   const hold = new Promise(resolve=>release=resolve)
-  await sender.route("**/rooms/1/messages", async route=>{
+  await nextPost(sender, "**/rooms/1/messages", async route=>{
     await hold
     await route.continue()
-  },{times:1})
+  })
   await editor.fill("/play bell")
   await editor.press("Enter")
   await sender.locator("#outbox").getByText("Playing bell…").waitFor()
@@ -80,11 +80,11 @@ try {
   assert.deepEqual(await reader.evaluate(()=>window.attempts),[url+"/assets/deeper.mp3"])
   assert.deepEqual(await sender.evaluate(()=>window.attempts.map(src=>new URL(src).pathname)),
     ["/assets/bell.mp3","/assets/bell.mp3","/assets/deeper.mp3"])
-  await sender.route("**/rooms/1/messages",route=>route.fulfill({status:422}),{times:1})
+  await nextPost(sender, "**/rooms/1/messages",route=>route.fulfill({status:422}))
   await editor.fill("/play honk")
   await editor.press("Enter")
   await sender.locator(".message--failed").getByText("/play honk",{exact:true}).waitFor()
-  await sender.route("**/rooms/1/messages",route=>route.fulfill({status:404}),{times:1})
+  await nextPost(sender, "**/rooms/1/messages",route=>route.fulfill({status:404}))
   await editor.fill("/play bell")
   await editor.press("Enter")
   await sender.locator(".message--failed").getByText("/play bell",{exact:true}).waitFor()

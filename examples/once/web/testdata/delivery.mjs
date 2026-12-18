@@ -1,6 +1,6 @@
 import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
-import {deleteFrom, postWithClientID} from "./actions.mjs"
+import {deleteFrom, nextPost, postWithClientID} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -17,18 +17,7 @@ try {
   // A server error keeps the draft. A successful response must not
   // erase edits made while the submission was in flight.
   const path = "**/rooms/1/messages"
-  // A history refresh can use the same URL. Inject faults into writes only.
-  async function nextPost(pattern, handle) {
-    let used = false
-    async function intercept(route) {
-      if (used || route.request().method() !== "POST") return route.fallback()
-      used = true
-      await handle(route)
-      await tab.unroute(pattern, intercept)
-    }
-    await tab.route(pattern, intercept)
-  }
-  await nextPost(path, route => route.fulfill({status:503}))
+  await nextPost(tab, path, route => route.fulfill({status:503}))
   await field.pressSequentially("Keep me")
   await restored("Keep me")
   await field.press("Enter")
@@ -42,7 +31,7 @@ try {
   // A correct client ID in a stream for someone else or another room
   // must leave the draft recoverable.
   for (const [roomID,creator] of [[1,2],[2,1]]) {
-    await nextPost(path, route => {
+    await nextPost(tab, path, route => {
       const id = new URLSearchParams(route.request().postData()).get("message[client_message_id]")
       assert.ok(id)
       return route.fulfill({contentType:"text/vnd.turbo-stream.html",body:
@@ -69,7 +58,7 @@ try {
     ["Retyped before return","Retyped before return",true]
   ]) {
     await cableConnection(tab,"disconnect")
-    await nextPost(path,async route => {
+    await nextPost(tab, path,async route => {
       assert.ok((await route.fetch()).ok())
       await route.abort()
     })
@@ -96,7 +85,7 @@ try {
   await field.pressSequentially("Keep me")
   let release
   const held = new Promise(resolve => { release = resolve })
-  await nextPost(path, async route => {
+  await nextPost(tab, path, async route => {
     const response = await route.fetch()
     await held
     await route.fulfill({response})
@@ -119,7 +108,7 @@ try {
   // member reusing its browser ID must never displace our pending post.
   let resume
   const paused = new Promise(resolve => { resume = resolve })
-  await nextPost(path, async route => {
+  await nextPost(tab, path, async route => {
     await paused
     await route.continue()
   })
@@ -170,7 +159,7 @@ try {
   // deliberately restore its original formatted content.
   let reject
   const waiting = new Promise(resolve => { reject = resolve })
-  await nextPost(path, async route => {
+  await nextPost(tab, path, async route => {
     await waiting
     await route.fulfill({status:503})
   })
@@ -206,7 +195,7 @@ try {
   await cableConnection(tab,"disconnect")
   const receipt = Promise.withResolvers()
   const releaseReceipt = Promise.withResolvers()
-  await nextPost(path, async route => {
+  await nextPost(tab, path, async route => {
     const response = await route.fetch()
     receipt.resolve(await response.text())
     await releaseReceipt.promise
@@ -238,7 +227,7 @@ try {
     let leave, arrived
     const sent = new Promise(resolve => { arrived = resolve })
     const leaving = new Promise(resolve => { leave = resolve })
-    await nextPost(path, async route => {
+    await nextPost(tab, path, async route => {
       if (committed) assert.ok((await route.fetch()).ok())
       arrived()
       await leaving
@@ -274,7 +263,7 @@ try {
   // A sidebar visit keeps this document's send queue alive. Lose the
   // first request after the switch and let the second one reach room 1.
   const first = Promise.withResolvers()
-  await nextPost(path, async route => {
+  await nextPost(tab, path, async route => {
     await first.promise
     await route.abort()
   })
@@ -397,7 +386,7 @@ try {
   await room(2)
   const activeRoom = tab.locator('#rooms [data-room="2"]')
   await activeRoom.waitFor({state:"attached"})
-  await nextPost("**/rooms/2/messages", async route => {
+  await nextPost(tab, "**/rooms/2/messages", async route => {
     await remove("/rooms/2")
     await activeRoom.waitFor({state:"detached"})
     await route.continue()

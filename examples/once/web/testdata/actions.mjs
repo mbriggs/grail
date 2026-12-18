@@ -1,3 +1,15 @@
+// History reads share the message URL. Only intercept the next write.
+export function nextPost(page, pattern, handle) {
+  let used = false
+  async function intercept(route) {
+    if (used || route.request().method() !== "POST") return route.fallback()
+    used = true
+    await handle(route)
+    await page.unroute(pattern, intercept)
+  }
+  return page.route(pattern, intercept)
+}
+
 // Read a real response, let a competing change reach the browser,
 // then wait until Turbo has applied the older response.
 export async function delayedFrame(frame, path, button, during, status = 200) {
