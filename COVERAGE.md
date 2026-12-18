@@ -7730,6 +7730,13 @@ plain-text path shared by quotes and webhooks. The worker rechecked
 stored endpoints and changed DNS answers under the race detector.
 Zeroing the post time for direct messages alone failed TestRoomPush.
 
+Rails Campfire passed all three notification dismissal cases and a
+[probe without the read broadcast](examples/campfire/testdata/grail_notification_test.rb).
+With a stalled WebSocket, Chromium timed out waiting for Grail to close
+the opened room’s notification. TestBrowserPresence checks the server
+timestamp just before the room snapshot, a post one microsecond later
+and another room. Remote reads still use the committed read time.
+
 A 1,500-rune author and “hi” exceeded the push record in Once (4,647
 bytes direct, 4,658 shared) and Grail (4,631 direct). TestPushPayloadSize
 now encrypts notifications with 200 code points each for room, author

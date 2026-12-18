@@ -540,13 +540,18 @@ function sidebar(rooms, timeline, subscribe, signal) {
     }
   }
 
+  function dismiss(read) {
+    dismissNotifications(read).catch(error => console.warn("Closing room notifications", error))
+  }
+  if (timeline) dismiss({room_id:Number(timeline.dataset.room), at:Number(timeline.dataset.openedAt) / 1e6})
+
   subscribe("SidebarChannel", {
     connected: refreshRooms,
     received(message) {
       if (message === "refresh") return refreshRooms()
       const read = JSON.parse(message)
       if (read.refresh) refreshRooms()
-      dismissNotifications(read).catch(error => console.warn("Closing room notifications", error))
+      dismiss(read)
     },
     disconnected() {
       revision++

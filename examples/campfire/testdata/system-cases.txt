@@ -5,7 +5,7 @@ catching_up 8 | MissedMessages,CatchUp | Replace an early DOM copy and reconcile
 catching_up 22,37 | MissedMessages | Keep real editors across 85 missed posts and beyond the 300-post window
 catching_up 54 | MissedMessages | Edit and delete real posts across a gap. Check committed order on paging, jumping to latest and sending from a permalink. Once sorts injected fragments
 choosing_a_color_scheme 8,35 | Appearance | Device preference, override, tab changes and first paint
-closing_notifications 12,18,24 | Presence | Stub notification objects, real read events across browsers
+closing_notifications 12,18,24 | Presence | Open with Cable stalled and read across browsers. Bound local dismissal by the page snapshot and remote dismissal by the read event.
 composer 9,17,32,53,152,163,177 | Composer | Send, formatting, drafts, tables and replies
 composer 61,73 | Composer,InlineEditor | Signed mention portraits in picker and editor, standalone submission, repeated mentions and undo around an emoji
 composer 92 | LinkPreview | Edit a signed mention and Trix preview together and reload

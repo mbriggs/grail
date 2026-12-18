@@ -22,6 +22,30 @@ try {
     await page.locator("[data-connected]").waitFor({state:"attached"})
     return page
   }
+  // The room HTML can arrive before Cable. Opening it should dismiss
+  // existing notifications locally without waiting for a read broadcast.
+  const stalled = await browser.newPage()
+  stalled.setDefaultTimeout(5000)
+  await stalled.context().addCookies([{url, name:"session_token", value:ada}])
+  await stalled.addInitScript(() => {
+    window.closedNotifications = []
+    navigator.serviceWorker.getRegistration = async () => ({
+      getNotifications() {
+        const opened = Number(document.querySelector("[data-stream]").dataset.openedAt)
+        const notification = (room_id, time) => ({
+          data: {room_id, at:time / 1e6}, close() { window.closedNotifications.push([room_id, time - opened]) }
+        })
+        return [notification(1, opened), notification(1, opened + 1), notification(2, opened)]
+      }
+    })
+  })
+  await stalled.routeWebSocket("**/*", () => {})
+  await stalled.goto(url + "/rooms/1")
+  await stalled.locator("[data-stream]").waitFor({state:"attached"})
+  await stalled.waitForFunction(() => window.closedNotifications.length > 0)
+  assert.deepEqual(await stalled.evaluate(() => window.closedNotifications), [[1, 0]])
+  await stalled.close()
+
   const tab = await visit(ada,1,true)
   const sidebar = await visit(ada,2)
   const sender = await visit(pat,1)

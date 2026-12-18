@@ -129,6 +129,7 @@ type timeline struct {
 	feedback
 	FileLimit  chat.AttachmentLimit
 	ID, Anchor int64
+	OpenedAt   int64
 	chat.Timeline
 	Action, Stream string
 }
@@ -153,6 +154,9 @@ func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 	if anchor != 0 {
 		history.Around = []int64{anchor}
 	}
+	// Use the server clock before the snapshot. A push for a later post
+	// can beat the page to the browser while Cable is still connecting.
+	openedAt := time.Now().UnixMicro()
 	page, err := history.Timeline(ctx, c.DB)
 	if err != nil {
 		return timeline{}, err
@@ -164,7 +168,11 @@ func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 	}
 	c.rememberRoom(id)
 	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
-	return timeline{feedback: messages, FileLimit: c.FileLimit, Timeline: page, Stream: stream, ID: id, Anchor: anchor, Action: string(roomMessages(id))}, nil
+	return timeline{
+		Timeline: page, ID: id, Anchor: anchor, OpenedAt: openedAt,
+		Stream: stream, Action: string(roomMessages(id)),
+		feedback: messages, FileLimit: c.FileLimit,
+	}, nil
 }
 
 type Sidebars struct{ ApplicationController }
