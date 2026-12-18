@@ -185,7 +185,9 @@ try {
   await field.fill("salt AND")
   await field.press("Enter")
   await page.waitForURL(url+"/searches?q=salt+AND")
+  // The search field follows the entire result list in the response.
   await posts.last().waitFor()
+  await field.waitFor()
   assert.equal(await posts.count(),12)
   assert.equal(await addBoost(posts).count(),1)
   assert.equal(await page.getByRole("button",{name:"Message options"}).count(),0)
@@ -212,6 +214,7 @@ try {
   await page.emulateMedia({colorScheme:"dark"})
   await recent.click()
   await posts.last().waitFor()
+  await field.waitFor()
   assert.equal(await posts.count(),12)
   assert.ok(await posts.last().evaluate(post =>
     getComputedStyle(post.querySelector("message-content")).color === getComputedStyle(post).color))
@@ -280,6 +283,7 @@ try {
   await page.goBack()
   await page.waitForURL(searchURL)
   await posts.last().waitFor()
+  await field.waitFor()
   assert.equal(await posts.count(),11)
   assert.equal(await posts.locator(".message--mentioned").count(),0)
 
