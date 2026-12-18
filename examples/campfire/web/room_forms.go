@@ -2,12 +2,11 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -127,14 +126,28 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
 }
 
+func (c *RoomForms) roomChange() (chat.RoomChange, bool) {
+	r := c.Request
+	ids, err := web.FormIDs(r, "user_ids[]")
+	if err != nil {
+		return chat.RoomChange{}, false
+	}
+	change := chat.RoomChange{Type: c.Kind, Users: ids}
+	if c.Kind == chat.Direct {
+		return change, r.MultipartForm == nil || len(r.MultipartForm.File) == 0
+	}
+	change.Name, err = web.ParamText(r, "room[name]")
+	return change, err == nil
+}
+
 func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
-	change, ok := c.change(c.Request)
+	change, ok := c.roomChange()
 	if !ok {
 		return web.Head(400), nil
 	}
 	room, err := change.Save(ctx, c.DB, c.UserID, c.ResourceID)
 	if report.IsOnly(err, chat.ErrRoomInput) {
-		return c.rejected(ctx, change)
+		return c.rejected(ctx, change, err)
 	}
 	if err != nil {
 		return c.roomResult(nil, err)
@@ -146,7 +159,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
 }
 
-func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange) (web.Response, error) {
+func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange, cause error) (web.Response, error) {
 	form, err := c.Form(ctx)
 	if err != nil {
 		return c.roomResult(nil, err)
@@ -157,9 +170,9 @@ func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange) (web.R
 
 	form.Name = change.Name
 	form.Error = "Choose people who still have access to this account."
-	if !form.Direct && strings.TrimSpace(change.Name) == "" {
+	if errors.Is(cause, chat.ErrRoomName) {
 		form.Error = "Enter a room name."
-	} else if change.Type == chat.Closed && len(change.Users) == 0 {
+	} else if errors.Is(cause, chat.ErrEmptyRoom) {
 		form.Error = "Choose at least one person for this room."
 	}
 	selected := make(map[int64]bool, len(change.Users))
@@ -170,21 +183,4 @@ func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange) (web.R
 		form.People[i].Selected = selected[p.ID]
 	}
 	return roomPage.Render(c, form, http.StatusUnprocessableEntity), nil
-}
-
-func (c *RoomForms) change(r *http.Request) (chat.RoomChange, bool) {
-	change := chat.RoomChange{Type: c.Kind}
-	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
-		return change, false
-	}
-	if c.Kind != chat.Direct {
-		name, err := params.Scalar[string](r.PostForm["room[name]"])
-		if err != nil {
-			return change, false
-		}
-		change.Name = name
-	}
-	ids, err := web.FormIDs(r, "user_ids[]")
-	change.Users = ids
-	return change, err == nil
 }

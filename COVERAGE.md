@@ -8152,7 +8152,10 @@ edit. Grail rejects the whole edit so a stale selection cannot silently
 revoke access. This includes banned users with retained memberships.
 Omitting user_ids cleared the last membership in Rails Campfire.
 Grail returns 422 and asks for at least one member so someone can
-still open the room.
+still open the room. TestRoomGrantRollback counted eight SQLite driver calls
+before rejecting an empty edit. RoomChange now rejects it before opening
+a transaction. TestRoomFormSubmissions still requires permission to see
+the rejected form and checks that a blank name takes precedence.
 Both ports passed grant rollback and 65,536-member edits under race.
 SQLite also passed 504 room transitions. The live Once room model and
 closed controller passed 20 tests with 73 assertions.

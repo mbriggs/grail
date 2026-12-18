@@ -24,7 +24,11 @@ const (
 	Direct = "Rooms::Direct"
 )
 
-var ErrRoomInput = errors.New("invalid room name or members")
+var (
+	ErrRoomInput = errors.New("invalid room name or members")
+	ErrRoomName  = fmt.Errorf("%w: blank name", ErrRoomInput)
+	ErrEmptyRoom = fmt.Errorf("%w: no members", ErrRoomInput)
+)
 
 func DirectoryTopic(user int64) string { return fmt.Sprintf("user:%d:rooms", user) }
 
@@ -219,14 +223,16 @@ type RoomChange struct {
 }
 
 func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
-	if change.Type == Direct {
-		if id != 0 {
-			return Room{}, ErrRoomInput
-		}
+	switch {
+	case change.Type == Direct && id == 0:
 		change.Users = append(slices.Clone(change.Users), user)
 		change.Name = "Direct conversation"
-	} else if (change.Type != Open && change.Type != Closed) || strings.TrimSpace(change.Name) == "" {
+	case change.Type != Open && change.Type != Closed:
 		return Room{}, ErrRoomInput
+	case strings.TrimSpace(change.Name) == "":
+		return Room{}, ErrRoomName
+	case change.Type == Closed && len(change.Users) == 0:
+		return Room{}, ErrEmptyRoom
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Room, error) {
 		if change.Type == Direct {
@@ -302,7 +308,7 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) er
 	if change.Type != Open {
 		wanted := slices.Clone(change.Users)
 		slices.Sort(wanted)
-		if len(after) == 0 || len(after) != len(slices.Compact(wanted)) {
+		if len(after) != len(slices.Compact(wanted)) {
 			return ErrRoomInput
 		}
 	}

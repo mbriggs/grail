@@ -75,8 +75,12 @@ func TestRoomGrantRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	writer, queries := testdb.SQLiteQueries(t, db)
 	for _, ids := range [][]int64{nil, {1, 3, 999}, {1, 3, 2}} {
-		_, err := (RoomChange{Name: "Renamed", Type: Closed, Users: ids}).Save(ctx, db, 1, 1)
+		_, err := (RoomChange{Name: "Renamed", Type: Closed, Users: ids}).Save(ctx, writer, 1, 1)
+		if n := queries(); len(ids) == 0 && n != 0 {
+			t.Errorf("empty membership list used %d statements before rejection", n)
+		}
 		if !errors.Is(err, ErrRoomInput) {
 			t.Errorf("grantees %v: %v", ids, err)
 		}

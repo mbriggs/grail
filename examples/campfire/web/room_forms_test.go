@@ -18,6 +18,7 @@ func TestRoomFormSubmissions(t *testing.T) {
 		return url.Values{"authenticity_token": {webtest.Token(t, s.Get("/rooms/1", 200))}, "_method": {"PATCH"}, "room[name]": {title}, "user_ids[]": ids}
 	}
 	member.Post(path, form(member, " "), 403)
+	member.Post(path, form(member, "No members"), 403)
 	fields := form(admin, name, "2", "999", "2")
 	response := admin.Post(path, fields, 422)
 	body := response.Body.String()
@@ -28,6 +29,10 @@ func TestRoomFormSubmissions(t *testing.T) {
 	}
 	if strings.Contains(body, name) || strings.Contains(body, `value="999"`) || strings.Count(body, " checked") != 1 {
 		t.Error("unsafe room name or wrong selection")
+	}
+	blank := admin.Post(path, form(admin, "   "), 422)
+	if !strings.Contains(blank.Body.String(), "Enter a room name.") {
+		t.Error("blank name must be reported before missing members")
 	}
 	empty := admin.Post(path, form(admin, "No members"), 422)
 	if !strings.Contains(empty.Body.String(), "Choose at least one person for this room.") {
@@ -44,9 +49,11 @@ func TestRoomFormSubmissions(t *testing.T) {
 		invalid["room[name]"] = names
 		admin.Post(path, invalid, 400)
 	}
-	for _, key := range []string{"room[name]", "user_ids[]"} {
+	for _, key := range []string{"room[name]", "user_ids[]", "other"} {
 		admin.Do(webtest.Multipart(t, path, fields, webtest.File{Field: key, Name: "field.txt", Data: []byte("3")}), 400)
 	}
+	ping := url.Values{"authenticity_token": fields["authenticity_token"], "user_ids[]": {"2"}}
+	admin.Do(webtest.Multipart(t, "/rooms/directs", ping, webtest.File{Field: "other", Name: "extra.txt", Data: []byte("3")}), 400)
 	ctx := t.Context()
 	room, err := chat.Rooms.Find(ctx, db, 1)
 	if err != nil || room.Type != chat.Open || room.Name == name {
