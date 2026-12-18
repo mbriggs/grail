@@ -386,16 +386,29 @@ try {
   await room(2)
   const activeRoom = tab.locator('#rooms [data-room="2"]')
   await activeRoom.waitFor({state:"attached"})
-  await nextPost(tab, "**/rooms/2/messages", async route => {
-    await remove("/rooms/2")
-    await activeRoom.waitFor({state:"detached"})
+  // Text and uploads can now reach the server independently. Keep both
+  // requests in flight until deletion and the sidebar refresh have finished.
+  const bothReady = Promise.withResolvers()
+  const roomDeleted = Promise.withResolvers()
+  let writes = 0
+  const intercept = async route => {
+    if (route.request().method() !== "POST") return route.fallback()
+    if (++writes === 2) bothReady.resolve()
+    await roomDeleted.promise
     await route.continue()
-  })
+  }
+  await tab.route("**/rooms/2/messages", intercept)
   await tab.locator("#files").setInputFiles({name:"note.txt", mimeType:"text/plain", buffer:Buffer.from("note")})
   await field.pressSequentially("Anyone here?")
   await field.press("Enter")
+  await bothReady.promise
+  await remove("/rooms/2")
+  await activeRoom.waitFor({state:"detached"})
+  roomDeleted.resolve()
   await tab.locator(".message--failed").getByText("note.txt").waitFor()
   await tab.locator(".message--failed").getByText("Anyone here?").waitFor()
+  await tab.unroute("**/rooms/2/messages", intercept)
+  assert.equal(writes,2)
   await tab.getByRole("status").filter({hasText:"This room was deleted"}).waitFor()
   assert.equal(new URL(tab.url()).pathname,"/rooms/2")
   assert.equal(await tab.locator("article").count(),0)

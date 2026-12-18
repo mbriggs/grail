@@ -1,6 +1,33 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "text arrives while the first of two uploads is held" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    type_in_composer "Notes for the team"
+    find("input[type=file][data-action~='composer#filePicked']", visible: :all).set(
+      %w[moon.jpg black_hole.jpg].map { |name| file_fixture(name).to_s })
+    assert_selector ".composer__file", count: 2
+    execute_script <<~JS
+      const send = XMLHttpRequest.prototype.send
+      window.uploads = []
+      XMLHttpRequest.prototype.send = function(body) {
+        const file = body instanceof FormData && body.get("message[attachment]")
+        if (file && uploads.push(file.name) === 1) {
+          window.releaseUpload = () => send.call(this, body)
+        } else {
+          send.call(this, body)
+        }
+      }
+    JS
+    click_on "send"
+    assert_selector ".message:not([data-pending-message]) .message__body", text: "Notes for the team"
+    assert_equal ["black_hole.jpg"], evaluate_script("uploads")
+    execute_script "releaseUpload()"
+    assert_no_selector "[data-pending-message] .message__pending-upload"
+    assert_equal %w[black_hole.jpg moon.jpg], evaluate_script("uploads")
+  end
+
   test "opening an edit near a screen edge brings the whole editor into view" do
     sign_in "jz@37signals.com"
     room = rooms(:designers)

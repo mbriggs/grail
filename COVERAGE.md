@@ -6431,6 +6431,16 @@ into the composer. The Rails composer probe kept strikethrough on an
 offline send. The previous Grail build lost it even before the response.
 TestBrowserDelivery checks both states and tab-local previews.
 
+Rails Campfire’s ComposerController starts text separately from its
+file loop. [Holding the first upload](examples/campfire/testdata/grail_composer_test.rb)
+let text through while the next file waited. Grail’s single queue
+blocked the text. With separate queues, [Chromium](examples/campfire/web/testdata/files.mjs)
+confirmed the post, recovered a failed follow-up draft and observed
+the pasted and dropped files upload in filename order. TestBrowserDelivery
+held both requests across room deletion and saw both fail. The Rails
+upload and sharing suites passed 11 cases with 59 assertions. The
+native share sheet still needs device verification.
+
 ### Compressed assets
 
 Rails' ActionDispatch::Static served the original Lexxy script for

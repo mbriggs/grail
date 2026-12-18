@@ -714,8 +714,9 @@ without copying the card.
 Use **Attach files**, drop files in the room or paste them into the
 composer. Preview images and play voice notes locally before sending.
 Select a filename to remove that file. Each file becomes a separate
-message when you send. A failed upload leaves the other files in the
-queue. Pick the file again to retry.
+message when you send. Campfire uploads the files in the order shown,
+one at a time. You can keep sending text while they upload. A failed
+upload leaves the other files in the queue. Pick the file again to retry.
 The browser saves text drafts only.
 
 An author or administrator can also send a multipart PATCH to
@@ -841,7 +842,8 @@ page. On touch devices, tap to resume editing.
 
 Inline edits stay in the open page only. Sending immediately opens the
 composer for the next message.
-Pending posts appear below the timeline and send in order. The preview
+Pending posts appear below the timeline. Text messages send in order
+and can arrive before files sent with them. The preview
 keeps basic formatting even if delivery fails. Links stay inactive and
 posts with embedded media use a text preview until the server responds.
 Switching rooms in the sidebar lets queued sends finish in the original room.

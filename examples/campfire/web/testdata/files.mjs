@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
+import {nextPost} from "./actions.mjs"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token] = process.argv.slice(2)
@@ -191,16 +192,48 @@ try {
   for (const type of ["paste","drop"]) {
     await editor.evaluate((node,type)=>{
       const files = new DataTransfer()
+      if (type === "paste") files.items.add(new File(["extra"],"extra.txt",{type:"text/plain"}))
       files.items.add(new File(["hello"],type+".txt",{type:"text/plain"}))
       node.dispatchEvent(type==="paste" ? new ClipboardEvent(type,{bubbles:true,cancelable:true,clipboardData:files}) :
         new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:files}))
     },type)
     await page.getByRole("button",{name:"Remove "+type+".txt"}).waitFor()
   }
+  await page.getByRole("button",{name:"Remove extra.txt"}).click()
   assert.equal(await picked.locator("img").count(),0)
-  await send.click()
-  for (const name of ["paste","drop"]) await page.locator('article a[download="'+name+'.txt"]').waitFor()
+  // Hold the first file on the wire. Text must arrive independently,
+  // while the remaining files wait their turn in filename order.
+  const resumeFiles = Promise.withResolvers()
+  const uploading = []
+  const hold = async route => {
+    if (route.request().headers()["content-type"]?.startsWith("multipart/form-data")) {
+      uploading.push(route.request().postDataBuffer().toString().match(/filename="([^"]+)"/)[1])
+      if (uploading.length === 1) await resumeFiles.promise
+    }
+    await route.fallback()
+  }
+  await page.route("**/rooms/1/messages", hold)
   const sent = page.locator("article").filter({hasText:"Notes for the team"})
+  try {
+    await send.click()
+    await sent.waitFor()
+    assert.deepEqual(uploading, ["drop.txt"])
+    // A pending upload must not suppress draft recovery on the next text send.
+    await nextPost(page, "**/rooms/1/messages", route => route.fulfill({status:503}))
+    await editor.pressSequentially("Recover this draft")
+    await send.click()
+    await page.locator(".message--failed").getByRole("button",{name:"Dismiss"}).click()
+    await editor.getByText("Recover this draft").waitFor()
+    assert.equal(await page.locator("#composer-frame").getAttribute("aria-busy"), "true")
+    await editor.press("ControlOrMeta+a")
+    await editor.press("Backspace")
+  } finally {
+    resumeFiles.resolve()
+  }
+  for (const name of ["paste","drop"]) await page.locator('article a[download="'+name+'.txt"]').waitFor()
+  await page.unroute("**/rooms/1/messages", hold)
+  await page.locator("#composer-frame[aria-busy]").waitFor({state:"detached"})
+  assert.deepEqual(uploading, ["drop.txt", "paste.txt"])
   const notes = page.locator("#"+await sent.getAttribute("id"))
   assert.equal(uploads,5)
   // The server limit can change while a tab remains open.

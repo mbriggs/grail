@@ -241,8 +241,9 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
 
   const {takeFiles, add} = attachments(form, editor, signal)
   const stopRecording = voiceNotes(form, add, signal)
-  let queue = Promise.resolve()
-  let sending = 0
+  // Send text without waiting for an upload. Preserve order within each queue.
+  const uploads = {tail: Promise.resolve(), size: 0}
+  const messages = {tail: Promise.resolve(), size: 0}
   form.addEventListener("submit", async event => {
     event.preventDefault()
     const recording = stopRecording?.()
@@ -278,8 +279,9 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
       return
     }
     form.setAttribute("aria-busy", "true")
-    sending++
-    queue = queue.then(async () => {
+    const queue = file ? uploads : messages
+    queue.size++
+    queue.tail = queue.tail.then(async () => {
       try {
         const confirmPost = beginPost(id)
         const response = file ? await upload(form.action, body, item) : await fetch(form.action, {
@@ -311,11 +313,12 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
       } catch {
         if (signal.aborted || !pending.has(id)) return
         failed(id, item, submitted)
-        if (!file && editor.isBlank && sending === 1) {
+        if (!file && editor.isBlank && messages.size === 1) {
           draft.restore(id, submitted)
         }
       } finally {
-        if (--sending === 0) form.removeAttribute("aria-busy")
+        queue.size--
+        if (!uploads.size && !messages.size) form.removeAttribute("aria-busy")
       }
     })
   }
