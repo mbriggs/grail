@@ -80,7 +80,7 @@ main > form > a { width: 2.65rem; flex: none }
 #search-results .permalink span { color: var(--color-link); text-decoration: underline; order: 2 }
 #search-results .permalink:has(span)::before { content: "→"; order: 1 }
 #search-results .message--me .permalink:has(span)::before { content: "←" }
-@media (width > 48rem) {
+@media (width >= 40em) {
   .search-tools { left: .9375rem; top: 1.5rem; z-index: 1 }
   #app-logo { --footer-height: 5.6rem; box-sizing: border-box }
   #search-results > img { left: 5vw }
@@ -88,7 +88,7 @@ main > form > a { width: 2.65rem; flex: none }
   main > form { left: calc(4rem + var(--edge)); bottom: 1.5rem }
   #search-results { padding-left: calc(3.5rem + var(--edge)); bottom: 5.5rem }
 }
-@media (max-width: 48rem) {
+@media (width < 40em) {
   #app-logo, .search-input > img { display: none }
   #recent { position: static; width: auto; flex-direction: row; border: none; padding: 0 .5rem 0 0 }
   #recent a { max-width: 20ch }

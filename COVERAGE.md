@@ -6861,6 +6861,12 @@ within four pixels of Once, long query counts and keyboard clearing.
 The Rails search probe shows the room on the left for the author's own
 posts. TestBrowserSearch caught the reversed order and checks both
 sides with a long room name, full accessible label and visible author.
+The [Once browser probe](examples/once/testdata/grail_search_browser_test.rb)
+checks the sidebar transition at 639 and 640 CSS pixels. Grail showed
+the mobile menu through 768. Rooms and search now switch at 40em with
+the composer. At 640 both captures reserve 224 pixels for the sidebar.
+Grail truncates long room links inside the bubble to keep the author
+readable. Once clipped the link at the edge of the results pane.
 At 375×720 dark and 1280×844 light both showed the newest hit above
 the input, with recents above on mobile and beside results on desktop.
 Fixtures differ in authors, timestamps and reactions. Once also displays

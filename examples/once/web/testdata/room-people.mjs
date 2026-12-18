@@ -74,14 +74,14 @@ try {
   await page.waitForURL("**/rooms/3")
   const settings = page.getByRole("link",{name:"Settings for this room"})
   await page.locator(".involvement button").waitFor()
-  for (const width of [1280, 390, 320]) {
+  for (const width of [1280, 640, 639, 390, 320]) {
     await page.setViewportSize({width,height:844})
     const title = await page.locator(".room-header h1").boundingBox()
     const button = await settings.boundingBox()
     const bell = await page.locator(".involvement button").boundingBox()
     assert.ok(title.width > 40 && title.x + title.width <= button.x && button.x + button.width <= bell.x, "overlapping room controls at "+width)
     assert.ok(button.x - title.x - title.width <= 10 && bell.x - button.x - button.width <= 10, "detached header controls at "+width)
-    const edge = await page.locator(width < 768 ? "#menu-toggle" : "#room-menu").boundingBox()
+    const edge = await page.locator(width < 640 ? "#menu-toggle" : "#room-menu").boundingBox()
     assert.ok(bell.x + bell.width <= edge.x, "room controls cross the menu at "+width)
     await settings.click({trial:true})
   }

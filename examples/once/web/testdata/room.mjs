@@ -138,7 +138,7 @@ try {
   const logo = branded.getByAltText("Account logo")
   assert.equal(await logo.evaluate(async img => { await img.decode(); return img.naturalWidth }), 8)
   await branded.locator(".involvement button").waitFor()
-  for (const width of [1280,390,320]) {
+  for (const width of [1280,640,639,390,320]) {
     await branded.setViewportSize({width,height:844})
     await branded.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
     assert.equal(await branded.locator(".room-header").count(), 1)
@@ -146,7 +146,7 @@ try {
     const title = await branded.getByRole("heading",{name:"All Talk"}).boundingBox()
     const settings = await branded.locator("#room-settings").boundingBox()
     const bell = await branded.locator(".involvement button").boundingBox()
-    const edge = await branded.locator(width < 768 ? "#menu-toggle" : "#room-menu").boundingBox()
+    const edge = await branded.locator(width < 640 ? "#menu-toggle" : "#room-menu").boundingBox()
     assert.ok(image.x >= 0 && image.x + image.width <= title.x && title.width > 40)
     assert.ok(title.x + title.width <= settings.x && settings.x + settings.width <= bell.x && bell.x + bell.width <= edge.x)
     if (process.env.ONCE_CAPTURE) await branded.screenshot({path:process.env.ONCE_CAPTURE+"logo-"+width+".png"})

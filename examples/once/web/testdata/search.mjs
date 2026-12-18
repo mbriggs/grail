@@ -20,6 +20,11 @@ try {
     return page
   }
   const page = await visit(reader,"/rooms/"+room)
+  for (const width of [639,640,1280]) {
+    await page.setViewportSize({width,height:844})
+    assert.equal(await page.locator("#menu-toggle").isVisible(),width<640)
+    assert.equal(await page.locator("#room-menu").isVisible(),width>=640)
+  }
   const plain = await browser.newPage({javaScriptEnabled:false,storageState:await page.context().storageState()})
   await plain.goto(page.url())
   const card = plain.locator("[data-stream] article").first()
@@ -216,8 +221,13 @@ try {
   await checkMentions(authorPosts,7)
   await checkHeading(authorPosts.first(),true)
   assert.equal(await authorPosts.nth(7).evaluate(card => getComputedStyle(card).animationName),"none")
-  await author.setViewportSize({width:375,height:720})
-  await checkHeading(authorPosts.first(),true)
+  for (const width of [375,639,640,1280]) {
+    await author.setViewportSize({width,height:width===375 ? 720 : 844})
+    await checkHeading(authorPosts.first(),true)
+    assert.equal(await author.locator("#app-logo").isVisible(),width>=640)
+    assert.equal(await author.locator("#recent").evaluate(el=>getComputedStyle(el).flexDirection),width<640?"row":"column")
+    if (process.env.ONCE_CAPTURE) await author.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"heading-"+width+".png"})
+  }
   await author.close()
   const link = posts.last().getByRole("link",{name:/Private/})
   assert.equal(await link.getAttribute("href"),"/rooms/"+room+"/@12")

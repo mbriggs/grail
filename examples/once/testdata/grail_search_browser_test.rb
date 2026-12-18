@@ -10,8 +10,11 @@ class GrailSearchBrowserTest < ApplicationSystemTestCase
     end
     visit searches_path(q: "Agendaexample")
     assert_selector "#search-results .message--formatted", count: 2
-    [375, 1280].each do |width|
+    [375, 639, 640, 1280].each do |width|
       page.driver.browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: width, height: 844, deviceScaleFactor: 1, mobile: false
+      assert_equal width < 640, page.has_css?(".searches__recents", wait: 0)
+      assert_equal width >= 640, page.has_css?("#app-logo", wait: 0)
+      page.driver.browser.save_screenshot("#{ENV['ONCE_CAPTURE']}heading-#{width}.png") if ENV["ONCE_CAPTURE"]
       all("#search-results .message").each do |message|
         author = message.find(".message__author")
         label = message.find(".message__room")

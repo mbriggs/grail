@@ -1,7 +1,7 @@
 @import url("message.css");
 @import url("edit.css");
 :root {
-  --sidebar: clamp(17rem, 26vw, 22rem);
+  --sidebar: max(26vw, 14rem);
   --edge: clamp(.9rem, 2vw, 1.6rem);
   scroll-padding-block: 4rem 7rem;
 }
@@ -98,11 +98,11 @@ main a { color: inherit }
 }
 #room-menu footer { display: flex; flex-wrap: wrap; margin-top: auto; gap: .75rem }
 #menu-toggle { display: none }
-@media (width > 48rem) {
+@media (width >= 40em) {
   .room-header { top: calc(1rem + env(safe-area-inset-top)); left: calc(2vw + .625rem + env(safe-area-inset-left)) }
   .room-header:has(.account-logo) { left: calc(5vw - 1.3125rem + env(safe-area-inset-left)) }
 }
-@media (max-width: 48rem) {
+@media (width < 40em) {
   :root { --sidebar: 0rem }
   .room-header { right: calc(var(--edge) + 3rem + env(safe-area-inset-right)) }
   #menu-toggle {
