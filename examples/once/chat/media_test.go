@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -110,6 +111,52 @@ func TestVideoPublication(t *testing.T) {
 			t.Fatal(ran, err)
 		}
 	}
+}
+
+func TestMediaJobRecovery(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for name, script := range map[string]string{
+		"ffprobe": `echo '{"streams":[{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p"}]}'`,
+		"ffmpeg": `printf poster`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw := []byte("\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42")
+	d := Draft{File: upload("clip.mp4", raw)}
+	if _, err := d.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("posted"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	poll := PrepareMedia(db, func(Post) ([]byte, error) { return []byte("replace"), nil })
+	exec("DELETE FROM message_file_parts WHERE message_id=1")
+	if ok, err := poll(ctx); !ok || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("missing original chunk: %v %v", ok, err)
+	}
+	exec("INSERT INTO message_file_parts(message_id,position,data) VALUES(1,0,?)", raw)
+	exec("UPDATE grail_jobs_pending SET available_at=0")
+	exec("CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'lost ack'); END")
+	if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost ack") {
+		t.Fatal(ok, err)
+	}
+	checkHistory(t, db, map[string]int{"message_files WHERE preview=CAST('poster' AS BLOB)": 1, "grail_jobs_pending WHERE queue='messages.media'": 1})
+	exec("DROP TRIGGER interrupt")
+	exec("UPDATE grail_jobs_pending SET available_at=0")
+	t.Setenv("PATH", t.TempDir()) // Redelivery must not need the codecs.
+	if ok, err := poll(ctx); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	checkHistory(t, db, map[string]int{"grail_jobs_pending WHERE queue='messages.media'": 0, "grail_cable_messages WHERE payload=CAST('replace' AS BLOB)": 1})
 }
 
 func TestVideoRedelivery(t *testing.T) {

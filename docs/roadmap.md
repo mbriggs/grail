@@ -151,9 +151,9 @@ any independent Grail guarantees as framework tests.
   the DOM and screenshots at desktop and mobile sizes.
 - [x] Replay queued mail, push and bot delivery, including failed writes,
   worker shutdown and [SQLite restore](../examples/once/cmd/backup/mail_test.go).
-- [ ] Audit remaining job recovery paths, including interrupted imports,
-  media preparation and room cleanup. Distinguish local recovery evidence
-  from offsite backup durability and live provider reconciliation.
+- [x] Audit [local worker recovery](../COVERAGE.md#campfire-worker-recovery)
+  for imports, media, room cleanup, moderation and retention. Keep offsite
+  backup durability and live provider reconciliation separate in the audit.
 - [ ] Audit the 994 mapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
   [375 controller cases](../examples/once/testdata/controller-cases.txt),

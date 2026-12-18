@@ -7975,6 +7975,21 @@ member with the first deletion also lost the four remaining messages.
 Removing either delete guard independently failed the regression.
 Once's room and Discord import suites passed 21 tests with 85 assertions.
 
+### Campfire worker recovery
+
+TestRoomCleanup, TestImportRedelivery and TestMediaJobRecovery abort
+queue acknowledgement after local changes commit, then expire the lease.
+Redelivery leaves the room deleted, keeps five imported messages after
+archive removal and publishes one poster update even with the codecs
+removed. A missing original chunk used to acknowledge the media job.
+The worker now reports unexpected EOF and resumes after repair.
+Once's room and playable video tests passed 58 assertions in 17 cases.
+
+TestModerationRecovery exits the process on either side of a page commit.
+TestControlRetention restarts maintenance at expiry. These checks cover
+local SQLite state. They cannot establish offsite backup durability or
+reconcile delivery with external mail, push and webhook providers.
+
 ### Room navigation and notification settings
 
 TestHistoryAccess reproduced post-ban room IDs from both redirects

@@ -785,6 +785,9 @@ when needed, an MP4 while the main worker continues handling messages
 and mail. The player updates in the room when the job finishes.
 A failed poster leaves the MP4 usable. If conversion fails, the player
 shows any completed poster and uses the original video.
+If the current upload has a missing chunk, the worker reports an
+unexpected end of file. Restore the original data before retrying.
+Deleting or replacing the upload safely ends work on the old file.
 Videos above 256 MiB or with unsupported codecs keep their original
 download and depend on browser playback support.
 The same worker measures audio duration. On the next page load, the

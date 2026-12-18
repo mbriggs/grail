@@ -110,7 +110,11 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 func originalParts(ctx context.Context, db *sql.DB, id, size int64, fileID string) *io.SectionReader {
 	return partReader(size, func(index int64) ([]byte, error) {
 		var data []byte
-		err := sqlite.ScanRow(ctx, db, "SELECT data FROM message_file_parts JOIN message_files USING(message_id) WHERE message_id=? AND position=? AND file_id=?", []any{id, index, fileID}, &data)
+		// Only a replaced or deleted file returns no rows. A missing part
+		// of the current file reads as NULL and fails partReader's size check.
+		err := sqlite.ScanRow(ctx, db, `SELECT p.data FROM message_files f
+ LEFT JOIN message_file_parts p ON p.message_id=f.message_id AND p.position=?
+ WHERE f.message_id=? AND f.file_id=?`, []any{index, id, fileID}, &data)
 		return data, err
 	})
 }
