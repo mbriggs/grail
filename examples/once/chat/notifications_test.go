@@ -521,3 +521,33 @@ func TestPushPayloadSize(t *testing.T) {
 	short := strings.Repeat("&", 199) + "…"
 	check(1, strings.Repeat("&amp;", 201), short, short+": "+short)
 }
+
+// Rails Campfire's WebPush::Pool invalidates expired subscriptions only.
+// See testdata/grail_push_test.rb for the provider-side comparison.
+func TestPushProviderResponses(t *testing.T) {
+	db, _ := presenceDB(t)
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range []error{webpush.StatusError(404), webpush.StatusError(429), webpush.ErrExpired} {
+		var reports []error
+		ctx := report.WithSubscriber(t.Context(), "provider", func(_ context.Context, e report.Event) {
+			reports = append(reports, e.Err)
+		})
+		if err := TestNotification(ctx, db, 1, 1); err != nil {
+			t.Fatal(err)
+		}
+		poll := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error { return result })
+		if worked, err := poll(ctx); !worked || err != nil {
+			t.Fatal(result, worked, err)
+		}
+		keep := result != webpush.ErrExpired
+		if exists, err := accounts.PushSubscriptions.Exists(ctx, db); err != nil || exists != keep {
+			t.Fatal(result, exists, err)
+		}
+		if keep && (len(reports) != 1 || !errors.Is(reports[0], result)) || !keep && len(reports) != 0 {
+			t.Fatal(result, reports)
+		}
+	}
+}

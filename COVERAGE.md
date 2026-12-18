@@ -8103,6 +8103,12 @@ TestDeviceExpiry caught both. SQLite kept the membership range scan
 and per-user device sort. Once’s push, pool and persistent request
 suites passed 20 tests with 72 assertions.
 
+[Rails Campfire’s delivery pool](examples/once/testdata/grail_push_test.rb)
+invalidated the device on HTTP 410 and raised on 404 and 429 against
+a local provider (7 tests, 19 assertions). Grail reports those failures
+and keeps the device. TestPushProviderResponses caught deletion on 404.
+The focused race run passed, including Chromium delivery.
+
 TestPushRevocation removes a member during the first ten sends.
 Restoring the 100-device snapshot sent a later device the message
 and exposed the removed name to another member. Checking ten at a
