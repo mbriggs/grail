@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
+	appdb "github.com/mbriggs/grail/testdb"
 )
 
 type decline struct{ From, To int32 }
@@ -123,22 +124,11 @@ func TestMaterialization(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rows, err := db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+stmt, args...)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var materialized bool
-			for rows.Next() {
-				var id, parent, unused int
-				var detail string
-				if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-					t.Fatal(err)
-				}
-				materialized = materialized || strings.Contains(detail, "MATERIALIZE known")
-			}
+			plan := appdb.SQLitePlan(t, db, stmt, args...)
+			materialized := strings.Contains(plan, "MATERIALIZE known")
 			t.Logf("mode %d, materialized %v", i, materialized)
-			if err := rows.Err(); err != nil || i == materialize && !materialized {
-				t.Fatal(stmt, err)
+			if i == materialize && !materialized {
+				t.Fatal(stmt, plan)
 			}
 		}
 	})

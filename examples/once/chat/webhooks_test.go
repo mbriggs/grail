@@ -21,6 +21,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/testdb"
 )
 
 func webhookRoom(t *testing.T, endpoint string) (*sql.DB, int64, string) {
@@ -362,25 +363,9 @@ func TestWebhookAtomicity(t *testing.T) {
 
 func TestWebhookPlan(t *testing.T) {
 	db, _ := presenceDB(t)
-	rows, err := db.Query("EXPLAIN QUERY PLAN "+mentionedBots, 1, 1, 1, `["3","3"]`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var plan strings.Builder
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		plan.WriteString(detail + "\n")
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(plan.String(), "room_id=? AND user_id=?") {
-		t.Fatal(plan.String())
+	plan := testdb.SQLitePlan(t, db, mentionedBots, 1, 1, 1, `["3","3"]`)
+	if !strings.Contains(plan, "room_id=? AND user_id=?") {
+		t.Fatal(plan)
 	}
 }
 

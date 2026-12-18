@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/testdb"
 )
 
 // Both readers finish before any writer advances. The losing dispatcher
@@ -97,22 +98,7 @@ func TestDispatchIndexes(t *testing.T) {
 		{expiredPage, 10, "SEARCH h USING INDEX grail_jobs_expiry"},
 		{releasePage, "[1,2]", "SEARCH h USING INTEGER PRIMARY KEY"},
 	} {
-		rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+tc.query, "", tc.arg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var plan string
-		for rows.Next() {
-			var id, parent, unused int
-			var detail string
-			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-				t.Fatal(err)
-			}
-			plan += detail + "\n"
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
+		plan := testdb.SQLitePlan(t, db, tc.query, "", tc.arg)
 		if !strings.Contains(plan, tc.want) || !strings.Contains(plan, "grail_jobs_waiters") {
 			t.Fatal(plan)
 		}

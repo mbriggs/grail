@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/testdb"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -16,33 +17,17 @@ func TestClaimPlan(t *testing.T) {
 	db, _ := openQueue(t)
 	check := func(query, arg string, multi bool) {
 		t.Helper()
-		rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, "token", 60000, arg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var plan strings.Builder
-		for rows.Next() {
-			var id, parent, unused int
-			var detail string
-			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-				t.Fatal(err)
-			}
-			plan.WriteString(detail + "\n")
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
+		plan := testdb.SQLitePlan(t, db, query, "token", 60000, arg)
 		sorts := 1
 		if multi {
 			sorts++
-			if !strings.Contains(plan.String(), "SEARCH p USING INTEGER PRIMARY KEY") {
-				t.Fatal(plan.String())
+			if !strings.Contains(plan, "SEARCH p USING INTEGER PRIMARY KEY") {
+				t.Fatal(plan)
 			}
 		}
 		for _, index := range []string{"grail_jobs_priority", "grail_jobs_ready"} {
-			if !strings.Contains(plan.String(), index+" (queue=?") || strings.Count(plan.String(), "TEMP B-TREE") > sorts {
-				t.Fatal(plan.String())
+			if !strings.Contains(plan, index+" (queue=?") || strings.Count(plan, "TEMP B-TREE") > sorts {
+				t.Fatal(plan)
 			}
 		}
 	}

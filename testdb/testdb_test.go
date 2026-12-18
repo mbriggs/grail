@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -180,4 +181,17 @@ func TestSQLiteQueries(t *testing.T) {
 	group.Wait()
 	check(32)
 	check(0)
+}
+
+func TestSQLitePlan(t *testing.T) {
+	db := testdb.SQLite(t, migrations)
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	plan := testdb.SQLitePlan(t, tx, "DELETE FROM items WHERE id=? OR id>?", 1, 4)
+	if !strings.Contains(plan, "MULTI-INDEX OR") || strings.Count(plan, "SEARCH items USING INTEGER PRIMARY KEY") != 2 {
+		t.Fatal(plan)
+	}
 }

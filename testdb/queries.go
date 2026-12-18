@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // SQLiteQueries opens a separate pool on the same SQLite test file.
@@ -155,4 +157,20 @@ func (s countedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) 
 func (s countedStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	s.count.Add(1)
 	return s.sqliteStmt.QueryContext(ctx, args)
+}
+
+// SQLitePlan returns the detail lines of EXPLAIN QUERY PLAN for one SQL
+// statement, in SQLite's order. Pass the same bound arguments as the query.
+func SQLitePlan(t testing.TB, db sqlite.DB, query string, args ...any) string {
+	t.Helper()
+	lines, err := sqlite.Collect(t.Context(), db, "EXPLAIN QUERY PLAN "+query, args, func(row sqlite.Row) (string, error) {
+		var id, parent, unused int
+		var detail string
+		err := row.Scan(&id, &parent, &unused, &detail)
+		return detail, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
 }

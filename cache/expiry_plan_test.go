@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
+	appdb "github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
 
@@ -158,26 +159,8 @@ func TestPruneAgeOverflow(t *testing.T) {
 }
 
 func TestSQLitePruneAgePlan(t *testing.T) {
-	ctx := t.Context()
-	var lines []string
 	s := freshSQLite(t)
-	plan, err := s.DB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+sqlitePruneAge, s.Namespace, sqliteNow{}, time.Hour.Microseconds(), 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer plan.Close()
-	for plan.Next() {
-		var line string
-		var n int
-		if err := plan.Scan(&n, &n, &n, &line); err != nil {
-			t.Fatal(err)
-		}
-		lines = append(lines, line)
-	}
-	if err := plan.Err(); err != nil {
-		t.Fatal(err)
-	}
-	lite := strings.Join(lines, "\n")
+	lite := appdb.SQLitePlan(t, s.DB, sqlitePruneAge, s.Namespace, sqliteNow{}, time.Hour.Microseconds(), 100)
 	if !strings.Contains(lite, "grail_cache_age") || !strings.Contains(lite, "grail_cache_expiry") || strings.Contains(lite, "SCAN grail_cache_entries") {
 		t.Fatalf("expected indexed age and TTL checks:\n%s", lite)
 	}

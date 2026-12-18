@@ -238,3 +238,35 @@ See [Campfire sign-in](../examples/once/web/session_queries_test.go) for a
 request budget and [Inventory](../examples/sqlite/stock_test.go) for a stale
 write that rolls back. The helper requires a file and the application's
 registered `modernc.org/sqlite` driver.
+
+## Check a SQLite query plan
+
+Use `testdb.SQLitePlan` with a pool or transaction and the same SQL and
+arguments you pass to SQLite. It returns the detail column of each plan
+row on a separate line. Check the access pattern that matters to the
+application. SQLite can change the wording and order of other steps.
+
+For a generated shop with a products table, save this test in the app root.
+
+```go
+package main
+
+import (
+    "os"
+    "strings"
+    "testing"
+
+    "github.com/mbriggs/grail/testdb"
+    _ "modernc.org/sqlite"
+)
+
+func TestProductPagePlan(t *testing.T) {
+    db := testdb.SQLite(t, os.DirFS("db/migrate"))
+    plan := testdb.SQLitePlan(t, db,
+        "SELECT name FROM products WHERE id > ? ORDER BY id LIMIT ?", 20, 10)
+    if !strings.Contains(plan, "SEARCH products USING INTEGER PRIMARY KEY") ||
+        strings.Contains(plan, "TEMP B-TREE") {
+        t.Fatal(plan)
+    }
+}
+```

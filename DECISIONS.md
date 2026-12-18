@@ -3397,6 +3397,14 @@ lookup and connection setup outside the count. It cannot see another
 pool's uncommitted state or distinguish statements within one script.
 Test build costs and allocation changes remain unmeasured.
 
+For access paths, `testdb.SQLitePlan` returns the detail lines from one
+bound EXPLAIN QUERY PLAN. Rails prints all four columns. The generated
+shop checks a primary key lookup and Campfire checks ranges across joins.
+Each test decides which scans and sorts matter. The optional helper adds
+18 framework lines and 14 test lines, removing a net 103 lines from eight
+test files. Statement counts, generated code and application binaries
+stay unchanged. Test build and allocation costs remain unmeasured.
+
 ### D124. Declare writable fields on operation-specific request types
 
 Once permits body, attachment and client message ID in message_params.

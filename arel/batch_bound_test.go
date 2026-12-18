@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/testdb"
+	appdb "github.com/mbriggs/grail/testdb"
 )
 
 // Each row is a three-bit number. Reversing an order component flips
@@ -103,9 +104,9 @@ func TestSQLiteCollatedBatchSeek(t *testing.T) {
 	if err != nil || len(args) != 3 {
 		t.Fatal(query, args, err)
 	}
-	var detail string
-	err = db.QueryRowContext(ctx, "EXPLAIN QUERY PLAN "+query, args...).Scan(new(int), new(int), new(int), &detail)
-	if err != nil || !strings.Contains(detail, "SEARCH warehouses") {
-		t.Fatal(detail, query, err)
+	plan := appdb.SQLitePlan(t, db, query, args...)
+	first, _, _ := strings.Cut(plan, "\n")
+	if !strings.Contains(first, "SEARCH warehouses") {
+		t.Fatal(plan, query)
 	}
 }
