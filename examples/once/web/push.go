@@ -12,7 +12,10 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type PushSubscriptions struct{ ApplicationController }
+type PushSubscriptions struct {
+	ApplicationController
+	lookup accounts.LookupIP
+}
 
 const pushPath = "/users/me/push_subscriptions"
 
@@ -45,7 +48,7 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	sub.UserAgent = r.UserAgent()
-	err = sub.Register(ctx, c.DB, sessionCookie.Token(r), nil)
+	err = sub.Register(ctx, c.DB, sessionCookie.Token(r), c.lookup)
 	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		return web.Head(401), nil
 	}

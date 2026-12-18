@@ -17,9 +17,23 @@ try {
   })
   const posts = []
   await page.route("**/users/me/push_subscriptions", async route => {
+    if (route.request().method() !== "POST") return route.continue()
     posts.push(route.request())
-    await route.fulfill({status:posts.length === 1 ? 503 : posts.length === 4 ? 422 : 200})
+    if (posts.length === 1) return route.fulfill({status:503})
+    await route.continue()
   })
+  async function device() {
+    await page.goto(url+"/users/me/push_subscriptions")
+    const devices = page.locator("#push_subscriptions li")
+    assert.equal(await devices.count(),1)
+    assert.equal(await devices.locator("span").textContent(),"https://web.push.apple.com/abc")
+    return devices.locator("form").filter({hasText:"Delete subscription"}).getAttribute("action")
+  }
+  async function signOut() {
+    await page.getByRole("button",{name:"Sign out"}).click()
+    await page.waitForURL("**/session/new*")
+    assert.equal(await page.evaluate(() => localStorage.getItem("unsubscribed")), "yes")
+  }
   async function visit(value) {
     await page.context().addCookies([{url, name:"session_token", value}])
     await page.goto(url + "/session")
@@ -35,6 +49,7 @@ try {
   assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null)
   assert.equal(await visit(ada), first)
   await page.waitForFunction(k => !!localStorage.getItem(k), key)
+  const initialDevice = await device()
   assert.equal(await visit(ada), first)
   await page.goto(url + "/users/me/profile")
   await page.getByLabel("Current password").fill("secret123456")
@@ -46,11 +61,16 @@ try {
   const rotated = await page.locator("[data-push-session]").getAttribute("data-push-session")
   assert.notEqual(rotated,first)
   await page.waitForFunction(([k,v]) => localStorage.getItem(k) === v, [key,rotated])
+  assert.notEqual(await device(),initialDevice)
   await page.goto(url + "/session")
   assert.equal(await page.locator("[data-push-session]").getAttribute("data-push-session"),rotated)
   assert.equal(posts.length,3)
   assert.equal(await page.evaluate(() => localStorage.getItem("unsubscribed")), null)
+  await signOut()
+  await page.evaluate(() => localStorage.removeItem("unsubscribed"))
+  const refused = page.waitForResponse(r => r.url() === url + "/users/me/push_subscriptions" && r.request().method() === "POST")
   const second = await visit(pat)
+  assert.equal((await refused).status(),422)
   assert.notEqual(rotated,second)
   assert.notEqual(first, second)
   await page.waitForFunction(([k,v]) => localStorage.getItem(k) === v, [key,second])
@@ -61,9 +81,7 @@ try {
     assert.ok(post.headers()["x-csrf-token"])
     assert.deepEqual(post.postDataJSON(),{push_subscription:{endpoint:"https://web.push.apple.com/abc",p256dh_key:"abc",auth_key:"xyz"}})
   }
-  await page.getByRole("button",{name:"Sign out"}).click()
-  await page.waitForURL("**/session/new*")
-  assert.equal(await page.evaluate(() => localStorage.getItem("unsubscribed")), "yes")
+  await signOut()
 } finally {
   await browser.close()
 }

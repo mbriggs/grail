@@ -5673,7 +5673,10 @@ Six Once cases passed 51 assertions for Trix edits, browser isolation
 and push resync. Chromium retained a signed mention alongside a preview
 after editing and reloading, isolated both storage areas and cookies,
 and posted the browser subscription once after a real password change.
-That replay intercepts the registration POST before persistence.
+Only the initial 503 is intercepted. Chromium reads the device ID
+through the subscription list before and after rotation. The same
+endpoint resolving to a link-local address gets 422. A simulated
+PushManager and per-application DNS keep the test off provider networks.
 
 [Optimistic sends](examples/once/web/testdata/delivery.mjs) hold a
 POST before delivery and reuse its client ID from another account.

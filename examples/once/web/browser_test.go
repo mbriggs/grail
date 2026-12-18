@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -187,6 +189,11 @@ func runRoomBrowser(t *testing.T, db *sql.DB, script string, args ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	runBrowser(t, app, script, args...)
+}
+
+func runBrowser(t *testing.T, app *web.Application, script string, args ...string) {
+	t.Helper()
 	server := httptest.NewServer(app)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -205,7 +212,26 @@ func TestBrowserPushRegistration(t *testing.T) {
  VALUES(2,'https://web.push.apple.com/abc','abc','xyz','test',1,1)`); err != nil {
 		t.Fatal(err)
 	}
-	runRoomBrowser(t, db, "push", token, second)
+	// Resolve the same endpoint publicly for the first user and after
+	// password rotation, then refuse it when DNS changes for the next session.
+	var resolutions atomic.Int32
+	app, err := web.RoutesWithPushLookup(db, func(_ context.Context, _, host string) ([]netip.Addr, error) {
+		if host != "web.push.apple.com" {
+			t.Errorf("unexpected push host %q", host)
+		}
+		ip := "8.8.8.8"
+		if resolutions.Add(1) > 2 {
+			ip = "169.254.169.254"
+		}
+		return []netip.Addr{netip.MustParseAddr(ip)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runBrowser(t, app, "push", token, second)
+	if got := resolutions.Load(); got != 3 {
+		t.Fatalf("got %d endpoint validations, want 3", got)
+	}
 	if any, err := accounts.PushSubscriptions.Exists(t.Context(), db); err != nil || any {
 		t.Fatal("device subscription survived sign out", err)
 	}

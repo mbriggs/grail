@@ -20,8 +20,8 @@ message_menu 51 | MessageFiles | File menu and download
 messages_removed_while_away 12,27 | MissedMessages,Moderation | Delete and ban while disconnected
 playing_audio_messages 8 | MessageMedia | WAV fixture in place of MP3
 presence 10,23,36,51 | Presence | Override visibility and inspect active visits
-push_subscription_resync 16 | PushRegistration | Real password change and session rotation. Intercept registration and check the new POST, without provider or database writes
-push_subscription_resync 31 | PushRegistration | Simulated server refusal retains the subscription
+push_subscription_resync 16 | PushRegistration | Check a new SQLite device ID after a password change, one sync per session and cleanup on logout. Stub PushManager, DNS and one 503
+push_subscription_resync 31 | PushRegistration | Resolve the same endpoint to a link-local address and require 422 without unsubscribing
 reconnecting 9,17,25 | Delivery | Inject disconnect frames and callbacks with the browser clock
 recording_voice_notes 9,37,52,65,83 | VoiceNotes | Synthetic audio, browser recorder, duration repair, delayed permission and denial
 sending_messages 9,34,56,110,125,137,145 | Delivery | Two users, optimistic text, failures, ordering, deleted room, logout and typing

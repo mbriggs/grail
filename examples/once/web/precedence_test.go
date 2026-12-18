@@ -7,14 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestRoomPrecedence(t *testing.T) {
-	app := routes(ApplicationController{}, nil, accounts.Passwords{}, nil, http.NewServeMux())
+	app := routes{}.handler(ApplicationController{}, http.NewServeMux())
 	client := webtest.New(t, app, "http://campfire.example")
 	for path, want := range map[string]string{
 		"/rooms/opens/@43":           "GET /rooms/{room}/{message}",
@@ -55,7 +54,7 @@ func TestRoomPatterns(t *testing.T) {
 	}
 	// Write actions check the remote address before resuming a session.
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	app := routes(ApplicationController{DB: db}, nil, accounts.Passwords{}, nil, http.NewServeMux())
+	app := routes{}.handler(ApplicationController{DB: db}, http.NewServeMux())
 	run := testcases.Expect(t, 21)
 	for line := range strings.Lines(string(data)) {
 		fields := strings.Fields(line)
@@ -91,7 +90,7 @@ func TestRoomPatterns(t *testing.T) {
 }
 
 func TestRoomMethods(t *testing.T) {
-	app := routes(ApplicationController{}, nil, accounts.Passwords{}, nil, http.NewServeMux())
+	app := routes{}.handler(ApplicationController{}, http.NewServeMux())
 	client := webtest.New(t, app, "http://campfire.example")
 	for _, tc := range []struct{ method, path, allow string }{
 		{"POST", "/rooms/123", "DELETE, GET, HEAD"},

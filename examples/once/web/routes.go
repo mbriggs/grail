@@ -47,7 +47,14 @@ type Application struct {
 	Sockets *actioncable.Server
 }
 
-func routes(base ApplicationController, names *signed.Verifier[int64], passwords accounts.Passwords, uploads *web.UploadLimit, public *http.ServeMux) http.Handler {
+type routes struct {
+	streams    *signed.Verifier[int64]
+	passwords  accounts.Passwords
+	uploads    *web.UploadLimit
+	pushLookup accounts.LookupIP
+}
+
+func (r routes) handler(base ApplicationController, public *http.ServeMux) http.Handler {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	access := Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
@@ -60,7 +67,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	session := root.Resource("session", Sessions{access}.actions())
 	session.Resources("transfers", "token", Transfers{base}.actions())
 	if base.Invites.Enabled() {
-		session.Resources("password_resets", "token", PasswordResets{access, passwords}.actions())
+		session.Resources("password_resets", "token", PasswordResets{access, r.passwords}.actions())
 	}
 
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
@@ -68,7 +75,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	me := root.Scope("users/me")
 	me.Resource("sidebar", Sidebars{base}.actions())
 	me.Resource("profile", Profiles{base}.actions())
-	devices := me.Resources("push_subscriptions", "id", PushSubscriptions{base}.actions())
+	devices := me.Resources("push_subscriptions", "id", PushSubscriptions{base, r.pushLookup}.actions())
 	devices.Resource("test_notifications", TestNotifications{base}.actions())
 	avatars := Avatars{base}.actions()
 	me.Resource("avatar", web.Actions{Destroy: avatars.Destroy})
@@ -76,7 +83,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
-	imports := Imports{ApplicationController: base, uploads: uploads}.actions()
+	imports := Imports{ApplicationController: base, uploads: r.uploads}.actions()
 	settings.Resources("imports", "id", imports).Member("POST", "retry", imports.Custom("Retry"))
 	settings.Resources("custom_emojis", "id", CustomEmojis{ApplicationController: base}.actions())
 	bots := Bots{ApplicationController: base}.actions()
@@ -99,7 +106,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	searches := Searches{base}.actions()
 	root.Resources("searches", "id", searches).Collection("DELETE", "clear", searches.Custom("Clear"))
 
-	rooms := Rooms{base, names}.actions()
+	rooms := Rooms{base, r.streams}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Custom("Welcome"))
 	room := root.Resources("rooms", "room", rooms)
 	scoped := RoomScoped{ApplicationController: base}
@@ -121,6 +128,10 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 }
 
 func Routes(db *sql.DB) (*Application, error) {
+	return application(db, nil)
+}
+
+func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	keys, err := boot.WebKeys()
 	if err != nil {
 		return nil, err
@@ -182,7 +193,7 @@ func Routes(db *sql.DB) (*Application, error) {
 	}
 	public := http.NewServeMux()
 	uploads := web.NewUploadLimit(2)
-	handler := routes(base, names, passwords, uploads, public)
+	handler := routes{streams: names, passwords: passwords, uploads: uploads, pushLookup: lookup}.handler(base, public)
 	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: limit, uploads: uploads}
 	boosts := BotBoosts{BotAccess: bots.BotAccess}
 	dynamic := http.NewServeMux()
