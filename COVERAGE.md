@@ -7716,6 +7716,13 @@ raised the latter to 1,035 and failed the test. One push job delivered
 once per remaining device and skipped a membership removed during the
 first batch. Once passed 21 push, creation and mention tests.
 
+TestPushRevocation removes a member during the first ten sends.
+Restoring the 100-device snapshot sent a later device the message
+and exposed the removed name to another member. Checking ten at a
+time raised worker calls from 50 to 418 for the 1,025-recipient case.
+The membership cursor avoids a room-wide sort on each read. Once's
+push, mention and pool suites passed 77 assertions in 16 tests.
+
 TestServerRestart reproduced a lost flash and a rejected room subscription
 across two web instances. With a shared SECRET_KEY_BASE the alert appears
 once and the stream reconnects. Rotation and membership removal each

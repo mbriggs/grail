@@ -77,7 +77,7 @@ func TestRoomPush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	batch, err := (pushJob{Message: latest.ID}).notifications(ctx, db, 0)
+	batch, err := (pushJob{Message: latest.ID}).notifications(ctx, db, pushCursor{})
 	if err != nil || len(batch.devices) != 0 || batch.notice != (notification{}) {
 		t.Errorf("built payload without recipients: %+v, %v", batch, err)
 	}
@@ -263,6 +263,7 @@ func checkFanout(t *testing.T, recipients int) int64 {
 		t.Fatalf("%d of %d unread directories refreshed, err=%v", refreshed, recipients, err)
 	}
 	checkFanoutDelivery(t, pool, recipients)
+	t.Logf("%d recipients: %d worker statements", recipients, takeCount())
 	return calls
 }
 
@@ -271,7 +272,7 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 	var mu sync.Mutex
 	seen := make(map[int64]bool)
 	last := int64(recipients + 1)
-	revoke := recipients > batchSize
+	revoke := recipients > pushConcurrency
 	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, _ []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
@@ -294,6 +295,66 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 	}
 	if ok, err := poll(t.Context()); err != nil || ok {
 		t.Fatalf("extra push job, processed=%v err=%v", ok, err)
+	}
+}
+
+func TestPushRevocation(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	plan := testdb.SQLitePlan(t, db, deviceBadges+roomDevices, 1, 1, 11, 2, `["1"]`, 1, 1, pushConcurrency)
+	if !strings.Contains(plan, "room_id=? AND user_id>?") || strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") {
+		t.Fatalf("expected a membership range without a room-wide sort:\n%s", plan)
+	}
+	if _, err := db.Exec(`INSERT INTO users(name,password_digest) VALUES('Jo','x');
+ INSERT INTO memberships(room_id,user_id,involvement) VALUES(1,3,'everything');
+ UPDATE memberships SET involvement='mentions' WHERE user_id=1;
+ WITH RECURSIVE devices(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM devices WHERE id<12)
+ INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ SELECT id,CASE WHEN id=1 THEN 3 ELSE 1 END,'device-'||id,'key','auth','agent',1,1 FROM devices`); err != nil {
+		t.Fatal(err)
+	}
+	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 2)
+	if err != nil || len(list.Users) != 1 {
+		t.Fatal(err)
+	}
+	tag := `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
+	if _, err := (Draft{Body: tag + " and " + tag}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	// Remove Ada before any of the first ten deliveries can finish.
+	// Device 12 loses access. Jo registered first, but follows Ada in room order.
+	var remove sync.Once
+	var mu sync.Mutex
+	seen := make(map[int64]string)
+	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
+		remove.Do(func() {
+			if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
+				t.Error(err)
+			}
+		})
+		var n notification
+		if err := json.Unmarshal(payload, &n); err != nil {
+			t.Error(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if _, duplicate := seen[s.ID]; duplicate {
+			t.Errorf("duplicate push to device %d", s.ID)
+		}
+		seen[s.ID] = n.Options.Body
+		return nil
+	})
+	if ok, err := poll(ctx); !ok || err != nil {
+		t.Fatalf("processed=%v err=%v", ok, err)
+	}
+	for id := int64(2); id <= 11; id++ {
+		if seen[id] != "Grace: @Ada and @Ada" {
+			t.Errorf("device %d got %q", id, seen[id])
+		}
+	}
+	if len(seen) != 11 || seen[1] != "Grace: @someone and @someone" {
+		t.Fatalf("after removal: device 12 got %q, device 1 got %q", seen[12], seen[1])
 	}
 }
 

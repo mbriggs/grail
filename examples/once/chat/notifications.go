@@ -59,11 +59,15 @@ type pushBatch struct {
 	devices []destination
 }
 
-const batchSize = 100
+// Select only devices we can send to concurrently. A device waiting behind
+// an earlier delivery needs a fresh membership check and mention labels.
+const pushConcurrency = 10
+
+type pushCursor struct{ user, device int64 }
 
 // Read the message, signed mentions, access and badges together. Release
 // the snapshot before any DNS lookup or provider call.
-func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (pushBatch, error) {
+func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCursor) (pushBatch, error) {
 	if j.Device != 0 {
 		return j.test(ctx, db)
 	}
@@ -115,21 +119,27 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after int64) (
 	return batch, nil
 }
 
-func (m Message) destinations(ctx context.Context, db sqlite.DB, after int64, mentions string) ([]destination, error) {
-	now := time.Now()
-	return destinations(ctx, db, ` JOIN memberships m ON m.user_id=u.id AND m.room_id=?
- WHERE p.id>? AND u.status='active' AND u.id<>?
+// Seek by room membership first. Ordering by device alone would sort
+// the whole room again for every page.
+const roomDevices = ` JOIN memberships m ON m.user_id=u.id AND m.room_id=?
+ WHERE (m.user_id,p.id)>(?,?) AND u.status='active' AND u.id<>?
  AND (m.involvement='everything' OR (m.involvement='mentions' AND u.id IN (SELECT value FROM json_each(?))))
  AND NOT EXISTS (SELECT 1 FROM room_presences v
  WHERE v.room_id=m.room_id AND v.user_id=u.id AND v.present_until>=? AND v.expires_at>?)
- ORDER BY p.id LIMIT ?`, m.RoomID, after, m.CreatorID, mentions, now.UnixMicro(), now.Unix(), batchSize)
+ ORDER BY m.user_id,p.id LIMIT ?`
+
+func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCursor, mentions string) ([]destination, error) {
+	now := time.Now()
+	return destinations(ctx, db, roomDevices, m.RoomID, after.user, after.device, m.CreatorID, mentions, now.UnixMicro(), now.Unix(), pushConcurrency)
 }
 
-func destinations(ctx context.Context, db sqlite.DB, where string, args ...any) ([]destination, error) {
-	return sqlite.Collect(ctx, db, `SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,
+const deviceBadges = `SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,
  (SELECT count(*) FROM memberships WHERE user_id=p.user_id AND unread_at IS NOT NULL)
  FROM push_subscriptions p JOIN users u ON u.id=p.user_id
-`+where, args, func(row sqlite.Row) (destination, error) {
+`
+
+func destinations(ctx context.Context, db sqlite.DB, where string, args ...any) ([]destination, error) {
+	return sqlite.Collect(ctx, db, deviceBadges+where, args, func(row sqlite.Row) (destination, error) {
 		var d destination
 		err := row.Scan(&d.ID, &d.UserID, &d.Endpoint, &d.P256dhKey, &d.AuthKey, &d.UpdatedAt, &d.badge)
 		return d, err
@@ -140,22 +150,21 @@ type pushDelivery func(context.Context, accounts.PushSubscription, []byte) error
 
 func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 	return pushes.Poll(db, func(ctx context.Context, _ int64, j pushJob) error {
-		var after int64
+		var after pushCursor
 		for {
 			batch, err := sqlite.Snapshot(ctx, db, func(db sqlite.DB) (pushBatch, error) { return j.notifications(ctx, db, after) })
 			if err != nil {
 				return err
 			}
 			var sends errgroup.Group
-			sends.SetLimit(10)
 			for _, d := range batch.devices {
 				sends.Go(func() error { return deliver.attempt(ctx, db, d, batch.notice) })
-				after = d.ID
+				after = pushCursor{d.UserID, d.ID}
 			}
 			if err := sends.Wait(); err != nil {
 				return err
 			}
-			if len(batch.devices) < batchSize {
+			if len(batch.devices) < pushConcurrency {
 				return nil
 			}
 		}

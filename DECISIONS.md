@@ -3019,9 +3019,14 @@ Campfire adds Send, current membership and signed mention checks,
 browser badges and session revocation. Its worker keeps the private
 key out of the web process, so even the test button queues a job.
 Message publication checks for devices once and enqueues one job in
-the same transaction when present. A worker reads up to 100 devices
-per snapshot and releases it before sending. Provider failures are
-reported per device. A worker crash can repeat a delivery.
+the same transaction when present. Once queues a batch on a thread pool.
+Campfire reads only the ten devices it can send to concurrently. It
+releases the snapshot before sending and waits for that group before
+checking the next. This limits stale access decisions at the cost of
+more local reads and waiting for the slowest device in each group.
+Paging by member and device keeps SQLite from sorting the whole room
+for each group. Provider failures are reported per device. A worker
+crash can repeat a delivery.
 
 The package adds 255 production lines and no generator changes. The
 worker adapter takes 54 lines including injectable DNS and delivery. There was no previous delivery path in

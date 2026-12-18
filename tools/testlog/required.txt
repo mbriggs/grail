@@ -800,6 +800,7 @@ github.com/mbriggs/grail/examples/once/chat.TestChatDirectory
 github.com/mbriggs/grail/examples/once/chat.TestMovedMention
 github.com/mbriggs/grail/examples/once/chat.TestMessageCreation
 github.com/mbriggs/grail/examples/once/chat.TestMessageFanout
+github.com/mbriggs/grail/examples/once/chat.TestPushRevocation
 github.com/mbriggs/grail/examples/once/chat.TestOnlyEmoji
 github.com/mbriggs/grail/examples/once/chat.TestLiteralEmoji
 github.com/mbriggs/grail/examples/once/chat.TestPresentationReuse

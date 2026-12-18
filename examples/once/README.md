@@ -161,8 +161,11 @@ depends on room membership, mentions and presence. Chat owns the
 [room_presences view](db/migrate/20261217195000_room_presences.sql).
 It joins visits to the same user’s session and exposes only room and user
 IDs and the two deadlines. Unread badges check presence at posting time.
-Push delivery checks again when the worker runs. [Device expiry](accounts/push.go)
-checks whether the device registered again during delivery.
+The worker checks membership, presence and mention names before each
+group of up to ten concurrent deliveries. Removing a member takes
+effect for the next group. It cannot recall messages already handed
+to the current group. [Device expiry](accounts/push.go) checks whether
+the device registered again during delivery.
 Each failed device produces its own `campfire.push` report. The worker
 continues sending to the other devices. Interrupting the worker during
 delivery can still cause a retry of the whole job.
