@@ -1,6 +1,19 @@
 require "test_helper"
 
 class GrailAccountMailTest < ActionMailer::TestCase
+  test "a queued verification keeps the original join code after rotation" do
+    account = accounts(:signal)
+    original = account.join_code
+    UsersMailer.email_verification("new@example.org", original).deliver_later
+    account.reset_join_code
+    refute_equal original, account.reload.join_code
+    perform_enqueued_jobs(only: ActionMailer::MailDeliveryJob)
+
+    email = ActionMailer::Base.deliveries.fetch(0)
+    assert_includes email.text_part.decoded, "/join/#{original}?verification_token="
+    refute_includes email.text_part.decoded, "/join/#{account.join_code}"
+  end
+
   test "a member's sign-in link preserves a plus address and the greeting uses the first name" do
     david = users(:david)
     david.update!(email_address: "ada+chat@example.org", name: "A&B Lovelace")

@@ -610,8 +610,8 @@ Reopening a used link in another browser still requires sign-in. Existing
 members receive a sign-in link with their email filled in and a link to
 request a password reset. [All three account emails](testdata/mailer-cases.txt)
 use paired [HTML and plain text templates](accounts/account_mailer).
-Rotating the code
-invalidates outstanding signup links. As in Once, verification is off
+Rotating the code invalidates outstanding signup links. The worker skips
+queued mail for the retired code. As in Once, verification is off
 when mail is disabled. Keep RESET_KEY configured on every web process
 when relying on this setting.
 

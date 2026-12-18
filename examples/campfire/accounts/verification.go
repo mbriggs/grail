@@ -29,9 +29,19 @@ func (m MailLinks) Address(code, token string) string {
 	return v.Address
 }
 
-func RequestVerification(ctx context.Context, db *sql.DB, code, address string) error {
-	if !mailer.ValidAddress(address) {
-		return ErrRegistration
+// VerificationAddress identifies the same recipient for rate limits and delivery.
+func VerificationAddress(raw string) (string, error) {
+	address, err := NormalizeEmail(raw)
+	if err != nil || !mailer.ValidAddress(address) {
+		return "", ErrRegistration
+	}
+	return address, nil
+}
+
+func RequestVerification(ctx context.Context, db *sql.DB, code, raw string) error {
+	address, err := VerificationAddress(raw)
+	if err != nil {
+		return err
 	}
 	return verifications.Enqueue(ctx, db, verificationDelivery{verification{address, code}, rand.Text()})
 }

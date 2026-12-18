@@ -79,6 +79,30 @@ func TestMessage(t *testing.T) {
 	}
 }
 
+func TestLongRecipientLink(t *testing.T) {
+	const domain = "@example.org"
+	address := strings.Repeat("a", 980-len(domain)) + domain
+	m := example()
+	m.To[0].Address = address
+	m.Body = "https://example.org/join?verification_token=" + strings.Repeat("xY-9_", 350) + "=="
+	wire, err := m.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(wire))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readPart(t, msg.Header.Get("Content-Type"), msg.Header.Get("Content-Transfer-Encoding"), msg.Body)
+	if msg.Header.Get("To") != address || string(body.data) != m.Body {
+		t.Fatal("recipient or link changed in transit")
+	}
+	m.To[0].Address = "x" + address
+	if _, err := m.Encode(time.Unix(0, 0)); err == nil {
+		t.Fatal("accepted recipient beyond the header budget")
+	}
+}
+
 func TestEncodedLineBreaks(t *testing.T) {
 	m := example()
 	m.Body = "first\r茶\nlast"

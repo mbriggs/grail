@@ -5,7 +5,6 @@ import (
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -43,8 +42,8 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	target := r.URL.EscapedPath()
 	raw, err := web.ParamText(r, "email_address")
-	address, normalizeErr := accounts.NormalizeEmail(raw)
-	if err != nil || normalizeErr != nil || !mailer.ValidAddress(address) {
+	address, addressErr := accounts.VerificationAddress(raw)
+	if err != nil || addressErr != nil {
 		return c.redirectAlert(target, "Enter an email address like name@example.com.")
 	}
 	allowed, err := c.allowAttempt(ctx, "verify")

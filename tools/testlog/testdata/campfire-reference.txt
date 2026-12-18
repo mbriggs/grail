@@ -53,7 +53,7 @@ internal/campfirepg.TestRegistrationCommitBoundary examples/campfire/accounts.Te
 internal/campfirepg/web.TestReturnPath examples/campfire/web.TestBrowserLogin examples/campfire/web.TestSessionTransfer examples/campfire/web.TestPasswordRecovery web.TestReturnTo web.TestEncryptedCookie
 internal/campfirepg.TestInvitationTrace examples/campfire/web.TestInvitation examples/campfire/web.TestVerifiedSignup
 internal/campfirepg.TestVerificationLifetime examples/campfire/accounts.TestVerificationExpiry examples/campfire/accounts.TestDelayedAccountMail
-internal/campfirepg.TestVerificationRecipient examples/campfire/web.TestVerifiedSignup examples/campfire/accounts.TestAccountMailAddressChange
+internal/campfirepg.TestVerificationRecipient examples/campfire/web.TestVerifiedSignup examples/campfire/accounts.TestAccountMailAddressChange mailer.TestLongRecipientLink
 internal/campfirepg.TestJoinRechecksCodeAndPolicy examples/campfire/accounts.TestInvitationRecheck
 internal/campfirepg.TestVerificationEnqueuePolicy job.TestJobEnqueueEvents examples/campfire/web.TestVerifiedSignup
 # Per-recipient queue admission was a PostgreSQL implementation choice.

@@ -167,10 +167,15 @@ func TestAccountMailAddressChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	const old, current = "ada@example.org", "new@example.org"
+	for _, raw := range []string{"bad\xff@example.org", strings.Repeat("Ⱥ", 323) + "@example.org", "Ada <ada@example.org>"} {
+		if err := RequestVerification(ctx, db, invite.Code, raw); err != ErrRegistration {
+			t.Fatalf("expected invalid verification recipient, got %v", err)
+		}
+	}
 	if err := RequestReset(ctx, db, old); err != nil {
 		t.Fatal(err)
 	}
-	for _, address := range []string{old, current} {
+	for _, address := range []string{" Ada@example.org ", "NEW@example.org"} {
 		if err := RequestVerification(ctx, db, invite.Code, address); err != nil {
 			t.Fatal(err)
 		}

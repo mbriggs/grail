@@ -7725,6 +7725,11 @@ Joining the three view errors removed six lines from worker setup.
 An overlay breaking all three HTML templates reported all three paths
 before polling. No new API or database calls. Build cost was unmeasured.
 
+The Rails probe also delivered the original, unusable join URL after
+rotation. Campfire drops that mail. TestAccountMailAddressChange caught
+direct requests bypassing the controller’s address normalization.
+TestLongRecipientLink checks the MIME round trip at the address limit.
+
 Once selects the mailer action before enqueue. Rails renders it at
 delivery. After a two-day queue delay, Once and Campfire both gave
 recipients 15 minutes to reset and one day to join. A 30-minute policy
