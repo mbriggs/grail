@@ -1,6 +1,28 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "opening an edit near a screen edge brings the whole editor into view" do
+    sign_in "jz@37signals.com"
+    room = rooms(:designers)
+    posts = 24.times.map { |i| room.messages.create!(creator: users(:jz), body: "Post #{i}") }
+    [[1280, 720, "start"], [390, 430, "end"]].each do |width, height, edge|
+      page.driver.browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: width, height: height, deviceScaleFactor: 1, mobile: false
+      join_room room
+      within_message posts[12] do
+        execute_script("arguments[0].scrollIntoView({block: arguments[1]})", find(".message__body"), edge)
+        reveal_message_actions
+        find(".message__edit-btn").click
+        assert_edit_editor_text "Post 12"
+        assert_selector ".message__body-content--editing" do |editor|
+          evaluate_script("Math.abs(arguments[0].getBoundingClientRect().y + arguments[0].offsetHeight / 2 - innerHeight / 2)", editor) < 40
+        end
+        page.driver.browser.save_screenshot("#{ENV['ONCE_CAPTURE']}center-#{width}.png") if ENV["ONCE_CAPTURE"]
+      end
+    end
+  ensure
+    page.driver.browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
+  end
+
   test "shortcuts on delete still target the text edit" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)

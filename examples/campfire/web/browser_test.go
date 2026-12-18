@@ -159,6 +159,11 @@ func TestBrowserBoostPrompt(t *testing.T) {
 
 func TestBrowserComposer(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Run("edit near screen edge", func(t *testing.T) {
+		db, token, _ := twoReaders(t)
+		seedRoomPosts(t, db, 24)
+		runRoomBrowser(t, db, "edit-position", token)
+	})
 	t.Run("drafts and replies", func(t *testing.T) {
 		db, token, second := twoReaders(t)
 		addPromptEmojis(t, db)

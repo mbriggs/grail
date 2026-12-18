@@ -8018,6 +8018,12 @@ Ctrl+Enter still saves the text edit. The tests also check separation
 between Close and Delete at 375 and 1280 pixels. Grail keeps Close below
 the text to preserve editing width on narrow screens.
 
+In a 24-post room, opening Post 12 near the top left the Grail editor
+centered at y=145 on a 720px screen. Rails scrolls it into the middle.
+Both browser probes now check the editor at 1280×720 and 390×430.
+Grail centers within the room’s scroll padding and skips animation when
+the reader requests reduced motion.
+
 ### Deleting a message
 
 Once destroys the message and broadcasts its DOM target. Five Once

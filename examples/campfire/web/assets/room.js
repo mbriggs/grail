@@ -301,6 +301,12 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       ? "Enter a message." : "Could not save. Check your connection and access to this room."
   })
   editKeys(timeline)
+  timeline.addEventListener("turbo:frame-load", event => {
+    const editor = event.target.querySelector(editing)
+    if (!editor) return
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    requestAnimationFrame(() => editor.scrollIntoView({block:"center", behavior}))
+  })
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (entry.isIntersecting && !entry.target.hidden) {
