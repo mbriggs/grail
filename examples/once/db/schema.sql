@@ -201,7 +201,7 @@ CREATE TABLE visits (
     room_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
     session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    present_until INTEGER,
+    present_until INTEGER, retire_at INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (room_id, user_id) REFERENCES memberships(room_id, user_id) ON DELETE CASCADE
 )
 ;
@@ -375,6 +375,8 @@ CREATE INDEX imported_messages ON import_origins(message_id)
 CREATE INDEX active_imports ON import_runs(status,updated_at)
 ;
 CREATE INDEX memberships_user ON memberships(user_id, room_id)
+;
+CREATE INDEX visits_retirement ON visits(retire_at)
 ;
 CREATE VIEW room_presences AS
 SELECT v.room_id, v.user_id, v.present_until, s.expires_at
@@ -592,3 +594,4 @@ INSERT INTO schema_migrations(version) VALUES (20261217221500);
 INSERT INTO schema_migrations(version) VALUES (20261218003000);
 INSERT INTO schema_migrations(version) VALUES (20261218011000);
 INSERT INTO schema_migrations(version) VALUES (20261218093000);
+INSERT INTO schema_migrations(version) VALUES (20261218101500);

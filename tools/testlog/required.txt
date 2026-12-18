@@ -307,6 +307,8 @@ github.com/mbriggs/grail/examples/campfire.TestRoomAdministration
 github.com/mbriggs/grail/examples/campfire.TestRoomCleanupDependentFailure
 github.com/mbriggs/grail/examples/campfire.TestRoomCleanupDuringRejoin
 github.com/mbriggs/grail/examples/campfire.TestVisitCannotSurviveRejoin
+github.com/mbriggs/grail/examples/campfire.TestIdleTrimSchedule
+github.com/mbriggs/grail/examples/campfire.TestControlRetention
 github.com/mbriggs/grail/examples/campfire.TestRoomRollback
 github.com/mbriggs/grail/examples/campfire.TestRoomIndex
 github.com/mbriggs/grail/examples/campfire.TestRoomGrantRollback
@@ -722,6 +724,8 @@ github.com/mbriggs/grail/examples/once/cmd/reset-password.TestAdminReset
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerCheck
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerReport
 github.com/mbriggs/grail/examples/once/cmd/worker.TestCableRetention
+github.com/mbriggs/grail/examples/once/cmd/worker.TestIdleTrimSchedule
+github.com/mbriggs/grail/examples/once/cmd/worker.TestControlRetention
 github.com/mbriggs/grail/job.TestSharedMaintenancePoll
 github.com/mbriggs/grail/job.TestMaintenancePageFailure
 github.com/mbriggs/grail/examples/once/web.TestResetAccess

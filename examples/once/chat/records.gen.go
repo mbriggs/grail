@@ -2368,6 +2368,7 @@ type Visit struct {
 	UserID       int64       `db:"user_id"`
 	SessionID    int64       `db:"session_id"`
 	PresentUntil *int64      `db:"present_until"`
+	RetireAt     int64       `db:"retire_at"`
 	Membership   *Membership `db:"-" json:"-"`
 }
 
@@ -2399,11 +2400,12 @@ var batchesVisit = record.BatchSchema[Visit]{Keys: []record.BatchKey{
 	"room_id":    func(row *Visit) any { return row.RoomID },
 	"user_id":    func(row *Visit) any { return row.UserID },
 	"session_id": func(row *Visit) any { return row.SessionID },
+	"retire_at":  func(row *Visit) any { return row.RetireAt },
 }}
 
 func relationVisit() sqlite.Relation[Visit] {
-	return sqlite.From[Visit]("", "visits", []string{"id", "room_id", "user_id", "session_id", "present_until"}, func(row *Visit) []any {
-		return []any{&row.ID, &row.RoomID, &row.UserID, &row.SessionID, &row.PresentUntil}
+	return sqlite.From[Visit]("", "visits", []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"}, func(row *Visit) []any {
+		return []any{&row.ID, &row.RoomID, &row.UserID, &row.SessionID, &row.PresentUntil, &row.RetireAt}
 	}).WithBatchSchema(&batchesVisit).WithSnapshot(snapshotVisit)
 }
 
@@ -2415,6 +2417,7 @@ type tableVisit struct {
 	UserID       arel.Number[*Visit, int64, int64, float64]
 	SessionID    arel.Number[*Visit, int64, int64, float64]
 	PresentUntil arel.Number[*Visit, int64, int64, float64]
+	RetireAt     arel.Number[*Visit, int64, int64, float64]
 	Membership   sqlite.Association[Visit, Membership]
 }
 
@@ -2425,6 +2428,7 @@ var Visits = tableVisit{
 	UserID:       arel.NumericColumn[*Visit, int64, int64, float64]("user_id"),
 	SessionID:    arel.NumericColumn[*Visit, int64, int64, float64]("session_id"),
 	PresentUntil: arel.NumericColumn[*Visit, int64, int64, float64]("present_until"),
+	RetireAt:     arel.NumericColumn[*Visit, int64, int64, float64]("retire_at"),
 	Membership: sqlite.NewAssociation("Visit.Membership", relationMembership(), []string{"room_id", "user_id"}, func(row *Visit) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.UserID)}
 	}, func(row *Visit, items []Membership) {
@@ -2442,13 +2446,14 @@ func (opsVisit) Diff(before, after *Visit) record.Diff[Visit] {
 	record.Compare(&d, &Visits.UserID, before.UserID, after.UserID)
 	record.Compare(&d, &Visits.SessionID, before.SessionID, after.SessionID)
 	record.CompareNullable(&d, &Visits.PresentUntil, before.PresentUntil, after.PresentUntil)
+	record.Compare(&d, &Visits.RetireAt, before.RetireAt, after.RetireAt)
 	return d
 }
 func defaultsVisit() Visit {
-	return Visit{}
+	return Visit{RetireAt: 0}
 }
 
-var storeVisit = sqlite.NewStore[Visit]("", "visits", []string{"id"}, []string{"id", "room_id", "user_id", "session_id", "present_until"}, []string(nil), relationVisit()).WithCounterColumns([]string{"present_until"}...)
+var storeVisit = sqlite.NewStore[Visit]("", "visits", []string{"id"}, []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"}, []string(nil), relationVisit()).WithCounterColumns([]string{"present_until", "retire_at"}...)
 
 func (opsVisit) BuildInsert(rows []record.Row[Visit], opts record.InsertOptions[Visit]) (arel.Mutation[*Visit], error) {
 	return storeVisit.BuildInsert(rows, opts)
@@ -2549,6 +2554,7 @@ func (opsVisit) writePlan(row Visit, collect bool) ([]any, record.Row[Visit], er
 		record.AppendChange(&fields, &Visits.UserID, before.UserID, row.UserID, insert)
 		record.AppendChange(&fields, &Visits.SessionID, before.SessionID, row.SessionID, insert)
 		record.AppendNullableChange(&fields, &Visits.PresentUntil, before.PresentUntil, row.PresentUntil)
+		record.AppendChange(&fields, &Visits.RetireAt, before.RetireAt, row.RetireAt, false)
 	}
 	if insert {
 		return nil, fields, nil

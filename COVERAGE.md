@@ -7799,6 +7799,14 @@ checks the Allow union, including DELETE on shared-room members.
 
 ### Room delivery and reconnects
 
+TestControlRetention reproduced 501 visits surviving session expiry.
+Once stores connection counts on memberships. SQLite keeps each tab
+until disconnect or session expiry so a paused tab can still refresh.
+The migration preserved both deadlines across rollback and reapply.
+SQLite used the retirement index. A 501-row sweep failed the 500-row
+page check. TestIdleTrimSchedule runs SQLite with query_only enabled.
+Once passed 22 membership and presence tests (44 assertions).
+
 TestVisitCannotSurviveRejoin passed on PostgreSQL and SQLite under
 -race. Before pinning the membership, old SQLite subscriptions could
 send typing events and receive typing and messages after rejoining.

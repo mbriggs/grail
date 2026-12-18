@@ -87,7 +87,8 @@ func trimCable(db *sql.DB) job.Poll {
 	return job.MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
 		const limit = 500
 		n, err := stream.TrimOlderThan(ctx, 24*time.Hour, limit)
-		return n, n == limit, err
+		visits, visitErr := chat.TrimVisits(ctx, db, limit)
+		return n + visits, n == limit || visits == limit, errors.Join(err, visitErr)
 	})
 }
 

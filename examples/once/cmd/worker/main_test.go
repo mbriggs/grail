@@ -6,8 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -116,5 +120,78 @@ func TestWorkerCheck(t *testing.T) {
 				t.Fatal("accepted invalid configuration")
 			}
 		})
+	}
+}
+
+// A crash skips the socket close hook. An absent tab and a tab whose
+// heartbeat paused must both be able to return until their session ends.
+func TestControlRetention(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
+		ctx := t.Context()
+		db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
+		token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("UPDATE sessions SET expires_at=?", time.Now().Unix()+120); err != nil {
+			t.Fatal(err)
+		}
+		enter := func(token string) chat.Visit {
+			t.Helper()
+			v, err := chat.Enter(ctx, db, token, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return v
+		}
+		for range 501 {
+			enter(token)
+		}
+		if _, err := db.Exec(`INSERT INTO sessions(user_id,token_digest,expires_at) VALUES(1,?,?)`, accounts.TokenDigest("other"), time.Now().Unix()+180); err != nil {
+			t.Fatal(err)
+		}
+		paused, absent := enter("other"), enter("other")
+		if err := absent.Absent(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		poll := trimCable(db)
+		sweep := func(work bool, want int64) {
+			t.Helper()
+			worked, err := poll(ctx)
+			if err != nil || worked != work {
+				t.Fatalf("worked=%t, want %t: %v", worked, work, err)
+			}
+			n, err := chat.Visits.Count(ctx, db)
+			if err != nil || n != want {
+				t.Fatalf("visits=%d, want %d: %v", n, want, err)
+			}
+		}
+		time.Sleep(119 * time.Second)
+		sweep(false, 503)
+		time.Sleep(time.Second)
+		poll = trimCable(db) // Worker restarts at the expiry boundary.
+		sweep(true, 3)
+		sweep(true, 2)
+		sweep(false, 2)
+		if err := paused.Refresh(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if err := absent.Present(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		sweep(true, 0)
+	})
+}
+
+func TestIdleTrimSchedule(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA query_only=ON"); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := trimCable(db)(t.Context()); worked || err != nil {
+		t.Fatalf("idle sweep needed a writer: worked=%t err=%v", worked, err)
 	}
 }

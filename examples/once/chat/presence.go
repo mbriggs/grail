@@ -17,8 +17,8 @@ func Enter(ctx context.Context, db *sql.DB, token string, room int64) (Visit, er
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Visit, error) {
 		now := time.Now()
 		v := Visit{RoomID: room}
-		err := tx.QueryRowContext(ctx, `INSERT INTO visits(room_id,user_id,session_id,present_until)
- SELECT m.room_id,m.user_id,s.id,? FROM sessions s JOIN users u ON u.id=s.user_id
+		err := tx.QueryRowContext(ctx, `INSERT INTO visits(room_id,user_id,session_id,present_until,retire_at)
+ SELECT m.room_id,m.user_id,s.id,?,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id
  JOIN memberships m ON m.user_id=u.id WHERE m.room_id=? AND s.token_digest=?
  AND s.expires_at>? AND u.status='active' AND u.role<>'bot'
  RETURNING id,user_id`, now.Add(time.Minute).UnixMicro(), room, accounts.TokenDigest(token), now.Unix()).Scan(&v.ID, &v.UserID)
@@ -81,6 +81,19 @@ func (v Visit) Absent(ctx context.Context, db *sql.DB) error {
 func (v Visit) Leave(ctx context.Context, db *sql.DB) error {
 	_, err := Visits.Where(Visits.ID.Eq(v.ID)).DeleteAll(ctx, db)
 	return err
+}
+
+// TrimVisits reclaims subscriptions that missed Leave. A missed heartbeat
+// alone is reversible, even when the tab is explicitly absent.
+func TrimVisits(ctx context.Context, db *sql.DB, limit int) (int64, error) {
+	deadline := Visits.RetireAt
+	expired := Visits.Where(deadline.Lte(time.Now().Unix()))
+	// Leave SQLite's writer available when the sweep is idle.
+	if due, err := expired.Exists(ctx, db); err != nil || !due {
+		return 0, err
+	}
+	page := expired.Order(deadline.Asc()).Limit(limit)
+	return Visits.Where(Visits.ID.InQuery(Visits.ID.SelectFrom(page))).DeleteAll(ctx, db)
 }
 
 // Shared rooms preserve the first unread timestamp. Direct conversations

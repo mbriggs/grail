@@ -870,6 +870,11 @@ the current topic position and catches up over HTTP. A final socket write can
 still race revocation. Stream names are scoped to one server process.
 Restarting requires refreshing the page. The [worker](cmd/worker/main.go)
 trims broadcast payloads after 24 hours. Topic positions survive trimming.
+If a socket disappears without closing its visit, the worker removes
+the visit when its session expires. A missed heartbeat stops presence
+after a minute, but a sleeping tab can still return on the same session.
+Leaving and rejoining a room requires fresh subscriptions for presence,
+typing and messages.
 
 ## Check media playback
 
