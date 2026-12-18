@@ -1,0 +1,67 @@
+package accounts
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/testdb"
+)
+
+// SQLite has stepped the first statement but the caller hasn't scanned
+// its row yet. Commit on the other pool before any owner lookup can run.
+type sessionHandoff struct {
+	sessionDB
+	writer    *sql.DB
+	committed bool
+}
+
+func (s *sessionHandoff) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	rows, err := s.sessionDB.QueryContext(ctx, query, args...)
+	if err != nil || s.committed {
+		return rows, err
+	}
+	_, err = s.writer.ExecContext(ctx, `BEGIN IMMEDIATE;
+ DELETE FROM sessions WHERE user_id=1;
+ UPDATE users SET name='After',role='administrator',status='active' WHERE id=1;
+ COMMIT`)
+	if err != nil {
+		return nil, errors.Join(err, rows.Close())
+	}
+	s.committed = true
+	return rows, nil
+}
+
+func TestSessionHandoff(t *testing.T) {
+	for _, status := range []string{"active", "banned", "deactivated"} {
+		t.Run(status, func(t *testing.T) {
+			ctx := t.Context()
+			db, token := presenceDB(t)
+			if _, err := db.Exec("UPDATE users SET role='member',status=? WHERE id=1", status); err != nil {
+				t.Fatal(err)
+			}
+			reader, count := testdb.SQLiteQueries(t, db)
+			handoff := &sessionHandoff{sessionDB: reader, writer: db}
+			viewer, err := currentViewer(ctx, handoff, token, time.Now())
+			if n := count(); !handoff.committed || n != 1 {
+				t.Errorf("committed=%t, viewer took %d statements, err=%v", handoff.committed, n, err)
+			}
+			if status == "active" {
+				if err != nil || viewer.UserID != 1 || viewer.Administrator || viewer.ViewerName != "Ada" {
+					t.Fatal("session inherited the later identity", viewer, err)
+				}
+				settings, err := viewer.AccountSettings(ctx, reader)
+				if err != nil || settings.Admin {
+					t.Fatal("promotion escaped into account settings", err)
+				}
+			} else if !errors.Is(err, ErrUnauthorized) || viewer != (Viewer{}) {
+				t.Fatal("session and active user never overlapped", viewer, err)
+			}
+			if _, err := Resume(ctx, reader, token); !errors.Is(err, ErrUnauthorized) {
+				t.Fatal("revoked session survived handoff", err)
+			}
+		})
+	}
+}

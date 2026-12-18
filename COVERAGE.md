@@ -2480,7 +2480,15 @@ case. Both tests add an unknown column to each table before the request.
 for active, banned and deactivated users. This checks Rails' joined read,
 not the consistency of upstream Campfire's record cache.
 
-The change adds 31 application Go lines, no framework or generated lines
+The [SQLite handoff](examples/once/accounts/session_handoff_test.go)
+commits revocation and promotion on a second connection before the
+caller scans the first row. A member keeps the original name and role.
+Banned and deactivated users remain signed out. Splitting the lookup
+in a Go overlay returned the new administrator in all three cases.
+SQLite projects a read-only viewer. PostgreSQL's `TestSessionRevisions`
+also checks independent dirty tracking of both editable records.
+
+The PostgreSQL change adds 31 application Go lines, no framework or generated lines
 and no public API. The cost is coupling to the generated projection order
 and package-local revision functions. The [benchmark](examples/campfire/chat/reads_test.go)
 resumes a fresh session through a local PostgreSQL pool. Across three
