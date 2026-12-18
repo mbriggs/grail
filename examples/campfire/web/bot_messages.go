@@ -166,6 +166,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 }
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
+	draft.Host = c.Request.Host
 	id, err := draft.PublishAsBot(ctx, c.DB, c.Room.ID, c.key, web.Renderer(c.ViewSnapshot(), appendPost))
 	if err != nil {
 		return botFailure(err)

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -30,21 +31,16 @@ func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render Repl
 		if err != nil {
 			return BotPost{}, err
 		}
-		if _, err := ref.update(ctx, tx, d, file, render); err != nil {
-			return BotPost{}, err
-		}
-		rows, err := tx.QueryContext(ctx, botHistoryFields+" AND m.id=?", ref.Viewer.UserID, m.Room, m.ID)
+		edit, err := ref.update(ctx, tx, d, file, render)
 		if err != nil {
 			return BotPost{}, err
 		}
-		page, err := readBotPosts(ctx, tx, m.Room, m.Host, rows)
-		if err != nil {
-			return BotPost{}, err
-		}
-		if len(page.Posts) != 1 {
-			return BotPost{}, sql.ErrNoRows
-		}
-		return page.Posts[0], nil
+		// Only the authenticated bot can edit its own post.
+		p := edit.post
+		return BotPost{
+			ID: p.ID, CreatorID: p.CreatorID, Name: p.Author, Role: "bot", Avatar: p.Avatar,
+			CreatedAt: time.UnixMicro(p.CreatedAt).UTC(), Body: botBody(p.Body, p.Filename),
+		}, nil
 	})
 }
 

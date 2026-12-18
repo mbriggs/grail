@@ -309,7 +309,7 @@ func TestMentionPortraits(t *testing.T) {
 		for i := range sources {
 			sources[i] = tag
 		}
-		bodies, err := pageBodies(ctx, probe, func(i int) int64 { return 1 + int64(i%2) }, sources, "")
+		bodies, err := attachments{}.pageBodies(ctx, probe, func(i int) int64 { return 1 + int64(i%2) }, sources)
 		if err != nil || probe.reads != 2 {
 			t.Fatalf("%d cards: reads=%d err=%v", size, probe.reads, err)
 		}

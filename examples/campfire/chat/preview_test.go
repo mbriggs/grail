@@ -63,7 +63,7 @@ func TestArchivedPreviews(t *testing.T) {
 		`<figure data-trix-attachment='{"contentType":"` + kind + `","filename":"Post &amp; news","href":"` + link + `","url":"https://chat.example/secret"}' data-trix-attributes='{"caption":"A &lt;b&gt;caption&lt;/b&gt;"}'></figure>`,
 	} {
 		input := before + tag
-		if _, err := (Draft{Body: input, ClientMessageID: "rejected"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
+		if _, err := (Draft{Host: "chat.example", Body: input, ClientMessageID: "rejected"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
 			t.Fatal(i, "accepted unsigned submission", err)
 		}
 		result, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,?,1)`, input, fmt.Sprintf("archive-%d", i))
@@ -90,6 +90,9 @@ func TestArchivedPreviews(t *testing.T) {
 		row, err := Messages.Find(ctx, db, id)
 		if err != nil || row.Body != input {
 			t.Fatal("read changed the archive", err)
+		}
+		if _, err := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(err, ErrBody) {
+			t.Fatal(i, "accepted unsigned edit", err)
 		}
 		saved, err := ref.Update(ctx, db, Draft{Body: detail.Editor}, render)
 		if err != nil || string(saved) != markup {

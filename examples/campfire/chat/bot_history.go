@@ -83,10 +83,14 @@ func readBotPosts(ctx context.Context, db sqlite.DB, room int64, host string, ro
 		return BotPage{}, err
 	}
 	for i, b := range bodies {
-		if strings.TrimSpace(b.content.Text) == "" {
-			b.content.Text = page.Posts[i].Body.Text
-		}
-		page.Posts[i].Body = b.content
+		page.Posts[i].Body = botBody(b.content, page.Posts[i].Body.Text)
 	}
 	return page, nil
+}
+
+func botBody(body Body, filename string) Body {
+	if strings.TrimSpace(body.Text) == "" {
+		body.Text = filename
+	}
+	return body
 }

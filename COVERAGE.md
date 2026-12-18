@@ -6707,6 +6707,14 @@ TestOverlappingImports caught reads of bot uploads that the declared
 length or a full processing pool already ruled out. The 31 Rails bot
 controller tests passed (105 assertions).
 
+Rails let a bot replace a deeply nested import and kept its boost.
+[TestBotEditPresentation](examples/campfire/web/bot_messages_test.go)
+first got 422 because Grail rendered the old editor before writing the
+replacement. Reusing the new presentation cut the emoji edit from 16
+statements to 12. Comparing the reply with history also caught a signed
+preview image that should disappear on the current host. Only stored
+messages may supply unsigned archive cards.
+
 Go stops parsing at the closing multipart boundary. An oversized streamed
 epilogue previously reached the browser handler (204) and created a bot
 message (201). [Whole-request checks](web/upload_test.go) now reject

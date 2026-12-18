@@ -185,7 +185,7 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 var ErrBody = errors.New("invalid message body")
 
 // Scan a whole page together. Plain messages need no key or user lookup.
-func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, archiveHost string) ([]richtext.Document, error) {
+func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) ([]richtext.Document, error) {
 	var signers attachmentKeys
 	var keyErr error
 	load := func() error {
@@ -195,7 +195,7 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, 
 		}
 		return keyErr
 	}
-	if archiveHost != "" {
+	if a.stored && a.host != "" {
 		for i, source := range sources {
 			if !strings.Contains(source, opengraph.ContentType) {
 				continue
@@ -203,7 +203,7 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, 
 			if err := load(); err != nil {
 				return nil, err
 			}
-			converted, err := signers.importCard(archiveHost, source)
+			converted, err := signers.importCard(a.host, source)
 			if err != nil {
 				return nil, err
 			}
@@ -227,8 +227,8 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, 
 			if err != nil {
 				return "", err
 			}
-			if archiveHost != "" {
-				card = card.ForHost(archiveHost)
+			if a.host != "" {
+				card = card.ForHost(a.host)
 			}
 			id := "preview:" + strconv.Itoa(len(a.previews))
 			a.previews[id] = card
@@ -245,7 +245,11 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, 
 	return docs, nil
 }
 
+// Only stored messages can contain imported cards. Signed previews are
+// filtered for the current host on both submission and readback.
 type attachments struct {
+	host   string
+	stored bool
 	previews
 	avatars   accounts.AvatarPaths
 	fileSizes map[string]int64
@@ -254,8 +258,8 @@ type attachments struct {
 
 // Deduplicate signature checks across the page, but never share a visibility
 // decision across rooms. Search can return the same token in several rooms.
-func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
-	docs, err := a.scan(ctx, db, sources, archiveHost)
+func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
+	docs, err := a.scan(ctx, db, sources)
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +439,7 @@ type messageBody struct {
 // Push and import quotes need no HTML rendering or shortcode lookup.
 func resolveBody(ctx context.Context, db sqlite.DB, room int64, source string) (messageBody, error) {
 	a := attachments{previews: previews{}}
-	bodies, err := a.resolve(ctx, db, func(int) int64 { return room }, []string{source}, "")
+	bodies, err := a.resolve(ctx, db, func(int) int64 { return room }, []string{source})
 	if err != nil {
 		return messageBody{}, err
 	}
@@ -458,7 +462,11 @@ func (b messageBody) plain(omit string) (string, error) {
 }
 
 func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
-	bodies, err := pageBodies(ctx, db, func(int) int64 { return room }, sources, archiveHost)
+	return attachments{host: archiveHost, stored: true}.render(ctx, db, room, sources)
+}
+
+func (a attachments) render(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]messageBody, error) {
+	bodies, err := a.pageBodies(ctx, db, func(int) int64 { return room }, sources)
 	if err != nil {
 		return nil, err
 	}
@@ -469,10 +477,11 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 	return bodies, expandShortcodes(ctx, db, contents)
 }
 
-func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
-	cards := previews{}
-	a := attachments{previews: cards, fileSizes: make(map[string]int64), images: make(map[string]inlineImage)}
-	bodies, err := a.resolve(ctx, db, roomAt, sources, archiveHost)
+func (a attachments) pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
+	a.previews = previews{}
+	a.fileSizes = make(map[string]int64)
+	a.images = make(map[string]inlineImage)
+	bodies, err := a.resolve(ctx, db, roomAt, sources)
 	if err != nil {
 		return nil, err
 	}
@@ -483,7 +492,7 @@ func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sourc
 		}
 		ids := b.doc.References()
 		if len(ids) == 1 {
-			if card, ok := cards[ids[0]]; ok && card.Matches(body.Text) {
+			if card, ok := a.previews[ids[0]]; ok && card.Matches(body.Text) {
 				body.HTML = card.HTML()
 			}
 		}
@@ -499,10 +508,13 @@ type preparedBody struct {
 }
 
 // Resolve and authorize submitted references inside the message transaction.
-func prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, input string) (preparedBody, error) {
+func (d Draft) prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, filename, host string) (preparedBody, error) {
+	if d.Body == "" && filename != "" {
+		return preparedBody{}, nil
+	}
 	// Action Text strips the source before parsing, preserving spaces inside tags.
-	input = strings.Trim(input, " \t\n\r\v\f")
-	bodies, err := messageBodies(ctx, tx, room, []string{input}, "")
+	input := strings.Trim(d.Body, " \t\n\r\v\f")
+	bodies, err := attachments{host: host}.render(ctx, tx, room, []string{input})
 	if err != nil {
 		return preparedBody{}, err
 	}

@@ -110,7 +110,7 @@ func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error)
 		sources[i] = e.body
 	}
 	a := attachments{previews: previews{}}
-	docs, err := a.scan(ctx, tx, sources, "")
+	docs, err := a.scan(ctx, tx, sources)
 	if err != nil {
 		return 0, err
 	}

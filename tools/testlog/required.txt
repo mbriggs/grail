@@ -990,6 +990,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestQueuedMessageEdits
 github.com/mbriggs/grail/examples/campfire/web.TestBotMessages
 github.com/mbriggs/grail/examples/campfire/web.TestBotHistory
 github.com/mbriggs/grail/examples/campfire/web.TestBotEdits
+github.com/mbriggs/grail/examples/campfire/web.TestBotEditPresentation
 github.com/mbriggs/grail/examples/campfire/web.TestBotBoosts
 github.com/mbriggs/grail/examples/campfire/web.TestBotRotationDuringPost
 github.com/mbriggs/grail/web.TestCustomCollectionFilters

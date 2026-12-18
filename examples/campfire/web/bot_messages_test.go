@@ -13,8 +13,10 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -161,6 +163,74 @@ func TestBotRotationDuringPost(t *testing.T) {
 	}
 	if exists, err := chat.Messages.Exists(ctx, db); err != nil || exists {
 		t.Fatal("message committed after key rotation", err)
+	}
+}
+
+func TestBotEditPresentation(t *testing.T) {
+	db, _, _ := twoReaders(t)
+	ctx := t.Context()
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+		t.Fatal(err)
+	}
+	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ VALUES(1,3,'original','private-client-id',1234567);
+ INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',X'01','image/png');
+ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,':wave:',1)`); err != nil {
+		t.Fatal(err)
+	}
+	pool, calls := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const api = "/rooms/1/bot/messages"
+	client := webtest.New(t, app, "http://campfire.example")
+	send := func(method, path, text string) []byte {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(text))
+		r.Header.Set("Authorization", "Bearer "+bot.Key())
+		return client.Do(r, 200).Body.Bytes()
+	}
+	check := func(body string, want int64) []byte {
+		t.Helper()
+		calls()
+		reply := send("PATCH", api+"/1", body)
+		if got := calls(); got != want {
+			t.Errorf("edit used %d statements, want %d", got, want)
+		}
+		var posts []json.RawMessage
+		if err := json.Unmarshal(send("GET", api, ""), &posts); err != nil || len(posts) != 1 || !bytes.Equal(posts[0], bytes.TrimSpace(reply)) {
+			t.Fatalf("edit reply differs from persisted history: %s, %s (%v)", reply, posts, err)
+		}
+		return reply
+	}
+	check("<strong>Done</strong> :wave:", 12)
+	// Replacing an imported body must not depend on rendering its old markup.
+	old := strings.Repeat("<div>", 110) + "broken" + strings.Repeat("</div>", 110)
+	if _, err := db.Exec("UPDATE messages SET body=? WHERE id=1", old); err != nil {
+		t.Fatal(err)
+	}
+	if reply := check("Repaired", 11); !bytes.Contains(reply, []byte(`"plain_text":"Repaired"`)) {
+		t.Fatal(string(reply))
+	}
+	var boosts int
+	if err := db.QueryRow("SELECT count(*) FROM boosts WHERE message_id=1").Scan(&boosts); err != nil || boosts != 1 {
+		t.Fatal(boosts, err)
+	}
+	const href = "https://news.example/story"
+	card, err := chat.PreviewLink(ctx, db, "other.example", opengraph.Preview{
+		Title: "News", URL: href, Image: "https://campfire.example/photo",
+	})
+	if err != nil || card.Image == "" {
+		t.Fatal(card, err)
+	}
+	source := `<p><a href="` + href + `">` + href + `</a></p><action-text-attachment sgid="` + card.SGID + `"></action-text-attachment>`
+	if reply := check(source, 12); bytes.Contains(reply, []byte(card.Image)) || !bytes.Contains(reply, []byte("News")) {
+		t.Fatal(string(reply))
 	}
 }
 

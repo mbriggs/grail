@@ -254,6 +254,7 @@ func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
+	draft.Host = c.Request.Host
 	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, web.Renderer(c.ViewSnapshot(), appendPost))
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil

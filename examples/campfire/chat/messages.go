@@ -81,6 +81,7 @@ const memberFrom = " FROM memberships m JOIN users u ON u.id=m.user_id "
 const activeMember = " WHERE m.room_id=? AND m.user_id=? AND u.status='active'"
 
 type Draft struct {
+	Host            string // Request host for preview links on new posts.
 	Body            string
 	ClearCaption    bool // A file-only edit otherwise keeps its caption.
 	ClientMessageID string
@@ -131,13 +132,6 @@ func (d Draft) publish(ctx context.Context, db sqlite.DB, room, user int64, key 
 	})
 }
 
-func (d Draft) prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, filename string) (preparedBody, error) {
-	if d.Body == "" && filename != "" {
-		return preparedBody{}, nil
-	}
-	return prepareBody(ctx, tx, room, d.Body)
-}
-
 func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render AppendPost) ([]byte, error) {
 	clientID := d.ClientMessageID
 	if clientID == "" {
@@ -151,7 +145,7 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if err != nil {
 		return nil, err
 	}
-	body, err := d.prepareBody(ctx, tx, room, file.Filename)
+	body, err := d.prepareBody(ctx, tx, room, file.Filename, d.Host)
 	// Consume empty webhook acknowledgements before any writes.
 	if !notifyBots && err == ErrBody {
 		return nil, nil
@@ -341,7 +335,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 // Resolve attachments in each post's room, then expand shortcodes for
 // the whole page. The editor also needs the resolved source document.
 func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post, sources []string, host string) ([]messageBody, error) {
-	bodies, err := pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources, host)
+	bodies, err := attachments{host: host, stored: true}.pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources)
 	if err != nil {
 		return nil, err
 	}
@@ -388,26 +382,31 @@ func (ref MessageRef) CanEdit(ctx context.Context, db sqlite.DB) (bool, error) {
 	return allowed, err
 }
 
-func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
+func (ref MessageRef) lookup(ctx context.Context, db sqlite.DB) (MessageDetail, string, error) {
 	const query = postFields + "," + editPermission + `, EXISTS(SELECT 1 FROM custom_emojis)
  FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + viewerScope
 	var row postRow
 	var allowed, hasEmoji bool
 	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), append(row.fields(&allowed), &hasEmoji)...)
 	if err != nil {
-		return MessageDetail{}, err
+		return MessageDetail{}, "", err
 	}
-	p, err := row.post()
+	post, err := row.post()
+	return MessageDetail{Post: post, CanAdminister: allowed, HasEmoji: hasEmoji}, row.source, err
+}
+
+func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
+	detail, source, err := ref.lookup(ctx, db)
 	if err != nil {
 		return MessageDetail{}, err
 	}
-	posts := []Post{p}
-	bodies, err := presentPosts(ctx, db, ref.Viewer.UserID, posts, []string{row.source}, ref.Host)
+	posts := []Post{detail.Post}
+	bodies, err := presentPosts(ctx, db, ref.Viewer.UserID, posts, []string{source}, ref.Host)
 	if err != nil {
 		return MessageDetail{}, err
 	}
-	detail := MessageDetail{Post: posts[0], CanAdminister: allowed, HasEmoji: hasEmoji}
-	if allowed {
+	detail.Post = posts[0]
+	if detail.CanAdminister {
 		var editor richtext.Content
 		editor, err = bodies[0].editable()
 		detail.Editor = string(editor.HTML)
@@ -421,42 +420,56 @@ func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render 
 		return nil, err
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		return ref.update(ctx, tx, d, file, render)
+		edit, err := ref.update(ctx, tx, d, file, render)
+		return edit.payload, err
 	})
 }
 
-func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) ([]byte, error) {
-	detail, err := ref.find(ctx, tx)
+type messageEdit struct {
+	post    Post
+	payload []byte
+}
+
+// A replacement renders only the new presentation. An unreadable import
+// can still be repaired, and boosts stay in their own frame.
+func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) (messageEdit, error) {
+	detail, source, err := ref.lookup(ctx, tx)
 	if err != nil {
-		return nil, err
+		return messageEdit{}, err
 	}
 	if !detail.CanAdminister {
-		return nil, accounts.ErrForbidden
+		return messageEdit{}, accounts.ErrForbidden
 	}
 	p := detail.Post
 	if file.Filename != "" {
 		if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
-			return nil, err
+			return messageEdit{}, err
 		}
 	}
-	if file.Filename == "" || d.Body != "" || d.ClearCaption {
-		body, err := d.prepareBody(ctx, tx, ref.Room, p.Filename)
+	if file.Filename != "" && d.Body == "" && !d.ClearCaption {
+		bodies, err := messageBodies(ctx, tx, ref.Room, []string{source}, ref.Host)
 		if err != nil {
-			return nil, err
+			return messageEdit{}, err
+		}
+		p.Body = bodies[0].content
+	} else {
+		body, err := d.prepareBody(ctx, tx, ref.Room, p.Filename, ref.Host)
+		if err != nil {
+			return messageEdit{}, err
 		}
 		p.Body = body.display
 		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(body.markup)); err != nil {
-			return nil, err
+			return messageEdit{}, err
 		}
 		if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
-			return nil, err
+			return messageEdit{}, err
 		}
 	}
 	payload, err := render(p)
 	if err != nil {
-		return nil, err
+		return messageEdit{}, err
 	}
-	return payload, broadcastChange(ctx, tx, ref.Room, payload)
+	return messageEdit{p, payload}, broadcastChange(ctx, tx, ref.Room, payload)
 }
 
 func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render RemovePost) ([]byte, error) {

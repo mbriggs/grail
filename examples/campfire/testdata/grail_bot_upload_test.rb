@@ -1,6 +1,24 @@
 require "test_helper"
 
 class GrailBotUploadTest < ActionDispatch::IntegrationTest
+  test "a bot can replace deeply nested content and the reply matches history" do
+    room = rooms(:watercooler)
+    key = users(:bender).bot_key
+    post room_bot_messages_url(room, key), params: +"Original"
+    assert_response :created
+    message = Message.last
+    message.rich_text_body.update_column(:body, "<div>" * 110 + "broken" + "</div>" * 110)
+    message.boosts.create!(booster: users(:david), content: ":campfire:")
+    patch room_bot_message_url(room, key, message), params: +"Repaired"
+    assert_response :ok
+    reply = JSON.parse(response.body)
+    assert_equal "Repaired", reply.dig("body", "plain_text")
+    get room_bot_messages_url(room, key)
+    assert_response :ok
+    assert_equal reply, JSON.parse(response.body).find { it["id"] == message.id }
+    assert_equal 1, message.reload.boosts.count
+  end
+
   test "a long blank text acknowledgement stays silent until a nonblank byte arrives" do
     blank = " " * (70 * 1024)
     webhook = webhooks(:bender)
