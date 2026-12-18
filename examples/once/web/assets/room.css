@@ -161,8 +161,30 @@ message-meta { display: block; font-size: .8rem }
 .message__body-content--editing .message__attachment { max-height: 10rem; object-fit: contain }
 .message__edit-btns { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem }
 .message__edit-btns .btn, .message__edit-btns form { margin: 0 }
+.message:has(.save-edit) { width: min(100%, 40rem) }
+.message__body-content--editing:has(.save-edit) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .5rem;
+
+  > form { display: contents }
+  :is(textarea, lexxy-editor, .error) { grid-column: 1 / -1 }
+  .error { grid-row: 3 }
+  .error:empty { display: none }
+  .save-edit, .message__edit-btns { margin: 0 }
+  lexxy-editor:focus-within { outline: 3px solid var(--color-link) }
+  .lexxy-editor__content { max-height: 35dvh; overflow-y: auto }
+
+  @media (width < 40em), (pointer: coarse) {
+    lexxy-toolbar { display: none }
+  }
+}
 .message__body > a { font-size: .75rem; color: var(--color-text-subtle); margin-right: .5rem }
-.lexxy-content {
+lexxy-editor, .lexxy-content, .lexxy-prompt-menu {
+  --lexxy-color-canvas: var(--color-bg);
+  --lexxy-color-text: var(--color-text);
+  --lexxy-color-text-subtle: var(--color-text-subtle);
+  --lexxy-color-ink-lighter: var(--color-border-darker);
   --lexxy-color-ink: var(--color-text);
   --lexxy-color-ink-inverted: var(--color-text-reversed);
   --lexxy-color-ink-lightest: var(--color-bg);
@@ -184,7 +206,7 @@ main > form {
   box-shadow: 0 0 0 4px var(--color-bg);
 }
 main > form:focus-within { outline: 3px solid #97beff; border-color: transparent }
-main > form > label { position: absolute; width: 1px; height: 1px; overflow: hidden }
+main > form > label, .message__body-content--editing > form > label { position: absolute; width: 1px; height: 1px; overflow: hidden }
 main > form > button {
   width: 2.15rem;
   height: 2.15rem;
@@ -225,6 +247,9 @@ main > form > [role=status]:not(:empty) {
   overflow-y: auto;
 }
 #composer p, lexxy-editor button { margin-block: 0 }
+lexxy-toolbar :is(button[name=underline], button[name=table], button[name=divider], button[name=undo], button[name=redo], lexxy-highlight-dropdown) {
+  display: none;
+}
 #composer [data-dropdown-panel] { top: auto; bottom: 100% }
 form:not(.formatting) #composer lexxy-toolbar { display: none }
 #latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }

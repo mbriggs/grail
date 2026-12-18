@@ -4,9 +4,9 @@
 			{% render "messages/attachment", data.Post %}
 		{% else %}
 			{% render "shared/form", view.Submission(view.MessagePath(), "PATCH") do %}
-				<label for="edit_body_{{ data.Post.ID }}">Message</label>
+				<label for="edit_body_{{ data.Post.ID }}">Edit message</label>
 				<textarea{% if view.EditError != "" %} aria-invalid="true"{% end %} id="edit_body_{{ data.Post.ID }}" autofocus name="message[body]" required>{{ data.Editor }}</textarea>
-				<button>Save message</button>
+				<button class="save-edit btn btn--reversed btn--icon" aria-label="Save changes"><img src="/assets/check.svg" alt=""></button>
 			{% end %}
 		{% end %}
 		<div role="alert" class="error">{{ view.EditError }}</div>

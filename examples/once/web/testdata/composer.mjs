@@ -68,6 +68,33 @@ try {
   await messageAction(formatted, "Edit message")
   const edit = tab.locator("article lexxy-editor [contenteditable=true]")
   await edit.filter({hasText:"Claude"}).waitFor()
+  const strike = edit.locator(".lexxy-content__strikethrough")
+  assert.equal(await strike.textContent(),"Claude")
+  assert.match(await strike.evaluate(el => getComputedStyle(el).textDecorationLine),/line-through/)
+  for (const [width,height] of [[375,720],[1280,844]]) {
+    await tab.setViewportSize({width,height})
+    await tab.emulateMedia({colorScheme:width === 375 ? "dark" : "light"})
+    await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    if (process.env.ONCE_CAPTURE) await tab.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"edit-"+width+".png"})
+    assert.equal(await edit.getAttribute("aria-label"),"Edit message")
+    assert.ok(await edit.evaluate(el => el === document.activeElement))
+    const toolbar = formatted.locator("lexxy-toolbar")
+    assert.equal(await toolbar.isVisible(),width >= 640)
+    assert.equal(await toolbar.locator("button[name=underline]:visible, lexxy-highlight-dropdown:visible").count(),0)
+    for (const input of [edit, field]) {
+      assert.ok(await input.evaluate(el => {
+        const background = getComputedStyle(el.closest("lexxy-editor")).backgroundColor
+        return background === getComputedStyle(document.body).backgroundColor && background !== getComputedStyle(el).color
+      }), "Editor must follow the room theme")
+    }
+    const text = await edit.boundingBox()
+    assert.ok(text.width >= 210 && text.y > 55, JSON.stringify(text))
+    for (const control of [formatted.getByRole("button",{name:"Save changes"}),
+      formatted.getByRole("button",{name:"Delete message"}),formatted.getByRole("link",{name:"Close editor and discard changes"})]) {
+      const box = await control.boundingBox()
+      assert.ok(box.x >= 0 && box.x+box.width <= width && box.y >= text.y+text.height && box.y+box.height < height-55, JSON.stringify(box))
+    }
+  }
   await edit.press("End")
   await edit.pressSequentially("!")
   await edit.press("Control+Enter")
@@ -237,6 +264,7 @@ try {
   await edit.press("End")
   await edit.pressSequentially(" Offline")
   await edit.press("Control+Enter")
+  await edit.waitFor({state:"detached"})
   await post.locator(".lexxy-content").filter({hasText:"Offline"}).waitFor()
   const options = post.getByRole("button",{name:"Message options"})
   const actions = post.locator(".message__actions-menu")

@@ -364,6 +364,7 @@ function upload(url, body, item) {
 
 function editorFor(field) {
   const editor = document.createElement("lexxy-editor")
+  editor.className = "lexxy-content"
   // Lexxy mounts its editable element before the first animation frame.
   // It discards keystrokes during that interval. Expose the field only
   // when its backing editor can accept input.
@@ -373,6 +374,7 @@ function editorFor(field) {
     editor.id = field.id
   }, {once:true})
   editor.setAttribute("name", field.name)
+  editor.setAttribute("aria-label", field.labels[0].textContent)
   editor.setAttribute("rows", "1")
   editor.setAttribute("remote-images", "false")
   const stream = document.querySelector("[data-stream]").dataset

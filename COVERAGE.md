@@ -6438,6 +6438,15 @@ until initialization passed 15 consecutive replays. [TestBrowserComposer](exampl
 tries to focus the editable node before the first animation frame.
 A Go overlay removing the guard failed that assertion.
 
+At 375×720 dark and 1280×844 light, Once labels the editable node
+“Edit message” and places save and delete beneath it. Chromium found
+an empty label and white text on a white canvas after Grail replaced
+the textarea. Strikethrough survived saving but rendered as plain text
+until both editors used Once’s lexxy-content class. TestBrowserComposer
+checks the computed decoration, label, focus, theme and control positions.
+Once passed 34 message system and controller tests
+with 268 assertions.
+
 ### Campfire search page
 
 [HTTP and Chromium](examples/once/web/searches_test.go) cover saved and
