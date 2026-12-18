@@ -6833,10 +6833,13 @@ forms. The form received 503 during the import and 201 after release.
 [Bot history](examples/once/web/bot_history_test.go) walks 82 messages
 with identical timestamps in both directions. Grail breaks ties by ID.
 Removing the extra row from the query lost the next link and failed the
-test. Moving credential verification into the page snapshot reduced an
-empty history request from seven SQLite calls to five. A malformed cursor
-initially returned 400 to a nonmember. The test requires 404 and still
-expects a login redirect without credentials.
+test. Like Once's ByBotsController, reads and writes load the room through
+the current user's memberships. Using its count inside the credential
+snapshot keeps an empty page at five SQLite calls, down from seven.
+Removing the active-user check in an overlay let a banned viewer with a
+retained membership see the count again. TestHistoryAccess caught it.
+Even with a bad cursor, nonmembers get 404 and missing credentials get
+a login redirect.
 [A second WAL connection](examples/once/chat/history_test.go)
 deletes a post between the count and page reads. The first snapshot sees
 both and the next sees neither. Once's bot controller, message pagination

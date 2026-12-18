@@ -206,8 +206,7 @@ func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]D
 }
 
 func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
-	access := activeMemberships(user).Where(Memberships.RoomID.Eq(id))
-	return Rooms.Where(Rooms.Type.In(Open, Closed), Rooms.ID.InQuery(Memberships.RoomID.SelectFrom(access.Query()))).First(ctx, db)
+	return accessibleRoom(user, id).Where(Rooms.Type.In(Open, Closed)).Take(ctx, db)
 }
 
 type RoomChange struct {

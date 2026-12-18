@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -34,6 +35,12 @@ func TestDirectLookup(t *testing.T) {
 	}
 	checkMembers(Closed, "mentions")
 	room := checkMembers(Direct, "everything")
+	if got, err := RoomFor(ctx, db, 2, room.ID); err != nil || got.ID != room.ID {
+		t.Fatalf("member lookup for direct room: %d, %v", got.ID, err)
+	}
+	if _, err := SharedRoom(ctx, db, 2, room.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("shared room lookup for direct room: %v", err)
+	}
 	check := func() {
 		t.Helper()
 		probe := &historyProbe{DB: db}

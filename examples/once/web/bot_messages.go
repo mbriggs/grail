@@ -24,7 +24,7 @@ import (
 type BotAccess struct {
 	web.Controller
 	DB       *sql.DB
-	Room     int64
+	Room     chat.Room
 	actor    int64
 	key      string
 	byHeader bool
@@ -43,7 +43,7 @@ func headerKey(r *http.Request) string {
 	return ""
 }
 
-func (c *BotAccess) authenticate(ctx context.Context, db sqlite.DB) (web.Response, error) {
+func (c *BotAccess) authorizeRoom(ctx context.Context, db sqlite.DB) (web.Response, error) {
 	c.Header().Set("Cache-Control", "no-store")
 	c.Header().Set("Referrer-Policy", "no-referrer")
 	room, err := web.PathID(c.Request, "room")
@@ -61,31 +61,24 @@ func (c *BotAccess) authenticate(ctx context.Context, db sqlite.DB) (web.Respons
 		if err != nil {
 			return nil, err
 		}
-		c.Room, c.key, c.byHeader = room, key, i == 0
-		c.actor = id
-		return nil, nil
+		c.key, c.byHeader, c.actor = key, i == 0, id
+		c.Room, err = chat.RoomFor(ctx, db, id, room)
+		return nil, err
 	}
 	return c.Redirect("/session/new"), nil
 }
 
 // Check access before consuming a request body. Writes recheck under the writer lock.
-func (c *BotAccess) authorizeRoom(ctx context.Context) (web.Response, error) {
-	if halt, err := c.authenticate(ctx, c.DB); halt != nil || err != nil {
+func (c *BotAccess) authorizeWrite(ctx context.Context) (web.Response, error) {
+	if halt, err := c.authorizeRoom(ctx, c.DB); halt != nil || err != nil {
 		return halt, err
-	}
-	ok, err := chat.Member(ctx, c.DB, c.actor, c.Room)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return nil, sql.ErrNoRows
 	}
 	if c.Request.PathValue("message") != "" {
 		id, err := web.PathID(c.Request, "message")
 		if err != nil {
 			return nil, err
 		}
-		c.target = chat.BotMessage{Room: c.Room, ID: id, Host: c.Request.Host, Key: c.key}
+		c.target = chat.BotMessage{Room: c.Room.ID, ID: id, Host: c.Request.Host, Key: c.key}
 	}
 	return nil, nil
 }
@@ -97,7 +90,7 @@ type BotMessages struct {
 }
 
 func (*BotMessages) Filters() web.Filters[*BotMessages] {
-	return web.Filters[*BotMessages]{{Before: (*BotMessages).authorizeRoom, Except: []string{"Index"}}}
+	return web.Filters[*BotMessages]{{Before: (*BotMessages).authorizeWrite, Except: []string{"Index"}}}
 }
 
 func (c BotMessages) actions() web.Actions {
@@ -115,7 +108,7 @@ func (c *BotMessages) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) Update(ctx context.Context) (web.Response, error) {
-	ref := chat.MessageRef{Room: c.Room, ID: c.target.ID, Viewer: accounts.Viewer{UserID: c.actor}}
+	ref := chat.MessageRef{Room: c.Room.ID, ID: c.target.ID, Viewer: accounts.Viewer{UserID: c.actor}}
 	if halt, err := authorizeEdit(ctx, c.DB, ref); err != nil || halt != nil {
 		return halt, err
 	}
@@ -200,7 +193,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	render := messageStreams(c.ViewSnapshot()).Append
-	id, err := draft.PublishAsBot(ctx, c.DB, c.Room, c.key, render)
+	id, err := draft.PublishAsBot(ctx, c.DB, c.Room.ID, c.key, render)
 	if err != nil {
 		return botFailure(err)
 	}

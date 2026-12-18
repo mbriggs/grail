@@ -88,6 +88,20 @@ func TestRoomMessageCounts(t *testing.T) {
 	run("DELETE FROM messages")
 }
 
+type countedPage struct {
+	BotPage
+	Total int64
+}
+
+func countAndRead(ctx context.Context, db sqlite.DB, h History) (countedPage, error) {
+	room, err := RoomFor(ctx, db, h.Viewer, h.Room)
+	if err != nil {
+		return countedPage{}, err
+	}
+	page, err := h.BotPage(ctx, db)
+	return countedPage{page, room.MessagesCount}, err
+}
+
 func TestBotHistorySnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
@@ -97,14 +111,14 @@ func TestBotHistorySnapshot(t *testing.T) {
 	}
 	h := History{Viewer: 1, Room: 1}
 	probe := &historyProbe{writer: db, match: "FROM messages m"}
-	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (BotPage, error) {
+	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (countedPage, error) {
 		probe.DB = reader
-		return h.BotPage(ctx, probe)
+		return countAndRead(ctx, probe, h)
 	})
 	if err != nil || probe.reads != 2 || page.Total != 1 || len(page.Posts) != 1 || page.Posts[0].Body.Text != "hello" {
 		t.Fatalf("%d reads, page %v: %v", probe.reads, page, err)
 	}
-	if fresh, err := h.BotPage(ctx, db); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
+	if fresh, err := countAndRead(ctx, db, h); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
 		t.Fatal("stale after commit", fresh, err)
 	}
 }
@@ -171,7 +185,7 @@ func TestHistoryBoundary(t *testing.T) {
 	check := func(first int64, more bool) {
 		t.Helper()
 		probe := &historyProbe{DB: db}
-		page, err := h.BotPage(ctx, probe)
+		page, err := countAndRead(ctx, probe, h)
 		if err != nil || page.More != more || len(page.Posts) != 40 || probe.reads != 2 {
 			t.Fatalf("bot page: %d posts, more=%v, reads=%d: %v", len(page.Posts), page.More, probe.reads, err)
 		}
@@ -225,6 +239,9 @@ func TestHistoryAccess(t *testing.T) {
 	}
 	if _, err := SharedRoom(ctx, db, viewer.UserID, 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Error("shared room exposed", err)
+	}
+	if page, err := countAndRead(ctx, db, History{Viewer: viewer.UserID, Room: 1}); !errors.Is(err, sql.ErrNoRows) || page.Total != 0 {
+		t.Errorf("banned viewer received the private message count %d, %v", page.Total, err)
 	}
 	for _, h := range []History{{}, {Around: 1}, {Before: 2}, {After: 1}, {After: 2}} {
 		h.Viewer, h.Room = viewer.UserID, 1

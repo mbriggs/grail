@@ -21,7 +21,6 @@ type BotPost struct {
 
 type BotPage struct {
 	Posts []BotPost
-	Total int64
 	More  bool
 }
 
@@ -29,13 +28,8 @@ const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''
  FROM messages m JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + `
  LEFT JOIN message_files f ON f.message_id=m.id` + historyMembership
 
-// BotPage reads membership, total and posts in the caller's authenticated snapshot.
+// BotPage reads posts in the same snapshot as RoomFor.
 func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
-	var total int64
-	err := sqlite.ScanRow(ctx, db, `SELECT r.messages_count FROM rooms r JOIN memberships m ON m.room_id=r.id WHERE r.id=? AND m.user_id=?`, []any{h.Room, h.Viewer}, &total)
-	if err != nil {
-		return BotPage{}, err
-	}
 	rows, err := h.window(ctx, db, botHistoryFields, pageSize+1)
 	if err != nil {
 		return BotPage{}, err
@@ -44,7 +38,6 @@ func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
 	if err != nil {
 		return BotPage{}, err
 	}
-	page.Total = total
 	if h.After == 0 {
 		slices.Reverse(page.Posts)
 	}

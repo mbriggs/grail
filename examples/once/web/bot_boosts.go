@@ -9,7 +9,7 @@ import (
 type BotBoosts struct{ BotAccess }
 
 func (*BotBoosts) Filters() web.Filters[*BotBoosts] {
-	return web.Filters[*BotBoosts]{{Before: (*BotBoosts).authorizeRoom}}
+	return web.Filters[*BotBoosts]{{Before: (*BotBoosts).authorizeWrite}}
 }
 
 func (c BotBoosts) actions() web.Actions {

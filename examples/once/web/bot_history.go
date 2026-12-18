@@ -14,7 +14,7 @@ import (
 const apiTime = "2006-01-02T15:04:05.000Z"
 
 func (c *BotAccess) messageURL(id int64) string {
-	return c.AbsoluteURL(web.Paths("/rooms").Nested(c.Room, "messages").Show(id))
+	return c.AbsoluteURL(web.Paths("/rooms").Nested(c.Room.ID, "messages").Show(id))
 }
 
 type apiUser struct {
@@ -42,26 +42,21 @@ func (c *BotAccess) message(p chat.BotPost) apiMessage {
 	m := apiMessage{ID: p.ID, CreatedAt: p.CreatedAt.Format(apiTime)}
 	m.Body.Text, m.Body.HTML = p.Body.Text, string(p.Body.HTML)
 	m.Creator = apiUser{p.CreatorID, p.Name, p.Role, c.AbsoluteURL(p.Avatar)}
-	m.Room.ID = c.Room
+	m.Room.ID = c.Room.ID
 	m.URL = c.messageURL(p.ID)
 	return m
 }
 
 func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
-	h := chat.History{Host: c.Request.Host}
-	if !historyCursor(c.Query, &h) || h.Around != 0 {
-		// A rejected cursor has no page query to check membership.
-		if halt, err := c.authorizeRoom(ctx); halt != nil || err != nil {
-			return halt, err
-		}
-		return web.Head(400), nil
-	}
 	// Pin credentials, membership, count and posts to the same snapshot.
 	return sqlite.Snapshot(ctx, c.DB, func(db sqlite.DB) (web.Response, error) {
-		if halt, err := c.authenticate(ctx, db); err != nil || halt != nil {
+		if halt, err := c.authorizeRoom(ctx, db); err != nil || halt != nil {
 			return halt, err
 		}
-		h.Room, h.Viewer = c.Room, c.actor
+		h := chat.History{Host: c.Request.Host, Room: c.Room.ID, Viewer: c.actor}
+		if !historyCursor(c.Query, &h) || h.Around != 0 {
+			return web.Head(400), nil
+		}
 		page, err := h.BotPage(ctx, db)
 		if err != nil {
 			return botFailure(err)
@@ -71,7 +66,7 @@ func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) history(page chat.BotPage, newer bool) web.Response {
-	c.Header().Set("X-Total-Count", strconv.FormatInt(page.Total, 10))
+	c.Header().Set("X-Total-Count", strconv.FormatInt(c.Room.MessagesCount, 10))
 	if page.More {
 		param, id := "before", page.Posts[0].ID
 		if newer {
@@ -81,7 +76,7 @@ func (c *BotMessages) history(page chat.BotPage, newer bool) web.Response {
 		if !c.byHeader {
 			key = strings.TrimSpace(c.key)
 		}
-		path := web.Paths("/rooms").Show(c.Room) + "/" + key + "/messages"
+		path := web.Paths("/rooms").Show(c.Room.ID) + "/" + key + "/messages"
 		c.Header().Set("Link", fmt.Sprintf(`<%s?%s=%d>; rel="next"`, c.AbsoluteURL(path), param, id))
 	}
 	messages := make([]apiMessage, len(page.Posts))

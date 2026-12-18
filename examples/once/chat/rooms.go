@@ -13,6 +13,16 @@ func activeMemberships(user int64) sqlite.Relation[Membership] {
 	return Memberships.Join(activeUser()).Where(Memberships.UserID.Eq(user))
 }
 
+func accessibleRoom(user, id int64) sqlite.Relation[Room] {
+	access := activeMemberships(user).Where(Memberships.RoomID.Eq(id))
+	return Rooms.Where(Rooms.ID.InQuery(Memberships.RoomID.SelectFrom(access.Query())))
+}
+
+// RoomFor includes direct rooms. A ban keeps the membership but revokes access.
+func RoomFor(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
+	return accessibleRoom(user, id).Take(ctx, db)
+}
+
 func NewestRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
 	rooms := activeMemberships(user).Order(Memberships.RoomID.Desc())
 	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms.Query()))
