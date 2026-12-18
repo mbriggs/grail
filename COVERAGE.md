@@ -5728,6 +5728,14 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+[Room rendering](examples/campfire/web/history_test.go) took seven SQLite
+statements on both reads at 1, 20, 40 and 41 messages with distinct emoji
+shared by each message and its boost. Separate catalog lookups took eight
+and failed all eight checks. Both apps rendered up to 40 pairs.
+The [Rails probe](examples/campfire/testdata/grail_room_queries_test.rb)
+passed 25 assertions and counted 2, 21, 41 and 41 uncached emoji queries
+on first reads. Rails served the smaller repeats without SQL.
+
 Two PostgreSQL prototype checks now run independently in
 [TestAssociations](recordgen/testdata/preload_revision_test.go).
 Copying a generated table and editing its column and relation left the

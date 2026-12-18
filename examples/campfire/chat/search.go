@@ -69,15 +69,9 @@ func searchPosts(ctx context.Context, db sqlite.DB, viewer int64, match, host st
 	if err != nil {
 		return nil, err
 	}
-	bodies, err := pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources, host)
-	if err != nil {
-		return nil, err
-	}
-	for i := range posts {
-		posts[i].Body = bodies[i].content
-	}
+	_, err = presentPosts(ctx, db, viewer, posts, sources, host)
 	slices.Reverse(posts)
-	return posts, loadBoosts(ctx, db, viewer, posts)
+	return posts, err
 }
 
 // ReindexMessages rebuilds from stored markup in bounded write transactions.

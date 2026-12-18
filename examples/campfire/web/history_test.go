@@ -15,6 +15,46 @@ import (
 	"github.com/mbriggs/grail/testdb"
 )
 
+func TestRoomQueries(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	pool, queries := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	for n := 1; n <= 41; n++ {
+		// Alternate creators and boosters. Each pair uses a different
+		// shortcode so caching a single emoji cannot hide extra reads.
+		code := fmt.Sprintf("item%d", n)
+		if _, err := db.Exec("INSERT INTO custom_emojis(name,image,content_type) VALUES(?,X'01','image/png')", code); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at) VALUES(?,1,?,?,?,?)",
+			n, 1+n%2, "Hello :"+code+":", code, n); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(?,?,?,?)", n, 2-n%2, ":"+code+":", n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 && n != 20 && n < 40 {
+			continue
+		}
+		for pass := range 2 {
+			queries()
+			page := client.Get("/rooms/1", 200).Body.String()
+			// Session, BEGIN, room, messages, boosts, emoji catalog, COMMIT.
+			if got := queries(); got != 7 {
+				t.Errorf("%d messages, pass %d used %d statements, want 7", n, pass, got)
+			}
+			visible := min(n, 40)
+			if strings.Count(page, `<article class="message"`) != visible || strings.Count(page, `id="boost_`) != visible || strings.Count(page, `class="custom-emoji"`) != 2*visible {
+				t.Fatalf("expected %d visible messages and boosts with emoji", visible)
+			}
+		}
+	}
+}
+
 func TestTimelineAccess(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	pool, take := testdb.SQLiteQueries(t, db)

@@ -458,7 +458,15 @@ func (b messageBody) plain(omit string) (string, error) {
 }
 
 func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
-	return pageBodies(ctx, db, func(int) int64 { return room }, sources, archiveHost)
+	bodies, err := pageBodies(ctx, db, func(int) int64 { return room }, sources, archiveHost)
+	if err != nil {
+		return nil, err
+	}
+	contents := make([]*Body, len(bodies))
+	for i := range bodies {
+		contents[i] = &bodies[i].content
+	}
+	return bodies, expandShortcodes(ctx, db, contents)
 }
 
 func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
@@ -468,7 +476,6 @@ func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sourc
 	if err != nil {
 		return nil, err
 	}
-	contents := make([]*Body, len(bodies))
 	for i, b := range bodies {
 		body, err := b.doc.DisplayWith(b.labels, "@someone", a.displayAttachment)
 		if err != nil {
@@ -481,9 +488,8 @@ func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sourc
 			}
 		}
 		bodies[i].content = Body{Content: body, ordinary: len(ids) == 0}
-		contents[i] = &bodies[i].content
 	}
-	return bodies, expandShortcodes(ctx, db, contents)
+	return bodies, nil
 }
 
 type preparedBody struct {

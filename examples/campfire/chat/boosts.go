@@ -75,19 +75,21 @@ func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
 			return Post{}, err
 		}
 		posts := []Post{{ID: b.MessageID, RoomID: room}}
-		err = loadBoosts(ctx, db, actor.BoosterID, posts)
+		err = loadBoostsAndEmoji(ctx, db, actor.BoosterID, posts)
 		return posts[0], err
 	})
 }
 
 // Load authors and avatar versions in the same query as the reactions.
-func loadBoosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post) error {
+func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts []Post) error {
 	if len(posts) == 0 {
 		return nil
 	}
 	ids := make([]int64, len(posts))
 	byID := make(map[int64]*Post, len(posts))
+	bodies := make([]*Body, len(posts))
 	for i, p := range posts {
+		bodies[i] = &posts[i].Body
 		ids[i] = p.ID
 		byID[p.ID] = &posts[i]
 	}
@@ -104,7 +106,6 @@ func loadBoosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post) e
 	}
 	defer rows.Close()
 	portraits := make(map[int64]string)
-	var bodies []*Body
 	for rows.Next() {
 		r := new(Reaction)
 		var text string

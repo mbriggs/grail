@@ -93,7 +93,7 @@ func checkBoostAuthors(t *testing.T, db *sql.DB, names ...string) {
 	t.Helper()
 	probe := &historyProbe{DB: db}
 	posts := []Post{{ID: 1, RoomID: 1}}
-	if err := loadBoosts(t.Context(), probe, 2, posts); err != nil {
+	if err := loadBoostsAndEmoji(t.Context(), probe, 2, posts); err != nil {
 		t.Fatal(err)
 	}
 	boosts := posts[0].Boosts

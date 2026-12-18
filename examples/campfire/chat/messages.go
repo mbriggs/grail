@@ -331,17 +331,24 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 		}
 		return posts, nil
 	}
-	bodies, err := messageBodies(ctx, db, h.Room, sources, h.Host)
+	_, err = presentPosts(ctx, db, h.Viewer, posts, sources, h.Host)
+	if h.After == 0 && len(h.Around) == 0 {
+		slices.Reverse(posts)
+	}
+	return posts, err
+}
+
+// Resolve attachments in each post's room, then expand shortcodes for
+// the whole page. The editor also needs the resolved source document.
+func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post, sources []string, host string) ([]messageBody, error) {
+	bodies, err := pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources, host)
 	if err != nil {
 		return nil, err
 	}
 	for i := range posts {
 		posts[i].Body = bodies[i].content
 	}
-	if h.After == 0 && len(h.Around) == 0 {
-		slices.Reverse(posts)
-	}
-	return posts, loadBoosts(ctx, db, h.Viewer, posts)
+	return bodies, loadBoostsAndEmoji(ctx, db, viewer, posts)
 }
 
 // MessageRef always resolves through the viewer's active room membership.
@@ -394,13 +401,9 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	if err != nil {
 		return MessageDetail{}, err
 	}
-	bodies, err := messageBodies(ctx, db, ref.Room, []string{row.source}, ref.Host)
-	if err != nil {
-		return MessageDetail{}, err
-	}
-	p.Body = bodies[0].content
 	posts := []Post{p}
-	if err := loadBoosts(ctx, db, ref.Viewer.UserID, posts); err != nil {
+	bodies, err := presentPosts(ctx, db, ref.Viewer.UserID, posts, []string{row.source}, ref.Host)
+	if err != nil {
 		return MessageDetail{}, err
 	}
 	detail := MessageDetail{Post: posts[0], CanAdminister: allowed, HasEmoji: hasEmoji}
