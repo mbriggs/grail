@@ -84,7 +84,7 @@ func TestLargeRoomMembership(t *testing.T) {
 	check := func(want []int64) {
 		t.Helper()
 		q := Memberships.Where(Memberships.RoomID.Eq(room.ID)).Order(Memberships.UserID.Asc())
-		got, err := sqlite.Pluck(ctx, db, Memberships.UserID.SelectFrom(q.Query()))
+		got, err := sqlite.Pluck(ctx, db, Memberships.UserID.SelectFrom(q))
 		if err != nil || !slices.Equal(got, want) {
 			t.Fatalf("got %d members, want %d: %v", len(got), len(want), err)
 		}

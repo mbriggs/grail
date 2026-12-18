@@ -56,7 +56,7 @@ func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace stri
 			}
 		}
 		members := Memberships.Where(Memberships.RoomID.Eq(id))
-		before, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members.Query()))
+		before, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members))
 		if err != nil {
 			return err
 		}

@@ -16,7 +16,7 @@ func LogoImage(ctx context.Context, db *sql.DB, small bool) ([]byte, error) {
 	if small {
 		column = Logos.Small
 	}
-	return sqlite.Pick(ctx, db, column.SelectFrom(Logos.Query()))
+	return sqlite.Pick(ctx, db, column.SelectFrom(Logos))
 }
 
 var ErrLogo = errors.New("Logo is too large or can't be read")

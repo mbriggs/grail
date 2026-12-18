@@ -77,5 +77,5 @@ func PortraitFor(ctx context.Context, db sqlite.DB, token string) (Portrait, err
 }
 
 func SigningSecret(ctx context.Context, db sqlite.DB) ([]byte, error) {
-	return sqlite.Pick(ctx, db, MentionKeys.Secret.SelectFrom(MentionKeys.Where(MentionKeys.AccountID.Eq(1)).Query()))
+	return sqlite.Pick(ctx, db, MentionKeys.Secret.SelectFrom(MentionKeys.Where(MentionKeys.AccountID.Eq(1))))
 }

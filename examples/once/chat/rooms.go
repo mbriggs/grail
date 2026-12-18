@@ -15,7 +15,7 @@ func activeMemberships(user int64) sqlite.Relation[Membership] {
 
 func accessibleRoom(user, id int64) sqlite.Relation[Room] {
 	access := activeMemberships(user).Where(Memberships.RoomID.Eq(id))
-	return Rooms.Where(Rooms.ID.InQuery(Memberships.RoomID.SelectFrom(access.Query())))
+	return Rooms.Where(Rooms.ID.InQuery(Memberships.RoomID.SelectFrom(access)))
 }
 
 // RoomFor includes direct rooms. A ban keeps the membership but revokes access.
@@ -25,12 +25,12 @@ func RoomFor(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
 
 func FirstRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
 	rooms := activeMemberships(user).Order(Memberships.RoomID.Asc())
-	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms.Query()))
+	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms))
 }
 
 func NewestRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
 	rooms := activeMemberships(user).Order(Memberships.RoomID.Desc())
-	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms.Query()))
+	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms))
 }
 
 // LastRoom falls back to the first accessible room if the cookie is stale.
@@ -44,7 +44,7 @@ func lastRoomQuery(user, preferred int64) arel.Projection[int64] {
 	id := Memberships.RoomID
 	visit := Memberships.Where(Memberships.UserID.Eq(user), id.Eq(preferred))
 	first := activeMemberships(user).Order(id.Asc())
-	return arel.Scalar[*Membership](id.SelectFrom(visit.Query())).Coalesce(id).SelectFrom(first.Query())
+	return arel.Scalar[*Membership](id.SelectFrom(visit)).Coalesce(id).SelectFrom(first)
 }
 
 type Header struct {

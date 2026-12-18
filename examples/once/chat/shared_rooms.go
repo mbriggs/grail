@@ -284,7 +284,7 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 
 func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) error {
 	members := Memberships.Where(Memberships.RoomID.Eq(id))
-	before, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members.Query()))
+	before, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members))
 	if err != nil {
 		return err
 	}
@@ -296,7 +296,7 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) er
 	if change.Type != Open {
 		members = members.Join(activeUser())
 	}
-	after, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members.Query()))
+	after, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members))
 	if err != nil {
 		return err
 	}
