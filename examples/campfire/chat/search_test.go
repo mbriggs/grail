@@ -97,6 +97,35 @@ func attachmentSearch(t *testing.T) {
 	check("moon")
 	check("pixel", 1)
 	check("orbit", 2)
+
+	// A restored editor paragraph can be blank without being the empty
+	// string. A real caption can also equal the previous filename.
+	if _, err := db.Exec("UPDATE messages SET body=CASE id WHEN 1 THEN '<div>&nbsp;</div>' ELSE 'pixel.txt' END"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	check("pixel", 1, 2)
+	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
+	draft := Draft{File: upload("sun.txt", []byte("new"))}
+	fail := func(Post) ([]byte, error) { return nil, errors.New("render") }
+	if _, err := ref.Update(ctx, db, draft, fail); err == nil {
+		t.Fatal("accepted failed file replacement")
+	}
+	check("sun")
+	check("pixel", 1, 2)
+	for i, caption := range []string{"<div>&nbsp;</div>", "pixel.txt"} {
+		ref.ID = int64(i + 1)
+		if _, err := ref.Update(ctx, db, draft, render); err != nil {
+			t.Fatal(err)
+		}
+		if m, err := Messages.Find(ctx, db, ref.ID); err != nil || m.Body != caption {
+			t.Fatalf("file edit changed caption to %q: %v", m.Body, err)
+		}
+	}
+	check("sun", 1)
+	check("pixel", 2)
 }
 
 func searchCheck(t *testing.T, db *sql.DB) func(string, ...int64) {

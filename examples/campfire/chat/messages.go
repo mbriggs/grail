@@ -460,6 +460,13 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 			return messageEdit{}, err
 		}
 		p.Body = bodies[0].content
+		// The rename trigger handles empty strings. Restored markup can
+		// also be blank once rendered, without changing the stored source.
+		if source != "" && p.Body.ordinary && strings.TrimSpace(p.Body.Text) == "" {
+			if err := indexMessage(ctx, tx, p.ID, "", p.Filename); err != nil {
+				return messageEdit{}, err
+			}
+		}
 	} else {
 		body, err := d.prepareBody(ctx, tx, ref.Room, p.Filename, ref.Host)
 		if err != nil {
