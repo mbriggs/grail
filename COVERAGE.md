@@ -7717,11 +7717,18 @@ The original poll acknowledged the job and lost the notification.
 After grace expiry the worker now releases the claim with its attempt
 budget intact. A provider timeout on restart still finishes the job.
 
+The pinned Rails Campfire suites passed 303 model tests (944 assertions),
+375 controller tests (1,938 assertions) and 92 browser tests (694 assertions)
+without skips. The [case inventory](examples/campfire/testdata/inventory.rb)
+can check Go results separately. Removing the admin reset pass from a
+race log failed the script comparison. A simulated skip also failed.
+
 Once push models passed 30 tests and 99 assertions. A separate delivery
 probe returned “David: Hi @Kevin”. TestRoomPush caught the missing @
 and a payload built for an empty audience. It now passes with the
 plain-text path shared by quotes and webhooks. The worker rechecked
 stored endpoints and changed DNS answers under the race detector.
+Zeroing the post time for direct messages alone failed TestRoomPush.
 
 A 1,500-rune author and “hi” exceeded the push record in Once (4,647
 bytes direct, 4,658 shared) and Grail (4,631 direct). TestPushPayloadSize
@@ -7856,7 +7863,7 @@ account and excludes it from the imported rooms. The race run covered
 separate channel uploads, thread visibility, mixed-case Slack identity,
 broken downloads, retries and Chromium progress. The [inventory](examples/campfire/testdata/inventory.rb)
 checks all 994 case locations across 146 files against named tests.
-It checks mapping completeness only.
+Behavioral comparisons still require reading the assertions on both sides.
 
 ### Direct room cutover
 

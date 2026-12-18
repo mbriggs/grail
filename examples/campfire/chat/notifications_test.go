@@ -54,6 +54,19 @@ func TestRoomPush(t *testing.T) {
 		if ok, err := poll(ctx); ok != work || err != nil || len(sent) != want {
 			t.Fatalf("processed=%v sent=%d want %d err=%v", ok, len(sent), want, err)
 		}
+		if want == 0 {
+			return
+		}
+		latest, err := Messages.Last(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range sent {
+			data := n.Options.Data
+			if data.Room != latest.RoomID || data.At != float64(latest.CreatedAt)/1e6 {
+				t.Fatalf("dismissal data %+v, want room %d at %d µs", data, latest.RoomID, latest.CreatedAt)
+			}
+		}
 	}
 	render := func(Post) ([]byte, error) { return []byte("post"), nil }
 	post := func(room int64, text string) {
@@ -85,10 +98,6 @@ func TestRoomPush(t *testing.T) {
 	post(1, "Hi "+mention)
 	drain(true, 2)
 	n := sent[0]
-	latest, err = Messages.Last(ctx, db)
-	if err != nil || n.Options.Data.At != float64(latest.CreatedAt)/1e6 {
-		t.Fatal("post time", n.Options.Data.At, latest.CreatedAt, err)
-	}
 	if n.Title == "" || n.Options.Body != "Grace: Hi @Ada" || n.Options.Data.Path != "/rooms/1" || n.Options.Data.Room != 1 || n.Options.Data.At == 0 || n.Options.Data.Badge != 1 || n.Options.Icon != "/account/logo" {
 		t.Fatalf("payload %+v", n)
 	}
