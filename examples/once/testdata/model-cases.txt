@@ -58,7 +58,7 @@ message/creation 43,53,67 | chat.TestMessageCreation | Fail index insertion, fai
 message/creation 79,112 | chat.TestMessageCreation,chat.TestRoomPush | Publish marks unread and queues the push inside the message transaction when subscriptions exist. Once enqueues after commit. No separate receive call is needed.
 message/mentionee 4,24 | chat.TestMovedMention | Plain text needs no lookup. Recheck a moved mention as membership in the destination changes.
 message/pagination 4 | web.TestMessageHistory,web.TestBrowserMissedMessages,web.TestBrowserCatchUp | Rebuild authorized history on reconnect without a client clock. Editing across the newest page boundary preserves creation order.
-message/searchable 7,18,28,40,87 | chat.TestMessageSearch,chat.TestMessageCreation | Index plain text and filenames, replace old words on edits and remove them on deletion. Boost and unboost with the index offline. Body updates go through the message.
+message/searchable 7,18,28,40,87 | chat.TestMessageSearch,chat.TestMessageCreation,chat.TestQuotedFileIdentity | Index plain text and filenames, replace old words on edits and remove them on deletion. Boost and unboost with the index offline. Body updates go through the message.
 message/searchable 48,56,71 | chat.TestMessageSearch,chat.TestSearchPlan,chat.TestSearchRooms | Walk FTS row IDs until 100 authorized hits, then reverse the page. Check 1100 intervening private hits, revocation and room-scoped file and mention lookup.
 message 7 | chat.TestMessageCreation,chat.TestMessageFanout,chat.TestRoomPush | Enqueue one push transactionally when devices exist.
 message 13 | chat.TestOnlyEmoji | Preserve Once emoji-only classification with spaces and line breaks.

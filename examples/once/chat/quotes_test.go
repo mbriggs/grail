@@ -74,7 +74,24 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if _, err := ref.QuotedPreview(ctx, db, file); err != nil {
 		t.Fatal(err)
 	}
-	exec("DELETE FROM message_files WHERE message_id=1; INSERT INTO message_files(message_id,filename,preview) VALUES(1,'different.png',x'01')")
+	// A new upload gets a new identity even when only the filename differs.
+	replacement := Draft{File: upload("eclipse.png", data)}
+	if _, err := ref.Update(ctx, db, replacement, render); err != nil {
+		t.Fatal(err)
+	}
+	current, err := ref.Find(ctx, db)
+	if err != nil || current.Post.FileID == file || !current.Post.HasPreview {
+		t.Fatal("replacement", current.Post.FileID, err)
+	}
+	if _, err := ref.QuotedPreview(ctx, db, current.Post.FileID); err != nil {
+		t.Fatal("replacement preview", err)
+	}
+	for query, want := range map[string]int{"renamed": 0, "eclipse": 1} {
+		hits, err := SearchMessages(ctx, db, 1, query, "")
+		if err != nil || len(hits) != want {
+			t.Fatalf("search %q: got %d hits, want %d: %v", query, len(hits), want, err)
+		}
+	}
 	if _, err := ref.QuotedPreview(ctx, db, file); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale preview", err)
 	}

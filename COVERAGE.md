@@ -4749,6 +4749,10 @@ even on a rename that sends no caption.
 
 SQLite [TestQuotedFileIdentity](examples/once/chat/quotes_test.go) covers
 forgery, revocation, renames, replacement, stale edits and deletion.
+Uploading identical bytes under a new name gave Once a new blob ID
+with the same checksum. SQLite follows Once here. The PostgreSQL port
+retains the original file row. Skipping reindexing in the SQLite
+edit path left the old filename searchable and failed the test.
 Removing the room predicate with a Go overlay let a dual member reuse a
 quote and failed the test. Two migration round trips preserved the file
 parts and previews. [Chromium](examples/once/web/testdata/files.mjs)
