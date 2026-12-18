@@ -2,7 +2,16 @@ message-sound { display: flex; align-items: center }
 message-sound button.btn { flex: none; margin: 0; width: var(--btn-size); height: var(--btn-size) }
 message-sound img { min-width: 0; height: auto }
 .message-file { display: block; overflow-wrap: anywhere }
-.message__attachment { display: block; max-width: 100%; max-height: 50dvh; cursor: zoom-in }
+/* Use the PNG aspect ratio before loading, at two pixels per CSS pixel. */
+message-file :is(.message__attachment, video)[width] {
+  width: calc(var(--preview-width) / 2);
+  height: auto;
+  object-fit: contain;
+}
+.message__body:not(:has(.message__body-content--editing)) .message-file:has(.message__attachment) {
+  margin: .6rem -1rem 0;
+}
+.message__attachment { margin-inline: auto; display: block; max-width: 100%; max-height: 50dvh; cursor: zoom-in }
 .lightbox {
   border: none; padding: 0; width: 100vw; height: 100dvh;
   max-width: none; max-height: none; background: transparent;

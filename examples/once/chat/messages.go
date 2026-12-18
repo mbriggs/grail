@@ -49,6 +49,7 @@ type Post struct {
 	Body                        Body
 	Filename, MediaType, FileID string
 	HasPreview, HasPlayback     bool
+	PreviewWidth, PreviewHeight int64
 	Duration                    float64
 	Boosts                      []*Reaction
 }
@@ -167,11 +168,12 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if err != nil {
 		return nil, err
 	}
-	payload, err := render(Post{
+	post := Post{
 		ID: m.ID, RoomID: room, CreatorID: user, Author: author, Avatar: avatar, CreatedAt: m.CreatedAt,
-		ClientID: clientID, Body: body.display, FileID: file.FileID, Filename: file.Filename,
-		MediaType: file.MediaType, HasPreview: file.Preview != nil,
-	})
+		ClientID: clientID, Body: body.display,
+	}
+	post.setFile(&file)
+	payload, err := render(post)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +208,10 @@ type History struct {
 	Before, After, Around int64
 }
 
-const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,f.playable_size IS NOT NULL,coalesce(f.duration,0),coalesce(f.file_id,''),m.created_at,` + accounts.AvatarFields
+const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,
+ coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,
+ coalesce(f.preview_width,0),coalesce(f.preview_height,0),f.playable_size IS NOT NULL,
+ coalesce(f.duration,0),coalesce(f.file_id,''),m.created_at,` + accounts.AvatarFields
 const historyFields = postFields + ",'' FROM messages m"
 const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + historyMembership
 
@@ -455,7 +460,7 @@ type postRow struct {
 
 func (r *postRow) fields(last any) []any {
 	return []any{&r.ID, &r.RoomID, &r.source, &r.ClientID, &r.Author, &r.CreatorID, &r.Filename, &r.MediaType,
-		&r.HasPreview, &r.HasPlayback, &r.Duration, &r.FileID, &r.CreatedAt, &r.photo.Secret, &r.photo.Version, last}
+		&r.HasPreview, &r.PreviewWidth, &r.PreviewHeight, &r.HasPlayback, &r.Duration, &r.FileID, &r.CreatedAt, &r.photo.Secret, &r.photo.Version, last}
 }
 
 func (r *postRow) post() (Post, error) {

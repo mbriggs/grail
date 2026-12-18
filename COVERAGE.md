@@ -6450,6 +6450,18 @@ binary changes are unmeasured. TestReadUpload covers disk and memory,
 a changed length and a removed temporary file. TestNewApp passed on
 SQLite and PostgreSQL with authorization before reading the draft.
 
+### Campfire attachment layout
+
+At 390 and 1280 CSS pixels wide, Once and Grail both display the 284 × 312
+Campfire icon at 142 × 156. Chromium screenshots exposed extra padding
+around Grail's image. TestBrowserMessageFiles checks the card width and
+holds the preview request open to check the reserved space (previously
+0 × 0). The comparison covers the attachment only. Room content, theme
+and Grail's file reply button differ. TestMessageFiles checks dimensions
+in the live response, room and permalink. TestRepairPreviews measures an
+older poster with its original removed. TestBrowserMessageMedia holds a
+64 × 64 poster and checks the 32 × 32 player in Chromium, Firefox and WebKit.
+
 ### Campfire video playback
 
 Once's playback, playable video and audio suites passed 36 assertions in

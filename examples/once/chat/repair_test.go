@@ -59,6 +59,19 @@ func TestRepairPreviews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if old.PreviewWidth != 8 || old.PreviewHeight != 8 {
+		t.Fatal(old.PreviewWidth, old.PreviewHeight)
+	}
+	// An existing poster needs only its PNG header, even without the source.
+	exec(`UPDATE message_files SET preview_width=0,preview_height=0,media_type='video/mp4' WHERE message_id=104;
+ DELETE FROM message_file_parts WHERE message_id=104`)
+	if repaired, skipped, err := RepairPreviews(ctx, db); err != nil || repaired != 1 || skipped != 2 {
+		t.Fatalf("measure: repaired %d, skipped %d: %v", repaired, skipped, err)
+	}
+	detail, err := ref.Find(ctx, db)
+	if err != nil || detail.Post.PreviewWidth != 8 || detail.Post.PreviewHeight != 8 || !detail.Post.Video() {
+		t.Fatal("poster size", detail, err)
+	}
 	if n, err := old.publishPreview(ctx, db, []byte("late")); err != nil || n != 0 {
 		t.Fatal("overwrote existing preview", n, err)
 	}

@@ -66,12 +66,13 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 	if result.Warning != nil {
 		report.Send(ctx, result.Warning, report.Options{Source: "campfire.media"})
 	}
+	width, height := previewDimensions(result.Poster)
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		// Either output marks a finished delivery, even if the other failed.
 		var name string
-		err := sqlite.ScanRow(ctx, tx, `UPDATE message_files SET preview=?,playable_size=?
+		err := sqlite.ScanRow(ctx, tx, `UPDATE message_files SET preview=?,playable_size=?,preview_width=?,preview_height=?
  WHERE message_id=? AND file_id=? AND preview IS NULL AND playable_size IS NULL
- RETURNING filename`, []any{result.Poster, length, id, fileID}, &name)
+ RETURNING filename`, []any{result.Poster, length, width, height, id, fileID}, &name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -91,7 +92,12 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 		if err != nil {
 			return err
 		}
-		payload, err := render(Post{ID: id, RoomID: m.RoomID, Body: bodies[0].content, FileID: fileID, Filename: name, MediaType: kind, HasPreview: result.Poster != nil, HasPlayback: length != nil})
+		payload, err := render(Post{
+			ID: id, RoomID: m.RoomID, Body: bodies[0].content,
+			FileID: fileID, Filename: name, MediaType: kind,
+			HasPreview: result.Poster != nil, HasPlayback: length != nil,
+			PreviewWidth: width, PreviewHeight: height,
+		})
 		if err != nil {
 			return err
 		}
@@ -109,8 +115,8 @@ func originalParts(ctx context.Context, db *sql.DB, id, size int64, fileID strin
 	})
 }
 
-// RepairPreviews rebuilds missing image thumbnails one at a time. A changed
-// or unreadable original is skipped. Database errors stop the resumable scan.
+// RepairPreviews rebuilds missing image thumbnails and measures existing
+// previews without dimensions. Database errors stop the resumable scan.
 func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, err error) {
 	missing := MessageFiles.Where(MessageFiles.Preview.IsNull(), MessageFiles.MediaType.Glob("image/*"), MessageFiles.ByteSize.Lte(previewLimit))
 	err = missing.FindEach(ctx, db, record.BatchOptions[MessageFile]{Size: 100}, func(f *MessageFile) error {
@@ -130,10 +136,31 @@ func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, e
 		}
 		return err
 	})
+	if err != nil {
+		return repaired, skipped, err
+	}
+	// Read one existing PNG at a time. Some originals no longer decode
+	// and a video poster does not need a second FFmpeg run.
+	unmeasured := MessageFiles.Where(MessageFiles.Preview.IsNotNull(), MessageFiles.PreviewWidth.Eq(0))
+	err = unmeasured.FindEach(ctx, db, record.BatchOptions[MessageFile]{Size: 1}, func(f *MessageFile) error {
+		width, height := previewDimensions(*f.Preview)
+		if width == 0 {
+			skipped++
+			return nil
+		}
+		n, err := unmeasured.Where(MessageFiles.MessageID.Eq(f.MessageID), MessageFiles.FileID.Eq(f.FileID)).
+			UpdateAll(ctx, db, MessageFiles.PreviewWidth.Set(width), MessageFiles.PreviewHeight.Set(height))
+		if err == nil {
+			repaired += n
+			skipped += 1 - n
+		}
+		return err
+	})
 	return repaired, skipped, err
 }
 
 func (f MessageFile) publishPreview(ctx context.Context, db *sql.DB, preview []byte) (int64, error) {
+	width, height := previewDimensions(preview)
 	return MessageFiles.Where(MessageFiles.MessageID.Eq(f.MessageID), MessageFiles.FileID.Eq(f.FileID),
-		MessageFiles.Preview.IsNull()).UpdateAll(ctx, db, MessageFiles.Preview.Set(preview))
+		MessageFiles.Preview.IsNull()).UpdateAll(ctx, db, MessageFiles.Preview.Set(preview), MessageFiles.PreviewWidth.Set(width), MessageFiles.PreviewHeight.Set(height))
 }

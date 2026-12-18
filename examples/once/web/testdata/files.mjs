@@ -57,8 +57,20 @@ try {
       await new Promise(resolve => window.finishShare = resolve)
     }
   })
-  await page.reload()
+  // Reserve the same space before the lazy thumbnail arrives as Once.
+  const thumbnail = /\/attachment\?file=[a-f0-9]{32}&preview$/
+  const pendingImage = Promise.withResolvers()
+  await page.route(thumbnail, async route => {
+    await pendingImage.promise
+    await route.continue()
+  })
+  await page.reload({waitUntil:"domcontentloaded"})
   await editor.waitFor()
+  const pendingSize = await picture.locator("img").evaluate(img => [img.naturalWidth,img.offsetWidth,img.offsetHeight])
+  pendingImage.resolve()
+  await picture.locator("img").evaluate(img=>img.decode())
+  await page.unroute(thumbnail)
+  assert.deepEqual(pendingSize,[0,142,156])
   async function assertShared(name,bytes) {
     await page.waitForFunction(() => shares.length > 0)
     const metadata = [name,name,"image/png"]
@@ -76,6 +88,9 @@ try {
     assert.ok(composer.y>720 && composer.y+composer.height<=844)
     const box = await picture.locator("img").boundingBox()
     assert.ok(box.x>=0 && box.x+box.width<=width+1)
+    assert.deepEqual([box.width,box.height],[142,156])
+    const card = await page.locator("article.message").boundingBox()
+    assert.ok(Math.abs(card.width-box.width) < 1,JSON.stringify({card,box}))
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"attachment-"+width+".png"})
     await page.getByRole("button",{name:"Message options"}).click()
     const menu = page.locator(".message__actions-menu")

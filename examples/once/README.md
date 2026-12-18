@@ -662,10 +662,12 @@ Requests for multiple ranges receive HTTP 416.
 
 After a restore or a decoder upgrade, run `go run ./cmd/repair-previews`
 with the server's `GRAIL_SQLITE_PATH` to rebuild missing message image
-thumbnails. Each repair commits separately. Rerun after interruption.
-The command ignores files above 8 MiB and existing previews. Its skip
-count includes unreadable originals and files changed during repair.
-Reload the room to see the results. Audio and video use the media worker.
+thumbnails from originals up to 8 MiB. The command also measures older
+thumbnails and video posters so the browser can reserve space before
+they load. It reads the existing preview without reopening the original.
+Each repair commits separately. Rerun after interruption. The skip count
+includes unreadable files and files changed during repair. Reload the room
+to see the results. The media worker creates new video posters.
 
 Campfire validates avatars, account logos and custom emoji before storing
 their display images. If one is lost, upload it again. A failed validation

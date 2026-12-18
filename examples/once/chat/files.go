@@ -1,7 +1,9 @@
 package chat
 
 import (
+	"bytes"
 	"context"
+	"image/png"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -22,6 +24,16 @@ func imagePreview(src io.ReaderAt, size int64) ([]byte, error) {
 		return nil, err
 	}
 	return storage.Thumbnail(data, 1200, 800), nil
+}
+
+// Both storage.Thumbnail and the video worker produce PNGs. Read the
+// final size after orientation and resizing, without decoding the pixels.
+func previewDimensions(data []byte) (int64, int64) {
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return 0, 0
+	}
+	return int64(cfg.Width), int64(cfg.Height)
 }
 
 // Decode previews before taking the writer lock, with a separate input budget.
@@ -48,13 +60,18 @@ func (d Draft) attachment() (MessageFile, error) {
 		}
 		if preview != nil {
 			file.Preview = &preview
+			file.PreviewWidth, file.PreviewHeight = previewDimensions(preview)
 		}
 	}
 	return file, nil
 }
 
 func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFile) error {
-	if err := sqlite.ScanRow(ctx, tx, "INSERT INTO message_files(message_id,filename,byte_size,preview,media_type) VALUES(?,?,?,?,?) RETURNING file_id", []any{id, f.Filename, f.ByteSize, f.Preview, f.MediaType}, &f.FileID); err != nil {
+	const insert = `INSERT INTO message_files
+ (message_id,filename,byte_size,preview,media_type,preview_width,preview_height)
+ VALUES(?,?,?,?,?,?,?) RETURNING file_id`
+	args := []any{id, f.Filename, f.ByteSize, f.Preview, f.MediaType, f.PreviewWidth, f.PreviewHeight}
+	if err := sqlite.ScanRow(ctx, tx, insert, args, &f.FileID); err != nil {
 		return err
 	}
 	if strings.HasPrefix(f.MediaType, "video/") || strings.HasPrefix(f.MediaType, "audio/") {
@@ -78,6 +95,12 @@ func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, s
 		off += int64(len(part))
 	}
 	return nil
+}
+
+func (p *Post) setFile(file *MessageFile) {
+	p.Filename, p.MediaType, p.FileID = file.Filename, file.MediaType, file.FileID
+	p.HasPreview, p.HasPlayback, p.Duration = file.Preview != nil, false, 0
+	p.PreviewWidth, p.PreviewHeight = file.PreviewWidth, file.PreviewHeight
 }
 
 func (p Post) Image() bool { return p.HasPreview && !p.Video() }
@@ -187,8 +210,7 @@ func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *Me
 	if err := d.store(ctx, tx, p.ID, file); err != nil {
 		return err
 	}
-	p.Filename, p.MediaType, p.FileID = file.Filename, file.MediaType, file.FileID
-	p.HasPreview, p.HasPlayback, p.Duration = file.Preview != nil, false, 0
+	p.setFile(file)
 	if d.Body == "" && !d.ClearCaption && p.Body.Text == "" {
 		return indexMessage(ctx, tx, p.ID, "", file.Filename)
 	}

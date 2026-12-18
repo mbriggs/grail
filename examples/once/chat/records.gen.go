@@ -1439,6 +1439,8 @@ type MessageFile struct {
 	PlayableSize      *int64             `db:"playable_size"`
 	FileID            string             `db:"file_id"`
 	Duration          *float64           `db:"duration"`
+	PreviewWidth      int64              `db:"preview_width"`
+	PreviewHeight     int64              `db:"preview_height"`
 	MessageFileParts  []MessageFilePart  `db:"-" json:"-"`
 	Message           *Message           `db:"-" json:"-"`
 	MessageVideoParts []MessageVideoPart `db:"-" json:"-"`
@@ -1478,16 +1480,18 @@ var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey
 	{Columns: []string{"file_id"}, Collations: []string{"BINARY"}},
 	{Columns: []string{"message_id"}, Primary: true},
 }, Columns: map[string]func(*MessageFile) any{
-	"message_id": func(row *MessageFile) any { return row.MessageID },
-	"filename":   func(row *MessageFile) any { return row.Filename },
-	"media_type": func(row *MessageFile) any { return row.MediaType },
-	"byte_size":  func(row *MessageFile) any { return row.ByteSize },
-	"file_id":    func(row *MessageFile) any { return row.FileID },
+	"message_id":     func(row *MessageFile) any { return row.MessageID },
+	"filename":       func(row *MessageFile) any { return row.Filename },
+	"media_type":     func(row *MessageFile) any { return row.MediaType },
+	"byte_size":      func(row *MessageFile) any { return row.ByteSize },
+	"file_id":        func(row *MessageFile) any { return row.FileID },
+	"preview_width":  func(row *MessageFile) any { return row.PreviewWidth },
+	"preview_height": func(row *MessageFile) any { return row.PreviewHeight },
 }}
 
 func relationMessageFile() sqlite.Relation[MessageFile] {
-	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration"}, func(row *MessageFile) []any {
-		return []any{&row.MessageID, &row.Filename, &row.Preview, &row.MediaType, &row.ByteSize, &row.PlayableSize, &row.FileID, &row.Duration}
+	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"}, func(row *MessageFile) []any {
+		return []any{&row.MessageID, &row.Filename, &row.Preview, &row.MediaType, &row.ByteSize, &row.PlayableSize, &row.FileID, &row.Duration, &row.PreviewWidth, &row.PreviewHeight}
 	}).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile)
 }
 
@@ -1502,21 +1506,25 @@ type tableMessageFile struct {
 	PlayableSize      arel.Number[*MessageFile, int64, int64, float64]
 	FileID            arel.SQLiteText[*MessageFile]
 	Duration          arel.Number[*MessageFile, float64, float64, float64]
+	PreviewWidth      arel.Number[*MessageFile, int64, int64, float64]
+	PreviewHeight     arel.Number[*MessageFile, int64, int64, float64]
 	MessageFileParts  childAssociation[MessageFile, MessageFilePart]
 	Message           sqlite.Association[MessageFile, Message]
 	MessageVideoParts childAssociation[MessageFile, MessageVideoPart]
 }
 
 var MessageFiles = tableMessageFile{
-	Relation:     relationMessageFile(),
-	MessageID:    arel.NumericColumn[*MessageFile, int64, int64, float64]("message_id"),
-	Filename:     arel.SQLiteTextColumn[*MessageFile]("filename"),
-	Preview:      "preview",
-	MediaType:    arel.SQLiteTextColumn[*MessageFile]("media_type"),
-	ByteSize:     arel.NumericColumn[*MessageFile, int64, int64, float64]("byte_size"),
-	PlayableSize: arel.NumericColumn[*MessageFile, int64, int64, float64]("playable_size"),
-	FileID:       arel.SQLiteTextColumn[*MessageFile]("file_id"),
-	Duration:     arel.NumericColumn[*MessageFile, float64, float64, float64]("duration"),
+	Relation:      relationMessageFile(),
+	MessageID:     arel.NumericColumn[*MessageFile, int64, int64, float64]("message_id"),
+	Filename:      arel.SQLiteTextColumn[*MessageFile]("filename"),
+	Preview:       "preview",
+	MediaType:     arel.SQLiteTextColumn[*MessageFile]("media_type"),
+	ByteSize:      arel.NumericColumn[*MessageFile, int64, int64, float64]("byte_size"),
+	PlayableSize:  arel.NumericColumn[*MessageFile, int64, int64, float64]("playable_size"),
+	FileID:        arel.SQLiteTextColumn[*MessageFile]("file_id"),
+	Duration:      arel.NumericColumn[*MessageFile, float64, float64, float64]("duration"),
+	PreviewWidth:  arel.NumericColumn[*MessageFile, int64, int64, float64]("preview_width"),
+	PreviewHeight: arel.NumericColumn[*MessageFile, int64, int64, float64]("preview_height"),
 	MessageFileParts: childAssociation[MessageFile, MessageFilePart]{sqlite.NewAssociation("MessageFile.MessageFileParts", relationMessageFilePart(), []string{"message_id"}, func(row *MessageFile) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
 	}, func(row *MessageFile, items []MessageFilePart) {
@@ -1553,15 +1561,17 @@ func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] 
 	record.CompareNullable(&d, &MessageFiles.PlayableSize, before.PlayableSize, after.PlayableSize)
 	record.Compare(&d, &MessageFiles.FileID, before.FileID, after.FileID)
 	record.CompareNullable(&d, &MessageFiles.Duration, before.Duration, after.Duration)
+	record.Compare(&d, &MessageFiles.PreviewWidth, before.PreviewWidth, after.PreviewWidth)
+	record.Compare(&d, &MessageFiles.PreviewHeight, before.PreviewHeight, after.PreviewHeight)
 	return d
 }
 func defaultsMessageFile() MessageFile {
-	return MessageFile{MediaType: "", ByteSize: 0}
+	return MessageFile{MediaType: "", ByteSize: 0, PreviewWidth: 0, PreviewHeight: 0}
 }
 
-var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration"}, []string(nil), relationMessageFile()).WithUniqueIndexes(
+var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"}, []string(nil), relationMessageFile()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_message_files_1", Columns: []string{"file_id"}, Dialect: arel.SQLite, TargetSQL: "(\"file_id\" COLLATE \"BINARY\")"},
-).WithCounterColumns([]string{"byte_size", "playable_size", "duration"}...)
+).WithCounterColumns([]string{"byte_size", "playable_size", "duration", "preview_width", "preview_height"}...)
 
 func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
 	return storeMessageFile.BuildInsert(rows, opts)
@@ -1665,6 +1675,8 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 		record.AppendNullableChange(&fields, &MessageFiles.PlayableSize, before.PlayableSize, row.PlayableSize)
 		record.AppendChange(&fields, &MessageFiles.FileID, before.FileID, row.FileID, false)
 		record.AppendNullableChange(&fields, &MessageFiles.Duration, before.Duration, row.Duration)
+		record.AppendChange(&fields, &MessageFiles.PreviewWidth, before.PreviewWidth, row.PreviewWidth, false)
+		record.AppendChange(&fields, &MessageFiles.PreviewHeight, before.PreviewHeight, row.PreviewHeight, false)
 	}
 	if insert {
 		return nil, fields, nil

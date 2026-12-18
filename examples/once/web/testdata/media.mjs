@@ -57,8 +57,17 @@ try {
   const preview = new URL(raw, url)
   preview.searchParams.set("preview","")
   assert.equal((await context.request.get(preview.href)).status(),404)
+  const pendingPoster = Promise.withResolvers()
+  await page.route("**/attachment?*&preview", async route => {
+    await pendingPoster.promise
+    await route.continue()
+  }, { times: 1 })
   for (const kind of ["audio","video"]) assert.equal((await page.request.get(worker)).status(),200,kind)
   await page.locator('video[poster][src$="&playable"]').waitFor()
+  assert.deepEqual(await video.evaluate(node => [node.getAttribute("width"),node.getAttribute("height")]),["64","64"])
+  const size = await video.evaluate(node => [node.offsetWidth,node.offsetHeight])
+  pendingPoster.resolve()
+  assert.deepEqual(size,[32,32])
   const poster = await context.request.get(url+await video.getAttribute("poster"))
   assert.equal(poster.headers()["content-type"],"image/png")
   const mp4 = url+await video.getAttribute("src")
