@@ -33,6 +33,7 @@ func TestVerificationInventory(t *testing.T) {
 	for key := range req.required {
 		covered[key.Package] = true
 	}
+	checkCampfireCutover(t, req)
 
 	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,Deps,TestGoFiles,XTestGoFiles", "./...")
 	list.Dir = "../.."
@@ -57,6 +58,45 @@ func TestVerificationInventory(t *testing.T) {
 		}
 		for _, file := range files {
 			checkHistories(t, req, pkg.ImportPath, filepath.Join(pkg.Dir, file))
+		}
+	}
+}
+
+// Keep the cutover list tied to the required suites. Only a behavioral
+// review can decide whether the paired tests exercise the same guarantees.
+func checkCampfireCutover(t *testing.T, req requirements) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/campfire.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	required := make(map[string]bool)
+	for key := range req.required {
+		name := strings.TrimPrefix(key.Package, "github.com/mbriggs/grail/") + "." + key.Test
+		required[name] = true
+	}
+	original := func(name string) bool {
+		return strings.HasPrefix(name, "examples/campfire.") || strings.HasPrefix(name, "examples/campfire/")
+	}
+	seen := make(map[string]bool)
+	for i, line := range strings.Split(string(data), "\n") {
+		names := strings.Fields(line)
+		if len(names) == 0 || names[0] == "#" {
+			continue
+		}
+		if len(names) < 2 || seen[names[0]] {
+			t.Errorf("campfire.txt line %d needs a unique source and at least one comparison", i+1)
+		}
+		seen[names[0]] = true
+		for j, name := range names {
+			if !required[name] || original(name) != (j == 0) {
+				t.Errorf("campfire.txt line %d has an unexpected or non-required test %q", i+1, name)
+			}
+		}
+	}
+	for name := range required {
+		if original(name) && !seen[name] {
+			t.Errorf("campfire.txt omits %s", name)
 		}
 	}
 }

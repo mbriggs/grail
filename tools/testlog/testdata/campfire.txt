@@ -1,0 +1,65 @@
+# Each line pairs a required PostgreSQL regression with required tests to replay.
+# Paths are relative to the module. These are audit leads, not proof of equivalence.
+# Keep the original checks until the cutover audit resolves every difference.
+
+# Application behavior to compare on both engines
+examples/campfire.TestDirectConcurrency examples/once/chat.TestDirectRoomRace examples/once/chat.TestDirectLookup
+examples/campfire.TestAudioRanges examples/once/web.TestAttachmentAccess examples/once/chat.TestAudioPublication
+examples/campfire.TestFileAccess examples/once/web.TestAttachmentAccess examples/once/web.TestReplaceMessageFile
+examples/campfire.TestFileQuote examples/once/chat.TestQuotedFileIdentity examples/once/chat.TestImportedFileQuote
+examples/campfire.TestFileLimitAndRollback examples/once/web.TestLargeMessageFile examples/once/chat.TestMessageFileParts
+examples/campfire.TestWorkerReport examples/once/cmd/worker.TestWorkerReport
+examples/campfire.TestSettingPairs examples/once/web.TestAccountSwitches
+examples/campfire.TestTimelineAccess examples/once/chat.TestHistoryAccess examples/once/web.TestTimelineAccess
+examples/campfire.TestTimelineRevalidation examples/once/web.TestMessageHistory examples/once/web.TestMessageCards
+examples/campfire.TestMessageEditFrame examples/once/web.TestMessageEditFrame
+examples/campfire.TestRequestReport examples/once/web.TestRequestReport
+examples/campfire.TestInvolvementCommit examples/once/chat.TestInvolvementCommit
+examples/campfire.TestRichMessageText examples/once/web.TestRichMessageText
+examples/campfire.TestSearches examples/once/web.TestSearches examples/once/chat.TestMessageSearch
+examples/campfire.TestRoomFormSubmissions examples/once/web.TestRoomFormSubmissions
+examples/campfire.TestRoomAdministration examples/once/web.TestRoomManagement examples/once/web.TestRoomPeople
+examples/campfire.TestRoomCleanupDependentFailure examples/once/web.TestRoomCleanupDependentFailure
+examples/campfire.TestRoomIndex examples/once/web.TestWelcome
+examples/campfire.TestRoomGrantRollback examples/once/chat.TestRoomGrantRollback
+examples/campfire.TestLargeRoomMembership examples/once/chat.TestLargeRoomMembership
+examples/campfire.TestRoomInvolvement examples/once/web.TestInvolvement examples/once/web.TestInvolvementRace
+examples/campfire.TestRoomPublication examples/once/web.TestRoomPublication
+examples/campfire/web.TestAssetDeployment web.TestLogicalAsset web.TestAssetSnapshot examples/once/web.TestRegistrationAssets
+examples/campfire/web.TestProfileSections examples/once/web.TestProfileSections
+examples/campfire/web.TestProfileStaging examples/once/web.TestProfileStaging
+examples/campfire/web.TestHistoryRefresh examples/once/chat.TestPermalinkPlan examples/once/web.TestMessageHistory
+examples/campfire/web.TestPermalinkSnapshot examples/once/chat.TestPermalinkSnapshot
+examples/campfire/web.TestTimelineDuringReload examples/once/web.TestTimelineDuringReload
+examples/campfire/web.TestRoomMethods examples/once/web.TestRoomMethods
+examples/campfire/web.TestRoomPatterns examples/once/web.TestRoomPatterns
+examples/campfire.TestVerification examples/once/web.TestVerifiedSignup examples/once/accounts.TestVerificationExpiry examples/once/accounts.TestAccountMailRecovery
+examples/campfire.TestSessionSnapshot examples/once/accounts.TestSessionSnapshot examples/once/accounts.TestSessionHandoff
+examples/campfire.TestSessionQueries examples/once/web.TestSessionQueries
+examples/campfire.TestSessionActivity examples/once/accounts.TestSessionActivity
+examples/campfire.TestInvolvementSnapshot examples/once/chat.TestInvolvementSnapshot
+
+# Audit the original document matrices and inline references against the new templates
+examples/campfire/web.TestInlineReferences examples/once/web.TestUnverifiedMentions examples/once/chat.TestMovedMention examples/once/chat.TestRoomMentions
+examples/campfire/web.TestEditDocument examples/once/web.TestMessageEditFrame examples/once/web.TestReplaceMessageFile
+examples/campfire/web.TestDocumentHead examples/once/web.TestPagePolicy examples/once/web.TestRegistrationAssets
+examples/campfire/web.TestListDocuments examples/once/web.TestMessageCards examples/once/web.TestSearches
+examples/campfire/web.TestMessageViewParity examples/once/web.TestMessageCards examples/once/web.TestMessageHistory
+examples/campfire/web.TestTimelineTemplateValidators examples/once/web.TestTimelineDuringReload examples/once/web.TestMessageCards
+examples/campfire/web.TestRoomDocument examples/once/web.TestRoomPublication examples/once/web.TestWelcome
+
+# Different mechanisms. Preserve PostgreSQL-specific guarantees separately.
+examples/campfire.TestDirectRoomLock examples/once/chat.TestDirectRoomOwner
+examples/campfire.TestAttachmentStream examples/once/web.TestLargeMessageFile examples/once/web.TestStalledTransfers
+examples/campfire.TestAttachmentAbandonedUpload examples/once/web.TestStalledTransfers storage.TestSpoolUpload
+examples/campfire.TestShutdownEndsEvents examples/once.TestServerLifecycle
+examples/campfire/chat.TestMessageRevision recordgen.TestRecordScan
+examples/campfire.TestSessionRevisions record.TestRevisionWrites examples/once/accounts.TestSessionHandoff
+
+# Keep the PostgreSQL replay, lookup and revocation schedules. SQLite sends rendered events.
+examples/campfire/web.TestConcurrentMessageRender examples/once/chat.TestPresentationReuse
+examples/campfire/web.TestConcurrentMessageDelivery examples/once/web.TestConcurrentMessageDelivery
+examples/campfire/web.TestMessageRenderQueries examples/once/web.TestTimelineAccess examples/once/web.TestBoostQueries
+examples/campfire/web.TestMessageReplay examples/once/web.TestQueuedMessageEdits
+examples/campfire/web.TestRevocationDuringMessageRender examples/once/web.TestConcurrentMessageDelivery
+examples/campfire/web.TestReplayDuringVisibilityLookup examples/once/web.TestQueuedMessageEdits examples/once/chat.TestMovedMention

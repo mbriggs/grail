@@ -158,7 +158,10 @@ its required regressions until the replacement passes equivalent checks.
   [11 script policy cases](../examples/once/testdata/integration-cases.txt),
   [5 upload guard cases](../examples/once/testdata/middleware-cases.txt) and
   [operator recovery](../examples/once/testdata/script-cases.txt).
-  Preserve the PostgreSQL replay and mid-render revocation tests at
+  Compare the assertions in each [PostgreSQL regression and its related
+  tests](../tools/testlog/testdata/campfire.txt). The inventory checks
+  that both sides stay required. Review the behavior before retiring
+  any fixture. Preserve the PostgreSQL replay and mid-render revocation tests at
   cutover. They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
   from SQLite. Run on PostgreSQL as well as SQLite. Compare application
   code, generated code, query counts and build costs. Replace the old
