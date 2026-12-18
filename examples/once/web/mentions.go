@@ -48,8 +48,8 @@ func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	search := chat.UserSearch{Query: query, Page: number, Count: format == web.JSON}
-	if q.Has("room_id") {
-		room, invalid := params.Scalar[int64](q["room_id"])
+	if ids := q["room_id"]; len(ids) > 1 || strings.TrimSpace(q.Get("room_id")) != "" {
+		room, invalid := params.Scalar[int64](ids)
 		if invalid != nil || room <= 0 {
 			return web.Head(404), nil
 		}

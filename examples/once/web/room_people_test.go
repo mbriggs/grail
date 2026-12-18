@@ -89,7 +89,7 @@ func TestPingSuggestions(t *testing.T) {
 	s.Do(refuse, 406)
 	getJSON("room_id=%ZZ", 400)
 	s.Get(path+"?room_id=1;filter=visitor", 400)
-	for _, q := range []string{"0", "-1", "bad", "1&room_id=2", "999"} {
+	for _, q := range []string{"0", "-1", "bad", "1&room_id=2", "&room_id=1", "999"} {
 		getJSON("room_id="+q, 404)
 	}
 	for _, tc := range []struct {
@@ -98,6 +98,8 @@ func TestPingSuggestions(t *testing.T) {
 		name  string
 	}{
 		{"query=дав", 1, "Давид"},
+		{"room_id=&query=дав", 1, "Давид"},
+		{"room_id=+%C2%A0&query=дав", 1, "Давид"},
 		{"filter=+&query=дав", 1, "Давид"},
 		{"query=visitor", 20, "Visitor"},
 		{"query=visitor&page=2", 1, "Visitor"},

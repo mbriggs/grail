@@ -6364,6 +6364,9 @@ timed out at sidebar sign-in twice and passed with a diagnostic 15-second
 Capybara wait. Grail's TestBrowserRoomPeople failed on the missing
 combobox before the port and passed twice after. TestPingSuggestions
 checks the result cap, Unicode, revoked access and directory fallback.
+Live Once requests confirmed that blank room IDs, including Unicode
+whitespace, use the directory. Grail returned 404 before the fix and
+still rejects duplicate IDs even when the first is blank.
 The JSON client inserts names as text instead of parsing HTML entities.
 Both pickers share keyboard and request handling in Campfire. The normal
 ping form skips the directory query. Each search returns up to 20 people
