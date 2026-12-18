@@ -30,10 +30,13 @@ func TestVerificationInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	covered := make(map[string]bool)
+	required := make(map[string]bool)
 	for key := range req.required {
 		covered[key.Package] = true
+		required[localName(key)] = true
 	}
-	checkCampfireCutover(t, req)
+	checkCampfireCutover(t, "campfire.txt", required)
+	references := make(map[string]bool)
 
 	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,Deps,TestGoFiles,XTestGoFiles", "./...")
 	list.Dir = "../.."
@@ -57,26 +60,27 @@ func TestVerificationInventory(t *testing.T) {
 			t.Errorf("%s has tests but no required regression", pkg.ImportPath)
 		}
 		for _, file := range files {
-			checkHistories(t, req, pkg.ImportPath, filepath.Join(pkg.Dir, file))
+			checkHistories(t, req, pkg.ImportPath, filepath.Join(pkg.Dir, file), references)
 		}
 	}
+	checkCampfireCutover(t, "campfire-reference.txt", references)
 }
 
-// Keep the cutover list tied to the required suites. Only a behavioral
-// review can decide whether the paired tests exercise the same guarantees.
-func checkCampfireCutover(t *testing.T, req requirements) {
+func localName(key testKey) string {
+	return strings.TrimPrefix(key.Package, "github.com/mbriggs/grail/") + "." + key.Test
+}
+
+func campfireFixture(name string) bool {
+	return strings.HasPrefix(name, "internal/campfirepg.") || strings.HasPrefix(name, "internal/campfirepg/")
+}
+
+// Check required regressions separately from browser and Rails comparisons.
+// Only behavioral review can establish equivalent guarantees.
+func checkCampfireCutover(t *testing.T, file string, tests map[string]bool) {
 	t.Helper()
-	data, err := os.ReadFile("testdata/campfire.txt")
+	data, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
 		t.Fatal(err)
-	}
-	required := make(map[string]bool)
-	for key := range req.required {
-		name := strings.TrimPrefix(key.Package, "github.com/mbriggs/grail/") + "." + key.Test
-		required[name] = true
-	}
-	original := func(name string) bool {
-		return strings.HasPrefix(name, "internal/campfirepg.") || strings.HasPrefix(name, "internal/campfirepg/")
 	}
 	seen := make(map[string]bool)
 	for i, line := range strings.Split(string(data), "\n") {
@@ -85,23 +89,23 @@ func checkCampfireCutover(t *testing.T, req requirements) {
 			continue
 		}
 		if len(names) < 2 || seen[names[0]] {
-			t.Errorf("campfire.txt line %d needs a unique source and at least one comparison", i+1)
+			t.Errorf("%s line %d needs a unique source and at least one comparison", file, i+1)
 		}
 		seen[names[0]] = true
 		for j, name := range names {
-			if !required[name] || original(name) != (j == 0) {
-				t.Errorf("campfire.txt line %d has an unexpected or non-required test %q", i+1, name)
+			if !tests[name] || campfireFixture(name) != (j == 0) {
+				t.Errorf("%s line %d has an unexpected test %q", file, i+1, name)
 			}
 		}
 	}
-	for name := range required {
-		if original(name) && !seen[name] {
-			t.Errorf("campfire.txt omits %s", name)
+	for name := range tests {
+		if campfireFixture(name) && !seen[name] {
+			t.Errorf("%s omits %s", file, name)
 		}
 	}
 }
 
-func checkHistories(t *testing.T, req requirements, pkg, path string) {
+func checkHistories(t *testing.T, req requirements, pkg, path string, references map[string]bool) {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 	if err != nil {
@@ -109,7 +113,15 @@ func checkHistories(t *testing.T, req requirements, pkg, path string) {
 	}
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || !strings.HasPrefix(fn.Name.Name, "Test") || req.required[testKey{pkg, fn.Name.Name}] {
+		if !ok || !strings.HasPrefix(fn.Name.Name, "Test") {
+			continue
+		}
+		key := testKey{pkg, fn.Name.Name}
+		if fn.Recv == nil && (!campfireFixture(localName(key)) ||
+			strings.HasPrefix(key.Test, "TestBrowser") || strings.HasPrefix(key.Test, "TestRails")) {
+			references[localName(key)] = true
+		}
+		if req.required[key] {
 			continue
 		}
 		for node := range ast.Preorder(fn) {

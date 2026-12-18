@@ -5729,6 +5729,14 @@ Go tests respectively (226 distinct tests). The checker rejected earlier
 logs with missing Rails references, a simulated skip and a removed admin
 reset pass. Compare the assertions on both sides before claiming parity.
 
+The [fixture comparison list](tools/testlog/testdata/campfire-reference.txt)
+pairs 24 browser tests and nine Rails comparisons with 32 distinct checks.
+All 32 passed under race without skips, including Chromium and PostgreSQL
+and SQLite replay. Rails Campfire’s setup and routing probes passed 11 tests
+with 120 assertions. TestVerificationInventory caught a missing sharing
+case and a nonexistent replacement in a modified list. It checks these
+names separately from the required regressions.
+
 All 47 Once helper tests passed.
 The 29 Once setup, signup and invitation cases passed. With verification
 enabled, Grail reads the invite, branding and policy in one statement

@@ -174,8 +174,10 @@ any independent Grail guarantees as framework tests.
   [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
-  Review [PostgreSQL test leads](../tools/testlog/testdata/campfire.txt)
-  against Rails Campfire. Keep useful framework checks separately from
+  Review the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt)
+  and [33 browser and Rails comparisons](../tools/testlog/testdata/campfire-reference.txt)
+  against Rails Campfire. Account for the 104 other fixture tests before
+  deletion. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and
   [mid-render revocation](../actioncable/revocation_test.go) checks at

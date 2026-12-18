@@ -1,0 +1,41 @@
+# Test leads for cutover. Rails Campfire defines the behavior. A match here
+# verifies names only. Check results and differences before retiring a test.
+
+# Browser workflows
+internal/campfirepg.TestBrowserDirects examples/campfire/web.TestBrowserRoomPeople examples/campfire/web.TestBrowserTransfers
+internal/campfirepg.TestBrowserClosedRoomFilter examples/campfire/web.TestBrowserRoomPeople
+internal/campfirepg.TestBrowserSettings examples/campfire/web.TestBrowserAccountSettings
+internal/campfirepg.TestBrowserReturnAfterLogin examples/campfire/web.TestBrowserLogin
+internal/campfirepg.TestBrowserPasswordReset examples/campfire/web.TestBrowserLogin
+internal/campfirepg.TestBrowserEmoji examples/campfire/web.TestBrowserCampfire examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserBoostPrompt
+internal/campfirepg.TestBrowserSending examples/campfire/web.TestBrowserDelivery examples/campfire/web.TestBrowserComposer
+internal/campfirepg.TestBrowserComposer examples/campfire/web.TestBrowserComposer
+internal/campfirepg.TestBrowserMessageEscaping examples/campfire/web.TestBrowserMessageIdentity
+internal/campfirepg.TestBrowserBoosts examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserBoostPrompt
+# Rails offers download and share instead of Reply for file posts.
+internal/campfirepg.TestBrowserReply examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserMessageFiles
+internal/campfirepg.TestBrowserSharing examples/campfire/web.TestBrowserMessageFiles
+internal/campfirepg.TestBrowserAudio examples/campfire/web.TestBrowserMessageMedia
+internal/campfirepg.TestBrowserAppearance examples/campfire/web.TestBrowserAppearance
+internal/campfirepg.TestBrowserUploads examples/campfire/web.TestBrowserMessageFiles
+internal/campfirepg.TestBrowserPaste examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserMessageFiles
+internal/campfirepg.TestBrowserPresence examples/campfire/web.TestBrowserPresence
+internal/campfirepg.TestBrowserReconnect examples/campfire/web.TestBrowserDelivery
+internal/campfirepg.TestBrowserCatchUp examples/campfire/web.TestBrowserCatchUp examples/campfire/web.TestBrowserMissedMessages
+internal/campfirepg.TestBrowserReconciliation examples/campfire/web.TestBrowserMessageIdentity examples/campfire/web.TestBrowserDelivery examples/campfire/web.TestBrowserHistoryMerge
+internal/campfirepg/web.TestBrowserInlineEditor examples/campfire/web.TestBrowserInlineEditor
+internal/campfirepg/web.TestBrowserAssetDeployment examples/campfire/web.TestBrowserAssetDeployment
+internal/campfirepg/web.TestBrowserRoomReload web.TestBrowserDevelopmentViews
+internal/campfirepg.TestBrowserRevocationDuringRender actioncable.TestBrowserStreamRevocation examples/campfire/web.TestBrowserModeration
+
+# Rails comparisons and captured traces
+# The PostgreSQL prototype's joined session snapshot is specific to its schema.
+internal/campfirepg.TestRailsSessionSnapshot examples/campfire/web.TestResetAccess examples/campfire/web.TestSocketSession
+internal/campfirepg.TestRailsTrace examples/campfire/web.TestFirstRun examples/campfire/web.TestSessions
+internal/campfirepg.TestRailsRoomSubscriptions actioncable.TestRailsReplay examples/campfire/web.TestSocketSession
+internal/campfirepg.TestRailsMembershipSets record.TestRailsMembershipBinds
+internal/campfirepg.TestRailsAttachmentOrientation examples/campfire/web.TestRailsAttachmentOrientation
+internal/campfirepg/web.TestRailsInlineReferences richtext.TestRailsAttachments
+internal/campfirepg/web.TestRailsRoomPatterns examples/campfire/web.TestRoomPatterns
+internal/campfirepg/web.TestRailsAppearance examples/campfire/web.TestRailsAppearance
+internal/campfirepg/web.TestRailsPermalink examples/campfire/chat.TestRailsPermalink
