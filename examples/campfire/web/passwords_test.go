@@ -152,8 +152,14 @@ func TestResetAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, change := range []string{"status='banned'", "status='deactivated'", "status='active',role='bot'"} {
+		const sidebar = "/users/me/sidebar"
+		browser := signedIn(t, app, token)
+		browser.Get(sidebar, 200)
 		if _, err := db.Exec("UPDATE users SET " + change); err != nil {
 			t.Fatal(err)
+		}
+		if got := browser.Get(sidebar, 302).Header().Get("Location"); got != "/session/new?return_to="+url.QueryEscape(sidebar) {
+			t.Fatalf("%s redirected to %q", change, got)
 		}
 		if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
 			t.Fatal("session still usable", change)
@@ -161,13 +167,13 @@ func TestResetAccess(t *testing.T) {
 		if err := accounts.RequestReset(ctx, db, "ada@example.org"); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := db.Exec("UPDATE users SET status='active',role='member'"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var count int
 	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending").Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)
-	}
-	if _, err := db.Exec("UPDATE users SET role='member'"); err != nil {
-		t.Fatal(err)
 	}
 	for i, address := range []string{"ada@example.org", " ADA@example.org ", "ada@example.org", "Ada@example.org"} {
 		csrf := webtest.Token(t, client.Get(path+"/new", 200))

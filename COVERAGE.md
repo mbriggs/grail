@@ -7976,6 +7976,13 @@ directory and Chromium moderation and account settings passed under race.
 The PostgreSQL session tests remain required for joined record revisions
 and statement counts. The SQLite viewer is a read-only projection.
 
+Rails Campfire's SessionLookup checks the cached session owner's active
+status. The prototype's single eager load is specific to its PostgreSQL
+implementation. Both applications redirect a previously successful sidebar
+request to sign-in after a ban or deactivation with the cookie still set.
+Rails passed 15 session tests (48 assertions). Removing the active status
+predicate in SQLite made TestResetAccess return 200 instead of 302.
+
 At 1280×844 and 375×720, Once fills the profile panel with the ban
 and unban controls and insets the message button. TestBrowserModeration
 caught a 115px desktop ban button against Once’s 438px. It checks both

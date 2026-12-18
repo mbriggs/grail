@@ -26,7 +26,7 @@ messages/boosts/by_bots_controller 91,99,105,113 | web.TestBotBoosts | Enforce o
 sessions_controller 7,12,20,25 | web.TestSessions,web.TestFirstRun,web.TestUpgradePage | Serve sign-in, redirect an empty installation and check browser support.
 sessions_controller 30,100,107,132 | web.TestSessions,web.TestSessionQueries,framework.TestSessionCookie | Check login, rejection, rotation and logout with an unavailable cable log. Opaque session cookies expire with the browser and the database checks expiry.
 sessions_controller 39,52,65 | accounts.TestSessionCredentialFence | Change credentials or status after password verification and refuse the stale session write.
-sessions_controller 78,89 | web.TestResetAccess,web.TestSocketSession | Reject persisted sessions after a ban or deactivation on resume and socket recheck.
+sessions_controller 78,89 | web.TestResetAccess,web.TestSocketSession | The same sidebar request redirects to sign-in after a ban or deactivation. Reject the retained session on resume and socket recheck.
 sessions_controller 120,144 | web.TestMessageDelivery,accounts.TestPushRevocation | Sign out, read the reconnect command and check the device subscription is removed.
 sessions/transfers_controller 4,14,23 | web.TestSessionTransfer,web.TestTransferReports | Open and redeem a transfer as a guest. On failure report the route pattern and suppress referrers.
 sessions/transfers_controller 29,40,55 | accounts.TestTransfer,accounts.TestTransferRecheck | Reject old links and recheck status and credentials before replacing a session.
