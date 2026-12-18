@@ -41,7 +41,7 @@ func TestSessionTransfer(t *testing.T) {
 	if form.Header().Get("Referrer-Policy") != "no-referrer" || form.Header().Get("Cache-Control") != "no-store" || strings.Count(form.Body.String(), "<form ") != 1 {
 		t.Fatal("transfer form")
 	}
-	visitor.Get("/session", 302)
+	visitor.Get("/users/me/profile", 302)
 	fields := url.Values{"_method": {"PUT"}}
 	visitor.Post(prefix+token, fields, 403)
 	fields.Set("authenticity_token", webtest.Token(t, form))
@@ -49,12 +49,12 @@ func TestSessionTransfer(t *testing.T) {
 	visitor.Post(prefix+"invalid?token="+url.QueryEscape(token), fields, 400)
 	fields.Set("token", "invalid")
 	visitor.Post(prefix+"invalid", fields, 400)
-	visitor.Get("/session", 302)
+	visitor.Get("/users/me/profile", 302)
 	response := visitor.Post(prefix+token, fields, 302)
 	if response.Header().Get("Location") != "/" || response.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("transfer redirect")
 	}
-	if !strings.Contains(visitor.Get("/session", 200).Body.String(), "pat@example.org") {
+	if !strings.Contains(visitor.Get("/users/me/profile", 200).Body.String(), "pat@example.org") {
 		t.Fatal("wrong session")
 	}
 	if err := accounts.SetBan(t.Context(), db, 1, 2, true); err != nil {
@@ -108,5 +108,5 @@ func TestTransferReports(t *testing.T) {
 	csrf := webtest.Token(t, client.Get(path, 200))
 	fields := url.Values{"authenticity_token": {csrf}, "_method": {"PUT"}}
 	checkLinkFailure(t, db, client, path, "/session/transfers/{token}", fields, token)
-	client.Get("/session", 302)
+	client.Get("/users/me/profile", 302)
 }

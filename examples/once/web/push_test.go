@@ -22,7 +22,7 @@ func TestPushSubscriptions(t *testing.T) {
 	client := webtest.New(t, app, "http://campfire.example")
 	client.Get(path, 302)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-	csrf := webtest.Token(t, client.Get("/session", 200))
+	csrf := webtest.Token(t, client.Get("/users/me/profile", 200))
 	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES (1,'https://example.org/mine','key','secret','<script>bad</script>',1,1),
  (2,'https://example.org/other','key','secret','other',1,1)`); err != nil {

@@ -84,10 +84,10 @@ try {
   other.setDefaultTimeout(5000)
   await other.goto(target,{waitUntil:"commit"})
   await other.waitForURL(url+"/rooms/*")
-  await other.goto(url+"/session")
-  await other.getByText("Signed in as pat@example.org").waitFor()
-  await page.goto(url+"/session")
-  await page.getByText("Signed in as ada@example.org").waitFor()
+  await other.goto(url+"/users/me/profile")
+  assert.equal(await other.getByLabel("Email address").inputValue(),"pat@example.org")
+  await page.goto(url+"/users/me/profile")
+  assert.equal(await page.getByLabel("Email address").inputValue(),"ada@example.org")
 } finally {
   await browser.close()
 }

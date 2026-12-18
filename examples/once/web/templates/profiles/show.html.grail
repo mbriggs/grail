@@ -2,9 +2,16 @@
 	<link rel="stylesheet" href="/assets/separators.css">
 	<script type="module" src="/assets/frames.js"></script>
 	<script type="module" src="/assets/avatar-preview.js"></script>
+	<script type="module" src="/assets/logout.js"></script>
 {% end %}
 <nav id="nav">{% render "shared/back", view.BackPath() %}
-	{% render "shared/logout" do %}<img src="/assets/logout.svg" width="20" height="20" alt=""><span class="for-screen-reader">Log out</span>{% end %}
+	{% render "shared/form", view.Submission("/session", "DELETE") do %}
+		<input type="hidden" name="push_subscription_endpoint" id="push-endpoint">
+		<button class="btn">
+			<img src="/assets/logout.svg" width="20" height="20" alt="">
+			<span class="for-screen-reader">Log out</span>
+		</button>
+	{% end %}
 </nav>
 <section class="panel flex flex-column gap">
 	{% render "shared/install", view.Platform().InstallHelp() %}

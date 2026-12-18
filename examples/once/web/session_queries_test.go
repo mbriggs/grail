@@ -32,6 +32,6 @@ func TestSessionQueries(t *testing.T) {
 	form.Set("password", "secret123456")
 	client.Post("/session", form, 302)
 	check("login", 5)
-	client.Get("/session", 200)
-	check("account", 2)
+	client.Get("/rooms", 302)
+	check("authenticated room index", 2)
 }

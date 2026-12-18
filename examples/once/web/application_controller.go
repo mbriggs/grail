@@ -168,7 +168,7 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 	viewer, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(r))
 	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
 		login := "/session/new"
-		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && path != "/session" && web.LocalPath(path) {
+		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && web.LocalPath(path) {
 			login += "?return_to=" + url.QueryEscape(path)
 		}
 		return c.Redirect(login), nil

@@ -45,16 +45,11 @@ func TestSessions(t *testing.T) {
 
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 
-	hash, err := bcrypt.GenerateFromPassword([]byte("secret phrase"), bcrypt.MinCost)
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: " Ada@Example.org ", Password: "secret phrase"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	address, err := accounts.NormalizeEmail(" Ada@Example.org ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	user, err := accounts.Users.Create(ctx, db, accounts.Users.EmailAddress.Set(address), accounts.Users.PasswordDigest.Set(string(hash)))
-	if err != nil {
+	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,7 +70,7 @@ func TestSessions(t *testing.T) {
 	}
 	csrf := func() string { return webtest.Token(t, client.Get("/session/new", 200)) }
 	guest := webtest.New(t, handler, "https://shop.example")
-	guest.Get("/session", 302)
+	guest.Get("/users/me/profile", 302)
 	form := client.Get("/session/new", 200)
 	pre := webtest.Token(t, form)
 	previousSecret := cookie(form, "__Host-grail_csrf")
@@ -96,7 +91,7 @@ func TestSessions(t *testing.T) {
 	if _, err := db.Exec("UPDATE sessions SET last_active_at=0"); err != nil {
 		t.Fatal(err)
 	}
-	next := httptest.NewRequest("GET", "/session", nil)
+	next := httptest.NewRequest("GET", "/users/me/profile", nil)
 	next.RemoteAddr = "10.1.2.3:4321"
 	next.Header.Set("User-Agent", "new device")
 	client.Do(next, 200)
@@ -112,7 +107,7 @@ func TestSessions(t *testing.T) {
 	if !first.HttpOnly || !first.Secure || first.SameSite != http.SameSiteLaxMode || first.Path != "/" {
 		t.Fatal("bad cookie")
 	}
-	if !strings.Contains(client.Get("/session", 200).Body.String(), "ada@example.org") {
+	if !strings.Contains(client.Get("/users/me/profile", 200).Body.String(), "ada@example.org") {
 		t.Fatal("missing account")
 	}
 	logout := url.Values{"_method": {"DELETE"}, "authenticity_token": {pre}}
@@ -120,9 +115,9 @@ func TestSessions(t *testing.T) {
 	client.SetCookie(previousSecret)
 	client.Post("/session", logout, 403)
 	values.Set("authenticity_token", csrf())
-	values.Set("return_to", "/session?tab=security")
+	values.Set("return_to", "/users/me/profile?tab=security")
 	login = client.Post("/session", values, 302)
-	if path := login.Header().Get("Location"); path != "/session?tab=security" {
+	if path := login.Header().Get("Location"); path != "/users/me/profile?tab=security" {
 		t.Fatal(path)
 	}
 	current := cookie(login, name)
@@ -130,7 +125,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal("no rotation")
 	}
 	client.SetCookie(first)
-	client.Get("/session", 302)
+	client.Get("/users/me/profile", 302)
 	client.SetCookie(current)
 	// A failed remote disconnect must not restore access to this session.
 	if _, err := db.Exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
@@ -141,19 +136,19 @@ func TestSessions(t *testing.T) {
 		t.Fatal("session cookie survived sign out")
 	}
 	client.SetCookie(current)
-	client.Get("/session", 302)
+	client.Get("/users/me/profile", 302)
 	values.Set("authenticity_token", csrf())
 	client.Post("/session", values, 302)
-	if _, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(user.ID)).UpdateAll(ctx, db, accounts.Sessions.ExpiresAt.Set(0)); err != nil {
+	if _, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(started.UserID)).UpdateAll(ctx, db, accounts.Sessions.ExpiresAt.Set(0)); err != nil {
 		t.Fatal(err)
 	}
-	client.Get("/session", 302)
+	client.Get("/users/me/profile", 302)
 	values.Set("authenticity_token", csrf())
 	values.Add("password", "ambiguous")
 	for range 6 {
 		client.Post("/session", values, 400)
 	}
-	if body := client.Post("/session", values, 429).Body.String(); !strings.Contains(body, `name="return_to" value="/session?tab=security"`) {
+	if body := client.Post("/session", values, 429).Body.String(); !strings.Contains(body, `name="return_to" value="/users/me/profile?tab=security"`) {
 		t.Fatal("rate limit lost the return path")
 	}
 }

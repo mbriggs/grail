@@ -24,13 +24,11 @@ var signInPage = web.Page("session/new", (*Sessions).New)
 
 func (c Sessions) actions() web.Actions {
 	c.Heading, c.Paths = "Sign in", "/session"
-	account := web.Page("session/show", (*Sessions).Show)
-	c.Views = loadViews(signInPage, account)
+	c.Views = loadViews(signInPage)
 	return web.BindActions(c, web.Methods[*Sessions]{
 		New:     signInPage.Run,
 		Create:  (*Sessions).Create,
 		Destroy: (*Sessions).Destroy,
-		Show:    account.Run,
 	}, web.HTMLOnly)
 }
 
@@ -57,12 +55,6 @@ type loginForm struct{ ReturnTo, Email, Error string }
 
 func (c *Sessions) New(context.Context) (loginForm, error) {
 	return loginForm{ReturnTo: c.ReturnTo("/"), Email: c.Query.Get("email_address")}, nil
-}
-
-func (c *Sessions) Show(ctx context.Context) (string, error) {
-	c.Heading = "Account"
-	user, err := accounts.Users.Find(ctx, c.DB, c.UserID)
-	return cmp.Or(user.Email(), user.Name), err
 }
 
 func (c *Sessions) rejectLogin(ctx context.Context, status int, email string) (web.Response, error) {

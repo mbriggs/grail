@@ -30,13 +30,13 @@ try {
     return devices.locator("form").filter({hasText:"Delete subscription"}).getAttribute("action")
   }
   async function signOut() {
-    await page.getByRole("button",{name:"Sign out"}).click()
+    await page.getByRole("button",{name:"Log out"}).click()
     await page.waitForURL("**/session/new*")
     assert.equal(await page.evaluate(() => localStorage.getItem("unsubscribed")), "yes")
   }
   async function visit(value) {
     await page.context().addCookies([{url, name:"session_token", value}])
-    await page.goto(url + "/session")
+    await page.goto(url + "/users/me/profile")
     const marker = await page.locator("[data-push-session]").getAttribute("data-push-session")
     assert.match(marker, /^[0-9a-f]{64}$/)
     assert.ok(!(await page.content()).includes(value))
@@ -92,7 +92,7 @@ try {
   assert.notEqual(rotated,first)
   await page.waitForFunction(([k,v]) => localStorage.getItem(k) === v, [key,rotated])
   assert.notEqual(await device(),initialDevice)
-  await page.goto(url + "/session")
+  await page.goto(url + "/users/me/profile")
   assert.equal(await page.locator("[data-push-session]").getAttribute("data-push-session"),rotated)
   assert.equal(posts.length,3)
   assert.equal(await page.evaluate(() => localStorage.getItem("unsubscribed")), null)

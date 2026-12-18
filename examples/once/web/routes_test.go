@@ -34,6 +34,7 @@ func TestRequestIDs(t *testing.T) {
 		status       int
 	}{
 		{"POST", "/session", 403},
+		{"GET", "/session", 405},
 		{"GET", "/rooms/1", 302},
 		{"POST", "/rooms/1/bot/messages", 303},
 	} {
