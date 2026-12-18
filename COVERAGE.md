@@ -6789,6 +6789,13 @@ that page. TestDirectSearchCards alternates readers and renames a direct
 participant without touching the message. Omitting the room name from
 the key failed on the second reader.
 
+On that warm path, the Go allocation profile attributed 494 MiB over
+1,000 requests to growing the fragment output buffer. Joining the ordered
+bodies once, as in Action View's RenderedCollection, reduced allocations
+from 1.71 to 1.32 MB per request across five paired 1,500-request trials.
+Timings overlapped. A 40-message room went from 969 to 769 kB in three
+400-request trials. Reversing the pieces failed TestFragmentCollection.
+
 For four simultaneous reads of the same URL and session, each post
 included emphasis, an entity and a list. Median times in ms per burst
 of four, five samples of 30 bursts on the same machine, Go with four

@@ -71,8 +71,10 @@ func (f Fragment[C, D]) Collection(s *Snapshot, store Store, items []D, key func
 	if key == nil {
 		return "", fmt.Errorf("missing collection key for fragment %s", f.Entry)
 	}
-	var out strings.Builder
-	for _, item := range items {
+	// Join once the exact output size is known. Growing a buffer repeatedly
+	// copies earlier cards even when the whole collection is cached.
+	parts := make([]string, len(items))
+	for i, item := range items {
 		var body template.HTML
 		if k := key(item); k != "" {
 			body, err = f.cached(t, store, k, item)
@@ -83,9 +85,9 @@ func (f Fragment[C, D]) Collection(s *Snapshot, store Store, items []D, key func
 		if err != nil {
 			return "", err
 		}
-		out.WriteString(string(body))
+		parts[i] = string(body)
 	}
-	return template.HTML(out.String()), nil
+	return template.HTML(strings.Join(parts, "")), nil
 }
 
 func (f Fragment[C, D]) cacheTree(s *Snapshot, store Store) (renderTree, error) {
