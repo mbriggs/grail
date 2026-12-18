@@ -1,4 +1,5 @@
 {% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
+{% if !data.Ping %}<a href="{{ data.Back }}">Back to room</a>{% end %}
 {% if data.Ping %}
 	<turbo-frame id="ping-picker" target="_top">
 		<link rel="stylesheet" href="/assets/ping.css">
@@ -9,7 +10,7 @@
 				<ul role="listbox" id="recipients" aria-label="People"></ul>
 				<button disabled>Start Ping</button>
 			</ping-people>
-			<a href="/" data-cancel>Cancel changes</a>
+			<a href="{{ data.Back }}" data-cancel>Cancel changes</a>
 			<a href="/rooms/directs/new?list=1">Choose from all people</a>
 			<script type="module" src="/assets/ping.js"></script>
 		{% end %}

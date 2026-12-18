@@ -32,14 +32,17 @@ func (c *ApplicationController) checkBrowser(context.Context) (web.Response, err
 	}, nil
 }
 
-// Platform selects help text only. The browser decides whether to offer
+// Platform selects help text and device labels. The browser decides whether to offer
 // installation and notification permissions.
-type platform struct{ Browser, System string }
+type platform struct{ Browser, System, Version string }
 
 func (c *ApplicationController) Platform() platform {
-	agent := c.Request.UserAgent()
+	return platformFor(c.Request.UserAgent())
+}
+
+func platformFor(agent string) platform {
 	has := func(s string) bool { return strings.Contains(agent, s) }
-	p := platform{"browser", "system"}
+	p := platform{Browser: "browser", System: "system"}
 	switch {
 	case has("iPhone"):
 		p.System = "iPhone"
@@ -52,17 +55,47 @@ func (c *ApplicationController) Platform() platform {
 	case has("Windows"):
 		p.System = "Windows"
 	}
-	switch {
-	case has("Edge/"), has("Edg/"), has("EdgA/"), has("EdgiOS/"):
-		p.Browser = "Edge"
-	case has("Firefox/"), has("FxiOS/"):
-		p.Browser = "Firefox"
-	case has("Chrome/"), has("CriOS/"):
-		p.Browser = "Chrome"
-	case has("Safari/"):
+	// Derivatives also advertise the engine they use. Prefer their own name.
+	for _, product := range []struct{ token, name string }{
+		{"Edge", "Edge"}, {"Edg", "Edge"}, {"EdgA", "Edge"}, {"EdgiOS", "Edge"},
+		{"Firefox", "Firefox"}, {"FxiOS", "Firefox"}, {"Chrome", "Chrome"}, {"CriOS", "Chrome"},
+	} {
+		if _, suffix, ok := strings.Cut(agent, product.token+"/"); ok {
+			p.Browser, p.Version = product.name, productVersion(suffix)
+			return p
+		}
+	}
+	if has("Safari/") {
 		p.Browser = "Safari"
+		_, suffix, _ := strings.Cut(agent, "Version/")
+		p.Version = productVersion(suffix)
 	}
 	return p
+}
+
+func productVersion(s string) string {
+	v, _, _ := strings.Cut(s, " ")
+	if len(v) > 32 || strings.Trim(v, "0123456789.") != "" {
+		return ""
+	}
+	return v
+}
+
+// DeviceName identifies a saved subscription independently of the browser
+// displaying the list. Never echo arbitrary user-agent comments.
+func (*PushSubscriptions) DeviceName(agent string) string {
+	p := platformFor(agent)
+	label := p.Browser
+	if label == "browser" {
+		label = "Unknown browser"
+	}
+	if p.Version != "" {
+		label += " " + p.Version
+	}
+	if p.System != "system" {
+		label += " on " + p.System
+	}
+	return label
 }
 
 func (p platform) AppleMobile() bool { return p.System == "iPhone" || p.System == "iPad" }

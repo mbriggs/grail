@@ -25,6 +25,7 @@ func (c Account) actions() web.Actions {
 
 type accountPage struct {
 	accounts.AccountDetails
+	Back   string
 	People accounts.PeoplePage
 	feedback
 }
@@ -43,8 +44,12 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 	if err != nil {
 		return accountPage{}, err
 	}
+	back, err := c.backToRoom(ctx)
+	if err != nil {
+		return accountPage{}, err
+	}
 	people, err := c.Viewer.People(ctx, c.DB, 1)
-	return accountPage{AccountDetails: details, feedback: c.feedback(), People: people}, err
+	return accountPage{Back: back, AccountDetails: details, feedback: c.feedback(), People: people}, err
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {

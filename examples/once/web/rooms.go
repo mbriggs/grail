@@ -95,6 +95,17 @@ func (c *ApplicationController) lastRoom(ctx context.Context) (int64, error) {
 	return chat.LastRoom(ctx, c.DB, c.UserID, id)
 }
 
+func (c *ApplicationController) backToRoom(ctx context.Context) (string, error) {
+	id, err := c.lastRoom(ctx)
+	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		return "/", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return web.Paths("/rooms").Show(id), nil
+}
+
 func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 		return emptyRooms.Run(c, ctx)

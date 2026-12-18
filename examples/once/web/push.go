@@ -23,13 +23,23 @@ var pushFields = params.Permit(accounts.PushSubscriptions.Endpoint, accounts.Pus
 
 func (c PushSubscriptions) actions() web.Actions {
 	c.Paths, c.Heading = pushPath, "Push Notification Subscriptions"
-	index := web.Page("push_subscriptions/index", (*PushSubscriptions).Index)
+	index := web.Page("push_subscriptions/index", (*PushSubscriptions).Index).WithLayout("layouts/panel")
 	c.Views = loadViews(index)
 	return web.BindActions(c, web.Methods[*PushSubscriptions]{Index: index.Run, Create: (*PushSubscriptions).Create, Destroy: (*PushSubscriptions).Destroy})
 }
 
-func (c *PushSubscriptions) Index(ctx context.Context) ([]accounts.PushSubscription, error) {
-	return accounts.Devices(c.UserID).Order(accounts.PushSubscriptions.ID.Asc()).All(ctx, c.DB)
+type devicePage struct {
+	Back    string
+	Devices []accounts.PushSubscription
+}
+
+func (c *PushSubscriptions) Index(ctx context.Context) (devicePage, error) {
+	back, err := c.backToRoom(ctx)
+	if err != nil {
+		return devicePage{}, err
+	}
+	devices, err := accounts.Devices(c.UserID).Order(accounts.PushSubscriptions.ID.Asc()).All(ctx, c.DB)
+	return devicePage{Back: back, Devices: devices}, err
 }
 
 func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {

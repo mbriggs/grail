@@ -5786,7 +5786,11 @@ and session cases. [Chromium](examples/once/web/testdata/push.mjs) stubs
 the browser subscription and registration response, then submits a real
 logout. Synchronous resubmission after an immediately resolved unsubscribe
 lost that request. The separate HTTP tests cover rejected registrations,
-account scoping and deletion. [Moderation](examples/once/web/moderation_test.go) preserves subscriptions
+account scoping and deletion. At 1280 and 375 pixels, Chromium checks
+keyboard focus and long endpoints. The Once and Grail panels show the
+saved browser and version. Grail labels Macintosh as macOS to match
+installation help. TestWelcome checks return links after access changes.
+[Moderation](examples/once/web/moderation_test.go) preserves subscriptions
 through ban and unban. Once passed 64 assertions across 15 room push and
 ban cases.
 

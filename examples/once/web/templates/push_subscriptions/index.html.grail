@@ -1,10 +1,24 @@
-<ul id="push_subscriptions">
-	{% for sub in data %}
-		<li>
-			<strong>{{ sub.UserAgent }}</strong>
-			<span>{{ sub.Endpoint }}</span>
-			{{ view.ButtonTo("Send test notification", view.TestPath(sub.ID), "POST") }}
-			{{ view.ButtonTo("Delete subscription", view.Paths.Show(sub.ID), "DELETE") }}
-		</li>
-	{% end %}
-</ul>
+<nav id="nav">{% render "shared/back", data.Back %}</nav>
+<section class="panel panel--wide flex flex-column gap">
+	<h1 class="txt-align-center txt-large margin-none">{{ view.Heading }}</h1>
+	<div class="pad-inline fill-shade border-radius" id="push_subscriptions">
+		<menu class="pad flex flex-column gap">
+			{% for sub in data.Devices %}
+				<li class="flex flex-column margin-none membership-item">
+					<strong class="overflow-ellipsis">{{ view.DeviceName(sub.UserAgent) }}</strong>
+					<div class="flex align-start gap txt-small">
+						<span class="endpoint min-width" style="overflow-wrap: anywhere">{{ sub.Endpoint }}</span>
+						<div class="flex align-center gap">
+							{% render "shared/form", view.Submission(view.TestPath(sub.ID), "POST") do %}
+								<button class="btn btn--reversed"><img src="/assets/notification-bell-everything.svg" width="20" height="20" alt=""><span class="for-screen-reader">Send test notification</span></button>
+							{% end %}
+							{% render "shared/form", view.Submission(view.Paths.Show(sub.ID), "DELETE") do %}
+								<button class="btn btn--negative"><img src="/assets/minus.svg" width="20" height="20" alt=""><span class="for-screen-reader">Delete subscription</span></button>
+							{% end %}
+						</div>
+					</div>
+				</li>
+			{% end %}
+		</menu>
+	</div>
+</section>

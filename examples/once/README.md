@@ -426,7 +426,9 @@ Hiding a room removes the sidebar link on your other devices. You can
 still open the room by URL and use the bell to restore the link. Direct
 conversations switch between all messages and off. The preference is
 saved. Under **Edit profile**, open **Push notification subscriptions**
-to inspect or remove devices. A browser with an existing subscription
+to see the browser and endpoint for each device, send a test notification
+or remove a subscription. The back arrow returns to your last accessible
+room. A browser with an existing subscription
 and notification permission can register again after a password change.
 Signing out removes that browser’s endpoint. Changing the password removes
 every device.

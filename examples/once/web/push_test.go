@@ -32,6 +32,16 @@ func TestPushSubscriptions(t *testing.T) {
 	if !strings.Contains(body, "example.org/mine") || strings.Contains(body, "example.org/other") || strings.Contains(body, "secret") || strings.Contains(body, "<script>bad") {
 		t.Fatal(body)
 	}
+	if !strings.Contains(body, "Unknown browser") {
+		t.Fatal("missing fallback label")
+	}
+	if _, err := db.Exec("UPDATE push_subscriptions SET user_agent=? WHERE user_id=1", "Mozilla/5.0 (iPhone; private comment) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"); err != nil {
+		t.Fatal(err)
+	}
+	body = client.Get(path, 200).Body.String()
+	if !strings.Contains(body, "Safari 18.0 on iPhone") || strings.Contains(body, "private comment") {
+		t.Fatal("expected the saved device label without user-agent comments")
+	}
 	send := func(body string, status int) {
 		t.Helper()
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))

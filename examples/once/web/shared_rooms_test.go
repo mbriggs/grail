@@ -26,7 +26,19 @@ func TestWelcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, member)
+	backLinks := func(want string) {
+		t.Helper()
+		if !strings.Contains(client.Get("/rooms/directs/new?list=1", 200).Body.String(), `href="`+want+`">Back to room`) {
+			t.Fatalf("room form should return to %q", want)
+		}
+		for _, path := range []string{"/account/edit", "/users/me/push_subscriptions"} {
+			if !strings.Contains(client.Get(path, 200).Body.String(), `href="`+want+`"><img src="/assets/arrow-left.svg" alt="Back"`) {
+				t.Fatalf("%s should return to %q", path, want)
+			}
+		}
+	}
 	welcome := func(want string) {
+		backLinks(want)
 		t.Helper()
 		if got := client.Get("/", 302).Header().Get("Location"); got != want {
 			t.Fatalf("welcome redirected to %q, want %q", got, want)
@@ -60,6 +72,7 @@ func TestWelcome(t *testing.T) {
 	}
 	client.Get("/", 200)
 	client.Get("/rooms", 200)
+	backLinks("/")
 	if !strings.Contains(client.Get("/searches", 200).Body.String(), `href="/" aria-label="Exit search"`) {
 		t.Fatal("search should return to the empty welcome page")
 	}

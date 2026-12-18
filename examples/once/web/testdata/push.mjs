@@ -5,7 +5,7 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada, pat] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
-  const page = await browser.newPage({permissions:["notifications"]})
+  const page = await browser.newPage({permissions:["notifications"],userAgent:"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"})
   page.setDefaultTimeout(5000)
   await page.addInitScript(() => {
     const subscription = {
@@ -26,7 +26,7 @@ try {
     await page.goto(url+"/users/me/push_subscriptions")
     const devices = page.locator("#push_subscriptions li")
     assert.equal(await devices.count(),1)
-    assert.equal(await devices.locator("span").textContent(),"https://web.push.apple.com/abc")
+    assert.equal(await devices.locator(".endpoint").textContent(),"https://web.push.apple.com/abc")
     return devices.locator("form").filter({hasText:"Delete subscription"}).getAttribute("action")
   }
   async function signOut() {
@@ -50,6 +50,36 @@ try {
   assert.equal(await visit(ada), first)
   await page.waitForFunction(k => !!localStorage.getItem(k), key)
   const initialDevice = await device()
+  const panel = page.locator("#push_subscriptions")
+  assert.equal(await panel.locator("strong").textContent(),"Chrome 130.0.0.0 on macOS")
+  const back = page.getByRole("link",{name:"Back",exact:true})
+  assert.equal(await back.getAttribute("href"),"/rooms/1")
+  for (const [width,height] of [[1280,844],[375,720]]) {
+    await page.setViewportSize({width,height})
+    await page.emulateMedia({colorScheme:width===375 ? "dark" : "light"})
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    const arrow = await back.boundingBox()
+    assert.ok(Math.abs(arrow.width-arrow.height) < 1)
+    if (process.env.ONCE_CAPTURE) await page.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"devices-"+width+".png"})
+    const endpoint = panel.locator(".endpoint")
+    const original = await endpoint.textContent()
+    await endpoint.evaluate(el => el.textContent += "x".repeat(240))
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),width)
+    for (const name of ["Send test notification","Delete subscription"]) {
+      const button = panel.getByRole("button",{name})
+      await button.focus()
+      assert.ok(await button.evaluate(el => el === document.activeElement))
+      const box = await button.boundingBox()
+      assert.ok(box.width >= 32 && box.x+box.width <= width)
+      await button.blur()
+    }
+    await endpoint.evaluate((el,text) => el.textContent = text,original)
+  }
+  await back.click()
+  await page.waitForURL(url+"/rooms/1")
   assert.equal(await visit(ada), first)
   await page.goto(url + "/users/me/profile")
   await page.getByLabel("Current password").fill("secret123456")
