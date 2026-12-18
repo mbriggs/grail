@@ -956,6 +956,7 @@ github.com/mbriggs/grail/examples/once/chat.TestHistoryCursorReads
 github.com/mbriggs/grail/examples/once/chat.TestMessageReachability
 github.com/mbriggs/grail/examples/once/web.TestSearches
 github.com/mbriggs/grail/examples/once/web.TestSearchLength
+github.com/mbriggs/grail/examples/once/web.TestBlankSearchHistory
 github.com/mbriggs/grail/examples/once/web.TestDirectSearchCards
 github.com/mbriggs/grail/examples/once/web.TestSearchDocuments
 github.com/mbriggs/grail/examples/once/web.TestRichMessageText

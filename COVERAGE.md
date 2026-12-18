@@ -6660,6 +6660,11 @@ saved a 1,025-byte Unicode query through the form and redirect. TestSearchLength
 caught the prototype’s 1,024-byte cap returning 422 in the SQLite port.
 TestBlankSearchSkipsDatabase needs no connection.
 
+Live Once saves blank and punctuation-only terms and moves repeats to
+the front. TestBlankSearchHistory caught Grail dropping those entries.
+It runs with the search index unavailable. Removing the blank-query
+guard returned 500. Chromium checked the saved link and empty results.
+
 ### Campfire message search
 
 TestSearchFilteredMarkup checks word boundaries across removed nodes

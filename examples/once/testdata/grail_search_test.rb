@@ -13,6 +13,22 @@ class GrailSearchTest < ActionDispatch::IntegrationTest
     assert_includes messages.search("delivered"), message
   end
 
+  test "blank terms are recorded without running a message search" do
+    sign_in :david
+    delete clear_searches_url
+    ["!!!", " ", "", "。。。"].each do |raw|
+      query = " " * raw.length
+      post searches_url, params: { q: raw }
+      assert_redirected_to searches_url(q: query)
+      follow_redirect!
+      assert_response :success
+      assert_equal query, css_select("input[role=searchbox]").first["value"]
+      assert_select ".searches__query", count: 0
+      assert_select ".message", count: 0
+    end
+    assert_equal ["   ", "", " "], users(:david).searches.ordered.pluck(:query)
+  end
+
   test "long Unicode searches survive the form, redirect and recent history" do
     sign_in :david
     query = "é" * 512 + "x"

@@ -437,3 +437,33 @@ func TestSearchLength(t *testing.T) {
 		t.Fatal("history lost the query", len(recent), err)
 	}
 }
+
+func TestBlankSearchHistory(t *testing.T) {
+	db, _, token := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := signedIn(t, app, token)
+	csrf := webtest.Token(t, reader.Get("/searches", 200))
+	// No blank term should need the full-text index.
+	if _, err := db.Exec("ALTER TABLE message_search_index RENAME TO hidden_index"); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"!!!", " ", "", "。。。"} {
+		query := strings.Repeat(" ", len([]rune(raw)))
+		save := reader.Post("/searches", url.Values{"q": {raw}, "authenticity_token": {csrf}}, 302)
+		path := save.Header().Get("Location")
+		if path != "/searches?q="+url.QueryEscape(query) {
+			t.Fatalf("search %q redirected to %q", raw, path)
+		}
+		body := reader.Get(path, 200).Body.String()
+		if !strings.Contains(body, `name="q" value="`+query+`"`) || strings.Contains(body, "<h2>") || strings.Contains(body, "<article") {
+			t.Fatalf("wrong input, heading or hits for %q", raw)
+		}
+	}
+	history, err := accounts.RecentSearches(t.Context(), db, 2)
+	if err != nil || len(history) != 3 || history[0].Query != "   " || history[1].Query != "" || history[2].Query != " " {
+		t.Fatalf("wrong history after repeating punctuation: %+v, %v", history, err)
+	}
+}

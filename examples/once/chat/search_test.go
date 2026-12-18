@@ -39,7 +39,7 @@ func TestRecentSearches(t *testing.T) {
 	record(1, "one")
 	record(1, "café—東京_2!")
 	record(1, "!?!")
-	check(1, "café 東京_2 ", "one")
+	check(1, "   ", "café 東京_2 ", "one")
 	for _, q := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "one", "eleven", "eleven"} {
 		record(2, q)
 	}
