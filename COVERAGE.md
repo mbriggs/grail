@@ -6743,6 +6743,17 @@ until initialization passed 15 consecutive replays. [TestBrowserComposer](exampl
 tries to focus the editable node before the first animation frame.
 A Go overlay removing the guard failed that assertion.
 
+The [Once code probe](examples/once/testdata/grail_code_test.rb) checks
+Go tokens, line breaks and mixed markup. TestBrowserMessageCode failed
+on unformatted room output, then passed in Chromium, Firefox and WebKit
+for live and reloaded posts, reconnects and a blocked script. The 63,332
+byte module bundles Once’s highlight initializer with esbuild 0.25.12
+in minified ESM format, resolving the core and twelve languages from
+Once’s vendor/javascript and exporting hljs instead of setting a global.
+Search uses Once’s unthreaded formatting. Its controller and model
+suites passed 53 assertions and TestBrowserSearch checked back navigation
+after the reader lost membership.
+
 At 375×720 dark and 1280×844 light, Once labels the editable node
 “Edit message” and places save and delete beneath it. Chromium found
 an empty label and white text on a white canvas after Grail replaced

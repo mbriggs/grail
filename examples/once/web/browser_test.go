@@ -251,6 +251,12 @@ func configurePush(t *testing.T) string {
 	return public
 }
 
+func TestBrowserMessageCode(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "code", token, second)
+}
+
 func TestBrowserMessageSounds(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)

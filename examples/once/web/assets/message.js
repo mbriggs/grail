@@ -42,8 +42,23 @@ customElements.define("message-content", class extends HTMLElement {
     for (const link of this.querySelectorAll("a[href]")) {
       link.target = link.origin === location.origin ? "_top" : "_blank"
     }
+    if (this.closest("[data-stream]")) {
+      for (const block of this.querySelectorAll("pre")) formatCode(block)
+    }
   }
 })
+
+// Lexxy uses breaks, older posts use newlines. Leave rich content intact.
+async function formatCode(block) {
+  for (const br of block.querySelectorAll("br")) br.replaceWith("\n")
+  if (block.childElementCount || block.dataset.highlighted) return
+  const module = await import("./highlight.min.js").catch(() => null)
+  if (!module || !block.isConnected || block.dataset.highlighted) return
+  const hljs = module.default
+  const language = block.dataset.language
+  if (language && hljs.getLanguage(language)) block.classList.add("language-" + language)
+  hljs.highlightElement(block)
+}
 
 customElements.define("message-sound", class extends HTMLElement {
   connectedCallback() {

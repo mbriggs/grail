@@ -787,6 +787,10 @@ if the emoji is removed. The editor asks before replacing an
 unsent draft. Without the editor, the native form
 remains usable.
 
+Rooms highlight plain code blocks using [Highlight.js 11.9.0](HIGHLIGHT-LICENSE)
+and the twelve languages bundled with Once. The browser loads the local
+script on demand. If it fails to load, the code remains readable.
+
 Type **@** and part of a name, then press Tab to mention a room
 member. The menu shows up to 20 active matches. Editing keeps the
 reference, while quoting copies just the visible name. Old messages
@@ -933,7 +937,7 @@ export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb > /dev/null
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
-for probe in setup_trace room_routes search moderation attachment_edit sound sound_browser badge ping visibility scroll; do
+for probe in setup_trace room_routes search moderation attachment_edit sound sound_browser code badge ping visibility scroll; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb
