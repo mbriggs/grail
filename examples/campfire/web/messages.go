@@ -36,13 +36,28 @@ func messageFormLimit(limit chat.AttachmentLimit, caption int64) int64 {
 	return int64(limit) + caption + (64 << 10)
 }
 
-type messageInput struct {
-	Body       *string               `form:"body"`
-	ClientID   string                `form:"client_message_id"`
-	Attachment *multipart.FileHeader `form:"attachment"`
+type messageInput[F any] struct {
+	Body       *string `form:"body"`
+	ClientID   string  `form:"client_message_id"`
+	Attachment F       `form:"attachment"`
 }
 
-var messageFields = params.Tagged[messageInput]("message").Must()
+var messageFields = params.Tagged[messageInput[*multipart.FileHeader]]("message").Must()
+var messageTextFields = params.Tagged[messageInput[*string]]("message").Must()
+
+// An empty URL-encoded attachment clears the file on update. An unselected
+// multipart picker leaves it alone, even when editing the caption.
+func readMessage(r *http.Request) (messageInput[*multipart.FileHeader], bool, error) {
+	if r.Method != http.MethodPost && r.MultipartForm == nil {
+		edit, err := web.Permitted(r, messageTextFields)
+		if edit.Attachment != nil && *edit.Attachment != "" {
+			err = chat.ErrBody
+		}
+		return messageInput[*multipart.FileHeader]{Body: edit.Body, ClientID: edit.ClientID}, edit.Attachment != nil, err
+	}
+	input, err := web.Permitted(r, messageFields)
+	return input, false, err
+}
 
 var messageCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
 var messageCards = cache.NewMemory[template.HTML](32 << 20)
@@ -214,11 +229,11 @@ func (save saveDraft) withFile(ctx context.Context, draft chat.Draft, part *mult
 
 func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response, error) {
 	r := c.Request
-	input, err := web.Permitted(r, messageFields)
-	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil {
+	input, detach, err := readMessage(r)
+	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil && !detach {
 		return web.Head(400), nil
 	}
-	draft := chat.Draft{ClientMessageID: input.ClientID}
+	draft := chat.Draft{ClientMessageID: input.ClientID, Detach: detach}
 	if input.Body != nil {
 		if len(*input.Body) > chat.MaxMessageBody {
 			return web.Head(400), nil

@@ -213,6 +213,17 @@ func (p *parts) ReadAt(dst []byte, off int64) (int, error) {
 
 // Replacing the file leaves any caption and its indexed references intact.
 func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *MessageFile) error {
+	if d.Detach {
+		if d.File != nil {
+			return ErrBody
+		}
+		// Deleting the file cascades to the chunks and cancels deliveries.
+		if _, err := MessageFiles.Where(MessageFiles.MessageID.Eq(p.ID)).DeleteAll(ctx, tx); err != nil {
+			return err
+		}
+		p.setFile(&MessageFile{})
+		return nil
+	}
 	// Rotate the identity even for identical uploads. Only original chunks
 	// can survive replacement, never pending deliveries or derived video.
 	if p.FileID != "" {

@@ -91,6 +91,7 @@ const activeMember = " WHERE m.room_id=? AND m.user_id=? AND u.status='active'"
 type Draft struct {
 	Host            string // Request host for preview links on new posts.
 	Body            string
+	Detach          bool
 	ClearCaption    bool // A file-only edit otherwise keeps its caption.
 	ClientMessageID string
 	File            *storage.Upload
@@ -449,12 +450,16 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 		return messageEdit{}, accounts.ErrForbidden
 	}
 	p := detail.Post
-	if file.Filename != "" {
+	if d.Detach || file.Filename != "" {
 		if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
 			return messageEdit{}, err
 		}
 	}
-	if file.Filename != "" && d.Body == "" && !d.ClearCaption {
+	keepCaption := d.Body == "" && !d.ClearCaption
+	if d.Detach && keepCaption {
+		d.Body = source
+	}
+	if file.Filename != "" && keepCaption {
 		bodies, err := messageBodies(ctx, tx, ref.Room, []string{source}, ref.Host)
 		if err != nil {
 			return messageEdit{}, err

@@ -738,8 +738,13 @@ Omit `message[body]` to keep the caption or supply a new caption to change
 both together. An empty string, whitespace or an empty editor paragraph
 clears the caption. The timeline shows
 the file alone. Search still uses the stored caption, falling back to
-the filename when the caption is empty. A message without a file still
-requires text.
+the filename when the caption is empty.
+
+To remove the file, send a URL-encoded PATCH with `message[attachment]=`.
+The existing caption becomes the visible message unless you also send
+`message[body]`. Removing the file would leave an empty message if neither
+contains text, so Campfire returns 422 and keeps the file. Leaving a
+multipart file picker unselected always keeps the existing file.
 
 Set `MAX_ATTACHMENT_SIZE=25MB` before startup to change the 1 MiB
 default. Units use powers of 1024. Fractions such as `1.5 GB` round

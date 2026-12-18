@@ -1,6 +1,34 @@
 require "test_helper"
 
 class GrailBotUploadTest < ActionDispatch::IntegrationTest
+  test "only an explicit empty attachment clears a message file" do
+    host! "once.campfire.test"
+    sign_in :david
+    room = rooms(:watercooler)
+    post room_messages_url(room, format: :turbo_stream),
+      params: { message: { attachment: fixture_file_upload("moon.jpg", "image/jpeg"), body: "Original" } }
+    assert_response :success
+    message = Message.last
+    path = room_message_url(room, message)
+    patch path, params: { message: { body: "Edited" } }
+    assert_response :redirect
+    assert message.reload.attachment?
+
+    # Send the empty browser picker on the wire so Rack parses filename="".
+    parts = ["--Test", 'Content-Disposition: form-data; name="message[body]"', "", "Multipart",
+      "--Test", 'Content-Disposition: form-data; name="message[attachment]"; filename=""',
+      "Content-Type: application/octet-stream", "", "", "--Test--", ""]
+    patch path, params: parts.join("\r\n"), headers: { "CONTENT_TYPE" => "multipart/form-data; boundary=Test" }
+    assert_response :redirect
+    assert message.reload.attachment?
+    assert_equal "Multipart", message.plain_text_body
+
+    patch path, params: { message: { attachment: "" } }
+    assert_response :redirect
+    assert_not message.reload.attachment?
+    assert_equal "Multipart", message.plain_text_body
+  end
+
   test "a blank editor caption falls back to the current filename" do
     host! "once.campfire.test"
     sign_in :david

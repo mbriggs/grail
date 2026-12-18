@@ -20,10 +20,10 @@ try {
 
   const session = page.context().request
   const csrf = await page.locator("form:has(#composer) [name=authenticity_token]").inputValue()
-  const response = await session.patch(url+path,{maxRedirects:0,multipart:{
+  const attach = () => session.patch(url+path,{maxRedirects:0,multipart:{
     authenticity_token:csrf, "message[attachment]":{name:"draft.txt",mimeType:"text/plain",buffer:Buffer.from("draft")}
   }})
-  assert.equal(response.status(),302)
+  assert.equal((await attach()).status(),302)
   const file = 'a[download="draft.txt"]'
   await other.locator(file).waitFor()
   assert.doesNotMatch(await other.locator("#message_"+id+" message-content").textContent(), /Original/)
@@ -32,6 +32,18 @@ try {
   await page.locator("article").filter({hasText:"After attachment"}).waitFor()
   assert.deepEqual(await draft.allTextContents(),["Local draft"])
   await card.getByRole("link",{name:"Close editor and discard changes"}).click()
+  await card.locator(file).waitFor()
+
+  const detached = await session.patch(url+path,{maxRedirects:0,form:{
+    authenticity_token:csrf, "message[attachment]":""
+  }})
+  assert.equal(detached.status(),302)
+  for (const tab of [page,other]) {
+    const content = tab.locator("#message_"+id+" message-content")
+    await content.filter({hasText:"Original"}).waitFor()
+    assert.equal(await content.locator(file).count(),0)
+  }
+  assert.equal((await attach()).status(),302)
   await card.locator(file).waitFor()
   await messageAction(card,"Edit message")
   await card.locator(".message__body-content--editing").locator(file).waitFor()

@@ -209,6 +209,16 @@ func TestReplaceMessageFile(t *testing.T) {
 	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
+	detach := func(status int, body ...string) {
+		t.Helper()
+		fields := url.Values{"_method": {"PATCH"}, "authenticity_token": {token}, "message[attachment]": {""}}
+		if body != nil {
+			fields["message[body]"] = body
+		}
+		author.Post(path, fields, status)
+	}
+	detach(500, "Rollback")
+	check("first.txt", "Keep me")
 	edit(author, "second.txt", 500, "Changed")
 	check("first.txt", "Keep me")
 	if got := reader.Get(first, 200).Body.String(); got != "first.txt" {
@@ -235,6 +245,16 @@ func TestReplaceMessageFile(t *testing.T) {
 		author.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {token}, "message[body]": {caption}}, 302)
 		check("third.txt", caption)
 	}
+	edit(author, "", 302, "Multipart")
+	for _, invalid := range [][]string{{"not-a-file"}, {"", ""}} {
+		author.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {token}, "message[attachment]": invalid, "message[body]": {"Rejected"}}, 400)
+	}
+	check("third.txt", "Multipart")
+	detach(302)
+	reader.Get(file, 404)
+	if !strings.Contains(reader.Get(path, 200).Body.String(), "Multipart") {
+		t.Fatal("detaching the file lost the caption")
+	}
 	edit(author, "fourth.txt", 302, "Caption")
 	edit(author, "fifth.txt", 302, " ")
 	check("fifth.txt", "")
@@ -246,6 +266,15 @@ func TestReplaceMessageFile(t *testing.T) {
 		page := reader.Get("/searches?q="+term, 200).Body.String()
 		if strings.Contains(page, "seventh.txt") != (term == "seventh") {
 			t.Fatalf("wrong filename match for %q", term)
+		}
+	}
+	detach(422)
+	check("seventh.txt", "")
+	detach(302, "Revealed")
+	reader.Get(file, 404)
+	for _, path := range []string{path, "/searches?q=revealed"} {
+		if body := reader.Get(path, 200).Body.String(); !strings.Contains(body, "Revealed") || strings.Contains(body, "seventh.txt") {
+			t.Fatal(body)
 		}
 	}
 }

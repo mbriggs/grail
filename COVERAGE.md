@@ -6874,7 +6874,14 @@ The two Rails attachment probes passed 51 assertions. Once retains
 the body after a file edit but shows only the file. TestReplaceMessageFile
 checks storage and display separately for omitted, changed and
 cleared captions, filename indexing, permissions and rollback on broadcast
-failure. Chromium caught an open text menu surviving a streamed file edit.
+failure. The [Rails probe](examples/campfire/testdata/grail_bot_upload_test.rb)
+distinguished an empty multipart picker from an explicit URL-encoded
+attachment deletion. Grail returned 400 on deletion before the fix.
+Chromium verified both readers saw the caption and a subsequent upload.
+Rails also allowed clearing both fields. Campfire keeps its text-or-file
+rule so a blank edit cannot erase the only content and leave an empty post.
+
+Chromium caught an open text menu surviving a streamed file edit.
 The Once browser check passed 11 assertions. At 390 and 1280 pixels,
 both editors show the file with close and delete controls. Grail's
 Chromium check caught an empty text editor and a stale delivery warning
