@@ -5968,8 +5968,13 @@ reopening, dismissal, clipboard contents, editing permissions and file
 bytes delivered to a simulated share sheet. TestBrowserComposer caught
 a late clipboard write changing a reopened menu to “Copied”. It also
 checks that a late rejection cannot open a prompt in the new menu.
-Search and standalone pages
-expose no options button.
+Search and standalone pages expose no options button.
+
+Once’s four MessageMenuTest cases passed. A live Chrome check could close
+the last message’s menu with the same button at 320×568, 667×320 and
+1280×844. Once clipped the top 15px in landscape. TestBrowserSearch caught
+Grail covering the button in landscape and clipping the menu in portrait.
+CSS now tries both sides if the full menu cannot fit above or below.
 
 Once’s single-line posts measured 69px on mobile and 66px on desktop.
 TestBrowserSearch caught a 92px post with a separate row for actions.

@@ -54,8 +54,12 @@ message-actions {
 @supports (position-area: bottom) {
   message-actions {
     margin: .25rem;
-    position-area: bottom span-right;
-    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, --center-actions;
+    /* Try another side before squeezing the controls into a scroll box. */
+    height: max-content;
+    width: max-content;
+    max-height: calc(100dvh - 2rem);
+    position-area: bottom;
+    position-try-fallbacks: flip-block, right, left, --center-actions;
   }
 }
 .message__actions-menu { display: grid; grid-template-columns: repeat(2,1fr); text-align: center; width: 14rem; max-width: 100%; font-size: .85rem }

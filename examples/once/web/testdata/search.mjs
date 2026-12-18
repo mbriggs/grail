@@ -127,7 +127,22 @@ try {
   const addBoost = article => article.getByRole("link",{name:"Add a boost"})
   const last = messages.last()
   assert.equal(await addBoost(last).count(),0)
-  await last.getByRole("button",{name:"Message options"}).click()
+  // Once flips the menu above the last message when space runs out.
+  const options = last.getByRole("button",{name:"Message options"})
+  const menu = last.locator(".message__actions-menu")
+  for (const [width,height] of [[320,568],[667,320],[1280,844]]) {
+    await page.setViewportSize({width,height})
+    await last.evaluate(node => node.scrollIntoView({block:"end"}))
+    await options.click()
+    await menu.waitFor()
+    const bounds = await menu.boundingBox()
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width &&
+      bounds.y >= 0 && bounds.y + bounds.height <= height, JSON.stringify({width,height,bounds}))
+    // The options button must remain reachable to dismiss the menu.
+    await options.click()
+    await menu.waitFor({state:"hidden"})
+  }
+  await options.click()
   await last.getByRole("button",{name:"Thumbs up"}).click()
   await last.locator(".boost-content").waitFor()
   await addBoost(last).waitFor()

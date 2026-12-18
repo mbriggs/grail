@@ -15,7 +15,7 @@ composer 199 | LinkPreview | Paste a URL with an intercepted preview response
 custom_styles 4 | CustomStyles | Apply CSS without injecting markup
 filtering_people 14,20,26 | RoomPeople | Partial and full names, punctuation and digits
 message_id_spoofing 26,82 | MessageIdentity | Reused and distinct client IDs across accounts
-message_menu 8,19 | Composer | Quick boost, lazy menu and copied permalink
+message_menu 8,19 | Composer,Search | Quick boost, lazy menu, copied permalink and dismissal at three viewport sizes
 message_menu 40 | Search,Composer | No message options in search results or standalone detail
 message_menu 51 | MessageFiles | File menu and download
 messages_removed_while_away 12,27 | MissedMessages,Moderation | Delete and ban while disconnected
