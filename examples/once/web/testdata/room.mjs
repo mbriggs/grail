@@ -112,8 +112,8 @@ try {
   await other.reload()
   await other.waitForSelector("[data-connected]",{state:"attached"})
   assert.equal(await other.locator("article").count(),0)
-  await other.getByRole("link", {name:"Account"}).click()
   await other.getByRole("link", {name:"Edit profile"}).click()
+  await other.waitForURL("**/users/me/profile")
   await other.getByLabel("Bio").fill("Hello <friends>")
   const avatar = await other.evaluate(() => {
     const canvas = document.createElement("canvas")
@@ -306,6 +306,7 @@ try {
   const menu = page.getByRole("button",{name:"Room menu"})
   await menu.click()
   await page.getByRole("link",{name:"New Ping"}).waitFor()
+  assert.equal(await page.getByRole("link",{name:"Edit profile"}).getAttribute("href"),"/users/me/profile")
   await page.keyboard.press("Escape")
   assert.ok(await menu.evaluate(el=>el===document.activeElement && el.ariaExpanded==="false"))
   await menu.click()

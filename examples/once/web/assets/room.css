@@ -91,7 +91,7 @@ main a { color: inherit }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-#room-menu footer { display: flex; margin-top: auto; gap: 1rem }
+#room-menu footer { display: flex; flex-wrap: wrap; margin-top: auto; gap: .75rem }
 #menu-toggle { display: none }
 @media (width > 48rem) {
   .room-header { top: calc(1rem + env(safe-area-inset-top)); left: calc(2vw + .625rem + env(safe-area-inset-left)) }
