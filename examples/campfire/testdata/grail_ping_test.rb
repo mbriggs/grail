@@ -1,6 +1,18 @@
 require "application_system_test_case"
 
 class GrailPingTest < ApplicationSystemTestCase
+  test "enter prefers a matching first name over an earlier surname" do
+    users(:david).update!(name: "Alex Jason")
+    sign_in "kevin@37signals.com"
+    visit new_rooms_direct_url
+    input = find("#ping_people")
+    input.send_keys("Jas")
+    assert_selector "suggestion-option", text: "Alex Jason"
+    assert_equal ["Jason", "Alex Jason"], all("suggestion-option").map { |option| option.text.strip }
+    input.send_keys(:enter)
+    assert_selector "select[name='user_ids[]'] option:checked[value='#{users(:jason).id}']", visible: :all
+  end
+
   test "a sidebar refresh preserves the live picker until deliberate cancellation" do
     sign_in "kevin@37signals.com"
     join_room rooms(:hq)

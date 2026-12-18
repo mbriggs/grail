@@ -6619,6 +6619,12 @@ TestSidebarPings also covers overlapping groups, unavailable accounts
 and the zero limit. Removing the participant exclusion failed the test.
 The [picker probe](examples/campfire/testdata/grail_ping_test.rb) and Once’s
 ping, sidebar and direct-room tests passed 60 assertions in 14 cases.
+A separate Chromium comparison caught Grail highlighting Alex Jason for
+“Jas” where Rails selected Jason’s ID. The ping picker follows Rails
+Campfire’s autocomplete collection by ranking name prefixes ahead of
+later words. It retains interior matches such as Ajas last so people
+remain searchable by fragments, including names containing markup.
+
 Once keeps pings and suggestions in one scrolling row. Campfire replaces
 the contents of that row and the shared rooms separately. The scroll
 container, picker and form token survive. TestBrowserRoomPeople checks

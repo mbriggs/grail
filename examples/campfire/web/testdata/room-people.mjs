@@ -119,6 +119,8 @@ try {
   assert.ok(await submit.isDisabled())
   await ping.fill("Jas")
   await option("Jason").waitFor()
+  const matches = await page.getByRole("option").allInnerTexts()
+  assert.deepEqual(matches.map(name=>name.trim()),["Jason","Alex Jason","Ajas"])
   await ping.press("Enter")
   const chip = name=>page.getByRole("button",{name:"Remove "+name,exact:true})
   await chip("Jason").waitFor()

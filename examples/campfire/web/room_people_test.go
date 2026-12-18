@@ -24,11 +24,11 @@ func addPerson(t *testing.T, db *sql.DB, name string, i int) {
 func TestBrowserRoomPeople(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	names := []string{"Mary Ann Lee", "Mary Brown", "Sean O'Brien", "Dr. Who", "3D Studio", `Dwayne "The Rock" Johnson`, "Давид", "Jason", "Renée O'Neil"}
+	names := []string{"Mary Ann Lee", "Mary Brown", "Sean O'Brien", "Dr. Who", "3D Studio", `Dwayne "The Rock" Johnson`, "Давид", "Jason", "Renée O'Neil", "Alex Jason", "Ajas"}
 	for i, name := range names {
 		addPerson(t, db, name, i)
 	}
-	for i := range 15 {
+	for i := range 13 {
 		addPerson(t, db, fmt.Sprintf("Person %d", i), len(names)+i)
 	}
 	runRoomBrowser(t, db, "room-people", token)

@@ -28,11 +28,20 @@ customElements.define("ping-people", class extends HTMLElement {
     input.focus()
 
     combobox(input, async signal => {
-      if (!input.value.trim()) return
+      const term = input.value.trim().toLowerCase()
+      if (!term) return
       const query = new URLSearchParams({query:input.value})
       const response = await fetch("/autocompletable/users?" + query, {signal, headers:{Accept:"application/json"}})
       if (!response.ok || response.redirected) return
       const people = await response.json()
+      // Enter picks the first result. Prefer a name prefix, then a later
+      // word, while keeping substring matches available for selection.
+      function rank(user) {
+        const name = user.name.toLowerCase()
+        if (name.startsWith(term)) return 0
+        return name.replace(/\s/g, " ").includes(" " + term) ? 1 : 2
+      }
+      people.sort((a,b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
       return people.filter(user => !selected.has(String(user.value))).map(user => {
         const label = document.createElement("span")
         label.append(portrait(user), " ", user.name)
