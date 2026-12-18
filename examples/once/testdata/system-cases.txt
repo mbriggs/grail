@@ -1,9 +1,9 @@
 # Once system test file and lines | Grail web TestBrowser suffixes | scope or remaining difference
 boosting_messages 9,18,34,60 | Composer | Add, remove and retain draft selection across edits and other users' boosts
 catching_up_after_a_dropped_connection 14,26,45 | CatchUp | Stop the socket, hold history, interleave POST and live delivery
-catching_up 8 | MissedMessages,CatchUp | More than one page and overlapping deliveries. Once also injects an early DOM copy
+catching_up 8 | MissedMessages,CatchUp | Replace an early DOM copy and reconcile overlapping deliveries across pages
 catching_up 22,37 | MissedMessages | Keep real editors across 85 missed posts and beyond the 300-post window
-catching_up 54 | MissedMessages | Read the gap from storage. Once also injects edits and deletes into held stream fragments
+catching_up 54 | MissedMessages | Edit and delete real posts across a gap. Check committed order on paging, jumping to latest and sending from a permalink. Once sorts injected fragments
 choosing_a_color_scheme 8,35 | Appearance | Device preference, override, tab changes and first paint
 closing_notifications 12,18,24 | Presence | Stub notification objects, real read events across browsers
 composer 9,17,32,53,61,73,152,163,177 | Composer | Send, formatting, drafts, mentions, tables and replies

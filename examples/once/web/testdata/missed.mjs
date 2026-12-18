@@ -1,5 +1,5 @@
 import {cableConnection} from "./connection.mjs"
-import {messageAction, post, readers, replace} from "./actions.mjs"
+import {deleteFrom, messageAction, post, readers, replace} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -25,6 +25,16 @@ try {
   await paused
   try {
     for (let i=0;i<45;i++) await post(page, "Missed " + i)
+    // Once inserts a stale copy of the 43rd message before catch-up.
+    // Use the actual server ID and ensure the refresh replaces its contents.
+    const early = await page.locator("article").filter({hasText:"Missed 42"}).getAttribute("id")
+    await other.locator("#messages_room_1").evaluate((timeline,id) => {
+      const copy = document.createElement("article")
+      copy.id = id
+      copy.dataset.messageId = id.slice("message_".length)
+      copy.textContent = "Early copy"
+      timeline.append(copy)
+    }, early)
   } finally {
     resume()
   }
@@ -32,6 +42,8 @@ try {
   await other.waitForSelector("[data-connected]",{state:"attached"})
   const actual = await other.locator("article [dir=auto]").allTextContents()
   assert.deepEqual(actual,["Anchor", ...Array.from({length:45},(_,i)=>"Missed " + i)])
+  assert.equal(await other.locator("article").count(), actual.length)
+  assert.equal(await other.getByText("Early copy").count(), 0)
   // Follow the oldest message into a window which still has a gap.
   const opening = other.waitForEvent("websocket")
   await other.locator("article").first().locator(".permalink").click()
@@ -41,13 +53,25 @@ try {
   const arrival = (await opening).waitForEvent("framereceived", {
     predicate: frame => String(frame.payload).includes("Held until the gap closes")
   })
+  await post(page, "Original while held")
+  await messageAction(page.locator("article").filter({hasText:"Original while held"}), "Edit message")
+  const editing = page.locator("article lexxy-editor [contenteditable=true]")
+  await editing.filter({hasText:"Original while held"}).waitFor()
+  await replace(editing, "Edited while held")
+  await editing.press("Control+Enter")
+  await page.locator("article message-content").filter({hasText:"Edited while held"}).waitFor()
+  await post(page, "Deleted while held")
+  const removed = await page.locator("article").filter({hasText:"Deleted while held"}).getAttribute("data-message-id")
+  await deleteFrom(page, page.request, "/rooms/1/messages/"+removed)
   await post(page, "Held until the gap closes")
   await arrival
   await other.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(await other.getByText("Held until the gap closes").count(), 0)
+  assert.equal(await other.getByText(/while held/).count(), 0)
   await other.getByText("Later messages").scrollIntoViewIfNeeded()
   await other.getByText("Held until the gap closes").waitFor()
-  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), [...actual,"Held until the gap closes"])
+  const caughtUp = [...actual, "Edited while held", "Held until the gap closes"]
+  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), caughtUp)
   await other.reload()
   await other.waitForSelector("[data-connected]",{state:"attached"})
   await other.getByText("Jump to latest").click()
@@ -56,11 +80,24 @@ try {
   await other.getByText("Held until the gap closes").waitFor()
   await other.getByText("Earlier messages").scrollIntoViewIfNeeded()
   await other.getByText("Anchor",{exact:true}).waitFor()
-  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), [...actual,"Held until the gap closes"])
-  // Use the actual consumer to interrupt the reader without navigating.
+  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), caughtUp)
   await other.locator("article").last().getByRole("button",{name:"Message options"}).click()
   assert.equal(await other.getByRole("link", {name:"Edit message"}).count(), 0)
   await other.keyboard.press("Escape")
+  // Return to the permalink and send across the gap as in Once. The
+  // confirmed send must follow the current tail without resurrecting deletes.
+  await other.locator("article").first().locator(".permalink").click()
+  await other.locator("article.search-highlight").getByText("Anchor").waitFor()
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  assert.equal(await other.getByText("Edited while held").count(), 0)
+  const composer = other.locator("#composer [contenteditable=true]")
+  await composer.pressSequentially("Mine")
+  await composer.press("Enter")
+  await other.locator("article message-content").getByText("Mine",{exact:true}).waitFor()
+  assert.deepEqual((await other.locator("article [dir=auto]").allTextContents()).slice(-3), [...caughtUp.slice(-2),"Mine"])
+  assert.equal(await other.getByText("Deleted while held").count(), 0)
+
+  // Use the actual consumer to interrupt the reader without navigating.
   await post(other, "Before draft")
   const own = other.locator("article").filter({hasText:"Before draft"})
   await messageAction(own, "Edit message")
@@ -71,7 +108,6 @@ try {
   await own.getByText("Before draft").waitFor()
   await post(page, "Someone else's newer post")
   await other.getByText("Someone else's newer post").waitFor()
-  const composer = other.locator("#composer [contenteditable=true]")
   await composer.pressSequentially("Unsent")
   await composer.press("ArrowUp")
   assert.equal(await composer.textContent(), "Unsent")
