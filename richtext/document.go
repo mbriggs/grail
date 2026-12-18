@@ -118,8 +118,8 @@ func (d Document) Display(labels map[string]string, fallback string) (Content, e
 // Inline describes one visible reference in the sanitized document.
 // A repeated ID can appear in different contexts. InCode includes pre.
 type Inline struct {
-	ID, Label               string
-	InQuote, InLink, InCode bool
+	ID, Label      string
+	InLink, InCode bool
 }
 
 // DisplayWith calls render only for visible slots. An empty fragment

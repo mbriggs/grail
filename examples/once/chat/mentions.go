@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html/template"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -57,23 +57,6 @@ func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error
 	}
 	preview, err := signed.New[opengraph.Preview]("campfire/preview", key)
 	return attachmentKeys{avatars, user, emoji, file, preview}, err
-}
-
-// Quote issues a reference only for the file the reader actually saw.
-func (ref AttachmentRef) Quote(ctx context.Context, db *sql.DB) (string, error) {
-	var id string
-	if err := sqlite.ScanRow(ctx, db, "SELECT f.file_id FROM message_files f"+fileAccess+" AND f.file_id=?", ref.args(), &id); err != nil {
-		return "", err
-	}
-	keys, err := attachmentSigners(ctx, db)
-	if err != nil {
-		return "", err
-	}
-	token, err := keys.file.Sign(id, time.Time{})
-	if err != nil {
-		return "", err
-	}
-	return "file." + token, nil
 }
 
 type UserSearch struct {
@@ -264,8 +247,9 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, 
 
 type attachments struct {
 	previews
-	avatars accounts.AvatarPaths
-	images  map[string]inlineImage
+	avatars   accounts.AvatarPaths
+	fileSizes map[string]int64
+	images    map[string]inlineImage
 }
 
 // Deduplicate signature checks across the page, but never share a visibility
@@ -312,7 +296,7 @@ const attachmentLabels = `WITH wanted(room,id) AS (
  JOIN chat_directory u ON u.id=m.user_id
  UNION ALL SELECT w.room,w.id,':'||e.name||':',0,NULL,NULL,'' FROM wanted w
  CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'
- UNION ALL SELECT w.room,w.id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END,NULL,NULL,''
+ UNION ALL SELECT w.room,w.id,f.filename,f.byte_size,NULL,NULL,''
  FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)
  JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
 
@@ -328,9 +312,9 @@ func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64
 	defer rows.Close()
 	for rows.Next() {
 		var id, name, bio string
-		var room, message int64
+		var room, size int64
 		var user, version sql.NullInt64
-		if err := rows.Scan(&room, &id, &name, &message, &user, &version, &bio); err != nil {
+		if err := rows.Scan(&room, &id, &name, &size, &user, &version, &bio); err != nil {
 			return err
 		}
 		labels[room][id] = name
@@ -343,8 +327,8 @@ func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64
 				return err
 			}
 			a.images[id] = inlineImage{src: path, title: accounts.UserTitle(name, bio)}
-		} else if message != 0 {
-			a.images[id] = inlineImage{src: fmt.Sprintf("/rooms/%d/messages/%d/attachment?preview&file=%s", room, message, strings.TrimPrefix(id, "file:"))}
+		} else if strings.HasPrefix(id, "file:") {
+			a.fileSizes[id] = size
 		}
 	}
 	return rows.Err()
@@ -399,21 +383,34 @@ func (b messageBody) editable() (richtext.Content, error) {
 	})
 }
 
+// Once uses number_to_human_size with three significant digits.
+func fileSize(bytes int64) string {
+	if bytes == 1 {
+		return "1 Byte"
+	}
+	if bytes < 1024 {
+		return strconv.FormatInt(bytes, 10) + " Bytes"
+	}
+	n := float64(bytes)
+	var unit string
+	for _, unit = range []string{"KB", "MB", "GB", "TB", "PB", "EB"} {
+		n /= 1024
+		if n < 1024 {
+			break
+		}
+	}
+	scale := math.Pow10(2 - int(math.Log10(n)))
+	return strconv.FormatFloat(math.Round(n*scale)/scale, 'f', -1, 64) + " " + unit
+}
+
 func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, error) {
 	if ref.InCode {
 		return "", nil
 	}
 	id, label := ref.ID, ref.Label
 	if strings.HasPrefix(id, "file:") {
-		name := template.HTMLEscapeString(label)
-		if !ref.InQuote {
-			return template.HTML(`<span class="attachment__name">` + name + `</span>`), nil
-		}
-		var image string
-		if src := a.images[id].src; src != "" {
-			image = `<img loading="lazy" alt="" src="` + template.HTMLEscapeString(src) + `">`
-		}
-		return template.HTML(`<span class="quoted-file">` + image + name + `</span>`), nil
+		return template.HTML(`<span class="attachment__name">` + template.HTMLEscapeString(label) +
+			`</span> <span class="attachment__size">` + fileSize(a.fileSizes[id]) + `</span>`), nil
 	}
 	if card, ok := a.previews[id]; ok {
 		if ref.InLink {
@@ -466,7 +463,7 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 
 func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
 	cards := previews{}
-	a := attachments{previews: cards, images: make(map[string]inlineImage)}
+	a := attachments{previews: cards, fileSizes: make(map[string]int64), images: make(map[string]inlineImage)}
 	bodies, err := a.resolve(ctx, db, roomAt, sources, archiveHost)
 	if err != nil {
 		return nil, err

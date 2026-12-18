@@ -231,8 +231,6 @@ func (w *writer) slot(n *html.Node, token string) error {
 		switch parent.DataAtom {
 		case atom.A:
 			at.InLink = true
-		case atom.Blockquote:
-			at.InQuote = true
 		case atom.Pre, atom.Code:
 			at.InCode = true
 		}

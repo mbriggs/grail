@@ -45,5 +45,3 @@ campfire-audio:not([hidden]) { display: flex; gap: .6rem; align-items: center }
 campfire-audio input { min-width: 0; flex: 1; accent-color: #075e62 }
 campfire-audio button { margin: 0 }
 campfire-audio span { font-variant-numeric: tabular-nums }
-
-.quoted-file img { display: block; max-width: 100%; max-height: 12rem }

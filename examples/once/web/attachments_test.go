@@ -17,6 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
@@ -95,18 +96,19 @@ func TestMessageFiles(t *testing.T) {
 	const preview = path + "?preview"
 	live := post(200, part)
 	file := messageFileID(t, db, 1)
-	quote := path + "?quote&file=" + file
+	download := path + "?file=" + file
 	pinned := preview + "&file=" + file
-	if got := reader.Get(quote, 200); !strings.HasPrefix(got.Body.String(), "file.") || got.Header().Get("Cache-Control") != "private, no-store" {
-		t.Fatal(got)
+	for _, target := range []string{download, download + "&quote", path + "?quote"} {
+		if got := reader.Get(target, 200); !bytes.Equal(got.Body.Bytes(), photo) {
+			t.Fatalf("expected original file at %s", target)
+		}
 	}
 	reader.Get(pinned, 200)
-	reader.Get(quote+"x", 404)
+	reader.Get(download+"x", 404)
 	reader.Get(pinned+"x", 404)
 	reader.Get(preview+"&file=", 404)
 	reader.Get(path+"?file=", 404)
 	reader.Get(path+"?file="+file+"&file=other", 404)
-	reader.Get(path+"?quote", 404)
 	for _, body := range []string{live, reader.Get("/rooms/1", 200).Body.String(), reader.Get("/rooms/1/messages/1", 200).Body.String()} {
 		if !strings.Contains(body, path+"?file="+file+"&amp;preview") || !strings.Contains(body, "campfire.png") ||
 			!strings.Contains(body, `class="message__attachment" width="284" height="312"`) {
@@ -151,7 +153,7 @@ func TestMessageFiles(t *testing.T) {
 	reader.Do(webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {readerToken}}, part), 404)
 	reader.Get(path, 404)
 	reader.Get(preview, 404)
-	reader.Get(quote, 404)
+	reader.Get(download, 404)
 	reader.Get(pinned, 404)
 	author.Get(path, 200)
 }
@@ -179,8 +181,12 @@ func TestReplaceMessageFile(t *testing.T) {
 	}
 	check := func(name, caption string) {
 		t.Helper()
+		stored, err := chat.Messages.Find(t.Context(), db, 1)
+		if err != nil || stored.Body != caption {
+			t.Fatalf("stored body %q, want %q: %v", stored.Body, caption, err)
+		}
 		body := reader.Get(path, 200).Body.String()
-		if !strings.Contains(body, caption) || !strings.Contains(body, name) || reader.Get(file, 200).Body.String() != name {
+		if (caption != "" && strings.Contains(body, caption)) || !strings.Contains(body, name) || reader.Get(file, 200).Body.String() != name {
 			t.Fatal(body)
 		}
 	}
@@ -212,6 +218,7 @@ func TestReplaceMessageFile(t *testing.T) {
 	stale.Header.Set("Range", "bytes=0-2")
 	reader.Do(stale, 404)
 	edit(author, "third.txt", 302, "")
+	check("third.txt", "")
 	if strings.Contains(reader.Get(path, 200).Body.String(), "Changed") {
 		t.Fatal("explicitly cleared caption survived")
 	}
@@ -220,10 +227,7 @@ func TestReplaceMessageFile(t *testing.T) {
 	}
 	for _, caption := range []string{"New text", ""} {
 		author.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {token}, "message[body]": {caption}}, 302)
-		body := reader.Get(path, 200).Body.String()
-		if strings.Contains(body, "New text") != (caption != "") || reader.Get(file, 200).Body.String() != "third.txt" {
-			t.Fatal(body)
-		}
+		check("third.txt", caption)
 	}
 }
 

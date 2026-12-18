@@ -26,6 +26,7 @@ try {
   assert.equal(response.status(),302)
   const file = 'a[download="draft.txt"]'
   await other.locator(file).waitFor()
+  assert.doesNotMatch(await other.locator("#message_"+id+" message-content").textContent(), /Original/)
   // A later post on this room's ordered stream proves the edit has arrived.
   await post(other,"After attachment")
   await page.locator("article").filter({hasText:"After attachment"}).waitFor()

@@ -6,9 +6,37 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 )
+
+func TestInlineFileSize(t *testing.T) {
+	for size, want := range map[int64]string{
+		0: "0 Bytes", 1: "1 Byte", 1023: "1023 Bytes", 1024: "1 KB",
+		1280: "1.25 KB", 12800: "12.5 KB", 12928: "12.6 KB",
+		1048575: "1020 KB", 1048576: "1 MB", 1e9: "954 MB", 1 << 60: "1 EB",
+	} {
+		if got := fileSize(size); got != want {
+			t.Errorf("%d: got %s, want %s", size, got, want)
+		}
+	}
+}
+
+// Existing rich text can contain a signed file even though the composer
+// only creates standalone uploads.
+func fileToken(t *testing.T, db *sql.DB, id string) string {
+	t.Helper()
+	keys, err := attachmentSigners(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := keys.file.Sign(id, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "file." + token
+}
 
 func TestQuotedFileIdentity(t *testing.T) {
 	db, _ := presenceDB(t)
@@ -35,10 +63,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(file, err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
-	token, err := ref.Attachment(file).Quote(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	token := fileToken(t, db, file)
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
 	body := `<blockquote><action-text-attachment sgid="` + token + `" content="forged"></action-text-attachment></blockquote>`
 	inline := `<div>Here: <action-text-attachment sgid="` + token + `"></action-text-attachment></div>`
@@ -48,7 +73,8 @@ func TestQuotedFileIdentity(t *testing.T) {
 	}
 	before, quoted, ok := strings.Cut(string(bodies[0].content.HTML), "<blockquote>")
 	if !ok || !strings.Contains(before, `<span class="attachment__name">image.png</span>`) ||
-		strings.Contains(before, "<img") || !strings.Contains(quoted, "<img") {
+		strings.Contains(before, "<img") || strings.Contains(quoted, "<img") ||
+		!strings.Contains(quoted, `<span class="attachment__name">image.png</span>`) {
 		t.Fatal(before, quoted)
 	}
 	for _, tc := range []struct {
@@ -60,7 +86,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		}
 	}
 	live, err := (Draft{Body: body}).Publish(ctx, db, 1, 1, render)
-	if err != nil || !strings.Contains(string(live), "attachment?preview&amp;file="+file) || strings.Contains(string(live), "forged") || strings.Contains(string(live), token) {
+	if err != nil || strings.Contains(string(live), "attachment?") || !strings.Contains(string(live), "image.png") || strings.Contains(string(live), "forged") || strings.Contains(string(live), token) {
 		t.Fatal(string(live), err)
 	}
 	reply := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: 2}
@@ -74,7 +100,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(detail, err)
 	}
 	exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1")
-	if _, err := ref.Attachment(file).Quote(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, _, err := ref.Attachment(file).File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if _, err := ref.Attachment(file).Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
@@ -105,8 +131,8 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if _, err := ref.Attachment(file).Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale preview", err)
 	}
-	if _, err := ref.Attachment(file).Quote(ctx, db); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal("stale quote", err)
+	if _, _, err := ref.Attachment(file).File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("stale download", err)
 	}
 	if _, err := reply.Update(ctx, db, Draft{Body: body}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("stale editor", err)

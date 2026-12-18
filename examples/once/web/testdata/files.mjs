@@ -1,4 +1,3 @@
-import {messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -57,6 +56,7 @@ try {
   const postWithPicture = page.locator('article:has(a.message-file[download="picture.png"])')
   const picture = postWithPicture.locator("a.message-file")
   await picture.locator("img").evaluate(img=>img.decode())
+  assert.equal(await postWithPicture.locator("message-file .reply").count(),0)
   for (const name of ["big.png","bad.png"]) {
     await page.locator(".message--failed").filter({hasText:name}).getByRole("button",{name:"Dismiss"}).click()
     assert.equal((await status.textContent()).includes("Could not confirm delivery"),name==="big.png")
@@ -187,40 +187,7 @@ try {
     release()
   }
   await page.locator("dialog.lightbox").waitFor({state:"detached"})
-  const reply = page.getByRole("button",{name:"Reply"})
-  // An old lookup must not restore a quote after editing, even if the
-  // composer has returned to the same empty value.
-  for (const {clear,failed} of [{clear:false},{clear:true},{clear:true,failed:true}]) {
-    const held = Promise.withResolvers()
-    await page.route("**/attachment?file=*&quote=*", async route => {
-      await held.promise
-      if (failed) return route.fulfill({status:404})
-      await route.continue()
-    },{times:1})
-    const lookup = page.waitForRequest(req=>req.url().includes("&quote="))
-    await reply.click()
-    await lookup
-    try {
-      await editor.pressSequentially("Keep typing")
-      assert.ok(await reply.isDisabled())
-      if (clear) await clearDraft()
-    } finally {
-      held.resolve()
-    }
-    await page.locator(".reply:enabled").waitFor()
-    assert.equal((await editor.textContent()).trim(),clear ? "" : "Keep typing")
-    assert.doesNotMatch(await status.textContent(), /Could not quote/)
-    if (!clear) await clearDraft()
-  }
-  async function clearDraft() {
-    await editor.press("ControlOrMeta+a")
-    await editor.press("Backspace")
-    await page.waitForFunction(() => document.querySelector("#composer").isBlank)
-  }
-  await reply.click()
-  await editor.locator("blockquote").filter({hasText:"picture.png"}).waitFor()
-  assert.equal((await editor.locator("blockquote").textContent()).trim(),"picture.png")
-  assert.equal(await editor.locator("img").count(),0)
+  await editor.pressSequentially("Notes for the team")
   for (const type of ["paste","drop"]) {
     await editor.evaluate((node,type)=>{
       const files = new DataTransfer()
@@ -233,20 +200,8 @@ try {
   assert.equal(await picked.locator("img").count(),0)
   await send.click()
   for (const name of ["paste","drop"]) await page.locator('article a[download="'+name+'.txt"]').waitFor()
-  await page.locator("article blockquote").filter({hasText:"picture.png"}).waitFor()
-  const preview = page.locator("article blockquote .quoted-file img").first()
-  await preview.evaluate(img=>img.decode())
-  assert.match(await preview.getAttribute("src"), /attachment\?preview&file=[a-f0-9]{32}$/)
-  const pinned = await preview.getAttribute("src")
-  const quoted = page.locator("article").filter({has:page.locator(".quoted-file")})
-  await messageAction(quoted, "Edit message")
-  const edit = page.locator("article lexxy-editor [contenteditable=true]")
-  await edit.locator("blockquote").filter({hasText:"picture.png"}).waitFor()
-  await edit.press("Control+End")
-  await edit.pressSequentially("Still here")
-  await edit.press("Control+Enter")
-  await quoted.filter({hasText:"Still here"}).waitFor()
-  assert.equal(await preview.getAttribute("src"), pinned)
+  const sent = page.locator("article").filter({hasText:"Notes for the team"})
+  const notes = page.locator("#"+await sent.getAttribute("id"))
   assert.equal(uploads,5)
   // The server limit can change while a tab remains open.
   await input.evaluate(node => node.dataset.limit = "0")
@@ -295,19 +250,20 @@ try {
   await assertShared("other.png",other)
   await close.click()
   // A second client adds a file while this reader has the text menu open.
-  const options = quoted.getByRole("button",{name:"Message options"})
+  const options = notes.getByRole("button",{name:"Message options"})
   await options.click()
-  const menu = quoted.locator(".message__actions-menu")
+  const menu = notes.locator(".message__actions-menu")
   await menu.getByRole("button",{name:"Reply"}).waitFor()
-  const path = await quoted.getByText("View message").getAttribute("href")
+  const path = await notes.getByText("View message").getAttribute("href")
   const csrf = await page.locator("form:has(#composer) [name=authenticity_token]").inputValue()
   const result = await context.request.patch(url+path,{maxRedirects:0,multipart:{
     authenticity_token:csrf, "message[attachment]":file("added.png")
   }})
   assert.equal(result.status(),302)
-  await quoted.locator('a[download="added.png"]').waitFor()
+  await notes.locator('a[download="added.png"]').waitFor()
   await menu.waitFor({state:"hidden"})
-  await quoted.getByRole("button",{name:"Reply"}).waitFor()
+  assert.doesNotMatch(await notes.locator("message-content").textContent(), /Notes for the team/)
+  assert.equal(await notes.locator("message-file .reply").count(),0)
   await options.click()
   await menu.getByRole("link",{name:"Download"}).waitFor()
   assert.equal(await menu.getByRole("button",{name:"Reply"}).count(),0)
@@ -353,7 +309,7 @@ try {
   await panel.getByRole("button",{name:"Delete message"}).click()
   assert.equal(confirmation,"Are you sure you want to delete this message?")
   await panel.getByRole("link",{name:"Close editor and discard changes"}).click()
-  await quoted.locator('a[download="added.png"]').waitFor()
+  await notes.locator('a[download="added.png"]').waitFor()
   await editor.press("ArrowUp")
   await panel.locator('a[download="other.png"]').waitFor()
   await editor.press("ArrowUp")
@@ -365,14 +321,13 @@ try {
     authenticity_token:csrf, "message[attachment]":{...file("updated.png"),buffer:other}
   }})
   assert.equal(changed.status(),302)
-  for (const old of [...stale, url+pinned]) {
+  for (const old of stale) {
     assert.equal((await context.request.get(old)).status(),404,old)
   }
   await page.reload()
   const updated = page.locator('article a.message-file[download="updated.png"]')
   await updated.locator("img").evaluate(img=>img.decode())
   assert.deepEqual(await (await context.request.get(await updated.evaluate(a=>a.href))).body(),other)
-  await page.locator("article blockquote").filter({hasText:"[file unavailable]"}).waitFor()
   // The standalone page has no enclosing article for a stream to remove.
   const added = page.locator('article a.message-file[download="added.png"]')
   await added.waitFor()

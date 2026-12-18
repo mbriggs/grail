@@ -74,9 +74,8 @@ check on each read. `DisplayWith` accepts trusted inline HTML from your
 renderer, so escape user input there.
 
 The renderer receives a `richtext.Inline` for each visible occurrence.
-Use `InLink` to avoid nesting anchors, `InCode` to keep labels inside
-`code` and `pre`, and `InQuote` to recognize a `blockquote`. Returning
-empty HTML displays the escaped label.
+Use `InLink` to avoid nesting anchors and `InCode` to keep labels inside
+`code` and `pre`. Returning empty HTML displays the escaped label.
 
 ```go
 return doc.DisplayWith(labels, "unavailable", func(ref richtext.Inline) (template.HTML, error) {

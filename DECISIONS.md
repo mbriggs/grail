@@ -2318,13 +2318,14 @@ changes, and one batched query resolves visible references without
 fetching file bytes. [Verification](COVERAGE.md#quoted-files) covers
 replacement, access changes and stale editors.
 
-The SQLite port gives each upload a random 128-bit ID. Choosing Reply
-costs one request and two reads for access and the signing key. A
-dedicated signing purpose separates files from mentions. The existing
-batch query resolves both without another round trip. Keeping file
-identity in the application preserves the same public rich text API.
-The generated record gains a field and its column helpers. Build and
-render costs remain unmeasured.
+SQLite follows [Once’s menu](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39).
+Only text messages offer Reply. This removes the extra signing endpoint
+and the race between a file lookup and typing a new draft. For existing
+rich text, the [blob partial](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/active_storage/blobs/_blob.html.erb)
+shows the name and size even inside a blockquote. The same batched
+lookup that resolves mentions checks the room and random 128-bit file
+ID. It reads no preview data. No caller needs a quote flag on
+`richtext.Inline`.
 
 ### D74. What authorizes a delayed dependent deletion?
 

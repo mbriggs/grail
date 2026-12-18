@@ -28,14 +28,6 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 	}
 	message := chat.MessageRef{Viewer: c.Viewer, Room: c.roomID, ID: id}
 	ref := message.Attachment(file)
-	if query.Has("quote") {
-		token, err := ref.Quote(ctx, c.DB)
-		if err != nil {
-			return nil, err
-		}
-		c.Header().Set("Cache-Control", "private, no-store")
-		return web.RenderText(token, 200), nil
-	}
 	if query.Has("preview") {
 		data, err := ref.Preview(ctx, c.DB)
 		if err != nil {

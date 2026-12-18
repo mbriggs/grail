@@ -150,8 +150,8 @@ func TestInlineContext(t *testing.T) {
 	}
 	out, err := doc.DisplayWith(map[string]string{"x": "<file>"}, "?", render)
 	want := []Inline{
-		{ID: "x", Label: "<file>", InQuote: true, InLink: true, InCode: true},
-		{ID: "x", Label: "<file>", InQuote: true},
+		{ID: "x", Label: "<file>", InLink: true, InCode: true},
+		{ID: "x", Label: "<file>"},
 		{ID: "x", Label: "<file>", InCode: true},
 		{ID: "x", Label: "<file>"},
 	}

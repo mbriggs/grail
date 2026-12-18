@@ -605,7 +605,6 @@ name. Inside code blocks and inline code it stays text.
 Open **Message options** (•••) in a room to react, copy a link or
 reply to text. Authors and administrators can edit from the same menu.
 For files, the menu offers a download and, on supported devices, sharing.
-Choose **Reply** beside a file to quote it.
 
 Choose **New boost** (+) for up to 16 characters. Start with a non-space
 character. A custom emoji counts as its full name including both colons.
@@ -700,8 +699,10 @@ The browser saves text drafts only.
 An author or administrator can also send a multipart PATCH to
 `/rooms/1/messages/42` with `message[attachment]` to replace the file.
 Omit `message[body]` to keep the caption, supply a new caption to change
-both together, or send an empty string to clear it. A message without
-a file still requires text.
+both together, or send an empty string to clear it. The timeline shows
+the file alone. Search still uses the stored caption, falling back to
+the filename when the caption is empty. A message without a file still
+requires text.
 
 Set `MAX_ATTACHMENT_SIZE=25MB` before startup to change the 1 MiB
 default. Units use powers of 1024. Fractions such as `1.5 GB` round
@@ -751,9 +752,8 @@ available for files the browser cannot share. If the download
 takes too long for the browser to open the share sheet, tap again while
 the viewer is open to share the downloaded copy. Each download
 checks current room membership. Deleting the message removes its
-original and preview. Choose **Reply** to quote a file. The editor
-shows its name. The posted reply includes a preview when available.
-Outside a blockquote, an embedded file shows just its name.
+original and preview. Files already embedded in rich text show their
+name and size, including inside blockquotes. The editor shows the name.
 On the next render a rename updates the label, while deleting or
 replacing the original shows `[file unavailable]`. A quote cannot
 carry a file into another room.
@@ -784,7 +784,7 @@ only affects presentation. All original files keep binary download headers.
 The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
 On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
 to keep Enter for new lines and use Control/Command + Enter to send.
-On touch screens, tap **Send**. Choose **Reply** to quote a message
+On touch screens, tap **Send**. Choose **Reply** to quote a text message
 with its author and permalink. Following the citation opens the original
 in the current tab. External message links open a new tab. Quoting a
 custom emoji copies the shortcode. It follows the current image for that name and stays readable

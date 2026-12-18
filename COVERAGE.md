@@ -4779,9 +4779,17 @@ retains the original file row. Skipping reindexing in the SQLite
 edit path left the old filename searchable and failed the test.
 Removing the room predicate with a Go overlay let a dual member reuse a
 quote and failed the test. Two migration round trips preserved the file
-parts and previews. [Chromium](examples/once/web/testdata/files.mjs)
-holds a quote request while typing, then posts and edits a fresh quote
-and checks the preview URL still identifies the original file.
+parts and previews.
+
+Once’s three inline file helper tests passed 14 assertions. The
+[Rails room probe](examples/once/testdata/grail_attachment_edit_test.rb)
+with a prepared JPEG rendered `moon.jpg` and `12.5 KB`
+without an image. The new [card check](examples/once/web/testdata/files.mjs)
+failed on the extra Reply button before its removal. The [editor check](examples/once/web/testdata/inline-file.mjs)
+starts from stored markup and checks the reference after editing and
+deletion of the original. All five attachment scenarios passed in
+Chromium. At 390 and 1280 pixels the image occupied 142 × 156 pixels
+without an extra button. The surrounding room and composer still differ.
 
 [Campfire replies](examples/campfire/media_test.go) originally returned
 404 for a file reference request. The [editor](examples/campfire/web/assets/editor.js)
@@ -5971,8 +5979,8 @@ The combined Once web, Inventory and view archives grew 0.36% against
 Once’s menu, boost and offline removal suites passed 10 tests with
 80 assertions. Its file
 menu at 390 and 1280 CSS pixels used eight reactions and New boost in
-three columns, then download, share and copy. Grail keeps visible labels
-and the existing separate file quote action. The old Quick boost control
+three columns, then download, share and copy. Grail keeps visible labels.
+The old Quick boost control
 failed the first Message options click. Chromium checks lazy creation,
 reopening, dismissal, clipboard contents, editing permissions and file
 bytes delivered to a simulated share sheet. TestBrowserComposer caught
@@ -6575,7 +6583,9 @@ overlay rewriting them. It checks changed and shortened files and webhook
 cancellation. TestQuotedFileIdentity checks that old links expire even
 when the bytes match. Both ports rebuilt a stale 533×800 preview from
 Rails’ rotated JPEG and served a 16,385-pixel banner without a preview.
-TestReplaceMessageFile checks omitted, changed and
+The two Rails attachment probes passed 51 assertions. Once retains
+the body after a file edit but shows only the file. TestReplaceMessageFile
+checks storage and display separately for omitted, changed and
 cleared captions, filename indexing, permissions and rollback on broadcast
 failure. Chromium caught an open text menu surviving a streamed file edit.
 The Once browser check passed 11 assertions. At 390 and 1280 pixels,
@@ -6651,8 +6661,8 @@ Campfire icon at 142 × 156. Chromium screenshots exposed extra padding
 around Grail's image. TestBrowserMessageFiles checks the card width and
 holds the preview request open to check the reserved space (previously
 0 × 0). A wider clock made the card 143.27 pixels wide. The test checks
-both the live clock and a two-digit hour. The comparison covers the attachment only. Room content, theme
-and Grail's file reply button differ. TestMessageFiles checks dimensions
+both the live clock and a two-digit hour. The comparison covers the
+attachment only. Room content and theme differ. TestMessageFiles checks dimensions
 in the live response, room and permalink. TestRepairPreviews measures an
 older poster with its original removed. TestBrowserMessageMedia holds a
 64 × 64 poster and checks the 32 × 32 player in Chromium, Firefox and WebKit.

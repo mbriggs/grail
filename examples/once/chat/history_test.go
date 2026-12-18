@@ -167,7 +167,7 @@ func TestHistoryPreviews(t *testing.T) {
 		t.Fatalf("%d inline files, %d reads: %v", len(bodies), probe.reads, err)
 	}
 	for i, b := range bodies {
-		if got := string(b.content.HTML); got != `<div>Here: <span class="attachment__name">`+posts[i].Filename+`</span></div>` {
+		if got := string(b.content.HTML); got != `<div>Here: <span class="attachment__name">`+posts[i].Filename+`</span> <span class="attachment__size">0 Bytes</span></div>` {
 			t.Fatal(got)
 		}
 	}

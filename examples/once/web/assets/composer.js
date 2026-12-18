@@ -28,29 +28,13 @@ export function compose(timeline, beginPost, signal) {
       editor.selection.placeCursorAtTheEnd()
     }, {once:true})
   }
-  // Editing and clearing a draft invalidates a pending file quote too.
-  let revision = 0
-  editor.addEventListener("lexxy:change", () => revision++)
   field.replaceWith(editor)
   toggle.hidden = false
   timeline.dataset.replies = ""
-  timeline.addEventListener("click", async event => {
+  timeline.addEventListener("click", event => {
     if (!event.target.matches(".reply")) return
     if (!editor.isBlank && !confirm("Replace your unsent draft with this reply?")) return
-    const request = ++revision
-    const current = () => request === revision && editor.isConnected && !signal.aborted
-    const button = event.target
-    button.disabled = true
-    try {
-      const content = await quote(button.closest("article"))
-      if (!current()) return
-      editor.value = content
-    } catch {
-      if (current()) status.textContent = "Could not quote this file. Try again."
-      return
-    } finally {
-      button.disabled = false
-    }
+    editor.value = quote(event.target.closest("article"))
     editor.focus()
     editor.selection.placeCursorAtTheEnd()
   })
@@ -435,24 +419,8 @@ function previews(editor) {
   })
 }
 
-async function quote(message) {
+function quote(message) {
   const body = message.querySelector("[dir=auto]").cloneNode(true)
-  for (const prior of body.querySelectorAll(".quoted-file")) prior.replaceWith(prior.textContent)
-  const file = body.querySelector("message-file")
-  if (file) {
-    const link = file.querySelector("a[download]")
-    const url = new URL(link.href)
-    url.searchParams.set("quote", "")
-    const response = await fetch(url, {redirect:"error"})
-    if (!response.ok) throw new Error("File unavailable")
-    const slot = document.createElement("action-text-attachment")
-    slot.setAttribute("sgid", await response.text())
-    slot.setAttribute("content-type", "application/vnd.campfire.file")
-    const name = document.createElement("span")
-    name.textContent = link.download
-    slot.setAttribute("content", name.outerHTML)
-    file.replaceWith(slot)
-  }
   const linkPreview = body.querySelector(".og-embed a")?.href
   for (const card of body.querySelectorAll(".og-embed")) card.remove()
   if (linkPreview && !body.textContent.trim()) body.textContent = linkPreview

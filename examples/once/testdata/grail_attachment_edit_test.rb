@@ -1,6 +1,34 @@
 require "test_helper"
 
 class GrailAttachmentEditTest < ActionDispatch::IntegrationTest
+  test "only a standalone file has a preview and only text offers Reply" do
+    host! "once.campfire.test"
+    sign_in :david
+    room = rooms(:watercooler)
+    file = room.messages.create_with_attachment!(creator: users(:david),
+      attachment: fixture_file_upload("moon.jpg", "image/jpeg"))
+    blob = file.attachment.blob
+    blob.variant(resize_to_limit: [1024, 768]).processed
+    body = %(<blockquote><action-text-attachment sgid="#{blob.attachable_sgid}"></action-text-attachment></blockquote>)
+    quote = room.messages.create!(creator: users(:david), body: body)
+
+    get room_url(room)
+    assert_response :success
+    assert_select "#message_#{file.id}" do
+      assert_select "img.message__attachment"
+      assert_select "a[title=Download]"
+      assert_select "button[title=Share]"
+      assert_select "[title=Reply]", count: 0
+    end
+    assert_select "#message_#{quote.id} blockquote" do
+      assert_select ".attachment__name", text: "moon.jpg"
+      assert_select ".attachment__size", text: "12.5 KB"
+      assert_select "img", count: 0
+    end
+    menu = css_select("script[data-messages-target=actionsMenuTemplate]").first
+    assert_select Nokogiri::HTML5.fragment(menu.text), "button[title=Reply]"
+  end
+
   test "edit the file and caption independently" do
     host! "once.campfire.test"
     sign_in :david
@@ -12,6 +40,12 @@ class GrailAttachmentEditTest < ActionDispatch::IntegrationTest
     assert_redirected_to path
     assert_equal "moon.jpg", message.reload.attachment.filename.to_s
     assert_equal "Keep me", message.plain_text_body
+    get path
+    assert_response :success
+    assert_select "#presentation_message_#{message.id}" do |elements|
+      assert_includes elements.first.text, "moon.jpg"
+      refute_includes elements.first.text, "Keep me"
+    end
 
     assert_changes -> { message.reload.attachment.blob.id } do
       patch path, params: { message: { attachment: fixture_file_upload("moon.jpg", "image/jpeg") } }

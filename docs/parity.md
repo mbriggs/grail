@@ -849,11 +849,12 @@ configuration. Once defaults to unlimited and logs invalid values.
 Grail rejects a file over the configured limit with 400 or an oversized
 request with 413. Once returns 422 for a rejected attachment.
 [Once's attachment menu](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39)
-offers Download and Share. Once only offers Reply without an attachment.
-Grail matches the menu but adds a separate Reply button on the
-[attachment card](../examples/once/web/templates/messages/_attachment.html.grail).
+offers Download and Share. [Campfire](../examples/once/web/testdata/files.mjs)
+likewise offers Reply only on messages without an attachment.
 The [Once helper tests](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/test/helpers/messages_helper_test.rb#L134-L160)
-cover displaying files already embedded in rich text. Grail resolves
+cover files already embedded in rich text. The [inline file test](../examples/once/web/testdata/inline-file.mjs)
+checks that a prepared image inside a blockquote shows its name and
+size without loading a preview. Grail resolves
 signed references only in the original room and invalidates them on
 replacement or deletion.
 [Media playback](../examples/once/web/testdata/media.mjs) exercises

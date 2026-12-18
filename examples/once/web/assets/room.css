@@ -220,17 +220,6 @@ form:not(.formatting) #composer lexxy-toolbar { display: none }
 #latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }
 
 [data-replies] message-actions .reply { display: inline }
-[data-replies] message-content message-file > .reply {
-  display: inline;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: var(--color-text-subtle);
-  font-size: .75rem;
-  background: transparent;
-  text-decoration: underline;
-  cursor: pointer;
-}
 #outbox .message { margin-left: auto; opacity: .65 }
 #outbox .message--failed { opacity: 1; border: 1px solid #a21b1b }
 #outbox .lexxy-content { white-space: pre-wrap }

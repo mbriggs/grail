@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
 )
@@ -313,11 +314,44 @@ func TestBrowserMessageFiles(t *testing.T) {
 		db, token, _ := twoReaders(t)
 		runRoomBrowser(t, db, "files", token)
 	})
+	t.Run("existing inline file", inlineFile)
 	t.Run("failed uploads", uploadFailures)
 	t.Run("changes during editing", func(t *testing.T) {
 		db, token, second := twoReaders(t)
 		runRoomBrowser(t, db, "file-changes", token, second)
 	})
+}
+
+func inlineFile(t *testing.T) {
+	db, session, _ := twoReaders(t)
+	ctx := t.Context()
+	// Reproduce Once's prepared variant fixture, including a signed rich
+	// text reference that the current composer cannot create.
+	icon, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'','file',1);
+ INSERT INTO message_files(message_id,filename,byte_size,media_type,preview) VALUES(1,'moon.jpg',12800,'image/jpeg',?)`, icon); err != nil {
+		t.Fatal(err)
+	}
+	key, err := accounts.SigningSecret(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := signed.New[string]("campfire/message-file", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := files.Sign(messageFileID(t, db, 1), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `<blockquote><action-text-attachment sgid="file.` + token + `"></action-text-attachment></blockquote>`
+	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,'quote',2)", body); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "inline-file", session)
 }
 
 func uploadFailures(t *testing.T) {

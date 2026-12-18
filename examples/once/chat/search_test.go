@@ -215,10 +215,7 @@ func TestSearchRooms(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	token, err := (MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}).Attachment(file).Quote(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	token := fileToken(t, db, file)
 	// An archived body can carry the same valid tokens into a different room.
 	tag := func(token string) string {
 		return `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
