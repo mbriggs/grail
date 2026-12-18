@@ -182,8 +182,9 @@ any independent Grail guarantees as framework tests.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and
   [mid-render revocation](../actioncable/revocation_test.go) checks at
   cutover. They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
-  from SQLite. Run on PostgreSQL as well as SQLite. Compare application
-  code, generated code, query counts and build costs. Remove the PostgreSQL
+  from SQLite. Run on PostgreSQL as well as SQLite. Refresh the
+  [code, query and build comparison](research/builds.md#campfire-cutover)
+  if the workloads change before removal. Remove the PostgreSQL
   fixture and its links only after the cutover checks pass.
 
 ### Final phase — read both Campfire applications end to end

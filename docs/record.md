@@ -743,8 +743,12 @@ construction only.
 
 ### Fixed compile workloads
 
-Run `bin/bench-compile` for the Campfire chat package or
+Run `bin/bench-compile` for [Campfire chat](../examples/campfire/chat) or
 `bin/bench-compile scale` for [100 generated tables](../recordgen/testdata/benchschema/main.go).
+Chat now targets SQLite with accounts built as a dependency. The historical
+PostgreSQL measurements used the prototype at `3e6a95e3` or earlier.
+Use the [cutover comparison](research/builds.md#campfire-cutover) when
+comparing the two applications.
 Each run invokes the Go compiler directly with dependencies already built.
 That excludes generation, dependency compilation, vet, linking and test
 execution. Use the same toolchain, flags and worker count for both sides.

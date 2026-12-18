@@ -204,6 +204,51 @@ after a ban. Removing the status filter or joining on room ID instead
 of user ID each admitted a banned member and failed the test. Omitting
 the first room grant broke the registration rollback regression.
 
+## Campfire cutover
+
+At `3e6a95e3` the PostgreSQL prototype and SQLite port have different
+scope. For example, imports and Open Graph account for 1,388 lines in
+the port. Compare the cost of working on each application. These totals
+cannot isolate a driver change or establish feature parity.
+
+| Measure | PostgreSQL prototype | SQLite port |
+| --- | ---: | ---: |
+| Handwritten production Go lines | 6,432 | 12,720 |
+| Of those, web package | 3,522 | 4,344 |
+| Generated record lines | 2,983 | 5,150 |
+| Other generated Go lines | 6 | 57 |
+| Chat compile median s (range) | 8.07 (7.42–8.65) | 8.58 (8.29–9.00) |
+| Chat archive MB / symbols | 213.43 / 397,896 | 228.08 / 440,928 |
+| Root executable MB / packages | 57.28 / 335 | 94.16 / 387 |
+| Warm edit through link median s (range) | 16.96 (16.89–17.86) | 18.73 (18.19–18.95) |
+| Peak process group RSS range GB | 2.71–2.89 | 2.92–3.01 |
+
+Count tracked Go lines outside tests and testdata, including separate
+commands. The root executable excludes the port’s standalone worker.
+Use Go 1.27.5 on darwin/arm64 with `GOMAXPROCS=3`. Run
+`GRAIL_BENCH_RUNS=3 bin/bench-compile chat` at the baseline for PostgreSQL
+and with the updated script for SQLite. The compiler reads warm
+dependencies, including the port’s separate 164.84 MB accounts archive.
+
+Warm each application root with `go build -p=3 -o "$out" .`. Alternate
+the order of three build pairs. Use `-overlay` to insert one, two and
+three blank lines before the first function in chat’s `message.go`
+(prototype) or `messages.go` (port). This measures a source edit with
+unchanged signatures. Sample summed process group RSS every 80 ms plus
+`ps` overhead. Shared pages can count twice and short peaks can be missed.
+Units are decimal. The port’s chat archive grew 7% while the linked edit
+took about 10% longer. Account edits and cold builds remain unmeasured.
+
+For 1, 20, 40 and 41 boosted messages, TestTimelineQueries traced nine
+PostgreSQL calls per room visit. [TestRoomQueries](../../examples/campfire/web/history_test.go)
+counted seven SQLite statements including BEGIN and COMMIT. Both held
+on repeat visits. The [Rails probe](../../examples/campfire/testdata/grail_room_queries_test.rb)
+at `8a58768a38d3` counted 24, 61, 101 and 101 uncached SQL events on
+first reads and 0, 0, 93 and 93 on repeats. Rails and SQLite rendered
+distinct custom emoji on posts and boosts. The prototype used plain
+boosts. These counters test how reads grow with page size. They measure
+neither latency nor equivalent database work.
+
 ## Application and tool dependencies
 
 For the same checkout and toolchain, build the first onboarding shops
