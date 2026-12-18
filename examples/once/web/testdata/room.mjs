@@ -95,6 +95,7 @@ try {
     await tab.locator(".message__avatar img").evaluate(img => img.decode())
     assert.ok(await tab.locator(".permalink time").getAttribute("datetime"))
   }
+  await page.getByRole("button",{name:"Message options"}).click()
   await page.getByRole("link",{name:"View message"}).click()
   await page.getByRole("link",{name:"Edit message"}).click()
   await page.getByLabel("Edit message",{exact:true}).fill("Edited <em>live</em>")

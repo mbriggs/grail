@@ -3,7 +3,7 @@
 		{% if data.Post.Filename != "" %}
 			{% render "messages/attachment", data.Post %}
 		{% else %}
-			{% render "shared/form", view.Submission(view.MessagePath(), "PATCH") do %}
+			{% render "shared/form", view.Submission(view.MessagePath(data.Post), "PATCH") do %}
 				<label for="edit_body_{{ data.Post.ID }}">Edit message</label>
 				<textarea{% if view.EditError != "" %} aria-invalid="true"{% end %} id="edit_body_{{ data.Post.ID }}" autofocus name="message[body]" required>{{ data.Editor }}</textarea>
 				<button class="save-edit btn btn--reversed btn--icon" aria-label="Save changes"><img src="/assets/check.svg" alt=""></button>
@@ -11,8 +11,8 @@
 		{% end %}
 		<div role="alert" class="error">{{ view.EditError }}</div>
 		<div class="message__edit-btns">
-			<a class="edit-close btn btn--icon" aria-label="Close editor and discard changes" href="{{ view.MessagePath() }}"><img src="/assets/remove.svg" alt=""></a>
-			{% render "shared/form", view.Submission(view.MessagePath(), "DELETE") do %}
+			<a class="edit-close btn btn--icon" aria-label="Close editor and discard changes" href="{{ view.MessagePath(data.Post) }}"><img src="/assets/remove.svg" alt=""></a>
+			{% render "shared/form", view.Submission(view.MessagePath(data.Post), "DELETE") do %}
 				<button class="btn btn--negative btn--icon" aria-label="Delete message" data-turbo-confirm="Are you sure you want to delete this message?"><img src="/assets/trash.svg" alt=""></button>
 			{% end %}
 		</div>

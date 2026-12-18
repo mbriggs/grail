@@ -138,15 +138,23 @@ message-meta { display: block; font-size: .8rem }
 :is([data-stream], #search-results) .message__avatar { position: absolute; top: 0; left: -1.8rem }
 :is([data-stream], #search-results) .message--me .message__avatar { left: auto; right: -1.8rem }
 .message--me message-meta { text-align: right }
+.message__meta { display: flex; align-items: center }
+.message--me .message__meta { flex-direction: row-reverse }
+@media (width >= 40em) {
+  [data-stream] .message { max-width: calc(100% - 4.125rem) }
+}
 .message__avatar { text-decoration: none }
 .message__body + turbo-frame:not(:has(.boost, .boost-form, .boost-draft)) { display: block; height: 0 }
 [data-stream] .message--threaded:not(.message--first-of-day) { margin-top: -1rem }
 .message--threaded :is(.message__avatar, .message__author) { display: none }
-[data-stream] .message--first-of-day { margin-top: 3.5rem }
-.message--first-of-day::before {
-  content: attr(data-day);
+[data-stream] .message--first-of-day { margin-top: 4.25rem }
+.message--first-of-day .message__day-separator {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   position: absolute;
-  bottom: calc(100% + 1rem);
+  margin: 0;
+  bottom: calc(100% + 1.125rem);
   left: -2rem;
   width: 100cqi;
   text-align: center;
@@ -154,9 +162,17 @@ message-meta { display: block; font-size: .8rem }
   white-space: nowrap;
   font-size: .8rem;
   font-weight: 600;
-  color: var(--color-text-subtle);
+  span {
+    padding: .66em 2.33ch;
+    background: var(--color-message-bg);
+    border-radius: 3em;
+  }
+  &::before, &::after {
+    content: "";
+    border-top: 2px solid var(--color-message-bg);
+  }
 }
-.message--me::before { left: auto; right: -2rem }
+.message--me .message__day-separator { left: auto; right: -2rem }
 .message__body { display: block }
 .message__body-content--editing .message__attachment { max-height: 10rem; object-fit: contain }
 .message__edit-btns { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem }
@@ -179,7 +195,6 @@ message-meta { display: block; font-size: .8rem }
     lexxy-toolbar { display: none }
   }
 }
-.message__body > a { font-size: .75rem; color: var(--color-text-subtle); margin-right: .5rem }
 lexxy-editor, .lexxy-content, .lexxy-prompt-menu {
   --lexxy-color-canvas: var(--color-bg);
   --lexxy-color-text: var(--color-text);

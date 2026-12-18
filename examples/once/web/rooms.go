@@ -136,7 +136,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 		return timeline{}, err
 	}
 	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
-	return timeline{feedback: messages, FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, nil
+	return timeline{feedback: messages, FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: string(roomMessages(id)), Posts: posts}, nil
 }
 
 type Sidebars struct{ ApplicationController }

@@ -144,8 +144,12 @@ func (c *Messages) Edit(context.Context) (chat.MessageDetail, error) {
 	return c.detail, nil
 }
 
-func (c *Messages) MessagePath() string {
-	return c.Paths.Nested(c.roomID, "messages").Show(c.ref.ID)
+func roomMessages(room int64) web.Paths {
+	return web.Paths("/rooms").Nested(room, "messages")
+}
+
+func (ApplicationHelper) MessagePath(post chat.Post) string {
+	return roomMessages(post.RoomID).Show(post.ID)
 }
 
 func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Response, error) {
@@ -237,7 +241,7 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 		c.detail.Editor = c.draft.Body
 		return editMessage.Render(c, c.detail, http.StatusUnprocessableEntity), nil
 	}
-	return c.respond(payload, err, c.found(c.MessagePath()))
+	return c.respond(payload, err, c.found(roomMessages(c.roomID).Show(c.ref.ID)))
 }
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {

@@ -19,6 +19,16 @@ try {
     return page
   }
   const page = await visit(reader,"/rooms/"+room)
+  const plain = await browser.newPage({javaScriptEnabled:false,storageState:await page.context().storageState()})
+  await plain.goto(page.url())
+  const card = plain.locator("[data-stream] article").first()
+  await card.getByRole("button",{name:"Message options"}).click()
+  const detail = card.getByRole("link",{name:"View message"})
+  const target = await detail.getAttribute("href")
+  await detail.click()
+  await plain.waitForURL(url+target)
+  assert.equal(await plain.getByRole("button",{name:"Message options"}).count(),0)
+  await plain.close()
   await page.locator("[data-stream][data-connected]").waitFor()
   const messages = page.locator("[data-stream] article")
   const metadata = article => article.evaluate(node => ({
@@ -32,17 +42,40 @@ try {
     row.querySelector(".permalink time")?.textContent
   ])), [[true,false,"11:59 PM"],[true,true,"12:00 AM"],[false,true,"12:05 AM"],[false,false,"12:10 AM"]])
   const first = await metadata(messages.first())
+  const days = page.locator("[data-stream] .message__day-separator:visible")
+  assert.deepEqual(await days.allTextContents(),["January 1, 2030","January 2, 2030"])
   assert.equal(first.profile,"/users/1")
   assert.equal(Date.parse(first.stamp),Date.parse("2030-01-02T04:59:00Z"))
   await messages.first().locator(".message__avatar img").evaluate(img => img.decode())
   for (const width of [390,1280]) {
     await page.setViewportSize({width,height:844})
     await messages.first().scrollIntoViewIfNeeded()
+    const single = messages.nth(3)
+    const bubble = await single.boundingBox()
+    const options = single.getByRole("button",{name:"Message options"})
+    const button = await options.boundingBox()
+    const author = await single.locator(".message__author").boundingBox()
+    // Once's single-line posts measure 69px on mobile and 66px on desktop.
+    assert.ok(bubble.height < 75, JSON.stringify(bubble))
+    if (width < 640) {
+      assert.ok(button.y < author.y+author.height && button.y+button.height > author.y)
+    } else {
+      assert.ok(button.x >= bubble.x+bubble.width && button.x+button.width <= width)
+    }
+    assert.equal(await single.getByRole("link",{name:"View message"}).count(),0)
+    await options.focus()
+    assert.equal(await options.evaluate(el => getComputedStyle(el).opacity),"1")
+    await options.press("Enter")
+    await single.getByRole("link",{name:"View message"}).waitFor()
+    await page.keyboard.press("Escape")
+    await single.locator("message-actions").waitFor({state:"hidden"})
+    await options.blur()
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"authors-"+width+".png"})
   }
   // A Turbo removal can arrive before the matching Cable event.
   await messages.nth(1).evaluate(node => node.remove())
   await messages.nth(1).and(page.locator(".message--first-of-day:not(.message--threaded)")).waitFor()
+  assert.deepEqual(await days.allTextContents(),["January 1, 2030","January 2, 2030"])
   const addBoost = article => article.getByRole("link",{name:"Add a boost"})
   const last = messages.last()
   assert.equal(await addBoost(last).count(),0)

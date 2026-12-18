@@ -1,12 +1,12 @@
 <message-file data-file="{{ data.FileID }}" data-type="{{ data.MediaType }}">
 	{% if data.Audio() %}
 		<campfire-audio data-duration="{{ data.Duration }}" data-name="{{ data.Filename }}">
-			<audio controls preload="none"><source type="{{ data.MediaType }}" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment"></audio>
+			<audio controls preload="none"><source type="{{ data.MediaType }}" src="{{ view.MessagePath(data) }}/attachment"></audio>
 		</campfire-audio>
 	{% end %}
 	{% if data.Video() %}
-		<video controls playsinline preload="none" aria-label="{{ data.Filename }}" {% if data.HasPreview %}poster="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview"{% end %} src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment{% if data.HasPlayback %}?playable{% end %}"></video>
+		<video controls playsinline preload="none" aria-label="{{ data.Filename }}" {% if data.HasPreview %}poster="{{ view.MessagePath(data) }}/attachment?preview"{% end %} src="{{ view.MessagePath(data) }}/attachment{% if data.HasPlayback %}?playable{% end %}"></video>
 	{% end %}
-	<a class="message-file" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment" download="{{ data.Filename }}">{% if data.Image() %}<img class="message__attachment" src="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
+	<a class="message-file" href="{{ view.MessagePath(data) }}/attachment" download="{{ data.Filename }}">{% if data.Image() %}<img class="message__attachment" src="{{ view.MessagePath(data) }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
 	<button type="button" class="reply" hidden>Reply</button>
 </message-file>

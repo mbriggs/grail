@@ -15,8 +15,33 @@
 .boost-form .lexxy-prompt-menu { position: absolute; inset: auto auto 100% 0; z-index: 3; max-height: 10rem; overflow-y: auto; background: white; color: black; list-style: none; padding: .3rem }
 .boost-form .lexxy-prompt-menu:empty { display: none }
 .boost-form [aria-selected=true] { background: #e6f1ed }
-.message__options-btn { display: none }
-[data-stream] .message__options-btn { display: inline; margin: 0; padding: .4rem; background: transparent; color: inherit; border: 0; cursor: pointer }
+.message__day-separator, .message__options-btn { display: none }
+[data-stream] .message__options-btn {
+  display: block;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  width: 2.125rem;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 1rem;
+  cursor: pointer;
+
+  @media (width >= 40em) {
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 2.125rem;
+  }
+}
+@media (width >= 40em) {
+  .message--me .message__options-btn { left: auto; right: 100% }
+}
+@media (hover: hover) and (pointer: fine) {
+  .message:not(:hover, :focus-within, :has(:popover-open)) .message__options-btn { opacity: 0 }
+}
 message-actions {
   background: var(--color-bg);
   color: var(--color-text);

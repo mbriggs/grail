@@ -5881,7 +5881,8 @@ The tiny card went from 400 B and 14 allocations to 440 B and 12.
 The combined Once web, Inventory and view archives grew 0.36% against
 4f90e22 via overlay. Rebuild time was unmeasured.
 
-Once’s four message menu system tests passed 26 assertions. Its file
+Once’s menu, boost and offline removal suites passed 10 tests with
+80 assertions. Its file
 menu at 390 and 1280 CSS pixels used eight reactions and New boost in
 three columns, then download, share and copy. Grail keeps visible labels
 and the existing separate file quote action. The old Quick boost control
@@ -5890,12 +5891,14 @@ reopening, dismissal, clipboard contents, editing permissions and file
 bytes delivered to a simulated share sheet. Search and standalone pages
 expose no options button.
 
-The room now supplies one menu template. Each message keeps its edit link
-for the keyboard shortcut. Native popovers handle dismissal and positioning.
-The message-specific frame targets and file actions stay in Campfire.
-Against ca2d52b, assets and templates grew by 68 lines and browser
-tests by 53. Framework code, public APIs, generated code and query paths
-were unchanged. Build cost and browser allocations were unmeasured.
+Once’s single-line posts measured 69px on mobile and 66px on desktop.
+TestBrowserSearch caught a 92px post with a separate row for actions.
+It checks menu placement, keyboard access, local day headings after
+deletion and navigation without JavaScript. A native popover holds
+Grail’s standalone message link and the edit shortcut. The room supplies
+one menu template. Cards, attachments and forms share a message path
+through web.Paths.Nested. The denser timeline needs twelve later posts
+in TestBrowserCatchUp to exercise edits below the viewport.
 
 [Boost frames](examples/once/web/boosts_test.go) cover forged authors,
 CSRF, hidden messages, redirects and removal. Chromium checks selection,

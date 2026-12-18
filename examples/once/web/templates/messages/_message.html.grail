@@ -1,12 +1,15 @@
 <article class="message" id="message_{{ data.ID }}" data-message-id="{{ data.ID }}" data-creator="{{ data.CreatorID }}" data-client-message-id="{{ data.ClientID }}">
+	<h2 class="message__day-separator"><span></span></h2>
 	<turbo-frame id="edit_message_{{ data.ID }}" class="message__body">
-		{% render "messages/meta", data %}
-		{% render "messages/presentation", data %}
-		<a data-turbo="false" href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}">View message</a>
-		<button type="button" class="message__options-btn" aria-label="Message options" popovertarget="actions_{{ data.ID }}">•••</button>
+		<header class="message__meta">
+			{% render "messages/meta", data %}
+			<button type="button" class="message__options-btn" aria-label="Message options" popovertarget="actions_{{ data.ID }}">•••</button>
+		</header>
 		<message-actions popover id="actions_{{ data.ID }}">
-			<a class="edit-message" hidden href="/rooms/{{ data.RoomID }}/messages/{{ data.ID }}/edit">Edit message</a>
+			<a data-turbo="false" href="{{ view.MessagePath(data) }}">View message</a>
+			<a class="edit-message" hidden href="{{ view.MessagePath(data) }}/edit">Edit message</a>
 		</message-actions>
+		{% render "messages/presentation", data %}
 	</turbo-frame>
 	{% render "boosts/list", data %}
 </article>

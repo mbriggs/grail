@@ -176,8 +176,10 @@ try {
     const offset = () => reading.evaluate(node => node.getBoundingClientRect().top)
     await reading.waitFor()
     // Leave room below the reader so scroll clamping cannot hide a jump.
-    for (let i=0;i<7;i++) await send(other,"Later "+width+" "+i)
-    await posts.filter({hasText:"Later "+width+" 6"}).waitFor()
+    const later = Array.from({length:12}, (_,i) => "Later "+width+" "+i)
+    for (const line of later) await send(other,line)
+    const below = later.at(-1)
+    await posts.filter({hasText:below}).waitFor()
     await tab.evaluate(() => {
       document.documentElement.style.overflowAnchor = innerWidth < 500 ? "none" : "auto"
     })
@@ -201,7 +203,6 @@ try {
     await other.getByRole("button",{name:"Delete message"}).click()
     await target.waitFor({state:"detached"})
     await stable("deletion")
-    const below = "Later "+width+" 6"
     assert.ok(await posts.filter({hasText:below}).evaluate(node => node.getBoundingClientRect().top >= innerHeight))
     await revise(below,below+" beneath".repeat(15))
     await posts.filter({hasText:below+" beneath"}).waitFor()

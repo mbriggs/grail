@@ -16,6 +16,7 @@ customElements.define("message-meta", class extends HTMLElement {
     post.classList.toggle("message--me", post.dataset.creator === post.parentElement.dataset.viewer)
     if (!post.parentElement.hasAttribute("data-stream")) return
     post.dataset.day = day.format(sent)
+    post.querySelector(".message__day-separator span").textContent = post.dataset.day
     post.dataset.sent = sent.getTime()
     group(post)
     group(post.nextElementSibling)
@@ -64,7 +65,7 @@ customElements.define("message-actions", class extends HTMLElement {
       if (!this.querySelector("form")) {
         this.append(document.getElementById("quick-boosts").content.cloneNode(true))
         const menu = this.querySelector(".message__actions-menu")
-        menu.append(this.querySelector(".edit-message"))
+        menu.append(...this.querySelectorAll(":scope > a"))
         const form = menu.querySelector("form")
         form.dataset.turboFrame = "boosting_message_" + article.dataset.messageId
         form.action = "/messages/" + article.dataset.messageId + "/boosts"
