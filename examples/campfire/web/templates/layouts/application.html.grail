@@ -7,8 +7,7 @@
 		{% end %}
 	</head>
 	<body>
-		<main id="main-content">{{ data }}</main>
-		{% render "shared/logo" %}
+		{% render "shared/main", data %}
 		{% render "shared/push" %}
 	</body>
 </html>

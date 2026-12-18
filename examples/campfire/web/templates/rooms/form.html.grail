@@ -20,7 +20,7 @@
 		<link rel="stylesheet" href="/assets/separators.css">
 		<link rel="stylesheet" href="/assets/room-access.css">
 	{% end %}
-	<nav id="nav">{% render "shared/back", data.Back %}</nav>
+	{% render "shared/back", data.Back %}
 	<section class="panel txt-align-center">
 		{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
 		{% if data.Editable %}

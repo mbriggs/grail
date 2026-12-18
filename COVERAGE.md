@@ -6217,10 +6217,13 @@ visit while preserving permalink position and leaving touch focus alone.
 Once also focused an empty editor on entry. Grail keeps the first Tab
 available for the skip link when there is no draft.
 
-Once's skip link put the next Tab inside the main area in live Chromium.
-Grail's main element also wraps the sidebar. The room link targets the
-message list directly. TestBrowserComposer checks first focus and the next
-Tab after Enter. It failed on the missing link before the change.
+In [Rails Campfire](examples/campfire/testdata/grail_profile_navigation_test.rb),
+Tab after the skip link reaches settings or search content. Grail panels
+collect navigation before main, like Rails `content_for :nav`. Rooms and
+search put navigation inside main, so their links target the message list
+and results directly. TestBrowserComposer, TestBrowserAccountSettings and
+TestBrowserSearch failed without the links. Search exercises ten recent
+queries at 375, 639, 640 and 1280 pixels.
 [Portraits](examples/campfire/web/portraits_test.go) cover signed links,
 initials, bot fallback, PNG replacement and conditional reads. Omitting
 the version change failed the second upload. Chromium decodes the live

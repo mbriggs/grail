@@ -1,4 +1,4 @@
-<nav id="nav">{% render "shared/back", "/account/edit" %}</nav>
+{% render "shared/back", "/account/edit" %}
 {% render "shared/notice", data.Notice %}
 <section class="panel panel--wide txt-align-center flex flex-column position-relative" style="view-transition-name: custom-styles">
 	<div class="panel__button">{% render "shared/translate", view.StyleHelp() %}</div>

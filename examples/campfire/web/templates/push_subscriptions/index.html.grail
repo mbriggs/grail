@@ -1,4 +1,4 @@
-<nav id="nav">{% render "shared/back", data.Back %}</nav>
+{% render "shared/back", data.Back %}
 <section class="panel panel--wide flex flex-column gap">
 	<h1 class="txt-align-center txt-large margin-none">{{ view.Heading }}</h1>
 	<div class="pad-inline fill-shade border-radius" id="push_subscriptions">

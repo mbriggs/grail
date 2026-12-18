@@ -2,7 +2,7 @@
 	<link rel="stylesheet" href="/assets/custom-emoji.css">
 	<link rel="stylesheet" href="/assets/separators.css">
 {% end %}
-<nav id="nav">{% render "shared/back", "/account/edit" %}</nav>
+{% render "shared/back", "/account/edit" %}
 <section class="panel flex flex-column gap">
 	<div class="custom-emoji__header">
 		{% render "shared/translate", view.EmojiHelp() %}

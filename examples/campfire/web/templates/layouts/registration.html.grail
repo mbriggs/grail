@@ -7,7 +7,6 @@
 		<script type="module" src="/assets/avatar-preview.js"></script>
 	</head>
 	<body class="signup">
-		<main id="main-content">{{ data }}</main>
-		{% render "shared/logo" %}
+		{% render "shared/main", data %}
 	</body>
 </html>

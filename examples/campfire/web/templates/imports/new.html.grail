@@ -1,7 +1,7 @@
 {% view.Append("head") do %}<link rel="stylesheet" href="/assets/imports.css">{% end %}
-<nav id="nav">
+{% view.Append("nav") do %}
 	<a class="btn" href="/account/edit"><img src="/assets/arrow-left.svg" alt="" width="20" height="20"><span class="for-screen-reader">Back to account settings</span></a>
-</nav>
+{% end %}
 <section class="panel import flex flex-column gap position-relative">
 	<div class="panel__button">{% render "shared/translate", view.ImportHelp() %}</div>
 	<header class="import__header txt-align-center pad-inline-double">

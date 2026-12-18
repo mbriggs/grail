@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="/assets/search.css">
 {% render "boosts/controls" %}
 {% render "messages/viewer" %}
+{% render "shared/skip", "search-results" %}
 <header class="search-tools">
 	{% if data.Query != "" %}
 		<h2><span>“{{ data.Query }}”</span> {{ len(data.Posts) }}</h2>
@@ -19,7 +20,7 @@
 		{% end %}
 	</nav>
 </header>
-<div id="search-results" data-viewer="{{ view.UserID }}">
+<div id="search-results" tabindex="-1" data-viewer="{{ view.UserID }}">
 	{% if len(data.Posts) == 0 %}
 		<img src="/assets/search.svg" alt="{% if data.Query != "" %}No messages found{% else %}Search messages{% end %}">
 	{% end %}

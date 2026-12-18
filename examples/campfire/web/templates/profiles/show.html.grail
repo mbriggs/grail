@@ -4,7 +4,8 @@
 	<script type="module" src="/assets/avatar-preview.js"></script>
 	<script type="module" src="/assets/logout.js"></script>
 {% end %}
-<nav id="nav">{% render "shared/back", view.BackPath() %}
+{% render "shared/back", view.BackPath() %}
+{% view.Append("nav") do %}
 	{% render "shared/form", view.Submission("/session", "DELETE") do %}
 		<input type="hidden" name="push_subscription_endpoint" id="push-endpoint">
 		<button class="btn">
@@ -12,7 +13,7 @@
 			<span class="for-screen-reader">Log out</span>
 		</button>
 	{% end %}
-</nav>
+{% end %}
 <section class="panel flex flex-column gap">
 	{% render "shared/install", view.Platform().InstallHelp() %}
 	<turbo-frame id="profile-avatar">

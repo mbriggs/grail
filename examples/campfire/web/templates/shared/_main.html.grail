@@ -1,0 +1,6 @@
+{% if view.Section("nav") != "" %}
+	{% render "shared/skip", "main-content" %}
+	<nav id="nav">{{ view.Section("nav") }}</nav>
+{% end %}
+<main id="main-content" tabindex="-1">{{ data }}</main>
+{% render "shared/logo" %}

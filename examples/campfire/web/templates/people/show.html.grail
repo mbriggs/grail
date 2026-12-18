@@ -1,7 +1,7 @@
-<nav id="nav">
-	{% render "shared/back", view.BackPath() %}
+{% render "shared/back", view.BackPath() %}
+{% view.Append("nav") do %}
 	{% if data.Self %}<a class="btn" href="/users/me/profile" referrerpolicy="same-origin"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">Edit my profile</span></a>{% end %}
-</nav>
+{% end %}
 <section class="panel txt-align-center">
 	<div class="flex flex-column gap{% if data.Banned %} banned{% end %}">
 		<figure class="avatar txt-xx-large center" style="background: white"><img src="{{ data.AvatarPath }}" alt="Profile avatar"></figure>

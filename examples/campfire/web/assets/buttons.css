@@ -220,3 +220,10 @@ button {
     display: block;
   }
 }
+
+.skip-navigation {
+  position: fixed;
+  inset: calc(4rem + env(safe-area-inset-top)) auto auto calc(1rem + env(safe-area-inset-left));
+  z-index: 11;
+}
+.skip-navigation:not(:focus) { clip-path: inset(50%); pointer-events: none }

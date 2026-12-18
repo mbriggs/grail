@@ -2,7 +2,7 @@
 	<link rel="stylesheet" href="/assets/separators.css">
 	<script type="module" src="/assets/avatar-preview.js"></script>
 {% end %}
-<nav id="nav">{% render "shared/back", "/account/bots" %}</nav>
+{% render "shared/back", "/account/bots" %}
 <section class="panel">
 	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
 	{% render "shared/upload", view.Submission(data.Action, data.Method) do %}
