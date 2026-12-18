@@ -4,12 +4,47 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 )
+
+// Rails retries without prepared statements above the PostgreSQL bind
+// limit. Grail can keep one array bind for the whole selection.
+func TestRailsMembershipBinds(t *testing.T) {
+	db, result := railsComparison(t, `
+ActiveRecord::Base.connection.execute("CREATE TABLE people(id bigint PRIMARY KEY);
+ INSERT INTO people VALUES (1),(2),(3),(4294967296)")
+class Person < ActiveRecord::Base; end
+puts [[], [2**32, 2, 2], (2..65537).to_a].map { |ids|
+  [Person.where(id: ids).order(:id).ids, Person.where.not(id: ids).order(:id).ids]
+}.to_json
+`)
+	large := make([]int64, 1<<16)
+	for i := range large {
+		large[i] = int64(i + 2)
+	}
+	inputs := [][]int64{nil, {1 << 32, 2, 2}, large}
+	var want [][2][]int64
+	if err := json.Unmarshal(result, &want); err != nil || len(want) != len(inputs) {
+		t.Fatal(string(result), err)
+	}
+	type person struct{}
+	id := arel.Column[person, int64]("id")
+	people := arel.From[person]("", "people").Order(id.Asc())
+	for i, values := range inputs {
+		p := arel.EqAny(id, values)
+		for j, filter := range []arel.Predicate[person]{p, p.Not()} {
+			got, err := record.Pluck(t.Context(), db, id.SelectFrom(people.Where(filter)))
+			if err != nil || !slices.Equal(got, want[i][j]) {
+				t.Fatalf("%d IDs, negated=%t: got %v, want %v: %v", len(values), j == 1, got, want[i][j], err)
+			}
+		}
+	}
+}
 
 func TestRailsMembership(t *testing.T) {
 	ctx := t.Context()

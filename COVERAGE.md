@@ -3251,13 +3251,14 @@ An open room keeps its original name, sole membership and preference when a
 proposed closed room has no members, a missing user or an inactive user.
 The last two cases also include a valid new user whose grant must roll back.
 
-[Active Record](internal/campfirepg/testdata/membership.rb) compares
-inclusion and exclusion of 65,536 IDs against three stored users. It
-checks a rejected association replacement and a successful replacement
-after deduplication. The raw duplicate list violates the same unique
-index. Rails can clear the association. Campfire requires a nonempty
-closed room. The large write runs through the Go domain operation,
-outside the HTTP form limits.
+[TestRailsMembershipBinds](record/membership_rails_test.go) compares
+EqAny and its negation with Active Record on PostgreSQL for empty lists,
+duplicates, bigint IDs and 65,536 distinct IDs. Binding SQL NULL for
+an empty array lost all four rows under negation and failed the test.
+The [association writer](internal/campfirepg/testdata/membership.rb)
+rejects missing IDs and can violate a unique index on duplicates.
+Rails Campfire uses filtered queries instead. The large write runs
+through the Go domain operation, outside the HTTP form limits.
 
 [BenchmarkMembershipBinds](arel/any_test.go) constructs a predicate
 and compiles one SELECT with 4,096 int32 IDs. Three 300 ms samples
