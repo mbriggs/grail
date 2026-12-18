@@ -373,3 +373,59 @@ func TestWebhookPlan(t *testing.T) {
 		t.Fatal(plan.String())
 	}
 }
+
+// Replay an external POST across both database commits. A bot can receive
+// the request again before the reply commits. A lost queue acknowledgement
+// after that commit must not send the request again.
+func TestWebhookRecovery(t *testing.T) {
+	ctx := t.Context()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload webhookPayload
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Message.ID != 1 {
+			t.Error("unexpected webhook message", payload.Message.ID, err)
+		}
+		calls.Add(1)
+		w.Header().Set("Content-Type", "text/plain")
+		io.WriteString(w, "pong")
+	}))
+	defer server.Close()
+	db, room, _ := webhookRoom(t, server.URL)
+	if _, err := (Draft{Body: "ping"}).Publish(ctx, db, room, 1, hookRender); err != nil {
+		t.Fatal(err)
+	}
+	poll := Webhooks(db, 1024, hookRender)
+	fail := func(q string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost write") {
+			t.Fatalf("expected a failed write: worked=%v, err=%v", ok, err)
+		}
+		// Advance only the affected job past its retry delay or lease.
+		if _, err := db.ExecContext(ctx, `DROP TRIGGER interrupt;
+ UPDATE grail_jobs_pending SET available_at=0 WHERE queue='bots.webhook'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fail(`CREATE TRIGGER interrupt BEFORE INSERT ON grail_cable_messages
+ BEGIN SELECT RAISE(ABORT,'lost write'); END`)
+	if n, err := Messages.Count(ctx, db); err != nil || n != 1 {
+		t.Fatal("reply survived failed broadcast", n, err)
+	}
+	fail(`CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending WHEN OLD.queue='bots.webhook'
+ BEGIN SELECT RAISE(ABORT,'lost write'); END`)
+	for _, want := range []bool{true, false} {
+		if ok, err := poll(ctx); ok != want || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	if n, err := Messages.Count(ctx, db); err != nil || n != 2 || calls.Load() != 2 {
+		t.Fatalf("messages=%d requests=%d err=%v", n, calls.Load(), err)
+	}
+	events, err := (cable.SQLite{DB: db}).Read(ctx, Topic(room), 0, 10)
+	if err != nil || len(events) != 2 || string(events[1].Payload) != "pong" {
+		t.Fatal("expected one broadcast reply", len(events), err)
+	}
+}

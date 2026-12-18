@@ -440,6 +440,9 @@ test notification** on your subscription. The worker sends room previews
 to offline members according to their notification settings. It removes
 expired subscriptions and reports failed deliveries. A provider failure
 on one device does not retry the entire room.
+If shutdown interrupts a delivery after the worker's grace period,
+the next worker reads the current recipients and starts the job again.
+Devices that already received the notification may receive it twice.
 
 The sidebar lists direct conversations by recent activity, followed by
 shared rooms in alphabetical order. A dot marks each unread room. On a

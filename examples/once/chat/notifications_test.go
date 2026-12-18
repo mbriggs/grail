@@ -11,8 +11,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
 )
@@ -291,5 +293,58 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 	}
 	if ok, err := poll(t.Context()); err != nil || ok {
 		t.Fatalf("extra push job, processed=%v err=%v", ok, err)
+	}
+}
+
+func TestPushWorkerShutdown(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := TestNotification(ctx, db, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stop after the last device starts. Exceeding the worker grace period
+	// must release the claim even when there is no next batch to read.
+	parent, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	started := false
+	interrupted := PushMessages(db, func(work context.Context, _ accounts.PushSubscription, _ []byte) error {
+		started = true
+		stop()
+		<-work.Done()
+		// Resolution redacts its underlying error, including cancellation.
+		return accounts.ErrPushEndpoint
+	})
+	worker := job.Worker{Queues: []job.Poll{interrupted}, Grace: time.Millisecond, OnError: func(err error) {
+		if !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+	}}
+	if err := worker.Run(parent); err != nil {
+		t.Fatal(err)
+	}
+	if !started {
+		t.Fatal("worker never attempted delivery")
+	}
+	var attempts int
+	if err := db.QueryRow("SELECT attempts FROM grail_jobs_pending WHERE queue='rooms.push' AND token IS NULL").Scan(&attempts); err != nil || attempts != 0 {
+		t.Fatalf("interrupted job was not released: attempts=%d, err=%v", attempts, err)
+	}
+
+	// A provider deadline while the worker is healthy is a device failure.
+	// Retrying that failure would also replay successful devices.
+	calls := 0
+	restarted := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error {
+		calls++
+		return context.DeadlineExceeded
+	})
+	for _, want := range []bool{true, false} {
+		if ok, err := restarted(ctx); ok != want || err != nil || calls != 1 {
+			t.Fatalf("after restart: worked=%v, deliveries=%d, err=%v", ok, calls, err)
+		}
 	}
 }

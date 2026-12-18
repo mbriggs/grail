@@ -152,6 +152,11 @@ func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 						return err
 					}
 					if err := deliver.send(ctx, db, d, batch.notice); err != nil {
+						// A stopped worker must release unfinished work, even
+						// if the provider wrapped or redacted the cancellation.
+						if ctx.Err() != nil {
+							return ctx.Err()
+						}
 						// One rejected device must not replay the room's other notifications.
 						report.Send(ctx, err, report.Options{Source: "campfire.push"})
 					}

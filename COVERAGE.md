@@ -6628,6 +6628,9 @@ DELETE with a SELECT produced three messages on replay instead of two.
 SQLite looks up mentions by both membership keys. Shared posts without
 references skip the lookup. Once’s message, bot and webhook checks passed
 44 tests with 139 assertions.
+TestWebhookRecovery forced a broadcast failure and then a failed queue
+acknowledgement. The bot received two POSTs for the same message.
+The room received one reply and one broadcast of that reply.
 Chromium selected a bot in the composer and saw the worker’s reply
 arrive in the open room without a reload.
 
@@ -7098,6 +7101,11 @@ stock shop checked cancellation. Two and four devices each required one
 badge read. On macOS a standalone Chrome 159 worker returned no native
 notifications with permission granted. Chrome's own notification backend
 passed three delivery runs. Chromium passed twice.
+
+TestPushWorkerShutdown stopped the worker inside the final device send.
+The original poll acknowledged the job and lost the notification.
+After grace expiry the worker now releases the claim with its attempt
+budget intact. A provider timeout on restart still finishes the job.
 
 Once push models passed 30 tests and 99 assertions. A separate delivery
 probe returned “David: Hi @Kevin”. TestRoomPush caught the missing @
