@@ -6175,6 +6175,14 @@ cases passed in Chrome (30 assertions). Separate Go overlays removing
 gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserMissedMessages
 respectively. The browser observes the socket frame before checking the DOM.
 
+TestMessageReachability replays five membership states on both engines.
+SQLite follows Once by paging the room independently of search results.
+Removing the room predicate from the cursor lookup returned a page for
+another room's cursor in both browser and bot requests. TestHistoryCursorReads
+checks indexed ranges in both directions. A populated plain-text page
+dropped from three reads to two, including boosts or the bot room count.
+The Once message, bot, room and pagination suites passed 71 tests.
+
 [TestBrowserCatchUp](examples/once/web/testdata/catch-up.mjs) sends from
 a permalink during a forward read and during the initial subscription
 read. The original client dropped the confirmed post in the first case.

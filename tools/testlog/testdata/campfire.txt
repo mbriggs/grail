@@ -17,6 +17,7 @@ examples/campfire.TestMessageEditRollback examples/once/web.TestMessageEditRollb
 examples/campfire.TestRequestReport examples/once/web.TestRequestReport
 examples/campfire.TestInvolvementCommit examples/once/chat.TestInvolvementCommit
 examples/campfire.TestRichMessageText examples/once/web.TestRichMessageText
+examples/campfire.TestMessageReachability examples/once/chat.TestMessageReachability examples/once/chat.TestHistoryCursorReads
 examples/campfire.TestSearches examples/once/web.TestSearches examples/once/chat.TestMessageSearch
 examples/campfire.TestRoomFormSubmissions examples/once/web.TestRoomFormSubmissions
 examples/campfire.TestRoomAdministration examples/once/web.TestRoomManagement examples/once/web.TestRoomPeople

@@ -38,6 +38,9 @@ func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
 	if err != nil {
 		return BotPage{}, err
 	}
+	if len(page.Posts) == 0 && (h.Before != 0 || h.After != 0) {
+		return BotPage{}, h.checkCursor(ctx, db)
+	}
 	if h.After == 0 {
 		slices.Reverse(page.Posts)
 	}

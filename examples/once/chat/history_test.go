@@ -26,13 +26,17 @@ func TestPermalinkPlan(t *testing.T) {
 // Count page reads and optionally commit a deletion on a second WAL connection.
 type historyProbe struct {
 	sqlite.DB
-	writer *sql.DB
-	reads  int
-	match  string
+	writer  *sql.DB
+	reads   int
+	match   string
+	observe func(string, ...any)
 }
 
 func (d *historyProbe) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
 	d.reads++
+	if d.observe != nil {
+		d.observe(q, args...)
+	}
 	if d.writer != nil && strings.Contains(q, d.match) {
 		if _, err := d.writer.ExecContext(ctx, "DELETE FROM messages WHERE id=1"); err != nil {
 			return nil, err

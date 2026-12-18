@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -259,22 +260,24 @@ const pageSize = 40
 func (h History) window(ctx context.Context, db sqlite.DB, query string, limit int) (*sql.Rows, error) {
 	args := []any{h.Viewer, h.Room}
 	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT ?"
-	if h.Before != 0 || h.After != 0 {
-		cursor, op := h.Before, "<"
+	if cursor := cmp.Or(h.After, h.Before); cursor != 0 {
+		op := "<"
 		if h.After != 0 {
-			cursor, op = h.After, ">"
+			op = ">"
 			order = " ORDER BY m.created_at,m.id LIMIT ?"
 		}
-		var stamp int64
-		err := sqlite.ScanRow(ctx, db, "SELECT m.created_at FROM messages m"+historyMembership+" AND m.id=?", []any{h.Viewer, h.Room, cursor}, &stamp)
-		if err != nil {
-			return nil, err
-		}
-		query += " AND (m.created_at,m.id) " + op + " (?,?)"
-		args = append(args, stamp, cursor)
+		query += " AND (m.created_at,m.id) " + op + " (SELECT created_at,id FROM messages WHERE room_id=?2 AND id=?)"
+		args = append(args, cursor)
 	}
-
 	return db.QueryContext(ctx, query+order, append(args, limit)...)
+}
+
+// A nonempty range proves the cursor exists in this room. At the end
+// of the range distinguish an empty page from a missing or foreign cursor.
+func (h History) checkCursor(ctx context.Context, db sqlite.DB) error {
+	var one int
+	return sqlite.ScanRow(ctx, db, "SELECT 1 FROM messages m"+historyMembership+" AND m.id=?",
+		[]any{h.Viewer, h.Room, cmp.Or(h.After, h.Before)}, &one)
 }
 
 func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
@@ -293,6 +296,9 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 		return nil, err
 	}
 	if len(posts) == 0 {
+		if h.Before != 0 || h.After != 0 {
+			return nil, h.checkCursor(ctx, db)
+		}
 		ok, err := Member(ctx, db, h.Viewer, h.Room)
 		if err != nil {
 			return nil, err
