@@ -6250,6 +6250,15 @@ Once keeps pending messages in the page. Campfire adds tab-local recovery
 on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
+When the POST committed but its reply was lost, reconnecting left an
+already delivered draft ready to send again. Chromium checks the editor
+and stored draft after confirmation for untouched, replaced and retyped
+text. An overlay that compared only the final text erased the retyped
+draft and failed the test. TestBrowserMessageFiles caught a size refusal clearing
+an earlier upload warning. Four live Once sending cases passed 43
+assertions. Once reconciles pending elements without restoring text
+into the composer.
+
 ### Compressed assets
 
 Rails' ActionDispatch::Static served the original Lexxy script for

@@ -100,6 +100,12 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
   const sounds = new Set(outbox.dataset.sounds.split(" "))
   const deliveryWarning = "Could not confirm delivery. Check the room before resending."
   const pending = new Map()
+  // A lost HTTP reply can be followed by a successful Cable delivery.
+  // Once edited, the draft belongs to the writer even if they undo.
+  let recovery
+  editor.addEventListener("lexxy:change", () => {
+    if (recovery && editor.value !== recovery.submitted) recovery = null
+  })
   new MutationObserver(records => {
     if (!pending.size) return
     for (const record of records) {
@@ -110,11 +116,17 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
   }).observe(timeline, {childList:true})
 
   function acknowledge(id) {
+    if (recovery && pending.get(id) === recovery && editor.value === recovery.submitted) editor.value = ""
+    dismiss(id)
+  }
+
+  function dismiss(id) {
     const entry = pending.get(id)
     if (!entry) return
+    if (entry === recovery) recovery = null
     entry.item.remove()
     pending.delete(id)
-    if (status.textContent === deliveryWarning && !outbox.querySelector(".message--failed")) status.textContent = ""
+    if (status.textContent === deliveryWarning && !outbox.querySelector("[data-unconfirmed]")) status.textContent = ""
   }
 
   function show(id, submitted, text) {
@@ -135,11 +147,14 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
 
   function failed(id, item, submitted, reason) {
     if (reason) item.querySelector(".lexxy-content").textContent += reason
-    else status.textContent = deliveryWarning
+    else {
+      item.dataset.unconfirmed = ""
+      status.textContent = deliveryWarning
+    }
     markFailed(id, item)
-    const [restore, dismiss] = item.querySelectorAll("button")
-    dismiss.hidden = false
-    dismiss.onclick = () => acknowledge(id)
+    const [restore, close] = item.querySelectorAll("button")
+    close.hidden = false
+    close.onclick = () => dismiss(id)
     item.querySelector("progress")?.remove()
     if (submitted === null) return
     restore.hidden = false
@@ -147,7 +162,7 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
       if (!editor.isBlank && editor.value !== submitted && !confirm("Replace your unsent draft?")) return
       editor.value = submitted
       editor.focus()
-      acknowledge(id)
+      dismiss(id)
     }
   }
 
@@ -192,7 +207,7 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
     }
     const files = takeFiles()
     if (editor.isBlank && !files.length) return
-    status.textContent = ""
+    status.textContent = outbox.querySelector("[data-unconfirmed]") ? deliveryWarning : ""
     for (const file of files) send(file)
     if (!editor.isBlank) send()
     editor.value = ""
@@ -249,7 +264,10 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
       } catch {
         if (!pending.has(id)) return
         failed(id, item, submitted)
-        if (!file && editor.isBlank && sending === 1) editor.value = submitted
+        if (!file && editor.isBlank && sending === 1) {
+          editor.value = submitted
+          recovery = pending.get(id)
+        }
       } finally {
         if (--sending === 0) form.removeAttribute("aria-busy")
       }

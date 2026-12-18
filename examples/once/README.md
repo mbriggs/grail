@@ -750,6 +750,12 @@ may have arrived outside the visible history. **Restore draft** recovers
 the formatted message and asks before replacing newer work. **Dismiss**
 removes the pending copy.
 
+If a send fails while the composer is empty, Campfire can put the text
+back for you. A late delivery confirmation clears that automatic copy
+while the room stays open. Editing the text or choosing **Restore draft**
+keeps it. A rejected file shows its size error beside its name. A delivery
+warning stays until all uncertain posts are confirmed or dismissed.
+
 If the room reconnects while a send is in flight, Campfire checks current
 history before showing a late confirmation. A post deleted in the meantime
 stays deleted.

@@ -38,9 +38,9 @@ try {
   const postWithPicture = page.locator('article:has(a.message-file[download="picture.png"])')
   const picture = postWithPicture.locator("a.message-file")
   await picture.locator("img").evaluate(img=>img.decode())
-  for (const name of ["bad.png","big.png"]) {
+  for (const name of ["big.png","bad.png"]) {
     await page.locator(".message--failed").filter({hasText:name}).getByRole("button",{name:"Dismiss"}).click()
-    assert.equal((await status.textContent()).includes("Could not confirm delivery"),name==="bad.png")
+    assert.equal((await status.textContent()).includes("Could not confirm delivery"),name==="big.png")
   }
   assert.equal(uploads,2)
   assert.equal(await page.locator("article").count(),1)
@@ -239,6 +239,21 @@ try {
   assert.equal(uploads,6)
   await rejected.getByRole("button",{name:"Dismiss"}).click()
   await input.evaluate(node => node.dataset.limit = "1048576")
+  // A second submission cannot resolve an earlier uncertain delivery.
+  fault = route => route.abort()
+  await input.setInputFiles(file("unknown.png"))
+  await send.click()
+  const unknown = page.locator(".message--failed").filter({hasText:"unknown.png"})
+  await unknown.waitFor()
+  await input.setInputFiles({...file("refused.png"),buffer:Buffer.alloc(1048577)})
+  await send.click()
+  const refused = page.locator(".message--failed").filter({hasText:"refused.png"})
+  await refused.waitFor()
+  assert.match(await status.textContent(),/Could not confirm delivery/)
+  await unknown.getByRole("button",{name:"Dismiss"}).click()
+  assert.equal(await status.textContent(),"")
+  await refused.getByRole("button",{name:"Dismiss"}).click()
+  fault = null
   assert.equal(await page.getByRole("button",{name:"Share drop.txt"}).count(),0)
   // Apply the installed iOS layout in Chromium. This tests visibility,
   // not device detection or the native share sheet.

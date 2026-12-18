@@ -56,6 +56,38 @@ try {
   }
   await room(1)
   await restored("Keep me")
+  // Lose the HTTP reply after commit. Cable's next snapshot is the
+  // first confirmation. Clear only an untouched automatic recovery.
+  for (const [text,draft] of [
+    ["Delivered despite loss",""],
+    ["Edited after loss","New work"],
+    ["Typed again","Typed again"]
+  ]) {
+    await cableConnection(tab,"disconnect")
+    await nextPost(path,async route => {
+      assert.ok((await route.fetch()).ok())
+      await route.abort()
+    })
+    await field.press("ControlOrMeta+a")
+    await field.pressSequentially(text)
+    await field.press("Enter")
+    const failed = tab.locator(".message--failed").filter({hasText:text})
+    await failed.waitFor()
+    await restored(text)
+    if (draft) {
+      await field.press("ControlOrMeta+a")
+      await field.pressSequentially(draft)
+    }
+    await cableConnection(tab,"connect")
+    await tab.locator("article").getByText(text,{exact:true}).waitFor()
+    await failed.waitFor({state:"detached"})
+    assert.equal(await field.textContent(),draft)
+    await room(1)
+    if (draft) await restored(draft)
+    else await empty()
+  }
+  await field.press("ControlOrMeta+a")
+  await field.pressSequentially("Keep me")
   let release
   const held = new Promise(resolve => { release = resolve })
   await nextPost(path, async route => {
