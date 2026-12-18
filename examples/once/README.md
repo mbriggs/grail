@@ -993,7 +993,7 @@ done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb
 bin/rails test \
   test/models/{first_run,room}_test.rb test/models/rooms/{direct,direct_concurrency,open}_test.rb \
-  test/channels/{room_messages_channel,application_cable/connection}_test.rb \
+  test/channels/{room_messages_channel,presence_channel,unread_rooms_channel,application_cable/connection}_test.rb \
   test/controllers/{first_runs,welcome,sessions,sessions/password_resets,users,accounts/join_codes}_controller_test.rb \
   test/controllers/{users/email_verifications,accounts,users/profiles,users/avatars}_controller_test.rb \
   test/controllers/messages_controller_test.rb:12:19:27:35:43:72:224:234:244:254:265:276 \

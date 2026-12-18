@@ -2,7 +2,7 @@
 application_cable/connection 4,12,16,22,30 | web.TestSocketSession | Valid, missing and invalid cookies, retained sessions for banned and deactivated users.
 application_cable/connection 38,51,63,77 | web.TestSocketSession,actioncable.TestSessionCheckInterval,actioncable.TestHeartbeat | Simulate silent revocation in SQLite. Test the minute boundary under virtual time and disconnect frames separately.
 application_cable/connection 88 | web.TestSocketSession | Rejection returns no heartbeat callback or remote subscription. No rejected connection stays registered.
-presence_channel 8,17,23,29 | web.TestPresenceIdentity | Authorize by session and room. Distinguish missing parameters, missing rooms and revoked membership.
+presence_channel 8,17,23,29 | web.TestPresenceIdentity,web.TestPrivateRoomStreams | Authorize by session and room. Distinguish missing parameters, missing rooms and an existing room the subscriber never joined.
 presence_channel 35,53,62 | chat.TestPresence | Track each tab's visit independently.
 presence_channel 43 | chat.TestRoomRead | The private directory stream carries the read timestamp.
 presence_channel 73,83 | web.TestPresenceIdentity | Close after membership deletion. Grail rejects further actions where Once ignores them.

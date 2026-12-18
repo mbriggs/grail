@@ -21,6 +21,7 @@ import (
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -460,7 +461,9 @@ func TestPresenceIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := t.Context()
+	ctx := report.WithSubscriber(t.Context(), "presence", func(_ context.Context, event report.Event) {
+		t.Errorf("presence reported %v", event.Err)
+	})
 	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["PresenceChannel"]
 	for _, raw := range []string{`{}`, `{"room_id":"1"}`, `{"room_id":3}`} {
@@ -473,18 +476,20 @@ func TestPresenceIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tab.Close()
 	other, err := subscribe(ctx, ident)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
 	if _, err := tab.Actions["absent"](ctx, json.RawMessage(`{"room_id":2,"visit_id":2}`)); err != nil {
 		t.Fatal(err)
 	}
 	var id, user, room int64
 	if err := db.QueryRow("SELECT id,user_id,room_id FROM visits WHERE present_until IS NOT NULL").Scan(&id, &user, &room); err != nil || id != 2 || user != 1 || room != 1 {
 		t.Fatalf("remaining visit %d user %d room %d: %v", id, user, room, err)
+	}
+	tab.Close()
+	if n, err := chat.Visits.Count(ctx, db); err != nil || n != 1 {
+		t.Fatalf("visits after closing absent tab: %d, %v", n, err)
 	}
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
@@ -496,6 +501,13 @@ func TestPresenceIdentity(t *testing.T) {
 	}
 	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("revoked subscription: %v", err)
+	}
+	other.Close()
+	if member, err := chat.Member(ctx, db, 1, 1); err != nil || member {
+		t.Fatalf("membership after revocation: %t, %v", member, err)
+	}
+	if n, err := chat.Visits.Count(ctx, db); err != nil || n != 0 {
+		t.Fatalf("visits after revocation: %d, %v", n, err)
 	}
 }
 
@@ -561,6 +573,9 @@ func TestPrivateRoomStreams(t *testing.T) {
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
 	page := client.Get(fmt.Sprintf("/rooms/%d", room.ID), 200)
 	conn := socketFor(t, app, outsider)
+	if _, err := conn.Channels["PresenceChannel"](ctx, json.RawMessage(fmt.Sprintf(`{"room_id":%d}`, room.ID))); !errors.Is(err, actioncable.ErrReject) {
+		t.Fatalf("outsider entered a private room: %v", err)
+	}
 	if _, err := conn.Channels["RoomMessagesChannel"](ctx, streamID(signedRoom(t, page.Body.String()))); !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("outsider replayed member's signed name: %v", err)
 	}

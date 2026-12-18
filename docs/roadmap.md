@@ -160,14 +160,15 @@ any independent Grail guarantees as framework tests.
 - [x] Reconcile the [3 mailer cases](../examples/once/testdata/mailer-cases.txt),
   [11 script policy cases](../examples/once/testdata/integration-cases.txt) and
   [5 upload guard cases](../examples/once/testdata/middleware-cases.txt).
+- [x] Reconcile the [31 channel cases](../examples/once/testdata/channel-cases.txt),
+  including presence cleanup after membership revocation.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
   [375 controller cases](../examples/once/testdata/controller-cases.txt),
   [303 model cases](../examples/once/testdata/model-cases.txt),
   [119 library cases](../examples/once/testdata/lib-cases.txt),
-  [47 helper cases](../examples/once/testdata/helper-cases.txt),
-  [92 system cases](../examples/once/testdata/system-cases.txt) and
-  [31 channel cases](../examples/once/testdata/channel-cases.txt).
+  [47 helper cases](../examples/once/testdata/helper-cases.txt) and
+  [92 system cases](../examples/once/testdata/system-cases.txt).
   Review [PostgreSQL test leads](../tools/testlog/testdata/campfire.txt)
   against Rails Campfire. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.

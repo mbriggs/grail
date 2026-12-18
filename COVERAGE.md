@@ -5856,7 +5856,11 @@ clock, TestUnreadAfterReadInSameSecond reads at 100 ms and posts at
 
 The [31 channel cases](examples/once/testdata/channel-cases.txt) and
 Once’s unread and notification system suites passed 38 tests with 103
-assertions. All 13 mapped Grail tests passed under race. In Chromium,
+assertions. All 13 mapped Grail tests passed under race.
+TestPrivateRoomStreams rejects presence for a user who never joined.
+TestPresenceIdentity closes one tab before revocation and one after.
+Skipping Leave in an overlay left two visits after the first close.
+In Chromium,
 20 invalidations before the first response started 20 sidebar requests.
 Two concurrent reads let a newer snapshot overtake a slow one. The same
 burst now starts three requests in total. Moving the revision check
