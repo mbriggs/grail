@@ -984,6 +984,8 @@ export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb > /dev/null
 bin/rails test test/bin/boot_test.rb test/script/admin/reset_password_test.rb
+bin/rails test test/mailers test/integration/content_security_policy_test.rb test/middleware/uploaded_script_guard_test.rb
+bundle exec ruby -Itest ../grail/examples/once/testdata/grail_account_mail_test.rb
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
 for probe in composer setup_trace room_routes search search_browser moderation moderation_browser attachment_edit sound sound_browser code badge ping visibility scroll upload; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1

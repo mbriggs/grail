@@ -1,6 +1,18 @@
 require "test_helper"
 
 class GrailAccountMailTest < ActionMailer::TestCase
+  test "a member's sign-in link preserves a plus address and the greeting uses the first name" do
+    david = users(:david)
+    david.update!(email_address: "ada+chat@example.org", name: "A&B Lovelace")
+    email = UsersMailer.existing_account(david)
+    html = Nokogiri::HTML(email.html_part.decoded)
+    assert_equal "Hi A&B,", html.at_css(".mail-text").text.strip
+    assert_includes email.text_part.decoded, "Hi A&B,"
+    link = html.at_css(".mail-button a")["href"]
+    assert_includes email.text_part.decoded, link
+    assert_equal david.email_address, Rack::Utils.parse_query(URI.parse(link).query)["email_address"]
+  end
+
   test "account mail uses the current name and small logo in its HTML layout" do
     david = users(:david)
     PasswordsMailer.reset(david).deliver_later

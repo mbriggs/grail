@@ -52,16 +52,10 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	if !links.Enabled() {
 		return nil, errors.New("missing account mail key")
 	}
-	views, err := accountViews("reset")
-	if err != nil {
-		return nil, err
-	}
-	join, err := accountViews("email_verification")
-	if err != nil {
-		return nil, err
-	}
-	existing, err := accountViews("existing_account")
-	if err != nil {
+	resetViews, resetErr := accountViews("reset")
+	join, joinErr := accountViews("email_verification")
+	existing, existingErr := accountViews("existing_account")
+	if err := errors.Join(resetErr, joinErr, existingErr); err != nil {
 		return nil, err
 	}
 	send := func(ctx context.Context, views *mailer.Views[mailBrand, accountMail], page accountMail, id, to, subject string) error {
@@ -98,7 +92,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			Link:      origin + "/session/password_resets/" + token,
 			Lifetime:  calendar.Decompose(resetLifetime).String(),
 		}
-		return send(ctx, views, page, delivery.MessageID, user.Email(), "Reset your password")
+		return send(ctx, resetViews, page, delivery.MessageID, user.Email(), "Reset your password")
 	}
 	verify := func(ctx context.Context, _ int64, v verificationDelivery) error {
 		// Check the invitation, policy and membership in one snapshot on each attempt.

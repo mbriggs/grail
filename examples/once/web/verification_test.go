@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"html"
 	"net/url"
 	"os"
 	"strings"
@@ -35,7 +36,7 @@ func TestVerifiedSignup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "A&B Lovelace", Email: "ada+chat@example.org", Password: "correct horse"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,11 +122,18 @@ func TestVerifiedSignup(t *testing.T) {
 		request(bad, "Enter an email")
 		drain(false)
 	}
-	request("ADA@example.org", "Check your email")
+	request("ADA+CHAT@example.org", "Check your email")
 	drain(true)
 	const base = "https://campfire.example"
-	checkAccountMail(t, message, "team@example.org", "ada@example.org", "You already have an account on Team & Co",
-		base+"/session/new?email_address=ada%40example.org", base+"/session/password_resets/new")
+	const signIn = "/session/new?email_address=ada%2Bchat%40example.org"
+	checkAccountMail(t, message, "team@example.org", "ada+chat@example.org", "You already have an account on Team & Co",
+		base+signIn, base+"/session/password_resets/new")
+	if !strings.Contains(message.Body, "Hi A&B,") || !strings.Contains(string(message.HTML), "Hi A&amp;B,") {
+		t.Fatal("incorrect first name in account reminder")
+	}
+	if !strings.Contains(html.UnescapeString(guest.Get(signIn, 200).Body.String()), `value="ada+chat@example.org"`) {
+		t.Fatal("account reminder lost the address on the sign-in form")
+	}
 	if strings.Contains(message.Body, "verification_token") || strings.Contains(string(message.HTML), "verification_token") {
 		t.Fatal("existing user received signup link")
 	}

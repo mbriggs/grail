@@ -5717,7 +5717,14 @@ and kept the old booster name. Forty mixed-media messages took two
 reads including boosts. Both generated shops rendered repeated cards in
 order. Whole-response caching and bot JSON reuse remain open.
 
-All 11 upstream script policy tests passed. Chromium loaded the composer
+### Campfire script policy and upload responses
+
+All 11 upstream script policy and five upload guard tests passed.
+TestUploadTypes checks GET and HEAD for the 17 script declarations and
+five media and document types. Campfire serves originals as downloads,
+rejects multiple ranges and uses multipart forms. TestDirectPhoto checks
+the JSON reservation response in SQLite Inventory.
+Chromium loaded the composer
 and worker and blocked inline and attachment scripts. Removing the page policy in an overlay failed
 `TestPagePolicy` on sign-in.
 
@@ -7433,9 +7440,13 @@ use current membership, so a new member gets sign-in instructions.
 Bypassing the membership check sent a join link and failed the test.
 
 All three Rails messages used the current account name, small logo,
-dark mode and the same action URL in both parts (five mailer tests,
-48 assertions). TestAccountMailLayout caught the missing shared layout
-on all three Grail messages before the port.
+dark mode and the same action URL in both parts. TestAccountMailLayout
+caught the missing shared layout on all three Grail messages before the
+port. Both apps preserved a plus address and the first name A&B in the
+reminder. TestVerifiedSignup follows the link to the prefilled form.
+Joining the three view errors removed six lines from worker setup.
+An overlay breaking all three HTML templates reported all three paths
+before polling. No new API or database calls. Build cost was unmeasured.
 
 Once selects the mailer action before enqueue. Rails renders it at
 delivery. After a two-day queue delay, Once and Campfire both gave

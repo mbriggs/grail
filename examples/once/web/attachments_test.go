@@ -440,17 +440,15 @@ func TestUploadTypes(t *testing.T) {
 	}
 	author, reader := signedIn(t, app, ada), signedIn(t, app, pat)
 	fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}}
-	for i, media := range []string{
-		"application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
-		"text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
-		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
-		"text/x-ecmascript", "text/x-javascript", "Text/JavaScript; charset=utf-8",
-	} {
-		part := webtest.File{Field: "message[attachment]", Name: "probe.js", ContentType: media, Data: []byte("void 0")}
+	id := 0
+	check := func(name, media, data string) {
+		t.Helper()
+		id++
+		part := webtest.File{Field: "message[attachment]", Name: name, ContentType: media, Data: []byte(data)}
 		post := webtest.Multipart(t, "/rooms/1/messages", fields, part)
 		post.Header.Set("Accept", "text/vnd.turbo-stream.html")
 		author.Do(post, 200)
-		path := fmt.Sprintf("/rooms/1/messages/%d/attachment", i+1)
+		path := fmt.Sprintf("/rooms/1/messages/%d/attachment", id)
 		for _, method := range []string{"GET", "HEAD"} {
 			res := reader.Do(httptest.NewRequest(method, path, nil), 200)
 			h := res.Header()
@@ -459,6 +457,20 @@ func TestUploadTypes(t *testing.T) {
 			}
 		}
 	}
+	for _, media := range []string{
+		"application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
+		"text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
+		"text/x-ecmascript", "text/x-javascript", "Text/JavaScript; charset=utf-8",
+	} {
+		check("probe.js", media, "void 0")
+	}
+	// Once preserves these media types. Grail serves all originals as downloads.
+	check("picture.png", "image/png", "\x89PNG\r\n\x1a\n")
+	check("clip.mp4", "video/mp4", "\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42")
+	check("note.mp3", "audio/mpeg", "ID3recording")
+	check("document.pdf", "application/pdf", "%PDF-1.7")
+	check("notes.txt", "text/plain", "Meeting notes")
 	if h := reader.Get("/assets/composer.js", 200).Header(); !strings.Contains(h.Get("Content-Type"), "javascript") {
 		t.Fatalf("application script served as %v", h)
 	}

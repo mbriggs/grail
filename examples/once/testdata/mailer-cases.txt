@@ -1,4 +1,4 @@
 # Once mailer test and lines | Grail package.Test | comparison and limits
 passwords_mailer 4 | web.TestPasswordRecovery,accounts.TestDelayedAccountMail | Check sender, recipient, subject, 15-minute notice and the same reset URL in both parts. Redeem it through the form.
 users_mailer 4 | web.TestVerifiedSignup,accounts.TestDelayedAccountMail | Check sender, recipient, subject, one-day notice, account escaping and matching invitation links. Register with the verified address.
-users_mailer 19 | web.TestVerifiedSignup | Existing members receive sign-in and reset links in both formats and no verification token.
+users_mailer 19 | web.TestVerifiedSignup,accounts.TestAccountMailAddressChange | Existing members receive sign-in and reset links in both formats and no verification token. Check greeting escaping and a plus address through sign-in. Grail decides membership at delivery.
