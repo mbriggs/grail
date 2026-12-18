@@ -19,6 +19,51 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func TestBrowserRoomDeployment(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("SECRET_KEY_BASE", strings.Repeat("a", 32))
+	db, admin, _ := twoReaders(t)
+	first, err := campfire.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Sockets.Shutdown(t.Context())
+
+	// Only an indirect import changes. Keep the entry point and URLs stable.
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("assets")); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(dir + "/audio.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/audio.js", append(body, "\nwindow.newPlayer = true"...), 0644); err != nil {
+		t.Fatal(err)
+	}
+	revised, err := web.LoadAssets(os.DirFS(dir), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := campfire.RoutesWithAssets(db, nil, revised)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var deployed atomic.Bool
+	handler := next.Handler
+	next.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/deploy" {
+			deployed.Store(true)
+			w.WriteHeader(http.StatusNoContent)
+		} else if deployed.Load() {
+			handler.ServeHTTP(w, r)
+		} else {
+			first.ServeHTTP(w, r)
+		}
+	})
+	runBrowser(t, next, "room-deployment", admin)
+}
+
 func TestRegistrationAssets(t *testing.T) {
 	app, err := campfire.Routes(testdb.SQLite(t, os.DirFS("../db/migrate")))
 	if err != nil {

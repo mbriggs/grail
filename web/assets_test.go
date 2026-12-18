@@ -16,6 +16,37 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+func TestAssetVersion(t *testing.T) {
+	source := fstest.MapFS{
+		"entry.js": {Data: []byte("import './dep.js'")},
+		"dep.js":   {Data: []byte("start()")},
+	}
+	version := func() string {
+		t.Helper()
+		assets, err := web.LoadAssets(source, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return assets.Version()
+	}
+	initial := version()
+	source[".private"] = &fstest.MapFile{}
+	source["dir/ignored"] = &fstest.MapFile{}
+	if initial == "" || version() != initial {
+		t.Fatal("unchanged public files must produce a stable version")
+	}
+	source["dep.js"].Data = []byte("other()")
+	changed := version()
+	if changed == initial {
+		t.Fatal("missed a same-length change to an imported module")
+	}
+	source["renamed.js"] = source["dep.js"]
+	delete(source, "dep.js")
+	if version() == changed {
+		t.Fatal("missed a renamed module")
+	}
+}
+
 func TestAssetSnapshot(t *testing.T) {
 	const name = "a b#1.css"
 	source := fstest.MapFS{name: {Data: []byte("a{}")}, ".env": {Data: []byte("private")}}

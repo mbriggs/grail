@@ -20,8 +20,13 @@ import (
 // outside session middleware. Logical names revalidate on each use and
 // fingerprinted names can be cached for a year.
 type Assets struct {
-	files map[string]*asset
+	files   map[string]*asset
+	version string
 }
+
+// Version identifies the names and contents of all files in the snapshot.
+// Use it to invalidate long-lived pages when an imported module changes.
+func (a *Assets) Version() string { return a.version }
 
 type asset struct {
 	body, compressed        []byte
@@ -40,6 +45,7 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 		return nil, err
 	}
 	a := &Assets{files: make(map[string]*asset, 2*len(entries))}
+	manifest := sha256.New()
 	var compressor assetCompressor
 	for _, entry := range entries {
 		name := entry.Name()
@@ -56,6 +62,8 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 		ext := path.Ext(name)
 		digest := fmt.Sprintf("%x", sha256.Sum256(body))
 		version := strings.TrimSuffix(name, ext) + "-" + digest + ext
+		// ReadDir sorts by name. Quote each fingerprint to delimit unusual names.
+		fmt.Fprintf(manifest, "%q\n", version)
 		media := mime.TypeByExtension(ext)
 		if media == "" {
 			media = "application/octet-stream"
@@ -67,6 +75,7 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 		}
 		a.files[name], a.files[version] = file, file
 	}
+	a.version = fmt.Sprintf("%x", manifest.Sum(nil))
 	return a, nil
 }
 

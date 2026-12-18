@@ -130,6 +130,14 @@ func Routes(db *sql.DB) (*Application, error) {
 }
 
 func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
+	static, err := staticAssets()
+	if err != nil {
+		return nil, err
+	}
+	return applicationWithAssets(db, lookup, static)
+}
+
+func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Assets) (*Application, error) {
 	keys, err := boot.WebKeys()
 	if err != nil {
 		return nil, err
@@ -160,10 +168,6 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	}
 	streams := roomStreams{db, names, cable.Stream{Source: cable.SQLite{DB: db}}.Shared()}
 	sockets := &actioncable.Server{Connect: streams.connect}
-	static, err := staticAssets()
-	if err != nil {
-		return nil, err
-	}
 	links, err := accounts.NewMailLinks(boot.MailKey())
 	if err != nil {
 		return nil, err

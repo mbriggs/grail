@@ -2002,6 +2002,13 @@ an immutable URL. Applications with long-lived pages must retain old
 bytes and coordinate publication. For compatible updates like Campfire's
 avatar script, a stable path and an ETag work across overlapping instances.
 
+Turbo can retain an entire module graph without revalidating the entry
+point. Rails Campfire tracks the import map and stylesheets. Grail already
+computes each asset fingerprint, so `Assets.Version()` hashes their sorted
+manifest once. Campfire tracks that value in one shared head tag. Even an
+image change can trigger a reload on the next Turbo visit. This avoids a
+second dependency graph and covers indirect imports without a bundler.
+
 This costs startup time and a resident copy of the public files. It
 removes file reads and digest computation from every request, including
 304s. Both policies use Go's range and precondition handling. D20 leaves

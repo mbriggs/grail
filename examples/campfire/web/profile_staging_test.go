@@ -48,6 +48,10 @@ func TestProfileStaging(t *testing.T) {
 	show := web.Page("profiles/show", (*Profiles).Show)
 	var staged int
 	probe := profileProbe{staged: &staged}
+	probe.Assets, err = staticAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
 	probe.DB, probe.Alerts, probe.Views = db, alerts, loadViews(show)
 	actions := web.BindActions(probe, web.Methods[*profileProbe]{Show: func(c *profileProbe, ctx context.Context) (web.Response, error) {
 		return show.Run(&c.Profiles, ctx)

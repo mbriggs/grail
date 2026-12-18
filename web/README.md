@@ -99,6 +99,18 @@ reserves names ending in a dash and 64 lowercase hex digits before the
 optional extension. Bundle dependencies and rewrite references before
 loading when changes to them should invalidate the parent file.
 
+Turbo can keep an imported JavaScript module alive across visits without
+requesting it again. To reload on the next full-page Turbo visit after a
+deployment, put this in the shared layout's `<head>`.
+
+```html
+<meta name="assets" content="{{ view.Assets.Version() }}" data-turbo-track="reload">
+```
+
+The version covers every public filename and its contents, including
+images. Unchanged snapshots keep the same version. This check doesn't
+retain old files or coordinate deployments across servers.
+
 At startup the snapshot also keeps a gzip copy of text, JavaScript and
 SVG files of at least 1 KiB when it saves bytes. Both URLs negotiate
 `Accept-Encoding` and send `Vary` for these files. Each encoding has its

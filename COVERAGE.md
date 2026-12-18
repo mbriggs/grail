@@ -2500,6 +2500,22 @@ and remove source bytes, compare escaped paths with an independent
 digest, and reject old versions on the new server. Without the reserved
 suffix check a later file could reuse a retired immutable URL.
 
+Changing the import map in a live Rails Campfire document forced a new
+document on the next room visit. [TestBrowserRoomDeployment](examples/campfire/web/testdata/room-deployment.mjs)
+changed only `audio.js` across two instances with shared keys. Chromium
+kept the old module until Campfire tracked `Assets.Version()`. It now
+loads the new player and restores the draft. TestBrowserAppearance keeps
+the same document on unchanged assets.
+
+One template line and four lines separating asset injection in Campfire
+use one optional method (+9 net framework lines, no generated code or
+queries). A generated shop tracked a price module with the same tag.
+Version reads allocated nothing. Four loads of Campfire’s 206 files
+averaged 11,783,320 bytes and 8,294 allocations before, 11,804,876 and
+8,707 after. The web archive grew 5,902 bytes. The shop binary without
+the feature stayed at 30,623,842 bytes. Single rebuilds took 4.0 and
+9.4 seconds under concurrent verification, insufficient to isolate cost.
+
 `BenchmarkAssetRevalidation` measures the Campfire stylesheet 304 with
 a fresh recorder, excluding startup and network. Five 300 ms samples on
 Go 1.27.3, Apple M5 Pro, gave median 6,143 ns, 15,579 B and 17 allocations
