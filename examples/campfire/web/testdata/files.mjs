@@ -171,23 +171,24 @@ try {
   await page.locator("dialog.lightbox").waitFor({state:"detached"})
   await picture.click()
   await share.waitFor()
-  const pending = page.waitForRequest(req => req.resourceType()==="fetch" && req.url().includes("/attachment?file="))
-  let release
-  const paused = new Promise(resolve => release = resolve)
-  await page.route(/\/attachment\?file=[a-f0-9]{32}$/, async route => {
-    await paused
-    await route.continue()
-  }, {times:1})
-  await share.click()
-  const request = await pending
-  const cancelled = page.waitForEvent("requestfailed", req => req === request)
-  await close.click()
-  try {
-    await cancelled
-  } finally {
-    release()
+  async function interruptShare(interrupt) {
+    const paused = Promise.withResolvers()
+    await page.route(/\/attachment\?file=[a-f0-9]{32}$/, async route => {
+      await paused.promise
+      await route.continue()
+    }, {times:1})
+    const pending = page.waitForRequest(req => req.resourceType()==="fetch" && req.url().includes("/attachment?file="))
+    await share.click()
+    const request = await pending
+    try {
+      await Promise.all([page.waitForEvent("requestfailed", req => req === request), interrupt()])
+    } finally {
+      paused.resolve()
+    }
+    await page.locator("dialog.lightbox").waitFor({state:"detached"})
+    assert.equal(await page.evaluate(() => shares.length),0)
   }
-  await page.locator("dialog.lightbox").waitFor({state:"detached"})
+  await interruptShare(() => close.click())
   await editor.pressSequentially("Notes for the team")
   for (const type of ["paste","drop"]) {
     await editor.evaluate((node,type)=>{
@@ -350,10 +351,14 @@ try {
   // A tab can miss the replacement stream. Its old links must never
   // download the new bytes under the old name or silently switch images.
   const stale = await picture.evaluate(a => [a.href, a.querySelector("img").src])
-  const changed = await context.request.patch(stale[0].split("/attachment")[0],{maxRedirects:0,multipart:{
-    authenticity_token:csrf, "message[attachment]":{...file("updated.png"),buffer:other}
-  }})
-  assert.equal(changed.status(),302)
+  await picture.click()
+  await interruptShare(async () => {
+    const changed = await context.request.patch(stale[0].split("/attachment")[0],{maxRedirects:0,multipart:{
+      authenticity_token:csrf, "message[attachment]":{...file("updated.png"),buffer:other}
+    }})
+    assert.equal(changed.status(),302)
+    await page.locator('article a.message-file[download="updated.png"]').waitFor()
+  })
   for (const old of stale) {
     assert.equal((await context.request.get(old)).status(),404,old)
   }

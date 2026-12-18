@@ -6453,6 +6453,12 @@ held both requests across room deletion and saw both fail. The Rails
 upload and sharing suites passed 11 cases with 59 assertions. The
 native share sheet still needs device verification.
 
+Rails Campfire resets its layout-level share controller on close or file
+change. Grail ties the viewer to the message so a live replacement also
+cancels a pending download. TestBrowserMessageFiles held the request
+across both close and replacement. Removing the disconnect cleanup left
+only the replacement request running and failed the Chromium test.
+
 Switching rooms during a two-file upload saved both files in the original
 room in both apps. Rails Campfire showed the second filename in the new
 room because the old composer found the new messages outlet. Grail keeps
