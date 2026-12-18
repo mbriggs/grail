@@ -70,7 +70,54 @@ func TestRecentSearches(t *testing.T) {
 	check(1, "mine")
 }
 
+func attachmentSearch(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	counted, queries := testdb.SQLiteQueries(t, db)
+	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
+	var calls [2]int64
+	for i, caption := range []string{"", "Orbit"} {
+		d := Draft{Body: caption, File: upload("moon.txt", []byte("original"))}
+		if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+			t.Fatal(err)
+		}
+		ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: int64(i + 1)}
+		if _, err := ref.Update(ctx, counted, Draft{File: upload("pixel.txt", []byte("replacement"))}, render); err != nil {
+			t.Fatal(err)
+		}
+		calls[i] = queries()
+	}
+	// The rename trigger indexes the filename only when there is no caption.
+	// Neither edit needs a second index write from the application.
+	t.Logf("file replacement calls without and with a caption: %v", calls)
+	if calls[0] != calls[1] {
+		t.Error("caption presence changed the number of database calls")
+	}
+	check := searchCheck(t, db)
+	check("moon")
+	check("pixel", 1)
+	check("orbit", 2)
+}
+
+func searchCheck(t *testing.T, db *sql.DB) func(string, ...int64) {
+	return func(q string, want ...int64) {
+		t.Helper()
+		posts, err := SearchMessages(t.Context(), db, 2, q, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, p := range posts {
+			got = append(got, p.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("query %q got %v want %v", q, got, want)
+		}
+	}
+}
+
 func TestMessageSearch(t *testing.T) {
+	t.Run("file replacement", attachmentSearch)
 	db, _ := presenceDB(t)
 	ctx := t.Context()
 	db.SetMaxOpenConns(1)
@@ -87,20 +134,7 @@ func TestMessageSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check := func(q string, want ...int64) {
-		t.Helper()
-		posts, err := SearchMessages(ctx, db, 2, q, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got []int64
-		for _, p := range posts {
-			got = append(got, p.ID)
-		}
-		if !slices.Equal(got, want) {
-			t.Fatalf("query %q got %v want %v", q, got, want)
-		}
-	}
+	check := searchCheck(t, db)
 	publish(Draft{Body: "<strong>Salt and eels</strong> Say hi, NOT bye"})
 	check("strong")
 	check("salt AND", 1)

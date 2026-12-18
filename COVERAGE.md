@@ -6929,8 +6929,11 @@ Once template links to the empty search, which now clears both the
 field and results in Grail. Escape and Space activate the same link.
 The eight Message::Searchable cases and MessageTest
 line 102 map to [TestMessageSearch and TestSearchPlan](examples/campfire/chat/search_test.go).
-Grail edits the message directly and tests filename replacement with
-SQL. There is no separate Action Text row. Renaming the FTS table during
+Rails and Grail both keep a caption searchable after a file-only edit.
+Without a caption, only the new filename matches. TestMessageSearch
+measured 12 driver calls without a caption and 11 with one. Removing
+the duplicate write after SQLite’s rename_indexed_file trigger brought
+both to 11. The direct SQL rename check also remains. Renaming the FTS table during
 boost writes checks that text and file reactions leave the index alone.
 An overlay reading the index during a boost failed TestMessageSearch.
 The [reference commands](examples/campfire/README.md#repeat-the-rails-comparison)

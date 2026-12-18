@@ -226,12 +226,10 @@ func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *Me
 			return err
 		}
 	}
+	// rename_indexed_file updates the search index for files without a caption.
 	if err := d.store(ctx, tx, p.ID, file); err != nil {
 		return err
 	}
 	p.setFile(file)
-	if d.Body == "" && !d.ClearCaption && p.Body.Text == "" {
-		return indexMessage(ctx, tx, p.ID, "", file.Filename)
-	}
 	return nil
 }

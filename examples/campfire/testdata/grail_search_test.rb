@@ -1,6 +1,21 @@
 require "test_helper"
 
 class GrailSearchTest < ActionDispatch::IntegrationTest
+  test "replacing a file indexes its new name only when the caption is absent" do
+    sign_in :david
+    room = rooms(:designers)
+    messages = [nil, "Orbit"].map do |caption|
+      message = room.messages.create!(creator: users(:david), body: caption, attachment: fixture_file_upload("moon.jpg", "image/jpeg"))
+      patch room_message_url(room, message), params: { message: { attachment: fixture_file_upload("pixel.bmp", "image/bmp") } }
+      assert_redirected_to room_message_url(room, message)
+      message
+    end
+    scope = room.messages.where(id: messages.map(&:id))
+    assert_empty scope.search("moon")
+    assert_equal [messages.first], scope.search("pixel")
+    assert_equal [messages.last], scope.search("orbit")
+  end
+
   test "direct search cards name the room and show the author's bio" do
     sign_in :david
     users(:david).update!(bio: "Tools & support")
