@@ -18,7 +18,7 @@ message_menu 8,19 | Composer | Quick boost, lazy menu and copied permalink
 message_menu 40 | Search,Composer | No message options in search results or standalone detail
 message_menu 51 | MessageFiles | File menu and download
 messages_removed_while_away 12,27 | MissedMessages,Moderation | Delete and ban while disconnected
-playing_audio_messages 8 | MessageMedia | WAV fixture in place of MP3
+playing_audio_messages 8 | MessageMedia | Seek, play, pause and download MP3 and WAV. Reload after the worker measures duration
 presence 10,23,36,51 | Presence | Override visibility and inspect active visits
 push_subscription_resync 16 | PushRegistration | Check a new SQLite device ID after a password change, one sync per session and cleanup on logout. Stub PushManager, DNS and one 503
 push_subscription_resync 31 | PushRegistration | Resolve the same endpoint to a link-local address and require 422 without unsubscribing

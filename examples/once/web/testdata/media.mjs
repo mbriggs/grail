@@ -1,5 +1,6 @@
 import {cableConnection} from "./connection.mjs"
 import assert from "node:assert/strict"
+import {execFileSync} from "node:child_process"
 import {engine,launch} from "./media-browser.mjs"
 
 const [url, token, worker] = process.argv.slice(2)
@@ -36,29 +37,15 @@ try {
     {name:"fake.mp4", mimeType:"video/mp4", buffer:Buffer.from("<script>bad()</script>")}
   ])
   await page.getByRole("button",{name:"Send",exact:true}).click()
-  const audio = page.locator("campfire-audio")
   const video = page.locator("message-file video")
-  const play = page.getByRole("button",{name:"Play tone.wav"})
-  const download = page.getByRole("link",{name:"Download tone.wav"})
   await page.getByRole("link",{name:"Download fake.mp4"}).waitFor()
-  await audio.scrollIntoViewIfNeeded()
-  await audio.getByText("0:02").waitFor()
-  await page.getByRole("slider",{name:"Position in tone.wav"}).press("Home")
-  await audio.locator("input").evaluate(input => {
-    input.value = 1
-    input.dispatchEvent(new Event("input"))
-  })
-  await audio.getByText("0:01").waitFor()
-  const paused = await audio.locator("audio").elementHandle()
+  const {audio,play,download,paused} = await checkAudio(page, "tone.wav", wave())
   await cableConnection(page,"disconnect")
   await cableConnection(page,"connect")
   assert.ok(await paused.evaluate(node=>node.isConnected && node.currentTime===1))
   await play.click()
   await page.getByRole("button",{name:"Pause tone.wav"}).click()
   await play.waitFor()
-  const original = await context.request.get(url+await download.getAttribute("href"))
-  assert.deepEqual(await original.body(), wave())
-  assert.equal(original.headers()["content-type"],"application/octet-stream")
   assert.equal(await video.count(),1)
   assert.equal(await video.getAttribute("preload"),"none")
   await video.evaluate(async node => { node.muted = true; await node.play(); node.pause() })
@@ -69,7 +56,7 @@ try {
   const preview = new URL(raw, url)
   preview.search = "?preview"
   assert.equal((await context.request.get(preview.href)).status(),404)
-  for (const kind of ["audio","video"]) assert.equal((await context.request.get(worker)).status(),200,kind)
+  for (const kind of ["audio","video"]) assert.equal((await page.request.get(worker)).status(),200,kind)
   await page.locator('video[poster][src$="?playable"]').waitFor()
   const poster = await context.request.get(url+await video.getAttribute("poster"))
   assert.equal(poster.headers()["content-type"],"image/png")
@@ -94,11 +81,50 @@ try {
   await page.getByRole("button",{name:"Pause tone.wav"}).click()
   await play.waitFor()
   await page.locator('video[poster][src$="?playable"]').waitFor()
+  await checkMP3(page)
   await page.goto(url+(await download.getAttribute("href")).replace("/attachment",""))
   await play.waitFor()
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()
+}
+
+async function checkMP3(page) {
+  // Match Once's two-second mono MP3 without depending on its checkout.
+  const tone = execFileSync("ffmpeg", ["-v","error","-f","lavfi","-i",
+    "sine=frequency=440:sample_rate=22050:duration=2","-c:a","libmp3lame","-b:a","32k","-f","mp3","pipe:1"])
+  await page.locator("#files").setInputFiles({name:"tone.mp3", mimeType:"audio/mpeg", buffer:tone})
+  await page.getByRole("button",{name:"Send",exact:true}).click()
+  const {audio,play} = await checkAudio(page, "tone.mp3", tone)
+  await play.click()
+  await audio.getByRole("button",{name:"Pause tone.mp3"}).click()
+  await play.waitFor()
+  assert.equal((await page.request.get(worker)).status(),200)
+  await page.reload()
+  await audio.getByText("0:02").waitFor()
+  assert.equal(Math.floor(Number(await audio.getAttribute("data-duration"))),2)
+}
+
+async function checkAudio(page, name, bytes) {
+  const audio = page.locator(`campfire-audio[data-name="${name}"]`)
+  await audio.scrollIntoViewIfNeeded()
+  await audio.getByText("0:02").waitFor()
+  assert.equal(await audio.locator("audio[controls]").count(),0)
+  const download = page.getByRole("link",{name:"Download "+name})
+  assert.equal(await download.getAttribute("download"),name)
+  const original = await page.request.get(url+await download.getAttribute("href"))
+  assert.equal(original.headers()["content-type"],"application/octet-stream")
+  assert.deepEqual(await original.body(),bytes)
+  const slider = audio.getByRole("slider",{name:"Position in "+name})
+  await slider.press("Home")
+  await slider.evaluate(input => {
+    input.value = 1
+    input.dispatchEvent(new Event("input"))
+  })
+  await audio.getByText("0:01").waitFor()
+  const paused = await audio.locator("audio").elementHandle()
+  assert.equal(await paused.evaluate(node => node.currentTime),1)
+  return {audio,play:audio.getByRole("button",{name:"Play "+name}),download,paused}
 }
 
 // Two seconds of unsigned 8-bit mono PCM at 8 kHz.

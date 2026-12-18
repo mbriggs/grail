@@ -692,7 +692,8 @@ trims broadcast payloads after 24 hours. Topic positions survive trimming.
 
 With FFmpeg and ffprobe on PATH, set `GRAIL_PLAYWRIGHT` to the installed
 Playwright module path. Install its Firefox and WebKit builds and run
-from Grail's root on a host with H.264 playback support.
+from Grail's root on a host with H.264 playback support. The test uses
+FFmpeg's libmp3lame encoder to generate a two-second mono MP3.
 
 ```sh
 for engine in firefox webkit; do
