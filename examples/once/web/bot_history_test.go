@@ -138,6 +138,32 @@ func TestBotHistory(t *testing.T) {
 			t.Fatal("bot request leaked browser state or reused another origin")
 		}
 	}
+	// Follow the advertised cursor after a newer post and a backdated
+	// import arrive. IDs alone cannot order these messages.
+	if _, err := db.Exec(`INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ VALUES(84,1,3,'import','import',100),(85,1,3,'live','live',2000000)`); err != nil {
+		t.Fatal(err)
+	}
+	checkPage := func(query string, want ...int) {
+		t.Helper()
+		w := get(api+query, true, 200)
+		var rows []struct{ ID int }
+		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || len(rows) != len(want) || w.Header().Get("X-Total-Count") != "84" {
+			t.Fatal(rows, w.Header().Get("X-Total-Count"), err)
+		}
+		for i, id := range want {
+			if rows[i].ID != id {
+				t.Fatalf("%s row %d got %d, want %d", query, i, rows[i].ID, id)
+			}
+		}
+	}
+	checkPage("?before=3", 84, 1, 2)
+	checkPage("?after=81", 82, 85)
+	if _, err := db.Exec("DELETE FROM messages WHERE id=43"); err != nil {
+		t.Fatal(err)
+	}
+	get(api+"?before=43", true, 404)
+	get(api+"?after=43", true, 404)
 	if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
 		t.Fatal(err)
 	}

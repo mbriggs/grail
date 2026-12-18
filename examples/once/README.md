@@ -166,6 +166,10 @@ to read forward from message 42. Send the header on each request.
 Keep credentials out of the query string. The browser message index
 rejects `bot_key` before building a sign-in redirect.
 `X-Total-Count` counts the entire room at the time of that page.
+Pages use creation time, then ID to break ties. Follow the supplied
+cursor even when imported messages have higher IDs than newer posts.
+If the cursor message disappears, the next request returns 404.
+Restart from the latest page if the room is still accessible.
 
 To edit a bot’s own post, PATCH `/rooms/1/bot/messages/42` with raw UTF-8
 text or a multipart `attachment`. Sending text keeps the file. Replacing
