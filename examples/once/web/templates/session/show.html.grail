@@ -1,3 +1,6 @@
-<p>Signed in as {{ data }}</p>
-{% render "shared/logout" do %}Sign out{% end %}
-<a href="/users/me/profile">Edit profile</a>
+<section class="panel flex flex-column gap align-center">
+	<h1 class="margin-none">{{ view.Heading }}</h1>
+	<p class="margin-none">Signed in as {{ data }}</p>
+	<a href="/users/me/profile">Edit profile</a>
+	{% render "shared/logout" do %}Sign out{% end %}
+</section>

@@ -24,7 +24,7 @@ var signInPage = web.Page("session/new", (*Sessions).New)
 
 func (c Sessions) actions() web.Actions {
 	c.Heading, c.Paths = "Sign in", "/session"
-	account := web.Page("session/show", (*Sessions).Show).WithLayout("layouts/chat")
+	account := web.Page("session/show", (*Sessions).Show)
 	c.Views = loadViews(signInPage, account)
 	return web.BindActions(c, web.Methods[*Sessions]{
 		New:     signInPage.Run,
