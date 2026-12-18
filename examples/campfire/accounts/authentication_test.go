@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/testdb"
 )
 
 // Reproduce the interval after bcrypt and before the session write, using
@@ -165,6 +166,51 @@ func TestViewerProfile(t *testing.T) {
 	}
 	if p, err := viewer.Profile(ctx, db); !errors.Is(err, sql.ErrNoRows) || p != (Profile{}) {
 		t.Fatal("stale viewer read a banned profile", err)
+	}
+}
+
+func TestProfilePartialUpdate(t *testing.T) {
+	db, token := presenceDB(t)
+	ctx := t.Context()
+	earlier, err := Users.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER unrelated BEFORE UPDATE OF name,email_address,password_digest ON users
+ BEGIN SELECT raise(ABORT,'unrelated column written'); END`); err != nil {
+		t.Fatal(err)
+	}
+	bio, email := "Sailing", " ADA@example.org "
+	pool, queries := testdb.SQLiteQueries(t, db)
+	edit := ProfileEdit{Bio: &bio, Email: &email}
+	if next, err := UpdateProfile(ctx, pool, 1, token, edit); err != nil || next != "" {
+		t.Fatal("bio edit touched unrelated fields", err)
+	}
+	// Load, begin, check the session and credentials, save, commit.
+	if n := queries(); n != 5 {
+		t.Fatalf("bio edit used %d statements", n)
+	}
+	if _, err := UpdateProfile(ctx, pool, 1, token, edit); err != nil || queries() != 4 {
+		t.Fatal("unchanged profile should skip the write", err)
+	}
+	if user, err := Users.Find(ctx, db, 1); err != nil || user.Bio != bio || user.Name != "Ada" || user.Email() != "ada@example.org" {
+		t.Fatal("unexpected profile after bio edit", err)
+	}
+	if _, err := db.Exec("DROP TRIGGER unrelated"); err != nil {
+		t.Fatal(err)
+	}
+	earlier.Name = "Ada Lovelace"
+	if _, err := earlier.saveProfile(ctx, db, token, nil); err != nil {
+		t.Fatal(err)
+	}
+	if user, err := Users.Find(ctx, db, 1); err != nil || user.Bio != bio || user.Name != earlier.Name {
+		t.Fatal("lost a concurrent edit", err)
+	}
+	if _, err := Users.Update(ctx, db, 1, Users.EmailAddress.Set("changed@example.org")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := earlier.saveProfile(ctx, db, token, nil); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("stale credentials accepted", err)
 	}
 }
 

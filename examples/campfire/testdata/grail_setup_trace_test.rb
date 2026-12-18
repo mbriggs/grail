@@ -1,6 +1,26 @@
 require "test_helper"
 
 class GrailSetupTraceTest < ActionDispatch::IntegrationTest
+  test "a bio edit leaves unchanged credentials out of the update" do
+    user = users(:david)
+    sign_in :david
+    updates = []
+    record = -> (*args) do
+      sql = args.last[:sql]
+      updates << sql if sql.match?(/UPDATE "users" SET/)
+    end
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
+      put user_profile_url, params: { user: { bio: "Sailing", email_address: user.email_address, password: "" } }
+    end
+    assert_redirected_to user_profile_url
+    assert_equal "Sailing", user.reload.bio
+    assert_equal 1, updates.size
+    assert_includes updates.first, '"bio"'
+    refute_match(/"password_digest"|"email_address"|"name"/, updates.first)
+    follow_redirect!
+    assert_select 'input[name="user[name]"][data-1p-ignore="true"]'
+  end
+
   test "link requests show a one-shot checkmark alongside the confirmation" do
     account = accounts(:signal)
     account.update!(settings: { verify_email_addresses: true })

@@ -112,7 +112,9 @@ func (c *Profiles) rejected(edit accounts.ProfileEdit, err error) (web.Response,
 		return web.RedirectTo("/session/new", 302), nil
 	case errors.Is(err, accounts.ErrChallenge) && edit.Challenge == "":
 		return c.redirectAlert(profilePath, "Enter your current password to change your email address or password.")
-	case errors.Is(err, accounts.ErrChallenge), errors.Is(err, accounts.ErrProfile), errors.Is(err, accounts.ErrPassword), errors.Is(err, accounts.ErrRegistered):
+	case errors.Is(err, accounts.ErrRegistered):
+		return c.redirectAlert(profilePath, "That email address is already in use.")
+	case errors.Is(err, accounts.ErrChallenge), errors.Is(err, accounts.ErrProfile), errors.Is(err, accounts.ErrPassword):
 		return c.redirectAlert(profilePath, err.Error())
 	}
 	return nil, err

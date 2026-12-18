@@ -179,6 +179,42 @@ func TestProfileCredentials(t *testing.T) {
 	}
 }
 
+func TestProfileEmailConflict(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const path = "/users/me/profile"
+	form := url.Values{
+		"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))},
+		"user[name]": {"Changed"}, "user[email_address]": {" PAT@example.org "},
+		"user[password]": {"new secret"}, "user[password_challenge]": {"secret123456"},
+	}
+	webtest.AssertRedirect(t, client.Post(path, form, 302), path)
+	if !strings.Contains(client.Get(path, 200).Body.String(), "That email address is already in use.") {
+		t.Fatal("missing address conflict notice")
+	}
+	// A different constraint failure must reach the error handler even if
+	// it comes from the same index as a duplicate submitted address.
+	if _, err := db.Exec(`CREATE TRIGGER conflict AFTER UPDATE OF name ON users
+ BEGIN UPDATE users SET email_address='pat@example.org' WHERE id=NEW.id; END`); err != nil {
+		t.Fatal(err)
+	}
+	form.Set("user[email_address]", " ADA@example.org ")
+	form.Del("user[password]")
+	form.Del("user[password_challenge]")
+	client.Post(path, form, 500)
+	user, err := accounts.Users.Find(t.Context(), db, 1)
+	if err != nil || user.Name != "Ada" || user.Email() != "ada@example.org" {
+		t.Fatal("partial edit survived conflict", err)
+	}
+	if _, err := accounts.Resume(t.Context(), db, token); err != nil {
+		t.Fatal("conflict replaced the original session", err)
+	}
+}
+
 func TestProfileChallengeLimit(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(db)

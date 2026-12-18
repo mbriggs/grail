@@ -25,7 +25,7 @@
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.NameHelp() %}
 				<label class="flex align-center gap flex-item-grow input input--actor">
-					<input class="input txt-large" aria-label="Name" name="user[name]" value="{{ data.Name }}" autocomplete="name" placeholder="Enter your name" autofocus required>
+					<input class="input txt-large" aria-label="Name" name="user[name]" value="{{ data.Name }}" autocomplete="name" data-1p-ignore="true" placeholder="Enter your name" autofocus required>
 					<img src="/assets/person.svg" alt="" width="24" height="24" class="colorize--black">
 				</label>
 			</div>

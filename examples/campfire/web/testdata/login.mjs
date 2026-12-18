@@ -138,6 +138,7 @@ try {
   editor.setDefaultTimeout(5000)
   editor.on("pageerror", e => errors.push(e))
   await editor.goto(profile)
+  assert.equal(await editor.getByLabel("Name",{exact:true}).getAttribute("data-1p-ignore"),"true")
   const bio = editor.getByLabel("Bio",{exact:true})
   const original = await bio.inputValue()
   await bio.fill("Stale edit")

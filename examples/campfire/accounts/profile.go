@@ -56,31 +56,49 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 			return "", ErrProfile
 		}
 	}
-	if edit.Name != nil && strings.TrimSpace(*edit.Name) == "" {
-		return "", ErrProfile
+	if edit.Name != nil {
+		if strings.TrimSpace(*edit.Name) == "" {
+			return "", ErrProfile
+		}
+		user.Name = *edit.Name
+	}
+	if edit.Bio != nil {
+		user.Bio = *edit.Bio
 	}
 	if email != user.Email() || edit.Password != "" {
 		if len(edit.Challenge) > 72 || bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(edit.Challenge)) != nil {
 			return "", ErrChallenge
 		}
 	}
-	var hash []byte
+	user.EmailAddress = optionalEmail(email)
 	if edit.Password != "" {
-		hash, err = passwordDigest(edit.Password)
+		hash, err := passwordDigest(edit.Password)
 		if err != nil {
 			return "", err
 		}
+		user.PasswordDigest = string(hash)
 	}
+	return user.saveProfile(ctx, db, token, edit.Avatar)
+}
+
+func (user User) saveProfile(ctx context.Context, db *sql.DB, token string, avatar []byte) (string, error) {
+	before, ok := Users.Original(user)
+	if !ok {
+		return "", ErrUnauthorized
+	}
+	changes := Users.Changes(user)
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
-		current, err := Resume(ctx, tx, token)
+		var current bool
+		err := resume(ctx, tx, token, "user_id=? AND email_address IS ? AND password_digest=?",
+			[]any{user.ID, before.EmailAddress, before.PasswordDigest}, &current)
 		if err != nil {
 			return "", err
 		}
-		if current != id {
+		if !current {
 			return "", ErrUnauthorized
 		}
-		if email != "" && email != user.Email() {
-			taken, err := Users.Where(Users.EmailAddress.Eq(email)).Exists(ctx, tx)
+		if user.EmailAddress != nil && changes.Changed(Users.EmailAddress) {
+			taken, err := Users.Where(Users.EmailAddress.Eq(user.Email())).Exists(ctx, tx)
 			if err != nil {
 				return "", err
 			}
@@ -88,23 +106,17 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 				return "", ErrRegistered
 			}
 		}
-		var digest string
-		err = tx.QueryRowContext(ctx, `UPDATE users SET name=coalesce(?,name),bio=coalesce(?,bio),
- email_address=?,password_digest=coalesce(nullif(?,''),password_digest)
- WHERE id=? AND email_address IS ? AND password_digest=? RETURNING password_digest`, edit.Name, edit.Bio, optionalEmail(email), string(hash), id, user.EmailAddress, user.PasswordDigest).Scan(&digest)
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", ErrUnauthorized
+		if changes.Any() {
+			if _, err := Users.Save(ctx, tx, user); err != nil {
+				return "", err
+			}
 		}
-		if err != nil {
+		if err := saveAvatar(ctx, tx, user.ID, avatar); err != nil {
 			return "", err
 		}
-		if err := saveAvatar(ctx, tx, id, edit.Avatar); err != nil {
-			return "", err
-		}
-		if hash == nil {
+		if !changes.Changed(Users.PasswordDigest) {
 			return "", nil
 		}
-		user.PasswordDigest, user.EmailAddress = digest, optionalEmail(email)
 		if err := revokeSessions(ctx, db, tx, user.ID); err != nil {
 			return "", err
 		}

@@ -753,11 +753,13 @@ github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailAddressChange
 github.com/mbriggs/grail/examples/campfire/accounts.TestDelayedAccountMail
 github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailLayout
 github.com/mbriggs/grail/examples/campfire/web.TestVerifiedSignup
+github.com/mbriggs/grail/examples/campfire/accounts.TestProfilePartialUpdate
 github.com/mbriggs/grail/examples/campfire/accounts.TestProfileRotation
 github.com/mbriggs/grail/examples/campfire/web.TestProfileChallengeLimit
 github.com/mbriggs/grail/examples/campfire/web.TestProfileParameterShapes
 github.com/mbriggs/grail/params.TestAlternateFormKeys
 github.com/mbriggs/grail/examples/campfire/web.TestProfileCredentials
+github.com/mbriggs/grail/examples/campfire/web.TestProfileEmailConflict
 github.com/mbriggs/grail/examples/campfire/web.TestProfileSections
 github.com/mbriggs/grail/examples/campfire/web.TestProfileStaging
 github.com/mbriggs/grail/examples/campfire/web.TestMessageAdministration

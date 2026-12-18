@@ -7783,6 +7783,16 @@ settings screens and delivery remain unverified.
 
 ### Profile updates
 
+The Rails SQL trace omitted unchanged name and credential columns on
+a bio edit. The handwritten SQLite update fired an unrelated trigger.
+Using `Users.Save` adds 12 lines to profile editing and preserves a
+concurrent edit to another field. A bio edit uses five driver calls
+including begin and commit. Repeating it skips the write and uses four.
+The session read checks the original
+credentials inside the same SQLite transaction. Removing the address
+comparison failed TestProfilePartialUpdate. TestProfileEmailConflict
+distinguishes a submitted duplicate from a trigger hitting the same index.
+
 Once permits uploaded files and multi-parameter attributes through strong
 parameters. Grail accepts flat form keys. Before `TestProfileParameterShapes`,
 a name paired with `user[password(1)]` could redirect as a successful edit.
