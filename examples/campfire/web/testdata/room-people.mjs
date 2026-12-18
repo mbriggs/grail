@@ -105,6 +105,28 @@ try {
   await search.clear()
   assert.ok(await guest.isChecked())
   assert.equal(await people.count(),26)
+  // Filtering only changes visibility. Enter still saves the entire room.
+  await search.fill("дав")
+  await page.getByLabel("Давид").uncheck()
+  await search.fill("[]")
+  assert.equal(await people.count(),0)
+  await search.press("Enter")
+  await page.waitForURL("**/rooms/3")
+  await settings.click()
+  await page.waitForURL("**/rooms/closeds/3/edit")
+  const members = async () => access.locator("input:checked").evaluateAll(boxes=>boxes.map(box=>box.labels[0].textContent.trim()))
+  assert.deepEqual(await members(),["Ada","Mary Brown","Renée O'Neil"])
+
+  // No checked inputs means the browser omits user_ids[] altogether.
+  for (const name of await members()) await page.getByLabel(name,{exact:true}).uncheck()
+  const empty = page.waitForResponse(r=>r.url()===url+"/rooms/closeds/3" && r.request().method()==="POST")
+  await page.getByRole("button",{name:"Save room"}).click()
+  assert.equal((await empty).status(),422)
+  await page.getByRole("alert").filter({hasText:"Choose at least one person"}).waitFor()
+  assert.deepEqual(await members(),[])
+  await page.goto(url+"/rooms/closeds/3/edit")
+  assert.deepEqual(await members(),["Ada","Mary Brown","Renée O'Neil"])
+
   await page.goto(url+"/rooms/directs/new")
   const ping = page.getByRole("combobox")
   const option = name=>page.getByRole("option",{name,exact:true})

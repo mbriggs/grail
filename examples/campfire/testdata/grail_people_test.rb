@@ -18,5 +18,15 @@ class GrailPeopleTest < ApplicationSystemTestCase
     fill_in "search", with: ""
     assert_selector "[data-filter-target=list] li", minimum: 21
     assert_selector "input[value='#{guest.id}']:checked", visible: :all
+    fill_in "search", with: "Jason"
+    assert_selector "[data-filter-target=list] li", count: 1, text: "Jason"
+    find("li", text: "Jason").find("label").click
+    fill_in "search", with: "[]"
+    assert_no_selector "[data-filter-target=list] li"
+    find("#search").send_keys(:enter)
+    room = rooms(:designers)
+    assert_current_path room_path(room)
+    assert_includes room.users.reload, guest
+    assert_not_includes room.users, users(:jason)
   end
 end

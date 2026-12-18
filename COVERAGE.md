@@ -6669,7 +6669,12 @@ Once's `test/system/filtering_people_test.rb` passed 22 assertions.
 [Chromium](examples/campfire/web/testdata/room-people.mjs) first failed to
 find the search box. It now checks the same name fragments, punctuation
 and digits, Cyrillic case matching, and saving two selections across
-filters. TestRoomPeople checks the 20/21 boundary for both access modes
+filters. [Rails](examples/campfire/testdata/grail_people_test.rb) and Grail both
+saved a grant and a removal on Enter with zero visible matches. Reloading
+the Grail editor also confirmed that an empty submission preserved
+the stored membership after a 422. Both PostgreSQL browser leads
+(TestBrowserClosedRoomFilter and TestBrowserDirects) passed under race.
+TestRoomPeople checks the 20/21 boundary for both access modes
 and the fixed creator. Chromium switches modes twice with an unsaved name.
 Once’s open, closed and direct controller suites passed 24 tests (98 assertions).
 At 1280×844 and 375×720, both new-room panels keep the access list
