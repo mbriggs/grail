@@ -5,6 +5,34 @@ class GrailComposerTest < ApplicationSystemTestCase
     sign_in "jz@37signals.com"
     join_room rooms(:designers)
     type_in_composer "Notes for the team"
+    hold_first_upload
+    click_on "send"
+    assert_selector ".message:not([data-pending-message]) .message__body", text: "Notes for the team"
+    assert_equal ["black_hole.jpg"], evaluate_script("uploads")
+    execute_script "releaseUpload()"
+    assert_no_selector "[data-pending-message] .message__pending-upload"
+    assert_equal %w[black_hole.jpg moon.jpg], evaluate_script("uploads")
+  end
+
+  test "switching rooms keeps both uploads in the original room" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    hold_first_upload
+    before = Message.maximum(:id)
+    click_on "send"
+    assert_selector "[data-pending-message] .message__pending-upload"
+    find("a.btn", text: "HQ", exact_text: true).click
+    assert_selector "form[action='#{room_messages_path(rooms(:hq))}']"
+    execute_script "releaseUpload()"
+    page.document.synchronize do
+      raise Capybara::ExpectationNotMet, "Uploads: #{evaluate_script('uploads')}" unless Message.where("id > ?", before).count == 2
+    end
+    assert_equal [rooms(:designers).id] * 2, Message.where("id > ?", before).pluck(:room_id)
+    # The disconnected composer finds the new room's messages outlet.
+    assert_selector "[data-pending-message] .message__pending-upload", text: "moon.jpg"
+  end
+
+  def hold_first_upload
     find("input[type=file][data-action~='composer#filePicked']", visible: :all).set(
       %w[moon.jpg black_hole.jpg].map { |name| file_fixture(name).to_s })
     assert_selector ".composer__file", count: 2
@@ -20,12 +48,6 @@ class GrailComposerTest < ApplicationSystemTestCase
         }
       }
     JS
-    click_on "send"
-    assert_selector ".message:not([data-pending-message]) .message__body", text: "Notes for the team"
-    assert_equal ["black_hole.jpg"], evaluate_script("uploads")
-    execute_script "releaseUpload()"
-    assert_no_selector "[data-pending-message] .message__pending-upload"
-    assert_equal %w[black_hole.jpg moon.jpg], evaluate_script("uploads")
   end
 
   test "opening an edit near a screen edge brings the whole editor into view" do

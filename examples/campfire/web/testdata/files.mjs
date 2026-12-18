@@ -371,6 +371,28 @@ try {
   await added.waitFor({state:"detached"})
   assert.equal((await context.request.get(attachment)).status(),404)
   await standalone.close()
+  // A room switch keeps submitted files queued for their original room.
+  // Neither the upload progress nor the stream response belongs in HQ.
+  const resume = Promise.withResolvers()
+  await nextPost(page, "**/rooms/1/messages", async route => {
+    await resume.promise
+    await route.continue()
+  })
+  const originalForm = await page.locator("#composer-frame").elementHandle()
+  const started = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/rooms/1/messages"))
+  await input.setInputFiles([file("first.png"), file("second.png")])
+  await send.click()
+  await started
+  try {
+    await page.locator('#rooms [data-room="2"] a').click()
+    await page.locator('form[action="/rooms/2/messages"] #composer').waitFor()
+  } finally {
+    resume.resolve()
+  }
+  await page.waitForFunction(form => !form.hasAttribute("aria-busy"), originalForm)
+  assert.equal(await page.locator("#outbox > *, article a.message-file").count(),0)
+  await page.locator('#rooms [data-room="1"] a').click()
+  for (const name of ["first","second"]) await page.locator(`article a[download="${name}.png"]`).waitFor()
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

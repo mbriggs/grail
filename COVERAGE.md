@@ -6441,6 +6441,12 @@ held both requests across room deletion and saw both fail. The Rails
 upload and sharing suites passed 11 cases with 59 assertions. The
 native share sheet still needs device verification.
 
+Switching rooms during a two-file upload saved both files in the original
+room in both apps. Rails Campfire showed the second filename in the new
+room because the old composer found the new messages outlet. Grail keeps
+progress with the submitting form. TestBrowserMessageFiles caught an
+overlay that used the visible form’s destination for the queued file.
+
 ### Compressed assets
 
 Rails' ActionDispatch::Static served the original Lexxy script for
