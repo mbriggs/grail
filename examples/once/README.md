@@ -1000,7 +1000,7 @@ bin/rails test \
   test/controllers/{rooms,rooms/opens,rooms/closeds,rooms/directs}_controller_test.rb
 bin/rails test test/models/user/transferable_test.rb test/controllers/{sessions/transfers,qr_code}_controller_test.rb
 bin/rails test test/controllers/accounts/custom_styles_controller_test.rb test/system/custom_styles_test.rb
-bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
+bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers
 bin/rails test test/controllers/searches_controller_test.rb test/models/message/searchable_test.rb test/models/message_test.rb:102
 bin/rails test test/system/{message_menu,choosing_a_color_scheme}_test.rb
 bin/rails test test/system/{presence,unread_rooms,closing_notifications}_test.rb

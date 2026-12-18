@@ -62,20 +62,37 @@ try {
 
   // Match Once's clipboard payload. The editor must prefer the HTML
   // representation and the server must preserve the table after reload.
-  await field.click()
-  await field.evaluate(content => {
-    const clipboardData = new DataTransfer()
-    clipboardData.setData("text/plain","Name Points\nJason 10")
-    clipboardData.setData("text/html","<table><tr><th>Name</th><th>Points</th></tr><tr><td>Jason</td><td>10</td></tr></table>")
-    content.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData}))
-  })
-  await field.locator("table").waitFor()
-  await tab.getByRole("button",{name:"Send",exact:true}).click()
+  async function sendTable(rows, text) {
+    await field.click()
+    await field.evaluate((content, {rows,text}) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData("text/plain",text)
+      clipboardData.setData("text/html","<table>" + rows + "</table>")
+      content.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData}))
+    }, {rows,text})
+    await field.locator("table").waitFor()
+    await tab.getByRole("button",{name:"Send",exact:true}).click()
+  }
+  await sendTable("<tr><th>Name</th><th>Points</th></tr><tr><td>Jason</td><td>10</td></tr>", "Name Points\nJason 10")
   const table = tab.locator("article table")
   await table.locator("th").filter({hasText:"Name"}).waitFor()
   await room(1)
   assert.deepEqual(await table.locator("th,td").allTextContents(),["Name","Points","Jason","10"])
   assert.equal(await table.evaluate(node => getComputedStyle(node).borderCollapse),"collapse")
+
+  await sendTable("<tr>" + "<td>wide</td>".repeat(16) + "</tr>", "wide ".repeat(16))
+  const wide = table.filter({hasText:"wide"})
+  await wide.waitFor()
+  await tab.setViewportSize({width:375,height:844})
+  await room(1)
+  assert.ok(await wide.evaluate(node => {
+    const wrapper = node.parentElement
+    wrapper.scrollLeft = wrapper.scrollWidth
+    const last = node.rows[0].cells[15].getBoundingClientRect()
+    return getComputedStyle(wrapper).overflowX === "auto" && wrapper.scrollLeft > 0 &&
+      last.left >= 0 && last.right <= innerWidth
+  }), "the last column must be reachable by scrolling inside the message")
+  await tab.setViewportSize({width:1280,height:844})
 
   await room(3)
   await messageAction(tab, "Edit message")

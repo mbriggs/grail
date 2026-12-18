@@ -5934,8 +5934,14 @@ The table paste and two Trix editing cases passed 32 assertions in
 Once. Grail’s Chromium test reloads the saved table, lists, link,
 heading, quote, code lines and mention. Without the Lexxy content
 class, table borders computed as separate. The stored Trix fixture
-uses a Grail-signed user reference. Importing Rails SGIDs and editing
-Open Graph embeds remain separate work.
+uses a Grail-signed user reference. TestArchivedPreviews edits archived
+Open Graph cards. Importing Rails SGIDs remains unverified.
+
+Once passed [47 helper cases](examples/once/testdata/helper-cases.txt)
+with 192 assertions. All 25 mapped tests passed under race. Once keeps
+Lexxy's table wrapper class. Grail strips incoming classes. At 375px
+Chromium could reach column 16 after reload only once the enclosing
+figure allowed horizontal scrolling.
 
 Once's three reconnect cases passed 14 assertions. Chromium feeds
 retryable and permanent disconnect frames to the real Action Cable

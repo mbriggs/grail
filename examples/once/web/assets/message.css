@@ -1,6 +1,11 @@
 @import url("emoji.css");
 :root { --line: var(--color-border-darker) }
 message-content { display: block }
+/* Stored messages omit editor classes. Keep wide Lexxy tables scrollable. */
+.lexxy-content figure:has(> table) {
+  margin: 1ch 0;
+  overflow-x: auto;
+}
 .mention {
   display: inline-flex;
   align-items: center;

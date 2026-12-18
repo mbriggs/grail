@@ -1,7 +1,7 @@
 # Once helper and lines | Grail package.Test | comparison and limits
 content_filters 5,14,24,55,64 | chat.TestLinkPreview,chat.TestArchivedPreviews,opengraph.TestEmbed | Suppress a solo preview URL, including X aliases, and retain surrounding prose.
 content_filters 33,40,48 | opengraph.TestEmbed | Distinguish profile photos from content images in Twitter cards.
-content_filters 73,169,177 | richtext.TestLinksAndFormatting,richtext.TestListsAndTables,richtext.TestPreformattedEdit | Preserve supported formatting, tables and code. Compare semantics across editor versions.
+content_filters 73,169,177 | richtext.TestLinksAndFormatting,richtext.TestListsAndTables,richtext.TestPreformattedEdit,web.TestBrowserComposer | Edit stored Trix formatting in Lexxy. Preserve tables and code. Scroll wide tables inside the message after reload without retaining user CSS classes.
 content_filters 84,92,100,108,118,126,137,148 | richtext.TestContent,richtext.TestLinkPolicy,richtext.TestFilteredText | Per-call filtering and URI policy. Grail can discard more markup than Once.
 content_filters 187 | chat.TestRoomMentions | Resolve a signed mention within its room.
 custom_emojis_helper 4,11,15,21,25 | chat.TestLiteralEmoji,chat.TestOnlyEmoji,chat.TestEmojiAttachments | Substitute known shortcodes outside code and distinguish emoji-only messages.
