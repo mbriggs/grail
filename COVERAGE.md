@@ -7799,6 +7799,12 @@ checks the Allow union, including DELETE on shared-room members.
 
 ### Room delivery and reconnects
 
+TestVisitCannotSurviveRejoin passed on PostgreSQL and SQLite under
+-race. Before pinning the membership, old SQLite subscriptions could
+send typing events and receive typing and messages after rejoining.
+Presence already expired by cascade. Chromium passed presence and
+catch-up. Once passed 18 presence and room message tests (29 assertions).
+
 TestRoomSession interposes logout and a new membership grant between
 two reads. The split-read overlay accepted the socket even though the
 permissions never overlapped. One SQLite snapshot rejects it. The focused

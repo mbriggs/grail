@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -162,22 +163,36 @@ func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
 	return id, err
 }
 
-// CheckRoomSession reads a socket's identity and membership in one snapshot.
+// A RoomSession belongs to one subscription. The first successful check
+// pins its membership, so leaving and rejoining requires a new subscription.
+type RoomSession struct {
+	Token          string
+	UserID, RoomID int64
+	once           sync.Once
+	accessID       string
+}
+
+// Member reads the socket owner, current name and membership in one snapshot.
 // A lost session closes the connection. A lost room revokes only its channel.
-func CheckRoomSession(ctx context.Context, db sqlite.DB, token string, user, room int64) error {
+func (s *RoomSession) Member(ctx context.Context, db sqlite.DB) (string, error) {
 	var id int64
-	var member bool
-	err := resume(ctx, db, token, "user_id, EXISTS(SELECT 1 FROM memberships WHERE user_id=sessions.user_id AND room_id=?)", []any{room}, &id, &member)
+	var name string
+	var access sql.NullString
+	err := resume(ctx, db, s.Token, "user_id, name, (SELECT access_id FROM memberships WHERE user_id=sessions.user_id AND room_id=?)", []any{s.RoomID}, &id, &name, &access)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if id != user {
-		return ErrUnauthorized
+	if id != s.UserID {
+		return "", ErrUnauthorized
 	}
-	if !member {
-		return sql.ErrNoRows
+	if !access.Valid {
+		return "", sql.ErrNoRows
 	}
-	return nil
+	s.once.Do(func() { s.accessID = access.String })
+	if s.accessID != access.String {
+		return "", sql.ErrNoRows
+	}
+	return name, nil
 }
 
 func resume(ctx context.Context, db sqlite.DB, token, fields string, args []any, dst ...any) error {

@@ -74,7 +74,8 @@ func (c applicationConnection) subscribeRoom(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return actioncable.Channel{}, actioncable.ErrReject
 	}
-	return actioncable.Forward[string](ctx, c.listener, chat.Topic(room), c.roomAccess(room))
+	session := c.roomSession(room)
+	return actioncable.Forward[string](ctx, c.listener, chat.Topic(room), c.roomAccess(session))
 }
 
 func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error)) actioncable.Subscribe {
@@ -124,22 +125,28 @@ func (c applicationConnection) subscribePresence(ctx context.Context, room int64
 }
 
 func (c applicationConnection) subscribeTyping(ctx context.Context, room int64) (actioncable.Channel, error) {
-	ch, err := actioncable.Forward[json.RawMessage](ctx, c.listener, chat.TypingTopic(room), c.roomAccess(room))
+	session := c.roomSession(room)
+	ch, err := actioncable.Forward[json.RawMessage](ctx, c.listener, chat.TypingTopic(room), c.roomAccess(session))
 	if err != nil {
 		return actioncable.Channel{}, err
 	}
 	notify := func(typing bool) actioncable.Action {
 		return c.action(func(ctx context.Context, db *sql.DB) error {
-			return chat.NotifyTyping(ctx, db, c.token, room, typing)
+			return chat.NotifyTyping(ctx, db, session, typing)
 		})
 	}
 	ch.Actions = map[string]actioncable.Action{"start": notify(true), "stop": notify(false)}
 	return ch, nil
 }
 
-func (c applicationConnection) roomAccess(room int64) func(context.Context) error {
+func (c applicationConnection) roomSession(room int64) *accounts.RoomSession {
+	return &accounts.RoomSession{Token: c.token, UserID: c.user, RoomID: room}
+}
+
+func (c applicationConnection) roomAccess(session *accounts.RoomSession) func(context.Context) error {
 	return func(ctx context.Context) error {
-		return roomError(accounts.CheckRoomSession(ctx, c.db, c.token, c.user, room))
+		_, err := session.Member(ctx, c.db)
+		return roomError(err)
 	}
 }
 

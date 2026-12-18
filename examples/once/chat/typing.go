@@ -15,14 +15,9 @@ func TypingTopic(room int64) string { return "room:" + strconv.FormatInt(room, 1
 
 // NotifyTyping derives the author from the live session. Check room access
 // in the transaction that publishes the event, even on a long-lived socket.
-func NotifyTyping(ctx context.Context, db *sql.DB, token string, room int64, typing bool) error {
+func NotifyTyping(ctx context.Context, db *sql.DB, session *accounts.RoomSession, typing bool) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		id, err := accounts.Resume(ctx, tx, token)
-		if err != nil {
-			return err
-		}
-		var name string
-		err = sqlite.ScanRow(ctx, tx, "SELECT u.name"+memberFrom+activeMember, []any{room, id}, &name)
+		name, err := session.Member(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -30,11 +25,11 @@ func NotifyTyping(ctx context.Context, db *sql.DB, token string, room int64, typ
 		if typing {
 			action = "start"
 		}
-		payload, err := json.Marshal(map[string]any{"action": action, "user": map[string]any{"id": id, "name": name}})
+		payload, err := json.Marshal(map[string]any{"action": action, "user": map[string]any{"id": session.UserID, "name": name}})
 		if err != nil {
 			return err
 		}
-		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, TypingTopic(room), payload)
+		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, TypingTopic(session.RoomID), payload)
 		return err
 	})
 }

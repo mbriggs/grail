@@ -3,6 +3,7 @@ package web_test
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
@@ -184,5 +186,62 @@ func TestQueuedMessageEdits(t *testing.T) {
 	})
 	if sent != 1 || !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("sent %d events, stream ended with %v", sent, err)
+	}
+}
+
+func TestVisitCannotSurviveRejoin(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	stream := streamID(signedRoom(t, client.Get("/rooms/1", 200).Body.String()))
+	conn := socketFor(t, app, token)
+	subscribe := func(name string, params json.RawMessage) actioncable.Channel {
+		t.Helper()
+		ch, err := conn.Channels[name](ctx, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ch.Close = sync.OnceFunc(ch.Close)
+		t.Cleanup(ch.Close)
+		return ch
+	}
+	room := json.RawMessage(`{"room_id":1}`)
+	old := subscribe("PresenceChannel", room)
+	typing := subscribe("TypingNotificationsChannel", room)
+	messages := subscribe("RoomMessagesChannel", stream)
+	if _, err := db.Exec(`DELETE FROM memberships WHERE room_id=1 AND user_id=1;
+ INSERT INTO memberships(room_id,user_id) VALUES(1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	fresh := subscribe("PresenceChannel", room)
+	writer := subscribe("TypingNotificationsChannel", room)
+	for _, action := range []string{"present", "refresh"} {
+		if _, err := old.Actions[action](ctx, nil); !errors.Is(err, actioncable.ErrReject) {
+			t.Errorf("old %s: %v", action, err)
+		}
+	}
+	if _, err := typing.Actions["start"](ctx, nil); !errors.Is(err, actioncable.ErrReject) {
+		t.Errorf("old typist: %v", err)
+	}
+	old.Close()
+	if _, err := fresh.Actions["refresh"](ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Actions["start"](ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (cable.SQLite{DB: db}).Broadcast(ctx, chat.Topic(1), []byte("new message")); err != nil {
+		t.Fatal(err)
+	}
+	for name, ch := range map[string]actioncable.Channel{"typing": typing, "messages": messages} {
+		err := ch.Stream(ctx, func(context.Context, any) error { return errors.New("delivered to old subscription") })
+		if !errors.Is(err, actioncable.ErrReject) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
