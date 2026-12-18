@@ -3433,8 +3433,13 @@ route removal effective with stale bindings, but replaced checked Go
 field names with strings and left shared forms, frame handling and
 filter configuration in the controller. Fifteen lines saved across
 three controllers do not justify that trade or a regeneration step.
-Revisit generation if it can remove the wiring while keeping one
-compiler-checked selection per mount.
+The broader factory trial retained checked selections and removed
+the method tables. In Campfire it traded two ordinary `actions` methods
+for five conventionally named hooks, a separate factory and a regeneration
+step. Keep generating editable bindings with the scaffold. A future
+generator should remove those hooks too. Put factories on a separate
+application value to avoid shadowing embedded controller methods.
+Keep content negotiation explicit at the mount or in a filter.
 
 Keep `RequireID` for repeated member checks, `PathID` for named parents
 and `Request.PathValue` for opaque values. The tagged alternative saved

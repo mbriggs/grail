@@ -47,6 +47,29 @@ framework lines. It checked missing names at startup, whereas Go checks
 `web.Actions{Show: people.Show}` at compile time. The overlay reused
 generated output. It did not implement discovery across Go files.
 
+At `4da7b34b` a third overlay scanned conventional receiver methods
+across files and inferred pages from result types. In the SQLite shop
+it removed 17 lines from Products. The 23 generated lines included
+the earlier mount adapter. CRUD passed under `-race` at the root,
+under staff and under two store IDs. Keeping the generated Destroy
+binding and omitting it at the mount returned 405 and preserved the
+row. Mounting all handlers instead returned 303 and failed the test.
+
+People and Messages saved six and nine lines respectively. The trial
+still needed configuration, a panel layout, a shared edit page for
+422 responses and seven extra view bindings. Adding the factories to
+ApplicationController promoted both methods onto both controllers,
+shadowing Viewer.People. Applying HTMLOnly to Messages broke delivery
+and administration tests. The stream POST returned 406 before the
+action ran and a PATCH lost its Turbo-Frame variation.
+
+Moving the factories onto a separate value and passing HTMLOnly at
+the People mount passed ten Campfire tests and the method-promotion
+check under `-race`. One extra line in routes left 14 handwritten
+lines saved for 29 generated lines. The overlay retained the existing
+ID filters and used the existing shop path adapter. It did not measure
+build cost or infer authorization, nested ownership or filter order.
+
 A 55-line reflective path filter saved six lines on a nested parent
 and added three on a transfer token. Both versions of BenchmarkRouteFilter
 used 12 allocations / 600 bytes on success and 18 / 1,323 on malformed
