@@ -21,6 +21,8 @@ examples/campfire.TestSearches examples/once/web.TestSearches examples/once/chat
 examples/campfire.TestRoomFormSubmissions examples/once/web.TestRoomFormSubmissions
 examples/campfire.TestRoomAdministration examples/once/web.TestRoomManagement examples/once/web.TestRoomPeople
 examples/campfire.TestRoomCleanupDependentFailure examples/once/web.TestRoomCleanupDependentFailure
+examples/campfire.TestRoomCleanupDuringRejoin examples/once/chat.TestRoomCleanupDuringRejoin
+examples/campfire.TestRoomRollback examples/once/chat.TestRoomCleanup examples/once/chat.TestRoomGrantRollback
 examples/campfire.TestRoomIndex examples/once/web.TestWelcome
 examples/campfire.TestRoomGrantRollback examples/once/chat.TestRoomGrantRollback
 examples/campfire.TestLargeRoomMembership examples/once/chat.TestLargeRoomMembership

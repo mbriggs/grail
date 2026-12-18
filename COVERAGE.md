@@ -7755,6 +7755,14 @@ with the original HTTP request ID. PostgreSQL rolled back both deletes.
 SQLite followed Once Room#destroy_one_message_at_a_time, committing
 the first delete and resuming at the blocked message.
 
+TestRoomCleanupDuringRejoin covers a committed and rolled-back rejoin
+on both engines. PostgreSQL waits for the membership writer. SQLite
+checks membership inside each delete. Before the fix a Discord import
+restored membership but cleanup erased all six messages. Restoring a
+member with the first deletion also lost the four remaining messages.
+Removing either delete guard independently failed the regression.
+Once's room and Discord import suites passed 21 tests with 85 assertions.
+
 ### Room navigation and notification settings
 
 TestHistoryAccess reproduced post-ban room IDs from both redirects

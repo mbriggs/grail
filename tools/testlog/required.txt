@@ -305,6 +305,8 @@ github.com/mbriggs/grail/examples/campfire.TestSearches
 github.com/mbriggs/grail/examples/campfire.TestRoomFormSubmissions
 github.com/mbriggs/grail/examples/campfire.TestRoomAdministration
 github.com/mbriggs/grail/examples/campfire.TestRoomCleanupDependentFailure
+github.com/mbriggs/grail/examples/campfire.TestRoomCleanupDuringRejoin
+github.com/mbriggs/grail/examples/campfire.TestRoomRollback
 github.com/mbriggs/grail/examples/campfire.TestRoomIndex
 github.com/mbriggs/grail/examples/campfire.TestRoomGrantRollback
 github.com/mbriggs/grail/examples/campfire.TestLargeRoomMembership
@@ -792,6 +794,7 @@ github.com/mbriggs/grail/examples/once/chat.TestRoomRead
 github.com/mbriggs/grail/examples/once/web.TestSidebarIdentity
 github.com/mbriggs/grail/examples/once/web.TestTypingIdentity
 github.com/mbriggs/grail/examples/once/chat.TestRoomCleanup
+github.com/mbriggs/grail/examples/once/chat.TestRoomCleanupDuringRejoin
 github.com/mbriggs/grail/examples/once/chat.TestRoomMatrix
 github.com/mbriggs/grail/examples/once/chat.TestPermalinkPlan
 github.com/mbriggs/grail/examples/once/chat.TestRoomMessageCounts

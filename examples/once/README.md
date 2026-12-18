@@ -489,6 +489,10 @@ to delete it for everyone. Any participant can do this. Only the creator
 or an administrator who belongs to a shared room can delete it from its
 edit page. [Deletion](chat/destroy_room.go) closes an open room before
 removing memberships so new signups cannot join while cleanup is pending.
+The worker deletes one message at a time. If an import restores membership
+before cleanup finishes, the worker leaves the room and its remaining
+messages in place. It cannot recover messages already deleted.
+
 Use the bell to cycle between mentions, all messages, off and hidden.
 Hiding a room removes the sidebar link on your other devices. You can
 still open the room by URL and use the bell to restore the link. Direct

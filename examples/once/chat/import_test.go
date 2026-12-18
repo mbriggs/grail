@@ -110,6 +110,54 @@ func TestImportHistory(t *testing.T) {
 	}
 }
 
+func TestRoomCleanupDuringRejoin(t *testing.T) {
+	for _, phase := range []string{"import", "between deletes", "rollback"} {
+		t.Run(phase, func(t *testing.T) {
+			ctx := t.Context()
+			h := exportHistory(t, "discord")
+			if err := h.run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := DestroyRoom(ctx, h.db, h.creator, 2, Closed); err != nil {
+				t.Fatal(err)
+			}
+			checkHistory(t, h.db, map[string]int{"memberships WHERE room_id=2": 0, "messages WHERE room_id=2": 5})
+			room, members, messages := 1, 1, 6
+			switch phase {
+			case "import":
+				// The importer already resolved its destination when the
+				// administrator removed the room. A new author gains access.
+				m := imports.Message{Key: "discord/message/late", Author: imports.Person{ID: "112233", Name: "Pat"}, Parts: []string{"Late arrival"}, CreatedAt: time.Now()}
+				if err := h.write(ctx, 2, m); err != nil {
+					t.Fatal(err)
+				}
+			case "between deletes":
+				// The first deletion commits with a new membership. Every
+				// subsequent writer must see it, including the final cascade.
+				_, err := h.db.ExecContext(ctx, `CREATE TRIGGER rejoin AFTER DELETE ON messages
+ BEGIN INSERT OR IGNORE INTO memberships(room_id,user_id) VALUES(OLD.room_id,1); END`)
+				if err != nil {
+					t.Fatal(err)
+				}
+				messages = 4
+			case "rollback":
+				if _, err := h.db.ExecContext(ctx, "BEGIN; INSERT INTO memberships(room_id,user_id) VALUES(2,1); ROLLBACK"); err != nil {
+					t.Fatal(err)
+				}
+				room, members, messages = 0, 0, 0
+			}
+			if worked, err := RoomCleanup(h.db)(ctx); !worked || err != nil {
+				t.Fatal(worked, err)
+			}
+			checkHistory(t, h.db, map[string]int{
+				"rooms WHERE id=2": room, "memberships WHERE room_id=2": members,
+				"messages WHERE room_id=2": messages, "message_search_index": messages,
+				"grail_jobs_pending WHERE queue='rooms.destroy'": 0,
+			})
+		})
+	}
+}
+
 func TestImportedSignIn(t *testing.T) {
 	ctx := t.Context()
 	h := exportHistory(t, "discord")
