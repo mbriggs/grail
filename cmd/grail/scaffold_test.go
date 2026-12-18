@@ -194,7 +194,7 @@ func TestScaffold(t *testing.T) {
 
 func runScaffoldCase(t *testing.T, root string, split bool) {
 	appDir := t.TempDir()
-	env := map[string]string{}
+	env := map[string]string{"GRAIL_SQLITE_PATH": ""}
 	app := cli{dir: appDir, env: env}
 	check := func(err error) {
 		t.Helper()

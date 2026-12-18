@@ -26,7 +26,7 @@ func TestStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	appDir := t.TempDir()
-	env := map[string]string{}
+	env := map[string]string{"GRAIL_SQLITE_PATH": ""}
 	app := cli{dir: appDir, env: env}
 	ctx := t.Context()
 	check := func(err error) {
