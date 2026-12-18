@@ -1,12 +1,12 @@
-<message-file data-file="{{ data.FileID }}" data-type="{{ data.MediaType }}">
+<message-file data-type="{{ data.MediaType }}">
 	{% if data.Audio() %}
 		<campfire-audio data-duration="{{ data.Duration }}" data-name="{{ data.Filename }}">
-			<audio controls preload="none"><source type="{{ data.MediaType }}" src="{{ view.MessagePath(data) }}/attachment"></audio>
+			<audio controls preload="none"><source type="{{ data.MediaType }}" src="{{ view.AttachmentPath(data) }}"></audio>
 		</campfire-audio>
 	{% end %}
 	{% if data.Video() %}
-		<video controls playsinline preload="none" aria-label="{{ data.Filename }}" {% if data.HasPreview %}poster="{{ view.MessagePath(data) }}/attachment?preview"{% end %} src="{{ view.MessagePath(data) }}/attachment{% if data.HasPlayback %}?playable{% end %}"></video>
+		<video controls playsinline preload="none" aria-label="{{ data.Filename }}" {% if data.HasPreview %}poster="{{ view.AttachmentPath(data) }}&amp;preview"{% end %} src="{{ view.AttachmentPath(data) }}{% if data.HasPlayback %}&amp;playable{% end %}"></video>
 	{% end %}
-	<a class="message-file" href="{{ view.MessagePath(data) }}/attachment" download="{{ data.Filename }}">{% if data.Image() %}<img class="message__attachment" src="{{ view.MessagePath(data) }}/attachment?preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
+	<a class="message-file" href="{{ view.AttachmentPath(data) }}" download="{{ data.Filename }}">{% if data.Image() %}<img class="message__attachment" src="{{ view.AttachmentPath(data) }}&amp;preview" loading="lazy" alt="{{ data.Filename }}">{% else %}Download {{ data.Filename }}{% end %}</a>
 	<button type="button" class="reply" hidden>Reply</button>
 </message-file>

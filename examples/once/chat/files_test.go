@@ -94,7 +94,7 @@ func TestMessageFileParts(t *testing.T) {
 		t.Fatalf("lower upload limit blocked caption edit: %v", err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
-	_, src, err := ref.File(ctx, db)
+	_, src, err := ref.Attachment("").File(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}

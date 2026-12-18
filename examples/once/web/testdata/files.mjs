@@ -106,7 +106,7 @@ try {
   if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-390.png"})
   assert.equal(await download.getAttribute("download"),"picture.png")
   let downloads = 0
-  await page.route("**/attachment", route => {
+  await page.route(/\/attachment\?file=[a-f0-9]{32}$/, route => {
     if (route.request().resourceType() !== "fetch") return route.continue()
     downloads++
     if (downloads === 1) return route.fulfill({status:404})
@@ -128,10 +128,10 @@ try {
   await page.locator("dialog.lightbox").waitFor({state:"detached"})
   await picture.click()
   await share.waitFor()
-  const pending = page.waitForRequest(req => req.resourceType()==="fetch" && req.url().endsWith("/attachment"))
+  const pending = page.waitForRequest(req => req.resourceType()==="fetch" && req.url().includes("/attachment?file="))
   let release
   const paused = new Promise(resolve => release = resolve)
-  await page.route("**/attachment", async route => {
+  await page.route(/\/attachment\?file=[a-f0-9]{32}$/, async route => {
     await paused
     await route.continue()
   }, {times:1})
@@ -149,11 +149,11 @@ try {
   // Hold the lookup while the user starts a different draft.
   let resume
   const held = new Promise(resolve => { resume = resolve })
-  await page.route("**/attachment?quote=*", async route => {
+  await page.route("**/attachment?file=*&quote=*", async route => {
     await held
     await route.continue()
   },{times:1})
-  const lookup = page.waitForRequest(req=>req.url().includes("?quote="))
+  const lookup = page.waitForRequest(req=>req.url().includes("&quote="))
   await reply.click()
   await lookup
   await editor.pressSequentially("Keep typing")
@@ -279,6 +279,21 @@ try {
   await panel.locator('a[download="other.png"]').waitFor()
   await editor.press("ArrowUp")
   assert.ok(await panel.getByRole("link",{name:"Close editor and discard changes"}).evaluate(a=>a===document.activeElement))
+  // A tab can miss the replacement stream. Its old links must never
+  // download the new bytes under the old name or silently switch images.
+  const stale = await picture.evaluate(a => [a.href, a.querySelector("img").src])
+  const changed = await context.request.patch(stale[0].split("/attachment")[0],{maxRedirects:0,multipart:{
+    authenticity_token:csrf, "message[attachment]":{...file("updated.png"),buffer:other}
+  }})
+  assert.equal(changed.status(),302)
+  for (const old of [...stale, url+pinned]) {
+    assert.equal((await context.request.get(old)).status(),404,old)
+  }
+  await page.reload()
+  const updated = page.locator('article a.message-file[download="updated.png"]')
+  await updated.locator("img").evaluate(img=>img.decode())
+  assert.deepEqual(await (await context.request.get(await updated.evaluate(a=>a.href))).body(),other)
+  await page.locator("article blockquote").filter({hasText:"[file unavailable]"}).waitFor()
   // Let the server revoke access while the upload is in flight. Keep the
   // original browser cookies so the final POST reaches authentication.
   const elsewhere = await api.newContext({storageState:await context.storageState()})

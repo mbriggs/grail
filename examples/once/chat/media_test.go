@@ -55,10 +55,10 @@ func TestVideoPublication(t *testing.T) {
 	if err := prepareMedia(ctx, db, 1, reject, process); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
-	if _, err := ref.Playback(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment("").Playback(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := ref.Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment("").Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	update := func(p Post) ([]byte, error) {
@@ -73,7 +73,7 @@ func TestVideoPublication(t *testing.T) {
 	if err := prepareMedia(ctx, db, 1, reject, process); err != nil || calls != 2 {
 		t.Fatal(err, calls)
 	}
-	r, err := ref.Playback(ctx, db)
+	r, err := ref.Attachment("").Playback(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,10 +142,10 @@ func TestVideoRedelivery(t *testing.T) {
 	if err := prepareMedia(ctx, db, 1, update, late); err != nil {
 		t.Fatal(err)
 	}
-	if poster, err := ref.Preview(ctx, db); err != nil || string(poster) != "first" || updates != 1 {
+	if poster, err := ref.Attachment("").Preview(ctx, db); err != nil || string(poster) != "first" || updates != 1 {
 		t.Fatal(string(poster), updates, err)
 	}
-	if _, err := ref.Playback(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment("").Playback(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
@@ -156,7 +156,7 @@ func TestVideoRedelivery(t *testing.T) {
 		t.Fatal(err, updates)
 	}
 	ref.ID = 2
-	_, file, err := ref.File(ctx, db)
+	_, file, err := ref.Attachment("").File(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestReplacedVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
-	_, download, err := ref.File(ctx, db)
+	_, download, err := ref.Attachment("").File(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ INSERT INTO message_file_parts VALUES(1,0,x'1a45dfa36e657721')`); err != nil {
 	if err != nil || !called {
 		t.Fatal("video processing", err)
 	}
-	if got, err := ref.Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if got, err := ref.Attachment("").Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("published stale poster %q: %v", got, err)
 	}
 }

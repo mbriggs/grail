@@ -248,7 +248,7 @@ func TestWebhookReplies(t *testing.T) {
 				t.Fatal("reply", posts)
 			}
 			if tc.name == "file" {
-				_, r, err := (MessageRef{Room: room, Viewer: accounts.Viewer{UserID: 1}, ID: posts[1].ID}).File(ctx, db)
+				_, r, err := (MessageRef{Room: room, Viewer: accounts.Viewer{UserID: 1}, ID: posts[1].ID}).Attachment("").File(ctx, db)
 				if err != nil {
 					t.Fatal(err)
 				}

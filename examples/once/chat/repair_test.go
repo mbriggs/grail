@@ -19,7 +19,7 @@ func TestRepairPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	want, err := ref.Preview(ctx, db)
+	want, err := ref.Attachment("").Preview(ctx, db)
 	if err != nil || len(want) == 0 {
 		t.Fatal("missing upload preview", err)
 	}
@@ -52,7 +52,7 @@ func TestRepairPreviews(t *testing.T) {
 		}
 	}
 	ref.ID = 104
-	if got, err := ref.Preview(ctx, db); err != nil || !bytes.Equal(got, want) {
+	if got, err := ref.Attachment("").Preview(ctx, db); err != nil || !bytes.Equal(got, want) {
 		t.Fatal("repaired preview differs from upload", err)
 	}
 	old, err := MessageFiles.Find(ctx, db, ref.ID)

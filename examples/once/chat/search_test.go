@@ -229,7 +229,7 @@ func TestSearchRooms(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	token, err := (MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}).Quote(ctx, db, file)
+	token, err := (MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}).Attachment(file).Quote(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}

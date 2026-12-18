@@ -364,7 +364,7 @@ async function quote(message) {
   if (file) {
     const link = file.querySelector("a[download]")
     const url = new URL(link.href)
-    url.searchParams.set("quote", file.dataset.file)
+    url.searchParams.set("quote", "")
     const response = await fetch(url, {redirect:"error"})
     if (!response.ok) throw new Error("File unavailable")
     const slot = document.createElement("action-text-attachment")

@@ -72,7 +72,7 @@ func TestMessageCreation(t *testing.T) {
 		}
 		check(tx, 1)
 		ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-		name, file, err := ref.File(ctx, tx)
+		name, file, err := ref.Attachment("").File(ctx, tx)
 		if err != nil || name != "menu.txt" {
 			t.Fatal(name, err)
 		}
@@ -80,7 +80,7 @@ func TestMessageCreation(t *testing.T) {
 			t.Fatal(string(body), err)
 		}
 		check(db, 0)
-		if _, _, err := ref.File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		if _, _, err := ref.Attachment("").File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal("uncommitted file visible", err)
 		}
 		return abort

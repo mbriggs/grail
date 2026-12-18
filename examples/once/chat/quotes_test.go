@@ -35,7 +35,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(file, err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
-	token, err := ref.Quote(ctx, db, file)
+	token, err := ref.Attachment(file).Quote(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,14 +64,14 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(detail, err)
 	}
 	exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1")
-	if _, err := ref.Quote(ctx, db, file); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment(file).Quote(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := ref.QuotedPreview(ctx, db, file); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment(file).Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	ref.Viewer.UserID = 1
-	if _, err := ref.QuotedPreview(ctx, db, file); err != nil {
+	if _, err := ref.Attachment(file).Preview(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	// A new upload gets a new identity even when only the filename differs.
@@ -83,7 +83,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if err != nil || current.Post.FileID == file || !current.Post.HasPreview {
 		t.Fatal("replacement", current.Post.FileID, err)
 	}
-	if _, err := ref.QuotedPreview(ctx, db, current.Post.FileID); err != nil {
+	if _, err := ref.Attachment(current.Post.FileID).Preview(ctx, db); err != nil {
 		t.Fatal("replacement preview", err)
 	}
 	for query, want := range map[string]int{"renamed": 0, "eclipse": 1} {
@@ -92,10 +92,10 @@ func TestQuotedFileIdentity(t *testing.T) {
 			t.Fatalf("search %q: got %d hits, want %d: %v", query, len(hits), want, err)
 		}
 	}
-	if _, err := ref.QuotedPreview(ctx, db, file); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment(file).Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale preview", err)
 	}
-	if _, err := ref.Quote(ctx, db, file); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment(file).Quote(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale quote", err)
 	}
 	if _, err := reply.Update(ctx, db, Draft{Body: body}, render); !errors.Is(err, ErrBody) {

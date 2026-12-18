@@ -7332,6 +7332,14 @@ the log failed the correlation check.
 
 ### Campfire attachment streams
 
+Once uses blob URLs for downloads and shares. Chromium reproduced a
+stale Grail link returning a replacement under the previous filename.
+The room now links to the displayed file ID. [TestBrowserMessageFiles](examples/once/web/testdata/files.mjs)
+checks the old links, the new bytes and the unavailable quote on reload.
+Removing the ID predicate returned 200 instead of 404 in both
+TestReplaceMessageFile and TestVideoPlayback. Playback passed in
+Chromium, Firefox and Playwright WebKit.
+
 Once ranged downloads and message creation passed 10 tests with 47
 assertions. The six required PostgreSQL file cases passed under race.
 SQLite TestLargeMessageFile reproduced a rejoin completing all 2.5 MiB.

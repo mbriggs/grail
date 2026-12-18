@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"image/png"
 	"io"
@@ -38,6 +39,15 @@ func TestOptionalAttachment(t *testing.T) {
 	if got := strings.Count(author.Get("/rooms/1", 200).Body.String(), "Text without a file"); got != 1 {
 		t.Fatalf("got %d copies of the message, want one", got)
 	}
+}
+
+func messageFileID(t *testing.T, db *sql.DB, message int64) string {
+	t.Helper()
+	var file string
+	if err := db.QueryRow("SELECT file_id FROM message_files WHERE message_id=?", message).Scan(&file); err != nil {
+		t.Fatal(err)
+	}
+	return file
 }
 
 func TestMessageFiles(t *testing.T) {
@@ -78,11 +88,8 @@ func TestMessageFiles(t *testing.T) {
 	const path = "/rooms/1/messages/1/attachment"
 	const preview = path + "?preview"
 	live := post(200, part)
-	var file string
-	if err := db.QueryRow("SELECT file_id FROM message_files WHERE message_id=1").Scan(&file); err != nil {
-		t.Fatal(err)
-	}
-	quote := path + "?quote=" + file
+	file := messageFileID(t, db, 1)
+	quote := path + "?quote&file=" + file
 	pinned := preview + "&file=" + file
 	if got := reader.Get(quote, 200); !strings.HasPrefix(got.Body.String(), "file.") || got.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatal(got)
@@ -91,8 +98,11 @@ func TestMessageFiles(t *testing.T) {
 	reader.Get(quote+"x", 404)
 	reader.Get(pinned+"x", 404)
 	reader.Get(preview+"&file=", 404)
+	reader.Get(path+"?file=", 404)
+	reader.Get(path+"?file="+file+"&file=other", 404)
+	reader.Get(path+"?quote", 404)
 	for _, body := range []string{live, reader.Get("/rooms/1", 200).Body.String(), reader.Get("/rooms/1/messages/1", 200).Body.String()} {
-		if !strings.Contains(body, preview) || !strings.Contains(body, "campfire.png") {
+		if !strings.Contains(body, path+"?file="+file+"&amp;preview") || !strings.Contains(body, "campfire.png") {
 			t.Fatal(body)
 		}
 	}
@@ -161,16 +171,24 @@ func TestReplaceMessageFile(t *testing.T) {
 	reader.Get(file, 404)
 	edit(author, "first.txt", 302)
 	check("first.txt", "Keep me")
+	first := file + "?file=" + messageFileID(t, db, 1)
 	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
 	edit(author, "second.txt", 500, "Changed")
 	check("first.txt", "Keep me")
+	if got := reader.Get(first, 200).Body.String(); got != "first.txt" {
+		t.Fatal("rollback changed the download", got)
+	}
 	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
 		t.Fatal(err)
 	}
 	edit(author, "second.txt", 302, "Changed")
 	check("second.txt", "Changed")
+	reader.Get(first, 404)
+	stale := httptest.NewRequest("GET", first, nil)
+	stale.Header.Set("Range", "bytes=0-2")
+	reader.Do(stale, 404)
 	edit(author, "third.txt", 302, "")
 	if strings.Contains(reader.Get(path, 200).Body.String(), "Changed") {
 		t.Fatal("explicitly cleared caption survived")
@@ -202,8 +220,10 @@ func TestVideoPlayback(t *testing.T) {
 	}
 	synctest.Test(t, func(t *testing.T) {
 		reader := signedIn(t, app, pat)
-		const path = "/rooms/1/messages/1/attachment?playable"
-		if !strings.Contains(reader.Get("/rooms/1", 200).Body.String(), `src="`+path+`"`) {
+		file := messageFileID(t, db, 1)
+		original := "/rooms/1/messages/1/attachment?file=" + file
+		path := original + "&playable"
+		if !strings.Contains(reader.Get("/rooms/1", 200).Body.String(), `src="`+original+`&amp;playable"`) {
 			t.Fatal("missing playback URL")
 		}
 		get := func(span string, status int) *httptest.ResponseRecorder {
@@ -212,6 +232,7 @@ func TestVideoPlayback(t *testing.T) {
 			req.Header.Set("Range", span)
 			return reader.Do(req, status)
 		}
+		reader.Get(original+"x&playable", 404)
 		first := get("bytes=0-1", 206)
 		if first.Header().Get("Content-Type") != "video/mp4" || first.Header().Get("Cache-Control") != "no-store" || !bytes.Equal(first.Body.Bytes(), []byte{0, 0}) {
 			t.Fatal(first.Header(), first.Body.Len())

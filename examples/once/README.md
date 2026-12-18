@@ -629,6 +629,10 @@ disk, SQLite writer time and browser memory before raising it. The
 browser upload timeout is 60 seconds. Voice recording and sharing
 hold the file in browser memory.
 
+Download, share, preview and playback links identify the file shown in
+the message. Replacing it invalidates those links. Reload the room to
+see the replacement. Quotes continue to show “[file unavailable]”.
+
 SQLite stores originals in 1 MiB parts. Before loading each part of an
 original or playback file, Campfire checks that the file and room membership
 still match the ones that started the download. A part already loaded can

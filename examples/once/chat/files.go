@@ -89,41 +89,50 @@ const fileAccess = ` JOIN messages m ON m.id=f.message_id
  JOIN users u ON u.id=a.user_id AND u.status='active'
  WHERE m.room_id=? AND m.id=? AND u.id=?`
 
-func (ref MessageRef) Preview(ctx context.Context, db sqlite.DB) ([]byte, error) {
-	return ref.preview(ctx, db, nil)
+// Attachment selects the file shown in a message. An empty FileID
+// requests the current attachment at the message's permanent URL.
+func (ref MessageRef) Attachment(fileID string) AttachmentRef {
+	return AttachmentRef{message: ref, fileID: fileID}
 }
 
-// QuotedPreview never follows a replacement at the same message URL.
-func (ref MessageRef) QuotedPreview(ctx context.Context, db sqlite.DB, file string) ([]byte, error) {
-	return ref.preview(ctx, db, &file)
+type AttachmentRef struct {
+	message MessageRef
+	fileID  string
 }
 
-func (ref MessageRef) preview(ctx context.Context, db sqlite.DB, file *string) ([]byte, error) {
+const selectedFile = fileAccess + " AND (?4='' OR f.file_id=?4)"
+
+func (ref AttachmentRef) args() []any {
+	m := ref.message
+	return []any{m.Room, m.ID, m.Viewer.UserID, ref.fileID}
+}
+
+func (ref AttachmentRef) Preview(ctx context.Context, db sqlite.DB) ([]byte, error) {
 	var data []byte
-	err := sqlite.ScanRow(ctx, db, "SELECT f.preview FROM message_files f"+fileAccess+" AND f.preview IS NOT NULL AND (?4 IS NULL OR f.file_id=?4)", []any{ref.Room, ref.ID, ref.Viewer.UserID, file}, &data)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.preview FROM message_files f"+selectedFile+" AND f.preview IS NOT NULL", ref.args(), &data)
 	return data, err
 }
 
 // File returns a request-local reader. Each part must belong to the
 // same file and membership, even if the viewer leaves and rejoins.
-func (ref MessageRef) File(ctx context.Context, db sqlite.DB) (string, io.ReadSeeker, error) {
+func (ref AttachmentRef) File(ctx context.Context, db sqlite.DB) (string, io.ReadSeeker, error) {
 	var name, fileID, accessID string
 	var size int64
-	err := sqlite.ScanRow(ctx, db, "SELECT f.filename,f.byte_size,f.file_id,a.access_id FROM message_files f"+fileAccess, []any{ref.Room, ref.ID, ref.Viewer.UserID}, &name, &size, &fileID, &accessID)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.filename,f.byte_size,f.file_id,a.access_id FROM message_files f"+selectedFile, ref.args(), &name, &size, &fileID, &accessID)
 	if err != nil {
 		return "", nil, err
 	}
-	return name, ref.reader(ctx, db, size, fileID, accessID, "message_file_parts"), nil
+	return name, ref.message.reader(ctx, db, size, fileID, accessID, "message_file_parts"), nil
 }
 
-func (ref MessageRef) Playback(ctx context.Context, db sqlite.DB) (io.ReadSeeker, error) {
+func (ref AttachmentRef) Playback(ctx context.Context, db sqlite.DB) (io.ReadSeeker, error) {
 	var size int64
 	var fileID, accessID string
-	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size,f.file_id,a.access_id FROM message_files f"+fileAccess+" AND f.playable_size IS NOT NULL", []any{ref.Room, ref.ID, ref.Viewer.UserID}, &size, &fileID, &accessID)
+	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size,f.file_id,a.access_id FROM message_files f"+selectedFile+" AND f.playable_size IS NOT NULL", ref.args(), &size, &fileID, &accessID)
 	if err != nil {
 		return nil, err
 	}
-	return ref.reader(ctx, db, size, fileID, accessID, "message_video_parts"), nil
+	return ref.message.reader(ctx, db, size, fileID, accessID, "message_video_parts"), nil
 }
 
 func (ref MessageRef) reader(ctx context.Context, db sqlite.DB, size int64, fileID, accessID, table string) io.ReadSeeker {

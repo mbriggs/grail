@@ -12,15 +12,24 @@ import (
 
 type Attachments struct{ RoomScoped }
 
+func (h ApplicationHelper) AttachmentPath(post chat.Post) string {
+	return h.MessagePath(post) + "/attachment?file=" + post.FileID
+}
+
 func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 	id, err := web.ID(c.Request)
 	if err != nil {
 		return nil, err
 	}
 	query := c.Query
-	ref := chat.MessageRef{Viewer: c.Viewer, Room: c.roomID, ID: id}
+	file := query.Get("file")
+	if query.Has("file") && (file == "" || len(query["file"]) != 1) {
+		return nil, sql.ErrNoRows
+	}
+	message := chat.MessageRef{Viewer: c.Viewer, Room: c.roomID, ID: id}
+	ref := message.Attachment(file)
 	if query.Has("quote") {
-		token, err := ref.Quote(ctx, c.DB, query.Get("quote"))
+		token, err := ref.Quote(ctx, c.DB)
 		if err != nil {
 			return nil, err
 		}
@@ -32,12 +41,7 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 		}, nil
 	}
 	if query.Has("preview") {
-		var data []byte
-		if query.Has("file") {
-			data, err = ref.QuotedPreview(ctx, c.DB, query.Get("file"))
-		} else {
-			data, err = ref.Preview(ctx, c.DB)
-		}
+		data, err := ref.Preview(ctx, c.DB)
 		if err != nil {
 			return nil, err
 		}
