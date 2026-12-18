@@ -1239,6 +1239,12 @@ no producer hook for batch callbacks. The Ruby probe runs on PostgreSQL.
 
 ## SQLite recurring work
 
+[FuzzRecurring](job/testdata/fuzz/FuzzRecurring/09d41b1feafa9971) found
+that saving `0 0 1 1 +0 +0015` turned Sunday into a second zone on reload.
+Both engines now reject signed weekdays at registration. The [Fugit
+probe](job/testdata/calendar.rb) and TestRecurringWeekdayBeforeZone agree
+that Sunday midnight at `+0015` falls at 23:45 UTC on Saturday.
+
 The [Solid Queue probe](job/testdata/process_loss.rb) attempts the same
 task and instant twice through `RecurringTask.enqueue`. Its notifications
 identify one Active Job and one skip. One job and one marker survive. Cleanup retains

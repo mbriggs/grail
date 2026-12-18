@@ -199,6 +199,25 @@ func TestRecurringFixedOffsets(t *testing.T) {
 	}
 }
 
+func TestRecurringWeekdayBeforeZone(t *testing.T) {
+	t.Parallel()
+	for _, weekday := range []string{"+0", "-0", "+0001", "1,+0"} {
+		if _, err := ParseSchedule("0 0 1 1 "+weekday+" +0015", ""); err == nil {
+			t.Errorf("accepted signed weekday %q", weekday)
+		}
+	}
+	schedule, err := ParseSchedule("0 0 * * 0 +0015", "")
+	check(t, err)
+	restored, err := ParseSchedule(schedule.Expression(), "")
+	check(t, err)
+	// Sunday midnight at UTC+00:15 is Saturday at 23:45 UTC.
+	next, err := restored.Next(time.Date(2026, 3, 7, 0, 0, 0, 0, time.UTC))
+	check(t, err)
+	if !next.Equal(time.Date(2026, 3, 7, 23, 45, 0, 0, time.UTC)) {
+		t.Fatal(next)
+	}
+}
+
 func TestRecurringPersistedZone(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

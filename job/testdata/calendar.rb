@@ -5,6 +5,13 @@ require "json"
 ENV["TZ"] = "UTC"
 raise "expected EtOrbi 1.4 week anchor" unless EtOrbi.rweek_ref == "2018-12-31"
 
+# TestRecurringWeekdayBeforeZone distinguishes a weekday from the UTC offset.
+%w[+0 -0 +0001 1,+0].each do |day|
+  raise "accepted signed weekday #{day}" if Fugit.parse("0 0 1 1 #{day} +0015", multi: :fail)
+end
+midnight = Fugit.parse("0 0 * * 0 +0015", multi: :fail)
+raise "wrong Sunday midnight" unless midnight.next_time(Time.utc(2026, 3, 7)).utc == Time.utc(2026, 3, 7, 23, 45)
+
 # Check TestRecurringSecondsAcrossDST through the same UTC boundaries.
 sunday = Fugit.parse("every 5 minutes at seconds 10 and 40 every Sunday America/Toronto", multi: :fail)
 [["2026-03-08T05:00:00Z", 23], ["2026-11-01T04:00:00Z", 25]].each do |start, hours|

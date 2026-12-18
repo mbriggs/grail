@@ -639,6 +639,11 @@ func normalizeCronFields(fields []string) error {
 			if part == "" {
 				return errors.New("empty cron list item")
 			}
+			// The cron parser accepts +0 as Sunday. After moving a trailing
+			// zone to CRON_TZ, a second parse would read +0 as another zone.
+			if b == weekdays && (part[0] == '+' || part[0] == '-') {
+				return errors.New("signed weekday")
+			}
 			parts[j] = b.expand(part)
 		}
 		fields[i] = strings.Join(parts, ",")
