@@ -807,10 +807,12 @@ in the authorized window. Missed edits and boosts refresh around the
 open draft. Drafts live in the page and are lost on reload. Removing
 a post also removes its open editor when the reader reconnects.
 
-In a connected room, Cable updates the boost list in commit order. A
-late form response closes only the submitted editor if its text still
+In a connected room, Cable updates the boost list in commit order.
+The browser asks for `Prefer: return=minimal` on boost writes. A successful
+write returns 204 and closes the submitted editor if its text still
 matches. Search results, standalone messages and disconnected rooms
-use the list returned by the server.
+follow a redirect to the updated list. Reconnecting refreshes the room
+if a change was missed.
 
 For live edits and boosts, [Once](testdata/grail_scroll_test.rb) keeps
 the content below the change in place. The [room](web/assets/room.js)

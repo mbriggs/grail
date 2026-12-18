@@ -1,20 +1,25 @@
-// Read a real frame response, let a competing change reach the browser,
+// Read a real response, let a competing change reach the browser,
 // then wait until Turbo has applied the older response.
-export async function delayedFrame(frame, path, button, during) {
+export async function delayedFrame(frame, path, button, during, status = 200) {
   const read = Promise.withResolvers()
   const release = Promise.withResolvers()
   await frame.page().route(path, async route => {
     const response = await route.fetch()
-    read.resolve()
+    read.resolve(response.status())
     await release.promise
     await route.fulfill({response})
   }, {times:1})
-  const result = await frame.evaluateHandle(el => ({
-    loaded: new Promise(resolve => el.addEventListener("turbo:frame-load", () => resolve(), {once:true}))
-  }))
+  const result = await frame.evaluateHandle((el, status) => ({
+    loaded: new Promise(resolve => {
+      // The live removal can detach a delete form before submit-end.
+      if (status === 204) document.addEventListener("turbo:submit-end", () => resolve(), {once:true})
+      else el.addEventListener("turbo:frame-load", () => resolve(), {once:true})
+    })
+  }), status)
   try {
     await button.click()
-    await read.promise
+    const got = await read.promise
+    if (got !== status) throw new Error(path + " returned " + got + ", want " + status)
     await during()
   } finally {
     release.resolve()

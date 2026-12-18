@@ -3,7 +3,7 @@
 .boost, .boost-add { background: var(--color-bg); border: 1px solid var(--line); border-radius: 1rem }
 .boost { padding: .1rem .4rem .1rem .1rem; font-size: .8rem }
 .boost-add { display: none; padding: .25rem }
-.boosts:has(.boost) + turbo-frame .boost-add { display: inline-flex }
+.boosts:has(.boost) + turbo-frame:not(:has(input)) + .boost-add { display: inline-flex }
 .boost-add::before { content: ""; width: 1rem; height: 1rem; background: currentColor; mask: url(/assets/boost.svg) center/contain no-repeat }
 .boost [data-emoji-only=true] { font-size: 1rem }
 .boost-content { display: inline; background: none; border: none; color: inherit; margin: 0; padding: 0 }

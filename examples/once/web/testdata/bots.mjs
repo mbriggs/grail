@@ -101,34 +101,48 @@ try {
   await draft.waitFor({state:"detached"})
   assert.equal(await addBoost.count(),0)
 
-  // Deliver each frame response after Cable has advanced past its snapshot.
+  // A connected write needs only a receipt. A write started offline
+  // can still deliver a stale list after the room has reconnected.
   const frame = article.locator("turbo-frame[id^=boosting_message_]")
-  await article.getByRole("button",{name:"Message options"}).click()
-  let laterID
   const newer = article.locator(".boost-content").filter({hasText:"Later"})
   const mine = article.locator(".boost-content").filter({hasText:"👍"})
-  await delayedFrame(frame, "**/boosts", article.getByRole("button",{name:"Thumbs up"}), async () => {
-    await mine.waitFor()
-    const response = await context.request.post(endpoint+"/boosts",{data:"Later"})
-    assert.equal(response.status(),201)
-    laterID = (await response.json()).id
-    await newer.waitFor()
-  })
-  assert.equal(await newer.count(),1)
-  await addBoost.click()
-  await draft.fill("Another idea")
-  await mine.click()
-  await delayedFrame(frame, "**/boosts/*", article.getByRole("button",{name:"Delete this boost"}), async () => {
-    await mine.waitFor({state:"detached"})
-    assert.equal((await context.request.delete(endpoint+"/boosts/"+laterID)).status(),204)
-    await newer.waitFor({state:"detached"})
-  })
-  assert.equal(await article.locator(".boost").count(),0)
-  assert.equal(await draft.inputValue(),"Another idea")
+  for (const reconnect of [true,false]) {
+    const status = reconnect ? 200 : 204
+    if (reconnect) await cableConnection(room,"disconnect")
+    await article.getByRole("button",{name:"Message options"}).click()
+    let laterID
+    await delayedFrame(frame, "**/boosts", article.getByRole("button",{name:"Thumbs up"}), async () => {
+      if (reconnect) await cableConnection(room,"connect")
+      await mine.waitFor()
+      const response = await context.request.post(endpoint+"/boosts",{data:"Later"})
+      assert.equal(response.status(),201)
+      laterID = (await response.json()).id
+      await newer.waitFor()
+    },status)
+    assert.equal(await newer.count(),1)
+    await addBoost.click()
+    await draft.fill("Another idea")
+    if (reconnect) await cableConnection(room,"disconnect")
+    await mine.click()
+    const remove = article.getByRole("button",{name:"Delete this boost"})
+    const action = await remove.evaluate(button => button.form.action)
+    await delayedFrame(frame, action, remove, async () => {
+      if (reconnect) await cableConnection(room,"connect")
+      await mine.waitFor({state:"detached"})
+      assert.equal((await context.request.delete(endpoint+"/boosts/"+laterID)).status(),204)
+      await newer.waitFor({state:"detached"})
+    },status)
+    assert.equal(await article.locator(".boost").count(),0)
+    assert.equal(await draft.inputValue(),"Another idea")
+    if (reconnect) {
+      await draft.press("Escape")
+      await draft.waitFor({state:"detached"})
+    }
+  }
   await delayedFrame(frame, "**/boosts", article.getByRole("button",{name:"Submit"}), async () => {
     await article.locator(".boost-content").filter({hasText:"Another idea"}).waitFor()
     await draft.fill("Next thought")
-  })
+  },204)
   assert.equal(await draft.inputValue(),"Next thought")
   await draft.press("Escape")
   await draft.waitFor({state:"detached"})

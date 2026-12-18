@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -122,7 +123,31 @@ func TestBoostQueries(t *testing.T) {
 	if !strings.Contains(form, `alt="Ada"`) {
 		t.Errorf("missing current booster in %s", form)
 	}
+	csrf := webtest.Token(t, client.Get("/rooms/1", 200))
+	fields := url.Values{"authenticity_token": {csrf}, "boost[content]": {"Thanks"}}
+	write := func(path string, code int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", path, strings.NewReader(fields.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Prefer", "return=minimal")
+		w := client.Do(r, code)
+		if w.Header().Get("Location") != "" || code == 204 && w.Body.Len() != 0 {
+			t.Fatalf("unexpected redirect or body for %s", path)
+		}
+	}
+	takeCount()
+	client.Post(path, fields, 303)
+	client.Get(path, 200)
+	fallback := takeCount()
+	t.Logf("redirect and index used %d calls (%d for index)", fallback, before)
+	write(path, 204)
+	if got := takeCount(); got != fallback-before {
+		t.Errorf("live boost used %d calls, want %d", got, fallback-before)
+	}
+	fields.Set("_method", "DELETE")
+	write(path+"/5", 204)
 	exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1")
+	write(path+"/4", 404)
 	client.Get(path+"/new", 404)
 	client.Get(path, 404)
 }

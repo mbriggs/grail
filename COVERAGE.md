@@ -6740,8 +6740,9 @@ the completed text in the form because the server rejects 17 characters.
 TestBrowserBots delayed frame responses past live additions and removals.
 The old frame lost a newer reaction. Resetting every editor also discarded
 a draft during deletion. The replay checks both races, edits during submit
-and deletion with Cable disconnected. Once passed 18 browser and bot
-controller cases with 130 assertions.
+and deletion with Cable disconnected. Removing the reconnect guard in a
+Go overlay let a delayed redirect erase the newer reaction in Chromium.
+Once passed 18 browser and bot controller cases with 130 assertions.
 
 ### Campfire message page costs
 
@@ -7766,7 +7767,9 @@ twice and passed the PostgreSQL rehearsal too.
 TestBoostQueries caught five database calls when opening the boost form.
 The form now uses two for the session and authorized message with the
 current user's avatar. A third boost from another author leaves the index
-query count unchanged. Both frames return 404 after membership removal.
+query count unchanged. A connected room's boost write used seven SQLite
+calls instead of twelve with the redirect and list read. Both frames
+and the minimal delete request return 404 after membership removal.
 TestBrowserComposer passed in Chromium and Once passed five boost tests
 with 84 assertions.
 

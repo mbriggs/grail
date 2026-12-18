@@ -61,7 +61,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.Redirect(string(c.Paths)), nil
+	return c.saved(), nil
 }
 
 func (c *Boosts) Destroy(ctx context.Context) (web.Response, error) {
@@ -73,7 +73,15 @@ func (c *Boosts) Destroy(ctx context.Context) (web.Response, error) {
 	if err := c.target.Remove(ctx, c.DB, id, render); err != nil {
 		return nil, err
 	}
-	return c.Redirect(string(c.Paths)), nil
+	return c.saved(), nil
+}
+
+func (c *Boosts) saved() web.Response {
+	// A subscribed room receives the committed change over Cable.
+	if c.Request.Header.Get("Prefer") == "return=minimal" {
+		return web.Head(204)
+	}
+	return c.Redirect(string(c.Paths))
 }
 
 type reaction struct{ Emoji, Name string }
