@@ -344,6 +344,46 @@ func TestReindexBatches(t *testing.T) {
 	}
 }
 
+func TestReindexRecovery(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	// Sparse keys distinguish a failing message ID from its batch position.
+	bad := strings.Repeat("<div>", 110) + "private caption"
+	_, err := db.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<103)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT i*3,1,1,CASE i WHEN 102 THEN ? ELSE 'old' END,'copy'||i,i FROM n`, bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = ReindexMessages(ctx, db)
+	if err == nil || !strings.Contains(err.Error(), "message 306") || strings.Contains(err.Error(), "private caption") {
+		t.Errorf("expected the failing message ID without its body, got %v", err)
+	}
+	var count, last int
+	if err := db.QueryRow("SELECT count(*),max(rowid) FROM message_search_index").Scan(&count, &last); err != nil || count != 100 || last != 300 {
+		t.Fatal("wrong committed page", count, last, err)
+	}
+	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}}
+	render := func(Post) ([]byte, error) { return []byte("edit"), nil }
+	for id, body := range map[int64]string{3: "newer", 306: "“Plan ahead” — café—東京. example.org"} {
+		ref.ID = id
+		if _, err := ref.Update(ctx, db, Draft{Body: body}, render); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	check := searchCheck(t, db)
+	check("newer", 3)
+	for _, term := range []string{"plan ahead", "café 東京", "example.org"} {
+		check(term, 306)
+	}
+	if err := db.QueryRow("SELECT count(*) FROM message_search_index").Scan(&count); err != nil || count != 103 {
+		t.Fatal("incomplete retry", count, err)
+	}
+}
+
 func TestSearchHistory(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)

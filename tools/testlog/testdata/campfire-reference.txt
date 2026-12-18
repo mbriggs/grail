@@ -93,7 +93,7 @@ internal/campfirepg.TestCustomEmoji examples/campfire/web.TestCustomEmoji exampl
 internal/campfirepg.TestCustomEmojiRendering examples/campfire/web.TestCachedShortcode examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg.TestCustomEmojiSuggestions examples/campfire/web.TestMentionPicker examples/campfire/chat.TestSuggestionCasefold
 internal/campfirepg.TestMediaTrace examples/campfire/web.TestMessageFiles examples/campfire/web.TestBrowserMessageMedia
-internal/campfirepg.TestSearchDocumentUpgrade examples/campfire/chat.TestReindexBatches examples/campfire/web.TestSearchDocuments
+internal/campfirepg.TestSearchDocumentUpgrade examples/campfire/chat.TestReindexBatches examples/campfire/chat.TestReindexRecovery examples/campfire/web.TestSearchDocuments
 internal/campfirepg.TestSearchTrace examples/campfire/web.TestSearches examples/campfire/web.TestBrowserSearch
 internal/campfirepg/web.TestOnlyEmoji examples/campfire/chat.TestOnlyEmoji
 internal/campfirepg/web.TestEmojiScalars examples/campfire/chat.TestLiteralEmoji

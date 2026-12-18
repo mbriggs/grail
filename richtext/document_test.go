@@ -74,8 +74,16 @@ func TestScanFailure(t *testing.T) {
 		t.Fatal("missing verifier")
 	}
 	verify := func(string) (string, error) { return "member", nil }
-	if docs, err := ScanMany([]string{"hello", strings.Repeat("<div>", 102)}, verify); err == nil || docs != nil {
-		t.Fatal("returned a partial page")
+	const private = "private draft"
+	broken := strings.Repeat("<div>", 102) + private
+	for i := range 3 {
+		sources := []string{"a", "b", "c"}
+		sources[i] = broken
+		docs, err := ScanMany(sources, verify)
+		bad, ok := errors.AsType[*ScanError](err)
+		if docs != nil || !ok || bad.Index != i || errors.Unwrap(err) == nil || strings.Contains(err.Error(), private) {
+			t.Fatalf("source %d: got %v, %v", i, docs, err)
+		}
 	}
 }
 

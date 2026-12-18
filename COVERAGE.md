@@ -7080,6 +7080,13 @@ calls each. SQLite’s rename_indexed_file trigger covers empty strings
 even on direct SQL renames. Renaming the FTS table during
 boost writes checks that text and file reactions leave the index alone.
 An overlay reading the index during a boost failed TestMessageSearch.
+TestReindexRecovery first reported only “invalid message body”. It now
+identifies message 306 in the second batch, keeps the first 100 rows
+committed and finds both a newer edit and repaired Unicode text on retry.
+The compiled reindex command reported only the ID and cause, then
+indexed all 103 messages after repair.
+An external shop used richtext.ScanError to locate one bad product
+description. Forcing every index to zero failed TestScanFailure.
 The [reference commands](examples/campfire/README.md#repeat-the-rails-comparison)
 passed 21 tests including the five boost controller cases. On-screen
 keyboard behavior on real touch devices remains unverified.

@@ -3,12 +3,15 @@ package chat
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/richtext"
 )
 
 // Once replaces each non-word character with a space, including punctuation
@@ -104,6 +107,9 @@ func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error)
 	}
 	a := attachments{previews: previews{}}
 	docs, err := a.scan(ctx, tx, sources)
+	if bad, ok := errors.AsType[*richtext.ScanError](err); ok {
+		return 0, fmt.Errorf("reindex message %d: %w", page[bad.Index].id, bad.Err)
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -112,7 +118,7 @@ func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error)
 		// Keep attachment boundaries without persisting a revocable label.
 		plain, err := docs[i].Display(nil, "@")
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("reindex message %d: %w", e.id, err)
 		}
 		args = append(args, e.id, plainTextBody(plain.Text, e.filename))
 	}

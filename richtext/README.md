@@ -52,6 +52,21 @@ and expiry and returns a stable ID. The application must separately
 authorize the viewer. For example, restrict the lookup to the current
 room's visible members.
 
+Use `ScanMany` for a page of documents. It verifies each distinct token
+once per call. If a document fails to parse, the whole page fails.
+Use the zero-based index to report the affected record without logging
+its contents. Keep `ids` and `sources` in the same order.
+
+```go
+func scanPosts(ids []int64, sources []string, verify func(string) (string, error)) ([]richtext.Document, error) {
+    docs, err := richtext.ScanMany(sources, verify)
+    if bad, ok := errors.AsType[*richtext.ScanError](err); ok {
+        return nil, fmt.Errorf("post %d: %w", ids[bad.Index], bad.Err)
+    }
+    return docs, err
+}
+```
+
 For Rails data, verify the signed Global ID with the original verifier
 settings and the `attachable` purpose. Keep the full ID during lookup.
 `gid://notes/Person/1` and `gid://notes/Emoji/1` refer to different

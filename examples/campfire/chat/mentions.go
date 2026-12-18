@@ -239,10 +239,7 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) 
 	if keyErr != nil {
 		return nil, keyErr
 	}
-	if err != nil {
-		return nil, ErrBody
-	}
-	return docs, nil
+	return docs, err
 }
 
 // Only stored messages can contain imported cards. Signed previews are
@@ -260,6 +257,9 @@ type attachments struct {
 // decision across rooms. Search can return the same token in several rooms.
 func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
 	docs, err := a.scan(ctx, db, sources)
+	if _, malformed := errors.AsType[*richtext.ScanError](err); malformed {
+		return nil, ErrBody
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -84,6 +84,9 @@ the message search migration or bulk importing messages. Use the same
 `GRAIL_SQLITE_PATH` as the server. The command processes 100 messages
 per transaction and is safe to repeat after interruption. New posts,
 edits and deletions update the index in their own write transactions.
+If a message fails to parse, the command reports its ID and rolls back
+that batch. Earlier batches stay committed. Repair the message and rerun
+the same command to rebuild from the current contents.
 
 Open http://127.0.0.1:3000/ and register the first administrator. Keep
 the listener on loopback during setup. The first successful visitor owns

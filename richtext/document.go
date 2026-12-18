@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"errors"
+	"fmt"
 	"html/template"
 	"slices"
 )
@@ -39,8 +40,19 @@ func (p LinkPolicy) Scan(source string, verify func(string) (string, error)) (Do
 	return docs[0], nil
 }
 
+// ScanError identifies a document that could not be parsed in a batch.
+// Invalid signatures still produce missing references.
+type ScanError struct {
+	Index int // Zero-based position in the supplied sources.
+	Err   error
+}
+
+func (e *ScanError) Error() string { return fmt.Sprintf("richtext: sources[%d]: %v", e.Index, e.Err) }
+func (e *ScanError) Unwrap() error { return e.Err }
+
 // ScanMany shares signature work only within one batch. Supply the
 // purpose-bound verifier's Verify method. Reject a malformed page as a unit.
+// A document parse failure returns a *ScanError and no documents.
 func ScanMany(sources []string, verify func(string) (string, error)) ([]Document, error) {
 	return LinkPolicy{}.ScanMany(sources, verify)
 }
@@ -66,7 +78,7 @@ func (p LinkPolicy) ScanMany(sources []string, verify func(string) (string, erro
 			})
 		})
 		if err != nil {
-			return nil, err
+			return nil, &ScanError{Index: i, Err: err}
 		}
 		if len(tokens) == 0 {
 			d.ordinary = out
