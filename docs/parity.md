@@ -84,6 +84,11 @@ status.
   [Campfire](../examples/once/README.md) combines Once's `generate-secrets`
   and `create-vapid-key` in one command with a push-only option.
   Deployment secret storage remains application-owned.
+* Campfire's [preview repair](../examples/once/cmd/repair-previews/main.go)
+  covers Once's `generate-missing-variants` for recoverable message images.
+  Once's `prune-oversized-images` removes old originals from Active Storage.
+  Grail stores bounded avatar and logo renditions from the first upload.
+  There is no corresponding collection of original portraits to prune.
 * Inventory owns [remote publication](../examples/sqlite/README.md#shared-product-photos),
   [multipart archives](../examples/sqlite/README.md#archive-an-inventory-snapshot)
   and [gallery editing](../examples/sqlite/README.md#edit-a-gallery-in-the-browser).

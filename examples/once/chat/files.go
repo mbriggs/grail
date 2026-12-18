@@ -11,6 +11,18 @@ import (
 )
 
 const partSize = 1 << 20
+const previewLimit = 8 << 20
+
+func imagePreview(src io.ReaderAt, size int64) ([]byte, error) {
+	if size <= 0 || size > previewLimit {
+		return nil, nil
+	}
+	data := make([]byte, size)
+	if _, err := src.ReadAt(data, 0); err != nil {
+		return nil, err
+	}
+	return storage.Thumbnail(data, 1200, 800), nil
+}
 
 // Decode previews before taking the writer lock, with a separate input budget.
 func (d Draft) attachment() (MessageFile, error) {
@@ -29,12 +41,12 @@ func (d Draft) attachment() (MessageFile, error) {
 		return MessageFile{}, err
 	}
 	file := MessageFile{Filename: name, ByteSize: d.File.Size, MediaType: kind}
-	if d.File.Size <= 8<<20 && strings.HasPrefix(kind, "image/") {
-		data := make([]byte, d.File.Size)
-		if _, err := d.File.ReadAt(data, 0); err != nil {
+	if strings.HasPrefix(kind, "image/") {
+		preview, err := imagePreview(d.File, d.File.Size)
+		if err != nil {
 			return MessageFile{}, err
 		}
-		if preview := storage.Thumbnail(data, 1200, 800); preview != nil {
+		if preview != nil {
 			file.Preview = &preview
 		}
 	}

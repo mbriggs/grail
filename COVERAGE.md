@@ -7131,6 +7131,12 @@ the WAL and failed the poll. Once's prepare-backup script preserved
 room, user, message and migration counts and passed integrity_check.
 Offsite durability and external delivery reconciliation remain untested.
 
+[TestRepairPreviews](examples/once/chat/repair_test.go) resumed across
+two pages after a failed write and skipped damaged originals. Removing
+the file ID check put the old preview on a replacement. The [Once probe](examples/once/testdata/grail_variant_repair_test.rb)
+ran both image maintenance scripts with a reduced pixel limit and again
+generated the missing thumbnail after restoring the limit.
+
 ### Campfire link previews
 
 Once passed 33 Open Graph tests with 89 assertions. Without a charset

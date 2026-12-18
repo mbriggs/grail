@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage/media"
@@ -33,11 +34,7 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 	if err != nil {
 		return err
 	}
-	src := partReader(size, func(index int64) ([]byte, error) {
-		var data []byte
-		err := sqlite.ScanRow(ctx, db, "SELECT data FROM message_file_parts JOIN message_files USING(message_id) WHERE message_id=? AND position=? AND file_id=?", []any{id, index, fileID}, &data)
-		return data, err
-	})
+	src := originalParts(ctx, db, id, size, fileID)
 	result, err := prepare(ctx, src, kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -94,4 +91,42 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render func(Post) (
 		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(m.RoomID), payload)
 		return err
 	})
+}
+
+// Read the same original throughout processing, even across a replacement.
+func originalParts(ctx context.Context, db *sql.DB, id, size int64, fileID string) *io.SectionReader {
+	return partReader(size, func(index int64) ([]byte, error) {
+		var data []byte
+		err := sqlite.ScanRow(ctx, db, "SELECT data FROM message_file_parts JOIN message_files USING(message_id) WHERE message_id=? AND position=? AND file_id=?", []any{id, index, fileID}, &data)
+		return data, err
+	})
+}
+
+// RepairPreviews rebuilds missing image thumbnails one at a time. A changed
+// or unreadable original is skipped. Database errors stop the resumable scan.
+func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, err error) {
+	missing := MessageFiles.Where(MessageFiles.Preview.IsNull(), MessageFiles.MediaType.Glob("image/*"), MessageFiles.ByteSize.Lte(previewLimit))
+	err = missing.FindEach(ctx, db, record.BatchOptions[MessageFile]{Size: 100}, func(f *MessageFile) error {
+		src := originalParts(ctx, db, f.MessageID, f.ByteSize, f.FileID)
+		preview, err := imagePreview(src, f.ByteSize)
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, io.ErrUnexpectedEOF) || err == nil && preview == nil {
+			skipped++
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		n, err := f.publishPreview(ctx, db, preview)
+		if err == nil {
+			repaired += n
+			skipped += 1 - n
+		}
+		return err
+	})
+	return repaired, skipped, err
+}
+
+func (f MessageFile) publishPreview(ctx context.Context, db *sql.DB, preview []byte) (int64, error) {
+	return MessageFiles.Where(MessageFiles.MessageID.Eq(f.MessageID), MessageFiles.FileID.Eq(f.FileID),
+		MessageFiles.Preview.IsNull()).UpdateAll(ctx, db, MessageFiles.Preview.Set(preview))
 }

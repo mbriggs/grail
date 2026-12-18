@@ -603,6 +603,17 @@ cover the distinction between originals, which always download as binary
 attachments, and generated previews and playback, which carry media types.
 Requests for multiple ranges receive HTTP 416.
 
+After a restore or a decoder upgrade, run `go run ./cmd/repair-previews`
+with the server's `GRAIL_SQLITE_PATH` to rebuild missing message image
+thumbnails. Each repair commits separately. Rerun after interruption.
+The command ignores files above 8 MiB and existing previews. Its skip
+count includes unreadable originals and files changed during repair.
+Reload the room to see the results. Audio and video use the media worker.
+
+Campfire validates avatars, account logos and custom emoji before storing
+their display images. If one is lost, upload it again. A failed validation
+leaves the existing picture in place.
+
 Click a preview to open the original in the image viewer. Use Download
 file to save it or Escape to close. Other files download directly.
 When your browser supports sharing the file, use Share. If the download

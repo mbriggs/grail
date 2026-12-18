@@ -1,0 +1,71 @@
+package chat
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/examples/once/testdata"
+)
+
+func TestRepairPreviews(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	raw := testdata.AvatarPNG(t)
+	draft := Draft{File: upload("original.png", raw)}
+	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
+	if _, err := draft.Publish(ctx, db, 1, 1, render); err != nil {
+		t.Fatal(err)
+	}
+	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
+	want, err := ref.Preview(ctx, db)
+	if err != nil || len(want) == 0 {
+		t.Fatal("missing upload preview", err)
+	}
+	// Put a damaged original and an interrupted write ahead of the next page.
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`WITH RECURSIVE seq(id) AS (VALUES(2) UNION ALL SELECT id+1 FROM seq WHERE id<104)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT id,1,1,'',cast(id AS TEXT),1 FROM seq;
+ INSERT INTO message_files(message_id,filename,media_type,byte_size)
+ SELECT m.id,f.filename,f.media_type,f.byte_size FROM messages m JOIN message_files f ON f.message_id=1 WHERE m.id>1;
+ INSERT INTO message_file_parts(message_id,position,data)
+ SELECT m.id,0,p.data FROM messages m JOIN message_file_parts p ON p.message_id=1 WHERE m.id>2;
+ UPDATE message_file_parts SET data=zeroblob(length(data)) WHERE message_id=3;
+ UPDATE message_files SET byte_size=9000000 WHERE message_id=4;
+ CREATE TRIGGER interrupt BEFORE UPDATE OF preview ON message_files WHEN NEW.message_id=6
+ BEGIN SELECT RAISE(ABORT,'interrupted'); END`)
+	if repaired, skipped, err := RepairPreviews(ctx, db); err == nil || repaired != 1 || skipped != 2 {
+		t.Fatalf("interruption: repaired %d, skipped %d: %v", repaired, skipped, err)
+	}
+	exec("DROP TRIGGER interrupt")
+	for _, expected := range []int64{99, 0} {
+		repaired, skipped, err := RepairPreviews(ctx, db)
+		if err != nil || repaired != expected || skipped != 2 {
+			t.Fatalf("resume: repaired %d, skipped %d: %v", repaired, skipped, err)
+		}
+	}
+	ref.ID = 104
+	if got, err := ref.Preview(ctx, db); err != nil || !bytes.Equal(got, want) {
+		t.Fatal("repaired preview differs from upload", err)
+	}
+	old, err := MessageFiles.Find(ctx, db, ref.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := old.publishPreview(ctx, db, []byte("late")); err != nil || n != 0 {
+		t.Fatal("overwrote existing preview", n, err)
+	}
+	if _, err := ref.Update(ctx, db, Draft{File: upload("replacement.txt", []byte("replacement"))}, render); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := old.publishPreview(ctx, db, want); err != nil || n != 0 {
+		t.Fatal("published on replacement", n, err)
+	}
+}
