@@ -41,8 +41,8 @@ func (l AttachmentLimit) Label() string {
 	return l.label("iB")
 }
 
-// BotLabel matches Once's bot upload and webhook response units.
-func (l AttachmentLimit) BotLabel() string {
+// ErrorLabel matches Once's upload and webhook response units.
+func (l AttachmentLimit) ErrorLabel() string {
 	return l.label("B")
 }
 

@@ -608,6 +608,7 @@ func TestMessageLinks(t *testing.T) {
 }
 
 func TestMissingComposerRoom(t *testing.T) {
+	t.Setenv("MAX_ATTACHMENT_SIZE", "10 KB")
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(db)
 	if err != nil {
@@ -618,6 +619,10 @@ func TestMissingComposerRoom(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM rooms WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
+	// A deleted room takes precedence over a file validation error.
+	large := webtest.File{Field: "message[attachment]", Name: "large.txt", Data: make([]byte, (10<<10)+1)}
+	upload := webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {csrf}}, large)
+	client.Do(upload, 404)
 	for _, tc := range []struct{ accept, media string }{
 		{"*/*", "text/html"}, {"text/vnd.turbo-stream.html", "text/vnd.turbo-stream.html"},
 	} {

@@ -228,6 +228,17 @@ try {
   await quoted.filter({hasText:"Still here"}).waitFor()
   assert.equal(await preview.getAttribute("src"), pinned)
   assert.equal(uploads,5)
+  // The server limit can change while a tab remains open.
+  await input.evaluate(node => node.dataset.limit = "0")
+  await input.setInputFiles({...file("stale-limit.png"),buffer:Buffer.alloc(1048577)})
+  await send.click()
+  const rejected = page.locator(".message--failed").filter({hasText:"stale-limit.png"})
+  await rejected.waitFor()
+  assert.match(await rejected.textContent(), /Attachment is larger than 1 MB/)
+  assert.equal(await status.textContent(),"")
+  assert.equal(uploads,6)
+  await rejected.getByRole("button",{name:"Dismiss"}).click()
+  await input.evaluate(node => node.dataset.limit = "1048576")
   assert.equal(await page.getByRole("button",{name:"Share drop.txt"}).count(),0)
   // Apply the installed iOS layout in Chromium. This tests visibility,
   // not device detection or the native share sheet.

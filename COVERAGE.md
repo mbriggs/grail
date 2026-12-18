@@ -6414,6 +6414,13 @@ inconclusive under load. No framework, generator or SQL changes.
 
 ### Campfire message files
 
+Five live Once size-limit cases passed 18 assertions. TestMessageFiles
+caught a 400 for a parsed oversized file. TestLargeMessageFile caught a
+413 with a full caption and an allowed file. Allowing 64 KiB for the
+caption in addition to multipart framing fixes that boundary. Chromium
+lost the server's 422 explanation when the tab had an older limit.
+The composer now shows it as text beside the rejected filename.
+
 Bot uploads and webhook replies share the attachment limit formatter.
 TestAttachmentSize caught scientific notation, ties rounded down, a
 missing PB unit and “1 bytes”. Of 164 live Active Support comparisons

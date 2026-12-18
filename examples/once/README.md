@@ -648,7 +648,12 @@ default. Units use powers of 1024. Fractions such as `1.5 GB` round
 down to whole bytes. Invalid settings stop startup. An explicit `0`
 removes the application size limit. Budget proxy limits, temporary
 disk, SQLite writer time and browser memory before raising it. The
-browser upload timeout is 60 seconds. Voice recording and sharing
+browser checks the limit before uploading. If the server limit changes
+while a tab is open, a file over the new limit gets a 422 response with
+the current limit. Requests too large to parse get 413. A message can
+include both a full-size file and a 64 KiB caption.
+
+The browser upload timeout is 60 seconds. Voice recording and sharing
 hold the file in browser memory.
 
 Download, share, preview and playback links identify the file shown in

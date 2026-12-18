@@ -195,7 +195,8 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	})
 	public.Handle("GET /cable", sockets)
 	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
-	forms.MaxMultipartBytes = max(forms.MaxBytes, int64(limit)+(64<<10))
+	// A full-size attachment and caption still need room for multipart framing.
+	forms.MaxMultipartBytes = max(forms.MaxBytes, int64(limit)+maxMessageBody+(64<<10))
 	if limit == 0 {
 		forms.MaxMultipartBytes = math.MaxInt64
 	}

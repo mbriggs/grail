@@ -116,7 +116,7 @@ func webhookFile(ctx context.Context, src io.Reader, kind string, limit Attachme
 	}
 	file, err := storage.SpoolUpload(src, "attachment"+ext, kind, maxBytes)
 	if errors.Is(err, storage.ErrUploadTooLarge) {
-		return Draft{Body: "Failed to respond with a file larger than " + limit.BotLabel()}, nil
+		return Draft{Body: "Failed to respond with a file larger than " + limit.ErrorLabel()}, nil
 	}
 	if err != nil {
 		var local *os.PathError

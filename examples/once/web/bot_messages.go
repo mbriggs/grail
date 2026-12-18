@@ -140,8 +140,8 @@ func (c *BotMessages) withDraft(ctx context.Context, save saveDraft) (web.Respon
 }
 
 func botText(r *http.Request) (string, web.Response) {
-	text, err := io.ReadAll(io.LimitReader(r.Body, (64<<10)+1))
-	if err != nil || len(text) > 64<<10 || !utf8.Valid(text) {
+	text, err := io.ReadAll(io.LimitReader(r.Body, maxMessageBody+1))
+	if err != nil || len(text) > maxMessageBody || !utf8.Valid(text) {
 		return "", web.Head(400)
 	}
 	if strings.TrimSpace(string(text)) == "" {
@@ -170,7 +170,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 		return web.Head(400), nil
 	}
 	if tooLarge != nil || part != nil && part.Size > limit {
-		return web.RenderText("Attachment is larger than "+c.limit.BotLabel(), 422), nil
+		return attachmentTooLarge(c.limit), nil
 	}
 	if part == nil || len(r.MultipartForm.File) != 1 {
 		return web.Head(422), nil

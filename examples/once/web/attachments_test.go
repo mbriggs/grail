@@ -75,7 +75,11 @@ func TestMessageFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	part := webtest.File{Field: "message[attachment]", Name: "campfire.png", Data: photo}
-	post(400, webtest.File{Field: part.Field, Name: "large", Data: make([]byte, (1<<20)+1)})
+	large := webtest.File{Field: part.Field, Name: "large", Data: make([]byte, (1<<20)+1)}
+	if got := post(422, large); got != "Attachment is larger than 1 MB" {
+		t.Fatal(got)
+	}
+	post(400, large, webtest.File{Field: "extra", Name: "another"})
 	post(400, part, part)
 	post(400, part, webtest.File{Field: "message[body]", Name: "extra"})
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
@@ -272,15 +276,19 @@ func TestLargeMessageFile(t *testing.T) {
 		t.Fatal("missing limit")
 	}
 	token := webtest.Token(t, page)
-	post := func(data []byte, code int) {
+	post := func(data []byte, caption string, code int) string {
 		t.Helper()
-		r := webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {token}}, webtest.File{Field: "message[attachment]", Name: "original", Data: data})
+		fields := url.Values{"authenticity_token": {token}, "message[body]": {caption}}
+		r := webtest.Multipart(t, "/rooms/1/messages", fields, webtest.File{Field: "message[attachment]", Name: "original", Data: data})
 		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
-		s.Do(r, code)
+		return s.Do(r, code).Body.String()
 	}
 	data := bytes.Repeat([]byte{1, 2, 3, 4, 5}, 1<<19)
-	post(append(data, 1), 400)
-	post(data, 200)
+	post(append(data, make([]byte, 128<<10)...), "", 413)
+	post(data, strings.Repeat("x", 64<<10), 200)
+	if got := post(append(data, 1), "", 422); got != "Attachment is larger than 2.5 MB" {
+		t.Fatal(got)
+	}
 	req := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
 	req.Header.Set("Range", "bytes=1048572-1048581")
 	got := s.Do(req, 206)

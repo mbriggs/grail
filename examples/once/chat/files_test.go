@@ -53,7 +53,7 @@ func TestAttachmentSize(t *testing.T) {
 		12345: "12.1 KB", 1<<20 - 1: "1020 KB", 5 << 19: "2.5 MB",
 		1<<50 - 1: "1020 TB", 1 << 50: "1 PB",
 	} {
-		if got := limit.BotLabel(); got != want {
+		if got := limit.ErrorLabel(); got != want {
 			t.Errorf("%d bytes: got %q, want %q", limit, got, want)
 		}
 	}

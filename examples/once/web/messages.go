@@ -29,6 +29,8 @@ type Messages struct {
 	EditError  string
 }
 
+const maxMessageBody = 64 << 10
+
 type messageInput struct {
 	Body       *string               `form:"body"`
 	ClientID   string                `form:"client_message_id"`
@@ -179,7 +181,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	}
 	c.draft.ClientMessageID = input.ClientID
 	if input.Body != nil {
-		if len(*input.Body) > 64<<10 {
+		if len(*input.Body) > maxMessageBody {
 			return web.Head(400), nil
 		}
 		c.draft.Body = *input.Body
@@ -187,7 +189,7 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	}
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
 		part := input.Attachment
-		if len(r.MultipartForm.File) != 1 || part == nil || c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
+		if len(r.MultipartForm.File) != 1 || part == nil {
 			return web.Head(400), nil
 		}
 		if r.Method == http.MethodPost {
@@ -199,10 +201,17 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 				return c.unavailable(), nil
 			}
 		}
+		if c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
+			return attachmentTooLarge(c.FileLimit), nil
+		}
 		c.draft.Limit = int64(c.FileLimit)
 		c.attachment = part
 	}
 	return nil, nil
+}
+
+func attachmentTooLarge(limit chat.AttachmentLimit) web.Response {
+	return web.RenderText("Attachment is larger than "+limit.ErrorLabel(), 422)
 }
 
 func (c *Messages) openAttachment(_ context.Context, next func() error) error {

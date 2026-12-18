@@ -133,8 +133,9 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
     if (entry?.submitted) item.querySelector(".lexxy-content").textContent = entry.text
   }
 
-  function failed(id, item, submitted) {
-    status.textContent = deliveryWarning
+  function failed(id, item, submitted, reason) {
+    if (reason) item.querySelector(".lexxy-content").textContent += reason
+    else status.textContent = deliveryWarning
     markFailed(id, item)
     const [restore, dismiss] = item.querySelectorAll("button")
     dismiss.hidden = false
@@ -211,8 +212,7 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
     item.scrollIntoView({block:"nearest"})
     const {limit, limitLabel} = form.querySelector("#files").dataset
     if (file && Number(limit) > 0 && file.size > Number(limit)) {
-      item.querySelector(".lexxy-content").textContent += " is larger than " + limitLabel
-      failed(id, item, null)
+      failed(id, item, null, " is larger than " + limitLabel)
       return
     }
     form.setAttribute("aria-busy", "true")
@@ -226,7 +226,13 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
         })
         if (signal.aborted) return
         if (response.redirected) return location.assign(response.url)
-        if (!response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
+        const type = response.headers.get("Content-Type")?.split(";")[0]
+        if (file && response.status === 422 && type === "text/plain") {
+          const reason = await response.text()
+          if (!signal.aborted && pending.has(id)) failed(id, item, null, reason && ": " + reason)
+          return
+        }
+        if (type !== "text/vnd.turbo-stream.html") {
           throw new Error("Unexpected message response")
         }
         const stream = await response.text()
@@ -329,7 +335,7 @@ function upload(url, body, item) {
     }
     request.onerror = request.ontimeout = request.onabort = reject
     request.onload = () => {
-      if (request.responseURL !== url || ![200, 404].includes(request.status)) return reject()
+      if (request.responseURL !== url || ![200, 404, 422].includes(request.status)) return reject()
       resolve(new Response(request.responseText, {
         status: request.status, headers: {"Content-Type":request.getResponseHeader("Content-Type") || ""}
       }))
