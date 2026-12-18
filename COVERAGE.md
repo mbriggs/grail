@@ -6597,6 +6597,9 @@ join returned 100 private messages instead of the single visible file
 and failed the regression. [Mentions](examples/once/chat/mentions_test.go)
 check label privacy before and after reindexing. [Ban cleanup](examples/once/web/moderation_test.go)
 checks the index count at failure, retry and completion.
+TestReindexBatches measured 414 SQLite statements for 201 signed
+messages before batching and 15 after. It checks every indexed row
+across sparse IDs and a final one-message page.
 
 ### Campfire editor readiness
 

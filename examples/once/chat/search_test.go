@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/once/accounts"
+	"github.com/mbriggs/grail/testdb"
 )
 
 func TestRecentSearches(t *testing.T) {
@@ -265,5 +266,35 @@ func TestSearchRooms(t *testing.T) {
 	// One read each for matches, signing key, scoped labels, shortcodes and boosts.
 	if probe.reads != 5 {
 		t.Fatalf("20 rooms needed %d reads, want 5", probe.reads)
+	}
+}
+
+func TestReindexBatches(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	users, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	if err != nil || len(users.Users) != 1 {
+		t.Fatal(users, err)
+	}
+	tag := `<action-text-attachment sgid="` + users.Users[0].Token + `"></action-text-attachment>`
+	if _, err := db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<201)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT i*2,1,1,'post '||i||' '||?,'copy'||i,i FROM n`, tag); err != nil {
+		t.Fatal(err)
+	}
+	pool, queries := testdb.SQLiteQueries(t, db)
+	if err := ReindexMessages(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	count := queries()
+	t.Logf("201 signed messages took %d statements", count)
+	var matches int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM message_search_index
+ WHERE body='post '||(rowid/2)||' @' AND rowid%2=0`).Scan(&matches); err != nil || matches != 201 {
+		t.Fatalf("indexed %d messages, %v", matches, err)
+	}
+	// Three transactions with a page read, one signing key and one FTS write each.
+	if count > 15 {
+		t.Fatalf("201 messages took %d statements", count)
 	}
 }

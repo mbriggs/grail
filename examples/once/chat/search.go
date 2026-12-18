@@ -22,11 +22,17 @@ func SearchQuery(raw string) string {
 	}, raw)
 }
 
-func indexMessage(ctx context.Context, tx *sqlite.Tx, id int64, text, filename string) error {
+const writeIndex = "INSERT OR REPLACE INTO message_search_index(rowid,body) VALUES(?,?)"
+
+func searchText(text, filename string) string {
 	if strings.TrimSpace(text) == "" {
-		text = filename
+		return filename
 	}
-	_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO message_search_index(rowid,body) VALUES(?,?)", id, text)
+	return text
+}
+
+func indexMessage(ctx context.Context, tx *sqlite.Tx, id int64, text, filename string) error {
+	_, err := tx.ExecContext(ctx, writeIndex, id, searchText(text, filename))
 	return err
 }
 
@@ -80,38 +86,52 @@ func ReindexMessages(ctx context.Context, db *sql.DB) error {
 	var after int64
 	for {
 		next, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int64, error) {
-			rows, err := tx.QueryContext(ctx, `SELECT m.id,m.body,coalesce(f.filename,'')
- FROM messages m LEFT JOIN message_files f ON f.message_id=m.id
- WHERE m.id>? ORDER BY m.id LIMIT 100`, after)
-			if err != nil {
-				return 0, err
-			}
-			defer rows.Close()
-			var last int64
-			for rows.Next() {
-				var body, name string
-				if err := rows.Scan(&last, &body, &name); err != nil {
-					return 0, err
-				}
-				// Keep attachment boundaries without persisting a revocable label.
-				a := attachments{previews: previews{}}
-				docs, err := a.scan(ctx, tx, []string{body}, "")
-				if err != nil {
-					return 0, err
-				}
-				plain, err := docs[0].Display(nil, "@")
-				if err != nil {
-					return 0, err
-				}
-				if err := indexMessage(ctx, tx, last, plain.Text, name); err != nil {
-					return 0, err
-				}
-			}
-			return last, rows.Err()
+			return reindexPage(ctx, tx, after)
 		})
 		if err != nil || next == 0 {
 			return err
 		}
 		after = next
 	}
+}
+
+func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error) {
+	const size = 100
+	type entry struct {
+		id             int64
+		body, filename string
+	}
+	page, err := sqlite.Collect(ctx, tx, `SELECT m.id,m.body,coalesce(f.filename,'')
+ FROM messages m LEFT JOIN message_files f ON f.message_id=m.id
+ WHERE m.id>? ORDER BY m.id LIMIT ?`, []any{after, size}, func(row sqlite.Row) (entry, error) {
+		var e entry
+		err := row.Scan(&e.id, &e.body, &e.filename)
+		return e, err
+	})
+	if err != nil || len(page) == 0 {
+		return 0, err
+	}
+	sources := make([]string, len(page))
+	for i, e := range page {
+		sources[i] = e.body
+	}
+	a := attachments{previews: previews{}}
+	docs, err := a.scan(ctx, tx, sources, "")
+	if err != nil {
+		return 0, err
+	}
+	args := make([]any, 0, 2*len(page))
+	for i, e := range page {
+		// Keep attachment boundaries without persisting a revocable label.
+		plain, err := docs[i].Display(nil, "@")
+		if err != nil {
+			return 0, err
+		}
+		args = append(args, e.id, searchText(plain.Text, e.filename))
+	}
+	_, err = tx.ExecContext(ctx, writeIndex+strings.Repeat(",(?,?)", len(page)-1), args...)
+	if len(page) < size {
+		return 0, err
+	}
+	return page[len(page)-1].id, err
 }
