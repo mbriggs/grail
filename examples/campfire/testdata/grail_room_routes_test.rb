@@ -21,6 +21,10 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
     assert_redirected_to room_url(room)
     assert_equal "Renamed", Room.find(room.id).name
     assert_equal [david.user_id], room.memberships.pluck(:user_id)
+
+    put rooms_closed_url(room), params: { room: { name: "Empty" } }
+    assert_redirected_to room_url(room)
+    assert_empty room.memberships.reload
   end
 
   test "permalink keeps both neighbors and their boosts in creation order" do

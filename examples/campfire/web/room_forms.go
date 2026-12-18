@@ -159,6 +159,8 @@ func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange) (web.R
 	form.Error = "Choose people who still have access to this account."
 	if !form.Direct && strings.TrimSpace(change.Name) == "" {
 		form.Error = "Enter a room name."
+	} else if change.Type == chat.Closed && len(change.Users) == 0 {
+		form.Error = "Choose at least one person for this room."
 	}
 	selected := make(map[int64]bool, len(change.Users))
 	for _, id := range change.Users {

@@ -8074,6 +8074,9 @@ Updating involvement on conflict failed TestRoomMembershipRevision.
 Rails filters missing IDs through User.where and commits the remaining
 edit. Grail rejects the whole edit so a stale selection cannot silently
 revoke access. This includes banned users with retained memberships.
+Omitting user_ids cleared the last membership in Rails Campfire.
+Grail returns 422 and asks for at least one member so someone can
+still open the room.
 Both ports passed grant rollback and 65,536-member edits under race.
 SQLite also passed 504 room transitions. The live Once room model and
 closed controller passed 20 tests with 73 assertions.

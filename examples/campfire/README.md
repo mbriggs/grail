@@ -514,7 +514,10 @@ in a shared room.
 Switch between everyone and selected people while naming a room. With
 JavaScript enabled, the name stays in place. For accounts with more than
 20 active users, **Filter people** narrows the list without changing
-selections.
+selections. A closed room needs at least one active member. If someone
+you selected loses account access before you save, review the updated
+list and submit again. The room keeps its previous name and membership
+until the edit succeeds.
 
 Choose **New Ping** to talk to a fixed set of people.
 Selecting the same people again opens the same conversation. A direct

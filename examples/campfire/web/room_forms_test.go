@@ -30,6 +30,9 @@ func TestRoomFormSubmissions(t *testing.T) {
 		t.Error("unsafe room name or wrong selection")
 	}
 	empty := admin.Post(path, form(admin, "No members"), 422)
+	if !strings.Contains(empty.Body.String(), "Choose at least one person for this room.") {
+		t.Error("missing minimum membership requirement")
+	}
 	if strings.Contains(empty.Body.String(), " checked") || !strings.Contains(empty.Body.String(), `value="No members"`) {
 		t.Error("empty selection replaced with previous members")
 	}
