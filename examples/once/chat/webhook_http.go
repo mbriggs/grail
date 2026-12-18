@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -117,7 +116,7 @@ func webhookFile(ctx context.Context, src io.Reader, kind string, limit Attachme
 	}
 	file, err := storage.SpoolUpload(src, "attachment"+ext, kind, maxBytes)
 	if errors.Is(err, storage.ErrUploadTooLarge) {
-		return Draft{Body: "Failed to respond with a file larger than " + strings.Replace(limit.Label(), "iB", "B", 1)}, nil
+		return Draft{Body: "Failed to respond with a file larger than " + limit.BotLabel()}, nil
 	}
 	if err != nil {
 		var local *os.PathError

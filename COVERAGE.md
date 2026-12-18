@@ -6414,6 +6414,13 @@ inconclusive under load. No framework, generator or SQL changes.
 
 ### Campfire message files
 
+Bot uploads and webhook replies share the attachment limit formatter.
+TestAttachmentSize caught scientific notation, ties rounded down, a
+missing PB unit and “1 bytes”. Of 164 live Active Support comparisons
+from 1 KiB up, 163 matched. One byte below 1 PiB, Rails' logarithm
+selects PB early. Grail changes units at exact powers of 1024. The
+composer uses IEC labels and sub-KiB messages keep lowercase byte names.
+
 Once’s five upload system tests passed 31 assertions. Its uploader
 checks the media type and the message controller reconciles pending
 items as posts appear. Grail cleared a pending file on an empty 200

@@ -48,6 +48,15 @@ func TestMessageMediaType(t *testing.T) {
 }
 
 func TestAttachmentSize(t *testing.T) {
+	for limit, want := range map[AttachmentLimit]string{
+		0: "unlimited", 1: "1 byte", 10: "10 bytes", 1152: "1.13 KB",
+		12345: "12.1 KB", 1<<20 - 1: "1020 KB", 5 << 19: "2.5 MB",
+		1<<50 - 1: "1020 TB", 1 << 50: "1 PB",
+	} {
+		if got := limit.BotLabel(); got != want {
+			t.Errorf("%d bytes: got %q, want %q", limit, got, want)
+		}
+	}
 	for value, want := range map[string]AttachmentLimit{"": 1 << 20, "1048576": 1 << 20, "2048b": 2048, "314kb": 314 << 10, "25MB": 25 << 20, " 1.5 Gb ": 3 << 29, "1TB": 1 << 40, "0": 0, "0.0000 KB": 0, "1.999999999999999999999": 1} {
 		if got, err := AttachmentSize(value); err != nil || got != want {
 			t.Errorf("%q: got %d %v want %d", value, got, err, want)
