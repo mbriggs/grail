@@ -190,12 +190,15 @@ any independent Grail guarantees as framework tests.
   Grail application alongside `../once-campfire`. Pair each workflow from
   boot and routing through controllers, views, domain packages, database
   work, jobs and browser code. Include tests, configuration, operational
-  scripts and generated wiring. Account for files with no direct counterpart.
+  scripts and generated wiring. Check both Git file lists against the
+  reviewed workflows so code without a direct counterpart gets a review too.
 
   For every significant difference, ask **Why does a Grail developer have
   to write this much code?** Trace what Rails or Solid supplies behind the
   shorter call. Compare what the author has to learn, choose, repeat and
-  maintain, including conventions hidden by generation.
+  maintain, including conventions hidden by generation. For each significant
+  difference, cite the paired code and record what we removed, moved into
+  Grail or kept in Campfire and why.
 
 - [ ] Delete redundant code, move reusable work into Grail and verify the
   simpler workflow in Campfire and a second application. For code that stays,
