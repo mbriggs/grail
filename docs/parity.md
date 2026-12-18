@@ -850,8 +850,9 @@ Grail rejects a file over the configured limit with 400 or an oversized
 request with 413. Once returns 422 for a rejected attachment.
 [Once's attachment menu](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39)
 offers Download and Share. Once only offers Reply without an attachment.
-Grail's extra [file reply](../examples/once/chat/quotes_test.go) action is
-an open UI difference. The [Once helper tests](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/test/helpers/messages_helper_test.rb#L134-L160)
+Grail matches the menu but adds a separate Reply button on the
+[attachment card](../examples/once/web/templates/messages/_attachment.html.grail).
+The [Once helper tests](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/test/helpers/messages_helper_test.rb#L134-L160)
 cover displaying files already embedded in rich text. Grail resolves
 signed references only in the original room and invalidates them on
 replacement or deletion.

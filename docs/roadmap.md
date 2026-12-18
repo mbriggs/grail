@@ -148,10 +148,10 @@ any independent Grail guarantees as framework tests.
   playback](../examples/once/README.md#check-media-playback) cover
   Firefox and Playwright WebKit.
 - [ ] Finish messages, search, files, editing and moderation. Compare
-  the DOM and screenshots at desktop and mobile sizes. Reconcile the
-  attachment menu with [Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39),
-  where Reply appears only on messages without an attachment. Check
-  rendering of existing inline files separately.
+  the DOM and screenshots at desktop and mobile sizes. Review the extra
+  Reply button on Grail's attachment card. Both menus already match
+  [Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39)
+  on when to offer Reply. Check existing inline files separately.
 - [ ] Replay jobs, mail, push, bots and operational recovery.
 - [ ] Audit the 994 mapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
