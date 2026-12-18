@@ -1,6 +1,13 @@
 require "application_system_test_case"
 
 class GrailModerationBrowserTest < ApplicationSystemTestCase
+  test "banning a member stops automatic reconnects" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    users(:jz).ban
+    assert_disconnected
+  end
+
   test "removing a member disconnects the room and rejects a pending send" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)
@@ -22,11 +29,16 @@ class GrailModerationBrowserTest < ApplicationSystemTestCase
     member = users(:jz)
     assert_no_difference -> { member.messages.count } do
       member.deactivate
-      assert_no_selector "turbo-cable-stream-source[connected]", visible: false, wait: 10
-      with_cable_connection("window.reconnecting = connection.monitor.isRunning()")
-      assert_equal false, page.evaluate_script("window.reconnecting")
+      assert_disconnected
       page.execute_script("window.resumePost()")
       assert_current_path new_session_path
     end
   end
+
+  private
+    def assert_disconnected
+      assert_no_selector "turbo-cable-stream-source[connected]", visible: false, wait: 10
+      with_cable_connection("window.reconnecting = connection.monitor.isRunning()")
+      assert_equal false, page.evaluate_script("window.reconnecting")
+    end
 end

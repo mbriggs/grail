@@ -68,6 +68,14 @@ async function checkDemotion(page,other,admin,url) {
   await other.getByRole("link",{name:"Close editor and discard changes"}).click()
 }
 
+async function checkDisconnected(page) {
+  await page.locator("[data-connected]").waitFor({state:"detached"})
+  assert.equal(await page.evaluate(async () => {
+    const {cable} = await import("/assets/turbo.min.js")
+    return (await cable.getConsumer()).connection.monitor.isRunning()
+  }), false)
+}
+
 try {
   const [url, ada, member, jobs] = process.argv.slice(2)
   const {page,other} = await readers(browser,url,ada,member)
@@ -78,6 +86,7 @@ try {
   await sleeping.goto(page.url())
   await sleeping.waitForSelector("[data-connected]",{state:"attached"})
   await post(page, "Still here")
+  await post(page, "To be edited")
   await post(other, "Spam one")
   await post(other, "Spam two")
   for (const reader of [page,sleeping]) await reader.getByText("Spam two").waitFor()
@@ -102,15 +111,24 @@ try {
   const undo = admin.getByRole("button",{name:"Remove ban"})
   await checkProfile(admin, undo, "banned")
   await admin.setViewportSize({width:1280,height:844})
-  await other.locator("[data-connected]").waitFor({state:"detached"})
+  await checkDisconnected(other)
   assert.ok((await context.request.post(jobs+"/moderation")).ok())
   await page.getByText("Spam two").waitFor({state:"detached"})
+  await messageAction(page.locator("article").filter({hasText:"To be edited"}), "Edit message")
+  const edit = page.locator("article lexxy-editor [contenteditable=true]")
+  await edit.filter({hasText:"To be edited"}).waitFor()
+  await replace(edit, "Edited while away")
+  await edit.press("Control+Enter")
+  await page.locator("article message-content").filter({hasText:"Edited while away"}).waitFor()
+  assert.ok(await sleeping.getByText("To be edited",{exact:true}).isVisible())
   assert.ok(await sleeping.getByText("Spam two").isVisible())
   assert.equal(await removedEditor.textContent(),"Unsent moderation edit")
   await cableConnection(sleeping, "connect")
   assert.equal(await sleeping.locator("#"+removedID).count(),0)
   for (const reader of [page,sleeping]) {
     assert.equal(await reader.getByText(/^Spam (one|two)$/).count(),0)
+    await reader.getByText("Edited while away",{exact:true}).waitFor()
+    assert.equal(await reader.getByText("To be edited",{exact:true}).count(),0)
     await reader.getByText("Still here").waitFor()
   }
   admin.once("dialog",d=>d.accept())
@@ -155,11 +173,7 @@ try {
     admin.once("dialog",d=>d.accept())
     await admin.getByRole("button",{name:"Remove Grace"}).click()
     await admin.getByRole("link",{name:"Grace"}).waitFor({state:"detached"})
-    await other.locator("[data-connected]").waitFor({state:"detached"})
-    assert.equal(await other.evaluate(async () => {
-      const {cable} = await import("/assets/turbo.min.js")
-      return (await cable.getConsumer()).connection.monitor.isRunning()
-    }), false)
+    await checkDisconnected(other)
     await route.continue()
   })
   const input = other.locator("#composer [contenteditable=true]")

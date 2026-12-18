@@ -7979,8 +7979,12 @@ caught a 115px desktop ban button against Once’s 438px. It checks both
 widths and verifies that banning removes messaging and account recovery.
 The Once user, profile and ban controllers passed 45 tests (199 assertions).
 With a text POST held until member removal, both browsers stopped Cable
-retries, redirected to sign-in and left history unchanged. An overlay
-requesting reconnect on deactivation failed TestBrowserModeration.
+retries, redirected to sign-in and left history unchanged. Requesting
+reconnect on either ban or deactivation failed TestBrowserModeration.
+In both apps a disconnected reader recovered an edit alongside two
+removals and retained an untouched message. Grail also discarded an
+unsent edit on a removed message. The [Rails probe](examples/campfire/testdata/grail_moderation_browser_test.rb)
+and MessagesRemovedWhileAwayTest passed 31 assertions.
 
 Both Once profile pages return to the referring directory page or to
 the root on a direct visit. TestBrowserModeration follows the page two
