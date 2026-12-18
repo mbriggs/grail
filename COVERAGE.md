@@ -5678,19 +5678,22 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/campfire/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+### Campfire case inventory
+
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb`.
-The [inventory](examples/campfire/testdata/inventory.rb) lists 994 registered
-tests in 146 files. It checks 223 [controller cases](examples/campfire/testdata/controller-cases.txt),
-47 [helper cases](examples/campfire/testdata/helper-cases.txt),
-7 [boot cases](examples/campfire/testdata/boot-cases.txt),
-92 [system cases](examples/campfire/testdata/system-cases.txt),
-31 [channel cases](examples/campfire/testdata/channel-cases.txt),
-3 [mailer cases](examples/campfire/testdata/mailer-cases.txt),
-11 [script policy cases](examples/campfire/testdata/integration-cases.txt),
-5 [upload guard cases](examples/campfire/testdata/middleware-cases.txt) and
-[operator recovery](examples/campfire/testdata/script-cases.txt) against their
-source lines and Grail test names. All 47 Once helper tests passed.
+The [inventory](examples/campfire/testdata/inventory.rb) checks the
+[eleven case maps](docs/roadmap.md#campfire-replacement) against 994
+registered cases in 146 files and the named Grail tests.
+
+Rails passed 303 model tests (944 assertions), 375 controller tests
+(1,938 assertions) and 92 system tests (694 assertions) without skips.
+The combined race log passed all three maps, covering 144, 137 and 21
+Go tests respectively (226 distinct tests). The checker rejected earlier
+logs with missing Rails references, a simulated skip and a removed admin
+reset pass. Compare the assertions on both sides before claiming parity.
+
+All 47 Once helper tests passed.
 The 29 Once setup, signup and invitation cases passed. With verification
 enabled, Grail reads the invite, branding and policy in one statement
 (previously three) and rechecks code and policy together at write time.
@@ -7723,12 +7726,6 @@ TestPushWorkerShutdown stopped the worker inside the final device send.
 The original poll acknowledged the job and lost the notification.
 After grace expiry the worker now releases the claim with its attempt
 budget intact. A provider timeout on restart still finishes the job.
-
-The pinned Rails Campfire suites passed 303 model tests (944 assertions),
-375 controller tests (1,938 assertions) and 92 browser tests (694 assertions)
-without skips. The [case inventory](examples/campfire/testdata/inventory.rb)
-can check Go results separately. Removing the admin reset pass from a
-race log failed the script comparison. A simulated skip also failed.
 
 Once push models passed 30 tests and 99 assertions. A separate delivery
 probe returned “David: Hi @Kevin”. TestRoomPush caught the missing @

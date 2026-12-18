@@ -167,6 +167,8 @@ any independent Grail guarantees as framework tests.
 - [x] Compare the [119 library cases](../examples/campfire/testdata/lib-cases.txt)
   and exercise TIFF, AVIF and HEIC previews in a separate Go application.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
+- [x] Run the Rails model, controller and system suites and verify the
+  [226 distinct mapped Go tests](../COVERAGE.md#campfire-case-inventory) under race with Chromium.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
   [375 controller cases](../examples/campfire/testdata/controller-cases.txt),

@@ -1017,8 +1017,10 @@ RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb
 ```
 
-To check results against a case map, save the output of a successful
-`go test -race -count=1 -json` run covering the mapped packages. From
+To check results against a case map, set `GRAIL_RAILS_ROOT` to the absolute
+path of the Rails framework checkout and `GRAIL_PLAYWRIGHT` to the installed
+Playwright module. Save the output of a successful `go test -race -count=1 -json`
+run covering the mapped packages. From
 the Rails checkout, pass the suite and log to the inventory, for example
 `bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb models /tmp/models.jsonl > /dev/null`.
 It requires every mapped test and package to pass and rejects failures
