@@ -11,8 +11,8 @@ import (
 	"github.com/mbriggs/grail/testdb"
 )
 
-// Replay the PostgreSQL reachability history. Once searches across rooms
-// separately from paging a room, so non-matches are valid room cursors.
+// Once searches across rooms separately from paging a room. A post that
+// does not match the search is still a valid cursor in its own room.
 func TestMessageReachability(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
@@ -66,6 +66,8 @@ func TestMessageReachability(t *testing.T) {
 				posts, err := h.Page(ctx, db)
 				// Foreign permalinks fall back to the latest page of the requested room.
 				check(h, posts, err, all, denied)
+				timeline, err := h.Timeline(ctx, db)
+				check(h, timeline.Posts, err, all, denied)
 				checkRoomCursors(t, db, room, anchor, all)
 			}
 		}

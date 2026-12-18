@@ -129,9 +129,8 @@ type timeline struct {
 	feedback
 	FileLimit  chat.AttachmentLimit
 	ID, Anchor int64
-	chat.Header
+	chat.Timeline
 	Action, Stream string
-	Posts          []chat.Post
 }
 
 func (c *ApplicationController) rememberRoom(id int64) {
@@ -148,28 +147,24 @@ func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	header, err := chat.RoomHeader(ctx, c.DB, c.UserID, id)
-	if err != nil {
-		return timeline{}, err
-	}
-	c.Heading = header.Name
-	stream, err := c.Streams.SignURL(id, time.Time{})
-	if err != nil {
-		return timeline{}, err
-	}
 	// Missing or malformed anchors open the newest page.
 	anchor, _ := web.PathID(c.Request, "message")
 	history := chat.History{Host: c.Request.Host, Room: id, Viewer: c.UserID}
 	if anchor != 0 {
 		history.Around = []int64{anchor}
 	}
-	posts, err := history.Page(ctx, c.DB)
+	page, err := history.Timeline(ctx, c.DB)
+	if err != nil {
+		return timeline{}, err
+	}
+	c.Heading = page.Name
+	stream, err := c.Streams.SignURL(id, time.Time{})
 	if err != nil {
 		return timeline{}, err
 	}
 	c.rememberRoom(id)
 	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
-	return timeline{feedback: messages, FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: string(roomMessages(id)), Posts: posts}, nil
+	return timeline{feedback: messages, FileLimit: c.FileLimit, Timeline: page, Stream: stream, ID: id, Anchor: anchor, Action: string(roomMessages(id))}, nil
 }
 
 type Sidebars struct{ ApplicationController }

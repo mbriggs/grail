@@ -47,20 +47,37 @@ func lastRoomQuery(user, preferred int64) arel.Projection[int64] {
 	return arel.Scalar[*Membership](id.SelectFrom(visit)).Coalesce(id).SelectFrom(first)
 }
 
-type Header struct {
+type Timeline struct {
+	Posts                       []Post
 	Name, Type, LogoVersion     string
 	HasEmoji, VoiceNotesEnabled bool
 	Involvement                 Involvement
 }
 
-func (h Header) Direct() bool { return h.Type == Direct }
+func (h Timeline) Direct() bool { return h.Type == Direct }
 
-func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (Header, error) {
-	var h Header
+// Timeline reads the room and its initial message page in one snapshot.
+// Release the reader before signing the stream and rendering the page.
+func (h History) Timeline(ctx context.Context, db *sql.DB) (Timeline, error) {
+	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Timeline, error) {
+		return h.timeline(ctx, reader)
+	})
+}
+
+func (h History) timeline(ctx context.Context, db sqlite.DB) (Timeline, error) {
+	var page Timeline
 	const query = "SELECT " + roomTitle + ", r.type, m.involvement, " + accounts.LogoVersionSQL + ", EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
-	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.Type, &h.Involvement.Mode, &h.LogoVersion, &h.HasEmoji, &h.VoiceNotesEnabled)
-	h.Involvement.RoomID, h.Involvement.Direct = room, h.Direct()
-	return h, err
+	err := sqlite.ScanRow(ctx, db, query, []any{h.Viewer, h.Room},
+		&page.Name, &page.Type, &page.Involvement.Mode, &page.LogoVersion, &page.HasEmoji, &page.VoiceNotesEnabled)
+	if err != nil {
+		return Timeline{}, err
+	}
+	page.Involvement.RoomID, page.Involvement.Direct = h.Room, page.Direct()
+	page.Posts, err = h.readPage(ctx, db, true)
+	if err != nil {
+		return Timeline{}, err
+	}
+	return page, nil
 }
 
 func Member(ctx context.Context, db sqlite.DB, user, room int64) (bool, error) {

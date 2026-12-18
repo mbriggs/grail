@@ -852,6 +852,8 @@ Returning to a tab hidden for [more than a minute](testdata/grail_visibility_tes
 refreshes both the sidebar and the room, even if the socket stayed open.
 Shorter switches leave the current history alone.
 
+When you open a room, [Chat](chat/rooms.go) reads the room title,
+your membership and the initial messages in one SQLite snapshot.
 After subscribing, the room reloads the permalink window or fetches
 40-message pages from the latest post back to the old window. During
 reconnect a reader scrolled back in history sends up to 40 post IDs

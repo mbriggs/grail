@@ -254,3 +254,50 @@ func TestHistoryAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestRoomTimelineSnapshot(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(2)
+	if _, err := db.Exec("UPDATE rooms SET name='Before' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	h := History{Viewer: 2, Room: 1}
+	publish := func() {
+		t.Helper()
+		_, err := db.ExecContext(ctx, `BEGIN IMMEDIATE;
+ UPDATE rooms SET name='After' WHERE id=1;
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'new post','new',1);
+ COMMIT`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe := &historyProbe{}
+	probe.observe = func(_ string, _ ...any) {
+		if probe.reads == 2 {
+			publish()
+		}
+	}
+	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Timeline, error) {
+		probe.DB = reader
+		return h.timeline(ctx, probe)
+	})
+	if err != nil || page.Name != "Before" || len(page.Posts) != 0 || probe.reads != 2 {
+		t.Fatalf("room %q showed %d posts in %d reads: %v", page.Name, len(page.Posts), probe.reads, err)
+	}
+	pool, calls := testdb.SQLiteQueries(t, db)
+	h.Around = []int64{99}
+	page, err = h.Timeline(ctx, pool)
+	// BEGIN, header, missing anchor, latest page, boosts, COMMIT.
+	if n := calls(); err != nil || n != 6 || page.Name != "After" || len(page.Posts) != 1 || page.Posts[0].Body.Text != "new post" {
+		t.Fatalf("after publish: %d calls, %+v, %v", n, page, err)
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	page, err = h.Timeline(ctx, pool)
+	if n := calls(); !errors.Is(err, sql.ErrNoRows) || n != 3 || page.Name != "" || len(page.Posts) != 0 {
+		t.Fatalf("after removal: %d calls, %+v, %v", n, page, err)
+	}
+}

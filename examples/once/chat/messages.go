@@ -247,14 +247,31 @@ const around = `WITH anchor AS (
 
 func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
-		posts, err := h.page(ctx, db)
-		if err == nil && len(posts) == 0 && len(h.Around) != 0 {
-			// A stale permalink opens the latest page, as in RoomsController.
-			h.Around = nil
-			return h.page(ctx, db)
-		}
-		return posts, err
+		return h.readPage(ctx, db, false)
 	})
+}
+
+// A standalone empty page has no room header to prove membership.
+// Check access before falling back from a missing permalink.
+func (h History) readPage(ctx context.Context, db sqlite.DB, hasHeader bool) ([]Post, error) {
+	posts, err := h.page(ctx, db)
+	if err != nil || len(posts) != 0 || h.Before != 0 || h.After != 0 {
+		return posts, err
+	}
+	if !hasHeader {
+		ok, err := Member(ctx, db, h.Viewer, h.Room)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, sql.ErrNoRows
+		}
+	}
+	if len(h.Around) != 0 {
+		h.Around = nil
+		return h.page(ctx, db)
+	}
+	return posts, nil
 }
 
 const pageSize = 40
@@ -308,13 +325,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 		if h.Before != 0 || h.After != 0 {
 			return nil, h.checkCursor(ctx, db)
 		}
-		ok, err := Member(ctx, db, h.Viewer, h.Room)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, sql.ErrNoRows
-		}
+		return posts, nil
 	}
 	bodies, err := messageBodies(ctx, db, h.Room, sources, h.Host)
 	if err != nil {

@@ -7853,9 +7853,15 @@ Once's room and Discord import suites passed 21 tests with 85 assertions.
 TestHistoryAccess reproduced post-ban room IDs from both redirects
 and a successful shared-room lookup. A single active-membership
 relation now scopes all three. TestRoomPublication failed the boosts
-read after staging last_room and observed neither the cookie nor
-the private article. SQLite made six driver calls on success and on
-rollback. The PostgreSQL publication test passed too.
+read and observed neither the visit cookie nor the private article.
+SQLite made six driver calls on success and on rollback. The PostgreSQL
+publication test passed too.
+
+TestRoomTimelineSnapshot committed a rename and a post between reads.
+The old controller showed the new post under the old title.
+History.Timeline reads both in one SQLite snapshot. Removing that
+transaction failed the stale permalink check. Once passed 17 room,
+welcome and pagination tests with 103 assertions.
 
 SQLite TestTimelineAccess counted five calls including BEGIN and COMMIT
 for one plain post and for 40 posts with 40 boosts. A per-post boost

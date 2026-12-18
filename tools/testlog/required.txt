@@ -858,6 +858,7 @@ github.com/mbriggs/grail/examples/once/accounts.TestSharedRoomScope
 github.com/mbriggs/grail/examples/once/web.TestBoostFrames
 github.com/mbriggs/grail/examples/once/web.TestBoostQueries
 github.com/mbriggs/grail/examples/once/chat.TestPermalinkSnapshot
+github.com/mbriggs/grail/examples/once/chat.TestRoomTimelineSnapshot
 github.com/mbriggs/grail/examples/sqlite.TestCatalogSnapshot
 github.com/mbriggs/grail/examples/once/web.TestAvatarVariants
 github.com/mbriggs/grail/examples/once/web.TestPortrait
