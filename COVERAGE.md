@@ -7933,6 +7933,15 @@ from `resetFor` failed TestSessionCredentialFence at address lookup.
 TestPasswordRecovery checks all four routes with mail disabled and a
 valid outstanding link. Ten account and web tests passed under race.
 
+Rails Campfire limits invitation email requests in
+`Users::EmailVerificationsController`. Its signup action has no separate
+ten-attempt quota. With a memory store, three malformed addresses cost
+no attempts, the fourth request for one mailbox was blocked and the
+eleventh valid request from one IP was blocked (39 assertions).
+TestVerifiedSignup matched both thresholds and checked the queued mail.
+TestSessionQueries counted two statements on oversized ASCII and multibyte
+passwords versus three on a normal failed login. Both passed under race.
+
 Rails Campfire with a memory cache and TestResetAccess both blocked the
 fourth mail request for one address and the eleventh combined request
 from one IP. Excluding updates from the IP limit failed on attempt 11.

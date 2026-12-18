@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/web"
@@ -29,6 +30,11 @@ func TestSessionQueries(t *testing.T) {
 	form := url.Values{"email_address": {"ada@example.org"}, "password": {"wrong"}, "authenticity_token": {webtest.Token(t, page)}}
 	client.Post("/session", form, 401)
 	check("rejection", 3)
+	for _, password := range []string{strings.Repeat("a", 73), strings.Repeat("茶", 25)} {
+		form.Set("password", password)
+		client.Post("/session", form, 401)
+		check("oversized password skips user lookup", 2)
+	}
 	form.Set("password", "secret123456")
 	client.Post("/session", form, 302)
 	check("login", 5)

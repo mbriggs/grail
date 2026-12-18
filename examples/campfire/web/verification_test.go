@@ -183,8 +183,14 @@ func TestVerifiedSignup(t *testing.T) {
 		}
 		request("test@example.org", "Check your email")
 	}
+	// Two initial requests and all four attempts above count toward the
+	// IP limit. The three malformed addresses were rejected before it.
+	for _, address := range []string{"one@example.org", "two@example.org", "three@example.org", "four@example.org"} {
+		request(address, "Check your email")
+	}
+	request("five@example.org", "Too many requests")
 	admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}}, 302)
-	for range 3 {
+	for range 7 {
 		drain(true)
 		if len(message.To) > 0 {
 			t.Fatal("stale mail")
