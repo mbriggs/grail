@@ -162,6 +162,48 @@ func TestRoomBroadcasts(t *testing.T) {
 	save(creator, "PUT", "/rooms/closeds/2", "Renamed", "/rooms/2", [3]int64{1, 1, 0}, "1", "2")
 }
 
+func TestStalePingSelection(t *testing.T) {
+	ctx := t.Context()
+	db, admin, _, _ := roomActors(t)
+	const path = "/rooms/directs"
+	ping := func(ids ...string) url.Values {
+		t.Helper()
+		return url.Values{"authenticity_token": {webtest.Token(t, admin.Get(path+"/new?list=1", 200))}, "user_ids[]": ids}
+	}
+	group := admin.Post(path, ping("2", "3"), 302).Header().Get("Location")
+	pair := admin.Post(path, ping("3"), 302).Header().Get("Location")
+	if group == pair {
+		t.Fatal("group collapsed to pair")
+	}
+	stale := ping("3", "2", "3")
+	reject := func() {
+		t.Helper()
+		body := admin.Post(path, stale, 422).Body.String()
+		if !strings.Contains(body, "Choose people who still have access") ||
+			!strings.Contains(body, `name="user_ids[]" value="3" checked`) || strings.Contains(body, `name="user_ids[]" value="2"`) {
+			t.Fatal("expected the active selection and an explanation")
+		}
+		admin.Get(group, 200)
+		if got := admin.Post(path, ping("3"), 302).Header().Get("Location"); got != pair {
+			t.Fatal("inactive participant disappeared from the group identity", got)
+		}
+	}
+	if err := accounts.SetBan(ctx, db, 1, 2, true); err != nil {
+		t.Fatal(err)
+	}
+	reject()
+	if err := accounts.SetBan(ctx, db, 1, 2, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := admin.Post(path, stale, 302).Header().Get("Location"); got != group {
+		t.Fatal("lost the group after unban", got)
+	}
+	if err := accounts.Deactivate(ctx, db, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	reject()
+}
+
 func TestRoomManagement(t *testing.T) {
 	ctx := t.Context()
 	db, admin, creator, guest := roomActors(t)

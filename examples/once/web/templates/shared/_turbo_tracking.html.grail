@@ -1,0 +1,2 @@
+{% if view.UserID != 0 %}<meta name="session" content="{{ view.PushSession() }}" data-turbo-track="reload">{% end %}
+{% if view.StylesVersion != "" %}<link rel="stylesheet" href="/account/custom_styles?v={{ view.StylesVersion }}" data-turbo-track="reload">{% end %}

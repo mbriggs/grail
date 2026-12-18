@@ -4,7 +4,7 @@
 		{% render "shared/head", view.Heading %}
 		<link rel="stylesheet" href="/assets/panels.css">
 		{{ view.Section("head") }}
-		{% if view.StylesVersion != "" %}<link rel="stylesheet" href="/account/custom_styles?v={{ view.StylesVersion }}" data-turbo-track="reload">{% end %}
+		{% render "shared/turbo_tracking" %}
 		<script type="module" src="/assets/menus.js"></script>
 	</head>
 	<body>

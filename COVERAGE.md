@@ -7300,8 +7300,18 @@ It checks mapping completeness only.
 
 ### Direct room cutover
 
-Once passed six direct room cases with 13 assertions. The PostgreSQL
-port passed TestDirectConcurrency and TestDirectRoomLock. Their
+Once passed 13 direct room checks with 42 assertions, including two
+probes confirming it reopens a group after a ban or deactivation.
+Grail keeps history available but rejects stale selections. Before
+the fix TestStalePingSelection got 302 instead of 422. Counting all
+requested IDs and matching active IDs separately preserves the group
+identity. Counting only active IDs redirected to a smaller group and
+failed the test. SQLite probes account primary keys. Chromium exposed
+Turbo reloading the old room on a 422 when the layouts tracked
+different session metadata. TestBrowserRoomPeople now checks the
+remaining selection and opens the new ping after confirmation.
+
+The PostgreSQL port passed TestDirectConcurrency and TestDirectRoomLock. Their
 replacements keep twelve competing writers in TestDirectRoomRace and
 check exact participants and missing IDs in TestDirectLookup and
 TestDirectRoomOwner. Accepting sqlite.DB in RoomChange.Save lets the

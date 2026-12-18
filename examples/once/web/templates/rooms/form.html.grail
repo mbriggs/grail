@@ -38,7 +38,11 @@
 				{% end %}
 				<hr class="margin-block borderless">
 				{% render "rooms/people", data %}
-				{% render "shared/save", "Save room" %}
+				{% if data.Direct %}
+					{% render "shared/save", "Start Ping" %}
+				{% else %}
+					{% render "shared/save", "Save room" %}
+				{% end %}
 			{% end %}
 		{% else if data.Direct %}
 			<section class="directs--edit margin-block-end">

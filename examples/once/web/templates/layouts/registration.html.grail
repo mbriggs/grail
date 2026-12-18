@@ -3,7 +3,7 @@
 	<head>
 		{% render "shared/head", view.Heading %}
 		<link rel="stylesheet" href="/assets/signup.css">
-		{% if view.StylesVersion != "" %}<link rel="stylesheet" href="/account/custom_styles?v={{ view.StylesVersion }}" data-turbo-track="reload">{% end %}
+		{% render "shared/turbo_tracking" %}
 		<script type="module" src="/assets/menus.js"></script>
 		<script type="module" src="/assets/avatar-preview.js"></script>
 	</head>

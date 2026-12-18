@@ -146,7 +146,8 @@ session. [Banning](accounts/moderation.go) revokes sessions and enqueues
 message cleanup with a cutoff. [Chat](chat/moderation.go) deletes only
 messages through that cutoff and broadcasts the removals.
 
-The room access panel and mention picker share the chat-owned
+Room grants, direct conversation lookup, the room access panel and
+the mention picker share the chat-owned
 [chat_directory view](db/migrate/20261217221500_chat_directory.sql).
 It lists active account IDs, names and avatar versions. Chat joins its
 own memberships when a picker needs a room scope. Accounts signs avatar
@@ -324,7 +325,10 @@ of a name. Use the arrow keys and Enter or Tab to add someone.
 Backspace in an empty field removes the last person.
 A room list update keeps your choices and the
 text you’re typing. Escape dismisses suggestions, then cancels the picker.
-Choose **Start Ping** to open the conversation.
+Choose **Start Ping** to open the conversation. If someone has lost
+access since you picked them, review the remaining names before
+submitting again. You can still open the original conversation from
+the sidebar.
 **Choose from all people** works without JavaScript. Closed rooms with
 more than 20 people show a filter that keeps checked names selected.
 
