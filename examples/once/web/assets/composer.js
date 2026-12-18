@@ -18,29 +18,10 @@ export function compose(timeline, beginPost, signal) {
   const editor = editorFor(field, timeline.dataset)
   previews(editor)
 
-  // A denied storage permission or full quota must not disable posting.
-  function storage(operation) {
-    try { return operation(localStorage) } catch {
-      status.textContent = "Draft storage is unavailable."
-    }
-  }
+  const draft = composerDraft(key, editor, status)
   // Editing and clearing a draft invalidates a pending file quote too.
   let revision = 0
-  let saved = storage(store => store.getItem(key))
-  if (saved) editor.setAttribute("value", saved)
-  editor.addEventListener("lexxy:change", () => {
-    revision++
-    storage(store => {
-      // Another tab may have saved a newer draft while this one sent.
-      if (editor.isBlank) {
-        if (store.getItem(key) === saved) store.removeItem(key)
-        saved = null
-      } else {
-        saved = editor.value
-        store.setItem(key, saved)
-      }
-    })
-  })
+  editor.addEventListener("lexxy:change", () => revision++)
   field.replaceWith(editor)
   toggle.hidden = false
   timeline.dataset.replies = ""
@@ -91,23 +72,64 @@ export function compose(timeline, beginPost, signal) {
     }
   }, true)
 
-  deliver(timeline, editor, form, status, beginPost, signal, () => toolbar(false))
+  deliver({timeline, editor, form, status, beginPost, signal, draft, resetToolbar: () => toolbar(false)})
 }
 
-function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar) {
+function composerDraft(key, editor, status) {
+  // A denied storage permission or full quota must not disable posting.
+  function storage(operation) {
+    try { return operation(localStorage) } catch {
+      status.textContent = "Draft storage is unavailable."
+    }
+  }
+  let saved = storage(store => store.getItem(key))
+  // Only an automatic recovery carries the POST identity. Ordinary
+  // drafts are editor HTML, including edits that undo back to the original.
+  let recovery
+  if (saved?.startsWith("{")) {
+    try { recovery = JSON.parse(saved) } catch { /* Ignore a damaged recovery. */ }
+  }
+  if (saved) editor.setAttribute("value", recovery?.submitted ?? saved)
+  editor.addEventListener("lexxy:change", () => {
+    if (editor.value !== recovery?.submitted) recovery = null
+    save()
+  })
+  function save(ifCurrent = false) {
+    storage(store => {
+      if (ifCurrent && store.getItem(key) !== saved) return
+      // Another tab may have saved a newer draft while this one sent.
+      if (editor.isBlank) {
+        if (store.getItem(key) === saved) store.removeItem(key)
+        saved = null
+      } else {
+        saved = recovery ? JSON.stringify(recovery) : editor.value
+        store.setItem(key, saved)
+      }
+    })
+  }
+
+  return {
+    restore(id, submitted) {
+      recovery = {id, submitted}
+      editor.value = submitted
+    },
+    release(id, delivered) {
+      if (!recovery || recovery.id !== id) return
+      const clear = delivered && editor.value === recovery.submitted
+      recovery = null
+      if (clear) editor.value = ""
+      else save(true)
+    }
+  }
+}
+
+function deliver({timeline, editor, form, status, beginPost, signal, draft, resetToolbar}) {
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
   const sounds = new Set(outbox.dataset.sounds.split(" "))
   const deliveryWarning = "Could not confirm delivery. Check the room before resending."
   const pending = new Map()
-  // A lost HTTP reply can be followed by a successful Cable delivery.
-  // Once edited, the draft belongs to the writer even if they undo.
-  let recovery
-  editor.addEventListener("lexxy:change", () => {
-    if (recovery && editor.value !== recovery.submitted) recovery = null
-  })
   new MutationObserver(records => {
-    if (!pending.size) return
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (node.dataset?.creator === timeline.dataset.viewer) acknowledge(node.dataset.clientMessageId)
@@ -116,14 +138,13 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
   }).observe(timeline, {childList:true})
 
   function acknowledge(id) {
-    if (recovery && pending.get(id) === recovery && editor.value === recovery.submitted) editor.value = ""
-    dismiss(id)
+    dismiss(id, true)
   }
 
-  function dismiss(id) {
+  function dismiss(id, delivered = false) {
+    draft.release(id, delivered)
     const entry = pending.get(id)
     if (!entry) return
-    if (entry === recovery) recovery = null
     entry.item.remove()
     pending.delete(id)
     if (status.textContent === deliveryWarning && !outbox.querySelector("[data-unconfirmed]")) status.textContent = ""
@@ -173,20 +194,21 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
     try {
       const entries = []
       for (const [id, {submitted, text}] of pending) {
-        if (submitted !== null && submitted !== editor.value) entries.push([id, submitted, text])
+        if (submitted !== null) entries.push([id, submitted, text])
       }
       if (entries.length) sessionStorage.setItem(key, JSON.stringify(entries))
     } catch { /* Storage can be disabled. */ }
   }
   addEventListener("pagehide", saveOutbox, {signal})
   signal.addEventListener("abort", saveOutbox)
+  const delivered = new Set(Array.from(timeline.children)
+    .filter(node => node.dataset.creator === timeline.dataset.viewer)
+    .map(node => node.dataset.clientMessageId))
+  for (const id of delivered) acknowledge(id)
   try {
     const saved = sessionStorage.getItem(key)
     if (saved) {
       sessionStorage.removeItem(key)
-      const delivered = new Set(Array.from(timeline.children)
-        .filter(node => node.dataset.creator === timeline.dataset.viewer)
-        .map(node => node.dataset.clientMessageId))
       for (const [id, submitted, text] of JSON.parse(saved)) {
         if (!delivered.has(id)) failed(id, show(id, submitted, text), submitted)
       }
@@ -262,11 +284,10 @@ function deliver(timeline, editor, form, status, beginPost, signal, resetToolbar
         if (pending.has(id)) confirmPost(stream)
         acknowledge(id)
       } catch {
-        if (!pending.has(id)) return
+        if (signal.aborted || !pending.has(id)) return
         failed(id, item, submitted)
         if (!file && editor.isBlank && sending === 1) {
-          editor.value = submitted
-          recovery = pending.get(id)
+          draft.restore(id, submitted)
         }
       } finally {
         if (--sending === 0) form.removeAttribute("aria-busy")

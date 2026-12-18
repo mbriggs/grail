@@ -742,8 +742,9 @@ A saved draft with an unavailable mention needs editing before sending.
 Unsent messages stay in local storage by account and room when available.
 They survive sign-out and are readable by people with access to the
 browser profile. Inline edits stay in the open page only. Sending immediately opens the composer for the next message.
-Pending posts appear below the timeline and send in order. When you
-navigate away, this tab saves unconfirmed posts in session storage if
+Pending posts appear below the timeline and send in order. Switching
+rooms in the sidebar lets queued sends finish in the original room.
+When you navigate away, this tab saves unconfirmed text in session storage if
 available. On return, Campfire checks the messages on screen. It never
 resends automatically. Check the room before resending because the post
 may have arrived outside the visible history. **Restore draft** recovers
@@ -751,9 +752,10 @@ the formatted message and asks before replacing newer work. **Dismiss**
 removes the pending copy.
 
 If a send fails while the composer is empty, Campfire can put the text
-back for you. A late delivery confirmation clears that automatic copy
-while the room stays open. Editing the text or choosing **Restore draft**
-keeps it. A rejected file shows its size error beside its name. A delivery
+back for you. Campfire clears that automatic copy when it sees the
+delivered message, even after reopening the room. Editing the text,
+choosing **Restore draft** or dismissing the warning keeps the draft.
+A rejected file shows its size error beside its name. A delivery
 warning stays until all uncertain posts are confirmed or dismissed.
 
 If the room reconnects while a send is in flight, Campfire checks current

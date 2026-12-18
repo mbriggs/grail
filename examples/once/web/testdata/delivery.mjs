@@ -34,6 +34,9 @@ try {
   await field.press("Enter")
   await tab.getByRole("status").filter({hasText:"Could not confirm"}).waitFor()
   await tab.locator(".message--failed .lexxy-content").filter({hasText:"Keep me"}).waitFor()
+  await room(1)
+  await restored("Keep me")
+  await tab.getByRole("status").filter({hasText:"Could not confirm"}).waitFor()
   await tab.locator(".message--failed").getByRole("button",{name:"Dismiss"}).click()
   await restored("Keep me")
   // A correct client ID in a stream for someone else or another room
@@ -58,10 +61,12 @@ try {
   await restored("Keep me")
   // Lose the HTTP reply after commit. Cable's next snapshot is the
   // first confirmation. Clear only an untouched automatic recovery.
-  for (const [text,draft] of [
+  for (const [text,draft,revisit] of [
     ["Delivered despite loss",""],
     ["Edited after loss","New work"],
-    ["Typed again","Typed again"]
+    ["Typed again","Typed again"],
+    ["Delivered before return","",true],
+    ["Retyped before return","Retyped before return",true]
   ]) {
     await cableConnection(tab,"disconnect")
     await nextPost(path,async route => {
@@ -78,7 +83,8 @@ try {
       await field.press("ControlOrMeta+a")
       await field.pressSequentially(draft)
     }
-    await cableConnection(tab,"connect")
+    if (revisit) await room(1)
+    else await cableConnection(tab,"connect")
     await tab.locator("article").getByText(text,{exact:true}).waitFor()
     await failed.waitFor({state:"detached"})
     assert.equal(await field.textContent(),draft)
@@ -260,6 +266,33 @@ try {
     await field.press("Backspace")
     await empty()
   }
+
+  // A sidebar visit keeps this document's send queue alive. Lose the
+  // first request after the switch and let the second one reach room 1.
+  const first = Promise.withResolvers()
+  await nextPost(path, async route => {
+    await first.promise
+    await route.abort()
+  })
+  await field.pressSequentially("Lost on switch")
+  await field.press("Enter")
+  await pending.waitFor()
+  await empty()
+  await field.pressSequentially("Queued before switch")
+  await field.press("Enter")
+  await pending.nth(1).waitFor()
+  await tab.locator('#rooms [data-room="2"] a').click()
+  await restored("And this one too")
+  const queued = tab.waitForResponse(r => r.url().endsWith("/rooms/1/messages") && r.request().method() === "POST")
+  first.resolve()
+  assert.ok((await queued).ok())
+  await restored("And this one too")
+  await room(1)
+  await empty()
+  await tab.locator("article").getByText("Queued before switch",{exact:true}).waitFor()
+  assert.equal(await pending.count(),1)
+  await pending.getByText("Lost on switch").waitFor()
+  await pending.getByRole("button",{name:"Dismiss"}).click()
 
   const touch = await browser.newContext({hasTouch:true,viewport:{width:390,height:844}})
   await touch.addCookies([{url,name:"session_token",value:ada}])

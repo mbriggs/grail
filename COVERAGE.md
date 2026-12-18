@@ -6251,9 +6251,12 @@ on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
 When the POST committed but its reply was lost, reconnecting left an
-already delivered draft ready to send again. Chromium checks the editor
-and stored draft after confirmation for untouched, replaced and retyped
-text. An overlay that compared only the final text erased the retyped
+already delivered draft ready to send again. TestBrowserDelivery reproduced
+the same failure on a fresh room visit. Chromium checks untouched, replaced
+and retyped drafts, plus a warning after revisiting a failed send.
+Switching rooms with two posts queued and dropping the first request
+left only that post recoverable. The second reached the original room.
+An overlay that compared only the final text erased the retyped
 draft and failed the test. TestBrowserMessageFiles caught a size refusal clearing
 an earlier upload warning. Four live Once sending cases passed 43
 assertions. Once reconciles pending elements without restoring text
