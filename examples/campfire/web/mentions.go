@@ -24,17 +24,25 @@ func (c *EmojiSuggestions) Index(ctx context.Context) ([]chat.EmojiSuggestion, e
 	return chat.EmojiSuggestions(ctx, c.DB, c.Query.Get("filter"))
 }
 
-type UserSuggestions struct{ ApplicationController }
+type UserSuggestions struct {
+	ApplicationController
+	format string
+}
 
 const mentionPrompt web.View[*UserSuggestions, []chat.Suggestion] = "mentions/index.html.grail"
 
 func (c UserSuggestions) actions() web.Actions {
-	c.Views = loadViews(mentionPrompt)
+	if c.format != web.JSON {
+		c.Views = loadViews(mentionPrompt)
+	}
 	return web.BindActions(c, web.Methods[*UserSuggestions]{Index: (*UserSuggestions).Index})
 }
 
 func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
-	format := c.Negotiate(web.HTML, web.JSON)
+	format := c.format
+	if format == "" {
+		format = c.Negotiate(web.HTML, web.JSON)
+	}
 	if format == "" {
 		return web.Head(406), nil
 	}

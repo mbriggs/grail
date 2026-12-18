@@ -6678,8 +6678,14 @@ and Inventory, including nine lines saved in WarehouseSlots. Ignoring
 Rows.Err returned a partial slice on integer overflow and failed
 TestCollect. Build costs and allocation changes remain unmeasured.
 
-Both Once autocomplete controllers and the [search probes](examples/campfire/testdata/grail_search_test.rb)
-passed 13 tests. StartingPingsTest
+The [Rails search probe](examples/campfire/testdata/grail_search_test.rb)
+and TestRoomSuggestionPages followed a room filter across 22 active
+matches with identical names. Grail returned 404 before the explicit
+`.json` route. The same Index action now serves both URLs. Only the
+unsuffixed route negotiates Accept. Grail breaks ties by ID and checks
+membership again on page two.
+
+StartingPingsTest
 timed out at sidebar sign-in twice and passed with a diagnostic 15-second
 Capybara wait. Grail's TestBrowserRoomPeople failed on the missing
 combobox before the port and passed twice after. TestPingSuggestions

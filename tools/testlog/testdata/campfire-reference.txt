@@ -87,8 +87,8 @@ internal/campfirepg.TestProxiedSession web.TestForwardingBoundary examples/campf
 internal/campfirepg.TestPublicOrigin web.TestAbsoluteURL examples/campfire/web.TestPasswordRecovery
 
 # Rooms, discovery and media
-internal/campfirepg.TestRoomDirectoryPages examples/campfire/web.TestRoomPeople examples/campfire/web.TestBrowserRoomPeople
-internal/campfirepg.TestPeopleDirectory examples/campfire/web.TestPeopleVisibility
+internal/campfirepg.TestRoomDirectoryPages examples/campfire/web.TestRoomSuggestionPages examples/campfire/web.TestPingSuggestions examples/campfire/web.TestRoomPeople examples/campfire/web.TestBrowserRoomPeople
+internal/campfirepg.TestPeopleDirectory examples/campfire/web.TestPingSuggestions examples/campfire/web.TestPeopleVisibility examples/campfire/chat.TestChatDirectory
 internal/campfirepg.TestRoomTrace examples/campfire/web.TestRoomManagement examples/campfire/chat.TestRoomMatrix
 internal/campfirepg.TestSidebarOrdering examples/campfire/chat.TestSidebarOrder
 internal/campfirepg.TestCustomEmoji examples/campfire/web.TestCustomEmoji examples/campfire/chat.TestEmojiCatalog

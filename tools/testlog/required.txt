@@ -1040,6 +1040,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestRoomPeople
 github.com/mbriggs/grail/examples/campfire/web.TestSidebarPings
 github.com/mbriggs/grail/examples/campfire/web.TestSidebarRevalidation
 github.com/mbriggs/grail/examples/campfire/web.TestPingSuggestions
+github.com/mbriggs/grail/examples/campfire/web.TestRoomSuggestionPages
 github.com/mbriggs/grail/record/sqlite.TestBackupPublication
 github.com/mbriggs/grail/record/sqlite.TestBackupStaleWAL
 github.com/mbriggs/grail/record/sqlite.TestWALPool

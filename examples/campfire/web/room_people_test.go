@@ -75,6 +75,57 @@ func TestRoomPeople(t *testing.T) {
 	}
 }
 
+func TestRoomSuggestionPages(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	for i := range 24 {
+		addPerson(t, db, "Straße", i)
+	}
+	// Include one banned member and leave the last person outside the room.
+	if _, err := db.Exec(`INSERT INTO memberships(room_id,user_id) SELECT 1,id FROM users WHERE id BETWEEN 3 AND 25;
+ UPDATE users SET status='banned' WHERE id=25`); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const path = "/autocompletable/users.json?filter=STRASSE&room_id=1"
+	const next = "/autocompletable/users.json?filter=STRASSE&page=2&room_id=1"
+	id := int64(3)
+	for _, url := range []string{path, next} {
+		req := httptest.NewRequest("GET", url, nil)
+		req.Header.Set("Accept", "text/html")
+		res := client.Do(req, 200)
+		if strings.Contains(strings.Join(res.Header().Values("Vary"), ","), "Accept") {
+			t.Fatal("explicit JSON route varied by Accept")
+		}
+		var rows []struct {
+			Value int64 `json:"value"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &rows); err != nil {
+			t.Fatal(err)
+		}
+		size, link := 2, ""
+		if url == path {
+			size, link = 20, "<http://campfire.example"+next+`>; rel="next"`
+		}
+		if len(rows) != size || res.Header().Get("X-Total-Count") != "22" || res.Header().Get("Link") != link {
+			t.Fatal(url, len(rows), res.Header())
+		}
+		for _, row := range rows {
+			if row.Value != id {
+				t.Fatalf("got user %d, want %d", row.Value, id)
+			}
+			id++
+		}
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	client.Get(next, 404)
+}
+
 func TestPingSuggestions(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	addPerson(t, db, "Давид", 1)

@@ -113,7 +113,8 @@ func (r routes) handler(base ApplicationController, public *http.ServeMux) http.
 	messages := room.Resources("messages", "id", Messages{RoomScoped: scoped}.actions())
 	messages.Resource("attachment", web.BindActions(Attachments{scoped}, web.Methods[*Attachments]{Show: (*Attachments).Show}))
 	suggestions := root.Scope("autocompletable")
-	suggestions.Resources("users", "id", UserSuggestions{base}.actions())
+	suggestions.Collection("GET", "users", UserSuggestions{base, ""}.actions().Index)
+	suggestions.Collection("GET", "users.json", UserSuggestions{base, web.JSON}.actions().Index)
 	suggestions.Resources("custom_emojis", "id", EmojiSuggestions{base}.actions())
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)

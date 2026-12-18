@@ -10,8 +10,11 @@ try {
   await Promise.all(people.map(person=>person.room(1)))
   const sender = people[0].tab
   await sender.getByRole("link",{name:"New Ping",exact:true}).click()
+  const picker = sender.getByRole("combobox")
+  assert.equal(await picker.getAttribute("autocorrect"),"off")
+  assert.equal(await picker.getAttribute("data-1p-ignore"),"true")
   for (const name of ["David","Jason"]) {
-    await sender.getByRole("combobox").fill(name)
+    await picker.fill(name)
     await sender.getByRole("option",{name,exact:true}).click()
   }
   await sender.getByRole("button",{name:"Start Ping"}).click()

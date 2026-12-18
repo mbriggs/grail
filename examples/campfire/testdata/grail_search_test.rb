@@ -1,6 +1,29 @@
 require "test_helper"
 
 class GrailSearchTest < ActionDispatch::IntegrationTest
+  test "the room directory keeps its scope and explicit format on page two" do
+    sign_in :david
+    room = rooms(:designers)
+    ids = 24.times.map do |i|
+      user = User.create!(name: "Straße", email_address: "page#{i}@example.org", password: "secret123456")
+      room.memberships.create!(user: user) unless i == 23
+      user.update!(status: :banned) if i == 22
+      user.id
+    end
+    headers = { "Accept" => "text/html" }
+    get autocompletable_users_url(format: :json, room_id: room.id, filter: "STRASSE"), headers: headers
+    assert_response :success
+    assert_equal "22", response.headers["X-Total-Count"]
+    first = response.parsed_body.pluck("value")
+    assert_equal 20, first.size
+    link = URI.parse(response.headers.fetch("Link")[/<([^>]+)>/, 1])
+    assert_equal "/autocompletable/users.json", link.path
+    assert_equal({ "room_id" => room.id.to_s, "filter" => "STRASSE", "page" => "2" }, Rack::Utils.parse_query(link.query))
+    get link.request_uri, headers: headers
+    assert_equal ids.first(22).sort, (first + response.parsed_body.pluck("value")).sort
+    assert_nil response.headers["Link"]
+  end
+
   test "replacing a file indexes its new name only when the caption is absent" do
     sign_in :david
     room = rooms(:designers)
