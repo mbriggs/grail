@@ -89,7 +89,7 @@ main > form > a { width: 2.65rem; flex: none }
   #search-results { padding-left: calc(3.5rem + var(--edge)); bottom: 5.5rem }
 }
 @media (width < 40em) {
-  #app-logo, .search-input > img { display: none }
+  .search-input:focus-within > img { display: none }
   #recent { position: static; width: auto; flex-direction: row; border: none; padding: 0 .5rem 0 0 }
   #recent a { max-width: 20ch }
   .search-tools h2 { flex: none; max-width: 60%; box-sizing: border-box }

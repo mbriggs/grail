@@ -6913,8 +6913,11 @@ Grail truncates long room links inside the bubble to keep the author
 readable. Once clipped the link at the edge of the results pane.
 At 375×720 dark and 1280×844 light both showed the newest hit above
 the input, with recents above on mobile and beside results on desktop.
-Fixtures differ in authors, timestamps and reactions. Once also displays
-its brand link. Chromium followed a result to the highlighted post,
+Fixtures differ in authors, timestamps and reactions. Both show the
+desktop brand link. After 11 searches both kept the newest ten in order.
+Tab reached Clear at 375 and 1280 pixels. TestBrowserSearch caught
+Grail hiding the mobile search icon after focus left the input.
+Chromium followed a result to the highlighted post,
 returned after removal and exited to the first accessible room. Trusting
 the stale last-room cookie broke that final navigation.
 

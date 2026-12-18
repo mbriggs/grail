@@ -1,6 +1,29 @@
 require "application_system_test_case"
 
 class GrailSearchBrowserTest < ApplicationSystemTestCase
+  test "tabbing through a full history reaches clear and restores the mobile search hint" do
+    sign_in "jz@37signals.com"
+    11.times { |i| users(:jz).searches.record("Planning meeting for project #{i}") }
+    browser = page.driver.browser
+    [1280, 375].each do |width|
+      browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: width, height: 720, deviceScaleFactor: 1, mobile: false
+      visit searches_path(q: "pepper")
+      list = width < 640 ? ".searches__recents" : ".rooms"
+      links = all("#{list} a.room", count: 10)
+      assert_equal 10.downto(1).map { |i| "“Planning meeting for project #{i}”" }, links.map(&:text)
+      find("input[role=searchbox]").click
+      assert_equal width >= 640, page.has_css?(".composer__input-hint", wait: 0)
+      links.first.execute_script("this.focus()")
+      10.times { browser.action.send_keys(:tab).perform }
+      clear = find("#{list} button:focus")
+      assert_operator clear.rect.x + clear.rect.width, :<=, width
+      assert_selector ".composer__input-hint"
+      browser.save_screenshot("#{ENV['ONCE_CAPTURE']}recent-#{width}.png") if ENV["ONCE_CAPTURE"]
+    end
+  ensure
+    page.driver.browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
+  end
+
   test "long room labels keep the result heading on one line on either side" do
     sign_in "jz@37signals.com"
     room = rooms(:designers)

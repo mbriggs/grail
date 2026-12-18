@@ -10,7 +10,7 @@
 	{% end %}
 	<nav id="recent" aria-label="Recent searches">
 		{% for search in data.Recent %}
-			<a href="/searches?q={{ search.Query }}">“{{ search.Query }}”</a>
+			<a title="{{ search.Query }}" href="/searches?q={{ search.Query }}">“{{ search.Query }}”</a>
 		{% end %}
 		{% if len(data.Recent) > 0 %}
 			{% render "shared/form", view.Submission("/searches/clear", "DELETE") do %}

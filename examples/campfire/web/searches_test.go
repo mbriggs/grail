@@ -387,6 +387,7 @@ func TestSearchDocuments(t *testing.T) {
 		for _, want := range []string{
 			fmt.Sprintf("<h2><span>“a        h2 ”</span> %d</h2>", hits),
 			`name="q" value="` + escaped + `"`,
+			`title="` + escaped + `" href="/searches?q=`,
 			`href="/searches?q=a%20%3f%26%2b%23%22%3c%2fh2%3e">“` + escaped + `”`,
 			`href="/searches?q=tea"`,
 		} {
@@ -401,6 +402,11 @@ func TestBrowserSearch(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, reader := twoReaders(t)
 	ctx := t.Context()
+	for i := range 11 {
+		if err := accounts.RecordSearch(ctx, db, 1, fmt.Sprintf("Planning meeting for project %d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `UPDATE users SET bio='Tools & "support"' WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}
