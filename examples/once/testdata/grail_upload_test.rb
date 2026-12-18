@@ -1,6 +1,44 @@
 require "application_system_test_case"
 
 class GrailUploadTest < ApplicationSystemTestCase
+  test "adding a file leaves an open draft alone but deleting the post removes the editor" do
+    room = rooms(:designers)
+    message = room.messages.create!(creator: users(:jz), body: "Original")
+    sign_in "jz@37signals.com"
+    join_room room
+    within_message message do
+      reveal_message_actions
+      find(".message__edit-btn").click
+      fill_in_rich_text_area "message_body", with: "Local draft"
+    end
+
+    page.execute_script(<<~JS)
+      document.addEventListener("turbo:before-stream-render", event => {
+        if (event.target.target === "#{dom_id(message, :presentation)}") {
+          const render = event.detail.render
+          event.detail.render = async stream => {
+            await render(stream)
+            document.body.dataset.replaced = "true"
+          }
+        }
+      })
+    JS
+    message.update!(attachment: { io: StringIO.new("draft"), filename: "draft.txt", content_type: "text/plain" })
+    message.broadcast_replace_to room, :messages, target: [message, :presentation], partial: "messages/presentation", attributes: { maintain_scroll: true }
+    assert_selector "body[data-replaced]"
+    within_message message do
+      assert_selector "lexxy-editor", text: "Local draft"
+      find(".message__edit-close-btn").click
+      assert_text "draft.txt"
+      reveal_message_actions
+      find(".message__edit-btn").click
+      assert_selector ".message__body-content--editing", text: "draft.txt"
+    end
+    message.destroy!
+    message.broadcast_remove
+    assert_no_selector "##{dom_id(message)}", visible: :all
+  end
+
   test "selected images preview locally in filename order and can be removed individually" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)

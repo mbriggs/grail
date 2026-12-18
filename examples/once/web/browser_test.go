@@ -314,6 +314,10 @@ func TestBrowserMessageFiles(t *testing.T) {
 		runRoomBrowser(t, db, "files", token)
 	})
 	t.Run("failed uploads", uploadFailures)
+	t.Run("changes during editing", func(t *testing.T) {
+		db, token, second := twoReaders(t)
+		runRoomBrowser(t, db, "file-changes", token, second)
+	})
 }
 
 func uploadFailures(t *testing.T) {

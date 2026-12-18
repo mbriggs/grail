@@ -6532,13 +6532,18 @@ from 1 KiB up, 163 matched. One byte below 1 PiB, Rails' logarithm
 selects PB early. Grail changes units at exact powers of 1024. The
 composer uses IEC labels and sub-KiB messages keep lowercase byte names.
 
-Once’s five upload system tests and the [selection probes](examples/once/testdata/grail_upload_test.rb)
-passed 48 assertions. At 390px the [picker test](examples/once/web/testdata/file-picker.mjs)
+Once’s five upload system tests and the [browser probes](examples/once/testdata/grail_upload_test.rb)
+passed 58 assertions. At 390px the [picker test](examples/once/web/testdata/file-picker.mjs)
 caught clipped extensions on otherwise identical CSV and PDF names.
 Chromium also caught missing local thumbnails and a
 disconnected voice player after a second pick. It checks filename order
 and blob URL release on removal and send. Grail keeps existing players
 and skips decoding oversized images. Once rebuilds the list on each pick.
+
+Rails Campfire and Grail kept the draft when a remote edit added a file.
+Closing the editor revealed the file. Deleting the post removed the
+open editor. Giving the editor the presentation’s stream target erased
+the draft and failed the [two-reader test](examples/once/web/testdata/file-changes.mjs).
 
 Once’s uploader checks the media type and the controller reconciles pending
 items as posts appear. Grail cleared a pending file on an empty 200
