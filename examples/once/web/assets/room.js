@@ -149,8 +149,8 @@ function messages(timeline, subscribe, signal, refreshRooms) {
 
   // Reconnect from the newest page until we overlap the old window.
   // On a permalink, refresh the selected window instead of jumping to now.
-  async function historySince(current, reader) {
-    const anchor = reader?.dataset.messageId || timeline.dataset.anchor
+  async function historySince(current, readers) {
+    const anchor = readers.map(post => post.dataset.messageId).join(",") || timeline.dataset.anchor
     if (anchor !== "0") return page("around", anchor)
     const first = timeline.firstElementChild?.id
     const articles = []
@@ -347,31 +347,24 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     const current = ++generation
     pending = []
     try {
-      // Resume at the first visible post when the reader has scrolled
-      // away. Initial loads still follow the URL or the latest page.
-      let reader
+      // Offer one page of candidates in reading order. A moderation
+      // pass may have removed several posts while the tab was away.
+      const readers = []
       if (!followSend && current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
-        reader = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
-      }
-      let history = followSend ? await page() : await historySince(current, reader)
-      if (generation !== current) return
-      // A deleted permalink returns the latest page. On reconnect only,
-      // retry once near the other edge of the viewport.
-      if (reader && history?.length && !history.some(post => post.id === reader.id)) {
-        const last = [...timeline.children].findLast(post => post.getBoundingClientRect().top < innerHeight)
-        const neighbor = last === reader ? reader.nextElementSibling : last
-        if (neighbor) {
-          reader = neighbor
-          history = await historySince(current, reader)
-          if (generation !== current) return
+        let post = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
+        while (post && readers.length < pageSize) {
+          readers.push(post)
+          post = post.nextElementSibling
         }
       }
+      let history = followSend ? await page() : await historySince(current, readers)
+      if (generation !== current) return
       if (history) history = await refreshEditors(current, history)
       if (generation !== current) return
       if (!history) return location.reload()
       if (followSend && !editors().length) timeline.dataset.anchor = "0"
       followSend = false
-      showHistory(history, reader)
+      showHistory(history, readers.find(post => history.some(article => article.id === post.id)))
       pending.forEach(apply)
       pending = null
       timeline.dataset.connected = "true"

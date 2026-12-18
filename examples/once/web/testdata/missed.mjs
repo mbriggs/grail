@@ -204,6 +204,19 @@ try {
   assert.ok(Math.abs((await reading.boundingBox()).y - top) < 2)
   assert.equal(await other.getByText("Overflow 219").count(),0)
 
+  // Both viewport edges may disappear in the same moderation pass.
+  const edges = await other.locator("[data-stream] article").evaluateAll(posts => {
+    const visible = posts.filter(post => post.getBoundingClientRect().bottom > 0 && post.getBoundingClientRect().top < innerHeight)
+    return [visible[0],visible.at(-1)].map(post => post.dataset.messageId)
+  })
+  const beforeRemoval = (await reading.boundingBox()).y
+  await interrupt(async () => {
+    for (const id of edges) await deleteFrom(page, page.request, "/rooms/1/messages/"+id)
+  })
+  for (const id of edges) assert.equal(await other.locator("#message_"+id).count(),0)
+  assert.ok(await reading.isVisible(), "lost the conversation after deleting both edges")
+  assert.ok(Math.abs((await reading.boundingBox()).y - beforeRemoval) < 2)
+
   // Opening the deleted permalink afresh has no reading position to restore.
   await page.goto(url+"/rooms/1/@"+firstVisible)
   await page.waitForSelector("[data-connected]", {state:"attached"})

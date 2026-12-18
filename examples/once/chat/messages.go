@@ -209,9 +209,10 @@ func (d Draft) persist(ctx context.Context, tx *sqlite.Tx, room, user int64, cli
 // A missing anchor is distinct from an empty page. Include the ID in the
 // cursor so posts with the same creation timestamp remain reachable.
 type History struct {
-	Host                  string
-	Room, Viewer          int64
-	Before, After, Around int64
+	Host          string
+	Room, Viewer  int64
+	Before, After int64
+	Around        []int64 // First surviving post in reading order, or a single permalink.
 }
 
 const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,m.creator_id,
@@ -224,29 +225,32 @@ const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN user
 // A ban revokes sessions but retains room membership. Check both the
 // viewer and the membership in the snapshot that supplies the page.
 const historyMembership = `
- JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
+ JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?1
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=?`
+ WHERE m.room_id=?2`
 
 // Include the anchor on the forward side. Each side reads a bounded
 // range of messages_room in the same snapshot. NOT INDEXED forces
 // outer primary-key lookups rather than walking the room in sort order.
-const around = historyFields + " NOT INDEXED" + historyAccess + ` AND m.id IN (
+const around = `WITH anchor AS (
+ SELECT m.created_at,m.id FROM json_each(?3) shown CROSS JOIN messages m
+ WHERE m.id=shown.value AND m.room_id=?2 ORDER BY shown.key LIMIT 1
+) ` + historyFields + " NOT INDEXED" + historyAccess + ` AND m.id IN (
  SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
- AND (created_at,id)<(SELECT created_at,id FROM messages WHERE room_id=?2 AND id=?3)
+ AND (created_at,id)<(SELECT created_at,id FROM anchor)
  ORDER BY created_at DESC,id DESC LIMIT 40)
  UNION ALL
  SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
- AND (created_at,id)>=(SELECT created_at,id FROM messages WHERE room_id=?2 AND id=?3)
+ AND (created_at,id)>=(SELECT created_at,id FROM anchor)
  ORDER BY created_at,id LIMIT 41)
 ) ORDER BY m.created_at,m.id`
 
 func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
 		posts, err := h.page(ctx, db)
-		if err == nil && len(posts) == 0 && h.Around != 0 {
+		if err == nil && len(posts) == 0 && len(h.Around) != 0 {
 			// A stale permalink opens the latest page, as in RoomsController.
-			h.Around = 0
+			h.Around = nil
 			return h.page(ctx, db)
 		}
 		return posts, err
@@ -283,8 +287,13 @@ func (h History) checkCursor(ctx context.Context, db sqlite.DB) error {
 func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	var rows *sql.Rows
 	var err error
-	if h.Around != 0 {
-		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, h.Around)
+	if len(h.Around) != 0 {
+		var ids []byte
+		ids, err = json.Marshal(h.Around)
+		if err != nil {
+			return nil, err
+		}
+		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, string(ids))
 	} else {
 		rows, err = h.window(ctx, db, historyFields+historyAccess, pageSize)
 	}
@@ -314,7 +323,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	for i := range posts {
 		posts[i].Body = bodies[i].content
 	}
-	if h.After == 0 && h.Around == 0 {
+	if h.After == 0 && len(h.Around) == 0 {
 		slices.Reverse(posts)
 	}
 	return posts, loadBoosts(ctx, db, h.Viewer, posts)

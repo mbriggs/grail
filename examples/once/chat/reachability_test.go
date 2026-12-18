@@ -62,7 +62,7 @@ func TestMessageReachability(t *testing.T) {
 				denied = nil
 			}
 			for anchor := int64(1); anchor <= 6; anchor++ {
-				h := History{Viewer: 1, Room: room, Around: anchor}
+				h := History{Viewer: 1, Room: room, Around: []int64{anchor}}
 				posts, err := h.Page(ctx, db)
 				// Foreign permalinks fall back to the latest page of the requested room.
 				check(h, posts, err, all, denied)
@@ -82,7 +82,7 @@ func TestMessageReachability(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRoomCursors(t, db, 1, 1, []int64{3, 5})
-	h := History{Viewer: 1, Room: 1, Around: 1}
+	h := History{Viewer: 1, Room: 1, Around: []int64{1}}
 	posts, err := h.Page(ctx, db)
 	check(h, posts, err, []int64{3, 5}, nil)
 }

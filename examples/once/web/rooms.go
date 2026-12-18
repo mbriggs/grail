@@ -159,7 +159,11 @@ func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 	}
 	// Missing or malformed anchors open the newest page.
 	anchor, _ := web.PathID(c.Request, "message")
-	posts, err := (chat.History{Host: c.Request.Host, Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
+	history := chat.History{Host: c.Request.Host, Room: id, Viewer: c.UserID}
+	if anchor != 0 {
+		history.Around = []int64{anchor}
+	}
+	posts, err := history.Page(ctx, c.DB)
 	if err != nil {
 		return timeline{}, err
 	}

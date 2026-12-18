@@ -65,10 +65,12 @@ func TestTimelineAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	tag := check(40, 40)
+	get(path+"?around=101,100,3", "", 200)
 	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	denied := get(path, tag, 404)
+	get(path+"?around=101,100,3", tag, 404)
 	if denied.Header().Get("ETag") != "" || strings.Contains(denied.Body.String(), "private message") {
 		t.Fatal("revoked viewer received message data")
 	}
@@ -132,6 +134,13 @@ func TestMessageHistory(t *testing.T) {
 			}
 		}
 	}
+	// Ignore missing candidates and honor reading order over numeric ID.
+	exec(`INSERT INTO rooms(name,creator_id,type) VALUES('Other',1,'Rooms::Closed');
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at) VALUES(99,2,1,'foreign','other',1)`)
+	if got := client.Get(path+"?around=100,99,42,1", 200).Body.String(); got != client.Get(path+"?around=42", 200).Body.String() {
+		t.Fatal("history did not use the first surviving candidate")
+	}
+	check("?around=100,101", 45)
 	tag := check("", 45)
 	check("?before=44", 4)
 	check("?after=41", 42)
@@ -139,7 +148,7 @@ func TestMessageHistory(t *testing.T) {
 	client.Get(path+"?after=84", 204)
 	client.Get(path+"?before=100", 404)
 	client.Get(path+"?before=%ZZ", 400)
-	for _, q := range []string{"?around=42&before=1", "?around=1&after=2", "?around=0", "?before=-1", "?before=1&before=2", "?after=3&before=4"} {
+	for _, q := range []string{"?around=42&around=1", "?around=1,,2", "?around=1,-2", "?around=" + strings.Repeat("1,", 40) + "2", "?around=42&before=1", "?around=1&after=2", "?around=0", "?before=-1", "?before=1&before=2", "?after=3&before=4"} {
 		client.Get(path+q, 400)
 	}
 	conditional := func(want int) string {

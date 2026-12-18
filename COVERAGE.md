@@ -6191,10 +6191,13 @@ gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserMissedMessages
 respectively. The browser observes the socket frame before checking the DOM.
 
 The [Rails scroll probe](examples/once/testdata/grail_scroll_test.rb)
-confirmed that reconnecting after a deletion keeps surrounding posts,
-while opening the deleted link loads the latest page. Before the retry,
-TestBrowserMissedMessages lost the reader's post over 220 messages back.
-Chromium now checks its position within two pixels and both navigation paths.
+confirmed that reconnecting after both viewport edges disappear keeps
+surrounding posts. Opening a deleted link loads the latest page.
+TestBrowserMissedMessages lost the reader's post over 220 messages back
+with a single anchor and with a retry at the opposite edge. Chromium
+checks the position within two pixels after one and two deletions.
+SQLite selects the first surviving candidate in the room within the
+existing range query. TestTimelineAccess checks the query budget.
 
 TestMessageReachability replays five membership states on both engines.
 SQLite follows Once by paging the room independently of search results.

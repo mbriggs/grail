@@ -840,10 +840,10 @@ Shorter switches leave the current history alone.
 
 After subscribing, the room reloads the permalink window or fetches
 40-message pages from the latest post back to the old window. During
-reconnect it keeps the first visible post in place for a reader scrolled
-back in history. If that post was deleted, the room tries once more
-near the bottom of the viewport. Opening a deleted permalink directly
-shows the latest page. Unchanged posts keep their players and playback
+reconnect a reader scrolled back in history sends up to 40 post IDs
+starting at the first visible post. The room keeps the first surviving
+post in place. If all are gone or you open a deleted permalink directly,
+the room shows the latest page. Unchanged posts keep their players and playback
 position. Message and boost drafts stay attached for posts still
 in the authorized window. Missed edits and boosts refresh around the
 open draft. Drafts live in the page and are lost on reload. Removing

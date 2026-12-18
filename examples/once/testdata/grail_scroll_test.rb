@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
 class GrailScrollTest < ApplicationSystemTestCase
-  test "reconnecting keeps the conversation when the first visible message was deleted" do
+  test "reconnecting keeps the conversation when both visible edges were deleted" do
     sign_in "jz@37signals.com"
     room = rooms(:designers)
     posts = 100.times.map do |i|
@@ -10,19 +10,22 @@ class GrailScrollTest < ApplicationSystemTestCase
     visit room_at_message_path(room, posts[42])
     wait_for_cable_connection
     assert_selector "##{dom_id(posts[42])}.search-highlight"
-    first = evaluate_script <<~JS
+    first, last = evaluate_script <<~JS
       (() => {
         const list = document.querySelector(".messages")
-        return [...list.querySelectorAll(".message")].find(post =>
-          post.getBoundingClientRect().bottom > list.getBoundingClientRect().top).dataset.messageId
+        const visible = [...list.querySelectorAll(".message")].filter(post =>
+          post.getBoundingClientRect().bottom > list.getBoundingClientRect().top &&
+          post.getBoundingClientRect().top < list.getBoundingClientRect().bottom)
+        return [visible[0],visible.at(-1)].map(post => post.dataset.messageId)
       })()
     JS
     keep_cable_down
     ActionCable.server.remote_connections.where(current_user: users(:jz)).disconnect(reconnect: true)
     assert_no_selector "turbo-cable-stream-source[connected]", visible: false, wait: 10
-    room.messages.find(first).destroy!
+    room.messages.find(first, last).each(&:destroy!)
     let_cable_up
     assert_no_selector "#message_#{first}", visible: :all
+    assert_no_selector "#message_#{last}", visible: :all
     assert_message_text "Reading 42"
     visit room_at_message_path(room, first)
     assert_message_text "Reading 99"

@@ -54,7 +54,7 @@ func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
 			return halt, err
 		}
 		h := chat.History{Host: c.Request.Host, Room: c.Room.ID, Viewer: c.actor}
-		if !historyCursor(c.Query, &h) || h.Around != 0 {
+		if !historyCursor(c.Query, &h) || len(h.Around) != 0 {
 			return web.Head(400), nil
 		}
 		page, err := h.BotPage(ctx, db)

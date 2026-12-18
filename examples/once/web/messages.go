@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -305,8 +306,22 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 }
 
 func historyCursor(q url.Values, h *chat.History) bool {
+	if q.Has("around") {
+		value, err := params.Scalar[string](q["around"])
+		if err != nil || q.Has("before") || q.Has("after") {
+			return false
+		}
+		for token := range strings.SplitSeq(value, ",") {
+			id, err := strconv.ParseInt(token, 10, 64)
+			if err != nil || id <= 0 || len(h.Around) >= 40 {
+				return false
+			}
+			h.Around = append(h.Around, id)
+		}
+		return true
+	}
 	selected := false
-	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After, "around": &h.Around} {
+	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After} {
 		if q.Has(name) {
 			id, err := params.Scalar[int64](q[name])
 			if err != nil || id <= 0 || selected {

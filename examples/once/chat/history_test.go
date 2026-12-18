@@ -16,7 +16,7 @@ import (
 
 func TestPermalinkPlan(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	got := testdb.SQLitePlan(t, db, around, 1, 1, 10000)
+	got := testdb.SQLitePlan(t, db, around, 1, 1, "[99999,10000]")
 	if !strings.Contains(got, "SEARCH m USING INTEGER PRIMARY KEY") ||
 		strings.Count(got, "messages_room (room_id=? AND created_at") != 2 {
 		t.Fatalf("want two time ranges and primary key lookups:\n%s", got)
@@ -56,7 +56,7 @@ func TestPermalinkSnapshot(t *testing.T) {
  INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'Hi',1),(1,1,'Bye',1)`); err != nil {
 		t.Fatal(err)
 	}
-	h := History{Viewer: 1, Room: 1, Around: 1}
+	h := History{Viewer: 1, Room: 1, Around: []int64{1}}
 	probe := &historyProbe{writer: db, match: "FROM boosts b"}
 	posts, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) ([]Post, error) {
 		probe.DB = reader
@@ -247,7 +247,7 @@ func TestHistoryAccess(t *testing.T) {
 	if page, err := countAndRead(ctx, db, History{Viewer: viewer.UserID, Room: 1}); !errors.Is(err, sql.ErrNoRows) || page.Total != 0 {
 		t.Errorf("banned viewer received the private message count %d, %v", page.Total, err)
 	}
-	for _, h := range []History{{}, {Around: 1}, {Before: 2}, {After: 1}, {After: 2}} {
+	for _, h := range []History{{}, {Around: []int64{1}}, {Before: 2}, {After: 1}, {After: 2}} {
 		h.Viewer, h.Room = viewer.UserID, 1
 		if posts, err := h.Page(ctx, db); !errors.Is(err, sql.ErrNoRows) || len(posts) != 0 {
 			t.Errorf("history %+v returned %d posts, %v", h, len(posts), err)
