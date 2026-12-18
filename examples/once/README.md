@@ -815,8 +815,10 @@ page. On touch devices, tap to resume editing.
 
 Inline edits stay in the open page only. Sending immediately opens the
 composer for the next message.
-Pending posts appear below the timeline and send in order. Switching
-rooms in the sidebar lets queued sends finish in the original room.
+Pending posts appear below the timeline and send in order. The preview
+keeps basic formatting even if delivery fails. Links stay inactive and
+posts with embedded media use a text preview until the server responds.
+Switching rooms in the sidebar lets queued sends finish in the original room.
 When you navigate away, this tab saves unconfirmed text in session storage if
 available. On return, Campfire checks the messages on screen. It never
 resends automatically. Check the room before resending because the post

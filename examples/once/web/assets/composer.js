@@ -127,6 +127,23 @@ function composerDraft(key, editor, status) {
   }
 }
 
+// The server has not resolved attachments or checked links yet. Copy only
+// text and formatting from the inert draft, including after a reload.
+function pendingBody(body, submitted, text) {
+  body.textContent = text
+  if (!submitted) return
+  body.dataset.emojiOnly = /^(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}|\uFE0F)+$/u.test(text.trim())
+  const template = document.createElement("template")
+  template.innerHTML = submitted
+  for (const node of template.content.querySelectorAll("*")) {
+    if (!node.matches("p,br,strong,b,em,i,s,del,u,code,pre,h1,blockquote,cite,ol,ul,li,table,thead,tbody,tr,th,td,span,a")) return
+    const clean = node.ownerDocument.createElement(node.localName === "a" ? "span" : node.localName)
+    while (node.firstChild) clean.append(node.firstChild)
+    node.replaceWith(clean)
+  }
+  body.replaceChildren(template.content)
+}
+
 function deliver({timeline, editor, form, status, beginPost, signal, draft, resetToolbar}) {
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
@@ -158,8 +175,11 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
     const item = document.getElementById("pending-message").content.firstElementChild.cloneNode(true)
     item.dataset.clientMessageId = id
     const command = submitted && /^\/play (\w+)$/.exec(text.trim())
-    item.querySelector(".lexxy-content").textContent = command && sounds.has(command[1]) ? "Playing " + command[1] + "…" : text
-    pending.set(id, {item, submitted, text})
+    const body = item.querySelector(".lexxy-content")
+    const playing = command && sounds.has(command[1])
+    if (playing) body.textContent = "Playing " + command[1] + "…"
+    else pendingBody(body, submitted, text)
+    pending.set(id, {item, submitted, text, playing})
     outbox.append(item)
     return item
   }
@@ -167,7 +187,7 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
   function markFailed(id, item) {
     item.classList.add("message--failed")
     const entry = pending.get(id)
-    if (entry?.submitted) item.querySelector(".lexxy-content").textContent = entry.text
+    if (entry?.playing) item.querySelector(".lexxy-content").textContent = entry.text
   }
 
   function failed(id, item, submitted, reason) {

@@ -176,8 +176,10 @@ try {
   })
   await field.pressSequentially("Lost ~~reply~~ ")
   await field.press("Enter")
+  let pendingStrike
   try {
     await pending.waitFor()
+    pendingStrike = await pending.locator("s").allTextContents()
     await empty()
     await field.pressSequentially("More recent")
   } finally {
@@ -185,6 +187,8 @@ try {
   }
   const restore = tab.getByRole("button",{name:"Restore draft"})
   await restore.waitFor()
+  assert.deepEqual(pendingStrike,["reply"])
+  assert.deepEqual(await pending.locator("s").allTextContents(),["reply"])
   await restored("More recent")
   tab.once("dialog",dialog=>dialog.dismiss())
   await restore.click()
@@ -293,6 +297,21 @@ try {
   assert.equal(await pending.count(),1)
   await pending.getByText("Lost on switch").waitFor()
   await pending.getByRole("button",{name:"Dismiss"}).click()
+
+  // A restored preview has no live editor. Keep the formatting, never
+  // activate links or embedded media from the tab's saved draft.
+  await tab.evaluate(() => sessionStorage.setItem("outbox-1-1", JSON.stringify([
+    ["formatted", '<p><strong class="large"><a href="/rooms/2">See this</a></strong></p>', "See this"],
+    ["embedded", '<p><img alt="Photo"></p>', "Photo"],
+    ["emoji", "<p>👍👍</p>", "👍👍"]
+  ])))
+  await room(1)
+  const previews = pending.locator(".lexxy-content")
+  assert.deepEqual(await previews.allTextContents(),["See this","Photo","👍👍"])
+  assert.equal(await previews.locator("strong").textContent(),"See this")
+  assert.equal(await previews.locator("a, img, [class]").count(),0)
+  assert.equal(await previews.last().getAttribute("data-emoji-only"),"true")
+  for (let i = 0; i < 3; i++) await pending.first().getByRole("button",{name:"Dismiss"}).click()
 
   const touch = await browser.newContext({hasTouch:true,viewport:{width:390,height:844}})
   await touch.addCookies([{url,name:"session_token",value:ada}])

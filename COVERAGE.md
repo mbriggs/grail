@@ -6356,9 +6356,11 @@ Switching rooms with two posts queued and dropping the first request
 left only that post recoverable. The second reached the original room.
 An overlay that compared only the final text erased the retyped
 draft and failed the test. TestBrowserMessageFiles caught a size refusal clearing
-an earlier upload warning. Four live Once sending cases passed 43
+an earlier upload warning. All nine Once sending cases passed 82
 assertions. Once reconciles pending elements without restoring text
-into the composer.
+into the composer. The Rails composer probe kept strikethrough on an
+offline send. The previous Grail build lost it even before the response.
+TestBrowserDelivery checks both states and tab-local previews.
 
 ### Compressed assets
 
