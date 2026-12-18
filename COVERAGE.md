@@ -5868,7 +5868,8 @@ clock, TestUnreadAfterReadInSameSecond reads at 100 ms and posts at
 
 The [31 channel cases](examples/campfire/testdata/channel-cases.txt) and
 Once’s unread and notification system suites passed 38 tests with 103
-assertions. All 13 mapped Grail tests passed under race.
+assertions. All 14 mapped Grail tests passed under race, including
+the [browser replay after removal](#room-delivery-and-reconnects).
 TestPrivateRoomStreams rejects presence for a user who never joined.
 TestPresenceIdentity closes one tab before revocation and one after.
 Skipping Leave in an overlay left two visits after the first close.
@@ -8185,6 +8186,15 @@ the browser stack and POST through the bot API. The live Journey comparison
 checks the winning actions for all three methods.
 
 ### Room delivery and reconnects
+
+Rails Membership resets connections after removal. RoomMessagesChannel
+checks membership again on subscribe. All eight Rails room stream tests
+passed. In Chromium, TestBrowserCampfire replayed Library’s signed name
+after removal and reload. The socket rejected Library and delivered a
+new All Talk post. Skipping only Forward’s initial check accepted Library.
+TestRailsReplay verified on PostgreSQL and SQLite that the Rails client
+reloads the surviving subscription after a gap and rejects a stale cursor
+again when explicitly retried.
 
 TestControlRetention reproduced 501 visits surviving session expiry.
 Once stores connection counts on memberships. SQLite keeps each tab

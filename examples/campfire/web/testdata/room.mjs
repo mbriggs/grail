@@ -1,6 +1,7 @@
 import {readFileSync} from "node:fs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
+import {post} from "./actions.mjs"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
@@ -252,6 +253,10 @@ try {
   await sidebar.getByText("Library").click()
   await other.getByRole("heading",{name:"Library"}).waitFor()
   assert.equal(await other.title(),"Library")
+  const library = other.locator('[data-stream][data-connected][data-room="2"]')
+  await library.waitFor({state:"attached"})
+  const savedStream = await library.getAttribute("data-stream")
+  assert.ok(savedStream)
   const observer = await context.newPage()
   await observer.goto(page.url())
   const liveSettings = kind => observer.locator(`#room-settings[href="/rooms/${kind}/2/edit"]`).waitFor()
@@ -275,6 +280,28 @@ try {
   await other.reload()
   assert.equal(await unavailable.count(),0)
   await other.locator("[data-stream][data-connected]").waitFor({state:"attached"})
+
+  // Replay the previously working name on the fresh socket. Only the
+  // Library subscription should be rejected. All Talk must stay live.
+  const result = await other.evaluate(async signed_stream_name => {
+    const {cable} = await import("/assets/turbo.min.js")
+    const consumer = await cable.getConsumer()
+    const socket = consumer.connection.webSocket
+    const status = await new Promise(resolve => consumer.subscriptions.create({
+      channel:"RoomMessagesChannel", signed_stream_name
+    }, {
+      connected() { resolve("accepted") },
+      disconnected() { resolve("disconnected") },
+      rejected() { resolve("rejected") }
+    }))
+    return [status, socket === consumer.connection.webSocket]
+  }, savedStream)
+  assert.deepEqual(result, ["rejected", true])
+  const sender = await context.newPage()
+  await sender.goto(new URL("/rooms/1", page.url()).href)
+  await post(sender, "Still in All Talk")
+  await other.getByText("Still in All Talk", {exact:true}).waitFor()
+  await sender.close()
 
   await settings.click()
   await liveSettings("closeds")
