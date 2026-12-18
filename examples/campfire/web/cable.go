@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
@@ -89,9 +90,13 @@ func (c *applicationConnection) roomNotices(unread bool) actioncable.Subscribe {
 		if unread {
 			topic, key = chat.UnreadTopic(s.UserID), "roomId"
 		}
-		return actioncable.StreamFrom(ctx, c.remote, topic, func(ctx context.Context, payload []byte) (any, error) {
+		sub, err := c.remote.Subscribe(ctx, topic)
+		if err != nil {
+			return actioncable.Channel{}, err
+		}
+		return actioncable.StreamFrom(sub, func(ctx context.Context, event cable.Message) (any, error) {
 			var notice chat.RoomNotice
-			if err := json.Unmarshal(payload, &notice); err != nil {
+			if err := json.Unmarshal(event.Payload, &notice); err != nil {
 				return nil, err
 			}
 			visible, alert, err := notice.Delivery(ctx, c.db, s, unread, c.links)

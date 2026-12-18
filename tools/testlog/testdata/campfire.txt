@@ -60,6 +60,6 @@ examples/campfire.TestSessionRevisions record.TestRevisionWrites examples/once/a
 examples/campfire/web.TestConcurrentMessageRender examples/once/chat.TestPresentationReuse
 examples/campfire/web.TestConcurrentMessageDelivery examples/once/web.TestConcurrentMessageDelivery
 examples/campfire/web.TestMessageRenderQueries examples/once/web.TestTimelineAccess examples/once/web.TestBoostQueries
-examples/campfire/web.TestMessageReplay examples/once/web.TestQueuedMessageEdits
-examples/campfire/web.TestRevocationDuringMessageRender examples/once/web.TestConcurrentMessageDelivery
-examples/campfire/web.TestReplayDuringVisibilityLookup examples/once/web.TestQueuedMessageEdits examples/once/chat.TestMovedMention
+examples/campfire/web.TestMessageReplay examples/once/web.TestQueuedMessageEdits actioncable.TestStreamReplayPostgres
+examples/campfire/web.TestRevocationDuringMessageRender examples/once/web.TestConcurrentMessageDelivery actioncable.TestStreamReplayPostgres
+examples/campfire/web.TestReplayDuringVisibilityLookup examples/once/web.TestQueuedMessageEdits examples/once/chat.TestMovedMention actioncable.TestStreamReplayPostgres

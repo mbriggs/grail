@@ -1509,9 +1509,11 @@ private structs and ordinary [connection](actioncable/server.go) and
 channel lifetimes](COVERAGE.md#application-cable) explicit. For a retained
 topic with one access rule, [Forward](actioncable/stream.go) runs the
 application check before subscribing and before every delivery. Campfire
-uses it for text and JSON. Keep `StreamFrom` for notices whose payload
-determines access, so the caller can combine authorization and filtering
-in one query. See the [revocation tests](COVERAGE.md#retained-topic-authorization).
+uses it for text and JSON. Use `StreamFrom` for payload-dependent access.
+It accepts an open subscription so the caller can choose a live or
+resumed cursor and use the event position during rendering. This removes
+Campfire’s second delivery loop while keeping visibility checks in the
+application. Simple forwarding still needs only one call. See the [revocation tests](COVERAGE.md#retained-topic-authorization).
 
 ### D52. How should a SQLite queue fit into a worker?
 

@@ -178,16 +178,25 @@ that the publisher already encoded. See [Campfire's channels](../examples/once/w
 
 When access depends on the payload, authorize the subscription first,
 then use `StreamFrom` to check each event and select what to send.
-Both functions capture the current position before confirmation, read
-new messages in order and close the subscription on teardown.
+Call `listener.Subscribe` before confirmation to capture the current
+position. To replay retained events after a known position, use
+`listener.Resume(topic, after)` instead. Handle a retention gap by
+reloading authoritative state. `StreamFrom` owns the subscription and
+closes it on setup failure or channel teardown.
 
 ```go
-return actioncable.StreamFrom(ctx, listener, topic, func(ctx context.Context, payload []byte) (any, error) {
-    return visibleNotice(ctx, session, payload)
+sub, err := listener.Subscribe(ctx, topic)
+if err != nil {
+    return actioncable.Channel{}, err
+}
+return actioncable.StreamFrom(sub, func(ctx context.Context, event cable.Message) (any, error) {
+    return visibleNotice(ctx, session, event.Payload)
 })
 ```
 
-The callback runs for each delivery. Return `nil, nil` to skip one event,
+The callback runs for each delivery, including replay. If the event
+identifies mutable data, load current state and check access after the
+lookup. A delivery error discards the value. Return `nil, nil` to skip one event,
 `nil, actioncable.ErrReject` to revoke the subscription, or
 `nil, actioncable.ErrUnauthorized` to end the connection.
 See [filtered room notices](../examples/campfire/web/cable.go).

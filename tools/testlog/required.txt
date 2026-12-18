@@ -46,6 +46,7 @@ github.com/mbriggs/grail/actioncable.TestRemoteSQLite
 github.com/mbriggs/grail/actioncable.TestRemotePostgres
 github.com/mbriggs/grail/actioncable.TestRemoteRetention
 github.com/mbriggs/grail/actioncable.TestStreamFrom
+github.com/mbriggs/grail/actioncable.TestStreamReplayPostgres
 github.com/mbriggs/grail/actioncable.TestProxyHandshake
 github.com/mbriggs/grail/actioncable.TestClientCredentials
 github.com/mbriggs/grail/actioncable.TestOriginPredicateBoundary

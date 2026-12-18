@@ -177,31 +177,28 @@ func (ch *roomChannel) messages(ctx context.Context) (actioncable.Channel, error
 		stop()
 		return actioncable.Channel{}, err
 	}
-	channel := actioncable.Channel{Close: func() { stop(); sub.Close() }}
+	channel, err := actioncable.StreamFrom(sub, func(ctx context.Context, event cable.Message) (any, error) {
+		return ch.changes.delivery(ctx, room, event, visit)
+	})
+	if err != nil {
+		stop()
+		return actioncable.Channel{}, err
+	}
+	closeMessages := channel.Close
+	channel.Close = func() { stop(); closeMessages() }
 	check := func(ctx context.Context) error { return ch.changes.check(ctx, visit) }
 	if err := check(ctx); err != nil {
 		return channel, err
 	}
+	refresh := func(ctx context.Context, send actioncable.Transmit) error { return send(ctx, refreshStream) }
+	deliver := channel.Stream
 	messages := func(ctx context.Context, send actioncable.Transmit) error {
 		// Refresh once to cover the gap between page render and subscription.
-		if err := send(ctx, refreshStream); err != nil {
+		if err := refresh(ctx, send); err != nil {
 			return err
 		}
-		for {
-			event, err := sub.Next(ctx)
-			if err != nil {
-				return err
-			}
-			html, err := ch.changes.delivery(ctx, room, event, visit)
-			if err != nil {
-				return err
-			}
-			if err := send(ctx, html); err != nil {
-				return err
-			}
-		}
+		return deliver(ctx, send)
 	}
-	refresh := func(ctx context.Context, send actioncable.Transmit) error { return send(ctx, refreshStream) }
 	channel.Stream = actioncable.Streams(messages, watchVisit(roster, check, refresh, nil))
 	return channel, nil
 }

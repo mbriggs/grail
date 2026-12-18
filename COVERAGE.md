@@ -7091,6 +7091,12 @@ TestStockChannel and a refresh in TestImportSubscription. Chromium passed
 composer, presence and import workflows. A check cannot retract a frame
 already authorized for sending.
 
+TestStreamReplayPostgres resumes one retained ID during another
+reader’s lookup. It checks current author visibility, edits, attachment
+removal, deletion and revocation before transmit. An overlay that sent
+a rendered value despite a delivery error leaked “hello photo” to the
+revoked reader and failed the test.
+
 Four Campfire channels traded a local wrapper for `Forward` (16 fewer
 application lines, 21 more framework lines, one public function, no
 generation changes). Subscription and each message still call the

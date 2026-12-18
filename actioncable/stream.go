@@ -20,25 +20,28 @@ func Forward[T string | json.RawMessage](ctx context.Context, listener *cable.Li
 	if err := authorize(ctx); err != nil {
 		return Channel{}, err
 	}
-	return StreamFrom(ctx, listener, topic, func(ctx context.Context, payload []byte) (any, error) {
-		if err := authorize(ctx); err != nil {
-			return nil, err
-		}
-		return T(payload), nil
-	})
-}
-
-// StreamFrom subscribes to a retained topic before channel confirmation.
-// Authorize the topic before calling StreamFrom. For each new payload,
-// deliver can recheck access and return a value to transmit, nil to skip
-// this message, or ErrReject to revoke the subscription.
-func StreamFrom(ctx context.Context, listener *cable.Listener, topic string, deliver func(context.Context, []byte) (any, error)) (Channel, error) {
-	if listener == nil || deliver == nil {
-		return Channel{}, errors.New("actioncable: StreamFrom requires a listener and delivery callback")
-	}
 	sub, err := listener.Subscribe(ctx, topic)
 	if err != nil {
 		return Channel{}, err
+	}
+	return StreamFrom(sub, func(ctx context.Context, event cable.Message) (any, error) {
+		if err := authorize(ctx); err != nil {
+			return nil, err
+		}
+		return T(event.Payload), nil
+	})
+}
+
+// StreamFrom takes ownership of a subscription, including on error.
+// Authorize the topic and call Listener.Subscribe or Listener.Resume before
+// channel confirmation. For each event, deliver can recheck access and
+// return a value to transmit, nil to skip, or ErrReject to revoke access.
+func StreamFrom(sub *cable.Subscription, deliver func(context.Context, cable.Message) (any, error)) (Channel, error) {
+	if sub == nil || deliver == nil {
+		if sub != nil {
+			sub.Close()
+		}
+		return Channel{}, errors.New("actioncable: StreamFrom requires a subscription and delivery callback")
 	}
 	stream := func(ctx context.Context, send Transmit) error {
 		for {
@@ -46,7 +49,7 @@ func StreamFrom(ctx context.Context, listener *cable.Listener, topic string, del
 			if err != nil {
 				return err
 			}
-			value, err := deliver(ctx, msg.Payload)
+			value, err := deliver(ctx, msg)
 			if err != nil {
 				return err
 			}
