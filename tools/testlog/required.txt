@@ -716,6 +716,7 @@ github.com/mbriggs/grail/examples/once/web.TestResetAccess
 github.com/mbriggs/grail/examples/once/web.TestInvitation
 github.com/mbriggs/grail/examples/once.TestServerLifecycle
 github.com/mbriggs/grail/examples/once/accounts.TestAccountMailRecovery
+github.com/mbriggs/grail/examples/once/accounts.TestDelayedAccountMail
 github.com/mbriggs/grail/examples/once/web.TestVerifiedSignup
 github.com/mbriggs/grail/examples/once/accounts.TestProfileRotation
 github.com/mbriggs/grail/examples/once/web.TestProfileChallengeLimit

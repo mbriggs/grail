@@ -4,4 +4,4 @@ Follow this link to finish joining {{ data.Account }}.
 
 {{ data.Link }}
 
-This link will work for 1 day. If you didn't sign up, you can ignore this email.
+This link will work for {{ data.Lifetime }}. If you didn't sign up, you can ignore this email.

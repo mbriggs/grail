@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/signed"
 	// database import
 )
@@ -71,6 +72,24 @@ func TestResetWait(t *testing.T) {
 	previous, err := newPasswords(secret, time.Hour)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var sent mailer.Message
+	worker := PasswordMailer{
+		Passwords: previous, Origin: "https://shop.example", From: "support@example.org",
+		Deliver: func(_ context.Context, m mailer.Message) error { sent = m; return nil },
+	}
+	poll, err := worker.Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RequestReset(ctx, db, user.EmailAddress); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	if !strings.Contains(sent.Body, "within 1 hour") || !strings.Contains(string(sent.HTML), "within 1 hour") {
+		t.Fatal("reset notice did not follow the configured lifetime")
 	}
 	check("other-lifetime", issue(previous.links, previous.lifetime))
 	check("expired", issue(p.links, -time.Minute))

@@ -14,6 +14,7 @@ type MailLinks struct {
 }
 
 const resetLifetime = 15 * time.Minute
+const verificationLifetime = 24 * time.Hour
 
 func NewMailLinks(secret string) (MailLinks, error) {
 	if secret == "" {

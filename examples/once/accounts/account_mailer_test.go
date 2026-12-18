@@ -4,6 +4,10 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/mbriggs/grail/calendar"
 
 	"github.com/mbriggs/grail/mailer"
 )
@@ -71,4 +75,71 @@ func TestAccountMailRecovery(t *testing.T) {
 	replay(RequestVerification(ctx, db, invite.Code, "new@example.org"), "UPDATE accounts SET verify_email_addresses=0", "")
 	exec("UPDATE accounts SET verify_email_addresses=1")
 	replay(RequestVerification(ctx, db, invite.Code, "new@example.org"), "UPDATE invitations SET code='rotated'", "")
+}
+
+func TestDelayedAccountMail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
+		db, _ := presenceDB(t)
+		ctx := t.Context()
+		links, err := NewMailLinks(strings.Repeat("ab", 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent mailer.Message
+		worker := AccountMailer{
+			Origin: "https://campfire.example", From: "team@example.org",
+			Deliver: func(_ context.Context, m mailer.Message) error { sent = m; return nil },
+		}
+		poll, err := worker.Poll(db, links)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(prefix string, lifetime time.Duration, valid func(string) bool) {
+			t.Helper()
+			time.Sleep(48 * time.Hour)
+			if worked, err := poll(ctx); !worked || err != nil {
+				t.Fatal(worked, err)
+			}
+			notice := "This link will work for " + calendar.Decompose(lifetime).String() + "."
+			if !strings.Contains(sent.Body, notice) || !strings.Contains(string(sent.HTML), notice) {
+				t.Fatal("missing notice", notice)
+			}
+			_, suffix, ok := strings.Cut(sent.Body, prefix)
+			token, _, _ := strings.Cut(suffix, "\n")
+			if !ok || token == "" || !strings.Contains(string(sent.HTML), prefix+token) {
+				t.Fatal("missing or mismatched link")
+			}
+			time.Sleep(lifetime - time.Millisecond)
+			if !valid(token) {
+				t.Fatal("queue delay shortened link lifetime")
+			}
+			time.Sleep(time.Millisecond)
+			if valid(token) {
+				t.Fatal("link still valid at expiry")
+			}
+		}
+
+		if err := RequestReset(ctx, db, "ada@example.org"); err != nil {
+			t.Fatal(err)
+		}
+		check("/session/password_resets/", resetLifetime, func(token string) bool {
+			email, err := links.ResetEmail(ctx, db, token)
+			return err == nil && email == "ada@example.org"
+		})
+
+		if _, err := db.ExecContext(ctx, "UPDATE accounts SET verify_email_addresses=1"); err != nil {
+			t.Fatal(err)
+		}
+		invite, err := Invitations.Find(ctx, db, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := RequestVerification(ctx, db, invite.Code, "new@example.org"); err != nil {
+			t.Fatal(err)
+		}
+		check("?verification_token=", 24*time.Hour, func(token string) bool {
+			return links.Address(invite.Code, token) == "new@example.org"
+		})
+	})
 }

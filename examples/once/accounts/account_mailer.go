@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
@@ -27,7 +28,7 @@ type AccountMailer struct {
 }
 
 type accountMail struct {
-	FirstName, Account, Link, ResetLink string
+	FirstName, Account, Link, ResetLink, Lifetime string
 }
 
 func accountViews(action string) (*mailer.Views[struct{}, accountMail], error) {
@@ -83,7 +84,11 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		if err != nil {
 			return err
 		}
-		page := accountMail{FirstName: FirstName(user.Name), Link: origin + "/session/password_resets/" + token}
+		page := accountMail{
+			FirstName: FirstName(user.Name),
+			Link:      origin + "/session/password_resets/" + token,
+			Lifetime:  calendar.Decompose(resetLifetime).String(),
+		}
 		return send(ctx, views, page, fmt.Sprintf("reset-%d", id), user.Email(), "Reset your password")
 	}
 	verify := func(ctx context.Context, id int64, v verification) error {
@@ -106,10 +111,11 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			page.ResetLink = origin + "/session/password_resets/new"
 			return send(ctx, existing, page, key, v.Address, "You already have an account on "+page.Account)
 		}
-		token, err := links.invitations.EncryptURL(v, time.Now().Add(24*time.Hour))
+		token, err := links.invitations.EncryptURL(v, time.Now().Add(verificationLifetime))
 		if err != nil {
 			return err
 		}
+		page.Lifetime = calendar.Decompose(verificationLifetime).String()
 		page.Link = origin + "/join/" + v.Code + "?verification_token=" + token
 		return send(ctx, join, page, key, v.Address, "Finish joining "+page.Account)
 	}

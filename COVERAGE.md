@@ -7082,7 +7082,11 @@ second client and rotation before mail delivery. Restoring the error
 flash for a successful request by overlay failed that test.
 
 Once selects the mailer action before enqueue. Rails renders it at
-delivery. Campfire rechecks the recipient on every attempt. In
+delivery. After a two-day queue delay, Once and Campfire both gave
+recipients 15 minutes to reset and one day to join. A 30-minute policy
+overlay caught stale text and HTML notices in Campfire. Generated shops
+exercise a one-hour policy on both engines. Campfire rechecks the
+recipient on every attempt. In
 `TestAccountMailRecovery`, a failed SQLite acknowledgement after send
 replayed the same message ID, switched a new member to sign-in mail,
 and suppressed stale resets and retired invites. Disabling verification

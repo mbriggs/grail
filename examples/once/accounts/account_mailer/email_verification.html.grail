@@ -1,4 +1,4 @@
 <p>Hi there,</p>
 <p>You're one step away from joining {{ data.Account }}.</p>
 <p><a href="{{ data.Link }}">Finish signing up</a></p>
-<p>This link will work for 1 day. If you didn't sign up, you can ignore this email.</p>
+<p>This link will work for {{ data.Lifetime }}. If you didn't sign up, you can ignore this email.</p>
