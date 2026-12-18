@@ -66,6 +66,24 @@ try {
   await phone.close()
   await room(1)
   await empty()
+  // The room shortcut works from the page, but leaves selection keys alone.
+  await tab.evaluate(() => {
+    window.editClicks = 0
+    document.addEventListener("click", event => {
+      if (event.target.matches(".edit-message")) window.editClicks++
+    })
+  })
+  await field.press("Shift+ArrowUp")
+  assert.equal(await tab.evaluate(() => window.editClicks),0)
+  await field.evaluate(node => node.blur())
+  const shortcutEdit = tab.locator("article lexxy-editor [contenteditable=true]")
+  assert.ok(await tab.evaluate(() => document.activeElement === document.body))
+  await tab.keyboard.press("ArrowUp")
+  await shortcutEdit.filter({hasText:"Still writing this after switching"}).waitFor()
+  await shortcutEdit.press("Escape")
+  await shortcutEdit.waitFor({state:"detached"})
+  await room(1)
+  await empty()
   // Bypass the sidebar and header, regardless of how many rooms are listed.
   await tab.keyboard.press("Tab")
   const skip = tab.getByRole("link",{name:"Skip to main content"})

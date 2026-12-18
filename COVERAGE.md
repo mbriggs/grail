@@ -6211,7 +6211,11 @@ sequence and two drafts after another 220. Refreshing only the first
 draft’s page lost the second editor. A separate disconnect checks that
 deleting a neighboring post preserves the reader’s scroll position.
 Five more upstream system tests (41 assertions) covered Arrow Up, editing,
-deletion and two offline removals. TestBrowserModeration replays ban
+deletion and two offline removals. The Once composer probe also opened
+the last edit from the page. Grail scopes the shortcut to the page and
+composer so other controls keep their arrow keys. The previous handler
+opened an edit on Shift+Up in TestBrowserComposer.
+TestBrowserModeration replays ban
 cleanup while a reader is disconnected.
 Go overlays discarding
 the editor or skipping the second window each lost the textarea.

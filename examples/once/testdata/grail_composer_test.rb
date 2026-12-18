@@ -1,6 +1,16 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "plain up edits my last message even after the composer loses focus" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    page.execute_script("document.activeElement.blur()")
+    page.send_keys [:shift, :up]
+    assert_no_selector ".message__body-content--editing"
+    page.send_keys :up
+    assert_edit_editor_text "Third time's a charm."
+  end
+
   test "focus gives a narrow composer more room and the desktop toolbar opens below the draft" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)

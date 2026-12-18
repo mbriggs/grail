@@ -53,18 +53,22 @@ export function compose(timeline, beginPost, signal) {
     editor.focus()
   }
 
+  document.addEventListener("keydown", event => {
+    if (event.key !== "ArrowUp" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+    // Leave arrows in other controls (including inline edits) to their owners.
+    if (event.target !== document.body && !editor.contains(event.target)) return
+    if (event.isComposing || editor.hasOpenPrompt || !editor.isBlank || !document.getElementById("later").hidden) return
+    const mine = timeline.querySelectorAll(`[data-creator="${timeline.dataset.viewer}"]`)
+    const message = mine[mine.length - 1]
+    if (!message) return
+    event.preventDefault()
+    const draft = message.querySelector("textarea, lexxy-editor, .edit-close")
+    if (draft) draft.focus()
+    else message.querySelector(".edit-message").click()
+  }, {capture:true, signal})
+
   editor.addEventListener("keydown", event => {
-    if (event.isComposing || editor.hasOpenPrompt) return
-    if (event.key === "ArrowUp" && editor.isBlank && document.getElementById("later").hidden) {
-      const mine = timeline.querySelectorAll(`[data-creator="${timeline.dataset.viewer}"]`)
-      const message = mine[mine.length - 1]
-      if (!message) return
-      event.preventDefault()
-      const draft = message.querySelector("textarea, lexxy-editor, .edit-close")
-      if (draft) draft.focus()
-      else message.querySelector(".edit-message").click()
-    }
-    if (event.key !== "Enter" || touch) return
+    if (event.key !== "Enter" || touch || event.isComposing || editor.hasOpenPrompt) return
     if (event.metaKey || event.ctrlKey || (!event.shiftKey && !form.classList.contains("formatting"))) {
       event.preventDefault()
       event.stopPropagation()

@@ -668,8 +668,10 @@ Click the speaker to play it again or if the browser blocked playback.
 Opening history and editing a message stay silent. Unknown commands
 appear as ordinary text.
 
-Choose **Edit message** on your post to edit in place. When caught up,
-press Arrow Up in the empty composer to edit your last visible post.
+Choose **Edit message** on your post to edit in place. When caught up
+with an empty composer, press Arrow Up to edit your last visible post.
+This works from the composer or the page itself. Other controls and
+modified arrow keys keep their usual behavior.
 Opening the edit link in a new tab gives you the same rich text controls.
 Press Escape to close an open suggestion list, or to discard the draft
 when the list is closed. Press Control/Command + Enter to save.
