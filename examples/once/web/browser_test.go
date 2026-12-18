@@ -309,17 +309,21 @@ func TestBrowserMessageFiles(t *testing.T) {
 		db, token, _ := twoReaders(t)
 		runRoomBrowser(t, db, "file-picker", token)
 	})
-	t.Run("upload and manage", messageFiles)
+	t.Run("upload and manage", func(t *testing.T) {
+		db, token, _ := twoReaders(t)
+		runRoomBrowser(t, db, "files", token)
+	})
+	t.Run("failed uploads", uploadFailures)
 }
 
-func messageFiles(t *testing.T) {
+func uploadFailures(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	ctx := t.Context()
 	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	runRoomBrowser(t, db, "files", token, fmt.Sprint(room.ID))
+	runRoomBrowser(t, db, "upload-failures", token, fmt.Sprint(room.ID))
 	for user, want := range map[int64]bool{1: false, 2: true} {
 		if member, err := chat.Member(ctx, db, user, room.ID); err != nil || member != want {
 			t.Fatalf("user %d after revocation: membership %v, want %v, %v", user, member, want, err)

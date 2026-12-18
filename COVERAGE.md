@@ -6542,9 +6542,10 @@ and skips decoding oversized images. Once rebuilds the list on each pick.
 
 Once’s uploader checks the media type and the controller reconciles pending
 items as posts appear. Grail cleared a pending file on an empty 200
-stream. [Chromium](examples/once/web/testdata/files.mjs) now checks
-empty and stale replies, a rejected upload followed by a successful
-one, and real room deletion and logout during upload. The
+stream. The [mixed batch test](examples/once/web/testdata/files.mjs) checks
+that the next file arrives after a rejection. The [failure test](examples/once/web/testdata/upload-failures.mjs)
+checks empty and stale replies, membership removal, room deletion and
+logout during upload in a separate SQLite database. The
 [delivery test](examples/once/web/testdata/delivery.mjs) keeps the draft
 when the client ID matches but the room or author differs. Removing
 the author check lost the draft in Chromium. Campfire owns these
