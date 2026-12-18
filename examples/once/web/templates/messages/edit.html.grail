@@ -11,12 +11,12 @@
 		{% else %}
 			{% render "shared/form", view.Submission(view.MessagePath(data.Post), "PATCH") do %}
 				<label for="edit_body_{{ data.Post.ID }}">Edit message</label>
-				<textarea{% if view.EditError != "" %} aria-invalid="true"{% end %} id="edit_body_{{ data.Post.ID }}" autofocus name="message[body]" required>
+				<textarea{% if view.EditError != "" %} aria-invalid="true"{% end %} id="edit_body_{{ data.Post.ID }}" aria-describedby="edit_error_{{ data.Post.ID }}" autofocus name="message[body]" required>
 {{ data.Editor }}</textarea>
 				<button class="save-edit btn btn--reversed btn--icon" aria-label="Save changes"><img src="/assets/check.svg" alt=""></button>
 			{% end %}
 		{% end %}
-		<div role="alert" class="error">{{ view.EditError }}</div>
+		<div id="edit_error_{{ data.Post.ID }}" role="alert" class="error">{{ view.EditError }}</div>
 		<div class="message__edit-btns">
 			<a class="edit-close btn btn--icon" aria-label="Close editor and discard changes" href="{{ view.MessagePath(data.Post) }}"><img src="/assets/remove.svg" alt=""></a>
 			{% render "messages/delete", data.Post %}

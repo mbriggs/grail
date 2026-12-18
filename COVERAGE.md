@@ -6519,7 +6519,10 @@ checks the computed decoration, label, focus, theme and control positions.
 Opening an edit URL directly used to leave the textarea showing markup.
 The same test opens that URL with Lexxy blocked, then enabled, and checks
 formatting, focus, suggestion dismissal, cancellation and saving. The
-frame response stays script-free in TestMessageEditFrame.
+rejected source stays editable as text after a 422, even when Lexxy
+loads on retry. Both editors expose the alert as the field description.
+TestMessageEditFrame compares the script-free frame with the full page
+on success and rejection after masking the request token.
 The [script-free detail page](examples/once/web/testdata/search.mjs)
 returns to the message anchor. [Attachment editing](examples/once/web/testdata/files.mjs)
 checks cancellation inside a Turbo frame. A document listener in the

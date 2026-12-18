@@ -672,6 +672,9 @@ func TestMessageEditFrame(t *testing.T) {
 	csrf := webtest.Token(t, author.Get("/rooms/1", 200))
 	author.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Original"}}, 303)
 	const raw = "</textarea><script>alert(1)</script>"
+	// A matching frame omits only the layout. Other frame IDs must
+	// return the same full document as a direct visit, even on errors.
+	direct := make(map[int]string)
 	for _, id := range []string{"", "edit_message_1", "edit_message_2", "edit_message_01", "../messages/edit"} {
 		check := func(req *http.Request, status int) string {
 			t.Helper()
@@ -686,6 +689,17 @@ func TestMessageEditFrame(t *testing.T) {
 				t.Fatalf("editor %q: status %d, headers %v", id, status, w.Header())
 			}
 			csrf = webtest.Token(t, w)
+			html := strings.ReplaceAll(body, csrf, "TOKEN")
+			switch {
+			case id == "":
+				direct[status] = html
+			case frame:
+				if !strings.Contains(direct[status], strings.TrimSpace(html)) {
+					t.Fatalf("frame differs from the full editor at status %d", status)
+				}
+			case html != direct[status]:
+				t.Fatalf("unexpected document for frame %q at status %d", id, status)
+			}
 			return body
 		}
 		if body := check(httptest.NewRequest("GET", path+"/edit", nil), 200); !strings.Contains(body, "Original") {

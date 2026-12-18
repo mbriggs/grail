@@ -62,7 +62,11 @@ export function edit(frame) {
   // Rejected source is plain text and must never become editor HTML.
   if (!field || field.hasAttribute("aria-invalid") || field.value !== field.defaultValue) return
   const editor = editorFor(field, field.closest("[data-room]").dataset)
-  editor.addEventListener("lexxy:initialize", () => editor.focus(), {once:true})
+  editor.addEventListener("lexxy:initialize", () => {
+    const input = editor.querySelector("[contenteditable=true]")
+    input.setAttribute("aria-describedby", field.getAttribute("aria-describedby"))
+    editor.focus()
+  }, {once:true})
   field.replaceWith(editor)
 }
 

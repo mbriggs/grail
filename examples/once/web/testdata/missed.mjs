@@ -128,6 +128,7 @@ try {
   await replace(draft, "   ")
   await draft.press("Control+Enter")
   await other.getByRole("alert").filter({hasText:"Enter a message."}).waitFor()
+  assert.deepEqual(await draft.evaluate(el=>el.ariaDescribedByElements?.map(node=>node.innerText)),["Enter a message."])
   assert.equal(await draft.textContent(), "   ")
   await replace(draft, "Local draft")
   await draft.evaluate(field => {

@@ -109,7 +109,22 @@ try {
   await direct.route("**/assets/lexxy.min.js",route=>route.abort(),{times:1})
   await direct.goto(single+"/edit")
   const fallback = direct.getByLabel("Edit message")
-  assert.match(await fallback.inputValue(),/<s>Claude<\/s>/)
+  const saved = await fallback.inputValue()
+  assert.match(saved,/<s>Claude<\/s>/)
+  // When Lexxy fails to load, a rejected edit must stay editable as source
+  // even if the module loads successfully on the error page.
+  const rejected = "\n</textarea><script>alert(1)</script>"
+  await fallback.fill(rejected)
+  const invalid = direct.waitForResponse(r => r.url()===single && r.status()===422)
+  await fallback.press("Control+Enter")
+  await invalid
+  await direct.locator("textarea[aria-invalid=true]").waitFor()
+  assert.equal(await fallback.inputValue(),rejected)
+  assert.deepEqual(await fallback.evaluate(el=>el.ariaDescribedByElements?.map(node=>node.innerText)),["Enter a valid message."])
+  await fallback.fill(saved.replace("Hello","Welcome"))
+  await fallback.press("Control+Enter")
+  await direct.locator("article").filter({hasText:"Welcome"}).waitFor()
+  await direct.locator("article s").filter({hasText:"Claude"}).waitFor()
   for (const [width,colorScheme] of [[375,"dark"],[1280,"light"]]) {
     await direct.setViewportSize({width,height:width===375?720:844})
     await direct.emulateMedia({colorScheme})
