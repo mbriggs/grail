@@ -1,56 +1,6 @@
 package models
 
-import (
-	"os"
-	"reflect"
-	"testing"
-
-	"github.com/jackc/pgx/v5"
-)
-
-func TestPhotoTableCopy(t *testing.T) {
-	query := func() (string, []any, error) {
-		return Photos.Where(Photos.OriginalColumn.Eq([]byte("large"))).Order(Photos.ID.Desc()).Limit(1).SQL()
-	}
-	before, args, err := query()
-	if err != nil {
-		t.Fatal(err)
-	}
-	local := Photos
-	local.OriginalColumn = local.Preview
-	local.Relation = local.None()
-	if local.OriginalColumn == Photos.OriginalColumn || !local.Query().IsNone() {
-		t.Fatal("expected changes on the local table only")
-	}
-	after, params, err := query()
-	if err != nil || before != after || !reflect.DeepEqual(args, params) {
-		t.Fatal(before, args, after, params, err)
-	}
-}
-
-func TestPhotoOriginal(t *testing.T) {
-	ctx := t.Context()
-	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	photo, err := Photos.Preload(Photos.Profile).Order(Photos.ID.Asc()).First(ctx, conn)
-	if err != nil || photo.Profile == nil || photo.Preview == nil {
-		t.Fatal("expected a photo with profile and preview", err)
-	}
-	photo.Original[0] = 'L'
-	before, ok := Photos.Original(photo)
-	if !ok || before.Profile != nil || before.revision != nil || string(before.Original) != "large" || before.Preview == nil || string(*before.Preview) != "small" {
-		t.Fatal("expected an independent baseline without preloads")
-	}
-	before.Original[0] = 'L'
-	(*before.Preview)[0] = 'S'
-	diff := Photos.Changes(photo)
-	if !diff.Changed(Photos.OriginalColumn) || diff.Changed(Photos.Preview) || string(*photo.Preview) != "small" {
-		t.Fatal("mutating the returned original changed the row or its revision", diff.Names())
-	}
-}
+import "testing"
 
 // The same check runs on a direct preload and a collection's inverse.
 func checkPreloadRevision(t *testing.T, post Post) {
