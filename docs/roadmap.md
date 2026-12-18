@@ -144,11 +144,6 @@ its required regressions until the replacement passes equivalent checks.
   Firefox and Playwright WebKit.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
-- [ ] Reconcile the PostgreSQL replay and mid-render revocation checks
-  with [SQLite delivery](../examples/once/README.md). Queue a post,
-  change the roster or edit the message before delivery, and check what
-  existing readers and reconnecting readers may see. Preserve the
-  PostgreSQL regressions for any guarantees the new app cannot exercise.
 - [ ] Replay jobs, mail, push, bots and operational recovery.
 - [ ] Audit the 994 mapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
@@ -163,6 +158,8 @@ its required regressions until the replacement passes equivalent checks.
   [11 script policy cases](../examples/once/testdata/integration-cases.txt),
   [5 upload guard cases](../examples/once/testdata/middleware-cases.txt) and
   [operator recovery](../examples/once/testdata/script-cases.txt).
-  Run on PostgreSQL as well as SQLite. Compare application
+  Preserve the PostgreSQL replay and mid-render revocation tests at
+  cutover. They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
+  from SQLite. Run on PostgreSQL as well as SQLite. Compare application
   code, generated code, query counts and build costs. Replace the old
   tree and update its links only after the cutover checks pass.

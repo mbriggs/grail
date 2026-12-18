@@ -5,25 +5,23 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 )
 
-func TestConcurrentMessageDelivery(t *testing.T) {
-	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+func roomSubscriber(t *testing.T, app *web.Application, token string) func(string) actioncable.Channel {
+	t.Helper()
 	ctx := t.Context()
 	page := signedIn(t, app, token).Get("/rooms/1", 200)
 	ident := streamID(signedRoom(t, page.Body.String()))
-	subscribe := func(token string) actioncable.Channel {
+	return func(token string) actioncable.Channel {
 		t.Helper()
 		ch, err := socketFor(t, app, token).Channels["RoomMessagesChannel"](ctx, ident)
 		if err != nil {
@@ -32,6 +30,16 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 		t.Cleanup(ch.Close)
 		return ch
 	}
+}
+
+func TestConcurrentMessageDelivery(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	subscribe := roomSubscriber(t, app, token)
 
 	// Give each socket a different session, even when they share a log read.
 	readers := make(map[int]actioncable.Channel)
@@ -97,5 +105,74 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 	group.Wait()
 	if renders != 2 || first == second {
 		t.Fatalf("expected two distinct broadcasts, rendered %d times", renders)
+	}
+}
+
+func TestQueuedMessageEdits(t *testing.T) {
+	db, author, peer := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subscribe := roomSubscriber(t, app, author)
+	live, revoked := subscribe(author), subscribe(peer)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	// Leave both subscriptions unread until the entire history has committed.
+	created, err := (chat.Draft{Body: "first draft"}).Publish(ctx, db, 1, 1, web.RenderCreation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := chat.MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
+	edited, err := ref.Update(ctx, db, chat.Draft{Body: "final copy"}, web.RenderUpdate())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := subscribe(author)
+	reader := signedIn(t, app, author)
+	page := reader.Get("/rooms/1", 200).Body.String()
+	if strings.Contains(page, "first draft") || !strings.Contains(page, "final copy") {
+		t.Fatal("reconnect did not load the edited message")
+	}
+	removed, err := ref.Destroy(ctx, db, web.RenderRemoval())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.Get("/rooms/1/messages/1", 404)
+
+	stop := errors.New("caught up")
+	check := func(ch actioncable.Channel, want ...[]byte) {
+		t.Helper()
+		n := 0
+		err := ch.Stream(ctx, func(_ context.Context, value any) error {
+			if value != string(want[n]) {
+				t.Fatalf("unexpected event at position %d: %v", n, value)
+			}
+			n++
+			if n == len(want) {
+				return stop
+			}
+			return nil
+		})
+		if !errors.Is(err, stop) {
+			t.Fatalf("received %d of %d events: %v", n, len(want), err)
+		}
+	}
+	check(live, created, edited, removed)
+	check(fresh, removed)
+
+	// Revoke between sends while the next rendered payload is already queued.
+	sent := 0
+	err = revoked.Stream(ctx, func(_ context.Context, value any) error {
+		sent++
+		if sent != 1 || value != string(created) {
+			t.Fatalf("unexpected delivery %d: %v", sent, value)
+		}
+		_, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=2")
+		return err
+	})
+	if sent != 1 || !errors.Is(err, actioncable.ErrReject) {
+		t.Fatalf("sent %d events, stream ended with %v", sent, err)
 	}
 }

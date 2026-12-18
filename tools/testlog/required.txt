@@ -897,6 +897,7 @@ github.com/mbriggs/grail/examples/once/web.TestCustomStyles
 github.com/mbriggs/grail/examples/once/web.TestSessionTransfer
 github.com/mbriggs/grail/examples/once/web.TestTransferReports
 github.com/mbriggs/grail/examples/once/web.TestQRCode
+github.com/mbriggs/grail/examples/once/web.TestQueuedMessageEdits
 github.com/mbriggs/grail/examples/once/web.TestBotMessages
 github.com/mbriggs/grail/examples/once/web.TestBotHistory
 github.com/mbriggs/grail/examples/once/web.TestBotEdits

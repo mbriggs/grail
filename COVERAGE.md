@@ -7355,6 +7355,14 @@ PostgreSQL message stream tests passed under -race. PostgreSQL resolves
 queued IDs against current state. SQLite follows Once's rendered events
 for live sockets and refreshes history over HTTP on reconnect.
 
+TestQueuedMessageEdits held delivery across a create, edit and deletion.
+The live reader got all three renders in order. A reader reconnecting
+after the edit saw the edited page and only the removal on the stream.
+Revoking membership after the first send stopped the second. An overlay
+checking only the first send leaked the edit and failed the test.
+The two ports passed 17 focused race checks. Once passed 33 message
+controller and room channel tests with 196 assertions.
+
 Chromium TestBrowserDelivery held a successful POST across deletion
 and reconnect. Before the fix the late response restored one deleted
 article. The composer now checks the room generation at confirmation
