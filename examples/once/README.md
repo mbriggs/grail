@@ -292,6 +292,23 @@ Editing the message body, moving or deleting the message, or removing
 its attachment also cancels delivery. The worker discards late replies
 but cannot retract a request already sent.
 
+### Recover a failed webhook job
+
+Use the worker's `GRAIL_SQLITE_PATH` and inspect the queue from this directory.
+
+```sh
+bin/grail jobs:status bots.webhook
+bin/grail jobs:failures bots.webhook
+```
+
+Connection failures normally produce a room message. Look here for
+parked jobs, such as a reply that repeatedly failed to commit. Treat
+the error text as private. After fixing the cause, retry the exact ID
+you reviewed, for example `bin/grail jobs:retry bots.webhook failure-42-1`.
+The command prints the number changed. Zero means that failure is no
+longer parked in this queue. If a writer holds the lock past the
+five-second wait, inspect the queue again before retrying.
+
 ## Follow a request
 
 Start in [routes.go](web/routes.go). Each controller binds its public

@@ -1392,6 +1392,14 @@ IDs and stale generations cannot remove unrelated work.
 [TestFailureGeneration](job/sqlite/typed_test.go) parks the same job twice
 through a real worker and attempts discard with both generations.
 
+A 350 ms writer blocked `jobs:retry` immediately on Campfire before the
+CLI adopted the application's five-second busy timeout. With that wait,
+Campfire (WAL) and Inventory (DELETE journal) each retried one parked
+job and returned zero on replay. Under a longer WAL write, status stayed
+readable and retry returned `SQLITE_BUSY` after 5.1 seconds with the job
+still parked. TestSQLiteJobRecovery checks the timeout and write access
+on two physical connections per inspection command and for retry.
+
 The [release rehearsal](cmd/grail/release_test.go) parks a print job in
 the first SQLite shop. After upgrade, the operator lists it, retries it
 and attempts a stale discard through the generated launcher. The

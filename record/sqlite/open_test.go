@@ -86,7 +86,7 @@ func TestPassiveCheckpoint(t *testing.T) {
 		server := start()
 		exec(server, "CREATE TABLE items(id INTEGER PRIMARY KEY)")
 		worker := start()
-		reader, err := sqlitefile.OpenExisting(path)
+		reader, err := sqlitefile.OpenExisting(path, false)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,15 @@ grail jobs:dispatch|jobs:clear-ready QUEUE [BATCH_SIZE]
 grail jobs:failures QUEUE [failure-JOB-GENERATION]
 grail jobs:retry|jobs:discard QUEUE failure-JOB-GENERATION [...]`
 
+func sqliteJobDB(path, op string) (*sql.DB, error) {
+	switch op {
+	case "jobs:processes", "jobs:queues", "jobs:recurring", "jobs:batches", "jobs:status", "jobs:failures":
+		return sqlitefile.OpenExisting(path, true)
+	default:
+		return sqlitefile.OpenExisting(path, false)
+	}
+}
+
 func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) error {
 	for _, arg := range args[1:] {
 		if arg == "--help" || arg == "-h" {
@@ -31,13 +41,18 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 		}
 	}
 	op := args[0]
+	db, err := sqliteJobDB(path, op)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
 	enc := json.NewEncoder(out)
 	switch op {
 	case "jobs:prune-processes", "jobs:batches", "jobs:sweep-batches", "jobs:dispatch", "jobs:dispatch-all", "jobs:release-blocked":
-		return sqliteMaintenance(ctx, path, args, enc)
+		return sqliteMaintenance(ctx, db, args, enc)
 	}
 	if (op == "jobs:processes" || op == "jobs:queues" || op == "jobs:recurring") && len(args) == 1 {
-		return listSQLiteJobs(ctx, path, op, enc)
+		return listSQLiteJobs(ctx, db, op, enc)
 	}
 	if len(args) < 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[1], "-") {
 		return errors.New(sqliteJobsUsage)
@@ -49,18 +64,13 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 		if err != nil {
 			return err
 		}
-		db, err := sqlitefile.OpenExisting(path)
-		if err != nil {
-			return err
-		}
-		defer db.Close()
 		n, err := q.ClearReadyInBatches(ctx, db, opts.size)
 		return clearedCount(enc, n, err)
 	case "jobs:status", "jobs:pause", "jobs:resume":
 		if len(args) != 2 {
 			return errors.New(sqliteJobsUsage)
 		}
-		return sqliteQueueCommand(ctx, path, q, op, enc)
+		return sqliteQueueCommand(ctx, db, q, op, enc)
 	case "jobs:failures":
 		if len(args) > 3 {
 			return errors.New(sqliteJobsUsage)
@@ -72,34 +82,24 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	default:
 		return errors.New(sqliteJobsUsage)
 	}
-	return sqliteFailureCommand(ctx, path, q, op, args[2:], enc)
+	return sqliteFailureCommand(ctx, db, q, op, args[2:], enc)
 }
 
-func sqliteQueueCommand(ctx context.Context, path string, q sqlitejob.Queue[any], op string, enc *json.Encoder) error {
+func sqliteQueueCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, enc *json.Encoder) error {
 	if op == "jobs:status" {
-		db, err := sqlitefile.Open(path, true)
-		if err != nil {
-			return err
-		}
-		defer db.Close()
 		stats, err := q.Stats(ctx, db)
 		if err != nil {
 			return err
 		}
 		return encodeStats(enc, stats)
 	}
-	db, err := sqlitefile.OpenExisting(path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
 	if op == "jobs:pause" {
 		return q.Pause(ctx, db)
 	}
 	return q.Resume(ctx, db)
 }
 
-func sqliteFailureCommand(ctx context.Context, path string, q sqlitejob.Queue[any], op string, args []string, enc *json.Encoder) error {
+func sqliteFailureCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, args []string, enc *json.Encoder) error {
 	var ids []sqlitejob.FailureID
 	for _, raw := range args {
 		var id sqlitejob.FailureID
@@ -113,17 +113,12 @@ func sqliteFailureCommand(ctx context.Context, path string, q sqlitejob.Queue[an
 		if len(ids) > 0 {
 			after = ids[0].JobID
 		}
-		return listSQLiteFailures(ctx, path, q, after, enc)
+		return listSQLiteFailures(ctx, db, q, after, enc)
 	}
-	return resolveSQLiteFailures(ctx, path, q, op, ids, enc)
+	return resolveSQLiteFailures(ctx, db, q, op, ids, enc)
 }
 
-func listSQLiteFailures(ctx context.Context, path string, q sqlitejob.Queue[any], after int64, enc *json.Encoder) error {
-	db, err := sqlitefile.Open(path, true)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
+func listSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], after int64, enc *json.Encoder) error {
 	page, err := q.Failures(ctx, db, after, 100)
 	if err != nil {
 		return err
@@ -139,16 +134,11 @@ func listSQLiteFailures(ctx context.Context, path string, q sqlitejob.Queue[any]
 	return nil
 }
 
-func resolveSQLiteFailures(ctx context.Context, path string, q sqlitejob.Queue[any], op string, ids []sqlitejob.FailureID, enc *json.Encoder) error {
+func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, ids []sqlitejob.FailureID, enc *json.Encoder) error {
 	act := q.Retry
 	if op == "jobs:discard" {
 		act = q.Discard
 	}
-	db, err := sqlitefile.OpenExisting(path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -174,12 +164,7 @@ func sqliteFailureID(id sqlitejob.FailureID) string {
 	return fmt.Sprintf("failure-%d-%d", id.JobID, id.Generation)
 }
 
-func listSQLiteJobs(ctx context.Context, path, op string, enc *json.Encoder) error {
-	db, err := sqlitefile.Open(path, true)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
+func listSQLiteJobs(ctx context.Context, db *sql.DB, op string, enc *json.Encoder) error {
 	if op == "jobs:processes" {
 		rows, err := job.SQLiteProcesses(ctx, db)
 		if err != nil {
@@ -201,28 +186,18 @@ func listSQLiteJobs(ctx context.Context, path, op string, enc *json.Encoder) err
 	return enc.Encode(names)
 }
 
-func sqliteMaintenance(ctx context.Context, path string, args []string, enc *json.Encoder) error {
+func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json.Encoder) error {
 	opts, err := parseJobOptions(args)
 	if err != nil {
 		return err
 	}
 	if args[0] == "jobs:batches" {
-		db, err := sqlitefile.Open(path, true)
-		if err != nil {
-			return err
-		}
-		defer db.Close()
 		page, err := sqlitejob.Batches(ctx, db, opts.before, 100)
 		if err != nil {
 			return err
 		}
 		return enc.Encode(page)
 	}
-	db, err := sqlitefile.OpenExisting(path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
 	var n int64
 	switch args[0] {
 	case "jobs:prune-processes":

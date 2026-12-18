@@ -211,6 +211,31 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if err := runner.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// Check the connection policy without racing a timer against lock acquisition.
+	for _, op := range []string{"jobs:processes", "jobs:queues", "jobs:recurring", "jobs:batches", "jobs:status", "jobs:failures", "jobs:retry"} {
+		t.Run(op, func(t *testing.T) {
+			pool, err := sqliteJobDB(path, op)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer pool.Close()
+			for range 2 {
+				conn, err := pool.Conn(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer conn.Close()
+				var wait int
+				if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&wait); err != nil || wait != 5000 {
+					t.Fatalf("busy_timeout=%d, err=%v", wait, err)
+				}
+				_, err = conn.ExecContext(ctx, "DELETE FROM grail_jobs_pending WHERE 0")
+				if (err == nil) != (op == "jobs:retry") {
+					t.Fatalf("unexpected write access: %v", err)
+				}
+			}
+		})
+	}
 	db, err := sqlitefile.Open(path, false)
 	if err != nil {
 		t.Fatal(err)

@@ -673,6 +673,8 @@ failure of job 42 after fixing the printer with
 a failed label instead, use `jobs:discard`. Both commands accept multiple
 IDs in one transaction and print the number changed. Duplicates, resolved
 failures and selections from another queue count as zero.
+Job commands wait up to five seconds for a SQLite lock. If a retry
+returns `SQLITE_BUSY`, check the failures again after the writer finishes.
 
 Stored diagnostics retain the first 8,192 Unicode characters, replacing
 invalid UTF-8 and NUL with U+FFFD. Callers receive the original error.
