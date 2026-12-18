@@ -142,3 +142,54 @@ func TestAttachmentProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAttachmentPartReuse(t *testing.T) {
+	ctx := t.Context()
+	db, room, _ := webhookRoom(t, "https://example.org/hook")
+	render := func(p Post) ([]byte, error) { return []byte(p.FileID), nil }
+	data := bytes.Repeat([]byte("a"), partSize+1)
+	first, err := (Draft{File: upload("first.txt", data)}).Publish(ctx, db, room, 1, render)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := WebhookDeliveries.Exists(ctx, db); err != nil || !pending {
+		t.Fatal("missing original delivery", err)
+	}
+	// All replacements share part zero. A delete followed by an insert
+	// would also invalidate this check, even if the final bytes match.
+	if _, err := db.Exec(`
+CREATE TRIGGER no_delete BEFORE DELETE ON message_file_parts WHEN old.position=0
+BEGIN SELECT raise(ABORT,'deleted identical part'); END;
+CREATE TRIGGER no_update BEFORE UPDATE ON message_file_parts WHEN old.position=0
+BEGIN SELECT raise(ABORT,'rewrote identical part'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	ref := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: room, ID: 1}
+	replace := func(data []byte) {
+		t.Helper()
+		next, err := ref.Update(ctx, db, Draft{File: upload("second.txt", data)}, render)
+		if err != nil || len(next) != 32 || bytes.Equal(first, next) {
+			t.Fatal("replacement identity", string(next), err)
+		}
+		first = next
+		name, src, err := ref.Attachment(string(next)).File(ctx, db)
+		if err != nil || name != "second.txt" {
+			t.Fatal(name, err)
+		}
+		got, err := io.ReadAll(src)
+		if err != nil || !bytes.Equal(data, got) {
+			t.Fatal("replacement bytes", len(got), err)
+		}
+	}
+	replace(data)
+	if pending, err := WebhookDeliveries.Exists(ctx, db); err != nil || pending {
+		t.Fatal("delivery survived replacement", err)
+	}
+	data[partSize] = 'b'
+	replace(data)
+	replace(data[:partSize])
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM message_file_parts").Scan(&count); err != nil || count != 1 {
+		t.Fatal("trailing parts", count, err)
+	}
+}

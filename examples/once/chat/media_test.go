@@ -232,9 +232,8 @@ func TestReplacedVideo(t *testing.T) {
 	called := false
 	err = prepareMedia(ctx, db, 1, render, func(_ context.Context, src io.Reader, _ string) (media.Result, error) {
 		called = true
-		if _, err := db.Exec(`DELETE FROM message_files WHERE message_id=1;
-INSERT INTO message_files(message_id,filename,byte_size,media_type) VALUES(1,'new.webm',8,'video/webm');
-INSERT INTO message_file_parts VALUES(1,0,x'1a45dfa36e657721')`); err != nil {
+		replacement := Draft{File: upload("new.webm", []byte("\x1a\x45\xdf\xa3new!"))}
+		if _, err := ref.Update(ctx, db, replacement, render); err != nil {
 			t.Fatal(err)
 		}
 		for _, r := range []io.Reader{download, src} {
@@ -249,6 +248,19 @@ INSERT INTO message_file_parts VALUES(1,0,x'1a45dfa36e657721')`); err != nil {
 	}
 	if got, err := ref.Attachment("").Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("published stale poster %q: %v", got, err)
+	}
+	// Replacing an already processed video must also discard its rendition.
+	if _, err := db.Exec(`UPDATE message_files SET playable_size=1,preview=x'01',duration=2 WHERE message_id=1;
+INSERT INTO message_video_parts VALUES(1,0,x'02')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ref.Update(ctx, db, d, render); err != nil {
+		t.Fatal(err)
+	}
+	var stale bool
+	if err := db.QueryRow(`SELECT playable_size IS NOT NULL OR preview IS NOT NULL OR duration IS NOT NULL
+ OR EXISTS(SELECT 1 FROM message_video_parts) FROM message_files WHERE message_id=1`).Scan(&stale); err != nil || stale {
+		t.Fatal("retained previous rendition", stale, err)
 	}
 }
 

@@ -13,6 +13,11 @@ class GrailAttachmentEditTest < ActionDispatch::IntegrationTest
     assert_equal "moon.jpg", message.reload.attachment.filename.to_s
     assert_equal "Keep me", message.plain_text_body
 
+    assert_changes -> { message.reload.attachment.blob.id } do
+      patch path, params: { message: { attachment: fixture_file_upload("moon.jpg", "image/jpeg") } }
+      assert_redirected_to path
+    end
+
     patch path, params: { message: { attachment: fixture_file_upload("tone.mp3", "audio/mpeg"), body: "Changed" } }
     assert_redirected_to path
     assert_equal "tone.mp3", message.reload.attachment.filename.to_s

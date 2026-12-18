@@ -5,7 +5,9 @@
 # Application behavior to compare on both engines
 examples/campfire.TestDirectConcurrency examples/once/chat.TestDirectRoomRace examples/once/chat.TestDirectLookup
 examples/campfire.TestAudioRanges examples/once/web.TestAttachmentAccess examples/once/chat.TestAudioPublication
+examples/campfire.TestWideImageDownload examples/once/web.TestMessageFiles
 examples/campfire.TestFileAccess examples/once/web.TestAttachmentAccess examples/once/web.TestReplaceMessageFile
+examples/campfire.TestIdenticalAttachmentDoesNotRewriteFile examples/once/chat.TestAttachmentPartReuse examples/once/chat.TestQuotedFileIdentity
 examples/campfire.TestFileQuote examples/once/chat.TestQuotedFileIdentity examples/once/chat.TestImportedFileQuote
 examples/campfire.TestFileLimitAndRollback examples/once/web.TestLargeMessageFile examples/once/chat.TestMessageFileParts
 examples/campfire.TestWorkerReport examples/once/cmd/worker.TestWorkerReport

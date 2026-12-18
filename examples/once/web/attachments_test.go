@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -134,6 +136,16 @@ func TestMessageFiles(t *testing.T) {
 		t.Fatal(got)
 	}
 	reader.Get("/rooms/1/messages/3/attachment?preview", 404)
+	var banner bytes.Buffer
+	if err := png.Encode(&banner, image.NewRGBA64(image.Rect(0, 0, 16385, 1))); err != nil {
+		t.Fatal(err)
+	}
+	post(200, webtest.File{Field: part.Field, Name: "banner.png", Data: banner.Bytes()})
+	const wide = "/rooms/1/messages/4/attachment"
+	reader.Get(wide+"?preview", 404)
+	if !bytes.Equal(reader.Get(wide, 200).Body.Bytes(), banner.Bytes()) {
+		t.Fatal("over-wide original changed")
+	}
 	readerToken := webtest.Token(t, reader.Get("/rooms/1", 200))
 	exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1")
 	reader.Do(webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {readerToken}}, part), 404)
@@ -504,4 +516,42 @@ func TestAttachmentAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	get("bytes=2-5", 404)
+}
+
+func TestRailsAttachmentOrientation(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	raw, err := os.ReadFile(root + "/activestorage/test/fixtures/files/racecar_rotated.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MAX_ATTACHMENT_SIZE", "2 MB")
+	db, ada, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := signedIn(t, app, ada)
+	const messages = "/rooms/1/messages"
+	const download = messages + "/1/attachment"
+	photo := webtest.File{Field: "message[attachment]", Name: "phone.jpg", Data: raw}
+	for _, method := range []string{"POST", "PATCH"} {
+		fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}}
+		if method == "POST" {
+			author.Do(webtest.Multipart(t, messages, fields, photo), 303)
+		} else {
+			if _, err := db.Exec("UPDATE message_files SET preview=x'00' WHERE message_id=1"); err != nil {
+				t.Fatal(err)
+			}
+			req := webtest.Multipart(t, messages+"/1", fields, photo)
+			req.Method = method
+			author.Do(req, 302)
+		}
+		cfg, err := png.DecodeConfig(author.Get(download+"?preview", 200).Body)
+		if err != nil || cfg.Width != 533 || cfg.Height != 800 {
+			t.Fatal(method, cfg, err)
+		}
+		if !bytes.Equal(author.Get(download, 200).Body.Bytes(), raw) {
+			t.Fatal(method, "original changed")
+		}
+	}
 }

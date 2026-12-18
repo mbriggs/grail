@@ -69,7 +69,12 @@ func (d Draft) attachment() (MessageFile, error) {
 func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFile) error {
 	const insert = `INSERT INTO message_files
  (message_id,filename,byte_size,preview,media_type,preview_width,preview_height)
- VALUES(?,?,?,?,?,?,?) RETURNING file_id`
+ VALUES(?,?,?,?,?,?,?)
+ ON CONFLICT(message_id) DO UPDATE SET
+ file_id=excluded.file_id, filename=excluded.filename, byte_size=excluded.byte_size,
+ media_type=excluded.media_type, preview=excluded.preview, preview_width=excluded.preview_width,
+ preview_height=excluded.preview_height, playable_size=NULL, duration=NULL
+ RETURNING file_id`
 	args := []any{id, f.Filename, f.ByteSize, f.Preview, f.MediaType, f.PreviewWidth, f.PreviewHeight}
 	if err := sqlite.ScanRow(ctx, tx, insert, args, &f.FileID); err != nil {
 		return err
@@ -79,7 +84,10 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFil
 			return err
 		}
 	}
-	return storeParts(ctx, tx, id, d.File, d.File.Size, "INSERT INTO message_file_parts(message_id,position,data) VALUES(?,?,?)")
+	const part = `INSERT INTO message_file_parts(message_id,position,data) VALUES(?,?,?)
+ ON CONFLICT(message_id,position) DO UPDATE SET data=excluded.data
+ WHERE message_file_parts.data <> excluded.data`
+	return storeParts(ctx, tx, id, d.File, d.File.Size, part)
 }
 
 func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, size int64, insert string) error {
@@ -204,8 +212,18 @@ func (p *parts) ReadAt(dst []byte, off int64) (int, error) {
 
 // Replacing the file leaves any caption and its indexed references intact.
 func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *MessageFile) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM message_files WHERE message_id=?", p.ID); err != nil {
-		return err
+	// Rotate the identity even for identical uploads. Only original chunks
+	// can survive replacement, never pending deliveries or derived video.
+	if p.FileID != "" {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM webhook_deliveries WHERE message_id=?", p.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM message_video_parts WHERE message_id=?", p.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM message_file_parts WHERE message_id=? AND position>=?", p.ID, (file.ByteSize+partSize-1)/partSize); err != nil {
+			return err
+		}
 	}
 	if err := d.store(ctx, tx, p.ID, file); err != nil {
 		return err

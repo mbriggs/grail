@@ -288,7 +288,9 @@ github.com/mbriggs/grail/cmd/grail.TestReleasedShop
 github.com/mbriggs/grail/examples/campfire.TestAudioRanges
 github.com/mbriggs/grail/examples/campfire.TestAttachmentStream
 github.com/mbriggs/grail/examples/campfire.TestAttachmentAbandonedUpload
+github.com/mbriggs/grail/examples/campfire.TestWideImageDownload
 github.com/mbriggs/grail/examples/campfire.TestFileAccess
+github.com/mbriggs/grail/examples/campfire.TestIdenticalAttachmentDoesNotRewriteFile
 github.com/mbriggs/grail/examples/campfire.TestFileQuote
 github.com/mbriggs/grail/examples/campfire.TestFileLimitAndRollback
 github.com/mbriggs/grail/examples/campfire.TestWorkerReport
@@ -911,6 +913,7 @@ github.com/mbriggs/grail/examples/once/chat.TestMessageMediaType
 github.com/mbriggs/grail/examples/once/chat.TestAttachmentProbe
 github.com/mbriggs/grail/examples/once/chat.TestAttachmentSize
 github.com/mbriggs/grail/examples/once/chat.TestMessageFileParts
+github.com/mbriggs/grail/examples/once/chat.TestAttachmentPartReuse
 github.com/mbriggs/grail/examples/once/web.TestAttachmentAccess
 github.com/mbriggs/grail/examples/once/web.TestLargeMessageFile
 github.com/mbriggs/grail/examples/once/web.TestStalledTransfers

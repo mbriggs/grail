@@ -6484,7 +6484,13 @@ link for an unsupported file type. Native device detection and sharing
 remain unverified.
 
 [Once attachment edits](examples/once/testdata/grail_attachment_edit_test.rb)
-passed 21 assertions. TestReplaceMessageFile checks omitted, changed and
+passed 24 assertions. Uploading the same image again creates a fresh blob.
+TestAttachmentPartReuse caught SQLite deleting identical chunks and an
+overlay rewriting them. It checks changed and shortened files and webhook
+cancellation. TestQuotedFileIdentity checks that old links expire even
+when the bytes match. Both ports rebuilt a stale 533×800 preview from
+Rails’ rotated JPEG and served a 16,385-pixel banner without a preview.
+TestReplaceMessageFile checks omitted, changed and
 cleared captions, filename indexing, permissions and rollback on broadcast
 failure. Chromium caught an open text menu surviving a streamed file edit.
 The Once browser check passed 11 assertions. At 390 and 1280 pixels,
