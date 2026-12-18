@@ -1,6 +1,28 @@
 require "test_helper"
 
 class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
+  test "closing a room retains read state and grants each new member once" do
+    sign_in :david
+    room = rooms(:pets)
+    david = memberships(:david_pets)
+    david.update!(involvement: "nothing", unread_at: 1.hour.ago)
+    unread = david.reload.unread_at
+    kevin = users(:kevin)
+    assert_not room.users.exists?(kevin.id)
+
+    put rooms_closed_url(room), params: { room: { name: "Private" }, user_ids: [david.user_id, kevin.id, kevin.id] }
+    assert_redirected_to room_url(room)
+    assert_equal [david.user_id, kevin.id].sort, room.memberships.order(:user_id).pluck(:user_id)
+    assert_equal "nothing", david.reload.involvement
+    assert_equal unread, david.unread_at
+    assert_equal "mentions", room.memberships.find_by!(user: kevin).involvement
+
+    put rooms_closed_url(room), params: { room: { name: "Renamed" }, user_ids: [david.user_id, User.maximum(:id) + 1] }
+    assert_redirected_to room_url(room)
+    assert_equal "Renamed", Room.find(room.id).name
+    assert_equal [david.user_id], room.memberships.pluck(:user_id)
+  end
+
   test "permalink keeps both neighbors and their boosts in creation order" do
     sign_in :david
     room = rooms(:designers)

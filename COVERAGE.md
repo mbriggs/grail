@@ -8066,9 +8066,13 @@ assertions across 27 cases.
 
 ### Room grants and cleanup
 
-Once lists active users but accepts IDs through User.where. Grail
-rejects stale selections atomically. Before the fix, a retained
-membership let a banned grantee pass validation and commit a rename.
+When closing an open room, [Rails Campfire](examples/campfire/testdata/grail_room_routes_test.rb)
+and [Grail](examples/campfire/chat/membership_test.go) preserve unread
+state and notification preferences and grant a repeated new ID once.
+Updating involvement on conflict failed TestRoomMembershipRevision.
+Rails filters missing IDs through User.where and commits the remaining
+edit. Grail rejects the whole edit so a stale selection cannot silently
+revoke access. This includes banned users with retained memberships.
 Both ports passed grant rollback and 65,536-member edits under race.
 SQLite also passed 504 room transitions. The live Once room model and
 closed controller passed 20 tests with 73 assertions.

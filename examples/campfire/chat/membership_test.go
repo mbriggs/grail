@@ -34,6 +34,33 @@ func TestMemberAccountStatus(t *testing.T) {
 	}
 }
 
+func TestRoomMembershipRevision(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if _, err := db.Exec(`INSERT INTO users(name,email_address,password_digest) VALUES('Cal','c@example.org','x');
+ UPDATE memberships SET involvement='nothing', unread_at=42 WHERE room_id=1 AND user_id=1`); err != nil {
+		t.Fatal(err)
+	}
+	before, err := Memberships.Find(ctx, db, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := RoomChange{Name: "Private", Type: Closed, Users: []int64{1, 3, 3}}
+	if _, err := change.Save(ctx, db, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	members, err := Memberships.Where(Memberships.RoomID.Eq(1)).Order(Memberships.UserID.Asc()).All(ctx, db)
+	if err != nil || len(members) != 2 {
+		t.Fatalf("members: %v, %v", members, err)
+	}
+	if kept := members[0]; kept.UserID != 1 || kept.AccessID != before.AccessID || kept.Involvement != "nothing" || kept.UnreadAt == nil || *kept.UnreadAt != 42 {
+		t.Fatalf("retained membership changed: %+v", kept)
+	}
+	if added := members[1]; added.UserID != 3 || added.Involvement != "mentions" || added.UnreadAt != nil {
+		t.Fatalf("new membership: %+v", added)
+	}
+}
+
 func TestRoomGrantRollback(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)

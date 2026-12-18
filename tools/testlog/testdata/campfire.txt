@@ -35,7 +35,7 @@ internal/campfirepg.TestIdleTrimSchedule examples/campfire/cmd/worker.TestIdleTr
 internal/campfirepg.TestVisitCannotSurviveRejoin examples/campfire/web.TestVisitCannotSurviveRejoin
 internal/campfirepg.TestRoomRollback examples/campfire/chat.TestRoomCleanup examples/campfire/chat.TestRoomGrantRollback
 internal/campfirepg.TestRoomIndex examples/campfire/web.TestWelcome
-internal/campfirepg.TestRoomGrantRollback examples/campfire/chat.TestRoomGrantRollback
+internal/campfirepg.TestRoomGrantRollback examples/campfire/chat.TestRoomGrantRollback examples/campfire/chat.TestRoomMembershipRevision
 internal/campfirepg.TestLargeRoomMembership examples/campfire/chat.TestLargeRoomMembership
 internal/campfirepg.TestRoomInvolvement examples/campfire/web.TestInvolvement examples/campfire/web.TestInvolvementRace
 internal/campfirepg.TestRoomPublication examples/campfire/web.TestRoomPublication
