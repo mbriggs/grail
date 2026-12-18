@@ -313,12 +313,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	var rows *sql.Rows
 	var err error
 	if len(h.Around) != 0 {
-		var ids []byte
-		ids, err = json.Marshal(h.Around)
-		if err != nil {
-			return nil, err
-		}
-		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, string(ids), HistoryPageSize)
+		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, sqlite.JSON(h.Around), HistoryPageSize)
 	} else {
 		rows, err = h.window(ctx, db, historyFields+historyAccess, HistoryPageSize)
 	}

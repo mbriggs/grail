@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"html/template"
 	"regexp"
 	"strings"
@@ -69,11 +68,7 @@ func shortcodeImages(ctx context.Context, db sqlite.DB, bodies []*Body) (map[str
 	if len(names) == 0 {
 		return nil, nil
 	}
-	data, err := json.Marshal(names)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := db.QueryContext(ctx, `SELECT name,id FROM custom_emojis WHERE name IN (SELECT value FROM json_each(?))`, string(data))
+	rows, err := db.QueryContext(ctx, `SELECT name,id FROM custom_emojis WHERE name IN (SELECT value FROM json_each(?))`, sqlite.JSON(names))
 	if err != nil {
 		return nil, err
 	}

@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"html/template"
 	"strings"
@@ -93,14 +92,10 @@ func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts [
 		ids[i] = p.ID
 		byID[p.ID] = &posts[i]
 	}
-	data, err := json.Marshal(ids)
-	if err != nil {
-		return err
-	}
 	rows, err := db.QueryContext(ctx, `SELECT b.id,b.message_id,b.booster_id,u.name,u.bio,b.content,`+accounts.AvatarFields+` FROM boosts b
  JOIN messages m ON m.id=b.message_id JOIN memberships a ON a.room_id=m.room_id
  JOIN users u ON u.id=b.booster_id`+accounts.AvatarJoins+`WHERE a.user_id=? AND b.message_id IN (SELECT value FROM json_each(?))
- ORDER BY b.message_id,b.created_at,b.id`, viewer, string(data))
+ ORDER BY b.message_id,b.created_at,b.id`, viewer, sqlite.JSON(ids))
 	if err != nil {
 		return err
 	}

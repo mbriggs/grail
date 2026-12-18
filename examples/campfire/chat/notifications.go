@@ -86,11 +86,7 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 	if err != nil {
 		return batch, err
 	}
-	mentions, err := json.Marshal(resolved.doc.References())
-	if err != nil {
-		return batch, err
-	}
-	batch.devices, err = m.destinations(ctx, db, after, string(mentions))
+	batch.devices, err = m.destinations(ctx, db, after, resolved.doc.References())
 	if err != nil || len(batch.devices) == 0 {
 		return batch, err
 	}
@@ -124,9 +120,9 @@ const roomDevices = ` JOIN memberships m ON m.user_id=p.user_id AND m.room_id=?
  WHERE v.room_id=m.room_id AND v.user_id=m.user_id AND v.present_until>=? AND v.expires_at>?)
  ORDER BY m.user_id,p.id LIMIT ?`
 
-func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCursor, mentions string) ([]destination, error) {
+func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCursor, mentions []string) ([]destination, error) {
 	now := time.Now()
-	return destinations(ctx, db, roomDevices, m.RoomID, after.user, after.device, m.CreatorID, mentions, now.UnixMicro(), now.Unix(), pushConcurrency)
+	return destinations(ctx, db, roomDevices, m.RoomID, after.user, after.device, m.CreatorID, sqlite.JSON(mentions), now.UnixMicro(), now.Unix(), pushConcurrency)
 }
 
 const deviceBadges = `SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,

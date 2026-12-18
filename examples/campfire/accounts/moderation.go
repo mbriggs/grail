@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/json"
 	"net/netip"
 	"strings"
 
@@ -91,13 +90,9 @@ func banSessions(ctx context.Context, tx *sqlite.Tx, user int64) error {
 	if err != nil || len(addresses) == 0 {
 		return err
 	}
-	data, err := json.Marshal(addresses)
-	if err != nil {
-		return err
-	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO bans(user_id,ip_address)
  SELECT ?,value FROM json_each(?) WHERE value<>''
- ON CONFLICT DO NOTHING`, user, string(data))
+ ON CONFLICT DO NOTHING`, user, sqlite.JSON(addresses))
 	return err
 }
 

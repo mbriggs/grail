@@ -249,6 +249,28 @@ distinct custom emoji on posts and boosts. The prototype used plain
 boosts. These counters test how reads grow with page size. They measure
 neither latency nor equivalent database work.
 
+### SQLite list arguments
+
+Rails' `PredicateBuilder::ArrayHandler` and Arel's `HomogeneousIn` expand
+ordinary lists into binds. Campfire also joins ordered IDs and nested
+room-to-mention maps through `json_each`. [sqlite.JSON](../../record/sqlite/README.md#reading-custom-sql)
+keeps one placeholder and the same statement counts. It snapshots the
+argument once, including when granting and revoking room memberships
+reuse it. TestLargeRoomMembership granted 65,536 memberships and reduced
+them to two from a duplicate-heavy list. Substituting `[]` on encoding
+failure broke TestJSONArgument's exclusion check. An external module ran
+the guide's room count with nil and repeated IDs.
+
+Against `04733ee0` this adds one optional function, 26 framework lines
+and 86 test and benchmark lines. It removes 42 handwritten lines in
+Campfire and four in Inventory's gallery. Generated code stays unchanged.
+With Go 1.27.5 on darwin/arm64 the chat archive shrank by 872 bytes,
+Inventory grew by 1,244 bytes and Campfire's binary grew by 16,720 bytes
+to 94,277,570. Concurrent builds precluded a timing comparison.
+BenchmarkJSONArgument measured 26 allocations manually and 27 with the
+helper for four IDs. Invalid UTF-8 cost 6 versus 17 allocations because
+`database/sql` wraps the binding error.
+
 ## Application and tool dependencies
 
 For the same checkout and toolchain, build the first onboarding shops

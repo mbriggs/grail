@@ -401,7 +401,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 			if err != nil || (member.UnreadAt != nil) != unread {
 				t.Fatalf("at %v unread=%t, want %t (%v)", time.Now(), member.UnreadAt != nil, unread, err)
 			}
-			devices, err := m.destinations(ctx, db, pushCursor{}, "[]")
+			devices, err := m.destinations(ctx, db, pushCursor{}, nil)
 			if err != nil || len(devices) != devicesWanted {
 				t.Fatalf("at %v got %d devices, want %d (%v)", time.Now(), len(devices), devicesWanted, err)
 			}

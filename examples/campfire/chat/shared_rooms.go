@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -254,10 +253,6 @@ func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64)
 
 // The immediate transaction serializes simultaneous requests for the same set.
 func directFor(ctx context.Context, db sqlite.DB, user int64, ids []int64) (Room, error) {
-	members, err := json.Marshal(ids)
-	if err != nil {
-		return Room{}, err
-	}
 	// Retain inactive IDs in the requested size. Dropping them could open
 	// a smaller conversation with a different audience.
 	id := arel.Raw[*Room, int64]([]string{
@@ -267,7 +262,7 @@ func directFor(ctx context.Context, db sqlite.DB, user int64, ids []int64) (Room
  WHERE r.type='Rooms::Direct' AND r.id IN (SELECT room_id FROM memberships WHERE user_id=`, `)
  GROUP BY r.id HAVING count(*)=(SELECT count(*) FROM wanted)
  AND count(*) FILTER (WHERE m.user_id IN (SELECT id FROM active))=count(*) ORDER BY r.id LIMIT 1`,
-	}, string(members), user)
+	}, sqlite.JSON(ids), user)
 	return Rooms.Where(Rooms.ID.Expr().EqExpr(id)).Take(ctx, db)
 }
 
@@ -351,17 +346,14 @@ func (change RoomChange) applyMembers(ctx context.Context, tx *sqlite.Tx, id int
 		_, err := tx.ExecContext(ctx, grant+"true"+keep, id, "mentions")
 		return err
 	}
-	members, err := json.Marshal(change.Users)
-	if err != nil {
-		return err
-	}
+	members := sqlite.JSON(change.Users)
 	involvement := "mentions"
 	if change.Type == Direct {
 		involvement = "everything"
 	}
-	_, err = tx.ExecContext(ctx, grant+"id IN (SELECT value FROM json_each(?))"+keep, id, involvement, string(members))
+	_, err := tx.ExecContext(ctx, grant+"id IN (SELECT value FROM json_each(?))"+keep, id, involvement, members)
 	if err == nil && change.Type == Closed {
-		_, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE room_id=? AND user_id NOT IN (SELECT value FROM json_each(?))`, id, string(members))
+		_, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE room_id=? AND user_id NOT IN (SELECT value FROM json_each(?))`, id, members)
 	}
 	return err
 }

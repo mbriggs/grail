@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"html/template"
 	"math"
@@ -326,11 +325,7 @@ const attachmentLabels = `WITH wanted(room,id) AS (
  JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
 
 func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64][]string, labels map[int64]map[string]string) error {
-	keys, err := json.Marshal(ids)
-	if err != nil {
-		return err
-	}
-	rows, err := db.QueryContext(ctx, attachmentLabels, string(keys))
+	rows, err := db.QueryContext(ctx, attachmentLabels, sqlite.JSON(ids))
 	if err != nil {
 		return err
 	}

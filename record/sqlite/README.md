@@ -75,6 +75,25 @@ Scan binary values into `[]byte`. Finish reading before issuing another
 query on the same connection. An empty query result gives an empty slice.
 A query, iteration or decoding error discards the whole result.
 
+For a list in custom SQL, bind `sqlite.JSON(ids)` once and use SQLite's
+`json_each` to read the elements. For example, this counts matching rooms
+even when the input repeats an ID.
+
+```go
+func roomCount(ctx context.Context, db sqlite.DB, ids []int64) (int, error) {
+    var count int
+    err := sqlite.ScanRow(ctx, db, `SELECT count(*) FROM rooms
+        WHERE id IN (SELECT value FROM json_each(?))`,
+        []any{sqlite.JSON(ids)}, &count)
+    return count, err
+}
+```
+
+The argument captures the value immediately as JSON text. A nil `[]int64`
+encodes as `[]`, so it matches no rooms. The query returns any encoding
+error before SQLite executes it. The same `encoding/json/v2` rules apply
+to objects and nested lists. Bind binary data directly as `[]byte`.
+
 ## Moving checkpoints off the writer
 
 SQLite normally copies pages from the WAL back into the database as part

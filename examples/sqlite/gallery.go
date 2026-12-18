@@ -245,13 +245,9 @@ func (g Gallery) resolve(ctx context.Context, db sqlite.DB, items []galleryItem)
 		}
 		keys[i] = token
 	}
-	bind, err := json.Marshal(keys)
-	if err != nil {
-		return nil, err
-	}
 	rows, err := db.QueryContext(ctx, `WITH wanted AS (SELECT value FROM json_each(?1))
  SELECT access_token,product_id,filename FROM product_photos WHERE access_token IN wanted
- UNION ALL SELECT access_token,product_id,filename FROM gallery_photos WHERE access_token IN wanted`, string(bind))
+ UNION ALL SELECT access_token,product_id,filename FROM gallery_photos WHERE access_token IN wanted`, sqlite.JSON(keys))
 	if err != nil {
 		return nil, err
 	}

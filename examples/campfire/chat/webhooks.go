@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -30,12 +29,8 @@ func (m Message) enqueueWebhooks(ctx context.Context, tx *sqlite.Tx, direct bool
 	query := webhookRecipients + " RETURNING id"
 	args := []any{m.ID, m.RoomID, m.CreatorID}
 	if !direct {
-		ids, err := json.Marshal(refs)
-		if err != nil {
-			return err
-		}
 		query = mentionedBots
-		args = append(args, string(ids))
+		args = append(args, sqlite.JSON(refs))
 	}
 	jobs, err := sqlite.Collect(ctx, tx, query, args, func(row sqlite.Row) (int64, error) {
 		var id int64
