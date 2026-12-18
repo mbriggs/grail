@@ -141,6 +141,7 @@ func TestAssociations(t *testing.T) {
 	if err = os.WriteFile(test, cases, 0600); err != nil {
 		t.Fatal(err)
 	}
+	copyModelTest(t, filepath.Join(dir, "preload_revision_test.go"))
 	runGeneratedTest(t, "grail.test/pgassoc", dir, "GRAIL_TEST_URL="+db.Config().ConnString())
 }
 

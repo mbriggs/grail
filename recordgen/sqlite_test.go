@@ -114,13 +114,13 @@ second', enabled boolean NOT NULL DEFAULT '1',
  CREATE UNIQUE INDEX spelling_binary ON spellings(term COLLATE BINARY);
  CREATE UNIQUE INDEX partial_slug ON spellings(slug) WHERE id>0;
  INSERT INTO spellings VALUES(1,'a','same'),(2,'A','other'),(3,X'61','third');
- CREATE TABLE people(id INTEGER PRIMARY KEY);
+ CREATE TABLE people(id INTEGER PRIMARY KEY, manager_id INTEGER REFERENCES people);
  CREATE TABLE profiles(id INTEGER PRIMARY KEY,person_id INTEGER UNIQUE REFERENCES PEOPLE(ID));
  CREATE TABLE posts(id INTEGER PRIMARY KEY,author_id INTEGER REFERENCES people,editor_id INTEGER REFERENCES people);
  CREATE UNIQUE INDEX edited ON posts(editor_id) WHERE author_id IS NOT NULL;
  CREATE TABLE assets(region TEXT, digest BLOB,PRIMARY KEY(region,digest)) WITHOUT ROWID;
  CREATE TABLE attachments(id INTEGER PRIMARY KEY,region TEXT,digest BLOB, FOREIGN KEY(region,digest) REFERENCES assets);
- INSERT INTO people VALUES(1),(2);
+ INSERT INTO people VALUES(1,NULL),(2,1);
  INSERT INTO profiles VALUES(42,1);
  CREATE TABLE aliases(id INTEGER PRIMARY KEY, person_id TEXT UNIQUE REFERENCES people);
  INSERT INTO aliases VALUES(1,'01'),(2,'1');
@@ -165,5 +165,6 @@ second', enabled boolean NOT NULL DEFAULT '1',
 	}
 	copyModelTest(t, filepath.Join(dir, "index_test.go"))
 	copyModelTest(t, filepath.Join(dir, "rules_test.go"))
+	copyModelTest(t, filepath.Join(dir, "preload_revision_test.go"))
 	runGeneratedTest(t, "grail.test/sqliteassoc", dir, "TEST_SQLITE_PATH="+path)
 }

@@ -2509,8 +2509,12 @@ commits revocation and promotion on a second connection before the
 caller scans the first row. A member keeps the original name and role.
 Banned and deactivated users remain signed out. Splitting the lookup
 in a Go overlay returned the new administrator in all three cases.
-SQLite projects a read-only viewer. PostgreSQL's `TestSessionRevisions`
-also checks independent dirty tracking of both editable records.
+Rails Campfire checks the session owner's active status. Its session
+controller passed 15 cases with 48 assertions. SQLite projects a read-only
+viewer. The PostgreSQL prototype's editable session and user are specific
+to that port. The [generated preload check](recordgen/testdata/preload_revision_test.go)
+keeps independent dirty tracking on a PostgreSQL belongs-to and a SQLite
+inverse. Skipping the manager ID copy in a generator overlay failed both.
 
 The PostgreSQL change adds 31 application Go lines, no framework or generated lines
 and no public API. The cost is coupling to the generated projection order

@@ -190,6 +190,7 @@ func TestGraph(t *testing.T) {
 	if len(rows[0].Aliases) != 2 || len(rows[1].Aliases) != 0 {
 		t.Fatal("integer parent must match both text spellings", rows)
 	}
+	checkPreloadRevision(t, rows[1].PostsByEditor[0])
 	rooms, err := Rooms.Preload(Rooms.Subscriptions).All(ctx, db)
 	if err != nil || len(rooms) != 1 || len(rooms[0].Subscriptions) != 2 {
 		t.Fatal("NOCASE parent must match both binary spellings", rooms, err)

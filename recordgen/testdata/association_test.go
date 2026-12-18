@@ -241,6 +241,7 @@ func TestLoad(t *testing.T) {
 	if err != nil || len(teams) != 2 || len(teams[1].Players) != 1 || teams[1].Players[0].ID != 2 {
 		t.Fatal("inverse", err, teams)
 	}
+	checkPreloadRevision(t, posts[0])
 }
 
 func TestThrough(t *testing.T) {
