@@ -6199,6 +6199,12 @@ checks the position within two pixels after one and two deletions.
 SQLite selects the first surviving candidate in the room within the
 existing range query. TestTimelineAccess checks the query budget.
 
+Rails Campfire refreshes messages in place. Its refresh and pagination
+tests passed 195 assertions. TestBrowserMissedMessages deletes the next
+page's cursor between reads. The original SQLite client reloaded the
+document and restored the draft text from local storage. The test checks
+that the same editor survives and the deleted post disappears.
+
 TestMessageReachability replays five membership states on both engines.
 SQLite follows Once by paging the room independently of search results.
 Removing the room predicate from the cursor lookup returned a page for

@@ -138,10 +138,14 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     }
   }
 
+  const missingEdge = new Error("History boundary disappeared")
   async function page(direction, cursor) {
     const url = new URL(timeline.dataset.history, location.href)
     if (cursor) url.searchParams.set(direction, cursor)
     const response = await fetch(url, {signal, cache:"no-cache"})
+    // A post can disappear between pages. Read the authorized window
+    // again without that cursor before treating the room as gone.
+    if (response.status === 404 && !response.redirected && cursor && direction !== "around") throw missingEdge
     if (response.redirected || !response.ok) return null
     if (response.status === 204) return []
     return [...parser.parseFromString(await response.text(), "text/html").body.children].map(remember)
@@ -260,8 +264,10 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       window.scrollBy(0, edge.getBoundingClientRect().top - top)
       pending.forEach(apply)
       pending = null
-    } catch {
-      if (current === generation) consumer.connection.reopen()
+    } catch (error) {
+      if (current !== generation) return
+      if (error === missingEdge) return synchronize()
+      consumer.connection.reopen()
     }
   }
 
@@ -343,7 +349,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   }
 
   // Buffer live changes until the authorized snapshot arrives.
-  async function synchronize() {
+  async function synchronize(retry = true) {
     const current = ++generation
     pending = []
     try {
@@ -368,8 +374,10 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       pending.forEach(apply)
       pending = null
       timeline.dataset.connected = "true"
-    } catch {
-      if (current === generation) consumer.connection.reopen()
+    } catch (error) {
+      if (current !== generation) return
+      if (retry && error === missingEdge) return synchronize(false)
+      consumer.connection.reopen()
     }
   }
 

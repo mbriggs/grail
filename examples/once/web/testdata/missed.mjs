@@ -238,6 +238,24 @@ try {
     for (const body of exact) await post(page,body)
   })
   assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(),exact)
+
+  // A moderator removes the boundary post between two history reads.
+  // Catch up in place so the reader can finish an unsent reply.
+  const boundary = await other.locator("article").nth(1).getAttribute("data-message-id")
+  await composer.pressSequentially("Still writing")
+  await composer.evaluate(editor => editor.dataset.original = "true")
+  await other.evaluate(() => window.scrollTo(0,document.body.scrollHeight))
+  let removedBoundary = false
+  await other.route("**/rooms/2/messages?before="+boundary, async route => {
+    await deleteFrom(page, page.request, "/rooms/2/messages/"+boundary)
+    removedBoundary = true
+    await route.continue()
+  }, {times:1})
+  await interrupt(() => post(page,"Newest"))
+  assert.ok(removedBoundary)
+  assert.equal(await composer.getAttribute("data-original"),"true")
+  assert.equal(await composer.textContent(),"Still writing")
+  assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(),[exact[0],...exact.slice(2),"Newest"])
 } finally {
   await browser.close()
 }
