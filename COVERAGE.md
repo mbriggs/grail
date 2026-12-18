@@ -8107,6 +8107,12 @@ passed message identity. An external shop rendered a basket by itself or in a
 layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
 on item_01. The live editor keeps its draft when a Turbo save fails.
 
+The Rails composer probe and TestBrowserMessageIdentity check bold and
+emphasized text, literal angle brackets and a quoted client ID on live
+append and edit, room history and the standalone page. Rails hides the
+standalone edit frame. Grail shows the message. Removing emphasis only
+on live replacement failed the Chromium check for `message-content em`.
+
 The Rails composer probe and TestBrowserComposer check Escape from Save
 and Delete. Grail previously ignored Escape on both. With Delete focused,
 Ctrl+Enter still saves the text edit. The tests also check separation

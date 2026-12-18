@@ -1,6 +1,6 @@
 import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
-import {deleteFrom, nextPost, postWithClientID} from "./actions.mjs"
+import {deleteFrom, nextPost, post} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -140,7 +140,7 @@ try {
     await teammate.press("Enter")
     await tab.waitForFunction(() => !document.querySelector("#typing").textContent,null,{timeout:3000})
     await tab.locator("article").getByText("On my way").waitFor()
-    const result = await postWithClientID(second, "Reused ID", id)
+    const result = await post(second, "Reused ID", id)
     assert.equal(result,200)
     await tab.locator("article").getByText("Reused ID").waitFor()
     assert.equal(await pending.count(),2)

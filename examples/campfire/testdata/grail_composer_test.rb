@@ -1,6 +1,39 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "formatted text survives live delivery and history after an edit" do
+    sign_in "jz@37signals.com"
+    room = rooms(:designers)
+    join_room room
+    client_id = 'Guide "A & B" <draft>'
+    path = room_messages_path(room)
+    %w[First Revised].each do |version|
+      body = "<strong>#{version} A &amp; B</strong> <em>&lt;section&gt;</em>"
+      method = version == "First" ? "POST" : "PATCH"
+      execute_script <<~JS, path, method, client_id, body
+        const [path, method, id, body] = arguments
+        const headers = {Accept: method === "POST" ? "text/vnd.turbo-stream.html" : "text/html"}
+        const token = document.querySelector('meta[name="csrf-token"]')
+        if (token) headers["X-CSRF-Token"] = token.content
+        fetch(path, {method, headers, body:new URLSearchParams({"message[body]":body,"message[client_message_id]":id})})
+      JS
+      assert_selector ".message strong", text: "#{version} A & B"
+      message = room.messages.find_by!(client_message_id: client_id)
+      path = room_message_path(room, message)
+      [nil, path, room_path(room)].each do |destination|
+        visit destination if destination
+        # The standalone Rails response supplies a hidden edit frame.
+        visibility = destination == path ? :hidden : :visible
+        within "##{dom_id(message)}", visible: visibility do
+          assert_selector "strong", text: "#{version} A & B", visible: visibility
+          assert_selector "em", text: "<section>", visible: visibility
+          assert_equal client_id, current_scope["data-client-message-id"]
+        end
+      end
+      wait_for_cable_connection
+    end
+  end
+
   test "text arrives while the first of two uploads is held" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)

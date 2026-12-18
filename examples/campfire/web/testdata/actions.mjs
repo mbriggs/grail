@@ -46,17 +46,6 @@ export async function messageAction(article, name) {
   await article.getByRole(role, {name, exact:true}).click()
 }
 
-export function postWithClientID(page, text, id) {
-  return page.evaluate(async ({text,id}) => {
-    const form = document.querySelector('form[action$="/messages"]')
-    const body = new URLSearchParams(new FormData(form))
-    body.set("message[body]",text)
-    body.set("message[client_message_id]",id)
-    const response = await fetch(form.action,{method:"POST",body,headers:{Accept:"text/vnd.turbo-stream.html"}})
-    return response.status
-  }, {text,id})
-}
-
 export async function deleteFrom(page, session, path) {
   const token = await page.locator("form:has(#composer) [name=authenticity_token]").inputValue()
   const response = await session.delete(new URL(path,page.url()).href, {
@@ -65,17 +54,19 @@ export async function deleteFrom(page, session, path) {
   if (![302,303].includes(response.status())) throw new Error(path + " " + response.status())
 }
 
-export function post(tab, text) {
-  return tab.evaluate(async body => {
+export function post(tab, text, id) {
+  return tab.evaluate(async ({text,id}) => {
     const form = document.querySelector('form[action$="/messages"]')
     const fields = new URLSearchParams(new FormData(form))
-    fields.set("message[body]",body)
+    fields.set("message[body]",text)
+    if (id !== undefined) fields.set("message[client_message_id]",id)
     const response = await fetch(form.action, {
       method:"POST", body:fields, headers:{Accept:"text/vnd.turbo-stream.html"}
     })
     if (!response.ok) throw new Error("message rejected: " + response.status)
     await response.text()
-  },text)
+    return response.status
+  },{text,id})
 }
 
 export async function replace(field, text) {
