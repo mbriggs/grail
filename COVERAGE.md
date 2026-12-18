@@ -7255,6 +7255,10 @@ an overlay removed the ID check. The migration preserved an older processing
 run and its archive across downgrade and upgrade. Once’s import and retry
 suites passed 13 tests with 53 assertions.
 
+TestImportStorageFailure removes a SQLite chunk from the ZIP directory or
+a bundled attachment. Both polls previously reported success. Restoring
+the chunk and retrying now preserves one message and both attachment parts.
+
 TestImportHistory checks WebP portraits from stubbed Slack downloads and
 Discord files bundled with backslash paths. TestImportAvatar interrupts
 after posts commit, resumes with a single SQLite connection and changes a

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
@@ -32,12 +33,34 @@ func ImportJobs(db *sql.DB, limit AttachmentLimit) job.Poll {
 	})
 }
 
-func (r ImportRun) process(ctx context.Context, db *sql.DB, limit AttachmentLimit) error {
+// ZIP parsing can turn a read failure into a format error, and optional
+// assets may be skipped. Stop writes if the stored archive itself fails.
+type importSource struct {
+	io.ReaderAt
+	stop context.CancelCauseFunc
+}
+
+func (s importSource) ReadAt(p []byte, off int64) (int, error) {
+	n, err := s.ReaderAt.ReadAt(p, off)
+	if err != nil && err != io.EOF {
+		s.stop(err)
+	}
+	return n, err
+}
+
+func (r ImportRun) process(ctx context.Context, db *sql.DB, limit AttachmentLimit) (err error) {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer func() {
+		if cause := context.Cause(ctx); cause != nil {
+			err = cause
+		}
+		stop(nil)
+	}()
 	reader := partReader(r.ByteSize, func(index int64) ([]byte, error) {
 		part, err := ImportParts.Find(ctx, db, r.ID, index)
 		return part.Data, err
 	})
-	plan, err := imports.Inspect(reader, r.ByteSize)
+	plan, err := imports.Inspect(importSource{reader, stop}, r.ByteSize)
 	if err != nil {
 		return err
 	}

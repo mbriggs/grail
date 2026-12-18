@@ -211,7 +211,8 @@ import follow the retry automatically.
 Successful imports remove the archive and open the first room you can
 access. If you have no rooms, you return to the welcome page.
 Failed imports keep the archive in the database for retry, including when
-you choose another file.
+you choose another file. If a stored chunk goes missing, the worker stops
+and marks the import as crashed. Restore the chunk before retrying.
 
 Discord channels become closed rooms for the importer and authors.
 Public threads join their parent room if it has already been imported.

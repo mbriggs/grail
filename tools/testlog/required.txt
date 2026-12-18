@@ -1002,6 +1002,7 @@ github.com/mbriggs/grail/examples/once/imports.TestDownload
 github.com/mbriggs/grail/examples/once/imports.TestDroppedDownload
 github.com/mbriggs/grail/examples/once/chat.TestQueuedImport
 github.com/mbriggs/grail/examples/once/chat.TestImportRedelivery
+github.com/mbriggs/grail/examples/once/chat.TestImportStorageFailure
 github.com/mbriggs/grail/examples/once/chat.TestImportTakeover
 github.com/mbriggs/grail/examples/once/chat.TestStalledImport
 github.com/mbriggs/grail/examples/once/chat.TestImportFailures

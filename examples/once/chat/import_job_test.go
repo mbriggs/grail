@@ -1,7 +1,9 @@
 package chat
 
 import (
+	"archive/zip"
 	"bytes"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -268,4 +270,53 @@ func TestImportRedelivery(t *testing.T) {
 		}
 	}
 	checkHistory(t, db, map[string]int{"import_runs WHERE status='completed' AND attempt=2": 1, "import_parts": 0, "messages": 5, "grail_jobs_pending": 0})
+}
+
+func TestImportStorageFailure(t *testing.T) {
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	add := func(name string, data []byte) {
+		t.Helper()
+		f, err := w.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("general.json", []byte(`{"guild":{"id":"100","name":"Makers"},"channel":{"id":"200","type":"GuildTextChat","name":"general"},
+ "messages":[{"id":"300","timestamp":"2024-03-01T09:00:00Z","author":{"id":"1","name":"Mira"},"attachments":[{"fileName":"notes.txt","url":"notes.txt"}]}]}`))
+	add("notes.txt", bytes.Repeat([]byte("a"), 2*partSize))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for name, pos := range map[string]int{"directory": 2, "attachment": 1} {
+		t.Run(name, func(t *testing.T) {
+			db, ctx := exportHistory(t, "discord").db, t.Context()
+			id, err := StartImport(ctx, db, 1, upload("export.zip", b.Bytes()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var data []byte
+			if err := db.QueryRow("DELETE FROM import_parts WHERE position=? RETURNING data", pos).Scan(&data); err != nil {
+				t.Fatal(err)
+			}
+			poll := ImportJobs(db, 3*partSize)
+			if ok, err := poll(ctx); !ok || !errors.Is(err, sql.ErrNoRows) {
+				t.Fatal(ok, err)
+			}
+			checkHistory(t, db, map[string]int{"import_runs WHERE failure='crashed'": 1, "messages": 0, "import_parts": 2})
+			if _, err := db.Exec("INSERT INTO import_parts VALUES(?,?,?)", id, pos, data); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := RetryImport(ctx, db, 1, id); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := poll(ctx); !ok || err != nil {
+				t.Fatal(ok, err)
+			}
+			checkHistory(t, db, map[string]int{"import_runs WHERE status='completed'": 1, "messages": 1, "message_file_parts": 2, "import_parts": 0})
+		})
+	}
 }
