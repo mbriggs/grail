@@ -4,7 +4,16 @@ export function combobox(input, suggestions, choose, cancel) {
   const menu = input.form.querySelector("[role=listbox]")
   const status = input.form.querySelector("[data-lookup-error]")
   const prompt = menu.classList.contains("lexxy-prompt-menu")
-  let pending, selected
+  let pending, selected, caret
+
+  // Emoji choices replace a range ending at the caret. People searches
+  // use the whole field and stay valid when the selection changes.
+  function moved() {
+    return prompt && (input.selectionStart !== caret || input.selectionEnd !== caret)
+  }
+  if (prompt) input.addEventListener("selectionchange", () => {
+    if (moved()) close()
+  })
 
   function close() {
     pending?.abort()
@@ -25,12 +34,13 @@ export function combobox(input, suggestions, choose, cancel) {
 
   function insert(item) {
     close()
-    choose(item.choice)
+    if (!moved()) choose(item.choice)
     input.focus()
   }
 
   input.addEventListener("input", async () => {
     close()
+    caret = input.selectionStart
     if (status) status.textContent = ""
     pending = new AbortController()
     const {signal} = pending
@@ -70,6 +80,7 @@ export function combobox(input, suggestions, choose, cancel) {
   input.addEventListener("blur", close)
   input.addEventListener("keydown", event => {
     if (event.isComposing) return
+    if (moved()) close()
     if (event.key === "Escape") {
       if (selected || pending && !pending.signal.aborted) close()
       else cancel?.()

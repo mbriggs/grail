@@ -143,6 +143,9 @@ try {
   await option("Jason").waitFor()
   const matches = await page.getByRole("option").allInnerTexts()
   assert.deepEqual(matches.map(name=>name.trim()),["Jason","Alex Jason","Ajas"])
+  // People suggestions match the whole field, even after a caret move.
+  await ping.press("ArrowLeft")
+  assert.equal(await ping.evaluate(input=>input.selectionStart),2)
   await ping.press("Enter")
   const chip = name=>page.getByRole("button",{name:"Remove "+name,exact:true})
   await chip("Jason").waitFor()

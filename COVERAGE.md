@@ -8645,8 +8645,11 @@ current user's avatar. A third boost from another author leaves the index
 query count unchanged. A connected room's boost write used seven SQLite
 calls instead of twelve with the redirect and list read. Both frames
 and the minimal delete request return 404 after membership removal.
-TestBrowserComposer passed in Chromium and Once passed five boost tests
-with 84 assertions.
+In both live apps, Left then Tab after “Yes :ca” produced “Yes :campfire:a”.
+TestBrowserBoostPrompt verifies that changing the selection dismisses
+the menu and Tab moves focus. With the caret in place, Tab still accepts
+the suggestion. Rails Campfire’s boost controller, boosting and custom
+emoji browser suites passed 160 assertions in 15 cases.
 
 TestMessageFanout counted 11 SQLite calls to post with either one or
 1,025 recipients. Replacing the directory batch with individual writes
