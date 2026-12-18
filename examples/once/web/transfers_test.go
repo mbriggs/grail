@@ -45,6 +45,9 @@ func TestSessionTransfer(t *testing.T) {
 	fields := url.Values{"_method": {"PUT"}}
 	visitor.Post(prefix+token, fields, 403)
 	fields.Set("authenticity_token", webtest.Token(t, form))
+	fields.Set("token", token)
+	visitor.Post(prefix+"invalid?token="+url.QueryEscape(token), fields, 400)
+	fields.Set("token", "invalid")
 	visitor.Post(prefix+"invalid", fields, 400)
 	visitor.Get("/session", 302)
 	response := visitor.Post(prefix+token, fields, 302)

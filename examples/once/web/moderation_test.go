@@ -252,6 +252,11 @@ func TestAccountMembers(t *testing.T) {
 		t.Fatal(edit.Body.String())
 	}
 	csrf = webtest.Token(t, edit)
+	// Even an administrator cannot write through the profile route.
+	for _, method := range []string{"PATCH", "PUT", "DELETE"} {
+		admin.Post("/users/2", fields(csrf, method, "administrator"), 405)
+	}
+	admin.Get(other, 405)
 	if strings.Contains(edit.Body.String(), "account[verify_email_addresses]") {
 		t.Fatal("offered verification without email")
 	}

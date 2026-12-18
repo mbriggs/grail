@@ -93,6 +93,9 @@ func TestCustomEmoji(t *testing.T) {
 	}
 	guest := webtest.New(t, app, origin)
 	guest.Get(path+"/1", 302)
+	guest.Get(path+"/bad", 302)
+	member.Get(path+"/bad?id=1", 404)
+	remove(member, path+"/bad?id=1", 404)
 	const picker = "/autocompletable/custom_emojis?filter=WAVE"
 	guest.Get(picker, 302)
 	prompt := stdhtml.UnescapeString(member.Get(picker, 200).Body.String())

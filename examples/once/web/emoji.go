@@ -27,7 +27,10 @@ func (c CustomEmojis) actions() web.Actions {
 }
 
 func (*CustomEmojis) Filters() web.Filters[*CustomEmojis] {
-	return web.Filters[*CustomEmojis]{{Before: (*CustomEmojis).permissions, Only: []string{"Index", "Create"}}}
+	return web.Filters[*CustomEmojis]{
+		{Before: (*CustomEmojis).permissions, Only: []string{"Index", "Create"}},
+		{Before: (*CustomEmojis).RequireID, Only: []string{"Show", "Destroy"}},
+	}
 }
 
 func (c *CustomEmojis) permissions(ctx context.Context) (web.Response, error) {
@@ -54,11 +57,7 @@ func (c *CustomEmojis) Index(ctx context.Context) (emojiList, error) {
 }
 
 func (c *CustomEmojis) Show(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	emoji, err := domain.CustomEmojis.Find(ctx, c.DB, id)
+	emoji, err := domain.CustomEmojis.Find(ctx, c.DB, c.ResourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -113,9 +112,5 @@ func (c *CustomEmojis) add(ctx context.Context, name string) error {
 }
 
 func (c *CustomEmojis) Destroy(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	return c.moderated(emojiPath, domain.RemoveEmoji(ctx, c.DB, c.UserID, id))
+	return c.moderated(emojiPath, domain.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
 }

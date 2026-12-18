@@ -186,6 +186,10 @@ func TestMessageAdministration(t *testing.T) {
 	}
 	write(author, "POST", "/rooms/1/messages", "original", 303)
 	reader.Get(path, 200)
+	reader.Get(path+"?room=999&id=999", 200)
+	for _, malformed := range []string{"/rooms/bad/messages/1", "/rooms/1/messages/bad"} {
+		reader.Get(malformed+"?room=1&id=1", 404)
+	}
 	reader.Get(path+"/edit", 403)
 	author.Get(path+"/edit", 200)
 	admin.Get(path+"/edit", 200)

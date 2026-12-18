@@ -34,6 +34,7 @@ func (*Imports) Filters() web.Filters[*Imports] {
 	return web.Filters[*Imports]{
 		{Before: (*Imports).requireAdmin},
 		{Before: (*Imports).running, Except: []string{"Show"}},
+		{Before: (*Imports).RequireID, Only: []string{"Show", "Retry"}},
 	}
 }
 
@@ -76,11 +77,7 @@ func (c *Imports) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Imports) Retry(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	return c.progress(domain.RetryImport(ctx, c.DB, c.UserID, id))
+	return c.progress(domain.RetryImport(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *Imports) progress(id int64, err error) (web.Response, error) {
@@ -88,11 +85,7 @@ func (c *Imports) progress(id int64, err error) (web.Response, error) {
 }
 
 func (c *Imports) Show(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	run, err := domain.ImportProgress(ctx, c.DB, id)
+	run, err := domain.ImportProgress(ctx, c.DB, c.ResourceID)
 	if err != nil {
 		return nil, err
 	}

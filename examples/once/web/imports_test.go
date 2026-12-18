@@ -34,6 +34,8 @@ func TestImportAdministration(t *testing.T) {
 	ctx := t.Context()
 	client := webtest.New(t, app, "http://once.test")
 	client.Get(importsPath+"/new", 302)
+	const invalid = importsPath + "/bad"
+	client.Get(invalid, 302)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
 	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
 	fields := url.Values{"authenticity_token": {csrf}}
@@ -41,6 +43,8 @@ func TestImportAdministration(t *testing.T) {
 	client.Post(importsPath, fields, 400)
 	client.Do(webtest.Multipart(t, importsPath, fields, bad, bad), 400)
 	client.Get(importsPath+"/999", 404)
+	client.Get(invalid, 404)
+	client.Post(invalid+"/retry", fields, 404)
 	const show = importsPath + "/1"
 	for range 2 {
 		if loc := client.Do(webtest.Multipart(t, importsPath, fields, bad), 302).Header().Get("Location"); loc != show {
@@ -50,6 +54,11 @@ func TestImportAdministration(t *testing.T) {
 	if loc := client.Get(importsPath+"/new", 302).Header().Get("Location"); loc != show {
 		t.Fatal(loc)
 	}
+	// A running import takes precedence over looking up the retry target.
+	if loc := client.Post(invalid+"/retry", fields, 302).Header().Get("Location"); loc != show {
+		t.Fatal(loc)
+	}
+	client.Get(invalid+"?id=1", 404)
 	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") != "60" {
 		t.Fatal(p.Body.String())
 	}
@@ -90,6 +99,8 @@ func TestImportAdministration(t *testing.T) {
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
 	fields.Set("authenticity_token", webtest.Token(t, client.Get("/users/me/profile", 200)))
 	client.Get(show, 403)
+	client.Get(invalid, 403)
+	client.Post(invalid+"/retry", fields, 403)
 	client.Get(importsPath+"/new", 403)
 	client.Post(show+"/retry", fields, 403)
 	client.Do(webtest.Multipart(t, importsPath, fields, bad), 403)
