@@ -54,6 +54,7 @@ func (b Body) Linked() template.HTML {
 }
 
 type Post struct {
+	Unreadable                  bool
 	RoomName, Avatar            string
 	CreatedAt                   int64
 	ID, RoomID, CreatorID       int64
@@ -400,8 +401,10 @@ func (ref MessageRef) lookup(ctx context.Context, db sqlite.DB) (MessageDetail, 
 	return MessageDetail{Post: post, CanAdminister: allowed, HasEmoji: hasEmoji}, row.source, err
 }
 
+// Find returns the authorized card with ErrBody when only the stored
+// text is unreadable. Callers that need the actual body must reject it.
 func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, error) {
-	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
+	detail, err := sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
 		detail, source, err := ref.lookup(ctx, db)
 		if err != nil {
 			return MessageDetail{}, err
@@ -411,6 +414,10 @@ func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, erro
 		detail.Post = posts[0]
 		return detail, err
 	})
+	if err == nil && detail.Post.Unreadable {
+		return detail, ErrBody
+	}
+	return detail, err
 }
 
 // Editor checks permission before reading rich text. File messages offer
@@ -427,10 +434,14 @@ func (ref MessageRef) Editor(ctx context.Context, db *sql.DB) (MessageDetail, er
 		if detail.Post.Filename != "" {
 			return detail, nil
 		}
-		a := attachments{host: ref.Host, stored: true}.withMedia()
+		a := attachments{host: ref.Host, stored: true, cards: []Post{detail.Post}}.withMedia()
 		bodies, err := a.resolve(ctx, db, func(int) int64 { return ref.Room }, []string{source})
 		if err != nil {
 			return MessageDetail{}, err
+		}
+		if a.cards[0].Unreadable {
+			detail.Post = a.cards[0]
+			return detail, nil
 		}
 		editor, err := bodies[0].editable()
 		detail.Editor = string(editor.HTML)

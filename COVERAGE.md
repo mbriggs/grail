@@ -8480,6 +8480,14 @@ controller cases passed for member, administrator and bot access
 where loading the editor blocked both permission checks and deletion
 for a deeply nested message. Removal only needs the ID.
 
+A [forced presentation failure](examples/campfire/testdata/grail_presentation_test.rb)
+left a blank card in Rails and kept both neighbors and the editor available
+(30 assertions). TestUnreadableMessage first returned 500 on history.
+Campfire shows **Message unavailable** so readers can distinguish a
+damaged import from an empty post. It preserves the source until an
+authorized edit or deletion. [Two Chromium sessions](examples/campfire/web/testdata/repair-messages.mjs)
+saw one replacement and one deletion without reloading.
+
 SQLite renders inside the write transaction. TestTurboChangeRenderFailure
 checks that a missing template leaves the response untouched for a
 generic 500. The test caught an overlay that committed

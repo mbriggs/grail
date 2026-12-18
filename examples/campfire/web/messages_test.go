@@ -789,3 +789,43 @@ func checkAttachmentEditor(t *testing.T, body string, frame bool) {
 		t.Fatalf("wrong attachment editor controls for frame=%t", frame)
 	}
 }
+
+func TestUnreadableMessage(t *testing.T) {
+	db, token, other := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, reader := signedIn(t, app, token), signedIn(t, app, other)
+	const path = "/rooms/1/messages/2"
+	csrf := webtest.Token(t, writer.Get("/rooms/1", 200))
+	for _, item := range []string{"beforeitem", "brokenitem", "afteritem"} {
+		writer.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Batchtest " + item}}, 303)
+	}
+	bad := strings.Repeat("<div>", 110) + "private caption"
+	if _, err := db.Exec("UPDATE messages SET body=? WHERE id=2", bad); err != nil {
+		t.Fatal(err)
+	}
+	for _, url := range []string{"/rooms/1/messages", "/rooms/1", "/searches?q=Batchtest", path} {
+		page := reader.Get(url, 200).Body.String()
+		if !strings.Contains(page, "Message unavailable") || strings.Contains(page, "private caption") {
+			t.Errorf("missing placeholder or leaked original in %s", url)
+		}
+		if url != path && (!strings.Contains(page, "beforeitem") || !strings.Contains(page, "afteritem")) {
+			t.Errorf("lost neighboring messages in %s", url)
+		}
+	}
+	reader.Get(path+"/edit", 403)
+	edit := writer.Get(path+"/edit", 200).Body.String()
+	if !strings.Contains(edit, "Replace") || !strings.Contains(edit, "Delete message") || strings.Contains(edit, "private caption") {
+		t.Fatal("missing repair controls or exposed source")
+	}
+	stored, err := chat.Messages.Find(t.Context(), db, 2)
+	if err != nil || stored.Body != bad {
+		t.Fatal("presentation changed the stored source", err)
+	}
+	writer.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {csrf}, "message[body]": {"Recovered"}}, 302)
+	if page := reader.Get(path, 200).Body.String(); !strings.Contains(page, "Recovered") || strings.Contains(page, "Message unavailable") {
+		t.Fatal("repair did not replace the placeholder")
+	}
+}

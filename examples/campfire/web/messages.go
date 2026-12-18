@@ -165,7 +165,11 @@ func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) Show(ctx context.Context) (chat.MessageDetail, error) {
-	return c.ref.Find(ctx, c.DB)
+	detail, err := c.ref.Find(ctx, c.DB)
+	if err == chat.ErrBody && detail.Post.Unreadable {
+		return detail, nil
+	}
+	return detail, err
 }
 
 func (c *Messages) loadEditor(ctx context.Context) (web.Response, error) {

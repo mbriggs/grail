@@ -244,12 +244,18 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) 
 		}
 		if err != nil {
 			bad, ok := errors.AsType[*richtext.ScanError](err)
-			if !ok || a.cards == nil || a.cards[bad.Index].Filename == "" {
+			if !ok || a.cards == nil {
 				return nil, err
 			}
-			// The file renders independently of its caption. Never expose
-			// the malformed markup or suppress errors on writes or reindex.
-			report.Send(ctx, err, report.Options{Source: "campfire.caption"})
+			// Only a display card can substitute a placeholder. Writes,
+			// bot history and reindexing require the actual text.
+			card := &a.cards[bad.Index]
+			source := "campfire.caption"
+			if card.Filename == "" {
+				card.Unreadable = true
+				source = "campfire.message"
+			}
+			report.Send(ctx, err, report.Options{Source: source})
 		}
 		docs = append(docs, doc)
 	}

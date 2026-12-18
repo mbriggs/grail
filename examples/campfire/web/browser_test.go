@@ -503,3 +503,13 @@ func TestBrowserInlineEditor(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserRepairMessages(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, reader := twoReaders(t)
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ VALUES(1,1,?1,'repair',1),(1,1,?1,'remove',2)`, strings.Repeat("<div>", 110)+"private import"); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "repair-messages", admin, reader)
+}

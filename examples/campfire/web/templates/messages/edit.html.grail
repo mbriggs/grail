@@ -15,6 +15,9 @@
 		{% if data.Post.Filename != "" %}
 			{% render "messages/attachment", data.Post %}
 		{% else %}
+			{% if data.Post.Unreadable %}
+				<p>Message unavailable. Replace its contents below or delete the message.</p>
+			{% end %}
 			{% render "shared/form", view.Submission(view.MessagePath(data.Post), "PATCH") do %}
 				<label for="edit_body_{{ data.Post.ID }}">Edit message</label>
 				<textarea{% if view.EditError != "" %} aria-invalid="true"{% end %} id="edit_body_{{ data.Post.ID }}" aria-describedby="edit_error_{{ data.Post.ID }}" autofocus name="message[body]" required>

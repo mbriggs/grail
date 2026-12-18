@@ -767,6 +767,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestProfileSections
 github.com/mbriggs/grail/examples/campfire/web.TestProfileStaging
 github.com/mbriggs/grail/examples/campfire/web.TestMessageAdministration
 github.com/mbriggs/grail/examples/campfire/web.TestMessageEditFrame
+github.com/mbriggs/grail/examples/campfire/web.TestUnreadableMessage
 github.com/mbriggs/grail/examples/campfire/web.TestMessageEditRollback
 github.com/mbriggs/grail/examples/campfire/web.TestTurboChangeRenderFailure
 github.com/mbriggs/grail/examples/campfire/web.TestCustomEmoji

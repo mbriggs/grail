@@ -716,6 +716,11 @@ Losing access during an upload prevents the edit and its broadcast.
 **View message** works without JavaScript. Choose **Back to room** to
 return to that message in context, even if newer posts have arrived.
 
+If an imported post has text that Campfire cannot parse, readers see
+**Message unavailable**. The author or an administrator can choose
+**Edit message** to replace the text or delete the post. The editor starts
+empty. Viewing the post leaves the original content intact.
+
 Paste a public link to request a preview. Campfire sends the URL to
 the destination and checks the optional image. It asks fxtwitter.com
 for Twitter and X posts. Readers load the image directly. A slow or
@@ -1018,7 +1023,7 @@ bin/rails test test/bin/boot_test.rb test/script/admin/reset_password_test.rb
 bin/rails test test/mailers test/integration/content_security_policy_test.rb test/middleware/uploaded_script_guard_test.rb
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/grail_account_mail_test.rb
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
-for probe in composer setup_trace room_routes search search_browser moderation moderation_browser attachment_edit sound sound_browser code badge ping visibility notification scroll upload; do
+for probe in composer setup_trace room_routes search search_browser moderation moderation_browser attachment_edit presentation bot_upload sound sound_browser code badge ping visibility notification scroll upload; do
   bundle exec ruby -Itest "../grail/examples/campfire/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/sidebar_test.rb

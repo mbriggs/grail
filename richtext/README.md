@@ -74,9 +74,9 @@ document and a `*richtext.ScanError` with the source index. Check the
 error before rendering. You can continue to later records or break early.
 The loop verifies each distinct token once, even across a failed record.
 
-[Campfire](../examples/campfire/chat/mentions.go) can still show a file
-when its hidden caption is unreadable. It stops on a malformed text
-message and rejects all parse failures during reindexing.
+[Campfire](../examples/campfire/chat/mentions.go) shows a file even if
+its caption is unreadable. A damaged text message gets a placeholder.
+Writes and reindexing still reject parse failures.
 
 For Rails data, verify the signed Global ID with the original verifier
 settings and the `attachable` purpose. Keep the full ID during lookup.
