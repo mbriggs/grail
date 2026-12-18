@@ -28,6 +28,9 @@ func TestMessagePrivileges(t *testing.T) {
 	denied := func(v accounts.Viewer) {
 		t.Helper()
 		ref := MessageRef{Room: 1, ID: 1, Viewer: v}
+		if allowed, err := ref.CanEdit(ctx, db); err != nil || allowed {
+			t.Error("preflight", allowed, err)
+		}
 		detail, err := ref.Find(ctx, db)
 		if err != nil || detail.CanAdminister || detail.Editor != "" {
 			t.Error("editor", detail.CanAdminister, err)
@@ -41,6 +44,10 @@ func TestMessagePrivileges(t *testing.T) {
 		}
 	}
 	admin := role("administrator")
+	ref := MessageRef{Room: 1, ID: 1, Viewer: admin}
+	if allowed, err := ref.CanEdit(ctx, db); err != nil || !allowed {
+		t.Fatal("admin edit", allowed, err)
+	}
 	member := role("member")
 	denied(admin)
 	role("administrator")

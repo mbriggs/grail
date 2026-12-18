@@ -24,6 +24,7 @@ type BotAccess struct {
 	web.Controller
 	DB       *sql.DB
 	Room     int64
+	actor    int64
 	key      string
 	byHeader bool
 	target   chat.BotMessage
@@ -71,6 +72,7 @@ func (c *BotAccess) authenticate(ctx context.Context) (web.Response, error) {
 			return nil, sql.ErrNoRows
 		}
 		c.Room, c.key, c.byHeader = room, key, i == 0
+		c.actor = id
 		if c.Request.PathValue("message") != "" {
 			id, err := web.PathID(c.Request, "message")
 			if err != nil {
@@ -104,6 +106,10 @@ func (c *BotMessages) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) Update(ctx context.Context) (web.Response, error) {
+	ref := chat.MessageRef{Room: c.Room, ID: c.target.ID, Viewer: accounts.Viewer{UserID: c.actor}}
+	if halt, err := authorizeEdit(ctx, c.DB, ref); err != nil || halt != nil {
+		return halt, err
+	}
 	return c.withDraft(ctx, c.replace)
 }
 

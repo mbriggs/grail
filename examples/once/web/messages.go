@@ -74,6 +74,7 @@ func (*Messages) Filters() web.Filters[*Messages] {
 	return web.Filters[*Messages]{
 		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
 		{Before: (*Messages).negotiate},
+		{Before: (*Messages).authorizeUpdate, Only: []string{"Update"}},
 		{Before: (*Messages).input, Only: []string{"Create", "Update"}},
 		{Around: (*Messages).openAttachment, Only: []string{"Create", "Update"}},
 		{Before: (*Messages).loadEditor, Only: []string{"Edit"}},
@@ -146,6 +147,21 @@ func (c *Messages) MessagePath() string {
 	return c.Paths.Nested(c.roomID, "messages").Show(c.ref.ID)
 }
 
+func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Response, error) {
+	allowed, err := ref.CanEdit(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return web.Head(403), nil
+	}
+	return nil, nil
+}
+
+func (c *Messages) authorizeUpdate(ctx context.Context) (web.Response, error) {
+	return authorizeEdit(ctx, c.DB, c.ref)
+}
+
 func (c *Messages) input(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	input, err := web.Permitted(r, messageFields)
@@ -165,17 +181,14 @@ func (c *Messages) input(ctx context.Context) (web.Response, error) {
 		if len(r.MultipartForm.File) != 1 || part == nil || c.FileLimit > 0 && part.Size > int64(c.FileLimit) {
 			return web.Head(400), nil
 		}
-		// Avoid decoding an outsider's upload. Writes recheck under the
-		// writer lock in case membership changes during processing.
-		member, err := chat.Member(ctx, c.DB, c.UserID, c.roomID)
-		if err != nil {
-			return nil, err
-		}
-		if !member {
-			if r.Method == http.MethodPost {
+		if r.Method == http.MethodPost {
+			member, err := chat.Member(ctx, c.DB, c.UserID, c.roomID)
+			if err != nil {
+				return nil, err
+			}
+			if !member {
 				return c.unavailable(), nil
 			}
-			return nil, sql.ErrNoRows
 		}
 		c.draft.Limit = int64(c.FileLimit)
 		c.attachment = part

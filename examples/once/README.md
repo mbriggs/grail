@@ -520,8 +520,10 @@ For text, press Escape to discard the draft or Control/Command + Enter
 to save. For an attachment, the editor shows the file with controls to
 close the editor or delete the message. A multipart PATCH can replace
 the file and change the caption independently. Administrators can
-also edit and delete another member’s post. The server checks access
-again on each write. **View message** works without JavaScript.
+also edit and delete another member’s post. Campfire checks edit access
+before processing a replacement file and again inside the transaction.
+Losing access during an upload prevents the edit and its broadcast.
+**View message** works without JavaScript.
 
 Paste a public link to request a preview. Campfire sends the URL to
 the destination and checks the optional image. It asks fxtwitter.com

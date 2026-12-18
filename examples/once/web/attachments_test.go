@@ -153,6 +153,11 @@ func TestReplaceMessageFile(t *testing.T) {
 		}
 	}
 	edit(reader, "forbidden.txt", 403)
+	// A non-author should never reach attachment validation.
+	edit(reader, "..", 403)
+	edit(author, "..", 422)
+	edit(reader, "file.txt", 403, "duplicate", "caption")
+	edit(author, "file.txt", 400, "duplicate", "caption")
 	reader.Get(file, 404)
 	edit(author, "first.txt", 302)
 	check("first.txt", "Keep me")

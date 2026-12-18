@@ -321,14 +321,31 @@ func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, erro
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) { return ref.find(ctx, db) })
 }
 
-func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
-	var row postRow
-	var allowed bool
-	err := sqlite.ScanRow(ctx, db, postFields+`,m.creator_id=viewer.id OR (? AND viewer.role='administrator')
- FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id`+accounts.AvatarJoins+`
+const editPermission = `m.creator_id=viewer.id OR (? AND viewer.role='administrator')`
+const viewerScope = `
  JOIN memberships a ON a.room_id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Viewer.Administrator, ref.Room, ref.ID, ref.Viewer.UserID}, row.fields(&allowed)...)
+ WHERE m.room_id=? AND m.id=? AND viewer.id=?`
+
+func (ref MessageRef) viewerArgs() []any {
+	return []any{ref.Viewer.Administrator, ref.Room, ref.ID, ref.Viewer.UserID}
+}
+
+// CanEdit checks access before processing a submission. The write checks
+// again under the writer lock in case privileges changed during the upload.
+func (ref MessageRef) CanEdit(ctx context.Context, db sqlite.DB) (bool, error) {
+	const query = "SELECT " + editPermission + " FROM messages m" + viewerScope
+	var allowed bool
+	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), &allowed)
+	return allowed, err
+}
+
+func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
+	const query = postFields + "," + editPermission + `
+ FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + viewerScope
+	var row postRow
+	var allowed bool
+	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), row.fields(&allowed)...)
 	if err != nil {
 		return MessageDetail{}, err
 	}

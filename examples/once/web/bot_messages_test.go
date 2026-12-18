@@ -173,6 +173,15 @@ func TestBotEdits(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'unchanged','owner',1)"); err != nil {
 		t.Fatal(err)
 	}
+	rejectUnread := func(target string, status int) {
+		t.Helper()
+		body := &onRead{strings.NewReader("replacement"), func() { t.Errorf("read unauthorized edit at %s", target) }}
+		req := httptest.NewRequest("PATCH", api+target, body)
+		req.Header.Set("Authorization", "Bearer "+bot.Key())
+		client.Do(req, status)
+	}
+	rejectUnread("/2", 403)
+	rejectUnread("/999", 404)
 	for _, method := range []string{"PATCH", "DELETE"} {
 		send(method, api+"/2", "foreign", 403)
 		send(method, "/rooms/2/bot/messages/1", "wrong room", 404)

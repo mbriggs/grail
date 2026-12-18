@@ -7229,12 +7229,15 @@ and statement counts. The SQLite viewer is a read-only projection.
 
 ### Message administration
 
-Once checks Current.user.can_administer? before edit, update and destroy
-(25 message controller cases, 186 assertions). TestMessagePrivileges
-reproduced promotion granting all three operations to an earlier request.
-MessageRef now takes the authenticated Viewer. The creator check stays
-independent. Moderators need both the authenticated and current roles.
-SQLite, bot edits, Chromium composer and identity checks passed under race.
+Once checks Current.user.can_administer? before processing edits
+(56 message and bot controller cases, 291 assertions). Before the fix,
+TestBotEdits read rejected bodies and TestReplaceMessageFile returned
+400 for duplicate captions from a reader. Browser forms now check edit
+permission before field binding and bots before reading the body.
+This costs one permission query per update, replacing the membership
+query on browser file edits. Moderators need both the authenticated
+and current roles. Removing the writer check let unauthorized updates
+and deletes reach the renderer in TestMessagePrivileges.
 
 ### Editor frame selection
 
