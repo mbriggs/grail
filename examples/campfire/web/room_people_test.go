@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -19,6 +20,23 @@ func addPerson(t *testing.T, db *sql.DB, name string, i int) {
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO users(name,email_address,password_digest) VALUES(?,?,'unused')`, name, fmt.Sprintf("picker%d@example.org", i)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestBrowserGroupPing(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, ada, david := roomMembers(t, "David")
+	ctx := t.Context()
+	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jason, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{
+		Name: "Jason", Email: "jason@example.org", Password: "other secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "group-ping", ada, david, jason)
 }
 
 func TestBrowserRoomPeople(t *testing.T) {

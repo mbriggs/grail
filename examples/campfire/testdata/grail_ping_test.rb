@@ -33,6 +33,37 @@ class GrailPingTest < ApplicationSystemTestCase
     page.driver.browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
   end
 
+  test "both recipients see their own ping label without leaving the room" do
+    recipients = %w[david jason]
+    recipients.each do |name|
+      using_session(name) do
+        sign_in "#{name}@37signals.com"
+        join_room rooms(:hq)
+      end
+    end
+
+    sign_in "kevin@37signals.com"
+    visit new_rooms_direct_url
+    recipients.each do |name|
+      find("#ping_people").send_keys(name)
+      find("suggestion-option", text: name.capitalize).click
+      assert_selector "select[name='user_ids[]'] option:checked[value='#{users(name.to_sym).id}']", visible: :all
+      assert_no_selector "suggestion-option"
+    end
+    find("button[type=submit]").click
+    assert_selector "a.direct__new"
+    room = Rooms::Direct.find(current_path.split("/").last)
+    assert_current_path room_path(room)
+    recipients.each do |name|
+      using_session(name) do
+        link = find("a.direct[href='#{room_path(room)}']")
+        assert_current_path room_path(rooms(:hq))
+        initials = link.find(".direct__author").text.delete_prefix("Ping with").strip.split("+")
+        assert_equal name == "david" ? %w[J K] : %w[D K], initials.sort
+      end
+    end
+  end
+
   test "enter prefers a matching first name over an earlier surname" do
     users(:david).update!(name: "Alex Jason")
     sign_in "kevin@37signals.com"

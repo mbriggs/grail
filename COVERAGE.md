@@ -8142,7 +8142,10 @@ different session metadata. TestBrowserRoomPeople now checks the
 remaining selection and opens the new ping after confirmation.
 
 The [Rails picker and settings probes](examples/campfire/testdata/grail_ping_test.rb)
-passed 33 assertions. TestStalePingSelection caught the active directory
+passed 50 assertions. In both apps the two recipients saw their own
+group labels without leaving the room. TestBrowserGroupPing passed
+three times under race and missed Jason’s A+D link when an overlay
+skipped his directory broadcast. TestStalePingSelection caught the active directory
 dropping a participant after both ban and deactivation. Existing pings
 now read retained memberships in the same snapshot as viewer access.
 New pings still require active recipients. At 1280 and 375 px Chromium
