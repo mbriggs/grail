@@ -175,6 +175,7 @@ func TestProductRequests(t *testing.T) {
 	db := storeDB(t)
 	b := browser{handler: web.Routes(db)}
 	ctx := t.Context()
+	b.request(t, "GET", "/products?locale=fr&q=%ZZ", nil, 400)
 	b.request(t, "GET", "/products/new", nil, 200)
 	data := url.Values{"product[name]": {" <b>Black tea</b> "}, "product[inventory_count]": {"-1"}, "product[id]": {"99"}}
 	b.request(t, "POST", "/products", data, 422)

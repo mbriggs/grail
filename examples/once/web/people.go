@@ -30,7 +30,7 @@ func (c People) actions() web.Actions {
 }
 
 func (c *People) Index(ctx context.Context) (accounts.PeoplePage, error) {
-	page, err := pageNumber(c.Request.URL.Query())
+	page, err := pageNumber(c.Query)
 	if err != nil {
 		return accounts.PeoplePage{}, err
 	}

@@ -43,7 +43,7 @@ func productNotice(verb string, product inventory.Product) string {
 
 func (c *productsController) Index(ctx context.Context) (web.Response, error) {
 	c.Title = "Inventory"
-	p := productIndex{Search: strings.TrimSpace(c.Request.URL.Query().Get("q"))}
+	p := productIndex{Search: strings.TrimSpace(c.Query.Get("q"))}
 	products := inventory.Products
 	q := products.Order(products.Name.Asc(), products.ID.Asc())
 	if p.Search != "" {
@@ -125,7 +125,7 @@ func (*productsController) Filters() web.Filters[*productsController] {
 	}, {
 		Only: []string{"New", "Create", "Edit", "Update"},
 		Before: func(c *productsController, ctx context.Context) (web.Response, error) {
-			c.Copy = locale.For(c.Request.URL.Query().Get("locale"))
+			c.Copy = locale.For(c.Query.Get("locale"))
 			return nil, nil
 		},
 	}}

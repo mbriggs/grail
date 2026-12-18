@@ -392,6 +392,17 @@ calling an action. [Campfire](../examples/campfire/web/profile.go) uses
 `web.Dispatch` after authentication to supply a viewer and handle the
 returned error itself. Either guard can return early.
 
+Read query parameters from `c.Query`. For example, Stockroom uses
+`c.Query.Get("q")` for the search box. Use `c.Query["id"]` to see all
+values in order, or `params.Scalar[int64](c.Query["id"])` to require
+one integer. Route parameters and form fields stay separate.
+
+Dispatch parses the query once before controller filters. Invalid escapes,
+unescaped semicolons, invalid UTF-8 and NUL bytes return HTTP 400. Treat
+`c.Query` as read-only. It is nil for an empty query. To build a next-page
+link, [copy the values](../examples/once/web/mentions.go) before calling
+`Set`. Plain HTTP handlers still choose how to parse the query.
+
 Return `c.Redirect("/products"), nil` for a local redirect. The default
 is 302 for GET and HEAD and 303 otherwise. Direct handlers can call
 `web.Redirect(w, r, path, status)`. Only root-relative paths are accepted.

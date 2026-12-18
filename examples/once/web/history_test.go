@@ -79,6 +79,7 @@ func TestMessageHistory(t *testing.T) {
 	client.Get(path+"?before=1", 204)
 	client.Get(path+"?after=84", 204)
 	client.Get(path+"?before=100", 404)
+	client.Get(path+"?before=%ZZ", 400)
 	for _, q := range []string{"?around=42&before=1", "?around=1&after=2", "?around=0", "?before=-1", "?before=1&before=2", "?after=3&before=4"} {
 		client.Get(path+q, 400)
 	}

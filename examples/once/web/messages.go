@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/mbriggs/grail/cache"
@@ -110,7 +111,7 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 
 func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	h := chat.History{Host: c.Request.Host, Room: c.roomID, Viewer: c.UserID}
-	if !historyCursor(c.Request, &h) {
+	if !historyCursor(c.Query, &h) {
 		return web.Head(400), nil
 	}
 	posts, err := h.Page(ctx, c.DB)
@@ -275,8 +276,7 @@ func RenderUpdate() func(chat.Post) ([]byte, error) {
 	return replacePost.Renderer(loadViews(replacePost).Snapshot(), ApplicationHelper{})
 }
 
-func historyCursor(r *http.Request, h *chat.History) bool {
-	q := r.URL.Query()
+func historyCursor(q url.Values, h *chat.History) bool {
 	selected := false
 	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After, "around": &h.Around} {
 		if q.Has(name) {

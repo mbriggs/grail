@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
+	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/mbriggs/grail/internal/view"
 )
@@ -18,7 +21,8 @@ import (
 // only dependencies and immutable defaults on the value passed to Action.
 type Controller struct {
 	Request    *http.Request
-	ResourceID int64 // Set by the optional RequireID filter.
+	Query      url.Values // Read-only query parameters at dispatch. Nil for an empty query.
+	ResourceID int64      // Set by the optional RequireID filter.
 	Views      *ViewSet
 	snapshot   *ViewSnapshot
 	out        *buffer
@@ -43,9 +47,10 @@ func (c *Controller) Header() http.Header {
 
 func (c *Controller) currentRequest() *http.Request { return c.Request }
 
-func (c *Controller) setRequest(r *http.Request, out *buffer) {
+func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) {
 	c.out = out
 	c.Request = r
+	c.Query = query
 	c.ResourceID = 0
 	if c.Views != nil {
 		c.snapshot = c.Views.Snapshot()
@@ -56,9 +61,13 @@ func (c *Controller) setRequest(r *http.Request, out *buffer) {
 // Use Stream for a large body and a direct handler for upgrades.
 type Response func(http.ResponseWriter) error
 
+type requestSetter interface {
+	setRequest(*http.Request, url.Values, *buffer)
+}
+
 type controller interface {
+	requestSetter
 	currentRequest() *http.Request
-	setRequest(*http.Request, *buffer)
 	ViewSnapshot() *ViewSnapshot
 }
 type controllerPointer[C any] interface {
@@ -70,7 +79,7 @@ type controllerPointer[C any] interface {
 // Check this method alone since the value can shadow ViewSnapshot.
 func checkController[C any]() error {
 	t := reflect.TypeFor[C]()
-	if t.Implements(reflect.TypeFor[interface{ setRequest(*http.Request, *buffer) }]()) {
+	if t.Implements(reflect.TypeFor[requestSetter]()) {
 		return fmt.Errorf("web: %v must embed its controller by value", t)
 	}
 	return nil
@@ -143,13 +152,42 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	query, ok := controllerQuery(r.URL.RawQuery)
+	if !ok {
+		w.WriteHeader(http.StatusBadRequest)
+		return nil
+	}
 	out := newBuffer(w)
-	controller.setRequest(r, out)
+	controller.setRequest(r, query, out)
 	response, err := action(controller, ctx)
 	if err != nil {
 		return err
 	}
 	return out.send(ctx, w, response)
+}
+
+// URL.Query silently drops malformed pairs. A partial query can turn
+// a scoped read into an unfiltered one or hide a key from a filter.
+func controllerQuery(raw string) (url.Values, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return nil, false
+	}
+	valid := func(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+	for key, items := range values {
+		if !valid(key) {
+			return nil, false
+		}
+		for _, item := range items {
+			if !valid(item) {
+				return nil, false
+			}
+		}
+	}
+	return values, true
 }
 
 // Head returns an empty response with the given final HTTP status.

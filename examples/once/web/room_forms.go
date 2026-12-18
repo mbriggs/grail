@@ -95,7 +95,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 
 func (c *RoomForms) form(ctx context.Context, room chat.Room) (roomForm, error) {
 	form := roomForm{Editable: room.ID == 0, Open: c.Kind == chat.Open, Name: room.Name, Direct: c.Kind == chat.Direct, Action: string(c.Paths), Method: "POST"}
-	if form.Direct && room.ID == 0 && c.Request.Method != http.MethodPost && !c.Request.URL.Query().Has("list") {
+	if form.Direct && room.ID == 0 && c.Request.Method != http.MethodPost && !c.Query.Has("list") {
 		form.Ping = true
 		return form, nil
 	}

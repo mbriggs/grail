@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -59,5 +60,38 @@ func BenchmarkRouteFilter(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestControllerQuery(t *testing.T) {
+	// The Show filter would return 404 for the missing path ID if reached.
+	actions := BindActions(productActions{}, Methods[*productActions]{Show: (*productActions).read})
+	for _, raw := range []string{"before=%ZZ", "before=3&after=%", "key=1;key=2", "%ff=x", "name=one&name=%ff", "%00=val", "key=%00"} {
+		r := httptest.NewRequest("GET", "/?"+raw, nil)
+		w := httptest.NewRecorder()
+		actions.Show(w, r)
+		if w.Code != 400 || w.Body.Len() != 0 {
+			t.Errorf("query %q returned %d %q", raw, w.Code, w.Body)
+		}
+	}
+	for _, raw := range []string{"q=red+tea&id=1&id=2&extra=a%3Bb", ""} {
+		r := httptest.NewRequest("POST", "/?"+raw, nil)
+		r.SetPathValue("id", "7")
+		r.PostForm = map[string][]string{"id": {"8"}}
+		w := httptest.NewRecorder()
+		base := Controller{Query: map[string][]string{"id": {"base"}}}
+		err := Dispatch(w, r, base, func(c *Controller, _ context.Context) (Response, error) {
+			if raw == "" {
+				if len(c.Query) != 0 {
+					t.Error(c.Query)
+				}
+			} else if c.Query.Get("q") != "red tea" || c.Query.Get("extra") != "a;b" || !slices.Equal(c.Query["id"], []string{"1", "2"}) {
+				t.Error(c.Query)
+			}
+			return Head(204), nil
+		})
+		if err != nil || w.Code != 204 || base.Query.Get("id") != "base" {
+			t.Fatal(w.Code, err, base.Query)
+		}
 	}
 }

@@ -31,7 +31,7 @@ type results struct {
 }
 
 func (c *Searches) Index(ctx context.Context) (results, error) {
-	page := results{Input: c.Request.URL.Query().Get("q")}
+	page := results{Input: c.Query.Get("q")}
 	if query := chat.SearchQuery(page.Input); strings.TrimSpace(query) != "" {
 		page.Query = query
 	}

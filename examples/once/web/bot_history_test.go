@@ -104,6 +104,11 @@ func TestBotHistory(t *testing.T) {
 	get(api+"?before=83", true, 404)
 	get(api+"?after=1&before=3", true, 400)
 	get(api+"?after=1&after=2", true, 400)
+	get(api+"?after=%ZZ", true, 400)
+	get(api+"?before=43&after=%ZZ", true, 400)
+	if w := get("/rooms/1/messages?bot_key=private;ignored", false, 400); w.Header().Get("Location") != "" {
+		t.Fatal("malformed bot credential reached the login redirect")
+	}
 	// Edits by other writers need not touch the message timestamp.
 	if _, err := db.Exec(`UPDATE messages SET body='Edited by another writer' WHERE id=82;
  UPDATE users SET name='New bot name' WHERE id=3`); err != nil {

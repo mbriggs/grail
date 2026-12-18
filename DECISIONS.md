@@ -3467,6 +3467,22 @@ Dropping input errors and echoing an unlabelled secret each failed
 TestTaggedEdit. TestVerifiedSignup and 18 Once signup and first-run
 tests passed.
 
+### D128. Parse controller queries once
+
+Stockroom reads locale and search text. Campfire checks for bot credentials
+before using message cursors. Repeated `URL.Query()` calls silently lost
+malformed fields. Give filters and actions one validated `c.Query` at
+dispatch, even when the action ignores the query. Keep repeated values
+for explicit scalar or list handling. Direct handlers retain control
+over opaque or binary queries.
+
+Application line counts stayed flat. The password scaffold changed one
+expression. Dispatch gained 38 lines and one field, with 34 lines of tests.
+No database or generated record changes. On Go 1.27.5 arm64 a two-read
+handler fell from 1,360 bytes in 19 allocations to 912 in 14. Empty-query
+route checks stayed at 600 bytes in 12 allocations for a valid ID and
+1,323 in 18 for an invalid ID. Build and binary costs remain unmeasured.
+
 ## Pending
 
 None.

@@ -27,7 +27,7 @@ func (*Logos) Filters() web.Filters[*Logos] {
 }
 
 func (c *Logos) Show(ctx context.Context) (web.Response, error) {
-	small := c.Request.URL.Query().Get("size") == "small"
+	small := c.Query.Get("size") == "small"
 	data, err := accounts.LogoImage(ctx, c.DB, small)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err

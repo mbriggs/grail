@@ -1986,6 +1986,13 @@ outside the buffered action boundary.
 
 ## Controller dispatch
 
+Malformed cursors and product searches returned unfiltered pages before
+[D128](DECISIONS.md#d128-parse-controller-queries-once). TestBotHistory,
+TestMessageHistory and TestProductRequests now require 400. Ignoring
+ParseQuery errors in an overlay let the ID filter run and return 404 in
+[TestControllerQuery](web/resource_filter_test.go). Generated shop tests
+passed on both engines.
+
 [Conditional GET](web/content_test.go) checks status and render counts
 against [Action Pack](web/testdata/conditional.rb) with strict freshness
 and a strong ETag. Each side issues its own opaque tag. First reads,

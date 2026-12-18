@@ -56,7 +56,7 @@ func (c *Access) loginPage(ctx context.Context) (web.Response, error) {
 type loginForm struct{ ReturnTo, Email, Error string }
 
 func (c *Sessions) New(context.Context) (loginForm, error) {
-	return loginForm{ReturnTo: c.ReturnTo("/"), Email: c.Request.URL.Query().Get("email_address")}, nil
+	return loginForm{ReturnTo: c.ReturnTo("/"), Email: c.Query.Get("email_address")}, nil
 }
 
 func (c *Sessions) Show(ctx context.Context) (string, error) {

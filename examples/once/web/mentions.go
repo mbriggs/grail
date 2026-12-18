@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ func (c EmojiSuggestions) actions() web.Actions {
 }
 
 func (c *EmojiSuggestions) Index(ctx context.Context) ([]chat.EmojiSuggestion, error) {
-	return chat.EmojiSuggestions(ctx, c.DB, c.Request.URL.Query().Get("filter"))
+	return chat.EmojiSuggestions(ctx, c.DB, c.Query.Get("filter"))
 }
 
 type UserSuggestions struct{ ApplicationController }
@@ -37,10 +38,7 @@ func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
 	if format == "" {
 		return web.Head(406), nil
 	}
-	q, err := url.ParseQuery(c.Request.URL.RawQuery)
-	if err != nil {
-		return web.Head(400), nil
-	}
+	q := c.Query
 	query := q.Get("filter")
 	if strings.TrimSpace(query) == "" {
 		query = q.Get("query")
@@ -66,8 +64,10 @@ func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
 	}
 	c.Header().Set("X-Total-Count", strconv.FormatInt(page.Total, 10))
 	if page.More {
-		q.Set("page", strconv.FormatInt(int64(number)+1, 10))
-		c.Header().Set("Link", "<"+c.AbsoluteURL(c.Request.URL.Path)+"?"+q.Encode()+`>; rel="next"`)
+		next := make(url.Values)
+		maps.Copy(next, q)
+		next.Set("page", strconv.FormatInt(int64(number)+1, 10))
+		c.Header().Set("Link", "<"+c.AbsoluteURL(c.Request.URL.Path)+"?"+next.Encode()+`>; rel="next"`)
 	}
 	return web.RenderJSON(page.Users, 200), nil
 }

@@ -66,7 +66,7 @@ func (c *Users) verifyEmail(context.Context) (web.Response, error) {
 	if !c.verificationRequired() {
 		return nil, nil
 	}
-	token := c.Request.URL.Query().Get("verification_token")
+	token := c.Query.Get("verification_token")
 	c.VerifiedEmail = c.Invites.Address(c.Request.PathValue("code"), token)
 	if c.VerifiedEmail == "" {
 		target := c.FormPath() + "/email_verification"

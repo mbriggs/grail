@@ -151,6 +151,11 @@ application-wide reload barrier or Go code reloader.
 
 ## Request to response
 
+Like Action Dispatch's `Request#GET`, [controller queries](../web/README.md#controller-actions)
+reject bad percent escapes and invalid UTF-8. Grail retains every repeated
+value in Go's flat `url.Values` and rejects raw semicolons. Rails took
+the last repeated scalar and accepted a literal semicolon in the live check.
+
 | Upstream behavior | Grail evidence | Remaining port work |
 | --- | --- | --- |
 | Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../examples/campfire/web/routes.go) and [preparation tests](../COVERAGE.md#routing-and-request-preparation) exercise redirects, halting and method selection. | [OrderedRoutes](../web/routes.go) handles crossing patterns in [Campfire](../examples/once/web/precedence_test.go). Both ports use `PrefixedMember` for message permalinks. Grail also accepts an encoded `%40` prefix, which Journey treats as a different literal. A method mismatch returns 405 with Allow. Journey has no matching action. Keep streams and range responses in HTTP handlers. |
