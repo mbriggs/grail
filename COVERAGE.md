@@ -8442,6 +8442,13 @@ undoing the file write. Both return 422 on clean rollback and a generic
 single-cause check in Messages.Update returned 422 and failed the SQLite
 test. Once's 25 message controller tests passed 186 assertions.
 
+Rails checks message administration before rendering. Grail's editor
+reads permission and content together. The typed page and invalid draft
+now use the same read without a filter or controller field. Rooms,
+moderation and messages share the 403 decision. Replacing `report.IsOnly`
+with `errors.Is` hid a failed rollback on a denied editor GET.
+TestMessageEditRollback saw 403 where it expected 500 and both causes.
+
 Both Campfire TestMessageEditFrame cases and PostgreSQL's 16 TestEditDocument
 cases passed under race. SQLite checks text and attachment GET and 422
 responses with five frame IDs including no header. It checks CSRF, Vary,

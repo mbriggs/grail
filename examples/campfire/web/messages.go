@@ -24,7 +24,6 @@ type Messages struct {
 	RoomScoped
 	ref       chat.MessageRef
 	format    string
-	detail    chat.MessageDetail
 	EditError string
 }
 
@@ -96,7 +95,7 @@ func LoadMessageStreams() MessageStreams {
 	}
 }
 
-var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail chat.MessageDetail) string {
+var editMessage = web.Page("messages/edit", (*Messages).editor).InFrame(func(detail chat.MessageDetail) string {
 	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
 })
 
@@ -107,7 +106,7 @@ func (c Messages) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*Messages]{
 		Index:   (*Messages).Index,
 		Show:    show.Run,
-		Edit:    editMessage.Run,
+		Edit:    (*Messages).Edit,
 		Create:  (*Messages).Create,
 		Update:  (*Messages).Update,
 		Destroy: (*Messages).Destroy,
@@ -118,7 +117,6 @@ func (*Messages) Filters() web.Filters[*Messages] {
 	return web.Filters[*Messages]{
 		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
 		{Before: (*Messages).negotiate},
-		{Before: (*Messages).loadEditor, Only: []string{"Edit"}},
 	}
 }
 
@@ -172,17 +170,12 @@ func (c *Messages) Show(ctx context.Context) (chat.MessageDetail, error) {
 	return detail, err
 }
 
-func (c *Messages) loadEditor(ctx context.Context) (web.Response, error) {
-	detail, err := c.ref.Editor(ctx, c.DB)
-	if report.IsOnly(err, accounts.ErrForbidden) {
-		return web.Head(403), nil
-	}
-	c.detail = detail
-	return nil, err
+func (c *Messages) editor(ctx context.Context) (chat.MessageDetail, error) {
+	return c.ref.Editor(ctx, c.DB)
 }
 
-func (c *Messages) Edit(context.Context) (chat.MessageDetail, error) {
-	return c.detail, nil
+func (c *Messages) Edit(ctx context.Context) (web.Response, error) {
+	return permissionResult(editMessage.Run(c, ctx))
 }
 
 func roomMessages(room int64) web.Paths {
@@ -296,12 +289,13 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c.ViewSnapshot(), replacePost))
 	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
-		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
-			return halt, err
+		detail, err := c.editor(ctx)
+		if err != nil {
+			return permissionResult(nil, err)
 		}
 		c.EditError = "Enter a valid message."
-		c.detail.Editor = draft.Body
-		return editMessage.Render(c, c.detail, http.StatusUnprocessableEntity), nil
+		detail.Editor = draft.Body
+		return editMessage.Render(c, detail, http.StatusUnprocessableEntity), nil
 	}
 	return c.respond(payload, err, web.RedirectTo(roomMessages(c.roomID).Show(c.ref.ID), 302))
 }
@@ -315,14 +309,8 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 	if report.IsOnly(err, chat.ErrBody) {
 		return web.Head(422), nil
 	}
-	if report.IsOnly(err, accounts.ErrForbidden) {
-		return web.Head(403), nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if c.format == web.HTML {
-		return html, nil
+	if err != nil || c.format == web.HTML {
+		return permissionResult(html, err)
 	}
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")

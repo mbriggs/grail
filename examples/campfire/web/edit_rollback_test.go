@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/sqlitefile"
@@ -18,18 +20,18 @@ import (
 )
 
 func TestMessageEditRollback(t *testing.T) {
-	db, token, _ := twoReaders(t)
+	db, token, member := twoReaders(t)
 	path := testdb.SQLitePath(t, db)
 	dsn, err := sqlitefile.ApplicationDSN(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Both edits write the file before rejecting the invalid reference. Only
-	// the second loses the rollback reply. Verify state on the original pool.
+	// Repeat each rejection with a lost rollback reply. Verify state on the
+	// original pool after both edits write the file and reject the reference.
 	var rollbacks int
 	requests := sql.OpenDB(fault.SQLiteReplies{Base: db.Driver(), DSN: dsn, Rollback: func(err error) error {
 		rollbacks++
-		if rollbacks == 2 {
+		if rollbacks%2 == 0 {
 			return errors.Join(err, context.Canceled)
 		}
 		return err
@@ -72,5 +74,16 @@ func TestMessageEditRollback(t *testing.T) {
 	}
 	if n, err := chat.MessageFiles.Count(ctx, db); err != nil || n != 0 {
 		t.Fatal("rejected attachment persisted", n, err)
+	}
+
+	reader := signedIn(t, app, member)
+	for _, status := range []int{403, 500} {
+		req := httptest.NewRequestWithContext(ctx, "GET", "/rooms/1/messages/1/edit", nil)
+		if body := reader.Do(req, status).Body.String(); strings.Contains(body, "Original") {
+			t.Fatal("denied editor returned the message")
+		}
+	}
+	if rollbacks != 4 || len(events) != 2 || events[1].Handled || !errors.Is(events[1].Err, accounts.ErrForbidden) || !errors.Is(events[1].Err, context.Canceled) {
+		t.Fatal("expected a single report for the failed editor rollback", rollbacks, events)
 	}
 }

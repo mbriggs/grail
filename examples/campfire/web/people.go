@@ -7,7 +7,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -105,11 +104,5 @@ func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
 }
 
 func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
-	if report.IsOnly(err, accounts.ErrForbidden) {
-		return web.Head(403), nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return web.RedirectTo(path, 302), nil
+	return permissionResult(web.RedirectTo(path, 302), err)
 }

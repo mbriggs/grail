@@ -81,6 +81,18 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 
 const sessionCookie web.SessionCookie = "session_token"
 
+// A domain permission check can fail even after a controller filter passes.
+// Preserve other failures, including a failed rollback alongside a denial.
+func permissionResult(response web.Response, err error) (web.Response, error) {
+	if report.IsOnly(err, accounts.ErrForbidden) {
+		return web.Head(http.StatusForbidden), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
 func (c *ApplicationController) streamError(entry web.View[ApplicationHelper, string], message string, status int) web.Response {
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")

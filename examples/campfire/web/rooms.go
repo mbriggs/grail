@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -70,13 +69,7 @@ func (c *ApplicationController) roomResult(page web.Response, err error) (web.Re
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.missingRoom()
 	}
-	if report.IsOnly(err, accounts.ErrForbidden) {
-		return web.Head(403), nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return page, nil
+	return permissionResult(page, err)
 }
 
 // Welcome can render the empty page or redirect to the last room.
