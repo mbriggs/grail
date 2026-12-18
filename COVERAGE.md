@@ -5756,8 +5756,12 @@ returned 200 instead of 404.
 revocation and rollback on a failed broadcast. Broadcasting every shared
 change failed mentions → everything. Chromium hid and restored the
 sidebar link without replacing the timeline. Once’s involvement, mention
-and push suites passed 111 assertions in 19 cases. Grail saves the
-preference. Browser push delivery remains open.
+and push suites passed 111 assertions in 19 cases.
+[Two Chromium tabs](examples/once/web/testdata/memberships.mjs) exposed
+a stale room bell after a profile change. With push disabled, opening
+the room now needs zero bell requests. A change in either tab refreshes
+only the matching control in the other and preserves unsaved profile text.
+Live push provider delivery remains open.
 
 [Presence](examples/once/chat/presence_test.go) checks 96 unread
 transitions across room types, notification modes, senders, prior state

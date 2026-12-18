@@ -5,7 +5,8 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, token] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
-  const page = await browser.newPage({viewport:{width:390,height:844}})
+  const context = await browser.newContext({viewport:{width:390,height:844}})
+  const page = await context.newPage()
   page.setDefaultTimeout(5000)
   await page.context().addCookies([{url,name:"session_token",value:token}])
   const profile = url+"/users/me/profile"
@@ -41,6 +42,26 @@ try {
     }
   }
   await page.getByLabel("Bio",{exact:true}).fill("unsaved profile")
+  // A bell in another tab must show the saved setting before the next click.
+  const room = await context.newPage()
+  room.setDefaultTimeout(5000)
+  const reads = []
+  room.on("request", r => {
+    if (r.url().endsWith("/involvement")) reads.push(r.method())
+  })
+  await room.goto(url+"/rooms/1")
+  const bell = mode => room.getByRole("button",{name:labels[mode],exact:true})
+  await bell("mentions").waitFor()
+  assert.deepEqual(reads,[])
+  await button("All Talk","mentions").click()
+  await bell("everything").waitFor()
+  assert.deepEqual(reads,["GET"])
+  for (const [before, after] of [["everything","nothing"],["nothing","invisible"],["invisible","mentions"]]) {
+    await bell(before).click()
+    await button("All Talk",after).waitFor()
+    assert.equal(await page.getByLabel("Bio",{exact:true}).inputValue(),"unsaved profile")
+  }
+  await room.close()
   for (const [room, states] of [
     ["All Talk",["mentions","everything","nothing","invisible","mentions","everything","nothing","invisible"]],
     ["HQ",["invisible","mentions"]],

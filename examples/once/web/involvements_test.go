@@ -18,6 +18,7 @@ import (
 )
 
 func TestInvolvement(t *testing.T) {
+	t.Setenv("VAPID_PUBLIC_KEY", "")
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
@@ -103,16 +104,17 @@ func TestInvolvement(t *testing.T) {
 					if err != nil || row.Involvement != to || head(2) != member || head(1) != admin {
 						t.Fatal(to, err, row, head(2), member)
 					}
-					page := s.Get(path, 200).Body.String()
 					next := group.modes[(n+1)%len(group.modes)]
-					if !strings.Contains(page, `name="involvement" value="`+next+`"`) {
-						t.Fatal(page)
+					for _, target := range []string{path, "/rooms/1"} {
+						page := s.Get(target, 200).Body.String()
+						if !strings.Contains(page, `name="involvement" value="`+next+`"`) {
+							t.Fatalf("%s missing next bell setting %q", target, next)
+						}
 					}
 					sidebar := s.Get("/users/me/sidebar", 200).Body.String()
 					if strings.Contains(sidebar, `href="/rooms/1"`) == (to == "invisible") {
 						t.Fatal(sidebar)
 					}
-					s.Get("/rooms/1", 200)
 				})
 			}
 		}
@@ -172,6 +174,7 @@ func TestInvolvementRace(t *testing.T) {
 
 func TestBrowserProfileMemberships(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("VAPID_PUBLIC_KEY", "")
 	db, admin, _ := twoReaders(t)
 	ctx := t.Context()
 	direct, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)

@@ -5,7 +5,7 @@
 	<h1>{% if data.Direct() %}<span class="ping-prefix">Ping with </span>{% end %}<span id="room-name">{{ data.Name }}</span></h1>
 	<a class="btn btn--icon" id="room-settings" href="{{ view.RoomSettings(data.Type, data.ID) }}" aria-label="Settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">•••</a>
 	{% if view.PushKey != "" %}
-		<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" data-src="/rooms/{{ data.ID }}/involvement">
+		<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" data-src="{{ view.InvolvementPath(data.ID) }}">
 			<button class="btn btn--icon" id="subscribe" data-key="{{ view.PushKey }}" aria-label="Notification settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">
 				<img alt="" width="20" height="20" src="/assets/notification-bell-nothing.svg">
 			</button>
@@ -17,6 +17,6 @@
 			<form method="dialog"><button autofocus>Close</button></form>
 		</dialog>
 	{% else %}
-		<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" src="/rooms/{{ data.ID }}/involvement"></turbo-frame>
+		{% render "involvements/control", data.Involvement %}
 	{% end %}
 </header>

@@ -35,14 +35,16 @@ func lastRoomQuery(user, preferred int64) arel.Projection[int64] {
 type Header struct {
 	Name, Type, LogoVersion     string
 	HasEmoji, VoiceNotesEnabled bool
+	Involvement                 Involvement
 }
 
 func (h Header) Direct() bool { return h.Type == Direct }
 
 func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (Header, error) {
 	var h Header
-	const query = "SELECT " + roomTitle + ", r.type, " + accounts.LogoVersionSQL + ", EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
-	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.Type, &h.LogoVersion, &h.HasEmoji, &h.VoiceNotesEnabled)
+	const query = "SELECT " + roomTitle + ", r.type, m.involvement, " + accounts.LogoVersionSQL + ", EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
+	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.Type, &h.Involvement.Mode, &h.LogoVersion, &h.HasEmoji, &h.VoiceNotesEnabled)
+	h.Involvement.RoomID, h.Involvement.Direct = room, h.Direct()
 	return h, err
 }
 

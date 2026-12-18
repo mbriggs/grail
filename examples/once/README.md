@@ -447,8 +447,9 @@ removing memberships so new signups cannot join while cleanup is pending.
 Use the bell to cycle between mentions, all messages, off and hidden.
 Hiding a room removes the sidebar link on your other devices. You can
 still open the room by URL and use the bell to restore the link. Direct
-conversations switch between all messages and off. The preference is
-saved. Under **Edit profile**, open **Push notification subscriptions**
+conversations switch between all messages and off. Changing the bell in
+your profile or a room updates the same bell in other tabs signed into
+that browser session. Under **Edit profile**, open **Push notification subscriptions**
 to see the browser and endpoint for each device, send a test notification
 or remove a subscription. The back arrow returns to your last accessible
 room. A browser with an existing subscription
