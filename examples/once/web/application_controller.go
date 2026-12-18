@@ -24,6 +24,21 @@ func (ApplicationHelper) MailTo(address string) string {
 	return "mailto:" + url.PathEscape(address)
 }
 
+// BackPath keeps the originating directory page or room when a profile
+// opens. Direct visits and form redirects can have no usable referrer.
+func (c *ApplicationController) BackPath() string {
+	ref := c.Request.Referer()
+	u, err := url.Parse(ref)
+	if err != nil || !u.IsAbs() || u.Path == c.Request.URL.Path {
+		return "/"
+	}
+	path := u.RequestURI()
+	if c.AbsoluteURL(path) != ref {
+		return "/"
+	}
+	return path
+}
+
 type ApplicationController struct {
 	web.Controller
 	web.ViewContent

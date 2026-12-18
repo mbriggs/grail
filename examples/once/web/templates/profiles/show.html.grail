@@ -3,7 +3,7 @@
 	<script type="module" src="/assets/frames.js"></script>
 	<script type="module" src="/assets/avatar-preview.js"></script>
 {% end %}
-<nav id="nav"><a class="btn" href="{{ view.Paths }}"><img src="/assets/arrow-left.svg" alt="Back" width="20" height="20"></a>
+<nav id="nav">{% render "shared/back", view.BackPath() %}
 	{% render "shared/logout" do %}<img src="/assets/logout.svg" width="20" height="20" alt=""><span class="for-screen-reader">Log out</span>{% end %}
 </nav>
 <section class="panel flex flex-column gap">

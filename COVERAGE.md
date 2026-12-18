@@ -7316,6 +7316,11 @@ caught a 115px desktop ban button against Once’s 438px. It checks both
 widths and verifies that banning removes messaging and account recovery.
 The Once user, profile and ban controllers passed 45 tests (199 assertions).
 
+Both Once profile pages return to the referring directory page or to
+the root on a direct visit. TestBrowserModeration follows the page two
+link back with JavaScript disabled. TestProfileBackPath also checks
+Grail’s same-origin restriction and fallback on a self-reference.
+
 ### Message administration
 
 Once checks Current.user.can_administer? before processing edits

@@ -107,6 +107,9 @@ try {
   await admin.getByRole("link",{name:"Visitor 1001"}).click()
   await admin.getByRole("button",{name:"Ban Visitor 1001"}).waitFor()
 
+  const back = page => page.getByRole("link",{name:"Back",exact:true})
+  assert.equal(await back(admin).getAttribute("href"),"/account/edit")
+
   const plain = await browser.newPage({javaScriptEnabled:false,storageState:await context.storageState()})
   await plain.goto(new URL("/account/edit",page.url()).href)
   const promoteFirst = plain.getByRole("button",{name:"Make Visitor 0001 an administrator"})
@@ -117,6 +120,10 @@ try {
   await plain.waitForURL("**/account/users?page=2")
   await plain.getByRole("link",{name:"Visitor 0501"}).waitFor()
   assert.equal(await plain.getByRole("heading",{name:"Administrators"}).count(),0)
+  await plain.getByRole("link",{name:"Visitor 0501"}).click()
+  await back(plain).click()
+  await plain.waitForURL("**/account/users?page=2")
+  await plain.getByRole("link",{name:"Visitor 0501"}).waitFor()
 } finally {
   await browser.close()
 }

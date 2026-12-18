@@ -1,5 +1,5 @@
 <nav id="nav">
-	<a class="btn flex-item-justify-start" href="/account/users"><img class="colorize--black" src="/assets/arrow-left.svg" width="20" height="20" alt=""><span class="for-screen-reader">All people</span></a>
+	{% render "shared/back", view.BackPath() %}
 	{% if data.Self %}<a class="btn" href="/users/me/profile"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">Edit my profile</span></a>{% end %}
 </nav>
 <section class="panel txt-align-center">

@@ -23,6 +23,32 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func TestProfileBackPath(t *testing.T) {
+	db, _, member := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "https://campfire.example")
+	client.SetCookie(&http.Cookie{Name: "__Host-session_token", Value: member})
+	for _, tc := range []struct{ from, want string }{
+		{"https://campfire.example/users/2", "/users/2"},
+		{"https://campfire.example/account/users?page=2", "/account/users?page=2"},
+		{"https://campfire.example/users/me/profile?self=1", "/"},
+		{"https://campfire.example.other/rooms/2", "/"},
+		{"http://campfire.example/rooms/2", "/"},
+		{"https://campfire.example//other", "/"},
+		{"", "/"},
+	} {
+		req := httptest.NewRequest("GET", "/users/me/profile", nil)
+		req.Header.Set("Referer", tc.from)
+		body := client.Do(req, 200).Body.String()
+		if !strings.Contains(body, `href="`+tc.want+`"><img src="/assets/arrow-left.svg" alt="Back"`) {
+			t.Errorf("profile from %q should return to %q", tc.from, tc.want)
+		}
+	}
+}
+
 func TestProfileCredentials(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
