@@ -1,10 +1,9 @@
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {engine, launch} from "./media-browser.mjs"
 import {nextPost, transferFiles} from "./actions.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const context = await browser.newContext()
   await context.addCookies([{url,name:"session_token",value:token}])
@@ -109,7 +108,9 @@ try {
     assert.ok(composer.y>720 && composer.y+composer.height<=844)
     const box = await picture.locator("img").boundingBox()
     assert.ok(box.x>=0 && box.x+box.width<=width+1)
-    assert.deepEqual([box.width,box.height],[142,156])
+    // Firefox reports 155.99998474121094 for a 156px image via Playwright.
+    assert.deepEqual(await picture.locator("img").evaluate(img => [img.offsetWidth,img.offsetHeight]),[142,156])
+    if (engine === "chromium") assert.deepEqual([box.width,box.height],[142,156])
     const card = page.locator("article.message")
     const clock = card.locator("time")
     const actual = await clock.textContent()
@@ -150,7 +151,16 @@ try {
   const close = viewer.getByRole("button",{name:"Close image viewer"})
   for (const width of [1280,390]) {
     await page.setViewportSize({width,height:844})
-    for (const control of [close, download, share]) await control.click({trial:true})
+    for (const control of [close, download, share]) {
+      await control.click({trial:true})
+      const box = await control.evaluate(node => ({
+        width: node.offsetWidth, height: node.offsetHeight,
+        icon: parseFloat(getComputedStyle(node, "::before").width),
+        overflow: node.scrollHeight > node.clientHeight
+      }))
+      assert.ok(box.width >= 40 && box.width <= 48 && box.width === box.height, JSON.stringify(box))
+      assert.ok(box.icon >= 20 && !box.overflow, JSON.stringify(box))
+    }
     assert.ok((await download.boundingBox()).y > 750)
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-"+width+".png"})
     // A room form rule once made both buttons white on white while

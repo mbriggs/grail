@@ -46,7 +46,13 @@ export function shareButton(link, label, type = link.closest("message-file").dat
   const button = document.createElement("button")
   button.type = "button"
   button.className = "share-file"
-  button.textContent = label
+  const icon = link.closest(".lightbox")
+  if (icon) button.classList.add("btn")
+  function show(status) {
+    button.ariaLabel = icon && !status ? label : null
+    button.textContent = status || (icon ? "" : label)
+  }
+  show()
   link.after(button)
   const lifetime = new AbortController()
   let ready
@@ -60,22 +66,22 @@ export function shareButton(link, label, type = link.closest("message-file").dat
     try {
       if (!retry) {
         button.ariaBusy = "true"
-        button.textContent = "Downloading…"
+        show("Downloading…")
         const parts = await download(link.href, lifetime.signal, percent => {
-          button.textContent = "Downloading… " + percent + "%"
+          show("Downloading… " + percent + "%")
         })
         file = new File(parts, name, {type})
       }
       if (!button.getClientRects().length) return
       button.ariaBusy = "false"
-      button.textContent = label
+      show()
       await navigator.share(payload(file))
     } catch (error) {
       if (file && !retry && error.name === "NotAllowedError" && button.getClientRects().length) {
         ready = file
-        button.textContent = "Ready, tap to share"
+        show("Ready, tap to share")
       } else {
-        button.textContent = error.name === "AbortError" ? label : "Couldn't share this file"
+        show(error.name === "AbortError" ? null : "Couldn't share this file")
       }
     } finally {
       busy = false

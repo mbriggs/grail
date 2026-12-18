@@ -3,8 +3,8 @@
 	<dialog aria-label="Image Viewer (Press escape to close)" class="lightbox" data-turbo="false">
 		<img alt="">
 		<form method="dialog">
-			<button autofocus>Close image viewer</button>
-			<a download>Download file</a>
+			<button class="btn" autofocus aria-label="Close image viewer"></button>
+			<a class="btn" download aria-label="Download file"></a>
 		</form>
 	</dialog>
 </template>

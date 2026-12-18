@@ -8347,6 +8347,12 @@ the log failed the correlation check.
 
 ### Campfire attachment streams
 
+The [Rails viewer probe](examples/campfire/testdata/grail_attachment_test.rb)
+and [Grail browser test](examples/campfire/web/testdata/files.mjs) use the same
+284 × 312 PNG at 390 and 1280 CSS pixels. Both show a 142 × 156 thumbnail.
+Grail's 173px Close button wrapped on phones. The viewer now uses the
+Campfire icons with accessible names and keeps progress and retry text visible.
+
 Once uses blob URLs for downloads and shares. Chromium reproduced a
 stale Grail link returning a replacement under the previous filename.
 The room now links to the displayed file ID. [TestBrowserMessageFiles](examples/campfire/web/testdata/files.mjs)

@@ -988,12 +988,15 @@ FFmpeg's libmp3lame encoder to generate a two-second mono MP3.
 for engine in firefox webkit; do
   ONCE_MEDIA_BROWSER=$engine go test -count=1 ./examples/campfire/web \
     -run '^TestBrowser(MessageMedia|VoiceNotes)$' || exit 1
+  ONCE_MEDIA_BROWSER=$engine go test -count=1 ./examples/campfire/web \
+    -run '^TestBrowserMessageFiles$/^upload_and_manage$' || exit 1
 done
 ```
 
 The tests use a synthetic microphone and the browser's own recorder.
 They play the uploaded audio and the worker's MP4. The default Chromium
-run checks WebM playback and MP4 byte ranges.
+run checks WebM playback and MP4 byte ranges. The upload test exercises
+paste, drop, the image viewer and share retries with a simulated share sheet.
 
 ## Check container shutdown
 

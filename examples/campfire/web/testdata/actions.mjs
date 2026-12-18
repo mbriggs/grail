@@ -67,12 +67,14 @@ export async function messageAction(article, name) {
 
 export function transferFiles(target, type, ...names) {
   return target.evaluate((node, {type,names}) => {
-    const files = new DataTransfer()
+    const options = {bubbles:true,cancelable:true}
+    const event = type === "paste" ? new ClipboardEvent(type,{...options,clipboardData:new DataTransfer()})
+      : new DragEvent(type,{...options,dataTransfer:new DataTransfer()})
+    // Firefox gives a synthetic paste its own empty clipboard.
+    const files = event.clipboardData ?? event.dataTransfer
     if (type === "paste") files.setData("text/plain", "Clipboard fallback")
     for (const name of names) files.items.add(new File(["hello"], name, {type:"text/plain"}))
-    const options = {bubbles:true,cancelable:true}
-    const event = type === "paste" ? new ClipboardEvent(type,{...options,clipboardData:files})
-      : new DragEvent(type,{...options,dataTransfer:files})
+    if (files.files.length !== names.length) throw new Error("Incomplete file transfer fixture")
     node.dispatchEvent(event)
     return event.defaultPrevented
   }, {type,names})
