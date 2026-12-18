@@ -127,7 +127,7 @@ class GrailComposerTest < ApplicationSystemTestCase
       reveal_message_actions
       find(".message__edit-btn").click
       fill_in_rich_text_area "message_body", with: "Discard this"
-      [[375, 720, "dark"], [1280, 844, "light"]].each do |width, height, scheme|
+      [[375, 720, "dark"], [640, 720, "light"], [1280, 844, "light"]].each do |width, height, scheme|
         page.driver.browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: width, height: height, deviceScaleFactor: 1, mobile: false
         page.driver.browser.execute_cdp "Emulation.setEmulatedMedia", features: [{ name: "prefers-color-scheme", value: scheme }]
         save = find_button("Save changes")
@@ -190,6 +190,14 @@ class GrailComposerTest < ApplicationSystemTestCase
     assert_selector "#composer lexxy-toolbar" do |toolbar|
       toolbar.find("button", match: :first).rect.y > composer_editor.rect.y
     end
+    page.driver.browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: 640, height: 720, deviceScaleFactor: 1, mobile: false
+    within "#composer lexxy-toolbar" do
+      find('[title="More options"]').send_keys(:enter)
+      assert_selector 'button[name="ordered-list"]'
+      page.driver.browser.save_screenshot("#{ENV['ONCE_CAPTURE']}toolbar-640.png") if ENV["ONCE_CAPTURE"]
+    end
     assert_composer_text "Still writing this"
+  ensure
+    page.driver.browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
   end
 end

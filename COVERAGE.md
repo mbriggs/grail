@@ -8449,6 +8449,13 @@ moderation and messages share the 403 decision. Replacing `report.IsOnly`
 with `errors.Is` hid a failed rollback on a denied editor GET.
 TestMessageEditRollback saw 403 where it expected 500 and both causes.
 
+At 640 pixels, Rails Campfire's More options overlapped the upload
+controls. Enter opened the menu but a click missed. TestBrowserComposer
+opens it by click and checks the center of each visible tool against
+the browser's hit target. Grail uses Campfire's compact buttons and
+caps spacing by editor width so Lexxy can manage overflow. The 375,
+640 and 1280 pixel captures also show save, discard and delete.
+
 Both Campfire TestMessageEditFrame cases and PostgreSQL's 16 TestEditDocument
 cases passed under race. SQLite checks text and attachment GET and 422
 responses with five frame IDs including no header. It checks CSRF, Vary,

@@ -35,6 +35,11 @@ lexxy-editor, .lexxy-content, .lexxy-prompt-menu {
 }
 .message__body p { margin: 0 }
 .message__body textarea { box-sizing: border-box; max-width: 100% }
+lexxy-toolbar {
+  --lexxy-toolbar-button-size: 1.7em;
+  column-gap: min(1.3em, 3cqi);
+}
+lexxy-toolbar .lexxy-editor__toolbar-button.lexxy-editor__toolbar-group-end::after,
 lexxy-toolbar :is(button[name=underline], button[name=table], button[name=divider], button[name=undo], button[name=redo], lexxy-highlight-dropdown) {
   display: none;
 }

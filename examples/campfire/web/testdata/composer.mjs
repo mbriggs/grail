@@ -5,6 +5,14 @@ import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada, pat] = process.argv.slice(2)
+async function checkTools(toolbar) {
+  const hidden = await toolbar.locator("button:visible").evaluateAll(buttons => buttons.filter(button => {
+    const box = button.getBoundingClientRect()
+    return !button.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2))
+  }).map(button => button.name))
+  assert.deepEqual(hidden, [], "Formatting controls obscured by the sidebar or composer")
+}
+
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
   const {context,login,tab,field,room,restored,empty} = await openEditor(browser,url,ada)
@@ -101,6 +109,16 @@ try {
   await tab.getByRole("button",{name:"Formatting",exact:true}).click()
   const tool = tab.locator("#composer lexxy-toolbar button:visible").first()
   assert.ok((await tool.boundingBox()).y > (await field.boundingBox()).y)
+  const desktop = tab.viewportSize()
+  await tab.setViewportSize({width:640,height:720})
+  const tools = tab.locator("#composer lexxy-toolbar")
+  const more = tools.getByTitle("More options", {exact:true})
+  await more.click()
+  await tools.locator("button[name=ordered-list]").waitFor()
+  await checkTools(tools)
+  if (process.env.ONCE_CAPTURE) await tab.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"toolbar-640.png"})
+  await more.click()
+  await tab.setViewportSize(desktop)
   await field.pressSequentially("line one")
   await field.press("Enter")
   await field.pressSequentially("line two")
@@ -120,7 +138,7 @@ try {
   const strike = edit.locator(".lexxy-content__strikethrough")
   assert.equal(await strike.textContent(),"Claude")
   assert.match(await strike.evaluate(el => getComputedStyle(el).textDecorationLine),/line-through/)
-  for (const [width,height] of [[375,720],[1280,844]]) {
+  for (const [width,height] of [[375,720],[640,720],[1280,844]]) {
     await tab.setViewportSize({width,height})
     await tab.emulateMedia({colorScheme:width === 375 ? "dark" : "light"})
     await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
@@ -129,6 +147,7 @@ try {
     assert.ok(await edit.evaluate(el => el === document.activeElement))
     const toolbar = formatted.locator("lexxy-toolbar")
     assert.equal(await toolbar.isVisible(),width >= 640)
+    if (width >= 640) await checkTools(toolbar)
     assert.equal(await toolbar.locator("button[name=underline]:visible, lexxy-highlight-dropdown:visible").count(),0)
     for (const input of [edit, field]) {
       assert.ok(await input.evaluate(el => {
