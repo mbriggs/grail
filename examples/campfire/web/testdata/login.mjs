@@ -71,6 +71,9 @@ try {
   assert.match(await page.getByRole("alert").textContent(),/password/)
   assert.equal(await password.inputValue(),"")
   assert.equal(await email.inputValue(),"ada@example.org")
+  // Another request in the same session must not change this form's destination.
+  const background = await page.evaluate(async () => (await fetch("/rooms/1")).url)
+  assert.equal(new URL(background).searchParams.get("return_to"), "/rooms/1")
   await password.fill("secret123456")
   await submit.click()
   await page.waitForURL(url + target)

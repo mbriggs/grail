@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/mbriggs/grail/internal/localpath"
 )
@@ -34,6 +35,24 @@ func (c *Controller) AbsoluteURL(target string) string {
 		u.Scheme = "https"
 	}
 	return u.String()
+}
+
+// RedirectToLogin sends a guest to a local sign-in path without a query
+// or fragment. For GET requests it carries the current local path and
+// query in return_to unless they match the default destination. Use
+// Redirect instead for requests containing secrets.
+func (c *Controller) RedirectToLogin(login, fallback string) Response {
+	if strings.ContainsAny(login, "?#") {
+		return func(http.ResponseWriter) error {
+			return errors.New("web: expected login path without query or fragment")
+		}
+	}
+	if r := c.Request; r != nil && r.Method == http.MethodGet {
+		if path := r.URL.RequestURI(); path != fallback && LocalPath(path) {
+			login += "?return_to=" + url.QueryEscape(path)
+		}
+	}
+	return c.Redirect(login)
 }
 
 // ReturnTo reads one local return_to path from the query on GET and HEAD

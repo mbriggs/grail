@@ -439,7 +439,16 @@ escapes and uses the request host and scheme, including trusted proxy
 settings. Validate the host before dispatch. Use a configured origin for
 email links. Invalid local paths return an empty string.
 
-For a sign-in form, set `ReturnTo: c.ReturnTo("/")` when displaying the
+When a guest needs to sign in, a filter can return
+`c.RedirectToLogin("/session/new", "/"), nil`. The first argument is
+the local sign-in path without a query or fragment. The second is the
+default destination after sign-in. Other local GET requests carry their
+path and query in `return_to`. Each form keeps its own destination even
+when another tab visits a different page.
+For routes containing secrets, use `c.Redirect("/session/new")` to keep
+the original URL out of the sign-in link.
+
+Set `ReturnTo: c.ReturnTo("/")` when displaying the
 form and again when handling its submission. Carry the value in a hidden
 `return_to` field on every retry. GET and HEAD read the query. Submissions
 read only the parsed form body. A missing, repeated or unsafe destination

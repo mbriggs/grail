@@ -1,6 +1,24 @@
 require "test_helper"
 
 class GrailSetupTraceTest < ActionDispatch::IntegrationTest
+  [false, true].each do |background|
+    test "return after a failed sign-in with background request #{background}" do
+      target = edit_account_url + "?section=style&tab=one%20two"
+      get target
+      assert_redirected_to new_session_url
+      follow_redirect!
+      assert_response :ok
+      post session_url, params: { email_address: users(:david).email_address, password: "wrong" }
+      assert_response :unauthorized
+      if background
+        get room_url(rooms(:designers))
+        assert_redirected_to new_session_url
+      end
+      post session_url, params: { email_address: users(:david).email_address, password: "secret123456" }
+      assert_redirected_to background ? room_url(rooms(:designers)) : target
+    end
+  end
+
   test "first message survives sign-out and a failed sign-in" do
     Account.destroy_all
     User.destroy_all

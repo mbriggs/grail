@@ -2283,11 +2283,24 @@ return without calling the next function. A Go overlay replaced onMessage's
 inRoom wrapper with explicit setup after authentication. Both passed the
 edit, attachment and reachability tests. Keep inRoom because explicit
 setup repeated ID parsing and error handling. Keep scoped reads and edit
-permission in the operation. [Campfire sign-in](internal/campfirepg/PORT.md#returning-after-sign-in)
-retains a signed local path for document navigations. Chromium follows
-the original query after an unsuccessful login and an intervening fetch.
-Rails stores the full request URL. A [fresh app trial](#editable-session-handlers)
-checks the session path separately. See [generated authentication](#editable-session-handlers) for the separate scaffold.
+permission in the operation.
+
+[Rails Campfire](examples/campfire/testdata/grail_setup_trace_test.rb)
+and the Rails authentication generator store a return URL in the session.
+After a failed sign-in, a background GET changed Rails Campfire’s destination
+from account settings to a room. [Chromium](examples/campfire/web/testdata/login.mjs)
+kept the original query in Grail’s form. Removing it on retry sent the
+browser to the room and failed the test. The destination grants no access.
+
+RedirectToLogin pairs with ReturnTo. It replaces five lines with one in
+Campfire and [generated authentication](#editable-session-handlers), removes
+one generated import and adds 19 framework lines including docs. Both
+generated database variants passed. No additional queries. Building the
+response took 1 allocation for home and 5 for a query before and after
+(12 to 22 ns and 263 to 280 ns). Campfire’s web archive grew from
+149.13 to 149.24 MB with Go 1.27.5 and -dwarf=false. Single rebuilds
+took 8.0 and 9.8 seconds under concurrent verification, too noisy to
+attribute the difference.
 
 [Missing snapshots](internal/view/fragment_test.go) reject typed HTML,
 text, dynamic execution and fragment lookup without output. A nil store

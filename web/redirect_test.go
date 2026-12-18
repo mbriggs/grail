@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -136,6 +137,46 @@ func TestBrowserRedirect(t *testing.T) {
 	}
 	if out, err := exec.CommandContext(ctx, "node", "testdata/redirect.mjs", server.URL, strings.Join(targets, "&")).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+func TestRedirectToLogin(t *testing.T) {
+	const login = "/session/new"
+	const home = "/session"
+	const nested = "/rooms/a%2Fb?tag=one%20two&tag=%2B&return_to=/other"
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		want         string
+	}{
+		{"GET", home, 302, ""},
+		{"GET", home + "?tab=security", 302, home + "?tab=security"},
+		{"GET", nested, 302, nested},
+		{"GET", "/%2Fother", 302, ""},
+		{"HEAD", nested, 302, ""},
+		{"POST", nested, 303, ""},
+	} {
+		c := web.Controller{Request: httptest.NewRequest(tc.method, tc.path, nil)}
+		w := httptest.NewRecorder()
+		want := login
+		if tc.want != "" {
+			want += "?return_to=" + url.QueryEscape(tc.want)
+		}
+		err := c.RedirectToLogin(login, home)(w)
+		if err != nil || w.Code != tc.status || w.Header().Get("Location") != want {
+			t.Fatalf("%s %s: %d %v %v", tc.method, tc.path, w.Code, w.Header(), err)
+		}
+		c.Request = httptest.NewRequest("GET", want, nil)
+		if got := c.ReturnTo(home); got != cmp.Or(tc.want, home) {
+			t.Errorf("%s %s returned to %q", tc.method, tc.path, got)
+		}
+	}
+	c := web.Controller{Request: httptest.NewRequest("GET", nested, nil)}
+	for _, path := range []string{"//other", "/login#part", "/login?return_to=/other"} {
+		w := httptest.NewRecorder()
+		if err := c.RedirectToLogin(path, home)(w); err == nil || w.Header().Get("Location") != "" {
+			t.Errorf("accepted login path %q", path)
+		}
 	}
 }
 
