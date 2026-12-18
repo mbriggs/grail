@@ -1,3 +1,4 @@
+import {remember, unchangedBody} from "./message_snapshots.js"
 import {group} from "./message.js"
 import {cable} from "./frames.js"
 
@@ -72,14 +73,6 @@ function messages(timeline, subscribe, signal, refreshRooms) {
         earlier.hidden = false
       }
     }
-  }
-
-  // Compare server markup before custom elements localize times and mount
-  // players. Replacing the content in a live edit invalidates its snapshot.
-  const bodies = new WeakMap()
-  function remember(article) {
-    bodies.set(article.querySelector("message-content"), article.querySelector(".message__body").innerHTML)
-    return article
   }
 
   // Keep the content below a live change in place. Measure the remaining
@@ -188,8 +181,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     for (const [i, article] of history.entries()) {
       const post = remaining.get(article.id)
       if (!post) continue
-      const original = bodies.get(post.querySelector("message-content"))
-      const unchanged = original === bodies.get(article.querySelector("message-content"))
+      const unchanged = unchangedBody(post, article)
       if (!unchanged && !drafts.includes(post)) continue
       if (!unchanged && !post.querySelector(editing)) {
         post.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))

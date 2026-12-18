@@ -54,12 +54,32 @@ try {
   assert.equal(await field.locator(".og-embed").count(),0)
 
   await page.setViewportSize({width:1280,height:844})
+  // Open the server-rendered card before Cable reconciles its first page.
+  const held = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  await page.route(url + "/rooms/2/messages", async route => {
+    const response = await route.fetch()
+    held.resolve()
+    await release.promise
+    await route.fulfill({response})
+  }, {times:1})
   await page.goto(url + "/rooms/2")
   for (const title of ["Trix archive","Lexxy archive","Mixed archive"]) {
     const article = page.locator("article").filter({hasText:title})
     await article.locator(".og-embed__title").waitFor()
     assert.equal(await article.locator("[dir=auto] a").count(),1)
-    await messageAction(article, "Edit message")
+    if (title === "Trix archive") {
+      await held.promise
+      await article.getByRole("button", {name:"Message options"}).click()
+      const menu = article.locator("message-actions:popover-open")
+      await menu.waitFor()
+      release.resolve()
+      await page.locator("[data-stream][data-connected]").waitFor({state:"attached"})
+      assert.equal(await menu.count(), 1)
+      await menu.getByRole("link", {name:"Edit message", exact:true}).click()
+    } else {
+      await messageAction(article, "Edit message")
+    }
     const edit = page.locator("article lexxy-editor [contenteditable=true]")
     await edit.locator(".og-embed").filter({hasText:title}).waitFor()
     if (title === "Mixed archive") assert.equal(await edit.locator(".mention").textContent(),"<em>Kevin</em>")
