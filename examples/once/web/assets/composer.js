@@ -1,32 +1,6 @@
 import {Turbo} from "./frames.js"
 import {voiceNotes} from "./recording.js"
-import {configure, Extension, Lexical} from "./lexxy.min.js"
-
-// Once Campfire's citation node keeps attribution through edits and reloads.
-class CiteNode extends Lexical.ElementNode {
-  static getType() { return "cite" }
-  static clone(node) { return new CiteNode(node.__key) }
-  static importJSON(data) { return new CiteNode().updateFromJSON(data) }
-  static importDOM() {
-    return {cite: () => ({conversion: () => ({node:new CiteNode()}), priority:1})}
-  }
-  exportJSON() { return {...super.exportJSON(), type:"cite"} }
-  createDOM() { return document.createElement("cite") }
-  updateDOM() { return false }
-  exportDOM() { return {element:this.createDOM()} }
-}
-
-class Citations extends Extension {
-  get allowedElements() { return ["cite"] }
-  get lexicalExtension() {
-    return this.defineExtension({name:"campfire/citations", nodes:[CiteNode]})
-  }
-}
-
-configure({
-  global: {attachmentContentTypeNamespace:"campfire", extensions:[Citations]},
-  default: {toolbar:{attachments:false}, headings:["h1"]}
-})
+import {edit, editorFor, previewType} from "./editor.js"
 
 // Keep the native form usable until the editor module has loaded.
 export function compose(timeline, beginPost, signal) {
@@ -41,7 +15,7 @@ export function compose(timeline, beginPost, signal) {
   const status = form.querySelector("[role=status]")
   const key = `composer-draft-${timeline.dataset.viewer}-${timeline.dataset.room}`
   const touch = navigator.maxTouchPoints > 0 || "ontouchstart" in window
-  const editor = editorFor(field)
+  const editor = editorFor(field, timeline.dataset)
   previews(editor)
 
   // A denied storage permission or full quota must not disable posting.
@@ -361,49 +335,6 @@ function upload(url, body, item) {
     request.send(body)
   })
 }
-
-function editorFor(field) {
-  const editor = document.createElement("lexxy-editor")
-  editor.className = "lexxy-content"
-  // Lexxy mounts its editable element before the first animation frame.
-  // It discards keystrokes during that interval. Expose the field only
-  // when its backing editor can accept input.
-  editor.inert = true
-  editor.addEventListener("lexxy:initialize", () => {
-    editor.inert = false
-    editor.id = field.id
-  }, {once:true})
-  editor.setAttribute("name", field.name)
-  editor.setAttribute("aria-label", field.labels[0].textContent)
-  editor.setAttribute("rows", "1")
-  editor.setAttribute("remote-images", "false")
-  const stream = document.querySelector("[data-stream]").dataset
-  const prompts = [["@", "mention", "/autocompletable/users?room_id=" + encodeURIComponent(stream.room)]]
-  if (stream.emoji === "true") prompts.push([":", "custom-emoji", "/autocompletable/custom_emojis"])
-  for (const [trigger, name, src] of prompts) {
-    const prompt = document.createElement("lexxy-prompt")
-    prompt.setAttribute("trigger", trigger)
-    prompt.setAttribute("name", name)
-    prompt.setAttribute("src", src)
-    prompt.setAttribute("remote-filtering", "true")
-    prompt.setAttribute("empty-results", "No matches")
-    editor.append(prompt)
-  }
-  editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji application/vnd.campfire.file " + previewType)
-  if (field.value) editor.setAttribute("value", field.value)
-  return editor
-}
-
-function edit(frame) {
-  const field = frame.querySelector(".message__body-content--editing textarea")
-  // Rejected source is plain text and must never become editor HTML.
-  if (!field || field.hasAttribute("aria-invalid") || field.value !== field.defaultValue) return
-  const editor = editorFor(field)
-  editor.addEventListener("lexxy:initialize", () => editor.focus(), {once:true})
-  field.replaceWith(editor)
-}
-
-const previewType = "application/vnd.actiontext.opengraph-embed"
 
 function previews(editor) {
   let pending

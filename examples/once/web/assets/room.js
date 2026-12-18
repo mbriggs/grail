@@ -1,3 +1,4 @@
+import {editKeys} from "./edit-keys.js"
 import {remember, unchangedBody} from "./message_snapshots.js"
 import {group} from "./message.js"
 import {cable} from "./frames.js"
@@ -260,16 +261,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     editor.querySelector("[role=alert]").textContent = response.status === 422
       ? "Enter a message." : "Could not save. Check your connection and access to this room."
   })
-  timeline.addEventListener("keydown", event => {
-    const editor = event.target.closest("textarea, lexxy-editor")
-    if (!editor || event.isComposing || editor.hasOpenPrompt) return
-    const save = event.key === "Enter" && (event.metaKey || event.ctrlKey)
-    if (!save && event.key !== "Escape") return
-    event.preventDefault()
-    event.stopPropagation()
-    if (save) editor.closest("form").requestSubmit()
-    else editor.closest("turbo-frame").querySelector(".edit-close").click()
-  }, true)
+  editKeys(timeline)
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (entry.isIntersecting && !entry.target.hidden) {

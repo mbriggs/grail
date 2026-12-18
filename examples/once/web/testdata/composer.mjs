@@ -103,6 +103,36 @@ try {
   assert.equal(await formatted.locator("s").textContent(),"Claude")
 
   const original = await formatted.locator(".permalink").evaluate(link => link.href)
+  // A direct visit has no room timeline or composer to initialize the editor.
+  const direct = await context.newPage()
+  const single = await formatted.getByText("View message",{exact:true}).evaluate(link=>link.href)
+  await direct.route("**/assets/lexxy.min.js",route=>route.abort(),{times:1})
+  await direct.goto(single+"/edit")
+  const fallback = direct.getByLabel("Edit message")
+  assert.match(await fallback.inputValue(),/<s>Claude<\/s>/)
+  for (const [width,colorScheme] of [[375,"dark"],[1280,"light"]]) {
+    await direct.setViewportSize({width,height:width===375?720:844})
+    await direct.emulateMedia({colorScheme})
+    await direct.goto(single+"/edit")
+    const body = direct.locator("lexxy-editor:not([inert]) [contenteditable=true]")
+    await body.locator(".lexxy-content__strikethrough").filter({hasText:"Claude"}).waitFor({timeout:5000})
+    assert.equal(await body.evaluate(el=>document.activeElement===el),true)
+    assert.equal(await direct.evaluate(()=>document.documentElement.scrollWidth),width)
+    if (process.env.ONCE_CAPTURE) await direct.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"editone-"+width+".png"})
+    if (width===375) {
+      await body.press("End")
+      await body.pressSequentially(" :camp")
+      const suggestion = direct.locator(".lexxy-prompt-menu__item").filter({hasText:":campfire:"})
+      await suggestion.waitFor()
+      await body.press("Escape")
+      await suggestion.waitFor({state:"hidden"})
+      assert.equal(direct.url(),single+"/edit")
+    }
+    await body.press(width===375?"Escape":"Control+Enter")
+    await direct.waitForURL(single,{timeout:5000})
+    await direct.locator("article s").filter({hasText:"Claude"}).waitFor()
+  }
+  await direct.close()
   await field.pressSequentially("Unsaved")
   tab.once("dialog", dialog => dialog.dismiss())
   await messageAction(formatted, "Reply")

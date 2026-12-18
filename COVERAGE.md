@@ -6488,6 +6488,10 @@ an empty label and white text on a white canvas after Grail replaced
 the textarea. Strikethrough survived saving but rendered as plain text
 until both editors used Once’s lexxy-content class. TestBrowserComposer
 checks the computed decoration, label, focus, theme and control positions.
+Opening an edit URL directly used to leave the textarea showing markup.
+The same test opens that URL with Lexxy blocked, then enabled, and checks
+formatting, focus, suggestion dismissal, cancellation and saving. The
+frame response stays script-free in TestMessageEditFrame.
 Once passed 34 message system and controller tests
 with 268 assertions.
 

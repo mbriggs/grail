@@ -1,5 +1,11 @@
+{% view.Append("head") do %}
+	<link rel="stylesheet" href="/assets/lexxy-editor.css">
+	<link rel="stylesheet" href="/assets/lexxy-content.css">
+	<link rel="stylesheet" href="/assets/edit.css">
+	<script type="module" src="/assets/edit.js"></script>
+{% end %}
 <turbo-frame id="edit_message_{{ data.Post.ID }}" class="message__body">
-	<div class="message__body-content--editing">
+	<div class="message__body-content--editing" data-room="{{ data.Post.RoomID }}" data-emoji="{{ data.HasEmoji }}">
 		{% if data.Post.Filename != "" %}
 			{% render "messages/attachment", data.Post %}
 		{% else %}

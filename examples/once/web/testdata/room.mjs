@@ -97,6 +97,8 @@ try {
   }
   await page.getByRole("button",{name:"Message options"}).click()
   await page.getByRole("link",{name:"View message"}).click()
+  // Exercise the plain edit form as well as the plain composer above.
+  await page.route("**/assets/lexxy.min.js", route => route.abort(), {times:1})
   await page.getByRole("link",{name:"Edit message"}).click()
   await page.getByLabel("Edit message",{exact:true}).fill("Edited <em>live</em>")
   await page.getByRole("button",{name:"Save changes"}).click()

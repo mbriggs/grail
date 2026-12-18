@@ -313,6 +313,7 @@ type MessageRef struct {
 
 type MessageDetail struct {
 	Post          Post
+	HasEmoji      bool
 	CanAdminister bool
 	Editor        string
 }
@@ -341,11 +342,11 @@ func (ref MessageRef) CanEdit(ctx context.Context, db sqlite.DB) (bool, error) {
 }
 
 func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
-	const query = postFields + "," + editPermission + `
+	const query = postFields + "," + editPermission + `, EXISTS(SELECT 1 FROM custom_emojis)
  FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + viewerScope
 	var row postRow
-	var allowed bool
-	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), row.fields(&allowed)...)
+	var allowed, hasEmoji bool
+	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), append(row.fields(&allowed), &hasEmoji)...)
 	if err != nil {
 		return MessageDetail{}, err
 	}
@@ -362,7 +363,7 @@ func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 	if err := loadBoosts(ctx, db, ref.Viewer.UserID, posts); err != nil {
 		return MessageDetail{}, err
 	}
-	detail := MessageDetail{Post: posts[0], CanAdminister: allowed}
+	detail := MessageDetail{Post: posts[0], CanAdminister: allowed, HasEmoji: hasEmoji}
 	if allowed {
 		var editor richtext.Content
 		editor, err = bodies[0].editable()

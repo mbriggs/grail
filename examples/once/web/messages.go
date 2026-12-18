@@ -53,7 +53,7 @@ var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.gr
 var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, chat.Post]("messages/destroy.html.grail")
 
-var editMessage = web.Page("messages/edit", (*Messages).Edit).WithLayout("layouts/chat").InFrame(func(detail chat.MessageDetail) string {
+var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail chat.MessageDetail) string {
 	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
 })
 
