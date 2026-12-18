@@ -74,7 +74,7 @@ func campfireFixture(name string) bool {
 	return strings.HasPrefix(name, "internal/campfirepg.") || strings.HasPrefix(name, "internal/campfirepg/")
 }
 
-// Check required regressions separately from browser and Rails comparisons.
+// Check required regressions separately from the remaining fixture tests.
 // Only behavioral review can establish equivalent guarantees.
 func checkCampfireCutover(t *testing.T, file string, tests map[string]bool) {
 	t.Helper()
@@ -117,8 +117,7 @@ func checkHistories(t *testing.T, req requirements, pkg, path string, references
 			continue
 		}
 		key := testKey{pkg, fn.Name.Name}
-		if fn.Recv == nil && (!campfireFixture(localName(key)) ||
-			strings.HasPrefix(key.Test, "TestBrowser") || strings.HasPrefix(key.Test, "TestRails")) {
+		if fn.Recv == nil && key.Test != "TestMain" && (!req.required[key] || !campfireFixture(localName(key))) {
 			references[localName(key)] = true
 		}
 		if req.required[key] {
