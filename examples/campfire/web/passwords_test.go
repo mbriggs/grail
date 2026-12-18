@@ -50,8 +50,12 @@ func passwordRecovery(t *testing.T, target string) {
 		if got := w.Header().Get("Location"); got != newPath {
 			t.Fatal(got)
 		}
-		if !strings.Contains(client.Get(newPath, 200).Body.String(), "Check your email") {
-			t.Fatal("missing notice")
+		body := client.Get(newPath, 200).Body.String()
+		if strings.Count(body, "Check your email") != 1 || !strings.Contains(body, "/assets/check.svg") {
+			t.Fatal("expected a checkmark and a single notice")
+		}
+		if again := client.Get(newPath, 200).Body.String(); strings.Contains(again, "/assets/check.svg") || strings.Contains(again, "Check your email") {
+			t.Fatal("confirmation survived a reload")
 		}
 	}
 	links, err := accounts.NewMailLinks(secret)

@@ -58,7 +58,7 @@ func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	email, err := web.ParamText(c.Request, "email_address")
 	if err != nil {
-		form := linkForm{Action: resetPath, Error: "Check your email address."}
+		form := linkForm{Action: resetPath, feedback: feedback{Alert: "Check your email address."}}
 		return requestResetPage.Render(c, form, http.StatusBadRequest), c.loadBrand(ctx)
 	}
 	address, err := accounts.NormalizeEmail(email)

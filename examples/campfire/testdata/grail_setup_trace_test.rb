@@ -1,6 +1,20 @@
 require "test_helper"
 
 class GrailSetupTraceTest < ActionDispatch::IntegrationTest
+  test "link requests show a one-shot checkmark alongside the confirmation" do
+    account = accounts(:signal)
+    account.update!(settings: { verify_email_addresses: true })
+    [session_password_resets_url, join_email_verification_url(account.join_code)].each do |endpoint|
+      post endpoint, params: { email_address: "new@example.org" }
+      follow_redirect!
+      assert_select ".flash img[src*=check]", count: 1
+      assert_select "form p", text: /Check your email/
+      get request.path
+      assert_select ".flash", count: 0
+      assert_select "form p", text: /We'll email you/
+    end
+  end
+
   test "rejected sign-in retains only the email on both responses" do
     credentials = { email_address: "a&b@example.org", password: "never redisplay" }
     SessionsController.cache_store.stubs(:increment).returns(10, 11)

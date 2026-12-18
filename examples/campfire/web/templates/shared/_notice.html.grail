@@ -1,6 +1,4 @@
 {% if data != "" %}
-	<div class="flash">
-		<div class="flash__inner shadow"><img src="/assets/check.svg" alt="" width="24" height="24" class="colorize--white"></div>
-		<span class="for-screen-reader" role="status" aria-atomic="true">{{ data }}</span>
-	</div>
+	{% render "shared/check" %}
+	<span class="for-screen-reader" role="status" aria-atomic="true">{{ data }}</span>
 {% end %}

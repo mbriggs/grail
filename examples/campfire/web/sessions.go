@@ -103,11 +103,13 @@ func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 	return c.transition("", "/")
 }
 
-type linkForm struct{ Action, Message, Error string }
+type linkForm struct {
+	Action, Message string
+	feedback
+}
 
-func (f linkForm) Prompt() string { return cmp.Or(f.Error, f.Message) }
+func (f linkForm) Prompt() string { return cmp.Or(f.Alert, f.Notice, f.Message) }
 
 func (c *Access) linkForm(action, prompt string) (linkForm, error) {
-	messages := c.feedback()
-	return linkForm{action, cmp.Or(messages.Notice, prompt), messages.Alert}, nil
+	return linkForm{action, prompt, c.feedback()}, nil
 }

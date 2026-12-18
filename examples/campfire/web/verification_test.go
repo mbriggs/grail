@@ -101,6 +101,9 @@ func TestVerifiedSignup(t *testing.T) {
 		if strings.Contains(body, "panel shake") != (want != "Check your email") {
 			t.Fatalf("wrong alert style for %q", want)
 		}
+		if strings.Contains(body, "/assets/check.svg") != (want == "Check your email") {
+			t.Fatalf("wrong confirmation icon for %q", want)
+		}
 	}
 	drain := func(expected bool) {
 		t.Helper()

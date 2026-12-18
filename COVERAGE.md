@@ -7663,6 +7663,12 @@ sides of the sign-in limit with the test environment’s null cache.
 TestSessions caught the missing email on HTTP 429. Campfire retains one
 escaped address, omits the password and gives a distinct retry hint.
 
+The same trace found a one-shot checkmark on both email request forms.
+TestPasswordRecovery and TestVerifiedSignup failed without it. Chromium
+decoded the icon and found one confirmation status. The initial request,
+verification and password entry screenshots at 390 and 1280 pixels stayed
+byte-identical to the previous Grail captures.
+
 Rails signup and verification passed 22 tests with 75 assertions.
 Grail requires one value per scalar. TestVerifiedSignup caught a GET
 accepting the first of two verification tokens. Both GET and POST now
