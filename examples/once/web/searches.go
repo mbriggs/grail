@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"html/template"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -11,12 +13,33 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+const searchBytes = 1024
+
 type Searches struct{ ApplicationController }
 
 var searchCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
 
 func (c *Searches) SearchCards(posts []chat.Post) (template.HTML, error) {
 	return searchCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
+}
+
+func (*Searches) Filters() web.Filters[*Searches] {
+	return web.Filters[*Searches]{{Before: (*Searches).validateQuery, Only: []string{"Index", "Create"}}}
+}
+
+// Bound the original input before replacing punctuation or building FTS terms.
+func (c *Searches) validateQuery(context.Context) (web.Response, error) {
+	values := c.Query
+	if c.Request.Method == http.MethodPost {
+		values = c.Request.PostForm
+	}
+	if len(values["q"]) > 1 {
+		return web.Head(400), nil
+	}
+	if len(values.Get("q")) > searchBytes {
+		return web.RenderText(fmt.Sprintf("Search queries can be at most %d bytes.", searchBytes), 422), nil
+	}
+	return nil, nil
 }
 
 func (c Searches) actions() web.Actions {
@@ -33,6 +56,7 @@ func (c Searches) actions() web.Actions {
 type results struct {
 	Exit   string
 	Input  string
+	Limit  int
 	Query  string
 	Recent []accounts.Search
 	Posts  []chat.Post
@@ -43,7 +67,7 @@ func (c *Searches) Index(ctx context.Context) (results, error) {
 	if err != nil {
 		return results{}, err
 	}
-	page := results{Input: c.Query.Get("q"), Exit: exit}
+	page := results{Input: c.Query.Get("q"), Exit: exit, Limit: searchBytes}
 	if query := chat.SearchQuery(page.Input); strings.TrimSpace(query) != "" {
 		page.Query = query
 	}

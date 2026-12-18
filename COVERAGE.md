@@ -6653,7 +6653,19 @@ checks per-user clearing, rollback and deactivation. Removing the active
 account predicate with a Go overlay let a late request save a search
 after deactivation and failed the regression.
 
+Both ports keep ten recent terms after 16 concurrent submissions.
+Repeating the oldest moves it to the front. SQLite replaces its private
+row ID, while PostgreSQL and Once touch the row. Live Once accepted
+and saved 1,025 bytes. Grail retains the prototype's 1,024-byte cap.
+TestSearchLength caught both missing checks and a trim-before-count
+mutation. TestBlankSearchSkipsDatabase needs no connection.
+
 ### Campfire message search
+
+TestSearchFilteredMarkup checks word boundaries across removed nodes
+after publishing and editing, plus a SQLite index rebuild. SQLite rejects
+unsigned attachment tags at write time (TestRoomMentions), so its
+filtered example uses a comment and a script.
 
 Both ports' TestRichMessageText and the [Once probe](examples/once/testdata/grail_search_test.rb)
 check nested list indentation and quotation marks, then replace the post

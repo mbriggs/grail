@@ -3,6 +3,7 @@ package chat
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -281,4 +282,85 @@ func TestReindexBatches(t *testing.T) {
 	if count > 15 {
 		t.Fatalf("201 messages took %d statements", count)
 	}
+}
+
+func TestSearchHistory(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(4)
+	start := make(chan struct{})
+	done := make(chan error, 16)
+	for i := range cap(done) {
+		go func() {
+			<-start
+			done <- accounts.RecordSearch(ctx, db, 1, fmt.Sprintf("term %d", i))
+		}()
+	}
+	close(start)
+	for range cap(done) {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	queries := func() []string {
+		t.Helper()
+		rows, err := accounts.RecentSearches(ctx, db, 1)
+		if err != nil || len(rows) != 10 {
+			t.Fatal(len(rows), err)
+		}
+		var terms []string
+		for _, row := range rows {
+			terms = append(terms, row.Query)
+		}
+		return terms
+	}
+	first := queries()
+	for _, term := range []string{first[9], SearchQuery("café-東京")} {
+		if err := accounts.RecordSearch(ctx, db, 1, term); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := queries(), append([]string{"café 東京", first[9]}, first[:8]...); !slices.Equal(got, want) {
+		t.Fatalf("history %q, want %q", got, want)
+	}
+}
+
+func TestBlankSearchSkipsDatabase(t *testing.T) {
+	for _, query := range []string{"", " ! ... ", "\x00 ... "} {
+		if hits, err := SearchMessages(t.Context(), nil, 1, query, ""); err != nil || len(hits) != 0 {
+			t.Fatalf("blank search %q returned %v, %v", query, hits, err)
+		}
+	}
+}
+
+func TestSearchFilteredMarkup(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
+	// Removed nodes must not join words across newlines in a code block.
+	const source = "<pre>alpha\n<!-- cut -->beta\n<script>hidden</script>gamma</pre>"
+	const saved = "<pre>alpha\nbeta\ngamma</pre>"
+	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
+	check := func(stage string) {
+		t.Helper()
+		hits, err := SearchMessages(ctx, db, 2, "beta", "")
+		if err != nil || len(hits) != 1 || hits[0].ID != ref.ID || hits[0].Body.Text != "alpha\nbeta\ngamma" || string(hits[0].Body.HTML) != saved {
+			t.Fatalf("%s: filtered search got %+v, %v", stage, hits, err)
+		}
+		if hits, err := SearchMessages(ctx, db, 2, "hidden", ""); err != nil || len(hits) != 0 {
+			t.Fatalf("%s: removed text indexed: %v, %v", stage, hits, err)
+		}
+	}
+	if _, err := (Draft{Body: source}).Publish(ctx, db, 1, 1, render); err != nil {
+		t.Fatal(err)
+	}
+	check("publish")
+	if _, err := ref.Update(ctx, db, Draft{Body: saved}, render); err != nil {
+		t.Fatal(err)
+	}
+	check("edit")
+	if err := ReindexMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	check("rebuild")
 }

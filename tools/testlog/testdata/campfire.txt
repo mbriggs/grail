@@ -21,7 +21,10 @@ examples/campfire.TestRequestReport examples/once/web.TestRequestReport
 examples/campfire.TestInvolvementCommit examples/once/chat.TestInvolvementCommit
 examples/campfire.TestRichMessageText examples/once/web.TestRichMessageText
 examples/campfire.TestMessageReachability examples/once/chat.TestMessageReachability examples/once/chat.TestHistoryCursorReads
-examples/campfire.TestSearches examples/once/web.TestSearches examples/once/chat.TestMessageSearch
+examples/campfire.TestSearches examples/once/web.TestSearches examples/once/chat.TestMessageSearch examples/once/web.TestSearchLength
+examples/campfire.TestSearchFilteredMarkup examples/once/chat.TestSearchFilteredMarkup examples/once/chat.TestRoomMentions
+examples/campfire.TestSearchHistory examples/once/chat.TestSearchHistory examples/once/chat.TestRecentSearches
+examples/campfire.TestBlankSearchSkipsDatabase examples/once/chat.TestBlankSearchSkipsDatabase
 examples/campfire.TestRoomFormSubmissions examples/once/web.TestRoomFormSubmissions
 examples/campfire.TestRoomAdministration examples/once/web.TestRoomManagement examples/once/web.TestRoomPeople
 examples/campfire.TestRoomCleanupDependentFailure examples/once/web.TestRoomCleanupDependentFailure

@@ -413,3 +413,25 @@ func TestBrowserSearch(t *testing.T) {
 	}
 	runRoomBrowser(t, db, "search", admin, reader, fmt.Sprint(room.ID))
 }
+
+func TestSearchLength(t *testing.T) {
+	db, _, token := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := signedIn(t, app, token)
+	csrf := webtest.Token(t, reader.Get("/searches", 200))
+	reader.Get("/searches?q=first&q=last", 400)
+	limit := strings.Repeat("é", 512)
+	for _, query := range []string{limit + "x", strings.Repeat(" ", 1024) + "x"} {
+		reader.Post("/searches", url.Values{"q": {query}, "authenticity_token": {csrf}}, 422)
+		reader.Get("/searches?q="+url.QueryEscape(query), 422)
+	}
+	reader.Get("/searches?q="+url.QueryEscape(limit), 200)
+	reader.Post("/searches", url.Values{"q": {limit}, "authenticity_token": {csrf}}, 302)
+	recent, err := accounts.RecentSearches(t.Context(), db, 2)
+	if err != nil || len(recent) != 1 || recent[0].Query != limit {
+		t.Fatal("history includes an invalid query", len(recent), err)
+	}
+}
