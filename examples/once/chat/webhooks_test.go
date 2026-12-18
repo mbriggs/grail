@@ -151,6 +151,8 @@ func TestWebhookCancellation(t *testing.T) {
 		{"endpoint", "UPDATE bot_credentials SET webhook_url=''"},
 		{"membership", "DELETE FROM memberships WHERE user_id=3 AND room_id=1; INSERT INTO memberships(user_id,room_id) VALUES(3,1)"},
 		{"edit", "UPDATE messages SET body='changed'"},
+		{"move", "UPDATE messages SET room_id=(SELECT id FROM rooms WHERE type='Rooms::Direct')"},
+		{"attachment", "DELETE FROM message_files"},
 		{"delete", "DELETE FROM messages"},
 		{"bot", "DELETE FROM bot_credentials"},
 	} {
@@ -175,6 +177,11 @@ func TestWebhookCancellation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if change.name == "attachment" {
+				if _, err := db.Exec("INSERT INTO message_files(message_id,filename) SELECT id,'report.txt' FROM messages"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			poll := Webhooks(db, 1024, hookRender)
 			for range 2 {
 				if ok, err := poll(ctx); !ok || err != nil {
@@ -183,6 +190,9 @@ func TestWebhookCancellation(t *testing.T) {
 			}
 			if exists, err := Messages.Where(Messages.CreatorID.Eq(3)).Exists(ctx, db); err != nil || exists || calls.Load() != 1 {
 				t.Fatal("revoked bot received or posted", calls.Load(), exists, err)
+			}
+			if pending, err := WebhookDeliveries.Exists(ctx, db); err != nil || pending {
+				t.Fatal("stale delivery retained", pending, err)
 			}
 		})
 	}

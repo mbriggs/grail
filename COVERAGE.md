@@ -6699,8 +6699,10 @@ A generated shop imported a seven-byte HTTP recording, identified it
 without consuming it and rejected the same response at six bytes.
 
 [Webhook delivery](examples/once/chat/webhooks_test.go) checks signed
-mentions, direct rooms, HTTP replies, file limits and six revocations
-during a request with one database connection. Replacing the consuming
+mentions, direct rooms, HTTP replies, file limits and eight cancellations
+during a request with one database connection. Dropping the message and
+attachment triggers let a late reply through after a move and sent a
+second request after file removal. Replacing the consuming
 DELETE with a SELECT produced three messages on replay instead of two.
 SQLite looks up mentions by both membership keys. Shared posts without
 references skip the lookup. Once’s message, bot and webhook checks passed

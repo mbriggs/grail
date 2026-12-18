@@ -38,20 +38,12 @@ func (m Message) enqueueWebhooks(ctx context.Context, tx *sqlite.Tx, direct bool
 		query = mentionedBots
 		args = append(args, string(ids))
 	}
-	rows, err := tx.QueryContext(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var jobs []int64
-	for rows.Next() {
+	jobs, err := sqlite.Collect(ctx, tx, query, args, func(row sqlite.Row) (int64, error) {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		jobs = append(jobs, id)
-	}
-	if err := rows.Err(); err != nil {
+		err := row.Scan(&id)
+		return id, err
+	})
+	if err != nil {
 		return err
 	}
 	return hooks.EnqueueAll(ctx, tx, jobs)

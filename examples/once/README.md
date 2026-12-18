@@ -274,9 +274,10 @@ without recording the endpoint.
 A delivery can reach your endpoint more than once if the worker exits
 before committing the reply. Deduplicate by bot and message ID. The
 worker commits at most one reply per delivery. Removing a bot’s membership,
-rotating its key or changing the endpoint cancels pending deliveries,
-including replies already in flight. It cannot retract a request already
-sent.
+rotating its key or changing the endpoint cancels pending deliveries.
+Editing the message body, moving or deleting the message, or removing
+its attachment also cancels delivery. The worker discards late replies
+but cannot retract a request already sent.
 
 ## Follow a request
 
