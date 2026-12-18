@@ -1,6 +1,33 @@
 require "test_helper"
 
 class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
+  test "permalink keeps both neighbors and their boosts in creation order" do
+    sign_in :david
+    room = rooms(:designers)
+    authors = [users(:david), users(:jz)]
+    start = 1.day.from_now
+    posts = 84.downto(0).map do |i|
+      room.messages.create!(creator: authors[i % 2], body: "Post #{i}", created_at: start + i.seconds, imported: true)
+    end.reverse
+    [1, 2, 42, 82, 83].each do |i|
+      authors.reverse_each.with_index do |author, j|
+        posts[i].boosts.create!(booster: author, content: "Hi", created_at: start - j.seconds)
+      end
+    end
+    get room_at_message_path(room, posts[42])
+    assert_response :success
+    cards = css_select(".message[data-message-id]")
+    assert_equal posts[2..82].map(&:id), cards.map { |card| card["data-message-id"].to_i }
+    [2, 42, 82].each do |i|
+      boosts = cards[i - 2].css(".boost")
+      assert_equal authors.map(&:id), boosts.map { |boost| boost["data-boost-delete-booster-id-value"].to_i }
+    end
+    posts[42].destroy!
+    get room_at_message_path(room, posts[42])
+    assert_response :success
+    assert_equal posts.last(40).map(&:id), css_select(".message[data-message-id]").map { |card| card["data-message-id"].to_i }
+  end
+
   test "message detail precedes bot history for reads only" do
     path = "/rooms/#{rooms(:watercooler).id}/messages/messages"
     post path, params: +"From a bot", headers: { "Authorization" => "Bearer #{users(:bender).bot_key}" }

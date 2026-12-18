@@ -862,6 +862,7 @@ github.com/mbriggs/grail/examples/campfire/accounts.TestSharedRoomScope
 github.com/mbriggs/grail/examples/campfire/web.TestBoostFrames
 github.com/mbriggs/grail/examples/campfire/web.TestBoostQueries
 github.com/mbriggs/grail/examples/campfire/chat.TestPermalinkSnapshot
+github.com/mbriggs/grail/examples/campfire/chat.TestPermalinkWindow
 github.com/mbriggs/grail/examples/campfire/chat.TestRoomTimelineSnapshot
 github.com/mbriggs/grail/examples/sqlite.TestCatalogSnapshot
 github.com/mbriggs/grail/examples/campfire/web.TestAvatarVariants

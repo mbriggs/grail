@@ -6263,6 +6263,14 @@ cases passed in Chrome (30 assertions). Separate Go overlays removing
 gap failed TestPermalinkPlan, TestMessageHistory and TestBrowserMissedMessages
 respectively. The browser observes the socket frame before checking the DOM.
 
+The [room probe](examples/campfire/testdata/grail_room_routes_test.rb)
+rendered 81 messages around a permalink and the newest 40 after deletion.
+[TestPermalinkWindow and TestRailsPermalink](examples/campfire/chat/permalink_test.go)
+compare the author, message, boost and booster IDs with IDs running
+backward in time. SQLite used two reads inside one transaction. Ordering
+boosts by ID alone reversed the first pair and failed both the offline
+check and the PostgreSQL Active Record comparison.
+
 The [Rails scroll probe](examples/campfire/testdata/grail_scroll_test.rb)
 confirmed that reconnecting after both viewport edges disappear keeps
 surrounding posts. Opening a deleted link loads the latest page.
