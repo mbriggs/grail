@@ -243,14 +243,6 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     }
   }
 
-  const menu = document.getElementById("menu-toggle")
-  menu.onclick = () => menu.setAttribute("aria-expanded", menu.getAttribute("aria-expanded") !== "true")
-  document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
-      menu.setAttribute("aria-expanded", "false")
-      menu.focus()
-    }
-  }, {signal})
   import("./composer.js").then(({compose}) => {
     if (!signal.aborted) compose(timeline, beginPost, signal)
   }, () => {})
@@ -416,6 +408,15 @@ function messages(timeline, subscribe, signal, refreshRooms) {
 // Notifications contain no room data. Fetch the current user's authorized
 // list after subscribing and after each change, ignoring superseded reads.
 function sidebar(rooms, timeline, subscribe, signal) {
+  const menu = document.getElementById("menu-toggle")
+  menu.onclick = () => menu.setAttribute("aria-expanded", menu.getAttribute("aria-expanded") !== "true")
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+      menu.setAttribute("aria-expanded", "false")
+      menu.focus()
+    }
+  }, {signal})
+
   let revision = 0
   let running = 0
   let queued = false
@@ -456,8 +457,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
     // Keep the scroll container and the picker mounted across broadcasts.
     for (const section of list) rooms.querySelector("#" + section.id).replaceWith(section)
     const unread = rooms.querySelectorAll(".unread").length
-    const menu = document.getElementById("menu-toggle")
-    if (menu) menu.setAttribute("aria-label", unread ? "Room menu, unread messages" : "Room menu")
+    menu.setAttribute("aria-label", unread ? "Room menu, unread messages" : "Room menu")
     updateBadge(unread).catch(error => console.warn("Updating room badge", error))
     if (!timeline) return
     // Invisible memberships keep room access without a sidebar link.

@@ -13,6 +13,19 @@ body {
   font: 1rem/1.35 system-ui, sans-serif;
 }
 main > h1 { display: none }
+.message-area--empty {
+  position: absolute;
+  inset: 0 var(--sidebar) 0 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+
+  img {
+    width: 30dvw;
+    opacity: .2;
+    filter: var(--colorize-black);
+  }
+}
 .room-header {
   position: fixed;
   top: calc(.5rem + env(safe-area-inset-top));

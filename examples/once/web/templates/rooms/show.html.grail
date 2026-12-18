@@ -1,17 +1,8 @@
 {% render "shared/alert", data.Alert %}
 {% render "shared/notice", data.Notice %}
-<button id="menu-toggle" aria-label="Room menu" aria-controls="room-menu" aria-expanded="false">☰</button>
-<aside id="room-menu">
-	{% render "rooms/navigation" %}
-	<footer>
-		<a href="/account/users">People</a>
-		<a href="/session">Account</a>
-		<a href="/account/edit">Invite people</a>
-	</footer>
-</aside>
 <link rel="stylesheet" href="/assets/lexxy-editor.css">
 <link rel="stylesheet" href="/assets/lexxy-content.css">
-<link rel="stylesheet" href="/assets/room.css">
+{% render "rooms/navigation" %}
 {% render "boosts/controls" %}
 {% render "messages/actions", view.Reactions() %}
 {% render "messages/viewer", data %}
@@ -33,7 +24,7 @@
 <div id="offline" role="alert" hidden>Offline. Sending is paused.</div>
 <template id="pending-message">
 	<div class="message" data-pending-message>
-		<strong class="message__author">{{ data.ViewerName }}</strong>
+		<strong class="message__author">{{ view.ViewerName }}</strong>
 		<div class="lexxy-content" dir="auto"></div>
 		<button type="button" hidden>Restore draft</button>
 		<button type="button" hidden>Dismiss</button>
@@ -60,4 +51,3 @@
 	<div role="status"></div>
 	<div id="typing" aria-live="polite"></div>
 {% end %}
-<script type="module" src="/assets/room.js"></script>

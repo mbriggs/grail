@@ -14,7 +14,7 @@ type Searches struct{ ApplicationController }
 
 func (c Searches) actions() web.Actions {
 	c.Heading, c.Paths = "Search", "/searches"
-	index := web.Page("searches/index", (*Searches).Index).WithLayout("layouts/chat")
+	index := web.Page("searches/index", (*Searches).Index).WithLayout("layouts/rooms")
 	c.Views = loadViews(index)
 	return web.BindActions(c, web.Methods[*Searches]{
 		Index:  index.Run,

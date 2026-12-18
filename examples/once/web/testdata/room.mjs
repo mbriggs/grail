@@ -287,6 +287,33 @@ try {
   await other.waitForURL("**/rooms/1")
   await sidebar.getByText("All Talk").waitFor()
   assert.equal(await sidebar.getByText("Library").count(),0)
+
+  // With no timeline, both tabs still need a working, live sidebar.
+  await settings.click()
+  page.once("dialog", dialog => dialog.accept())
+  await remove.click()
+  for (const tab of [page,other]) await tab.waitForURL(new URL("/",tab.url()).href)
+  for (const [width,height] of [[1280,844],[375,720]]) {
+    await page.setViewportSize({width,height})
+    await page.emulateMedia({colorScheme:width===375?"dark":"light"})
+    assert.equal(await page.title(),"No rooms yet")
+    const image = page.getByRole("region",{name:"Signed in as Ada"}).locator("img")
+    await image.evaluate(img=>img.decode())
+    const box = await image.boundingBox()
+    assert.ok(Math.abs(box.width-width*.3)<1 && Math.abs(box.y+box.height/2-height/2)<2, JSON.stringify(box))
+    if (process.env.ONCE_CAPTURE) await page.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"no-rooms-"+width+".png"})
+  }
+  const menu = page.getByRole("button",{name:"Room menu"})
+  await menu.click()
+  await page.getByRole("link",{name:"New Ping"}).waitFor()
+  await page.keyboard.press("Escape")
+  assert.ok(await menu.evaluate(el=>el===document.activeElement && el.ariaExpanded==="false"))
+  await menu.click()
+  await page.getByRole("link",{name:"New Chat Room"}).click()
+  await page.getByLabel("Room name").fill("Reopened")
+  await page.getByRole("button",{name:"Save room"}).click()
+  await sidebar.getByText("Reopened").click()
+  await other.getByRole("heading",{name:"Reopened"}).waitFor()
 } finally {
   await browser.close()
 }

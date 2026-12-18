@@ -65,7 +65,7 @@ accounts/bots_controller 58,66 | web.TestBotAdministration,web.TestBrowserBots,c
 accounts/bots/keys_controller 8 | web.TestBrowserBots,chat.TestBotCredentials | Confirm regeneration and reject the old key.
 accounts/imports_controller 8,22,34,39,46 | web.TestImportAdministration,web.TestImportUpload,web.TestOverlappingImports,web.TestBrowserImports,chat.TestQueuedImport | Check creator, exclusive admission, progress, redirect to the first room and unreadable exports. Recheck administration at publication.
 accounts/imports/retries_controller 9,18,27 | web.TestImportAdministration,chat.TestStalledImport | Requeue the same run once for two requests, poll its archive again and deny member retries.
-welcome_controller 8,14 | web.TestWelcome | Remember the visited room for 20 years. Fall back to the oldest accessible room by insertion ID after revocation or a bad cookie.
+welcome_controller 8,14 | web.TestWelcome,web.TestBrowserCampfire | Remember the visited room for 20 years. Fall back to the oldest accessible room by insertion ID or keep the live sidebar when none remain.
 qr_code_controller 4,16,22 | web.TestQRCode | Match the Active Support year for public SVGs, keep credentials private and reject invalid encodings and oversized inputs.
 searches_controller 9,16,23,32,41,50,59 | web.TestSearches,web.TestBrowserSearch | Match literal operator words, recheck membership, save history and confirm clearing it even without a submitter. Link directly to the last accessible room at render time, even if another tab changes the visit cookie.
 rooms_controller 8,13,90 | web.TestWelcome | The index ignores the visit cookie. Showing a room sets it for the home page.

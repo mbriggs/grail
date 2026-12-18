@@ -39,7 +39,7 @@ type Rooms struct {
 
 func (c Rooms) actions() web.Actions {
 	c.Heading, c.Paths = "Campfire", "/rooms"
-	show := web.Page("rooms/show", (*Rooms).Show).WithLayout("layouts/chat")
+	show := web.Page("rooms/show", (*Rooms).Show)
 	c.Views = loadViews(show, emptyRooms, messageCard)
 	return web.BindActions(c, web.Methods[*Rooms]{
 		Index: (*Rooms).Index, Show: show.Run, Destroy: (*Rooms).Destroy,
@@ -72,10 +72,7 @@ func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, names
 }
 
 // Welcome can render the empty page or redirect to the last room.
-var emptyRooms = web.Page("rooms/empty", func(c *Rooms, _ context.Context) (string, error) {
-	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
-	return messages.Alert, nil
-}).WithLayout("layouts/chat")
+var emptyRooms = web.Page("rooms/empty", (*Rooms).alert)
 
 func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
 	id, err := chat.NewestRoom(ctx, c.DB, c.UserID)
@@ -108,6 +105,7 @@ func (c *ApplicationController) backToRoom(ctx context.Context) (string, error) 
 
 func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		c.Heading = "No rooms yet"
 		return emptyRooms.Run(c, ctx)
 	}
 	if err != nil {

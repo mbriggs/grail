@@ -1,5 +1,5 @@
 {% render "shared/alert", data %}
 {% render "rooms/navigation" %}
-<h2>No rooms yet</h2>
-<a href="/session">Account</a>
-<script type="module" src="/assets/room.js"></script>
+<section class="message-area--empty" aria-label="Signed in as {{ view.ViewerName }}">
+	<img src="/assets/messages-empty.svg" alt="">
+</section>
