@@ -131,9 +131,9 @@ application’s behavior. Read its routes, implementation and tests, then
 check the underlying Rails and Solid behavior. Justify departures against
 Grail’s design and evidence from the application.
 
-The old Go port can suggest test cases. Its behavior, limits and commands
-are not requirements for the replacement. Retain it and its required
-checks until cutover.
+Derive each application invariant from Rails Campfire. The old Go port
+can suggest test cases. Keep its checks running until cutover and record
+any independent Grail guarantees as framework tests.
 
 - [ ] When the lint and editor tools land, retain the no-input partial
   cases in the syntax checks and tree-sitter corpus.
@@ -148,7 +148,10 @@ checks until cutover.
   playback](../examples/once/README.md#check-media-playback) cover
   Firefox and Playwright WebKit.
 - [ ] Finish messages, search, files, editing and moderation. Compare
-  the DOM and screenshots at desktop and mobile sizes.
+  the DOM and screenshots at desktop and mobile sizes. Reconcile the
+  attachment menu with [Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39),
+  where Reply appears only on messages without an attachment. Check
+  rendering of existing inline files separately.
 - [ ] Replay jobs, mail, push, bots and operational recovery.
 - [ ] Audit the 994 mapped [Once cases](../examples/once/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
@@ -166,7 +169,8 @@ checks until cutover.
   Review [PostgreSQL test leads](../tools/testlog/testdata/campfire.txt)
   against Rails Campfire. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.
-  Preserve the PostgreSQL replay and mid-render revocation tests at cutover.
+  Preserve PostgreSQL replay and mid-render revocation coverage in the
+  framework suites at cutover.
   They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
   from SQLite. Run on PostgreSQL as well as SQLite. Compare application
   code, generated code, query counts and build costs. Replace the old
