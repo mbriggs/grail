@@ -153,6 +153,7 @@ function shareButton(link, label, type = link.closest("message-file").dataset.ty
 
   const button = document.createElement("button")
   button.type = "button"
+  button.className = "share-file"
   button.textContent = label
   link.after(button)
   const lifetime = new AbortController()

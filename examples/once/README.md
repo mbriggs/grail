@@ -675,7 +675,8 @@ leaves the existing picture in place.
 
 Click a preview to open the original in the image viewer. Use Download
 file to save it or Escape to close. Other files download directly.
-When your browser supports sharing the file, use Share. If the download
+In the installed iOS app, use Share to save files. Download stays
+available for files the browser cannot share. If the download
 takes too long for the browser to open the share sheet, tap again while
 the viewer is open to share the downloaded copy. Each download
 checks current room membership. Deleting the message removes its

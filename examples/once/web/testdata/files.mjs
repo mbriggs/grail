@@ -35,7 +35,8 @@ try {
   for (const text of ["bad.png","big.png is larger than 1 MiB"]) {
     await page.locator(".message--failed").filter({hasText:text}).waitFor()
   }
-  const picture = page.locator('article a.message-file[download="picture.png"]')
+  const postWithPicture = page.locator('article:has(a.message-file[download="picture.png"])')
+  const picture = postWithPicture.locator("a.message-file")
   await picture.locator("img").evaluate(img=>img.decode())
   for (const name of ["bad.png","big.png"]) {
     await page.locator(".message--failed").filter({hasText:name}).getByRole("button",{name:"Dismiss"}).click()
@@ -210,6 +211,23 @@ try {
   assert.equal(await preview.getAttribute("src"), pinned)
   assert.equal(uploads,5)
   assert.equal(await page.getByRole("button",{name:"Share drop.txt"}).count(),0)
+  // Apply the installed iOS layout in Chromium. This tests visibility,
+  // not device detection or the native share sheet.
+  const css = await (await context.request.get(url+"/assets/viewer.css")).text()
+  const appStyle = await page.addStyleTag({content:css
+    .replace("(display-mode: standalone)", "all")
+    .replace("(-webkit-touch-callout: none)", "(display: block)")})
+  assert.ok(await page.locator('article a.message-file[download="drop.txt"]').isVisible())
+  await picture.click()
+  await share.waitFor()
+  assert.equal(await download.isVisible(),false)
+  await close.click()
+  await postWithPicture.getByRole("button",{name:"Message options"}).click()
+  const actions = page.locator("message-actions:popover-open")
+  await actions.getByRole("button",{name:"Share",exact:true}).waitFor()
+  assert.equal(await actions.getByRole("link",{name:"Download"}).isVisible(),false)
+  await page.keyboard.press("Escape")
+  await appStyle.evaluate(node=>node.remove())
   // A refused share belongs to the open picture. Changing pictures must
   // discard both the old metadata and the bytes waiting for another tap.
   const other = await (await context.request.get(url+"/assets/app-icon-192.png")).body()

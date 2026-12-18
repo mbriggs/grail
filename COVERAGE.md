@@ -6392,6 +6392,12 @@ when the client ID matches but the room or author differs. Removing
 the author check lost the draft in Chromium. Campfire owns these
 checks because its message template defines the identifiers.
 
+Once hides Download in its installed iOS layout. TestBrowserMessageFiles
+forces the two CSS conditions in Chromium. It caught a visible Download
+in the viewer and now checks both the viewer and menu. Grail keeps the
+link for an unsupported file type. Native device detection and sharing
+remain unverified.
+
 [Once attachment edits](examples/once/testdata/grail_attachment_edit_test.rb)
 passed 21 assertions. TestReplaceMessageFile checks omitted, changed and
 cleared captions, filename indexing, permissions and rollback on broadcast

@@ -2,6 +2,12 @@ message-sound { display: flex; align-items: center }
 message-sound button.btn { flex: none; margin: 0; width: var(--btn-size); height: var(--btn-size) }
 message-sound img { min-width: 0; height: auto }
 .message-file { display: block; overflow-wrap: anywhere }
+/* Keep Download when the share sheet cannot handle this file. */
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    a[download]:has(+ .share-file) { display: none }
+  }
+}
 /* Use the PNG aspect ratio before loading, at two pixels per CSS pixel. */
 message-file :is(.message__attachment, video)[width] {
   width: calc(var(--preview-width) / 2);
