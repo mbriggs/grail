@@ -312,6 +312,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestMessageRevision
 github.com/mbriggs/grail/examples/campfire/web.TestAssetDeployment
 github.com/mbriggs/grail/examples/campfire/web.TestInlineReferences
 github.com/mbriggs/grail/examples/campfire/web.TestEditDocument
+github.com/mbriggs/grail/examples/campfire/web.TestTurboChangeRenderFailure
 github.com/mbriggs/grail/examples/campfire/web.TestDocumentHead
 github.com/mbriggs/grail/examples/campfire/web.TestListDocuments
 github.com/mbriggs/grail/examples/campfire/web.TestProfileSections
@@ -734,6 +735,7 @@ github.com/mbriggs/grail/examples/once/web.TestProfileStaging
 github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
 github.com/mbriggs/grail/examples/once/web.TestMessageEditFrame
 github.com/mbriggs/grail/examples/once/web.TestMessageEditRollback
+github.com/mbriggs/grail/examples/once/web.TestTurboChangeRenderFailure
 github.com/mbriggs/grail/examples/once/web.TestCustomEmoji
 github.com/mbriggs/grail/examples/once/web.TestEmojiNameRace
 github.com/mbriggs/grail/examples/once/web.TestInstallHelp

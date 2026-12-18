@@ -7701,6 +7701,15 @@ identity passed. An external shop rendered a basket by itself or in a
 layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
 on item_01. The live editor keeps its draft when a Turbo save fails.
 
+### Deleting a message
+
+Once destroys the message before broadcasting its removal. Both Grail
+ports require TestTurboChangeRenderFailure to leave the response untouched
+for a generic 500 if the removal template is missing. SQLite renders
+inside the write transaction. The test caught an overlay that committed
+the deletion despite returning the render error. A clean retry deletes
+the row and broadcasts exactly one copy of the HTTP response body.
+
 ### Campfire history access and revalidation
 
 Before the fix, TestHistoryAccess admitted a banned reader on all five
