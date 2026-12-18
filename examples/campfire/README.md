@@ -1015,6 +1015,14 @@ RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb
 ```
 
+To check results against a case map, save the output of a successful
+`go test -race -count=1 -json` run covering the mapped packages. From
+the Rails checkout, pass the suite and log to the inventory, for example
+`bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb models /tmp/models.jsonl > /dev/null`.
+It requires every mapped test and package to pass and rejects failures
+and skips anywhere in the log. Review the assertions in both applications
+to decide whether the behaviors agree.
+
 For the corresponding [room and search measurements](../../COVERAGE.md#campfire-message-page-costs),
 run `go test ./examples/campfire/web -run '^$' -bench '^BenchmarkMessagePages$' -benchtime=30x -count=5 -benchmem`
 from Grail's root. Adjust the Ruby script path if the checkouts are not siblings.

@@ -1,8 +1,31 @@
 # Run with bundle exec ruby -Itest from the pinned Once checkout.
 # Load definitions only. List registered cases, including generated tests.
 require "digest"
+require "json"
+
+def verify_run(path, tests, packages)
+  remaining = tests.to_set do |test|
+    package, name = test.split(".", 2)
+    ["github.com/mbriggs/grail/#{packages.fetch(package)}", name]
+  end
+  remaining.merge(remaining.map { |package, _| [package, nil] })
+  File.foreach(path) do |line|
+    event = JSON.parse(line)
+    key = event.values_at("Package", "Test")
+    case event.fetch("Action")
+    when "fail", "skip"
+      raise "#{event["Action"]}: #{key.compact.join(".")}"
+    when "pass"
+      remaining.delete(key)
+    end
+  end
+  raise "Missing passes: #{remaining.map { |key| key.compact.join(".") }.join(", ")}" unless remaining.empty?
+  warn "Verified #{tests.uniq.size} mapped Go tests in #{path}"
+end
 
 begin
+  suite_to_verify, results = ARGV.shift(2)
+  raise "Expected SUITE GO_TEST_JSON" if suite_to_verify && (!results || !ARGV.empty?)
   files = Dir["test/**/*_test.rb"] - %w[
     test/integration/grail_setup_trace_test.rb
     test/integration/grail_room_routes_test.rb
@@ -42,6 +65,7 @@ begin
   }
   unknown = cases.map { |file, *| file.split("/")[1] }.uniq - maps.keys
   raise "Unmapped suites: #{unknown.join(', ')}" unless unknown.empty?
+  raise "Unknown suite: #{suite_to_verify}" if suite_to_verify && !maps.key?(suite_to_verify)
   maps.each do |kind, filename|
     mapped = []
     comparisons = []
@@ -57,6 +81,7 @@ begin
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered
     raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?
+    verify_run(results, comparisons, packages) if kind == suite_to_verify
     warn "#{kind} mapped #{mapped.size} cases to #{comparisons.uniq.size} Grail tests"
   end
 
