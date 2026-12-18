@@ -15,7 +15,7 @@
       "tables": [
         "boosts", "custom_emojis", "import_origins", "import_parts",
         "import_runs", "memberships", "message_file_parts", "message_files",
-        "message_video_parts", "messages", "rooms", "visits", "webhook_deliveries"
+        "message_video_parts", "messages", "room_presences", "rooms", "visits", "webhook_deliveries"
       ]
     }
   ]

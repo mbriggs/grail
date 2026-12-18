@@ -376,6 +376,11 @@ CREATE INDEX active_imports ON import_runs(status,updated_at)
 ;
 CREATE INDEX memberships_user ON memberships(user_id, room_id)
 ;
+CREATE VIEW room_presences AS
+SELECT v.room_id, v.user_id, v.present_until, s.expires_at
+FROM visits v JOIN sessions s ON s.id = v.session_id AND s.user_id = v.user_id
+WHERE v.present_until IS NOT NULL
+;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
  AND new.token IS NULL AND new.failed_at IS NULL
@@ -574,3 +579,4 @@ INSERT INTO schema_migrations(version) VALUES (20261217022000);
 INSERT INTO schema_migrations(version) VALUES (20261217030000);
 INSERT INTO schema_migrations(version) VALUES (20261217151000);
 INSERT INTO schema_migrations(version) VALUES (20261217165500);
+INSERT INTO schema_migrations(version) VALUES (20261217195000);

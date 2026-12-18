@@ -98,7 +98,11 @@ messages through that cutoff and broadcasts the removals.
 
 For notifications, [posting](chat/messages.go) queues work in the same
 transaction as the message. [Recipient selection](chat/notifications.go)
-depends on room membership, mentions and presence. [Device expiry](accounts/push.go)
+depends on room membership, mentions and presence. Chat owns the
+[room_presences view](db/migrate/20261217195000_room_presences.sql).
+It joins visits to the same user’s session and exposes only room and user
+IDs and the two deadlines. Unread badges check presence at posting time.
+Push delivery checks again when the worker runs. [Device expiry](accounts/push.go)
 checks whether the device registered again during delivery.
 
 ## Import Slack or Discord history

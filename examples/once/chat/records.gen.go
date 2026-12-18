@@ -2045,6 +2045,49 @@ func (opsMessage) writePlan(row Message, collect bool) ([]any, record.Row[Messag
 	return []any{before.ID}, fields, nil
 }
 
+type RoomPresence struct {
+	RoomID       *int64 `db:"room_id"`
+	UserID       *int64 `db:"user_id"`
+	PresentUntil *int64 `db:"present_until"`
+	ExpiresAt    *int64 `db:"expires_at"`
+}
+
+type opsRoomPresence struct{}
+
+var batchesRoomPresence = record.BatchSchema[RoomPresence]{Keys: []record.BatchKey{}, Columns: map[string]func(*RoomPresence) any{}}
+
+func relationRoomPresence() sqlite.Relation[RoomPresence] {
+	return sqlite.FromView[RoomPresence]("", "room_presences", []string{"room_id", "user_id", "present_until", "expires_at"}, func(row *RoomPresence) []any {
+		return []any{&row.RoomID, &row.UserID, &row.PresentUntil, &row.ExpiresAt}
+	}).WithBatchSchema(&batchesRoomPresence)
+}
+
+type tableRoomPresence struct {
+	sqlite.Relation[RoomPresence]
+	opsRoomPresence
+	RoomID       arel.Number[*RoomPresence, int64, int64, float64]
+	UserID       arel.Number[*RoomPresence, int64, int64, float64]
+	PresentUntil arel.Number[*RoomPresence, int64, int64, float64]
+	ExpiresAt    arel.Number[*RoomPresence, int64, int64, float64]
+}
+
+var RoomPresences = tableRoomPresence{
+	Relation:     relationRoomPresence(),
+	RoomID:       arel.NumericColumn[*RoomPresence, int64, int64, float64]("room_id"),
+	UserID:       arel.NumericColumn[*RoomPresence, int64, int64, float64]("user_id"),
+	PresentUntil: arel.NumericColumn[*RoomPresence, int64, int64, float64]("present_until"),
+	ExpiresAt:    arel.NumericColumn[*RoomPresence, int64, int64, float64]("expires_at"),
+}
+
+func (opsRoomPresence) Diff(before, after *RoomPresence) record.Diff[RoomPresence] {
+	var d record.Diff[RoomPresence]
+	record.CompareNullable(&d, &RoomPresences.RoomID, before.RoomID, after.RoomID)
+	record.CompareNullable(&d, &RoomPresences.UserID, before.UserID, after.UserID)
+	record.CompareNullable(&d, &RoomPresences.PresentUntil, before.PresentUntil, after.PresentUntil)
+	record.CompareNullable(&d, &RoomPresences.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+	return d
+}
+
 type Room struct {
 	revision      *Room          `db:"-" json:"-"`
 	ID            int64          `db:"id"`

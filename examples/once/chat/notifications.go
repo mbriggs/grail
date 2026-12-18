@@ -118,8 +118,8 @@ func (m Message) destinations(ctx context.Context, db sqlite.DB, after int64, me
 	return destinations(ctx, db, ` JOIN memberships m ON m.user_id=u.id AND m.room_id=?
  WHERE p.id>? AND u.status='active' AND u.id<>?
  AND (m.involvement='everything' OR (m.involvement='mentions' AND u.id IN (SELECT value FROM json_each(?))))
- AND NOT EXISTS (SELECT 1 FROM visits v JOIN sessions s ON s.id=v.session_id
- WHERE v.room_id=m.room_id AND v.user_id=u.id AND v.present_until>=? AND s.expires_at>?)
+ AND NOT EXISTS (SELECT 1 FROM room_presences v
+ WHERE v.room_id=m.room_id AND v.user_id=u.id AND v.present_until>=? AND v.expires_at>?)
  ORDER BY p.id LIMIT ?`, m.RoomID, after, m.CreatorID, mentions, now.UnixMicro(), now.Unix(), batchSize)
 }
 

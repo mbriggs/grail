@@ -374,3 +374,57 @@ func TestConcurrentVisits(t *testing.T) {
 	together(func(i int) error { return tabs[i].Leave(ctx, db) })
 	active(0)
 }
+
+func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
+		ctx := t.Context()
+		db, token := presenceDB(t)
+		if _, err := Enter(ctx, db, token, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'one','key','auth','agent',1,1);
+ UPDATE memberships SET involvement='everything' WHERE user_id=1`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("UPDATE sessions SET expires_at=?", time.Now().Unix()+1); err != nil {
+			t.Fatal(err)
+		}
+		check := func(unread bool, devicesWanted int) {
+			t.Helper()
+			m := Message{CreatorID: 2, RoomID: 1, CreatedAt: time.Now().UnixMicro()}
+			if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx) }); err != nil {
+				t.Fatal(err)
+			}
+			member, err := Memberships.Find(ctx, db, 1, 1)
+			if err != nil || (member.UnreadAt != nil) != unread {
+				t.Fatalf("at %v unread=%t, want %t (%v)", time.Now(), member.UnreadAt != nil, unread, err)
+			}
+			devices, err := m.destinations(ctx, db, 0, "[]")
+			if err != nil || len(devices) != devicesWanted {
+				t.Fatalf("at %v got %d devices, want %d (%v)", time.Now(), len(devices), devicesWanted, err)
+			}
+		}
+		time.Sleep(time.Second - time.Microsecond)
+		check(false, 0)
+		time.Sleep(time.Microsecond)
+		check(true, 1)
+	})
+}
+
+func TestRoomPresenceRequiresMatchingSessionOwner(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	v, err := Enter(ctx, db, token, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both foreign keys are valid separately, but the session belongs to Ada.
+	if _, err := db.Exec("UPDATE visits SET user_id=2 WHERE id=?", v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := RoomPresences.Count(ctx, db); err != nil || n != 0 {
+		t.Fatalf("presence from another member's session: %d (%v)", n, err)
+	}
+}

@@ -89,8 +89,8 @@ func (m Message) markUnread(ctx context.Context, tx *sqlite.Tx) error {
 	batch, err := sqlite.Collect(ctx, tx, `UPDATE memberships SET unread_at=?1
  WHERE room_id=?2 AND user_id<>?3 AND involvement<>'invisible'
  AND (unread_at IS NULL OR (SELECT type FROM rooms WHERE id=?2)='Rooms::Direct')
- AND NOT EXISTS (SELECT 1 FROM visits v JOIN sessions s ON s.id=v.session_id
- WHERE v.room_id=?2 AND v.user_id=memberships.user_id AND v.present_until>=?1 AND s.expires_at>?4)
+ AND NOT EXISTS (SELECT 1 FROM room_presences v
+ WHERE v.room_id=?2 AND v.user_id=memberships.user_id AND v.present_until>=?1 AND v.expires_at>?4)
  RETURNING user_id`, []any{m.CreatedAt, m.RoomID, m.CreatorID, m.CreatedAt / 1_000_000}, func(row sqlite.Row) (cable.Broadcast, error) {
 		var user int64
 		err := row.Scan(&user)
