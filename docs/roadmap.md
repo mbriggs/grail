@@ -181,3 +181,23 @@ any independent Grail guarantees as framework tests.
   from SQLite. Run on PostgreSQL as well as SQLite. Compare application
   code, generated code, query counts and build costs. Remove the PostgreSQL
   fixture and its links only after the cutover checks pass.
+
+### Final phase — read both Campfire applications end to end
+
+- [ ] After the workflows and cutover checks pass, read the entire finished
+  Grail application alongside `../once-campfire`. Pair each workflow from
+  boot and routing through controllers, views, domain packages, database
+  work, jobs and browser code. Include tests, configuration, operational
+  scripts and generated wiring. Account for files with no direct counterpart.
+
+  For every significant difference, ask **Why does a Grail developer have
+  to write this much code?** Trace what Rails or Solid supplies behind the
+  shorter call. Compare what the author has to learn, choose, repeat and
+  maintain, including conventions hidden by generation.
+
+- [ ] Delete redundant code, move reusable work into Grail and verify the
+  simpler workflow in Campfire and a second application. For code that stays,
+  show the concrete policy, safety guarantee or other benefit it buys.
+  Re-read changed workflows side by side and rerun their behavioral checks.
+- [ ] Have a fresh reviewer repeat the comparison independently. Resolve
+  their findings before the final audit of parity, usability and verification.
