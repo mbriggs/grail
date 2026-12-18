@@ -72,8 +72,9 @@ func TestCustomEmoji(t *testing.T) {
 	const html = "text/html"
 	const stream = "text/vnd.turbo-stream.html"
 	for _, bad := range [][]byte{nil, []byte("<svg/>"), icon[:40], oversized, make([]byte, chat.EmojiLimit+1)} {
-		if !strings.Contains(upload(member, "wave", bad, html, 422), "Use a") {
-			t.Fatal("no image error")
+		body := upload(member, "wave", bad, html, 422)
+		if !strings.Contains(body, "Use a") || strings.Count(body, `data-error="type" hidden`)+strings.Count(body, `data-error="size" hidden`) != 1 {
+			t.Fatal("expected exactly one visible image error")
 		}
 	}
 	for _, bad := range []string{"", "two words", "é", "123456789012345", "x\x00y"} {

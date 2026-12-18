@@ -1,3 +1,8 @@
-<div id="custom_emoji_errors">
-	{% if data != "" %}<p role="alert">{{ data }}</p>{% end %}
+<div id="custom_emoji_errors" class="flex flex-column gap-half">
+	{% for problem in view.EmojiProblems(data) %}
+		<div role="alert" class="flex align-center gap center txt-small" data-error="{{ problem.Field }}" {% if !problem.Shown %}hidden{% end %}>
+			{% render "shared/translate", problem.Help %}
+			<span class="txt-negative">{{ problem.Help.English }}</span>
+		</div>
+	{% end %}
 </div>

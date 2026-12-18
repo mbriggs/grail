@@ -20,7 +20,7 @@ const emojiPath = "/account/custom_emojis"
 var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
 var emojiFailure = web.View[ApplicationHelper, string]("emojis/error.html.grail")
 
-var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index).WithLayout("layouts/chat")
+var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index)
 
 func (c CustomEmojis) actions() web.Actions {
 	c.Heading, c.Paths = "Custom emoji", emojiPath
@@ -115,4 +115,24 @@ func (c *CustomEmojis) add(ctx context.Context, name string) error {
 
 func (c *CustomEmojis) Destroy(ctx context.Context) (web.Response, error) {
 	return c.moderated(emojiPath, chat.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
+}
+
+type emojiProblem struct {
+	Field string
+	Help  translations
+	Shown bool
+}
+
+func (h ApplicationHelper) EmojiProblems(message string) []emojiProblem {
+	problems := []emojiProblem{
+		{"type", h.EmojiTypeError(), message == chat.ErrEmojiImage.Error()},
+		{"size", h.EmojiSizeError(), message == chat.ErrEmojiSize.Error()},
+	}
+	switch message {
+	case chat.ErrEmojiName.Error():
+		return append(problems, emojiProblem{"name", h.EmojiNameError(), true})
+	case chat.ErrEmojiTaken.Error():
+		return append(problems, emojiProblem{"name", h.EmojiTakenError(), true})
+	}
+	return problems
 }

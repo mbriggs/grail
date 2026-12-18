@@ -1,17 +1,18 @@
 import "./frames.js"
 import "./confirm.js"
 
-// Turbo replaces the form after a successful upload.
+// Turbo replaces the form on success and just the errors on failure.
 document.addEventListener("change", event => {
   const field = event.target
   if (!field.matches("#add-emoji input[type=file]")) return
-  const preview = field.form.querySelector("img")
   const file = field.files[0]
-  const message = !file ? "" : file.size > 128 * 1024 ? "Use an image smaller than 128 KB" :
-    field.accept.split(",").includes(file.type) ? "" : "Use a PNG, GIF, JPEG or WebP image"
-  field.setCustomValidity(message)
-  document.getElementById("custom_emoji_errors").textContent = message
-  if (preview.src) URL.revokeObjectURL(preview.src)
-  preview.hidden = !file || !!message
-  if (!preview.hidden) preview.src = URL.createObjectURL(file)
+  const type = field.form.querySelector('[data-error="type"]')
+  const size = field.form.querySelector('[data-error="size"]')
+  type.hidden = !file || field.accept.split(",").includes(file.type)
+  size.hidden = !file || file.size <= 128 * 1024
+  const error = [type,size].find(alert => !alert.hidden)
+  field.setCustomValidity(error?.querySelector(".txt-negative").textContent || "")
+  const preview = field.closest("label").querySelector("img")
+  if (preview.src.startsWith("blob:")) URL.revokeObjectURL(preview.src)
+  preview.src = file && !error ? URL.createObjectURL(file) : "/assets/boost.svg"
 })
