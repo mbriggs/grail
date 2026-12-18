@@ -7060,6 +7060,9 @@ remains unverified.
 TestImportAdministration covers multipart forms, duplicate requests,
 retry, stalls and access. TestImportUpload streams a 2 MiB export past
 the 1 MiB attachment limit. Rejected streams leave the body unread.
+Once redirects to Room.original on completion. TestImportUpload caught
+a redirect to a room the administrator had left. Grail picks the first
+accessible room regardless of the last visit, or home with no memberships.
 TestBrowserImports reproduced a second tab stuck on an unreadable archive.
 Both Chromium tabs now follow a retry through processing and failure.
 TestStalledImport aborts enqueue to prove the refresh rolls back, then

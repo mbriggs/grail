@@ -23,6 +23,11 @@ func RoomFor(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
 	return accessibleRoom(user, id).Take(ctx, db)
 }
 
+func FirstRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
+	rooms := activeMemberships(user).Order(Memberships.RoomID.Asc())
+	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms.Query()))
+}
+
 func NewestRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
 	rooms := activeMemberships(user).Order(Memberships.RoomID.Desc())
 	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms.Query()))

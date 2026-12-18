@@ -142,9 +142,22 @@ func TestImportUpload(t *testing.T) {
 	if worked, err := chat.ImportJobs(db, 1024)(t.Context()); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	if loc := client.Get(importsPath+"/1", 302).Header().Get("Location"); loc != "/rooms/1" {
-		t.Fatal(loc)
+	client.SetCookie(&http.Cookie{Name: "last_room", Value: "2"})
+	destination := func(want string) {
+		t.Helper()
+		if loc := client.Get(importsPath+"/1", 302).Header().Get("Location"); loc != want {
+			t.Fatalf("completed import redirected to %s, want %s", loc, want)
+		}
 	}
+	destination("/rooms/1")
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	destination("/rooms/2")
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	destination("/")
 }
 
 // Pause after the first byte, once filters have run and the upload owns a slot.

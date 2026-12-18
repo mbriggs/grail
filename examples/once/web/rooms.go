@@ -93,7 +93,10 @@ func (c *ApplicationController) lastRoom(ctx context.Context) (int64, error) {
 }
 
 func (c *ApplicationController) backToRoom(ctx context.Context) (string, error) {
-	id, err := c.lastRoom(ctx)
+	return roomPath(c.lastRoom(ctx))
+}
+
+func roomPath(id int64, err error) (string, error) {
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 		return "/", nil
 	}

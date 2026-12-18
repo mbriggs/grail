@@ -90,11 +90,11 @@ func (c *Imports) Show(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	if run.Status == "completed" {
-		room, err := chat.Rooms.First(ctx, c.DB)
+		path, err := roomPath(chat.FirstRoom(ctx, c.DB, c.UserID))
 		if err != nil {
 			return nil, err
 		}
-		return c.found(web.Paths("/rooms").Show(room.ID)), nil
+		return c.found(path), nil
 	}
 	c.Heading = "Importing"
 	if run.Failure == "" {
