@@ -70,6 +70,21 @@ lines saved for 29 generated lines. The overlay retained the existing
 ID filters and used the existing shop path adapter. It did not measure
 build cost or infer authorization, nested ownership or filter order.
 
+At `125ed397` a fourth overlay kept controller construction at the
+mount and generated a receiver method for binding. Matching existing
+`web.Page` declarations by method preserved the login layout and edit
+frame without configuration hooks. Scanning by template directory also
+picked up the browser upgrade page owned by Access. Keep shared views
+explicit. Messages still passed seven additional entries.
+
+Sessions, Messages and Stockroom Products saved 6, 9 and 13 handwritten
+lines for 52 generated lines, excluding the generator's separate action
+lists. All 13 focused tests passed under `-race`, including Chromium
+login and message identity. The trial left forms, filters, paths and
+mounts unchanged. A public generator still needs to eliminate the
+separate action lists while keeping route removal effective with stale
+output (D125).
+
 A 55-line reflective path filter saved six lines on a nested parent
 and added three on a transfer token. Both versions of BenchmarkRouteFilter
 used 12 allocations / 600 bytes on success and 18 / 1,323 on malformed
