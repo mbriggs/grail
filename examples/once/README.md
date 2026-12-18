@@ -112,8 +112,10 @@ go run ./cmd/backup "backups/campfire-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
 
 Writers can continue while the copy runs. Allow space for the database
 and WAL growth during the read. The command publishes a complete file
-with a hard link and refuses to overwrite a previous backup. Protect
-copies like the live database. They contain sessions, uploads, pending
+with a hard link. If the name or a matching `-wal`, `-shm` or `-journal`
+file already exists, choose a fresh name. Those files can contain
+committed data from a different database. Protect copies like the live
+database. They contain sessions, uploads, pending
 imports and queued deliveries. Store deployment secrets separately.
 
 To restore, stop every server and worker. Copy the backup to a new

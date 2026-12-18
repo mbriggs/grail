@@ -3501,6 +3501,13 @@ Generated code stays unchanged. Build size, time and allocations remain
 unmeasured. [Recovery checks](examples/once/cmd/backup/main_test.go)
 exercise a concurrent writer and a duplicate destination.
 
+Check the destination and its SQLite sidecars before copying and again
+before publication. A stale WAL silently changed a restored row. Preserve
+the files for recovery. Rails removes sidecars when dropping a database,
+which assumes ownership of the old data. The hard link excludes competing
+main files. Callers still need a private destination because filesystem
+checks cannot reserve all four names atomically.
+
 ### D130. Keep the push identity across a Campfire move
 
 Once's web-push gem emits padded base64url. Accept either padding style

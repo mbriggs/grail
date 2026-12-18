@@ -44,9 +44,12 @@ The new file contains committed data from the main database, including
 WAL changes. SQLite's `VACUUM INTO` can renumber implicit rowids. Use
 explicit integer primary keys for persistent identities. The copy needs
 space for the database and any WAL growth while the read runs.
-An existing destination stays intact. After interruption, retry with
-a fresh name and remove abandoned `.grail-backup-*` files once all
-backup processes have stopped. Restore to a new path without old sidecars.
+Keep the destination private and unused until publication. If the file
+or its `-wal`, `-shm` or `-journal` companion exists, `Backup` returns an
+error matching `os.ErrExist` and leaves it untouched. Choose a new name.
+An old WAL can replace pages in a newly opened copy. Restore to a fresh
+path too. Remove abandoned `.grail-backup-*` files only after all backup
+processes have stopped.
 
 ## Reading custom SQL
 

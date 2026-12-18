@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -55,6 +56,18 @@ func TestBackupRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(t.TempDir(), "chat #1.db")
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		occupied := filepath.Join(t.TempDir(), "chat.db")
+		if err := os.WriteFile(occupied+suffix, []byte("previous"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(ctx, []string{occupied}); !errors.Is(err, fs.ErrExist) {
+			t.Fatalf("accepted stale %s: %v", suffix, err)
+		}
+		if _, err := os.Stat(occupied); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal("published an unsafe backup", err)
+		}
+	}
 	if err := run(ctx, []string{target}); err != nil {
 		t.Fatal(err)
 	}

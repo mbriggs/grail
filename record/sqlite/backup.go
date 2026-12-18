@@ -3,18 +3,23 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 )
 
 // Backup writes a consistent copy of the main database, including committed
-// WAL changes, to a new file in a private directory. Use a fresh path with
-// no WAL or journal sidecars. The filesystem must support hard links.
+// WAL changes, to a new file in a private directory. It returns an error
+// matching os.ErrExist if the destination or its SQLite sidecars exist.
+// Keep the destination unused until Backup returns. Hard links are required.
 // SQLite's VACUUM INTO can renumber implicit rowids. Use explicit INTEGER
 // PRIMARY KEY columns for durable row identities.
 func Backup(ctx context.Context, db *sql.DB, path string) error {
 	target, err := filepath.Abs(path)
 	if err != nil {
+		return err
+	}
+	if err := checkBackupPath(target); err != nil {
 		return err
 	}
 	file, err := os.CreateTemp(filepath.Dir(target), ".grail-backup-*")
@@ -31,5 +36,23 @@ func Backup(ctx context.Context, db *sql.DB, path string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// A large copy can take minutes. Check again just before publication.
+	if err := checkBackupPath(target); err != nil {
+		return err
+	}
 	return os.Link(file.Name(), target)
+}
+
+// SQLite can replay a previous database's WAL over a newly published copy.
+// Never remove a sidecar. It may hold the only copy of committed data.
+func checkBackupPath(target string) error {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		path := target + suffix
+		if _, err := os.Lstat(path); err == nil {
+			return &os.PathError{Op: "backup", Path: path, Err: os.ErrExist}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
