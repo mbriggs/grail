@@ -6418,6 +6418,9 @@ TestBrowserMessageMedia caught the previous client discarding a freshly
 transcoded player on reconnect. Chromium, Firefox and WebKit now retain
 the player and the paused audio position. Once’s playable video suite
 passed six tests covering conversion, broadcast and original retention.
+After pausing an MP3 and pressing Home, Grail displayed the duration
+while the slider announced zero. All three browsers now show and announce
+`0:00`, matching a live Rails Campfire playback probe.
 
 [OrderedRoutes](web/routes_test.go) removes Campfire’s verb list and
 catch-all. Four GETs matched live Journey recognition. Reversing the

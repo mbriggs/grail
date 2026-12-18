@@ -44,12 +44,15 @@ customElements.define("campfire-audio", class extends HTMLElement {
       toggle.textContent = audio.paused ? "Play" : "Pause"
       toggle.ariaLabel = toggle.textContent + " " + this.dataset.name
     }
-    const update = () => {
+    const showPosition = () => {
+      position.value = audio.currentTime
+      time.textContent = position.ariaValueText = audioTime(audio.currentTime)
+    }
+    const showDuration = () => {
       const duration = Number.isFinite(audio.duration) ? audio.duration : measured
       position.max = duration
-      position.value = audio.currentTime
-      position.ariaValueText = audioTime(audio.currentTime)
-      time.textContent = audioTime(audio.currentTime || duration)
+      showPosition()
+      if (!audio.currentTime) time.textContent = audioTime(duration)
     }
     toggle.onclick = () => {
       if (audio.paused) audio.play().catch(label)
@@ -57,14 +60,15 @@ customElements.define("campfire-audio", class extends HTMLElement {
     }
     position.oninput = () => {
       audio.currentTime = Number(position.value)
-      update()
+      showPosition()
     }
     audio.onplay = audio.onpause = label
-    audio.ontimeupdate = audio.ondurationchange = update
+    audio.ontimeupdate = showPosition
+    audio.ondurationchange = showDuration
     audio.onerror = () => { this.hidden = true }
     audio.controls = false
     label()
-    update()
+    showDuration()
   }
 
   disconnectedCallback() {
