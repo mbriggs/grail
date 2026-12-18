@@ -81,6 +81,31 @@ The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.
 
+## Back up and restore a running installation
+
+From the Campfire directory, use the server's `GRAIL_SQLITE_PATH` and
+a private backup directory. Give each copy a fresh name.
+
+```sh
+mkdir -m 700 -p backups
+go run ./cmd/backup "backups/campfire-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+```
+
+Writers can continue while the copy runs. Allow space for the database
+and WAL growth during the read. The command publishes a complete file
+with a hard link and refuses to overwrite a previous backup. Protect
+copies like the live database. They contain sessions, uploads, pending
+imports and queued deliveries. Store deployment secrets separately.
+
+To restore, stop every server and worker. Copy the backup to a new
+private location with no old WAL or journal files. Keep the backup
+itself untouched. Point `GRAIL_SQLITE_PATH` at the working copy and run
+`go run ./cmd/worker check` with the matching application version and
+deployment settings. Review changes since the backup before resuming
+traffic. A restore can reinstate revoked sessions and memberships, and
+jobs can repeat mail, push or webhook deliveries already sent. Reconcile
+access and pending work before restarting both processes.
+
 ## Where to put a change
 
 [Accounts](accounts) owns identities, sessions, credentials and registered

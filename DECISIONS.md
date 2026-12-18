@@ -3483,6 +3483,22 @@ handler fell from 1,360 bytes in 19 allocations to 912 in 14. Empty-query
 route checks stayed at 600 bytes in 12 allocations for a valid ID and
 1,323 in 18 for an invalid ID. Build and binary costs remain unmeasured.
 
+### D129. Publish SQLite backups to fresh paths
+
+Once uses Ruby's SQLite backup API. Rails structure dumps omit data.
+Use Inventory's single `VACUUM INTO` statement on a free connection
+and publish a private temporary file with a hard link. This keeps
+driver details out of applications and prevents a failed copy from
+replacing the last good one. Require explicit keys where identity must
+survive compaction. Operators own scheduling, storage and restore policy.
+
+Inventory replaces two one-line SQL calls. Campfire adds a 30-line
+command and shares its database path with boot. One optional function
+adds 35 framework lines and 133 test lines across both packages.
+Generated code stays unchanged. Build size, time and allocations remain
+unmeasured. [Recovery checks](examples/once/cmd/backup/main_test.go)
+exercise a concurrent writer and a duplicate destination.
+
 ## Pending
 
 None.

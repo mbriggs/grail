@@ -32,7 +32,7 @@ func TestStockSnapshotLag(t *testing.T) {
 	snapshot := func() *sql.DB {
 		t.Helper()
 		file := filepath.Join(t.TempDir(), "printer.db")
-		if _, err := exporter.ExecContext(ctx, "VACUUM INTO ?", file); err != nil {
+		if err := sqlite.Backup(ctx, exporter, file); err != nil {
 			t.Fatal(err)
 		}
 		u := url.URL{Scheme: "file", Path: filepath.ToSlash(file), RawQuery: "mode=ro"}

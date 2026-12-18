@@ -15,16 +15,20 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func DatabasePath() string {
+	file := os.Getenv("GRAIL_SQLITE_PATH")
+	if file == "" {
+		file = "db/development.sqlite3"
+	}
+	return file
+}
+
 // Database checks the application schema at startup. The caller closes the pool.
 func Database(ctx context.Context) (*sql.DB, error) {
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	file := os.Getenv("GRAIL_SQLITE_PATH")
-	if file == "" {
-		file = "db/development.sqlite3"
-	}
-	dbPath, err := filepath.Abs(file)
+	dbPath, err := filepath.Abs(DatabasePath())
 	if err != nil {
 		return nil, err
 	}

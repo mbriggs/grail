@@ -699,6 +699,7 @@ github.com/mbriggs/grail/examples/once/web.TestMessageDelivery
 github.com/mbriggs/grail/examples/once/web.TestConcurrentMessageDelivery
 github.com/mbriggs/grail/examples/once/web.TestMessageLinks
 github.com/mbriggs/grail/examples/once/web.TestPasswordRecovery
+github.com/mbriggs/grail/examples/once/cmd/backup.TestBackupRecovery
 github.com/mbriggs/grail/examples/once/cmd/reset-password.TestAdminReset
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerCheck
 github.com/mbriggs/grail/examples/once/cmd/worker.TestWorkerReport
@@ -940,6 +941,7 @@ github.com/mbriggs/grail/examples/once/web.TestRoomPeople
 github.com/mbriggs/grail/examples/once/web.TestSidebarPings
 github.com/mbriggs/grail/examples/once/web.TestSidebarRevalidation
 github.com/mbriggs/grail/examples/once/web.TestPingSuggestions
+github.com/mbriggs/grail/record/sqlite.TestBackupPublication
 github.com/mbriggs/grail/record/sqlite.TestWALPool
 github.com/mbriggs/grail/record/sqlite.TestCollect
 github.com/mbriggs/grail/record/sqlite.TestPassiveCheckpoint

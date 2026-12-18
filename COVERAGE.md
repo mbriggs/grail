@@ -7118,6 +7118,13 @@ after a foreign write. TestCountRepairTransaction caught an overlay
 that checked names alone. Five race runs and three after tightening
 the restore check passed, along with the server and worker boot tests.
 
+[TestBackupRecovery](examples/once/cmd/backup/main_test.go) restored a
+queued Discord import during an uncommitted deletion. The restored worker
+imported both rooms and found no second job. A plain file copy missed
+the WAL and failed the poll. Once's prepare-backup script preserved
+room, user, message and migration counts and passed integrity_check.
+Offsite durability and external delivery reconciliation remain untested.
+
 ### Campfire link previews
 
 Once passed 33 Open Graph tests with 89 assertions. Without a charset

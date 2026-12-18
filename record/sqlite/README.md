@@ -28,6 +28,26 @@ connection by default. Pass the current transaction to nested operations
 so they don't wait for their own connection. To allow concurrent readers,
 raise `db.SetMaxOpenConns` and `db.SetMaxIdleConns` together.
 
+## Back up a live database
+
+Use a fresh path in a private directory on a filesystem that supports
+hard links. Pass a pool with a free connection. For a busy single-connection
+application, open a separate pool as in [Campfire](../../examples/once/cmd/backup/main.go).
+
+```go
+if err := sqlite.Backup(ctx, db, path); err != nil {
+    return err
+}
+```
+
+The new file contains committed data from the main database, including
+WAL changes. SQLite's `VACUUM INTO` can renumber implicit rowids. Use
+explicit integer primary keys for persistent identities. The copy needs
+space for the database and any WAL growth while the read runs.
+An existing destination stays intact. After interruption, retry with
+a fresh name and remove abandoned `.grail-backup-*` files once all
+backup processes have stopped. Restore to a new path without old sidecars.
+
 ## Reading custom SQL
 
 Use `sqlite.ScanRow` for one result or `sqlite.Collect` for a list.

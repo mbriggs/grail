@@ -838,14 +838,14 @@ SQLite RETURNING reports the row before AFTER triggers run. When Grail increment
 ## Archive an inventory snapshot
 
 A shop can send a consistent copy to a private bucket while sales
-continue. Use SQLite's `VACUUM INTO` to make a new file in a private
+continue. Use `sqlite.Backup` to publish a new file in a private
 directory. Copying the live database file can miss committed WAL pages.
 The snapshot includes the entire database, including queued work and
 private tokens. Restrict access to the same operators who can read the
 live file. It does not include photo bytes held elsewhere.
 
 ```go
-if _, err := db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+if err := sqlite.Backup(ctx, db, path); err != nil {
     return err
 }
 file, err := os.Open(path)

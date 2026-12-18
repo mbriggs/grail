@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 const sessionID = "part+a/=b"
@@ -217,7 +218,7 @@ func TestArchiveSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "export.db")
-	if _, err := a.DB.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+	if err := sqlite.Backup(ctx, a.DB, path); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)
