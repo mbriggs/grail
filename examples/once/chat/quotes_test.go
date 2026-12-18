@@ -41,6 +41,16 @@ func TestQuotedFileIdentity(t *testing.T) {
 	}
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
 	body := `<blockquote><action-text-attachment sgid="` + token + `" content="forged"></action-text-attachment></blockquote>`
+	inline := `<div>Here: <action-text-attachment sgid="` + token + `"></action-text-attachment></div>`
+	bodies, err := messageBodies(ctx, db, 1, []string{inline + body}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, quoted, ok := strings.Cut(string(bodies[0].content.HTML), "<blockquote>")
+	if !ok || !strings.Contains(before, `<span class="attachment__name">image.png</span>`) ||
+		strings.Contains(before, "<img") || !strings.Contains(quoted, "<img") {
+		t.Fatal(before, quoted)
+	}
 	for _, tc := range []struct {
 		room  int64
 		input string

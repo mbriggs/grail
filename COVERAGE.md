@@ -6074,6 +6074,16 @@ queries. Pages with references read the key once and resolve active
 members in one query. The picker scans sorted names until 20 match.
 Large-room cost and allocations are unmeasured.
 
+[Inline attachments](richtext/document_test.go) take their context from
+the repaired tree. Chromium covered quoted files and link previews.
+Before the fix a repeated file showed a thumbnail outside its quote
+and a card inside a link emitted a second anchor. TestHistoryPreviews
+checks 40 inline images and videos with and without prepared previews
+in two reads. Disabling quote detection failed TestInlineContext.
+The Once messages and rich text helpers passed 22 tests with 97 assertions.
+The [Inventory gallery test](examples/sqlite/gallery_test.go) renders
+one Trix photo inside and outside a link.
+
 [Quoted replies](examples/once/web/testdata/composer.mjs) retain emphasis,
 author and permalink. Without Campfire’s Lexxy citation node, sending
 dropped the cite. Both upstream browser tests passed (15 assertions).

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -142,9 +143,31 @@ func TestHistoryPreviews(t *testing.T) {
 	if err != nil || len(posts) != 40 || probe.reads != 2 {
 		t.Fatalf("%d posts, %d reads: %v", len(posts), probe.reads, err)
 	}
+	keys, err := attachmentSigners(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inline []string
 	for _, post := range posts {
 		if post.Video() != (post.ID%2 == 0) || post.HasPreview != (post.ID%4 < 2) || post.PresentationKey() != "" {
 			t.Fatalf("unexpected media card %+v", post)
+		}
+		token, err := keys.file.Sign(post.FileID, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inline = append(inline, `<div>Here: <action-text-attachment sgid="file.`+token+`"></action-text-attachment></div>`)
+	}
+	// The same files embedded in rich text render by name, even when a
+	// preview already exists. Resolve all labels with one shared query.
+	probe.reads = 0
+	bodies, err := messageBodies(ctx, probe, 1, inline, "")
+	if err != nil || len(bodies) != len(posts) || probe.reads != 2 {
+		t.Fatalf("%d inline files, %d reads: %v", len(bodies), probe.reads, err)
+	}
+	for i, b := range bodies {
+		if got := string(b.content.HTML); got != `<div>Here: <span class="attachment__name">`+posts[i].Filename+`</span></div>` {
+			t.Fatal(got)
 		}
 	}
 }

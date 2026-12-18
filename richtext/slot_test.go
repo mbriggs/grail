@@ -12,7 +12,7 @@ func TestSlotRoundTrip(t *testing.T) {
 	const input = `<action-text-attachment sgid="x&quot; onclick=&quot;y" contenteditable="true" content="fake"><action-text-attachment sgid="nested"></action-text-attachment></action-text-attachment>`
 	parse := LinkPolicy{}.parse
 	var tokens []string
-	editor, err := parse(input, func(token string) (slot, error) {
+	editor, err := parse(input, func(token string, _ Inline) (slot, error) {
 		tokens = append(tokens, token)
 		return slot{label: "<b>&", retain: true}, nil
 	})
@@ -22,7 +22,7 @@ func TestSlotRoundTrip(t *testing.T) {
 	if editor.HTML != `<action-text-attachment sgid="x&#34; onclick=&#34;y">&lt;b&gt;&amp;</action-text-attachment>` {
 		t.Fatal(editor.HTML)
 	}
-	display, err := parse(string(editor.HTML), func(token string) (slot, error) {
+	display, err := parse(string(editor.HTML), func(token string, _ Inline) (slot, error) {
 		if token != tokens[0] {
 			t.Fatal(token)
 		}
@@ -31,7 +31,7 @@ func TestSlotRoundTrip(t *testing.T) {
 	if err != nil || display.Text != "new <name>" || display.HTML != "new &lt;name&gt;" {
 		t.Fatal(display, err)
 	}
-	if _, err := parse(strings.Repeat("<b>", 101)+input, func(string) (slot, error) {
+	if _, err := parse(strings.Repeat("<b>", 101)+input, func(string, Inline) (slot, error) {
 		t.Fatal("resolved a slot beyond the depth bound")
 		return slot{}, nil
 	}); err == nil {

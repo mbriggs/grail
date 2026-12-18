@@ -20,6 +20,14 @@ func TestLinkPreview(t *testing.T) {
 		t.Fatal(card, err)
 	}
 	tag := `<action-text-attachment sgid="` + card.SGID + `" content="impostor"><b>fake</b></action-text-attachment>`
+	nested := `<a href="https://other.example/">Also: ` + tag + `</a>`
+	bodies, err := messageBodies(ctx, db, 1, []string{nested}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(bodies[0].content.HTML); strings.Count(got, "<a ") != 1 || !strings.Contains(got, "Also: Read &lt;this&gt;</a>") {
+		t.Fatal(got)
+	}
 	source := `<p><a href="` + href + `">` + href + `</a></p>` + tag
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
 	if _, err := (Draft{Body: strings.Replace(source, card.SGID, card.SGID+"x", 1), ClientMessageID: "bad"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {

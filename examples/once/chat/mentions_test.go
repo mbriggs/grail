@@ -98,10 +98,16 @@ func TestRoomMentions(t *testing.T) {
 		}
 	}
 	checkSearch()
+	// Trix saved a generic content type. Rebuild it from the visible
+	// account before handing the attachment to Lexxy.
+	exec(`UPDATE messages SET body=replace(body,'<action-text-attachment ', '<action-text-attachment content-type="application/octet-stream" ') WHERE id=1`)
 	exec("UPDATE users SET name='<em>New</em>' WHERE id=2")
 	detail, err := ref.Find(ctx, db)
 	if err != nil || !strings.Contains(detail.Editor, token) || !strings.Contains(string(detail.Post.Body.HTML), "&lt;em&gt;New&lt;/em&gt;") {
 		t.Fatal("renamed", detail, err)
+	}
+	if !strings.Contains(detail.Editor, `content-type="application/vnd.campfire.mention"`) || strings.Contains(detail.Editor, "octet-stream") {
+		t.Fatal(detail.Editor)
 	}
 	exec("UPDATE users SET status='banned' WHERE id=2")
 	list, err = (UserSearch{RoomID: 1}).Suggestions(ctx, db, 1)
@@ -163,6 +169,10 @@ func TestEmojiAttachments(t *testing.T) {
 		t.Fatal(matches, err)
 	}
 	input := tag(matches.Users[0].Token) + " " + tag(list[0].Token)
+	code, err := messageBodies(ctx, db, 1, []string{"<code>" + input + "</code>"}, "")
+	if err != nil || code[0].content.HTML != "<code>Ada :campfire:</code>" {
+		t.Fatal(code, err)
+	}
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.Text), nil }
 	for _, forged := range []string{"emoji." + matches.Users[0].Token, strings.TrimPrefix(list[0].Token, "emoji.")} {
 		if _, err := (Draft{Body: tag(forged), ClientMessageID: "forged"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {

@@ -60,7 +60,7 @@ func (p LinkPolicy) ScanMany(sources []string, verify func(string) (string, erro
 		var tokens []string
 		out, err := canonical(source, func(s string) (Content, error) {
 			tokens = tokens[:0]
-			return p.parse(s, func(token string) (slot, error) {
+			return p.parse(s, func(token string, _ Inline) (slot, error) {
 				tokens = append(tokens, token)
 				return slot{retain: true}, nil
 			})
@@ -115,16 +115,23 @@ func (d Document) Display(labels map[string]string, fallback string) (Content, e
 	return d.DisplayWith(labels, fallback, nil)
 }
 
+// Inline describes one visible reference in the sanitized document.
+// A repeated ID can appear in different contexts. InCode includes pre.
+type Inline struct {
+	ID, Label               string
+	InQuote, InLink, InCode bool
+}
+
 // DisplayWith calls render only for visible slots. An empty fragment
 // uses the escaped label. The label supplies plain text by default.
 // Return only trusted inline HTML. A render error discards all output.
-func (d Document) DisplayWith(labels map[string]string, fallback string, render func(id, label string) (template.HTML, error)) (Content, error) {
-	return d.render(labels, fallback, func(id, label string) (slot, error) {
+func (d Document) DisplayWith(labels map[string]string, fallback string, render func(Inline) (template.HTML, error)) (Content, error) {
+	return d.render(labels, fallback, func(ref Inline) (slot, error) {
 		if render == nil {
-			return slot{label: label}, nil
+			return slot{label: ref.Label}, nil
 		}
-		html, err := render(id, label)
-		return slot{label: label, fragment: html}, err
+		html, err := render(ref)
+		return slot{label: ref.Label, fragment: html}, err
 	})
 }
 
@@ -139,12 +146,12 @@ func (d Document) Editor(labels map[string]string, fallback string) (Content, er
 // trusted inline fragment and an application-selected content type.
 // Client-supplied attributes are discarded on the next Scan.
 func (d Document) EditorWith(labels map[string]string, fallback string, render func(id, label string) (string, template.HTML, error)) (Content, error) {
-	return d.render(labels, fallback, func(id, label string) (slot, error) {
-		s := slot{label: label, retain: true}
+	return d.render(labels, fallback, func(ref Inline) (slot, error) {
+		s := slot{label: ref.Label, retain: true}
 		if render == nil {
 			return s, nil
 		}
-		kind, content, err := render(id, label)
+		kind, content, err := render(ref.ID, ref.Label)
 		s.kind, s.content = kind, content
 		return s, err
 	})
@@ -156,7 +163,7 @@ func (d Document) EditorWith(labels map[string]string, fallback string, render f
 // Only authorized slots survive into this pass. Keep their labels out of
 // both columns and let the application choose a searchable placeholder.
 func (d Document) Stored(labels map[string]string, fallback, placeholder string) (markup, text string, err error) {
-	out, err := d.render(labels, fallback, func(string, string) (slot, error) { return slot{retain: true}, nil })
+	out, err := d.render(labels, fallback, func(Inline) (slot, error) { return slot{retain: true}, nil })
 	if err != nil {
 		return "", "", err
 	}
@@ -165,7 +172,7 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 		return markup, out.Text, nil
 	}
 	index, err := canonical(markup, func(s string) (Content, error) {
-		return d.links.parse(s, func(string) (slot, error) {
+		return d.links.parse(s, func(string, Inline) (slot, error) {
 			return slot{retain: true, index: placeholder, hasIndex: true}, nil
 		})
 	})
@@ -175,12 +182,12 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 	return string(index.HTML), index.Text, nil
 }
 
-func (d Document) render(labels map[string]string, fallback string, render func(string, string) (slot, error)) (Content, error) {
+func (d Document) render(labels map[string]string, fallback string, render func(Inline) (slot, error)) (Content, error) {
 	if len(d.ids) == 0 {
 		return d.ordinary, nil
 	}
 	i := 0
-	return d.links.parse(d.source, func(string) (slot, error) {
+	return d.links.parse(d.source, func(_ string, ref Inline) (slot, error) {
 		id := d.ids[i]
 		i++
 		label := labels[id]
@@ -190,7 +197,8 @@ func (d Document) render(labels map[string]string, fallback string, render func(
 			}
 			return slot{label: fallback}, nil
 		}
-		value, err := render(id, label)
+		ref.ID, ref.Label = id, label
+		value, err := render(ref)
 		if err == nil && d.plain != nil && value.label != "" {
 			value.index = d.plain(id, label)
 			value.hasIndex = true

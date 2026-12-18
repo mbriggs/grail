@@ -68,6 +68,20 @@ for rejected or hidden slots and omits the tokens. Repeat the visibility
 check on each read. `DisplayWith` accepts trusted inline HTML from your
 renderer, so escape user input there.
 
+The renderer receives a `richtext.Inline` for each visible occurrence.
+Use `InLink` to avoid nesting anchors, `InCode` to keep labels inside
+`code` and `pre`, and `InQuote` to recognize a `blockquote`. Returning
+empty HTML displays the escaped label.
+
+```go
+return doc.DisplayWith(labels, "unavailable", func(ref richtext.Inline) (template.HTML, error) {
+    if ref.InLink || ref.InCode {
+        return "", nil
+    }
+    return renderLink(ref.ID, ref.Label)
+})
+```
+
 For writes, resolve labels under the author's permissions and call
 `doc.Stored(labels, "unavailable", "mention")`. Save the returned markup
 and search text only on success. Stored markup retains authorized tokens.

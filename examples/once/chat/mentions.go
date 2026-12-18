@@ -366,9 +366,16 @@ func (b messageBody) editable() (richtext.Content, error) {
 	})
 }
 
-func (a attachments) displayAttachment(id, label string) (template.HTML, error) {
+func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, error) {
+	if ref.InCode {
+		return "", nil
+	}
+	id, label := ref.ID, ref.Label
 	if strings.HasPrefix(id, "file:") {
 		name := template.HTMLEscapeString(label)
+		if !ref.InQuote {
+			return template.HTML(`<span class="attachment__name">` + name + `</span>`), nil
+		}
 		var image string
 		if src := a.images[id]; src != "" {
 			image = `<img loading="lazy" alt="" src="` + template.HTMLEscapeString(src) + `">`
@@ -376,6 +383,9 @@ func (a attachments) displayAttachment(id, label string) (template.HTML, error) 
 		return template.HTML(`<span class="quoted-file">` + image + name + `</span>`), nil
 	}
 	if card, ok := a.previews[id]; ok {
+		if ref.InLink {
+			return "", nil
+		}
 		return card.HTML(), nil
 	}
 	if number, ok := strings.CutPrefix(id, "emoji:"); ok {

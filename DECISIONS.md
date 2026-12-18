@@ -1221,8 +1221,11 @@ display, err := doc.Display(labels, "[unavailable]")
 ```
 
 For a page, ScanMany shares verification. Keep authorization separate for
-each room. DisplayWith accepts a helper returning trusted template.HTML
-and an error. Returning empty HTML keeps the escaped label. A helper error
+each room. DisplayWith passes the visible ID, label and surrounding
+link, quote and code flags together for each occurrence. This keeps
+HTML traversal in the sanitizer. Campfire chooses when to show a file
+preview and Inventory chooses when to link a photo. Returning empty
+HTML keeps the escaped label. A helper error
 discards the whole render. Editor includes authorized tokens. Stored returns
 canonical markup and search text derived from that markup, using a caller
 supplied placeholder to separate words. Keep errors on all three outputs

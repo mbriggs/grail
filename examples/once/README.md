@@ -679,6 +679,7 @@ the viewer is open to share the downloaded copy. Each download
 checks current room membership. Deleting the message removes its
 original and preview. Choose **Reply** to quote a file. The editor
 shows its name. The posted reply includes a preview when available.
+Outside a blockquote, an embedded file shows just its name.
 On the next render a rename updates the label, while deleting or
 replacing the original shows `[file unavailable]`. A quote cannot
 carry a file into another room.

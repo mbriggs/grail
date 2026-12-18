@@ -17,7 +17,8 @@ import (
 func hasSlots(m chat.Message) bool { return strings.Contains(m.BodyHtml, "<action-text-attachment") }
 
 func (images *emojiImages) inlineDisplay(doc richtext.Document, room int64, visible chat.Inline) (richtext.Content, error) {
-	return doc.DisplayWith(visible.Labels, chat.Unavailable, func(gid, label string) (template.HTML, error) {
+	return doc.DisplayWith(visible.Labels, chat.Unavailable, func(ref richtext.Inline) (template.HTML, error) {
+		gid, label := ref.ID, ref.Label
 		if file, ok := strings.CutPrefix(gid, "gid://campfire/MessageFile/"); ok {
 			if message, ok := visible.Previews[gid]; ok {
 				return template.HTML(fmt.Sprintf(`<img loading="lazy" alt="%s" src="/rooms/%d/messages/%d/preview?file=%s">`, template.HTMLEscapeString(label), room, message, template.HTMLEscapeString(file))), nil

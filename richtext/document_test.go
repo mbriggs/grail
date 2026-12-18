@@ -132,6 +132,34 @@ func TestDuplicateSignature(t *testing.T) {
 	}
 }
 
+func TestInlineContext(t *testing.T) {
+	const tag = `<action-text-attachment sgid="x"></action-text-attachment>`
+	source := `<blockquote><div><a href="https://example.org"><code>` + tag +
+		`</code></a></div>` + tag + `</blockquote><pre>` + tag + `</pre>` + tag
+	doc, err := Scan(source, func(token string) (string, error) { return token, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []Inline
+	render := func(ref Inline) (template.HTML, error) {
+		seen = append(seen, ref)
+		return "", nil
+	}
+	if _, err := doc.DisplayWith(nil, "?", render); err != nil || len(seen) != 0 {
+		t.Fatal(seen, err)
+	}
+	out, err := doc.DisplayWith(map[string]string{"x": "<file>"}, "?", render)
+	want := []Inline{
+		{ID: "x", Label: "<file>", InQuote: true, InLink: true, InCode: true},
+		{ID: "x", Label: "<file>", InQuote: true},
+		{ID: "x", Label: "<file>", InCode: true},
+		{ID: "x", Label: "<file>"},
+	}
+	if err != nil || !slices.Equal(seen, want) || strings.Count(string(out.HTML), "&lt;file&gt;") != len(want) {
+		t.Fatal(seen, out, err)
+	}
+}
+
 func TestDisplayWith(t *testing.T) {
 	const ref = `<action-text-attachment sgid="x" content="spoof">fake</action-text-attachment>`
 	docs, err := ScanMany([]string{ref + ref}, func(string) (string, error) { return "member", nil })
@@ -141,7 +169,8 @@ func TestDisplayWith(t *testing.T) {
 	doc := docs[0]
 	labels := map[string]string{"member": "<&>"}
 	calls := 0
-	render := func(id, label string) (template.HTML, error) {
+	render := func(ref Inline) (template.HTML, error) {
+		id, label := ref.ID, ref.Label
 		if id != "member" || label != "<&>" {
 			t.Fatal(id, label)
 		}
@@ -160,7 +189,7 @@ func TestDisplayWith(t *testing.T) {
 		t.Fatal(hidden, calls, err)
 	}
 	fail := errors.New("render failed")
-	out, err = doc.DisplayWith(labels, "?", func(id, label string) (template.HTML, error) {
+	out, err = doc.DisplayWith(labels, "?", func(Inline) (template.HTML, error) {
 		calls++
 		if calls == 3 {
 			return "partial", nil

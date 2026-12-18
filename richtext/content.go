@@ -32,7 +32,7 @@ type slot struct {
 	content  template.HTML
 }
 
-type resolveSlot func(token string) (slot, error)
+type resolveSlot func(token string, at Inline) (slot, error)
 
 // LinkPolicy opts into additional href targets. The zero value accepts
 // HTTP and HTTPS links with a host and no user information.
@@ -222,11 +222,22 @@ func (w *writer) writeText(s string) {
 }
 
 // Never visit an attachment's children or reuse its presentation attributes.
-func (w *writer) slot(token string) error {
+func (w *writer) slot(n *html.Node, token string) error {
 	if w.attachment == nil {
 		return nil
 	}
-	value, err := w.attachment(token)
+	var at Inline
+	for parent := n.Parent; parent != nil; parent = parent.Parent {
+		switch parent.DataAtom {
+		case atom.A:
+			at.InLink = true
+		case atom.Blockquote:
+			at.InQuote = true
+		case atom.Pre, atom.Code:
+			at.InCode = true
+		}
+	}
+	value, err := w.attachment(token, at)
 	if err != nil {
 		return err
 	}

@@ -32,20 +32,20 @@ func (p LinkPolicy) Import(source string, sign func(Attachment) (string, error))
 	if sign == nil {
 		return "", errors.New("richtext: missing attachment importer")
 	}
-	w := writer{links: p, importer: sign, attachment: func(string) (slot, error) { return slot{retain: true}, nil }}
+	w := writer{links: p, importer: sign, attachment: func(string, Inline) (slot, error) { return slot{retain: true}, nil }}
 	out, err := w.parse(source)
 	return string(out.HTML), err
 }
 
-func (w *writer) unsigned(a Attachment) error {
+func (w *writer) unsigned(n *html.Node, a Attachment) error {
 	if w.importer == nil {
-		return w.slot("")
+		return w.slot(n, "")
 	}
 	token, err := w.importer(a)
 	if err != nil {
 		return err
 	}
-	return w.slot(token)
+	return w.slot(n, token)
 }
 
 func (w *writer) actionText(n *html.Node) error {
@@ -53,13 +53,13 @@ func (w *writer) actionText(n *html.Node) error {
 	for _, attr := range n.Attr {
 		if attr.Namespace == "" && attr.Key == "sgid" {
 			if attr.Val != "" || w.importer == nil {
-				return w.slot(attr.Val)
+				return w.slot(n, attr.Val)
 			}
 			break
 		}
 	}
 	if w.importer == nil {
-		return w.slot("")
+		return w.slot(n, "")
 	}
 	for _, attr := range n.Attr {
 		if attr.Namespace != "" {
@@ -80,7 +80,7 @@ func (w *writer) actionText(n *html.Node) error {
 			a.URL = attr.Val
 		}
 	}
-	return w.unsigned(a)
+	return w.unsigned(n, a)
 }
 
 func (w *writer) figure(n *html.Node, raw string) error {
@@ -91,14 +91,14 @@ func (w *writer) figure(n *html.Node, raw string) error {
 		SGID string `json:"sgid"`
 	}
 	if json.Unmarshal([]byte(raw), &ref) != nil {
-		return w.slot("")
+		return w.slot(n, "")
 	}
 	if ref.SGID != "" || w.importer == nil {
-		return w.slot(ref.SGID)
+		return w.slot(n, ref.SGID)
 	}
 	var a Attachment
 	if json.Unmarshal([]byte(raw), &a) != nil {
-		return w.slot("")
+		return w.slot(n, "")
 	}
 	for _, attr := range n.Attr {
 		if attr.Namespace != "" || attr.Key != "data-trix-attributes" {
@@ -109,11 +109,11 @@ func (w *writer) figure(n *html.Node, raw string) error {
 			Caption *string `json:"caption"`
 		}
 		if json.Unmarshal([]byte(composed), &extra) != nil {
-			return w.slot("")
+			return w.slot(n, "")
 		}
 		if extra.Caption != nil {
 			a.Caption = *extra.Caption
 		}
 	}
-	return w.unsigned(a)
+	return w.unsigned(n, a)
 }

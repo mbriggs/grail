@@ -356,6 +356,21 @@ func TestGalleryEditorAttachment(t *testing.T) {
 		t.Fatal(removed, err)
 	}
 	labels := map[string]string{photo.AccessToken: "Tea"}
+	// A linked Trix photo already has a destination. Only standalone
+	// occurrences get the product link.
+	mixed, err := richtext.Scan(`<a href="https://example.org/">`+figure+`</a>`+figure, refs.Verify)
+	if err != nil {
+		t.Fatal(err)
+	}
+	display, err := mixed.DisplayWith(labels, "?", func(ref richtext.Inline) (template.HTML, error) {
+		if ref.InLink {
+			return "", nil
+		}
+		return template.HTML(`<a href="/products/1">` + template.HTMLEscapeString(ref.Label) + `</a>`), nil
+	})
+	if err != nil || display.HTML != `<a href="https://example.org/">Tea</a><a href="/products/1">Tea</a>` {
+		t.Fatal(display, err)
+	}
 	editor, err := doc.EditorWith(labels, "?", func(_, label string) (string, template.HTML, error) {
 		return "application/vnd.catalog.photo", template.HTML("<b>" + template.HTMLEscapeString(label) + "</b>"), nil
 	})
