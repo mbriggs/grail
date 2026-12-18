@@ -6053,6 +6053,12 @@ reconnected readers. Grail denies self-bans and deletes up to 50 posts
 per transaction through the last message ID at ban time. Removing that
 bound in an overlay deleted a post written after unbanning.
 
+[TestModerationRecovery](examples/once/web/moderation_recovery_test.go)
+exits a worker during continuation enqueue and again just after commit.
+After lease expiry and restart, each of 51 posts across two rooms had
+one removal in its room log. Substituting Poll for PollTx committed
+50 premature deletions and left two jobs at the first exit.
+
 The [Once authorization probe](examples/once/testdata/grail_moderation_test.rb)
 checks five member requests with invalid targets or missing fields.
 TestAccountMembers caught a 404 on a malformed ban target. Controller

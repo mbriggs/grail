@@ -736,6 +736,7 @@ github.com/mbriggs/grail/examples/once/web.TestAccountMembers
 github.com/mbriggs/grail/examples/once/web.TestAccountSwitches
 github.com/mbriggs/grail/examples/once/web.TestRequestReport
 github.com/mbriggs/grail/examples/once/web.TestModeration
+github.com/mbriggs/grail/examples/once/web.TestModerationRecovery
 github.com/mbriggs/grail/examples/once/web.TestPeopleVisibility
 github.com/mbriggs/grail/examples/once/chat.TestHistoryPreviews
 github.com/mbriggs/grail/examples/once/chat.TestHistoryAccess
