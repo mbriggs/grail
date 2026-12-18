@@ -33,6 +33,6 @@ subscribing_to_notifications 15,28 | PushBell | Simulated unavailable service an
 unfurling_links 18 | LinkPreview | Quoted image URL in an intercepted preview
 unread_rooms 8,31,58,73 | Presence | Read ordering, late notices, same-second posts and sidebar refresh
 uploading_files 9,20,33 | MessageFiles | Abort transport, enforce size before upload and refuse one file
-uploading_files 43,52 | MessageFiles | End session or remove room during upload. Once removes membership
+uploading_files 43,52 | MessageFiles | Revoke only the sender’s membership, delete a room or end the session while uploading. Verify the surviving room has no post
 using_custom_emoji 8,23,42 | Composer | Pick emoji in composer and boost and close menu
 using_custom_emoji 61,75,88 | Campfire | Add, remove, refuse oversized image and retain a rejected selection

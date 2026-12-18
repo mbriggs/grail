@@ -238,7 +238,20 @@ func TestBrowserMessageSounds(t *testing.T) {
 func TestBrowserMessageFiles(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	runRoomBrowser(t, db, "files", token)
+	ctx := t.Context()
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "files", token, fmt.Sprint(room.ID))
+	for user, want := range map[int64]bool{1: false, 2: true} {
+		if member, err := chat.Member(ctx, db, user, room.ID); err != nil || member != want {
+			t.Fatalf("user %d after revocation: membership %v, want %v, %v", user, member, want, err)
+		}
+	}
+	if posted, err := chat.Messages.Where(chat.Messages.RoomID.Eq(room.ID)).Exists(ctx, db); err != nil || posted {
+		t.Fatalf("upload after revocation: posted %v, %v", posted, err)
+	}
 }
 
 func TestBrowserMessageMedia(t *testing.T) {

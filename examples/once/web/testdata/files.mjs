@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
 const {chromium, request:api} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const [url,token] = process.argv.slice(2)
+const [url,token,privateRoom] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
   const context = await browser.newContext()
@@ -273,9 +273,21 @@ try {
   await editor.press("ArrowUp")
   assert.ok(await panel.getByRole("link",{name:"Close editor and discard changes"}).evaluate(a=>a===document.activeElement))
   // Let the server revoke access while the upload is in flight. Keep the
-  // original browser cookies so the second POST reaches authentication.
+  // original browser cookies so the final POST reaches authentication.
   const elsewhere = await api.newContext({storageState:await context.storageState()})
-  for (const [room,remove,name,code] of [[2,"/rooms/2","removed.png",404],[1,"/session","logout.png",303]]) {
+  async function leaveRoom() {
+    const csrf = await page.locator("form:has(#composer) [name=authenticity_token]").inputValue()
+    const response = await elsewhere.post(url+"/rooms/closeds/"+privateRoom, {
+      form: {_method:"PUT", authenticity_token:csrf, "room[name]":"Private", "user_ids[]":"2"},
+      maxRedirects:0
+    })
+    assert.equal(response.status(),302)
+  }
+  for (const [room,revoke,name,code] of [
+    [privateRoom,leaveRoom,"revoked.png",404],
+    [2,()=>deleteFrom(page, elsewhere, "/rooms/2"),"removed.png",404],
+    [1,()=>deleteFrom(page, elsewhere, "/session"),"logout.png",303]
+  ]) {
     const path = url+"/rooms/"+room
     await page.goto(path)
     await editor.waitFor()
@@ -283,7 +295,7 @@ try {
     const response = page.waitForResponse(r => r.url() === path+"/messages" && r.request().method() === "POST")
     await page.route(path+"/messages", async route => {
       if (route.request().method() !== "POST") return route.fallback()
-      await deleteFrom(page, elsewhere, remove)
+      await revoke()
       await route.continue()
     })
     await send.click()
