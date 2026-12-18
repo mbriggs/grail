@@ -186,7 +186,7 @@ func resume(ctx context.Context, db sqlite.DB, token, fields string, args []any,
 	}
 	err := sqlite.ScanRow(ctx, db, "SELECT "+fields+` FROM sessions JOIN users ON users.id=sessions.user_id
  WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, append(args, TokenDigest(token), time.Now().Unix()), dst...)
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		return ErrUnauthorized
 	}
 	return err

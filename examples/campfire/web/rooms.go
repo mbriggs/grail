@@ -64,9 +64,9 @@ func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
 func roomProblem(err error) (web.Response, error) {
 	message := inputMessage(err, chat.ErrBoost, chat.ErrBody, chat.ErrFile, chat.ErrInvolvement, chat.ErrSearch)
 	switch {
-	case report.Single(err) && errors.Is(err, errMessageFields):
+	case report.IsOnly(err, errMessageFields):
 		return badRequest(errMessageFields.Error()), nil
-	case report.Single(err) && errors.Is(err, chat.ErrForbidden):
+	case report.IsOnly(err, chat.ErrForbidden):
 		return errorResponse(403, "Forbidden"), nil
 	case message != "":
 		return errorResponse(422, message), nil
@@ -84,7 +84,7 @@ func (c *roomsController) Home(ctx context.Context) (web.Response, error) {
 		last, _ = strconv.ParseInt(saved.Value, 10, 64)
 	}
 	room, err := c.session.User.LandingRoom(ctx, c.app.db, last)
-	if report.Single(err) && errors.Is(err, pgx.ErrNoRows) {
+	if report.IsOnly(err, pgx.ErrNoRows) {
 		return c.showRooms(ctx, 0)
 	}
 	if err != nil {

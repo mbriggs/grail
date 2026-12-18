@@ -91,7 +91,7 @@ func (a *app) resetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	rotation, err := chat.ResetPassword(r.Context(), a.db, r.PathValue("token"), password, device(r))
 	switch {
-	case report.Single(err) && errors.Is(err, chat.ErrReset):
+	case report.IsOnly(err, chat.ErrReset):
 		resetNotice(w, r, "expired")
 	case err != nil:
 		web.Failure(w, r, err)

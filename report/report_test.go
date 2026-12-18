@@ -204,6 +204,19 @@ func TestFailedFieldFilter(t *testing.T) {
 	}
 }
 
+func TestIsOnly(t *testing.T) {
+	stale := errors.New("stale")
+	edit := fmt.Errorf("save: %w", errors.Join(stale, nil))
+	if !IsOnly(edit, stale) || IsOnly(edit, errors.New("stale")) || IsOnly(nil, nil) {
+		t.Fatal("expected only the wrapped sentinel to match")
+	}
+	for _, other := range []error{errors.New("rollback"), stale} {
+		if IsOnly(fmt.Errorf("edit: %w", errors.Join(edit, other)), stale) {
+			t.Fatal("accepted a second failure")
+		}
+	}
+}
+
 func TestSingle(t *testing.T) {
 	var err error = sliceError{"rejected"}
 	if !Single(fmt.Errorf("save: %w", errors.Join(err, nil))) {

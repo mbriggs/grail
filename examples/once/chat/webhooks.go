@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -116,7 +115,7 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) job.Poll {
 	return hooks.Poll(db, func(ctx context.Context, _ int64, id int64) error {
 		req, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (webhookRequest, error) { return loadWebhook(ctx, reader, id) })
-		if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
@@ -143,7 +142,7 @@ func finishWebhook(ctx context.Context, db *sql.DB, id int64, d Draft, render Ap
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		var room, bot int64
 		err := sqlite.ScanRow(ctx, tx, "DELETE FROM webhook_deliveries WHERE id=? RETURNING room_id,bot_id", []any{id}, &room, &bot)
-		if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {

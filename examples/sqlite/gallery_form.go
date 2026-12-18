@@ -94,7 +94,7 @@ func (g Gallery) submit(w http.ResponseWriter, r *http.Request, id int64) error 
 	switch {
 	case err == nil:
 		return web.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/gallery", 0)
-	case report.Single(err) && errors.Is(err, record.ErrStale):
+	case report.IsOnly(err, record.ErrStale):
 		http.Error(w, "The product or a photo changed. Reload before editing.", 409)
 	case errors.Is(err, errGallery):
 		http.Error(w, "Invalid gallery content.", 422)

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
@@ -55,7 +54,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	}
 	render := appendBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
 	_, err = c.target.Add(ctx, c.DB, input.Content, render)
-	if report.Single(err) && errors.Is(err, chat.ErrBoost) {
+	if report.IsOnly(err, chat.ErrBoost) {
 		return web.Head(422), nil
 	}
 	if err != nil {

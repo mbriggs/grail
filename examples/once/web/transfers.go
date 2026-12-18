@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -29,7 +28,7 @@ func (c *Transfers) Show(context.Context) (web.Submission, error) {
 func (c *Transfers) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	token, err := accounts.AcceptTransfer(ctx, c.DB, r.PathValue("token"), sessionCookie.Token(r))
-	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
+	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return web.Head(http.StatusBadRequest), nil
 	}
 	if err != nil {

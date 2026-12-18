@@ -306,9 +306,9 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/photo", http.StatusSeeOther)
 	case err == nil:
 		http.Redirect(w, r, "/photos/"+link, http.StatusSeeOther)
-	case report.Single(err) && errors.Is(err, record.ErrStale):
+	case report.IsOnly(err, record.ErrStale):
 		w.WriteHeader(409)
-	case report.Single(err) && errors.Is(err, fs.ErrNotExist):
+	case report.IsOnly(err, fs.ErrNotExist):
 		w.WriteHeader(422)
 	default:
 		web.Failure(w, r, err)

@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"html/template"
 	"io"
 	"net/http"
@@ -131,7 +130,7 @@ func (p *page) loadMessages(r *http.Request, db *pgxpool.Pool) error {
 func (p *page) loadAnchored(r *http.Request, db *pgxpool.Pool, raw string) (bool, error) {
 	anchor, _ := strconv.ParseInt(raw, 10, 64)
 	messages, err := p.Viewer.MessagesAround(r.Context(), db, p.Room.ID, anchor)
-	if report.Single(err) && errors.Is(err, pgx.ErrNoRows) {
+	if report.IsOnly(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {

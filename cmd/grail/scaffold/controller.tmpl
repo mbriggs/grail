@@ -4,8 +4,7 @@ import (
  "context"
  "net/http"
  "net/url"
- <%if .LockType%>"errors"
- "github.com/mbriggs/grail/report"
+ <%if .LockType%>"github.com/mbriggs/grail/report"
  <%if or .SQLite (not .References)%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
@@ -89,7 +88,7 @@ func(c *<%.Controller%>) reject(status int)web.Response{
 }
 
 func(c *<%.Controller%>) writeFailure(err error)(web.Response,error){
- if report.Single(err)&&errors.Is(err,record.ErrStale){return c.reject(http.StatusConflict),nil}
+ if report.IsOnly(err,record.ErrStale){return c.reject(http.StatusConflict),nil}
  return nil,err
 }
 

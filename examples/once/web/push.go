@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -59,10 +58,10 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 	}
 	sub.UserAgent = r.UserAgent()
 	err = sub.Register(ctx, c.DB, sessionCookie.Token(r), c.lookup)
-	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
+	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return web.Head(401), nil
 	}
-	if report.Single(err) && errors.Is(err, accounts.ErrPushEndpoint) {
+	if report.IsOnly(err, accounts.ErrPushEndpoint) {
 		return web.Head(422), nil
 	}
 	return web.Head(http.StatusOK), err

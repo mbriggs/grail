@@ -1080,9 +1080,10 @@ response, a broken pipe or connection reset during delivery needs no report.
 The same errors from upstream dependencies still reach subscribers. These exceptions
 apply to a single cause, including ordinary wrappers and `errors.Join(err, nil)`.
 If rollback fails too, `Failure` reports the combined error and returns
-a generic 500. An application that handles validation or stale edits
-before calling `Failure` should guard its match with
-[`report.Single(err)`](../report/README.md#handling-a-rejection).
+a generic 500. Before calling `Failure`, use
+[`report.IsOnly(err, inventory.ErrStale)`](../report/README.md#handling-a-rejection)
+to recognize a stale edit. Guard an `errors.As` match for validation errors
+with `report.Single(err)`.
 
 The middleware reports panics except `http.ErrAbortHandler` and rethrows
 the original value. The server retains control of connection handling and

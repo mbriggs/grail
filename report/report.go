@@ -4,6 +4,7 @@ package report
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -20,6 +21,10 @@ import (
 // hide a second failure, such as a failed rollback. A single-child join is a
 // wrapper. Nil, cycles and deeper chains return false.
 func Single(err error) bool { return errtree.Single(err, nil) }
+
+// IsOnly reports whether err has a single cause chain and matches target
+// under errors.Is. It rejects joined failures even if one matches target.
+func IsOnly(err, target error) bool { return Single(err) && errors.Is(err, target) }
 
 type Severity string
 

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -41,7 +40,7 @@ func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response,
 	if err == nil {
 		return c.found("/"), nil
 	}
-	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
+	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return nil, nil
 	}
 	return nil, err
@@ -56,7 +55,7 @@ func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 
 func (c *Users) Create(ctx context.Context) (web.Response, error) {
 	token, err := c.MailLinks.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, c.input)
-	if report.Single(err) && errors.Is(err, accounts.ErrRegistered) {
+	if report.IsOnly(err, accounts.ErrRegistered) {
 		return c.found("/session/new?email_address=" + url.QueryEscape(c.input.Email)), nil
 	}
 	return c.registered(token, err)

@@ -1928,6 +1928,12 @@ Rails rescue handlers follow a single exception cause. Go joins can branch,
 so the application leaves the whole failure intact at a fork. This check
 does not establish which statement caused a constraint violation.
 
+The four examples and generated scaffolds use `report.IsOnly` for 56
+sentinel checks. TestIsOnly rejects even two copies of the same error.
+Replacing the helper with plain `errors.Is` made TestMessageEditRollback
+return 422 on a failed SQLite rollback. Generated PostgreSQL and SQLite
+shops exercised the same helper for stale edits and authentication.
+
 [Local redirects](web/redirect.go) accept root-relative paths.
 They reject absolute URLs even with a matching host. Rails
 `ActionController::Redirecting#url_from` also permits matching hosts.

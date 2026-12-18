@@ -126,7 +126,7 @@ func (c *profileController) Update(ctx context.Context) (web.Response, error) {
 
 func (c *profileController) RemoveAvatar(ctx context.Context) (web.Response, error) {
 	err := c.session.RemoveAvatar(ctx, c.app.db)
-	if report.Single(err) && errors.Is(err, chat.ErrUnauthorized) {
+	if report.IsOnly(err, chat.ErrUnauthorized) {
 		return c.found("/session/new"), nil
 	}
 	if err != nil {

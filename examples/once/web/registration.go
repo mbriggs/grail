@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"mime/multipart"
 	"net/url"
 
@@ -84,7 +83,7 @@ func (c *ApplicationController) avatar(file *multipart.FileHeader, dst *[]byte, 
 }
 
 func (c *Registration) registered(token string, err error) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, accounts.ErrRegistration) {
+	if report.IsOnly(err, accounts.ErrRegistration) {
 		return c.redirectAlert(c.FormPath(), err.Error())
 	}
 	if err != nil {

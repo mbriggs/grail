@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"embed"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -167,7 +166,7 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 		return web.Head(http.StatusForbidden), nil
 	}
 	viewer, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(r))
-	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
+	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		login := "/session/new"
 		if path := r.URL.RequestURI(); r.Method == http.MethodGet && path != "/" && web.LocalPath(path) {
 			login += "?return_to=" + url.QueryEscape(path)

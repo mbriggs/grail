@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -106,7 +105,7 @@ func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
 }
 
 func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, accounts.ErrForbidden) {
+	if report.IsOnly(err, accounts.ErrForbidden) {
 		return web.Head(403), nil
 	}
 	if err != nil {

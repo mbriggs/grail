@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -94,7 +93,7 @@ func (c *PasswordResets) edit(ctx context.Context, message string, status int) (
 }
 
 func (c *PasswordResets) linkFailure(err error) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, signed.ErrInvalid) {
+	if report.IsOnly(err, signed.ErrInvalid) {
 		return c.reject("That link has expired. Ask for a new one.")
 	}
 	return nil, err
@@ -106,7 +105,7 @@ func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)
 	}
 	session, err := c.MailLinks.Reset(ctx, c.DB, c.Request.PathValue("token"), password)
-	if report.Single(err) && errors.Is(err, accounts.ErrPassword) {
+	if report.IsOnly(err, accounts.ErrPassword) {
 		return c.edit(ctx, err.Error(), http.StatusUnprocessableEntity)
 	}
 	if err != nil {

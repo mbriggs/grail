@@ -2,7 +2,6 @@ package inventory
 
 import (
 	"context"
-	"errors"
 	"net/mail"
 	"strings"
 	"time"
@@ -32,7 +31,7 @@ func (m RestockMailer) routeStop(ctx context.Context, tx pgx.Tx, msg *mail.Messa
 		return mailbox.ErrBounce
 	}
 	_, err = Unsubscribe(ctx, tx, token)
-	if report.Single(err) && errors.Is(err, pgx.ErrNoRows) {
+	if report.IsOnly(err, pgx.ErrNoRows) {
 		return mailbox.ErrBounce
 	}
 	return err

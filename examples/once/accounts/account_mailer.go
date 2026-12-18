@@ -74,7 +74,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 
 	reset := func(ctx context.Context, id int64, req resetRequest) error {
 		user, err := req.owner(ctx, db)
-		if report.Single(err) && errors.Is(err, signed.ErrInvalid) {
+		if report.IsOnly(err, signed.ErrInvalid) {
 			return nil
 		}
 		if err != nil {
@@ -98,7 +98,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		err := db.QueryRowContext(ctx, `SELECT a.name,
  (SELECT name FROM users WHERE email_address=? AND status='active' AND role<>'bot')`+
 			invitedAccount+" AND a.verify_email_addresses", v.Address, v.Code).Scan(&page.Account, &member)
-		if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {

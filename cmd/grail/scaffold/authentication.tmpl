@@ -65,7 +65,7 @@ func startSession(ctx context.Context,db <%template "authDB" .%>,user User,previ
 func Resume(ctx context.Context,db <%template "authDB" .%>,token string)(int64,error){
  if token==""{return 0,ErrUnauthorized}
  session,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).First(ctx,db)
- if report.Single(err)&&errors.Is(err,sql.ErrNoRows){return 0,ErrUnauthorized}
+ if report.IsOnly(err,sql.ErrNoRows){return 0,ErrUnauthorized}
  if err!=nil{return 0,err}
  if session.ExpiresAt<=time.Now().Unix(){return 0,ErrUnauthorized}
  return session.UserID,nil

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/report"
@@ -27,7 +26,7 @@ func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	err = chat.ChangeInvolvement(ctx, c.DB, c.UserID, c.roomID, mode)
-	if report.Single(err) && errors.Is(err, chat.ErrRoomInput) {
+	if report.IsOnly(err, chat.ErrRoomInput) {
 		return web.Head(422), nil
 	}
 	if err != nil {

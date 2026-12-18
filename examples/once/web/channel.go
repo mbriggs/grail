@@ -91,10 +91,10 @@ func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error))
 }
 
 func roomError(err error) error {
-	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
+	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return actioncable.ErrUnauthorized
 	}
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		return actioncable.ErrReject
 	}
 	return err

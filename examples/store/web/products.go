@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -211,7 +210,7 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 		return nil, err
 	}
 	product, err := input.SaveIfCurrent(ctx, c.DB, c.ResourceID, version)
-	if report.Single(err) && errors.Is(err, inventory.ErrStale) {
+	if report.IsOnly(err, inventory.ErrStale) {
 		p.Form = form
 		c.Alert = c.Copy.Text("This product changed. Reload the latest version before saving.")
 		return c.editPage(&p, http.StatusConflict), nil
@@ -235,7 +234,7 @@ func (c *productsController) Destroy(ctx context.Context) (web.Response, error) 
 		return web.RenderText("Invalid edit version.\n", http.StatusBadRequest), nil
 	}
 	product, err := inventory.Products.Destroy(ctx, c.DB, c.ResourceID, version)
-	if report.Single(err) && errors.Is(err, inventory.ErrStale) {
+	if report.IsOnly(err, inventory.ErrStale) {
 		return web.RenderText("This product changed. Reload before deleting.\n", http.StatusConflict), nil
 	}
 	if err != nil {

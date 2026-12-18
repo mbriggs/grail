@@ -117,7 +117,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, r.URL.Path, 303)
 			return
-		case report.Single(err) && errors.Is(err, record.ErrStale):
+		case report.IsOnly(err, record.ErrStale):
 			http.Error(w, "Stock, locations or packs changed. Reload before editing.", 409)
 			return
 		case report.Single(err) && errors.As(err, &issues):

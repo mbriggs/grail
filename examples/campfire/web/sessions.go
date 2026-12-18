@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -41,7 +40,7 @@ func (a *app) resume(r *http.Request) (chat.Session, web.Response, error) {
 	token, err := r.Cookie(web.HostCookieName(r, "session_token"))
 	if err == nil {
 		s, err := chat.Resume(r.Context(), a.db, token.Value, device(r))
-		if !report.Single(err) || !errors.Is(err, chat.ErrUnauthorized) {
+		if !report.IsOnly(err, chat.ErrUnauthorized) {
 			return s, nil, err
 		}
 	}
@@ -170,7 +169,7 @@ func (c *sessionsController) Create(ctx context.Context) (web.Response, error) {
 		return web.Render(c, "login", rejected, 429), nil
 	}
 	token, err := chat.SignIn(ctx, a.db, email, r.PostForm.Get("password"), d)
-	if report.Single(err) && errors.Is(err, chat.ErrUnauthorized) {
+	if report.IsOnly(err, chat.ErrUnauthorized) {
 		return web.Render(c, "login", rejected, 401), nil
 	}
 	if err != nil {

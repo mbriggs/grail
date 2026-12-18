@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"html/template"
 	"mime/multipart"
 	"net/http"
@@ -249,7 +248,7 @@ func (c *Messages) openAttachment(_ context.Context, next func() error) error {
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 	render := messageStreams(c.ViewSnapshot()).Append
 	payload, err := c.draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
@@ -266,7 +265,7 @@ func (c *Messages) unavailable() web.Response {
 func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 	render := messageStreams(c.ViewSnapshot()).Replace
 	payload, err := c.ref.Update(ctx, c.DB, c.draft, render)
-	if c.format == web.HTML && report.Single(err) && errors.Is(err, chat.ErrBody) {
+	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
 		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
 			return halt, err
 		}
@@ -284,10 +283,10 @@ func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, chat.ErrBody) {
+	if report.IsOnly(err, chat.ErrBody) {
 		return web.Head(422), nil
 	}
-	if report.Single(err) && errors.Is(err, accounts.ErrForbidden) {
+	if report.IsOnly(err, accounts.ErrForbidden) {
 		return web.Head(403), nil
 	}
 	if err != nil {

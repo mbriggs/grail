@@ -5,7 +5,6 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"database/sql"
-	"errors"
 	"time"
 
 	"github.com/mbriggs/grail/record/sqlite"
@@ -51,7 +50,7 @@ func TransferToken(ctx context.Context, db *sql.DB, actor, target int64) (string
 
 func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (string, error) {
 	key, err := SigningSecret(ctx, db)
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
 	if err != nil {
@@ -66,7 +65,7 @@ func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (st
 		return "", ErrUnauthorized
 	}
 	user, err := activePeople().Where(Users.ID.Eq(link.UserID)).First(ctx, db)
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
 	if err != nil {

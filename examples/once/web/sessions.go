@@ -3,7 +3,6 @@ package web
 import (
 	"cmp"
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
@@ -83,7 +82,7 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 		return c.rejectLogin(ctx, http.StatusBadRequest, email)
 	}
 	token, err := accounts.SignIn(ctx, c.DB, email, password, sessionCookie.Token(r))
-	if report.Single(err) && errors.Is(err, accounts.ErrUnauthorized) {
+	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return c.rejectLogin(ctx, http.StatusUnauthorized, email)
 	}
 	if err != nil {

@@ -97,7 +97,7 @@ func (c *ApplicationController) backToRoom(ctx context.Context) (string, error) 
 }
 
 func roomPath(id int64, err error) (string, error) {
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		return "/", nil
 	}
 	if err != nil {
@@ -107,7 +107,7 @@ func roomPath(id int64, err error) (string, error) {
 }
 
 func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		c.Heading = "No rooms yet"
 		return emptyRooms.Run(c, ctx)
 	}

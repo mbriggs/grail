@@ -54,7 +54,7 @@ Check the error chain before treating an expected failure as the whole
 outcome. A stale edit and a failed rollback can both match `errors.Is`.
 
 ```go
-if report.Single(err) && errors.Is(err, inventory.ErrStale) {
+if report.IsOnly(err, inventory.ErrStale) {
     w.WriteHeader(http.StatusConflict)
     return
 }
@@ -64,6 +64,8 @@ if err != nil {
 }
 ```
 
+`IsOnly` checks `Single` before calling `errors.Is`. Use `Single` directly
+before an `errors.As` check or a switch over several possible causes.
 `Single` accepts ordinary wrappers and single-child joins. It declines
 nil, forks, cycles and chains longer than 64 nodes. It checks shape only.
 The application still has to identify the operation that failed before
