@@ -466,8 +466,9 @@ function sidebar(rooms, timeline, subscribe, signal) {
   let queued = false
   let connection = new AbortController()
   async function refreshRooms() {
-    // Let a read in another tab overtake a slow unread snapshot. Further
-    // invalidations only need one fresh snapshot when a slot opens.
+    // A read in another tab supersedes both in-flight snapshots, even
+    // when its refresh has to wait for a slot.
+    revision++
     if (running === 2) {
       queued = true
       return
@@ -476,7 +477,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
     try {
       do {
         queued = false
-        await renderRooms(++revision)
+        await renderRooms(revision)
       } while (queued)
     } finally {
       running--

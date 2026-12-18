@@ -128,8 +128,8 @@ internal/campfirepg.TestLiveMessages examples/campfire/web.TestMessageDelivery e
 # Campfire requires a stable production secret. Rotation is a signed package check.
 internal/campfirepg.TestStreamRotation signed.TestRotation examples/campfire/web.TestServerRestart examples/campfire/web.TestPrivateRoomStreams
 internal/campfirepg.TestSignedRoomStreams examples/campfire/web.TestPrivateRoomStreams
-internal/campfirepg.TestUnreadChannel examples/campfire/web.TestSidebarPings examples/campfire/chat.TestUnreadTransitions
-internal/campfirepg.TestUnreadPagesAndRollback examples/campfire/web.TestSidebarRevalidation examples/campfire/chat.TestUnreadTransitions
+internal/campfirepg.TestUnreadChannel examples/campfire/web.TestSidebarIdentity examples/campfire/web.TestPrivateRoomStreams examples/campfire/chat.TestUnreadTransitions
+internal/campfirepg.TestUnreadPagesAndRollback examples/campfire/web.TestSidebarRevalidation examples/campfire/web.TestBrowserPresence examples/campfire/chat.TestPresence
 internal/campfirepg.TestMessageStreamChanges examples/campfire/web.TestRoomBroadcasts actioncable.TestRailsStreamChanges
 internal/campfirepg.TestStreamResponse examples/campfire/web.TestMessageDelivery examples/campfire/web.TestTurboChangeRenderFailure
 internal/campfirepg.TestCampfireStartupRejectsFallbackAlone examples/campfire/web.TestServerRestart

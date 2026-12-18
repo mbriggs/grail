@@ -5973,11 +5973,11 @@ the [browser replay after removal](#room-delivery-and-reconnects).
 TestPrivateRoomStreams rejects presence for a user who never joined.
 TestPresenceIdentity closes one tab before revocation and one after.
 Skipping Leave in an overlay left two visits after the first close.
-In Chromium,
-20 invalidations before the first response started 20 sidebar requests.
-Two concurrent reads let a newer snapshot overtake a slow one. The same
-burst now starts three requests in total. Moving the revision check
-after redirect handling reloaded the room and lost the notification stub.
+In Chromium, 20 invalidations start two concurrent sidebar reads and
+one follow-up. When the second read finished first, it briefly published
+an obsolete sidebar. Advancing the revision when the notice arrives
+keeps both stale responses off screen. Checking the revision only after
+redirect handling reloaded the room and lost the notification stub.
 Nine PostgreSQL stream and session tests and seven SQLite delivery,
 restart and presence tests passed under race. PostgreSQL renders a
 retained reference on delivery. SQLite shares the published HTML and
