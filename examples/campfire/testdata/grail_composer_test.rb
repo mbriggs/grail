@@ -1,6 +1,33 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "escape on the save button discards a message edit" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    within_message messages(:third) do
+      reveal_message_actions
+      find(".message__edit-btn").click
+      fill_in_rich_text_area "message_body", with: "Discard this"
+      [[375, 720, "dark"], [1280, 844, "light"]].each do |width, height, scheme|
+        page.driver.browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: width, height: height, deviceScaleFactor: 1, mobile: false
+        page.driver.browser.execute_cdp "Emulation.setEmulatedMedia", features: [{ name: "prefers-color-scheme", value: scheme }]
+        save = find_button("Save changes")
+        delete = find_button("Delete message")
+        close = find_link("Close editor and discard changes")
+        assert_operator save.rect.x + save.rect.width, :<, delete.rect.x
+        assert_operator delete.rect.x - (close.rect.x + close.rect.width), :>=, close.rect.width
+        page.driver.browser.save_screenshot("#{ENV['ONCE_CAPTURE']}edit-#{width}.png") if ENV["ONCE_CAPTURE"]
+      end
+      execute_script("arguments[0].focus()", find_button("Save changes"))
+      page.send_keys :escape
+      assert_no_button "Save changes"
+      assert_text "Third time's a charm."
+    end
+  ensure
+    page.driver.browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
+    page.driver.browser.execute_cdp "Emulation.setEmulatedMedia", features: []
+  end
+
   test "a failed send keeps the formatting of the submitted message" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)

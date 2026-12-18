@@ -8012,6 +8012,12 @@ passed message identity. An external shop rendered a basket by itself or in a
 layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
 on item_01. The live editor keeps its draft when a Turbo save fails.
 
+The Rails composer probe and TestBrowserComposer check Escape from Save
+and separation between Close and Delete at 375 and 1280 pixels. Grail
+previously ignored Escape outside the text field and left only 8 pixels
+between Close and Delete. It keeps Close below the text to preserve
+editing width on narrow screens.
+
 ### Deleting a message
 
 Once destroys the message and broadcasts its DOM target. Five Once

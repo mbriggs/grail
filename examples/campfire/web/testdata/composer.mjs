@@ -138,12 +138,24 @@ try {
     }
     const text = await edit.boundingBox()
     assert.ok(text.width >= 210 && text.y > 55, JSON.stringify(text))
-    for (const control of [formatted.getByRole("button",{name:"Save changes"}),
-      formatted.getByRole("button",{name:"Delete message"}),formatted.getByRole("link",{name:"Close editor and discard changes"})]) {
-      const box = await control.boundingBox()
+    const save = await formatted.getByRole("button",{name:"Save changes"}).boundingBox()
+    const close = await formatted.getByRole("link",{name:"Close editor and discard changes"}).boundingBox()
+    const remove = await formatted.getByRole("button",{name:"Delete message"}).boundingBox()
+    for (const box of [save, close, remove]) {
       assert.ok(box.x >= 0 && box.x+box.width <= width && box.y >= text.y+text.height && box.y+box.height < height-55, JSON.stringify(box))
     }
+    assert.ok(close.x >= save.x + save.width)
+    assert.ok(remove.x - (close.x + close.width) >= close.width, "Keep discard away from delete")
   }
+  await edit.press("End")
+  await edit.pressSequentially(" Discard this")
+  assert.match(await edit.textContent(), /Discard this/)
+  await formatted.getByRole("button",{name:"Save changes"}).press("Escape")
+  await edit.waitFor({state:"detached"})
+  await formatted.locator("s").filter({hasText:"Claude"}).waitFor()
+  assert.doesNotMatch(await formatted.textContent(), /Discard this/)
+  await messageAction(formatted, "Edit message")
+  await edit.filter({hasText:"Claude"}).waitFor()
   await edit.press("End")
   await edit.pressSequentially("!")
   await edit.press("Control+Enter")

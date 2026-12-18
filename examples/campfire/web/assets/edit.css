@@ -6,7 +6,7 @@
 .message:has(.save-edit) { width: min(100%, 40rem) }
 .message__body-content--editing:has(.save-edit) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: .5rem;
 
   > form { display: contents }
@@ -14,6 +14,7 @@
   .error { grid-row: 3 }
   .error:empty { display: none }
   .save-edit, .message__edit-btns { margin: 0 }
+  .edit-close { margin-inline: auto }
   lexxy-editor:focus-within { outline: 3px solid var(--color-link) }
   .lexxy-editor__content { max-height: 35dvh; overflow-y: auto }
 
