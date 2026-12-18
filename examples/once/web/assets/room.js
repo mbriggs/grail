@@ -232,6 +232,9 @@ function messages(timeline, subscribe, signal, refreshRooms) {
         timeline.prepend(...batch)
       } else {
         later.hidden = latest.hidden = batch.length < pageSize
+        // Paging to the live tail retires the original permalink. On
+        // reconnect, catch up from the tail even with a draft open.
+        if (later.hidden) timeline.dataset.anchor = "0"
         timeline.append(...batch)
       }
       trim(direction)

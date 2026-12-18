@@ -6091,8 +6091,10 @@ API or database query was needed.
 [Inline editing](examples/once/web/testdata/missed.mjs) exercises cancel,
 invalid input, keyboard save and confirmed administrator deletion. All
 four upstream `catching_up_test.rb` cases passed in Chrome (30 assertions).
-The Grail browser checks focus, selection and scroll after 85 missed
-messages and two drafts after another 220. Refreshing only the first
+Paging forward from a permalink left its old anchor active. Reconnecting
+with a draft open then missed the latest page. TestBrowserMissedMessages
+checks all 85 arrivals in order, focus, selection and scroll after that
+sequence and two drafts after another 220. Refreshing only the first
 draft’s page lost the second editor. A separate disconnect checks that
 deleting a neighboring post preserves the reader’s scroll position.
 Five more upstream system tests (41 assertions) covered Arrow Up, editing,

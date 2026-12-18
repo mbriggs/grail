@@ -97,6 +97,14 @@ try {
   assert.deepEqual((await other.locator("article [dir=auto]").allTextContents()).slice(-3), [...caughtUp.slice(-2),"Mine"])
   assert.equal(await other.getByText("Deleted while held").count(), 0)
 
+  // Reach the live tail by paging from a permalink, without a send
+  // resetting the window. Reconnect with an editor open at that tail.
+  await other.reload()
+  await other.locator("article.search-highlight").getByText("Anchor").waitFor()
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  await other.getByText("Later messages").scrollIntoViewIfNeeded()
+  await other.locator("article message-content").getByText("Mine",{exact:true}).waitFor()
+
   // Use the actual consumer to interrupt the reader without navigating.
   await post(other, "Before draft")
   const own = other.locator("article").filter({hasText:"Before draft"})
@@ -139,6 +147,8 @@ try {
     for (let i=0;i<85;i++) await post(page, "Catch up " + i)
   })
   await other.getByText("Catch up 84").waitFor()
+  const recovered = other.locator("article [dir=auto]").filter({hasText:/^Catch up /})
+  assert.deepEqual(await recovered.allTextContents(), Array.from({length:85},(_,i)=>"Catch up "+i))
   assert.equal(await draft.textContent(), "Local draft")
   assert.deepEqual(await draft.evaluate(field => [field === document.activeElement, getSelection().anchorOffset, getSelection().focusOffset]), [true,2,6])
   assert.ok(Math.abs((await draft.boundingBox()).y - position) < 2)
