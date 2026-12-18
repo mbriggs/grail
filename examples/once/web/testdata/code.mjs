@@ -1,11 +1,12 @@
-import {post, readers} from "./actions.mjs"
+import {messageAction, post, readers} from "./actions.mjs"
 import {cableConnection} from "./connection.mjs"
 import {launch} from "./media-browser.mjs"
 import assert from "node:assert/strict"
 
 const browser = await launch()
 try {
-  const {page,other} = await readers(browser,...process.argv.slice(2))
+  const [url,ada,member] = process.argv.slice(2)
+  const {page,other} = await readers(browser,url,ada,member)
   assert.equal(await other.evaluate(() => performance.getEntriesByName(new URL("/assets/highlight.min.js",location).href).length),0)
   const blocked = page.waitForEvent("requestfailed", request => request.url().endsWith("/highlight.min.js"))
   await page.route("**/highlight.min.js", route => route.abort())
@@ -30,6 +31,21 @@ try {
   assert.ok(await original.evaluate(node => node.isConnected))
   await other.reload()
   await check()
+  await messageAction(other.locator("article").first(), "Reply")
+  await other.locator("#composer blockquote").filter({hasText:"package main"}).waitFor()
+  const draft = await other.locator("#composer").evaluate(el => el.value)
+  assert.ok(draft.includes("package main<br>func hello() {}"))
+  assert.ok(!draft.includes("hljs"))
+  await other.goto(url+"/rooms/2")
+  await other.locator("#composer [contenteditable=true]").waitFor()
+  assert.equal(await other.locator("#composer blockquote").count(),0)
+  await other.goto(url+"/rooms/1")
+  await other.locator("#composer blockquote").filter({hasText:"package main"}).waitFor()
+  await other.getByRole("button",{name:"Send",exact:true}).click()
+  const quote = other.locator("article message-content blockquote")
+  assert.equal(await quote.locator("pre.language-go").textContent(),"package main\nfunc hello() {}")
+  assert.equal(await quote.locator("pre").last().textContent(),"one\ntwo")
+  assert.equal(await other.locator("message-content cite a").getAttribute("href"),url+"/rooms/1/@1")
   await post(page, '<pre data-language="unknown">def greet(name)\n  puts "Hi"\nend</pre>')
   await other.locator("pre.hljs").filter({hasText:"def greet"}).waitFor()
 } finally {

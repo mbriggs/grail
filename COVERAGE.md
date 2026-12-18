@@ -6746,7 +6746,9 @@ A Go overlay removing the guard failed that assertion.
 The [Once code probe](examples/once/testdata/grail_code_test.rb) checks
 Go tokens, line breaks and mixed markup. TestBrowserMessageCode failed
 on unformatted room output, then passed in Chromium, Firefox and WebKit
-for live and reloaded posts, reconnects and a blocked script. The 63,332
+for live and reloaded posts, reconnects and a blocked script. Both apps
+restore an unsent code quote after a room switch. Lexxy keeps the source
+and line breaks while discarding display spans before submission. The 63,332
 byte module bundles Once’s highlight initializer with esbuild 0.25.12
 in minified ESM format, resolving the core and twelve languages from
 Once’s vendor/javascript and exporting hljs instead of setting a global.
