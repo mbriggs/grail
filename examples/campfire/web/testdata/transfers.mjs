@@ -52,6 +52,20 @@ try {
   }
   assert.ok(await page.getByRole("button",{name:"Role: Administrator"}).isDisabled())
   assert.equal(await viewer.locator("li form").count(),0)
+  // A late success from the first click must not replace the second
+  // click's manual-copy instructions.
+  const feedback = await viewer.locator("[data-copy]").evaluate(async button => {
+    const first = Promise.withResolvers()
+    Object.defineProperty(navigator,"clipboard",{value:{writeText:() => first.promise}, configurable:true})
+    button.click()
+    Object.defineProperty(navigator,"clipboard",{value:undefined})
+    button.click()
+    first.resolve()
+    await first.promise
+    return [button.textContent, button.classList.contains("btn--success")]
+  })
+  assert.deepEqual(feedback,["Copy selection",false])
+  await viewer.reload()
   await viewer.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:undefined}))
   await viewer.getByRole("button",{name:"Copy join link"}).click()
   await viewer.getByText("Copy selection",{exact:true}).waitFor()

@@ -1,16 +1,7 @@
+import {copyButton} from "./copy.js"
+
 for (const button of document.querySelectorAll("[data-copy]")) {
-  button.onclick = async () => {
-    const field = button.dataset.copy ? document.getElementById(button.dataset.copy) : button.previousElementSibling
-    const label = button.querySelector("span") || button
-    try {
-      await navigator.clipboard.writeText(field.value)
-      button.classList.add("btn--success")
-      label.textContent = "Copied"
-    } catch {
-      field.select()
-      label.textContent = "Copy selection"
-    }
-  }
+  copyButton(button, button.dataset.copy ? document.getElementById(button.dataset.copy) : button.previousElementSibling)
 }
 for (const link of document.querySelectorAll("[data-qr]")) {
   link.onclick = event => {

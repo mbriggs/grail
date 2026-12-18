@@ -6052,7 +6052,12 @@ failed the first Message options click. Chromium checks lazy creation,
 reopening, dismissal, clipboard contents, editing permissions and file
 bytes delivered to a simulated share sheet. TestBrowserComposer caught
 a late clipboard write changing a reopened menu to “Copied”. It also
-checks that a late rejection cannot open a prompt in the new menu.
+checks that clipboard denial offers the same permalink for manual copy
+and that a late rejection cannot open a prompt in the new menu.
+Like Rails Campfire's CopyToClipboardController, [copyButton](examples/campfire/web/assets/copy.js)
+also handles invitations, sign-in links and bot commands. TestBrowserTransfers
+reproduced an older success overwriting “Copy selection” after a second
+attempt failed. Only the latest click now controls feedback.
 Search and standalone pages expose no options button.
 
 Once’s four MessageMenuTest cases passed. A live Chrome check could close
@@ -6251,10 +6256,9 @@ one Trix photo inside and outside a link.
 author and permalink. Without Campfire’s Lexxy citation node, sending
 dropped the cite. Once's two reply tests and room draft test passed
 31 assertions. Grail confirms before replacing a draft and quotes
-mentions as literal text. TestBrowserMessageFiles holds a file lookup
-while the reader types and clears the composer. Comparing text alone
-restored the discarded quote. An edit invalidates both late quotes
-and their failure notices.
+mentions as literal text. Rails Campfire’s MessageMenuTest excludes Reply
+on file posts. TestBrowserMessageFiles also checks that adding a file
+through a live edit closes the open menu and removes Reply on reopening.
 
 [Composer](examples/campfire/web/testdata/composer.mjs) and
 [delivery](examples/campfire/web/testdata/delivery.mjs) cover per-account

@@ -214,10 +214,19 @@ try {
     },denied)
     assert.deepEqual(outcome,["Copy link",false])
   }
+  const permalink = new URL(await post.locator(".permalink").getAttribute("href"),url).href
+  await tab.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("denied") } })
+  const prompt = tab.waitForEvent("dialog")
+  const denied = copy.click()
+  const dialog = await prompt
+  const fallback = dialog.defaultValue()
+  await dialog.dismiss()
+  await denied
+  assert.equal(fallback,permalink)
+  await tab.evaluate(() => { delete navigator.clipboard.writeText })
   await copy.click()
   await actions.getByText("Copied").waitFor()
-  assert.equal(await tab.evaluate(() => navigator.clipboard.readText()),
-    new URL(await post.locator(".permalink").getAttribute("href"),url).href)
+  assert.equal(await tab.evaluate(() => navigator.clipboard.readText()),permalink)
   await field.click()
   await actions.waitFor({state:"hidden"})
   await options.click()
