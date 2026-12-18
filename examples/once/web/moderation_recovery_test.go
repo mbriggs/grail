@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
 )
 
 // Stop the same cleanup on either side of its first page commit. The child
@@ -42,10 +43,7 @@ func TestModerationRecovery(t *testing.T) {
 	}
 
 	db, _, _ := twoReaders(t)
-	var path string
-	if err := db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-		t.Fatal(err)
-	}
+	path := testdb.SQLitePath(t, db)
 	if _, err := db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT n,1+n%2,2,'spam',n,n FROM seq`); err != nil {

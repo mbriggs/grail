@@ -28,9 +28,7 @@ func TestSQLite(t *testing.T) {
 	t.Run("commit", func(t *testing.T) {
 		ctx := t.Context()
 		a := testdb.SQLite(t, migrations)
-		if err := a.QueryRowContext(ctx, "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-			t.Fatal(err)
-		}
+		path = testdb.SQLitePath(t, a)
 		if _, err := a.ExecContext(ctx, "INSERT INTO items VALUES (1)"); err != nil {
 			t.Fatal(err)
 		}
@@ -39,6 +37,16 @@ func TestSQLite(t *testing.T) {
 			t.Fatal("foreign keys disabled")
 		}
 		b := testdb.SQLite(t, migrations)
+		other := testdb.SQLitePath(t, b)
+		if path == other {
+			t.Fatal("private databases share a file")
+		}
+		if _, err := b.ExecContext(ctx, "ATTACH DATABASE ? AS catalog", path); err != nil {
+			t.Fatal(err)
+		}
+		if got := testdb.SQLitePath(t, b); got != other {
+			t.Fatalf("main database after attach: got %q, want %q", got, other)
+		}
 		for i, db := range []*sql.DB{b, a} {
 			var env string
 			var count int
@@ -57,10 +65,7 @@ func TestSQLite(t *testing.T) {
 
 func TestEmptySQLite(t *testing.T) {
 	db := testdb.SQLite(t)
-	var path string
-	if err := db.QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-		t.Fatal(err)
-	}
+	path := testdb.SQLitePath(t, db)
 	db.SetMaxIdleConns(0)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)

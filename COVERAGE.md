@@ -7815,6 +7815,11 @@ observed four calls on commit and three on a stale edit. Omitting rollback
 in an overlay failed both tests. TestReleasedShop ran the SQLite guide
 twice and passed the PostgreSQL rehearsal too.
 
+TestSQLite checks that SQLitePath still selects the main file after
+attaching a second database. The generated SQLite shop reopens that
+file for a competing writer. TestWorkerReport and TestModerationRecovery
+pass the same path to a child process.
+
 TestBoostQueries caught five database calls when opening the boost form.
 The form now uses two for the session and authorized message with the
 current user's avatar. A third boost from another author leaves the index

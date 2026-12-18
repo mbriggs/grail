@@ -20,10 +20,7 @@ func TestWorkerReport(t *testing.T) {
 		return
 	}
 	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
-	var path string
-	if err := db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-		t.Fatal(err)
-	}
+	path := testdb.SQLitePath(t, db)
 	if _, err := db.Exec(`INSERT INTO grail_jobs_pending(queue,payload,environment) VALUES('rooms.destroy',?,?)`, []byte(`"private-job-secret"`), []byte(`{"request_id":"cleanup-42"}`)); err != nil {
 		t.Fatal(err)
 	}

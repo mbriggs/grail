@@ -54,3 +54,18 @@ func SQLite(t testing.TB, sources ...fs.FS) *sql.DB {
 	})
 	return db
 }
+
+// SQLitePath returns the main database filename for a worker or a second
+// connection. Call it while a connection is available. It fails the test
+// for an in-memory database, which cannot be reopened by path.
+func SQLitePath(t testing.TB, db *sql.DB) string {
+	t.Helper()
+	var path string
+	if err := db.QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	if path == "" {
+		t.Fatal("testdb: SQLitePath needs a file-backed database")
+	}
+	return path
+}

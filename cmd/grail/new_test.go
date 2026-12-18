@@ -408,8 +408,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
 	if backend == "sqlite" {
 		edit("web/reviews_test.go", `"net/url"`, `"context"; "database/sql"; "net/url"`)
 		edit("web/reviews_test.go", "app:=handler", "ctx:=t.Context();app:=handler")
-		open = `var file string
- if err:=db.QueryRowContext(ctx,"SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file);err!=nil{t.Fatal(err)}
+		open = `file:=testdb.SQLitePath(t,db)
  uri:=url.URL{Scheme:"file",Path:file,RawQuery:"mode=rw&_txlock=immediate&_pragma=foreign_keys(1)"}
  other,err:=sql.Open("sqlite",uri.String())
  if err!=nil{t.Fatal(err)}

@@ -80,6 +80,12 @@ func privateDB(t *testing.T) *sql.DB {
 }
 ```
 
+To start a worker on the same test data, pass
+`testdb.SQLitePath(t, db)` as the child's `GRAIL_SQLITE_PATH`. The
+helper queries the open pool for the main database file. Call it before
+starting a transaction that holds the only connection. Stop the child
+before test cleanup removes the file.
+
 ## Delivery and sign-in
 
 Save as `web/reset_delivery_test.go`. Use the generated mailer's delivery

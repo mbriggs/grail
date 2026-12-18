@@ -25,14 +25,7 @@ import (
 // Requires the modernc.org/sqlite driver registered by the application.
 func SQLiteQueries(t testing.TB, db *sql.DB) (*sql.DB, func() int64) {
 	t.Helper()
-	var path string
-	if err := db.QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-		t.Fatal(err)
-	}
-	if path == "" {
-		t.Fatal("testdb: SQLiteQueries needs a file-backed database")
-	}
-	dsn, err := sqlitefile.ApplicationDSN(path, false)
+	dsn, err := sqlitefile.ApplicationDSN(SQLitePath(t, db), false)
 	if err != nil {
 		t.Fatal(err)
 	}

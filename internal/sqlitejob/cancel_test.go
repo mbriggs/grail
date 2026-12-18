@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
@@ -61,10 +62,7 @@ func TestCanceledWriter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var path string
-			if err := db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-				t.Fatal(err)
-			}
+			path := testdb.SQLitePath(t, db)
 			lock, err := other.Begin()
 			if err != nil {
 				t.Fatal(err)

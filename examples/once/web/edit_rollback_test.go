@@ -11,17 +11,15 @@ import (
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/examples/once/web"
 	"github.com/mbriggs/grail/internal/sqlitefile"
-	"github.com/mbriggs/grail/internal/testdb"
+	fault "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestMessageEditRollback(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	var path string
-	if err := db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-		t.Fatal(err)
-	}
+	path := testdb.SQLitePath(t, db)
 	dsn, err := sqlitefile.ApplicationDSN(path, false)
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +27,7 @@ func TestMessageEditRollback(t *testing.T) {
 	// Both edits write the file before rejecting the blank caption. Only
 	// the second loses the rollback reply. Verify state on the original pool.
 	var rollbacks int
-	requests := sql.OpenDB(testdb.SQLiteReplies{Base: db.Driver(), DSN: dsn, Rollback: func(err error) error {
+	requests := sql.OpenDB(fault.SQLiteReplies{Base: db.Driver(), DSN: dsn, Rollback: func(err error) error {
 		rollbacks++
 		if rollbacks == 2 {
 			return errors.Join(err, context.Canceled)
