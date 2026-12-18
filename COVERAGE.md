@@ -7310,6 +7310,15 @@ to suppress even same-origin referrers and set `no-store` before dispatch.
 This replaces two local wrappers and per-action edits in the generator.
 Removing the referrer header failed `TestSensitiveHTML` on 406 and 500.
 
+The [Rails mail probe](examples/once/testdata/grail_account_mail_test.rb)
+moved a user to an address with a pending invitation. Once delivered the
+reset and reminder to the new address and still sent the join link
+there (four mailer tests, 26 assertions). TestAccountMailAddressChange
+checks Grail’s deliberate difference. A reset belongs to the original
+account revision. Signup requests belong to the submitted address and
+use current membership, so a new member gets sign-in instructions.
+Bypassing the membership check sent a join link and failed the test.
+
 Once selects the mailer action before enqueue. Rails renders it at
 delivery. After a two-day queue delay, Once and Campfire both gave
 recipients 15 minutes to reset and one day to join. A 30-minute policy

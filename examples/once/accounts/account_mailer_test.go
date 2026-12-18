@@ -2,15 +2,29 @@ package accounts
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/calendar"
-
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 )
+
+func accountPoll(t *testing.T, db *sql.DB, links MailLinks, sent *[]mailer.Message) job.Poll {
+	t.Helper()
+	worker := AccountMailer{
+		Origin: "https://campfire.example", From: "team@example.org",
+		Deliver: func(_ context.Context, m mailer.Message) error { *sent = append(*sent, m); return nil },
+	}
+	poll, err := worker.Poll(db, links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return poll
+}
 
 func TestAccountMailRecovery(t *testing.T) {
 	db, _ := presenceDB(t)
@@ -24,14 +38,7 @@ func TestAccountMailRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sent []mailer.Message
-	worker := AccountMailer{
-		Origin: "https://campfire.example", From: "team@example.org",
-		Deliver: func(_ context.Context, m mailer.Message) error { sent = append(sent, m); return nil },
-	}
-	poll, err := worker.Poll(db, links)
-	if err != nil {
-		t.Fatal(err)
-	}
+	poll := accountPoll(t, db, links, &sent)
 	exec := func(sql string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, sql); err != nil {
@@ -142,4 +149,55 @@ func TestDelayedAccountMail(t *testing.T) {
 			return links.Address(invite.Code, token) == "new@example.org"
 		})
 	})
+}
+
+// Replay the same address change as testdata/grail_account_mail_test.rb.
+func TestAccountMailAddressChange(t *testing.T) {
+	db, _ := presenceDB(t)
+	ctx := t.Context()
+	links, err := NewMailLinks(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE accounts SET verify_email_addresses=1"); err != nil {
+		t.Fatal(err)
+	}
+	const old, current = "ada@example.org", "new@example.org"
+	if err := RequestReset(ctx, db, old); err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{old, current} {
+		if err := RequestVerification(ctx, db, invite.Code, address); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE users SET email_address=? WHERE id=1", current); err != nil {
+		t.Fatal(err)
+	}
+
+	var sent []mailer.Message
+	poll := accountPoll(t, db, links, &sent)
+	for _, want := range []bool{true, true, true, false} {
+		if ok, err := poll(ctx); ok != want || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	if len(sent) != 2 {
+		t.Fatalf("got %d deliveries, want two signup replies and no reset", len(sent))
+	}
+	want := map[string]string{old: "Finish joining ", current: "You already have an account on "}
+	for _, m := range sent {
+		if len(m.To) != 1 {
+			t.Fatalf("got %d recipients", len(m.To))
+		}
+		address := m.To[0].Address
+		if prefix, ok := want[address]; !ok || !strings.HasPrefix(m.Subject, prefix) {
+			t.Fatalf("unexpected mail for %s: %s", address, m.Subject)
+		}
+		delete(want, address)
+	}
 }
