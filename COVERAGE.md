@@ -8165,6 +8165,12 @@ locked the joined row too. Both unmodified runs passed under race.
 
 ### Account settings cutover
 
+Rails Campfire's browser saved each of four switches independently
+(`grail_settings_test.rb`). TestBrowserAccountSettings exercised all 16
+combinations, checked submitted checkbox values and kept an unsaved name.
+Before restoring focus at frame replacement, Tab skipped Voice notes.
+TestBrowserSettings and TestSettingPairs also passed on PostgreSQL.
+
 Once passed ten controller cases with 52 assertions. Before the fix,
 TestAccountSwitches received 302 for a lone checked value. URL-encoded
 and multipart failures now leave all settings intact, including when a
