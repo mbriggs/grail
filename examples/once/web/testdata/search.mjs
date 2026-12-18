@@ -67,6 +67,7 @@ try {
   ])), [[true,false,"11:59 PM"],[true,true,"12:00 AM"],[false,true,"12:05 AM"],[false,false,"12:10 AM"]])
   // Both people see the same two signed mentions. Only the reader's own
   // mention gets the highlight, even on an unthreaded search card.
+  const readerTitle = '<em>Kevin</em> – Tools & "support"'
   async function checkMentions(cards, index) {
     const mine = cards.nth(index)
     const other = cards.nth(index === 8 ? 7 : 8)
@@ -74,6 +75,7 @@ try {
     for (const [i,user] of [[7,1],[8,2]]) {
       const avatar = cards.nth(i).locator(".mention a")
       assert.equal(await avatar.getAttribute("href"),"/users/"+user)
+      assert.equal(await avatar.getAttribute("title"), user === 1 ? "Ada" : readerTitle)
       await avatar.locator("img").evaluate(img => img.decode())
       const aligned = await avatar.evaluate(link => {
         const name = document.createRange()
@@ -145,6 +147,7 @@ try {
   await options.click()
   await last.getByRole("button",{name:"Thumbs up"}).click()
   await last.locator(".boost-content").waitFor()
+  assert.equal(await last.locator(".boost > a").getAttribute("title"),readerTitle)
   await addBoost(last).waitFor()
   const field = page.getByRole("searchbox",{name:"Search"})
   const reset = page.getByRole("button",{name:"Clear search field"})
@@ -216,10 +219,12 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),375)
   await checkResults(375)
   const hit = posts.last()
+  assert.equal(await hit.locator(".boost > a").getAttribute("title"),readerTitle)
   const searchURL = page.url()
   const searchField = await field.elementHandle()
   await addBoost(hit).click()
   const boost = hit.getByRole("combobox",{name:"Add a boost"})
+  assert.equal(await hit.locator(".boost-form a[href='/users/2']").getAttribute("title"),readerTitle)
   await boost.fill("Nice")
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),375)
   await boost.press("Enter")

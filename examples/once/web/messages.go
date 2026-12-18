@@ -174,11 +174,8 @@ func roomMessages(room int64) web.Paths {
 	return web.Paths("/rooms").Nested(room, "messages")
 }
 
-func (ApplicationHelper) AuthorTitle(post chat.Post) string {
-	if strings.TrimSpace(post.AuthorBio) == "" {
-		return post.Author
-	}
-	return post.Author + " – " + post.AuthorBio
+func (ApplicationHelper) UserTitle(name, bio string) string {
+	return accounts.UserTitle(name, bio)
 }
 
 func (ApplicationHelper) Permalink(post chat.Post) string {

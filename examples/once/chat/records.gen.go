@@ -257,6 +257,7 @@ type ChatDirectory struct {
 	ID            *int64  `db:"id"`
 	Name          *string `db:"name"`
 	AvatarVersion *int64  `db:"avatar_version"`
+	Bio           *string `db:"bio"`
 }
 
 type opsChatDirectory struct{}
@@ -264,7 +265,7 @@ type opsChatDirectory struct{}
 var batchesChatDirectory = record.BatchSchema[ChatDirectory]{Keys: []record.BatchKey{}, Columns: map[string]func(*ChatDirectory) any{}}
 
 func relationChatDirectory() sqlite.Relation[ChatDirectory] {
-	return sqlite.FromView[ChatDirectory]("", "chat_directory", []string{"id", "name", "avatar_version"}, func(row *ChatDirectory) []any { return []any{&row.ID, &row.Name, &row.AvatarVersion} }).WithBatchSchema(&batchesChatDirectory)
+	return sqlite.FromView[ChatDirectory]("", "chat_directory", []string{"id", "name", "avatar_version", "bio"}, func(row *ChatDirectory) []any { return []any{&row.ID, &row.Name, &row.AvatarVersion, &row.Bio} }).WithBatchSchema(&batchesChatDirectory)
 }
 
 type tableChatDirectory struct {
@@ -273,6 +274,7 @@ type tableChatDirectory struct {
 	ID            arel.Number[*ChatDirectory, int64, int64, float64]
 	Name          arel.SQLiteText[*ChatDirectory]
 	AvatarVersion arel.Number[*ChatDirectory, int64, int64, float64]
+	Bio           arel.SQLiteText[*ChatDirectory]
 }
 
 var ChatDirectoryTable = tableChatDirectory{
@@ -280,6 +282,7 @@ var ChatDirectoryTable = tableChatDirectory{
 	ID:            arel.NumericColumn[*ChatDirectory, int64, int64, float64]("id"),
 	Name:          arel.SQLiteTextColumn[*ChatDirectory]("name"),
 	AvatarVersion: arel.NumericColumn[*ChatDirectory, int64, int64, float64]("avatar_version"),
+	Bio:           arel.SQLiteTextColumn[*ChatDirectory]("bio"),
 }
 
 func (opsChatDirectory) Diff(before, after *ChatDirectory) record.Diff[ChatDirectory] {
@@ -287,6 +290,7 @@ func (opsChatDirectory) Diff(before, after *ChatDirectory) record.Diff[ChatDirec
 	record.CompareNullable(&d, &ChatDirectoryTable.ID, before.ID, after.ID)
 	record.CompareNullable(&d, &ChatDirectoryTable.Name, before.Name, after.Name)
 	record.CompareNullable(&d, &ChatDirectoryTable.AvatarVersion, before.AvatarVersion, after.AvatarVersion)
+	record.CompareNullable(&d, &ChatDirectoryTable.Bio, before.Bio, after.Bio)
 	return d
 }
 

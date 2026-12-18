@@ -284,6 +284,8 @@ func TestMessageCards(t *testing.T) {
 	check(`title="Ada"`, "Ada –")
 	exec("UPDATE users SET name='Edited' WHERE id=2")
 	check("Edited boosted Hi", "Kevin")
+	exec("UPDATE users SET bio='On call' WHERE id=2")
+	check(`title="Edited – On call"`, "Kevin")
 	exec("UPDATE boosts SET content='Bye' WHERE id=1")
 	check("Edited boosted Bye", "boosted Hi")
 	exec("DELETE FROM boosts")

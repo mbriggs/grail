@@ -81,7 +81,7 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal("rejected post persisted", err)
 	}
 	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, db, 1, 1, render)
-	if err != nil || string(live) != `Hello <span class="mention" data-mention="2"><a href="/users/2" aria-label="Profile of Давид"><img src="`+list.Users[0].Avatar+`" alt="" width="18" height="18"></a>Давид</span>` {
+	if err != nil || string(live) != `Hello <span class="mention" data-mention="2"><a href="/users/2" title="Давид" aria-label="Profile of Давид"><img src="`+list.Users[0].Avatar+`" alt="" width="18" height="18"></a>Давид</span>` {
 		t.Fatal(string(live), err)
 	}
 	m, err := Messages.Find(ctx, db, 1)
@@ -101,10 +101,13 @@ func TestRoomMentions(t *testing.T) {
 	// Trix saved a generic content type. Rebuild it from the visible
 	// account before handing the attachment to Lexxy.
 	exec(`UPDATE messages SET body=replace(body,'<action-text-attachment ', '<action-text-attachment content-type="application/octet-stream" ') WHERE id=1`)
-	exec("UPDATE users SET name='<em>New</em>' WHERE id=2")
+	exec("UPDATE users SET name='<em>New</em>',bio='On call' WHERE id=2")
 	detail, err := ref.Find(ctx, db)
 	if err != nil || !strings.Contains(detail.Editor, token) || !strings.Contains(string(detail.Post.Body.HTML), "&lt;em&gt;New&lt;/em&gt;") {
 		t.Fatal("renamed", detail, err)
+	}
+	if !strings.Contains(string(detail.Post.Body.HTML), " – On call") || strings.Contains(detail.Editor, "On call") || strings.Contains(detail.Post.Body.Text, "On call") {
+		t.Fatal("expected bio only on display link", detail)
 	}
 	if !strings.Contains(detail.Editor, `content-type="application/vnd.campfire.mention"`) || strings.Contains(detail.Editor, "octet-stream") {
 		t.Fatal(detail.Editor)

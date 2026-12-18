@@ -6879,6 +6879,12 @@ a rename without a message edit and the author tooltip on live and cached
 posts. TestMessageCards caught a stale 304 after a bio change. The existing
 author joins now supply that field without another query.
 
+The same Rails probe checks the profile titles on author, boost and
+mention links. TestBrowserSearch caught the missing mention title and
+TestMessageCards caught a stale 304 after the booster edited their bio.
+TestRoomMentions keeps bios out of editor markup and plain text.
+TestMentionPortraits still resolves 100 cards in two reads.
+
 On that warm path, the Go allocation profile attributed 494 MiB over
 1,000 requests to growing the fragment output buffer. Joining the ordered
 bodies once, as in Action View's RenderedCollection, reduced allocations

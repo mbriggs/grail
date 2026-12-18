@@ -157,8 +157,9 @@ remove shared memberships while preserving direct conversations.
 
 Room grants, direct conversation lookup, the room access panel and
 the mention picker share the chat-owned
-[chat_directory view](db/migrate/20261217221500_chat_directory.sql).
-It lists active account IDs, names and avatar versions. Chat joins its
+[chat_directory view](db/migrate/20261218110000_mention_titles.sql).
+It lists active account IDs, names, avatar versions and bios. Only the
+rendered mention link uses the bio for its tooltip. Chat joins its
 own memberships when a picker needs a room scope. Accounts signs avatar
 links and serves the images. Neither picker reads photos or credentials.
 

@@ -76,5 +76,5 @@ document.addEventListener("focusin", event => {
     }))
   }, item => {
     input.setRangeText(item.text, start, input.selectionStart, "end")
-  }, () => input.form.querySelector("a").click())
+  }, () => input.form.querySelector(".boost-cancel").click())
 })

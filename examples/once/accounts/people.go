@@ -13,6 +13,16 @@ type Person struct {
 	Admin, Manage                bool
 }
 
+func UserTitle(name, bio string) string {
+	if strings.TrimSpace(bio) == "" {
+		return name
+	}
+	if strings.TrimSpace(name) == "" {
+		return bio
+	}
+	return name + " – " + bio
+}
+
 // A request can lose privileges after authentication, but cannot gain them.
 const directoryFrom = `
  FROM users u JOIN (

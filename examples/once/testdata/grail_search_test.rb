@@ -7,10 +7,16 @@ class GrailSearchTest < ActionDispatch::IntegrationTest
     post rooms_directs_url, params: { user_ids: [users(:jz).id] }
     room = Room.last
     assert_redirected_to room_url(room)
-    room.messages.create!(creator: users(:david), body: "Uniqueagenda")
+    users(:jz).update!(bio: "On call")
+    mention = %(<action-text-attachment sgid="#{users(:jz).attachable_sgid}"></action-text-attachment>)
+    message = room.messages.create!(creator: users(:david), body: "Uniqueagenda #{mention}")
+    message.boosts.create!(booster: users(:jz), content: "Hi")
     get searches_url(q: "Uniqueagenda")
     assert_response :success
     assert_select ".message__author[title=?]", "David – Tools & support"
+    assert_select ".message__avatar a[title=?]", "David – Tools & support"
+    assert_select ".boost__avatar a[title=?]", "JZ – On call"
+    assert_select ".mention a[title=?]", "JZ – On call"
     assert_equal ["David", "JZ"], css_select(".message__room a").first.text.split(" and ").sort
   end
 

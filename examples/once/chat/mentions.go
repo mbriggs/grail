@@ -265,7 +265,7 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string, 
 type attachments struct {
 	previews
 	avatars accounts.AvatarPaths
-	images  map[string]string
+	images  map[string]inlineImage
 }
 
 // Deduplicate signature checks across the page, but never share a visibility
@@ -307,12 +307,12 @@ func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int)
 const attachmentLabels = `WITH wanted(room,id) AS (
  SELECT CAST(r.key AS INTEGER), ref.value FROM json_each(?) r CROSS JOIN json_each(r.value) ref
  )
- SELECT w.room,w.id,u.name,0,u.id,u.avatar_version FROM wanted w
+ SELECT w.room,w.id,u.name,0,u.id,u.avatar_version,u.bio FROM wanted w
  CROSS JOIN memberships m ON m.room_id=w.room AND m.user_id=w.id
  JOIN chat_directory u ON u.id=m.user_id
- UNION ALL SELECT w.room,w.id,':'||e.name||':',0,NULL,NULL FROM wanted w
+ UNION ALL SELECT w.room,w.id,':'||e.name||':',0,NULL,NULL,'' FROM wanted w
  CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'
- UNION ALL SELECT w.room,w.id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END,NULL,NULL
+ UNION ALL SELECT w.room,w.id,f.filename,CASE WHEN f.preview IS NOT NULL THEN m.id ELSE 0 END,NULL,NULL,''
  FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)
  JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
 
@@ -327,10 +327,10 @@ func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, name string
+		var id, name, bio string
 		var room, message int64
 		var user, version sql.NullInt64
-		if err := rows.Scan(&room, &id, &name, &message, &user, &version); err != nil {
+		if err := rows.Scan(&room, &id, &name, &message, &user, &version, &bio); err != nil {
 			return err
 		}
 		labels[room][id] = name
@@ -342,9 +342,9 @@ func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64
 			if err != nil {
 				return err
 			}
-			a.images[id] = path
+			a.images[id] = inlineImage{src: path, title: accounts.UserTitle(name, bio)}
 		} else if message != 0 {
-			a.images[id] = fmt.Sprintf("/rooms/%d/messages/%d/attachment?preview&file=%s", room, message, strings.TrimPrefix(id, "file:"))
+			a.images[id] = inlineImage{src: fmt.Sprintf("/rooms/%d/messages/%d/attachment?preview&file=%s", room, message, strings.TrimPrefix(id, "file:"))}
 		}
 	}
 	return rows.Err()
@@ -370,14 +370,16 @@ func emojiAttachment(number, label string) template.HTML {
 }
 
 func (s Suggestion) Attachment() template.HTML {
-	return mention(strconv.FormatInt(s.ID, 10), s.Name, s.Avatar, false)
+	return mention(strconv.FormatInt(s.ID, 10), s.Name, inlineImage{src: s.Avatar}, false)
 }
 
-func mention(id, label, avatar string, link bool) template.HTML {
+type inlineImage struct{ src, title string }
+
+func mention(id, label string, avatar inlineImage, link bool) template.HTML {
 	id, label = template.HTMLEscapeString(id), template.HTMLEscapeString(label)
-	image := `<img src="` + template.HTMLEscapeString(avatar) + `" alt="" width="18" height="18">`
+	image := `<img src="` + template.HTMLEscapeString(avatar.src) + `" alt="" width="18" height="18">`
 	if link {
-		image = `<a href="/users/` + id + `" aria-label="Profile of ` + label + `">` + image + `</a>`
+		image = `<a href="/users/` + id + `" title="` + template.HTMLEscapeString(avatar.title) + `" aria-label="Profile of ` + label + `">` + image + `</a>`
 	}
 	return template.HTML(`<span class="mention" data-mention="` + id + `">` + image + label + `</span>`)
 }
@@ -408,7 +410,7 @@ func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, erro
 			return template.HTML(`<span class="attachment__name">` + name + `</span>`), nil
 		}
 		var image string
-		if src := a.images[id]; src != "" {
+		if src := a.images[id].src; src != "" {
 			image = `<img loading="lazy" alt="" src="` + template.HTMLEscapeString(src) + `">`
 		}
 		return template.HTML(`<span class="quoted-file">` + image + name + `</span>`), nil
@@ -427,7 +429,7 @@ func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, erro
 
 type messageBody struct {
 	cards   previews
-	images  map[string]string
+	images  map[string]inlineImage
 	doc     richtext.Document
 	labels  map[string]string
 	content Body
@@ -464,7 +466,7 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 
 func pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string, archiveHost string) ([]messageBody, error) {
 	cards := previews{}
-	a := attachments{previews: cards, images: make(map[string]string)}
+	a := attachments{previews: cards, images: make(map[string]inlineImage)}
 	bodies, err := a.resolve(ctx, db, roomAt, sources, archiveHost)
 	if err != nil {
 		return nil, err

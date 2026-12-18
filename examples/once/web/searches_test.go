@@ -401,6 +401,9 @@ func TestBrowserSearch(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, reader := twoReaders(t)
 	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, `UPDATE users SET bio='Tools & "support"' WHERE id=2`); err != nil {
+		t.Fatal(err)
+	}
 	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)

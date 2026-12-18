@@ -350,7 +350,7 @@ func TestMentionPicker(t *testing.T) {
 	if avatar == nil {
 		t.Fatal("missing picker portrait")
 	}
-	if !strings.Contains(shown, `<span class="mention" data-mention="1"><a href="/users/1" aria-label="Profile of &lt;em&gt;Давид&lt;/em&gt;"><img src="`+avatar[1]+`" alt="" width="18" height="18"></a>&lt;em&gt;Давид&lt;/em&gt;</span>`) || strings.Contains(shown, match[1]) || strings.Contains(shown, "forged") {
+	if !strings.Contains(shown, `<span class="mention" data-mention="1"><a href="/users/1" title="&lt;em&gt;Давид&lt;/em&gt;" aria-label="Profile of &lt;em&gt;Давид&lt;/em&gt;"><img src="`+avatar[1]+`" alt="" width="18" height="18"></a>&lt;em&gt;Давид&lt;/em&gt;</span>`) || strings.Contains(shown, match[1]) || strings.Contains(shown, "forged") {
 		t.Fatal(shown)
 	}
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {

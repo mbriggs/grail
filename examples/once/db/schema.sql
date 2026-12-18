@@ -383,17 +383,17 @@ SELECT v.room_id, v.user_id, v.present_until, s.expires_at
 FROM visits v JOIN sessions s ON s.id = v.session_id AND s.user_id = v.user_id
 WHERE v.present_until IS NOT NULL
 ;
-CREATE VIEW chat_directory AS
-SELECT u.id, u.name, a.version AS avatar_version
-FROM users u LEFT JOIN avatars a ON a.user_id = u.id
-WHERE u.status = 'active'
-;
 CREATE VIEW shared_rooms AS
 SELECT id, name FROM rooms WHERE type <> 'Rooms::Direct'
 ;
 CREATE VIEW active_push_devices AS
 SELECT p.id, p.user_id, p.endpoint, p.p256dh_key, p.auth_key, p.updated_at
 FROM push_subscriptions p JOIN users u ON u.id = p.user_id
+WHERE u.status = 'active'
+;
+CREATE VIEW chat_directory AS
+SELECT u.id, u.name, a.version AS avatar_version, u.bio
+FROM users u LEFT JOIN avatars a ON a.user_id = u.id
 WHERE u.status = 'active'
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
@@ -601,3 +601,4 @@ INSERT INTO schema_migrations(version) VALUES (20261218011000);
 INSERT INTO schema_migrations(version) VALUES (20261218093000);
 INSERT INTO schema_migrations(version) VALUES (20261218101500);
 INSERT INTO schema_migrations(version) VALUES (20261218104500);
+INSERT INTO schema_migrations(version) VALUES (20261218110000);
