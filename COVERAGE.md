@@ -7882,8 +7882,12 @@ cases passed under race. SQLite checks text and attachment GET and 422
 responses with five frame IDs including no header. It checks CSRF, Vary,
 escaped input and filenames, and the original preview after a rejected
 replacement. Removing the standalone viewer failed the direct GET.
-Chromium composer and message
-identity passed. An external shop rendered a basket by itself or in a
+The Rails composer probe and Chromium agree that focusing a narrow draft
+hides Search and the hint, and desktop formatting opens below the text.
+The previous Grail build failed the focused Search check. Moving the
+voice preview on focus broke the Play click in TestBrowserVoiceNotes.
+Anchoring the preview fixed it. Chromium also
+passed message identity. An external shop rendered a basket by itself or in a
 layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
 on item_01. The live editor keeps its draft when a Turbo save fails.
 

@@ -783,7 +783,9 @@ only affects presentation. All original files keep binary download headers.
 
 The room uses [Lexxy 1.0.4](LEXXY-LICENSE) for composing and editing.
 On desktop, Enter sends and Shift + Enter adds a line. Choose **Formatting**
-to keep Enter for new lines and use Control/Command + Enter to send.
+to open the toolbar below the draft. Enter then adds a line and
+Control/Command + Enter sends. On narrow screens, focusing the draft
+hides Search and the speech bubble to make room for typing.
 On touch screens, tap **Send**. Choose **Reply** to quote a text message
 with its author and permalink. Following the citation opens the original
 in the current tab. External message links open a new tab. Quoting a
@@ -947,7 +949,7 @@ export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb > /dev/null
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
-for probe in setup_trace room_routes search moderation attachment_edit sound sound_browser code badge ping visibility scroll upload; do
+for probe in composer setup_trace room_routes search moderation attachment_edit sound sound_browser code badge ping visibility scroll upload; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/once/testdata/sidebar_test.rb

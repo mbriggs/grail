@@ -29,7 +29,12 @@ export function compose(timeline, beginPost, signal) {
     }, {once:true})
   }
   field.replaceWith(editor)
-  toggle.hidden = false
+  const desktop = matchMedia("(min-width: 40em) and (any-hover: hover) and (pointer: fine)")
+  toggle.hidden = !desktop.matches
+  desktop.addEventListener("change", () => {
+    toggle.hidden = !desktop.matches
+    if (toggle.hidden) toolbar(false)
+  }, {signal})
   timeline.dataset.replies = ""
   timeline.addEventListener("click", event => {
     if (!event.target.matches(".reply")) return
@@ -42,9 +47,11 @@ export function compose(timeline, beginPost, signal) {
   function toolbar(show) {
     toggle.setAttribute("aria-pressed", show)
     form.classList.toggle("formatting", show)
+  }
+  toggle.onclick = () => {
+    toolbar(!form.classList.contains("formatting"))
     editor.focus()
   }
-  toggle.onclick = () => toolbar(!form.classList.contains("formatting"))
 
   editor.addEventListener("keydown", event => {
     if (event.isComposing || editor.hasOpenPrompt) return
@@ -227,6 +234,7 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
     if (!editor.isBlank) send()
     editor.value = ""
     resetToolbar()
+    editor.focus()
   })
 
   function send(file) {

@@ -80,7 +80,7 @@ async function record(recorder, session, display, button, limit) {
   const start = performance.now()
   display.hidden = false
   button.ariaLabel = "Stop recording"
-  button.textContent = "■"
+  button.classList.add("recording")
   const time = display.querySelector("time")
   time.textContent = "0:00"
   const timer = setInterval(() => time.textContent = audioTime((performance.now()-start)/1000), 250)
@@ -94,7 +94,7 @@ async function record(recorder, session, display, button, limit) {
     close?.()
     display.hidden = true
     button.ariaLabel = "Record a voice note"
-    button.textContent = "●"
+    button.classList.remove("recording")
   }
   if (!size) throw new Error("Empty recording")
   const type = recorder.mimeType.split(";")[0]

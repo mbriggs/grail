@@ -50,6 +50,19 @@ try {
   const mobileDraft = phone.locator("#composer [contenteditable=true]")
   await mobileDraft.filter({hasText:"And this one too"}).waitFor()
   assert.ok(await mobileDraft.evaluate(node => document.activeElement !== node))
+  const search = phone.locator(".search-link")
+  assert.ok(await search.isVisible())
+  const width = (await mobileDraft.boundingBox()).width
+  await mobileDraft.tap()
+  assert.ok(await search.isHidden())
+  assert.ok((await mobileDraft.boundingBox()).width > width)
+  assert.ok(await phone.getByRole("button",{name:"Formatting",exact:true}).isHidden())
+  for (const button of ["Attach files","Send"]) {
+    const box = await phone.getByRole("button",{name:button,exact:true}).boundingBox()
+    assert.ok(box && box.x + box.width <= 390, button)
+  }
+  await mobileDraft.evaluate(node => node.blur())
+  assert.ok(await search.isVisible())
   await phone.close()
   await room(1)
   await empty()
@@ -68,6 +81,8 @@ try {
   await restored("And this one too")
   await room(1)
   await tab.getByRole("button",{name:"Formatting",exact:true}).click()
+  const tool = tab.locator("#composer lexxy-toolbar button:visible").first()
+  assert.ok((await tool.boundingBox()).y > (await field.boundingBox()).y)
   await field.pressSequentially("line one")
   await field.press("Enter")
   await field.pressSequentially("line two")

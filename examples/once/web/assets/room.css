@@ -173,6 +173,24 @@ main > form {
   border-radius: 1.5rem;
   box-shadow: 0 0 0 4px var(--color-bg);
 }
+.search-link {
+  position: fixed;
+  left: var(--edge);
+  bottom: 1rem;
+  width: 2.65rem;
+  height: 2.65rem;
+  box-sizing: border-box;
+}
+.search-link + form { --search-space: 3.25rem; left: calc(var(--edge) + var(--search-space)) }
+.composer-hint { margin: 0 0 .4rem .5rem }
+.search-link img, .composer-hint, main > form > button img { filter: var(--colorize-black) }
+main > form > button:not([hidden]) { display: grid; place-items: center; flex: none }
+@media (width < 40em) {
+  .search-link:has(+ form:focus-within), main > form:focus-within > .composer-hint { display: none }
+  .search-link + form:focus-within { --search-space: 0rem }
+  /* Keep preview controls under the pointer as the form takes focus. */
+  main #pending-files { left: calc(.25rem - var(--search-space)) }
+}
 main > form:focus-within { outline: 3px solid #97beff; border-color: transparent }
 main > form > label { position: absolute; width: 1px; height: 1px; overflow: hidden }
 main > form > button {
@@ -216,6 +234,8 @@ main > form > [role=status]:not(:empty) {
 }
 #composer p, lexxy-editor button { margin-block: 0 }
 #composer [data-dropdown-panel] { top: auto; bottom: 100% }
+form.formatting #composer { display: flex; flex-direction: column }
+#composer .lexxy-editor__content { order: -1 }
 form:not(.formatting) #composer lexxy-toolbar { display: none }
 #latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }
 
@@ -249,8 +269,9 @@ main > form[inert] { opacity: .6 }
 #typing:not(:empty)::after { content: " …" }
 #pending-files {
   position: absolute;
+  right: .25rem;
+  left: .25rem;
   bottom: calc(100% + .5rem);
-  max-width: calc(100% - .5rem);
   background: var(--color-bg);
 }
 #recording:not([hidden]), #picked-files:not(:empty) {
@@ -270,7 +291,9 @@ main > form[inert] { opacity: .6 }
 .file-thumbnail img { width: 100%; height: 100%; object-fit: cover }
 .file-thumbnail:empty::before { content: ""; display: block; height: 100%; background: currentColor; mask: url(/assets/attachment.svg) center / 50% no-repeat }
 
-#record { color: #ae1728; text-decoration: none }
+#record.recording { background: #ae1728 }
+#record.recording img:first-child, #record:not(.recording) img:last-child { display: none }
+main > form > button:is([type=submit], [aria-pressed=true], .recording) img { filter: invert(1) }
 #recording { padding: .5rem; font-variant-numeric: tabular-nums }
 #recording canvas { max-width: 70% }
 #picked-files > div { flex: none; max-width: 100% }
