@@ -6076,15 +6076,22 @@ covers the pool and the managed savepoint whose QueryRowContext methods
 return different types. The shared read removes manual cursor handling
 from message detail lookup.
 
-[Bound renderers](web/views_test.go) pin one snapshot, escape HTML and
-discard partial output on failure. Once binds the callback for broadcasts
-and removal jobs. Inventory binds its locations page at startup. One
-method adds 14 framework lines and removes seven net application lines.
-No generated or SQL changes. Go 1.27.5 arm64, 5,000 iterations per case,
-reduced the 1 KiB card from 3,823 B and 14 allocations to 2,741 B and 13.
-The tiny card went from 400 B and 14 allocations to 440 B and 12.
-The combined Once web, Inventory and view archives grew 0.36% against
-4f90e22 via overlay. Rebuild time was unmeasured.
+### Bound renderers
+
+[Renderer tests](web/views_test.go) cover concurrent reuse through reload,
+escaping and failure after partial output. Adding a viewer ID to the helper
+failed compilation at all four bindings. Campfire rolled back deletion on
+a missing template. Chromium exercised bots, delivery, editing, boosts
+and Inventory locations. The locations differential passed with PostgreSQL.
+
+Against `524081a5` on Go 1.27.5 arm64, three interleaved Campfire web
+rebuilds under load took 7.66–8.47s before and 7.76–9.04s after.
+Combined archives for internal/view, web, Campfire web and Inventory
+fell from 303.83 to 302.42 MB. Two 5,000-iteration runs per case kept
+the small card at 440 B and 12 allocations, the 1 KiB card at 2,736–2,737 B
+and 13 allocations. Failure allocations remain unmeasured.
+
+### Campfire message actions
 
 Once’s menu, boost and offline removal suites passed 10 tests with
 80 assertions. Its file

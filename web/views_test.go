@@ -299,8 +299,8 @@ func TestBoundRenderer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	render := card.Renderer(views.Snapshot(), catalogHelper{})
-	if out, err := card.Renderer(nil, catalogHelper{})(renderValue{}); err == nil || out != nil {
+	render := web.Renderer(views.Snapshot(), card)
+	if out, err := web.Renderer(nil, card)(renderValue{}); err == nil || out != nil {
 		t.Fatal("rendered without a snapshot", string(out), err)
 	}
 	if err := views.Reload(files("B")); err != nil {
@@ -317,7 +317,7 @@ func TestBoundRenderer(t *testing.T) {
 				t.Fatal(string(b), err)
 			}
 			b[0] = 'X'
-			next, err := card.Renderer(views.Snapshot(), catalogHelper{})(renderValue{})
+			next, err := web.Renderer(views.Snapshot(), card)(renderValue{})
 			if err != nil || string(next) != "BA&amp;B" || b[0] != 'X' {
 				t.Fatal(string(next), err)
 			}
@@ -339,7 +339,7 @@ func BenchmarkBoundRenderer(b *testing.B) {
 			html, err := itemCard.Render(snapshot, catalogHelper{}, data)
 			return []byte(html), err
 		}},
-		{"bound", itemCard.Renderer(snapshot, catalogHelper{})},
+		{"bound", web.Renderer(snapshot, itemCard)},
 	} {
 		for _, sample := range []struct{ name, suffix string }{{"small", ""}, {"message", strings.Repeat("x", 1024)}} {
 			b.Run(tc.name+"/"+sample.name, func(b *testing.B) {

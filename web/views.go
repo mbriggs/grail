@@ -122,6 +122,20 @@ func (p PageAction[P, D]) Render(c P, data D, status int) Response {
 	return renderHTML(c, string(p.entry), data, status, &id)
 }
 
+// Renderer binds a standalone HTML view to one template revision for a job
+// or transactional broadcast. The helper must be an empty struct so the
+// callback cannot capture request fields. Each call owns its output and
+// discards partial bytes on error.
+func Renderer[H ~struct{}, D any](snapshot *ViewSnapshot, entry View[H, D]) func(D) ([]byte, error) {
+	return func(data D) ([]byte, error) {
+		var b bytes.Buffer
+		if err := entry.Execute(&b, snapshot, H{}, data); err != nil {
+			return nil, err
+		}
+		return b.Bytes(), nil
+	}
+}
+
 // RenderView responds with a registered HTML entry. The entry fixes the
 // controller and data types even when the action can also redirect.
 func RenderView[C controller, D any](c C, entry View[C, D], data D, status int) Response {

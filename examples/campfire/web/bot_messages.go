@@ -93,7 +93,7 @@ func (*BotMessages) Filters() web.Filters[*BotMessages] {
 }
 
 func (c BotMessages) actions() web.Actions {
-	c.Views = loadViews(appendPost, replacePost, removePost)
+	c.Views = messageViews()
 	return web.BindActions(c, web.Methods[*BotMessages]{
 		Index:   (*BotMessages).Index,
 		Create:  (*BotMessages).Create,
@@ -115,8 +115,7 @@ func (c *BotMessages) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) Destroy(ctx context.Context) (web.Response, error) {
-	render := messageStreams(c.ViewSnapshot()).Remove
-	if err := c.target.Destroy(ctx, c.DB, render); err != nil {
+	if err := c.target.Destroy(ctx, c.DB, web.Renderer(c.ViewSnapshot(), removePost)); err != nil {
 		return botFailure(err)
 	}
 	return web.Head(204), nil
@@ -183,8 +182,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 }
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	render := messageStreams(c.ViewSnapshot()).Append
-	id, err := draft.PublishAsBot(ctx, c.DB, c.Room.ID, c.key, render)
+	id, err := draft.PublishAsBot(ctx, c.DB, c.Room.ID, c.key, web.Renderer(c.ViewSnapshot(), appendPost))
 	if err != nil {
 		return botFailure(err)
 	}
@@ -193,8 +191,7 @@ func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Respon
 }
 
 func (c *BotMessages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	render := messageStreams(c.ViewSnapshot()).Replace
-	post, err := c.target.Update(ctx, c.DB, draft, render)
+	post, err := c.target.Update(ctx, c.DB, draft, web.Renderer(c.ViewSnapshot(), replacePost))
 	if err != nil {
 		return botFailure(err)
 	}

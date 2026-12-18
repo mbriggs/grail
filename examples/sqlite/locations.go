@@ -60,7 +60,7 @@ var renderLocations = func() func(locationPage) ([]byte, error) {
 	if err != nil {
 		panic(err)
 	}
-	return locationsPage.Renderer(views.Snapshot(), struct{}{})
+	return web.Renderer(views.Snapshot(), locationsPage)
 }()
 
 var stockFields = params.Permit(inventory.Products.InventoryCount).Must()

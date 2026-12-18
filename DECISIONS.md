@@ -3554,6 +3554,23 @@ code or database traffic. Build, binary and allocation costs remain
 unmeasured. [Checks](COVERAGE.md) cover Ruby interoperability and
 local Chromium delivery. Provider acceptance remains open.
 
+### D131. Bind broadcasts to a typed view and a snapshot
+
+Rails Campfire renders the message once for both the reply and broadcast.
+Rails can construct a controller and request for an off-request render.
+Grail needs the bytes inside the transaction, including in workers with
+no browser session. Use `web.Renderer(snapshot, entry)` for this callback.
+The view fixes the data type and the compiler requires an empty helper
+struct. A stateful view can still use `Render` or `Execute` with an explicit
+receiver. The constraint cannot prevent a helper from reading globals.
+
+Inventory binds its locations page at startup. Campfire registers its
+three message views together and binds only the requested action. Workers
+bind all three to the same revision. This removes nine application lines
+and replaces one method with one function at equal framework size.
+Generated code and SQL stay unchanged. [Measurements and checks](COVERAGE.md#bound-renderers)
+cover the two applications.
+
 ## Pending
 
 None.

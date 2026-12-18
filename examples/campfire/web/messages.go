@@ -60,6 +60,10 @@ var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.gr
 var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, int64]("messages/destroy.html.grail")
 
+func messageViews(entries ...web.ViewBinding) *web.ViewSet {
+	return loadViews(append(entries, appendPost, replacePost, removePost)...)
+}
+
 // MessageStreams binds the three room events to one template revision.
 type MessageStreams struct {
 	Append  chat.AppendPost
@@ -69,14 +73,11 @@ type MessageStreams struct {
 
 // LoadMessageStreams loads the same templates for jobs without a request.
 func LoadMessageStreams() MessageStreams {
-	return messageStreams(loadViews(appendPost, replacePost, removePost).Snapshot())
-}
-
-func messageStreams(snapshot *web.ViewSnapshot) MessageStreams {
+	snapshot := messageViews().Snapshot()
 	return MessageStreams{
-		Append:  appendPost.Renderer(snapshot, ApplicationHelper{}),
-		Replace: replacePost.Renderer(snapshot, ApplicationHelper{}),
-		Remove:  removePost.Renderer(snapshot, ApplicationHelper{}),
+		Append:  web.Renderer(snapshot, appendPost),
+		Replace: web.Renderer(snapshot, replacePost),
+		Remove:  web.Renderer(snapshot, removePost),
 	}
 }
 
@@ -87,7 +88,7 @@ var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detai
 func (c Messages) actions() web.Actions {
 	c.Heading, c.Paths = "Message", "/rooms"
 	show := web.Page("messages/show", (*Messages).Show)
-	c.Views = loadViews(show, editMessage, messageList, messageCard, appendPost, replacePost, removePost, missingRoom, missingRoomStream)
+	c.Views = messageViews(show, editMessage, messageList, messageCard, missingRoom, missingRoomStream)
 	return web.BindActions(c, web.Methods[*Messages]{
 		Index:   (*Messages).Index,
 		Show:    show.Run,
@@ -253,8 +254,7 @@ func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	render := messageStreams(c.ViewSnapshot()).Append
-	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
+	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, web.Renderer(c.ViewSnapshot(), appendPost))
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
@@ -277,8 +277,7 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	render := messageStreams(c.ViewSnapshot()).Replace
-	payload, err := c.ref.Update(ctx, c.DB, draft, render)
+	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c.ViewSnapshot(), replacePost))
 	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
 		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
 			return halt, err
@@ -291,8 +290,7 @@ func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response,
 }
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
-	render := messageStreams(c.ViewSnapshot()).Remove
-	payload, err := c.ref.Destroy(ctx, c.DB, render)
+	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c.ViewSnapshot(), removePost))
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
 }
 

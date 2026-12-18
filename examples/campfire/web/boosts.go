@@ -52,8 +52,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	render := appendBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
-	_, err = c.target.Add(ctx, c.DB, input.Content, render)
+	_, err = c.target.Add(ctx, c.DB, input.Content, web.Renderer(c.ViewSnapshot(), appendBoost))
 	if report.IsOnly(err, chat.ErrBoost) {
 		return web.Head(422), nil
 	}
@@ -68,8 +67,7 @@ func (c *Boosts) Destroy(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	render := removeBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
-	if err := c.target.Remove(ctx, c.DB, id, render); err != nil {
+	if err := c.target.Remove(ctx, c.DB, id, web.Renderer(c.ViewSnapshot(), removeBoost)); err != nil {
 		return nil, err
 	}
 	return c.saved(), nil

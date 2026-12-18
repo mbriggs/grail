@@ -711,11 +711,13 @@ a request.
 const card web.View[ApplicationHelper, domain.Product] = "products/_card.html.grail"
 ```
 
-For a worker or a transactional broadcast, bind the snapshot once with
-`render := card.Renderer(views.Snapshot(), ApplicationHelper{})`.
-Calling `render(product)` returns owned HTML bytes or an error with no
-partial output. Use a stateless helper. The function keeps its snapshot
-across reloads, so bind it per request or job to pick up edits.
+For a worker, bind the view once with
+`render := web.Renderer(views.Snapshot(), card)`. In a controller, pass
+`web.Renderer(c.ViewSnapshot(), card)` to the operation that broadcasts
+the card. Calling `render(product)` returns owned HTML bytes or an error
+with no partial output. The helper must be an empty struct. Pass all
+per-message values in the data. The callback keeps its snapshot across
+reloads, so bind it per request or job to pick up edits.
 
 Use `{% render "shared/logo" %}` when a partial needs no input. It can
 use `view`, but referencing `data` fails at load time. A wrapping partial
