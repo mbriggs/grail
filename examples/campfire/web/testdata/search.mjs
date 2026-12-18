@@ -222,12 +222,23 @@ try {
   assert.match(await posts.last().textContent(),/Salt and pepper 11/)
   await page.waitForFunction(() => document.querySelector("#search-results").lastElementChild.getBoundingClientRect().bottom <= document.querySelector("main > form").getBoundingClientRect().top)
   await checkResults(1280)
-  const author = await visit(admin,"/searches?q=pepper")
+  const author = await visit(admin,"/searches")
+  const authorField = author.getByRole("searchbox")
+  const submit = async () => {
+    await Promise.all([author.waitForNavigation(), authorField.press("Enter")])
+  }
+  for (let i = 1; i <= 12; i++) {
+    await authorField.fill("Planning meeting for project-" + i)
+    await submit()
+    assert.equal(await authorField.inputValue(),"Planning meeting for project " + i)
+  }
+  await author.goto(url+"/searches?q=pepper")
   await author.emulateMedia({reducedMotion:"reduce"})
   const authorPosts = author.locator("#search-results article")
   const history = author.locator("#recent a")
-  assert.deepEqual(await history.allTextContents(), Array.from({length:10}, (_,i) => "“Planning meeting for project " + (10-i) + "”"))
-  assert.equal(await history.last().getAttribute("title"),"Planning meeting for project 1")
+  const expected = Array.from({length:10}, (_,i) => "“Planning meeting for project " + (12-i) + "”")
+  assert.deepEqual(await history.allTextContents(),expected)
+  assert.equal(await history.last().getAttribute("title"),"Planning meeting for project 3")
   const hint = author.locator(".search-input > img")
   await checkMentions(authorPosts,7)
   await checkHeading(authorPosts.first(),true)
@@ -258,6 +269,14 @@ try {
     assert.equal(await author.evaluate(() => document.documentElement.scrollWidth),width)
     if (process.env.ONCE_CAPTURE) await author.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"recent-"+width+".png"})
   }
+  // Following a link is a read. Only submitting the same term promotes it.
+  await history.nth(7).click()
+  await author.waitForURL(/project(%20|\+)5$/)
+  assert.equal(await authorField.inputValue(),"Planning meeting for project 5")
+  assert.deepEqual(await history.allTextContents(),expected)
+  await submit()
+  expected.unshift(...expected.splice(7,1))
+  assert.deepEqual(await history.allTextContents(),expected)
   await author.close()
   const link = posts.last().getByRole("link",{name:/Private/})
   assert.equal(await link.getAttribute("href"),"/rooms/"+room+"/@12")

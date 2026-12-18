@@ -1,6 +1,26 @@
 require "application_system_test_case"
 
 class GrailSearchBrowserTest < ApplicationSystemTestCase
+  test "opening a recent query preserves order and submitting it again promotes it" do
+    sign_in "jz@37signals.com"
+    visit searches_path
+    history = -> { all(".searches__recents a.room, .rooms a.room", visible: true).map(&:text) }
+    12.times do |i|
+      field = find("input[role=searchbox]")
+      field.set("term-#{i + 1}")
+      field.send_keys(:return)
+      assert_field "q", with: "term #{i + 1}"
+    end
+    expected = 12.downto(3).map { |i| "“term #{i}”" }
+    assert_equal expected, history.call
+    click_link "“term 5”"
+    assert_field "q", with: "term 5"
+    assert_equal expected, history.call
+    find("input[role=searchbox]").send_keys(:return)
+    assert_selector ".room:first-child", text: "“term 5”"
+    assert_equal expected.unshift(expected.delete("“term 5”")), history.call
+  end
+
   test "tabbing through a full history reaches clear and restores the mobile search hint" do
     sign_in "jz@37signals.com"
     11.times { |i| users(:jz).searches.record("Planning meeting for project #{i}") }

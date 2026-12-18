@@ -7124,6 +7124,16 @@ with 268 assertions.
 
 ### Campfire search page
 
+[Rails](examples/campfire/testdata/grail_search_browser_test.rb) and
+[Grail](examples/campfire/web/testdata/search.mjs) submitted twelve terms,
+opened the fifth and submitted it again. Both retained ten terms and
+promoted the fifth only on submission. Updating the existing SQLite row
+in place left it eighth and failed TestBrowserSearch. The PostgreSQL
+fixture's room query filters, 1,024-character limit, collapsed whitespace
+and rejection of punctuation-only terms are prototype behavior. Rails
+uses a dedicated search page and replaces each non-word character with a
+space. Grail retains D128's rejection of malformed request text.
+
 [HTTP and Chromium](examples/campfire/web/searches_test.go) cover saved and
 unsaved queries, Escape, a canceled and confirmed clear, the last-room
 return and removal from a closed room by a second browser. Reloading

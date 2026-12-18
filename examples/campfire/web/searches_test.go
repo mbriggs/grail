@@ -401,11 +401,6 @@ func TestBrowserSearch(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, reader := twoReaders(t)
 	ctx := t.Context()
-	for i := range 11 {
-		if err := accounts.RecordSearch(ctx, db, 1, fmt.Sprintf("Planning meeting for project %d", i)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err := db.ExecContext(ctx, `UPDATE users SET bio='Tools & "support"' WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}
