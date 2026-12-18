@@ -155,8 +155,8 @@ func deactivate(ctx context.Context, tx *sqlite.Tx, person User) error {
 	if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id=? AND room_id IN
- (SELECT id FROM rooms WHERE type<>?)`, user, "Rooms::Direct"); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id=? AND EXISTS
+ (SELECT 1 FROM shared_rooms WHERE id=memberships.room_id)`, user); err != nil {
 		return err
 	}
 	if err := ClearSearches(ctx, tx, user); err != nil {

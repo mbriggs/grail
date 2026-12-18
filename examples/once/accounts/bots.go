@@ -140,15 +140,17 @@ type BotRoom struct {
 
 const botAdministrator = `EXISTS(SELECT 1 FROM users WHERE id=? AND role='administrator' AND status='active')`
 
+const botDirectorySQL = `SELECT u.id,u.name,b.token,` + AvatarFields + `,coalesce(r.id,0),coalesce(r.name,'')
+ FROM users u JOIN bot_credentials b ON b.user_id=u.id ` + AvatarJoins + `
+ LEFT JOIN memberships m ON m.user_id=u.id LEFT JOIN shared_rooms r ON r.id=m.room_id
+ WHERE u.status='active' AND u.role='bot'
+ AND ` + botAdministrator + `
+ ORDER BY lower(u.name),u.id,lower(r.name),r.id`
+
 // BotDirectory reads keys and their non-direct destinations in the same
 // snapshot as the administrator check. A bot can have no shared rooms.
 func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, error) {
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,b.token,`+AvatarFields+`,coalesce(r.id,0),coalesce(r.name,'')
- FROM users u JOIN bot_credentials b ON b.user_id=u.id `+AvatarJoins+`
- LEFT JOIN (memberships m JOIN rooms r ON m.room_id=r.id AND r.type<>?) ON m.user_id=u.id
- WHERE u.status='active' AND u.role='bot'
- AND `+botAdministrator+`
- ORDER BY lower(u.name),u.id,lower(r.name),r.id`, "Rooms::Direct", actor)
+	rows, err := db.QueryContext(ctx, botDirectorySQL, actor)
 	if err != nil {
 		return nil, err
 	}

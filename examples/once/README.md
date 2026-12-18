@@ -148,6 +148,11 @@ session. [Banning](accounts/moderation.go) revokes sessions and enqueues
 message cleanup with a cutoff. [Chat](chat/moderation.go) deletes only
 messages through that cutoff and broadcasts the removals.
 
+Accounts owns the [shared_rooms view](db/migrate/20261218093000_shared_rooms.sql).
+It exposes room IDs and names for open and closed rooms. The bot directory
+joins it to each bot’s memberships. Deactivation uses the same view to
+remove shared memberships while preserving direct conversations.
+
 Room grants, direct conversation lookup, the room access panel and
 the mention picker share the chat-owned
 [chat_directory view](db/migrate/20261217221500_chat_directory.sql).

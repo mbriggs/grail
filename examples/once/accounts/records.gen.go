@@ -2019,6 +2019,39 @@ func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Sessio
 	return []any{before.ID}, fields, nil
 }
 
+type SharedRoom struct {
+	ID   *int64  `db:"id"`
+	Name *string `db:"name"`
+}
+
+type opsSharedRoom struct{}
+
+var batchesSharedRoom = record.BatchSchema[SharedRoom]{Keys: []record.BatchKey{}, Columns: map[string]func(*SharedRoom) any{}}
+
+func relationSharedRoom() sqlite.Relation[SharedRoom] {
+	return sqlite.FromView[SharedRoom]("", "shared_rooms", []string{"id", "name"}, func(row *SharedRoom) []any { return []any{&row.ID, &row.Name} }).WithBatchSchema(&batchesSharedRoom)
+}
+
+type tableSharedRoom struct {
+	sqlite.Relation[SharedRoom]
+	opsSharedRoom
+	ID   arel.Number[*SharedRoom, int64, int64, float64]
+	Name arel.SQLiteText[*SharedRoom]
+}
+
+var SharedRooms = tableSharedRoom{
+	Relation: relationSharedRoom(),
+	ID:       arel.NumericColumn[*SharedRoom, int64, int64, float64]("id"),
+	Name:     arel.SQLiteTextColumn[*SharedRoom]("name"),
+}
+
+func (opsSharedRoom) Diff(before, after *SharedRoom) record.Diff[SharedRoom] {
+	var d record.Diff[SharedRoom]
+	record.CompareNullable(&d, &SharedRooms.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &SharedRooms.Name, before.Name, after.Name)
+	return d
+}
+
 type User struct {
 	revision          *User              `db:"-" json:"-"`
 	Name              string             `db:"name"`

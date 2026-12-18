@@ -386,6 +386,9 @@ SELECT u.id, u.name, a.version AS avatar_version
 FROM users u LEFT JOIN avatars a ON a.user_id = u.id
 WHERE u.status = 'active'
 ;
+CREATE VIEW shared_rooms AS
+SELECT id, name FROM rooms WHERE type <> 'Rooms::Direct'
+;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
  AND new.token IS NULL AND new.failed_at IS NULL
@@ -588,3 +591,4 @@ INSERT INTO schema_migrations(version) VALUES (20261217195000);
 INSERT INTO schema_migrations(version) VALUES (20261217221500);
 INSERT INTO schema_migrations(version) VALUES (20261218003000);
 INSERT INTO schema_migrations(version) VALUES (20261218011000);
+INSERT INTO schema_migrations(version) VALUES (20261218093000);

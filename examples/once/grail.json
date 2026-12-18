@@ -6,7 +6,7 @@
       "tables": [
         "accounts", "avatars", "bans", "bot_credentials", "custom_styles",
         "invitations", "logos", "mention_keys", "push_subscriptions",
-        "searches", "sessions", "users"
+        "searches", "sessions", "shared_rooms", "users"
       ]
     },
     {

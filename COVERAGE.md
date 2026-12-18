@@ -6835,6 +6835,15 @@ Editing without a webhook clears it, as in Once.
 rotates the key on the first body read. An overlay trusting the original
 identity returned 201 instead of 403. Removing the second administrator
 check independently exposed credentials after demotion in TestBotDirectory.
+Once shares Room.without_directs between bot destinations and deactivation
+via Membership.without_direct_rooms. The live bot, ban and user suites
+passed 33 tests and 132 assertions. TestSharedRoomScope caught SQLite
+materializing all memberships. Joining memberships by user before the
+accounts-owned shared_rooms view uses memberships_user. With 1,000 people
+in 100 rooms each and one bot in one room, SQLite 3.54 reported 5,096 VM
+steps instead of 3,405,137 for the same listing. Substituting rooms for
+the view exposed a direct conversation and failed the test.
+
 TestOverlappingImports holds two slots and checks that a stream, form and
 bot upload all receive 503 with Retry-After. Giving bots a separate limit
 by overlay returned 201. In a generated shop a browser upload blocked an

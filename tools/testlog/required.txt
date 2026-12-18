@@ -825,6 +825,7 @@ github.com/mbriggs/grail/examples/once/accounts.TestResetRace
 github.com/mbriggs/grail/examples/once/accounts.TestResetExpiry
 github.com/mbriggs/grail/examples/once/accounts.TestSessionActivity
 github.com/mbriggs/grail/examples/once/chat.TestBotDirectory
+github.com/mbriggs/grail/examples/once/accounts.TestSharedRoomScope
 github.com/mbriggs/grail/examples/once/web.TestBoostFrames
 github.com/mbriggs/grail/examples/once/web.TestBoostQueries
 github.com/mbriggs/grail/examples/once/chat.TestPermalinkSnapshot

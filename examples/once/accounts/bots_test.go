@@ -1,0 +1,44 @@
+package accounts
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/testdb"
+)
+
+func TestSharedRoomScope(t *testing.T) {
+	db, _ := presenceDB(t)
+	ctx := t.Context()
+	if err := CreateBot(ctx, db, 1, BotEdit{Name: "Bender"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO rooms(name,type,creator_id) VALUES
+ ('Private','Rooms::Direct',1),('zulu','Rooms::Closed',1),('ALPHA','Rooms::Open',1);
+ INSERT INTO memberships(room_id,user_id) VALUES (2,3),(3,3),(4,3),(3,2)`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := SharedRooms.Count(ctx, db); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	bots, err := BotDirectory(ctx, db, 1)
+	want := []BotRoom{{1, "All Talk"}, {4, "ALPHA"}, {3, "zulu"}}
+	if err != nil || len(bots) != 1 {
+		t.Fatal(len(bots), err)
+	}
+	if !slices.Equal(bots[0].Rooms, want) {
+		t.Fatalf("bot rooms %v, want %v", bots[0].Rooms, want)
+	}
+	if err := DeactivateBot(ctx, db, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	var remaining string
+	if err := db.QueryRow(`SELECT group_concat(room_id||':'||user_id ORDER BY room_id,user_id) FROM memberships`).Scan(&remaining); err != nil || remaining != "1:1,1:2,2:3,3:2" {
+		t.Fatal(remaining, err)
+	}
+	plan := testdb.SQLitePlan(t, db, botDirectorySQL, 1)
+	if !strings.Contains(plan, "memberships_user (user_id=?)") {
+		t.Fatal(plan)
+	}
+}
