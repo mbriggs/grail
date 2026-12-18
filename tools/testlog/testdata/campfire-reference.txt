@@ -123,7 +123,7 @@ internal/campfirepg/web.TestMessageViewDependencies examples/campfire/web.TestSh
 internal/campfirepg/web.TestMessageMissingPreload examples/campfire/web.TestRoomQueries examples/campfire/web.TestRoomPublication
 internal/campfirepg/web.TestAttachmentHelperDiagnostics examples/campfire/web.TestSharedMessageViews examples/campfire/web.TestTimelineDuringReload
 internal/campfirepg/web.TestMessagePreparation examples/campfire/web.TestMessageCards examples/campfire/chat.TestHistoryPreviews
-internal/campfirepg.TestTwoRoomSubscriptions examples/campfire/web.TestRoomBroadcasts examples/campfire/web.TestSocketSession
+internal/campfirepg.TestTwoRoomSubscriptions examples/campfire/web.TestBrowserCampfire examples/campfire/chat.TestMembershipRevocation examples/campfire/web.TestSocketSession
 internal/campfirepg.TestLiveMessages examples/campfire/web.TestMessageDelivery examples/campfire/web.TestBrowserDelivery
 # Campfire requires a stable production secret. Rotation is a signed package check.
 internal/campfirepg.TestStreamRotation signed.TestRotation examples/campfire/web.TestServerRestart examples/campfire/web.TestPrivateRoomStreams

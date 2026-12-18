@@ -3,6 +3,27 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 import {post} from "./actions.mjs"
 
+async function watchRoom(page, stream) {
+  const log = await page.evaluateHandle(async signed_stream_name => {
+    const {cable} = await import("/assets/turbo.min.js")
+    const consumer = await cable.getConsumer()
+    const socket = consumer.connection.webSocket
+    const events = []
+    consumer.subscriptions.create({channel:"RoomMessagesChannel", signed_stream_name}, {
+      connected() { events.push("connected") },
+      disconnected({willAttemptReconnect}) { events.push(willAttemptReconnect ? "retry" : "closed") },
+      rejected() { events.push(socket === consumer.connection.webSocket ? "rejected" : "rejected on new socket") },
+      received() { events.push("received") }
+    })
+    return events
+  }, stream)
+  return async expected => {
+    await page.waitForFunction(([events,want]) =>
+      events.length >= want.length || events.some((event,i) => event !== want[i]), [log,expected])
+    assert.deepEqual(await log.jsonValue(), expected)
+  }
+}
+
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
@@ -268,6 +289,14 @@ try {
   await library.waitFor({state:"attached"})
   const savedStream = await library.getAttribute("data-stream")
   assert.ok(savedStream)
+  // Keep All Talk mounted while Action Cable replays both subscriptions
+  // on the same connection after Library membership changes.
+  const retained = await guest.newPage()
+  await retained.goto(new URL("/rooms/1", page.url()).href)
+  const live = retained.locator('[data-connected][data-room="1"]')
+  await live.waitFor({state:"attached"})
+  const replay = await watchRoom(retained, savedStream)
+  await replay(["connected"])
   const observer = await context.newPage()
   await observer.goto(page.url())
   const liveSettings = kind => observer.locator(`#room-settings[href="/rooms/${kind}/2/edit"]`).waitFor()
@@ -279,6 +308,8 @@ try {
   await page.getByText("Give only some access to this room").click()
   await page.getByLabel("Grace").uncheck()
   await page.getByRole("button",{name:"Save room"}).click()
+  await replay(["connected", "retry", "rejected on new socket"])
+  await live.waitFor({state:"attached"})
   await other.waitForURL("**/rooms/1")
   await sidebar.getByText("All Talk").waitFor()
   assert.equal(await sidebar.getByText("Library").count(),0)
@@ -294,24 +325,14 @@ try {
 
   // Replay the previously working name on the fresh socket. Only the
   // Library subscription should be rejected. All Talk must stay live.
-  const result = await other.evaluate(async signed_stream_name => {
-    const {cable} = await import("/assets/turbo.min.js")
-    const consumer = await cable.getConsumer()
-    const socket = consumer.connection.webSocket
-    const status = await new Promise(resolve => consumer.subscriptions.create({
-      channel:"RoomMessagesChannel", signed_stream_name
-    }, {
-      connected() { resolve("accepted") },
-      disconnected() { resolve("disconnected") },
-      rejected() { resolve("rejected") }
-    }))
-    return [status, socket === consumer.connection.webSocket]
-  }, savedStream)
-  assert.deepEqual(result, ["rejected", true])
+  const retry = await watchRoom(other, savedStream)
+  await retry(["rejected"])
   const sender = await context.newPage()
   await sender.goto(new URL("/rooms/1", page.url()).href)
   await post(sender, "Still in All Talk")
   await other.getByText("Still in All Talk", {exact:true}).waitFor()
+  await retained.getByText("Still in All Talk", {exact:true}).waitFor()
+  await retained.close()
   await sender.close()
 
   await settings.click()

@@ -8568,9 +8568,11 @@ Rails Campfire passed 14 reconnect, catch-up, removal and recording cases.
 
 Rails Membership resets connections after removal. RoomMessagesChannel
 checks membership again on subscribe. All eight Rails room stream tests
-passed. In Chromium, TestBrowserCampfire replayed Library’s signed name
-after removal and reload. The socket rejected Library and delivered a
-new All Talk post. Skipping only Forward’s initial check accepted Library.
+passed. In Chromium, TestBrowserCampfire kept All Talk open while Cable
+automatically replayed both subscriptions on a new socket. Library was
+rejected there and on manual replay after reload. Both tabs received
+the next All Talk post. Disabling reconnect produced a terminal close.
+Skipping only Forward’s initial check accepted Library.
 TestRailsReplay verified on PostgreSQL and SQLite that the Rails client
 reloads the surviving subscription after a gap and rejects a stale cursor
 again when explicitly retried.
