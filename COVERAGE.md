@@ -5945,8 +5945,10 @@ still counts six calls including the room header. TestBrowserCampfire
 caught a duplicate heading during navigation and checks a rename in a
 second tab. TestBrowserPresence checks the full direct chat title.
 PostgreSQL's TestDocumentHead compares two template engines. SQLite's
-required counterpart compares the shared title and stylesheet through
-both layout paths before and after reload. Session tracking uses a digest
+required counterpart compares the room metadata with the rendered account
+layout before and after reload. The [shared head](examples/campfire/web/templates/shared/_head.html.grail)
+yields once for page styles before Turbo tracks assets and the session.
+Session tracking uses a digest
 and forms carry their own CSRF tokens.
 
 Once passed 33 model/channel cases and six sidebar cases. The presence,

@@ -15,7 +15,5 @@ button[hidden] { display: none }
 	</style>
 	{% render "shared/turbo_tracking" %}
 	<main>{{ data }}</main>
-	{% if view.UserID != 0 %}
-		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>
-	{% end %}
+	{% render "shared/push" %}
 </html>

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -23,37 +22,42 @@ import (
 // layouts reach it through shared/head. Both must use the pinned revision.
 func TestDocumentHead(t *testing.T) {
 	const room web.View[*Rooms, string] = "shared/_appearance.html.grail"
-	const account web.View[*Account, string] = "shared/_head.html.grail"
-	source := fstest.MapFS{}
-	for _, path := range []string{string(room), string(account)} {
-		data, err := files.ReadFile("templates/" + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		source[path] = &fstest.MapFile{Data: data}
-	}
+	const account web.View[*Account, string] = "layouts/application.html.grail"
+	source, root := editableTemplates(t)
 	views, err := web.LoadViews(source, room, account)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first := views.Snapshot()
-	styles := source[string(room)]
-	styles.Data = []byte(strings.Replace(string(styles.Data), "colors.css", "next.css", 1))
-	if err := views.Reload(source); err != nil {
+	styles, err := fs.ReadFile(source, string(room))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := strings.Replace(string(styles), "colors.css", "next.css", 1)
+	if err := os.WriteFile(filepath.Join(root, string(room)), []byte(next), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := views.Reload(os.DirFS(root)); err != nil {
 		t.Fatal(err)
 	}
 	const title = "R&D </title><em>Planning</em>"
+	controller := new(Account)
+	controller.Heading = title
+	controller.Assets, err = staticAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i, snapshot := range []*web.ViewSnapshot{first, views.Snapshot()} {
 		metadata, err := room.Render(snapshot, new(Rooms), title)
 		if err != nil {
 			t.Fatal(err)
 		}
-		head, err := account.Render(snapshot, new(Account), title)
+		head, err := account.Render(snapshot, controller, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := []string{"colors.css", "next.css"}[i]
-		if !strings.Contains(string(head), string(metadata)) ||
+		if !strings.Contains(string(head), string(metadata)) || strings.Count(string(head), "/assets/panels.css") != 1 ||
 			!strings.Contains(string(metadata), "<title>R&amp;D &lt;/title&gt;&lt;em&gt;Planning&lt;/em&gt;</title>") ||
 			!strings.Contains(string(metadata), "/assets/"+want) {
 			t.Fatalf("expected shared title and %s in %s", want, head)

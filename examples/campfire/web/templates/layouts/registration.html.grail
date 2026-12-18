@@ -1,10 +1,9 @@
 <!doctype html>
 <html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
 	<head>
-		{% render "shared/head", view.Heading %}
-		<link rel="stylesheet" href="/assets/signup.css">
-		{% render "shared/turbo_tracking" %}
-		<script type="module" src="/assets/menus.js"></script>
+		{% render "shared/head" do %}
+			<link rel="stylesheet" href="/assets/signup.css">
+		{% end %}
 		<script type="module" src="/assets/avatar-preview.js"></script>
 	</head>
 	<body class="signup">

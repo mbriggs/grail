@@ -135,8 +135,8 @@ Derive each application invariant from Rails Campfire. The [PostgreSQL fixture](
 can suggest test cases. Keep its checks running until cutover and record
 any independent Grail guarantees as framework tests.
 
-- [ ] When the lint and editor tools land, retain the no-input partial
-  cases in the syntax checks and tree-sitter corpus.
+- [ ] When the editor tools land, verify the committed tree-sitter corpus
+  covers both bare and block partials without input, as [grail lint](../cmd/grail/lint_test.go) does.
 - [ ] Compare keyboard visibility on a phone for both boost links and
   the composer. Local `xcrun simctl list devices available` could not
   find `simctl`. Record the live push provider and OS

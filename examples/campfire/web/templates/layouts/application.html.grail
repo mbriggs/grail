@@ -1,15 +1,14 @@
 <!doctype html>
 <html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
 	<head>
-		{% render "shared/head", view.Heading %}
-		<link rel="stylesheet" href="/assets/panels.css">
-		{{ view.Section("head") }}
-		{% render "shared/turbo_tracking" %}
-		<script type="module" src="/assets/menus.js"></script>
+		{% render "shared/head" do %}
+			<link rel="stylesheet" href="/assets/panels.css">
+			{{ view.Section("head") }}
+		{% end %}
 	</head>
 	<body>
 		<main id="main-content">{{ data }}</main>
 		{% render "shared/logo" %}
-		{% if view.UserID != 0 %}<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>{% end %}
+		{% render "shared/push" %}
 	</body>
 </html>

@@ -1,4 +1,4 @@
-{% render "shared/appearance", data %}
+{% render "shared/appearance", view.Heading %}
 <link rel="stylesheet" href="/assets/_reset.css">
 <link rel="stylesheet" href="/assets/avatars.css">
 <link rel="stylesheet" href="/assets/base.css">
@@ -9,3 +9,6 @@
 <link rel="stylesheet" href="/assets/layout.css">
 <link rel="stylesheet" href="/assets/logo.css">
 <link rel="stylesheet" href="/assets/utilities.css">
+{% yield %}
+{% render "shared/turbo_tracking" %}
+<script type="module" src="/assets/menus.js"></script>
