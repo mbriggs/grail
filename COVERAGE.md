@@ -7786,6 +7786,13 @@ rejection of a human target and invalidation of the old key.
 
 ### Room forms and route precedence
 
+TestRoomSettingsSnapshot removed a member and renamed the room between
+reads. The old editor showed the new name to the former member. The
+editor now reads access, the avatar key and the directory in one snapshot.
+That replaces five SELECTs with three plus BEGIN and COMMIT. Bypassing
+the transaction failed the regression. Writes check access in one SELECT
+under the writer lock. Chromium passed TestBrowserRoomPeople.
+
 The SQLite room editor returned an empty 422 even for a forbidden
 blank rename. It now rechecks edit permission and renders the same
 typed page with the submitted name and valid choices. Chromium kept

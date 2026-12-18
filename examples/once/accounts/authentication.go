@@ -269,11 +269,6 @@ func CheckRoomCreation(ctx context.Context, tx *sqlite.Tx, user int64) error {
 	return nil
 }
 
-func ActiveRole(ctx context.Context, db sqlite.DB, user int64) (string, error) {
-	person := activePeople().Where(Users.ID.Eq(user))
-	return sqlite.Pick(ctx, db, Users.Role.SelectFrom(person))
-}
-
 func CanAddEmoji(ctx context.Context, db sqlite.DB, actor int64) (bool, error) {
 	var allowed bool
 	err := sqlite.ScanRow(ctx, db, `SELECT EXISTS (SELECT 1 FROM users

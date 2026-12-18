@@ -539,7 +539,9 @@ After five seconds in the background a tab stops
 marking that room as read. A second visible tab keeps the room active.
 
 [Room forms](web/room_forms.go) take their room type from the route.
-[Chat](chat/shared_rooms.go) checks access, changes membership
+[RoomForEdit](chat/room_settings.go) reads the room, permissions and
+participant list from one snapshot. [Chat](chat/shared_rooms.go)
+checks access again, changes membership
 and signals affected users in one SQLite write transaction. The browser
 fetches its own authorized room list on subscription and on each signal.
 Room data stays out of notifications.

@@ -12,41 +12,13 @@ import (
 
 const deletions sqlitejob.Queue[int64] = "rooms.destroy"
 
-// The namespace is fixed by the route. Only the directs controller lets
-// every participant administer the conversation.
-func RoomForEdit(ctx context.Context, db sqlite.DB, user, id int64, namespace string) (Room, bool, error) {
-	if _, err := Memberships.Find(ctx, db, id, user); err != nil {
-		return Room{}, false, err
-	}
-	room, err := Rooms.Find(ctx, db, id)
-	if err != nil {
-		return Room{}, false, err
-	}
-	switch namespace {
-	case Direct:
-		if room.Type != Direct {
-			return Room{}, false, sql.ErrNoRows
-		}
-	case Open, Closed:
-		if !room.Shared() {
-			return Room{}, false, sql.ErrNoRows
-		}
-	case "":
-		// The base rooms route uses the ordinary creator/admin rule.
-	default:
-		return Room{}, false, sql.ErrNoRows
-	}
-	role, err := accounts.ActiveRole(ctx, db, user)
-	return room, namespace == Direct || role == "administrator" || room.CreatorID == user, err
-}
-
 func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace string) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		room, allowed, err := RoomForEdit(ctx, tx, user, id, namespace)
+		room, err := editAccess(ctx, tx, user, id, namespace)
 		if err != nil {
 			return err
 		}
-		if !allowed {
+		if !room.CanAdminister {
 			return accounts.ErrForbidden
 		}
 		// Signup takes the same writer lock and joins only open rooms.

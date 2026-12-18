@@ -267,19 +267,14 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 		}
 		return Rooms.Create(ctx, tx, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name), Rooms.CreatorID.Set(user), Rooms.UpdatedAt.Set(time.Now().UnixMicro()))
 	}
-	room, allowed, err := RoomForEdit(ctx, tx, user, id, change.Type)
+	room, err := editAccess(ctx, tx, user, id, change.Type)
 	if err != nil {
 		return Room{}, err
 	}
-	if !allowed {
+	if !room.CanAdminister {
 		return Room{}, accounts.ErrForbidden
 	}
-	room.Name, room.Type = change.Name, change.Type
-	n, err := Rooms.Where(Rooms.ID.Eq(id), Rooms.Type.In(Open, Closed)).UpdateAll(ctx, tx, Rooms.Type.Set(room.Type), Rooms.Name.Set(room.Name))
-	if err == nil && n != 1 {
-		return Room{}, sql.ErrNoRows
-	}
-	return room, err
+	return Rooms.Update(ctx, tx, id, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name))
 }
 
 func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) error {
@@ -356,49 +351,4 @@ func (change RoomChange) applyMembers(ctx context.Context, tx *sqlite.Tx, id int
 		_, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE room_id=? AND user_id NOT IN (SELECT value FROM json_each(?))`, id, string(members))
 	}
 	return err
-}
-
-type RoomPerson struct {
-	AvatarPath      string
-	ID              int64
-	Name            string
-	Selected, Fixed bool
-}
-
-// RoomPeople lists current members first. Only a new closed room fixes
-// the creator's selection. Existing members can remove themselves.
-func RoomPeople(ctx context.Context, db *sql.DB, viewer, room int64, kind string) ([]RoomPerson, error) {
-	key, err := accounts.SigningSecret(ctx, db)
-	if err != nil {
-		return nil, err
-	}
-	avatars, err := accounts.NewAvatarPaths(key)
-	if err != nil {
-		return nil, err
-	}
-	query := "SELECT id,name,avatar_version,false FROM chat_directory ORDER BY lower(name),id"
-	var args []any
-	if kind != Open {
-		query = `SELECT u.id,u.name,u.avatar_version,
- m.user_id IS NOT NULL AS selected
- FROM chat_directory u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=?1
- WHERE ?3 OR (?1=0 AND u.id<>?2) OR (?1<>0 AND m.user_id IS NOT NULL)
- ORDER BY selected DESC,lower(u.name),u.id`
-		args = []any{room, viewer, kind == Closed}
-	}
-	people, err := sqlite.Collect(ctx, db, query, args, func(row sqlite.Row) (RoomPerson, error) {
-		var p RoomPerson
-		var version sql.NullInt64
-		if err := row.Scan(&p.ID, &p.Name, &version, &p.Selected); err != nil {
-			return p, err
-		}
-		p.Fixed = room == 0 && kind == Closed && p.ID == viewer
-		path, err := avatars.Path(p.ID, p.Name, version)
-		p.AvatarPath = path
-		return p, err
-	})
-	if kind == Direct && room != 0 && len(people) > 1 {
-		people = slices.DeleteFunc(people, func(p RoomPerson) bool { return p.ID == viewer })
-	}
-	return people, err
 }

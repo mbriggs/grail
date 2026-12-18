@@ -802,6 +802,7 @@ github.com/mbriggs/grail/examples/once/chat.TestRoomCleanup
 github.com/mbriggs/grail/examples/once/chat.TestRoomCleanupDuringRejoin
 github.com/mbriggs/grail/examples/once/web.TestVisitCannotSurviveRejoin
 github.com/mbriggs/grail/examples/once/chat.TestRoomMatrix
+github.com/mbriggs/grail/examples/once/chat.TestRoomSettingsSnapshot
 github.com/mbriggs/grail/examples/once/chat.TestPermalinkPlan
 github.com/mbriggs/grail/examples/once/chat.TestRoomMessageCounts
 github.com/mbriggs/grail/examples/once/internal/boot.TestCountRecovery

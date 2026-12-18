@@ -259,7 +259,7 @@ func TestChatDirectory(t *testing.T) {
 			t.Fatalf("room %d expected Ada with photo version 17 and Zoe, got %d suggestions, %v", room, len(page.Users), err)
 		}
 		for _, kind := range []string{Open, Closed} {
-			people, err := RoomPeople(ctx, db, 1, room, kind)
+			people, err := roomPeople(ctx, db, 1, room, kind)
 			if err != nil || len(people) != 2 {
 				t.Fatalf("%s room %d expected two active people, got %d, %v", kind, room, len(people), err)
 			}

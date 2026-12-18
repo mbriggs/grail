@@ -63,25 +63,49 @@ type roomForm struct {
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
 
 func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
-	if c.ResourceID == 0 {
-		return c.form(ctx, chat.Room{Name: "New room"})
-	}
-	room, allowed, err := chat.RoomForEdit(ctx, c.DB, c.UserID, c.ResourceID, c.Kind)
+	back, err := c.backToRoom(ctx)
 	if err != nil {
 		return roomForm{}, err
 	}
-	c.Heading = "Edit settings for " + room.Name
-	if c.Kind == chat.Direct {
-		c.Heading = "Edit settings for Ping"
+	id := c.ResourceID
+	form := roomForm{
+		Back: back, Editable: id == 0, Name: "New room",
+		Open: c.Kind == chat.Open, Direct: c.Kind == chat.Direct,
+		Action: string(c.Paths), Method: "POST",
 	}
-	form, err := c.form(ctx, room)
-	form.Editable = allowed && !form.Direct
-	form.Deletable = allowed
-	form.DeletePath = web.Paths("/rooms").Show(c.ResourceID)
-	if form.Direct {
-		form.DeletePath = c.Paths.Show(c.ResourceID)
+	if form.Direct && id == 0 && c.Request.Method != http.MethodPost && !c.Query.Has("list") {
+		form.Ping = true
+		return form, nil
 	}
-	return form, err
+	room, err := chat.RoomForEdit(ctx, c.DB, c.UserID, id, c.Kind)
+	if err != nil {
+		return roomForm{}, err
+	}
+	form.People = room.People
+	if id != 0 {
+		c.Heading = "Edit settings for " + room.Name
+		form.Name = room.Name
+		form.Action = c.Paths.Show(id)
+		form.Method = "PATCH"
+		form.Editable = room.CanAdminister && !form.Direct
+		form.Deletable = room.CanAdminister
+		form.DeletePath = web.Paths("/rooms").Show(id)
+		if form.Direct {
+			c.Heading = "Edit settings for Ping"
+			form.DeletePath = form.Action
+		}
+	}
+	if !form.Direct {
+		other := roomPaths(chat.Open)
+		if form.Open {
+			other = roomPaths(chat.Closed)
+		}
+		form.SwitchPath = other.New()
+		if id != 0 {
+			form.SwitchPath = other.Edit(id)
+		}
+	}
+	return form, nil
 }
 
 func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
@@ -95,35 +119,6 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 	}
 	c.rememberRoom(room.ID)
 	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
-}
-
-func (c *RoomForms) form(ctx context.Context, room chat.Room) (roomForm, error) {
-	back, err := c.backToRoom(ctx)
-	if err != nil {
-		return roomForm{}, err
-	}
-	form := roomForm{Back: back, Editable: room.ID == 0, Open: c.Kind == chat.Open, Name: room.Name, Direct: c.Kind == chat.Direct, Action: string(c.Paths), Method: "POST"}
-	if form.Direct && room.ID == 0 && c.Request.Method != http.MethodPost && !c.Query.Has("list") {
-		form.Ping = true
-		return form, nil
-	}
-	if room.ID != 0 {
-		form.Action = c.Paths.Show(room.ID)
-		form.Method = "PATCH"
-	}
-	if !form.Direct {
-		other := roomPaths(chat.Open)
-		if form.Open {
-			other = roomPaths(chat.Closed)
-		}
-		form.SwitchPath = other.New()
-		if room.ID != 0 {
-			form.SwitchPath = other.Edit(room.ID)
-		}
-	}
-	people, err := chat.RoomPeople(ctx, c.DB, c.UserID, room.ID, c.Kind)
-	form.People = people
-	return form, err
 }
 
 func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
