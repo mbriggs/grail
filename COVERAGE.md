@@ -6346,6 +6346,12 @@ enhancements. Cable can replace the presentation separately, so each
 direct child of the body frame keeps its own markup in a WeakMap.
 TestBrowserCatchUp checks sends during an outage, a live arrival during
 the history read and consecutive live and missed edits to one post.
+[TestBrowserHistoryMerge](examples/campfire/web/testdata/history-merge.mjs)
+checks 20,736 four-post histories in Chromium, Firefox and WebKit. Each
+post starts absent, displayed, being edited or awaiting a boost. The
+server omits it, returns it unchanged or edits it. Discarding a draft
+on a remote edit failed state 10. Rails Campfire’s MessagePaginator
+also preserves open editors. Its four catch-up tests passed 30 assertions.
 TestBrowserMessageMedia caught the previous client discarding a freshly
 transcoded player on reconnect. Chromium, Firefox and WebKit now retain
 the player and the paused audio position. Once’s playable video suite

@@ -1,6 +1,6 @@
 import "./confirm.js"
 import {editKeys} from "./edit-keys.js"
-import {remember, rememberPart, unchangedBody} from "./message_snapshots.js"
+import {remember, rememberPart, editing, draftSelector, mergeHistory} from "./message_snapshots.js"
 import {group} from "./message.js"
 import {cable} from "./frames.js"
 
@@ -46,8 +46,6 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   const latest = document.getElementById("latest")
   const pageSize = 40
   const windowSize = 300
-  const editing = ".message__body-content--editing"
-  const draftSelector = editing + ", .boost-form, .boost-draft"
 
   // Cable delivers boosts in commit order. Skip the redirect and list
   // read while subscribed. Other pages and offline rooms use the HTML.
@@ -205,26 +203,8 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     const drafts = editors()
     const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0] || reader
     const top = reading?.getBoundingClientRect().top
-    const remaining = new Map([...timeline.children].map(post => [post.id, post]))
-    for (const [i, article] of history.entries()) {
-      const post = remaining.get(article.id)
-      if (!post) continue
-      const unchanged = unchangedBody(post, article)
-      if (!unchanged && !drafts.includes(post)) continue
-      if (!unchanged && !post.querySelector(editing)) {
-        post.querySelector(".message__body").replaceWith(article.querySelector(".message__body"))
-      }
-      post.querySelector(".boosts").replaceWith(article.querySelector(".boosts"))
-      remaining.delete(post.id)
-      history[i] = post
-    }
-    for (const post of remaining.values()) post.remove()
-    let next = timeline.firstElementChild
-    for (const article of history) {
-      if (article !== next) timeline.insertBefore(article, next)
-      else next = next.nextElementSibling
-      group(article)
-    }
+    mergeHistory(timeline, history, drafts)
+    history.forEach(group)
     const anchor = drafts.length ? timeline.dataset.anchor : reader?.dataset.messageId || timeline.dataset.anchor
     const at = history.findIndex(article => article.dataset.messageId === anchor)
     earlier.hidden = (at < 0 ? history.length : at) < pageSize

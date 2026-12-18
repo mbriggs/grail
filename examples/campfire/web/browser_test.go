@@ -448,6 +448,11 @@ func TestBrowserAppearance(t *testing.T) {
 	runRoomBrowser(t, db, "appearance", admin, second)
 }
 
+func TestBrowserHistoryMerge(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	runRoomBrowser(t, testdb.SQLite(t, os.DirFS("../db/migrate")), "history-merge")
+}
+
 func TestBrowserCatchUp(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
