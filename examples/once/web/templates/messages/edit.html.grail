@@ -1,7 +1,7 @@
 {% view.Append("head") do %}
 	{% if data.Post.Filename != "" %}
 		{% render "messages/viewer" %}
-		<script type="module" src="/assets/message.js"></script>
+		<script type="module" src="/assets/viewer.js"></script>
 		<script type="module" src="/assets/confirm.js"></script>
 	{% else %}
 		<link rel="stylesheet" href="/assets/lexxy-editor.css">

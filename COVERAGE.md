@@ -6433,6 +6433,12 @@ assertions). Grail only supplied it through the room. TestBrowserMessageFiles
 timed out on the standalone dialog before the fix. It now checks Escape,
 the download name and a single viewer after a frame edit. The standalone
 file editor loads the viewer and confirmation scripts without Lexxy.
+In both apps a confirmed delete left the standalone editor open. Once
+rendered a removal for the absent message card (six live assertions).
+Grail imported Turbo through boost controls. Loading just the viewer
+lets the form follow the room redirect. Chromium timed out before the
+split and then verified cancel, return to room, removal in a second
+tab and a 404 on the original file.
 
 Once's size parser, attachment model and upload browser suites passed
 19 tests with 70 assertions, including video cases still open in Grail.
