@@ -178,7 +178,7 @@ func (c *productsController) Create(ctx context.Context) (web.Response, error) {
 func (c *productsController) Update(ctx context.Context) (web.Response, error) {
 	version, ok := editVersion(c.Request)
 	if !ok {
-		return reject(http.StatusBadRequest, c.Copy.Text("Invalid edit version.")), nil
+		return web.RenderText(c.Copy.Text("Invalid edit version.")+"\n", http.StatusBadRequest), nil
 	}
 	return c.save(ctx, version)
 }
@@ -229,21 +229,14 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 	return c.redirectTo(c.Paths.Show(product.ID), productNotice(verb, product))
 }
 
-func reject(status int, message string) web.Response {
-	return func(w http.ResponseWriter) error {
-		http.Error(w, message, status)
-		return nil
-	}
-}
-
 func (c *productsController) Destroy(ctx context.Context) (web.Response, error) {
 	version, ok := editVersion(c.Request)
 	if !ok {
-		return reject(http.StatusBadRequest, "Invalid edit version."), nil
+		return web.RenderText("Invalid edit version.\n", http.StatusBadRequest), nil
 	}
 	product, err := inventory.Products.Destroy(ctx, c.DB, c.ResourceID, version)
 	if report.Single(err) && errors.Is(err, inventory.ErrStale) {
-		return reject(http.StatusConflict, "This product changed. Reload before deleting."), nil
+		return web.RenderText("This product changed. Reload before deleting.\n", http.StatusConflict), nil
 	}
 	if err != nil {
 		return nil, err

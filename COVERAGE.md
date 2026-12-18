@@ -6769,6 +6769,14 @@ code, query or application cache. Build and binary costs unmeasured.
 
 ### Campfire bot access
 
+Like Rails `render plain:`, [RenderText](web/controller.go) preserves
+the exact string. A live Action Controller matched the empty, token and
+Unicode cases in TestRenderText. An extra newline failed the test.
+Campfire quote tokens and bot errors drop two writer closures. Stockroom
+keeps its error newlines and drops its local wrapper. One function adds
+13 framework lines and removes 15 net application lines with no generator
+or query changes. Build and allocation costs remain unmeasured.
+
 [Chromium](examples/once/web/testdata/bots.mjs) reads four commands from
 the administrator page and runs curl with explicit arguments against the
 test server. Both text and file posts work with a bearer header or a URL

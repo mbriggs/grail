@@ -170,12 +170,8 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 		return web.Head(400), nil
 	}
 	if tooLarge != nil || part != nil && part.Size > limit {
-		return func(w http.ResponseWriter) error {
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			w.WriteHeader(422)
-			_, err := io.WriteString(w, "Attachment is larger than "+strings.Replace(c.limit.Label(), "iB", "B", 1))
-			return err
-		}, nil
+		size := strings.Replace(c.limit.Label(), "iB", "B", 1)
+		return web.RenderText("Attachment is larger than "+size, 422), nil
 	}
 	if part == nil || len(r.MultipartForm.File) != 1 {
 		return web.Head(422), nil

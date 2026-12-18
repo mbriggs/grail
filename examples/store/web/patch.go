@@ -16,7 +16,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	format := c.Negotiate("text/plain", web.JSON)
 	if format == "" {
-		return reject(http.StatusNotAcceptable, "Expected text/plain or application/json."), nil
+		return web.RenderText("Expected text/plain or application/json.\n", http.StatusNotAcceptable), nil
 	}
 	rejectPatch := func(status int, message string) web.Response {
 		var issues model.Errors[inventory.Product]
@@ -64,7 +64,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 
 func patchFailure(format string, status int, issues model.Errors[inventory.Product]) web.Response {
 	if format != web.JSON {
-		return reject(status, issues.Error())
+		return web.RenderText(issues.Error()+"\n", status)
 	}
 	return web.RenderJSON(issues, status)
 }

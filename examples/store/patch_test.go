@@ -55,6 +55,10 @@ func TestProductPatch(t *testing.T) {
 		}
 	}
 	send(`{"version":0,"inventory_count":2}`, "", 403)
+	plain := submit("application/json", "{}", b.token, "text/plain", 400)
+	if plain.Body.String() != "Invalid edit version.\n" || plain.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal(plain.Header(), plain.Body)
+	}
 	send(strings.Repeat(" ", 65536)+`{"version":0,"inventory_count":2}`, b.token, 413)
 	for _, body := range []string{
 		`[]`, `null`, `{"version":0,"inventory_count":2,"` + "\xff" + `":0}`,

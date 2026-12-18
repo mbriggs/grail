@@ -33,12 +33,8 @@ func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		return func(w http.ResponseWriter) error {
-			w.Header().Set("Cache-Control", "private, no-store")
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, err := w.Write([]byte(token))
-			return err
-		}, nil
+		c.Header().Set("Cache-Control", "private, no-store")
+		return web.RenderText(token, 200), nil
 	}
 	if query.Has("preview") {
 		data, err := ref.Preview(ctx, c.DB)

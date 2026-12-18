@@ -105,6 +105,23 @@ func TestActionServer(t *testing.T) {
 	}
 }
 
+func TestRenderText(t *testing.T) {
+	for _, text := range []string{"", "file.abc", "<b>café & tea</b>\n"} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Length", "100")
+		w.Header().Set("Cache-Control", "private, no-store")
+		if err := web.Send(t.Context(), w, web.RenderText(text, 422)); err != nil {
+			t.Fatal(err)
+		}
+		h := w.Result().Header
+		if w.Code != 422 || w.Body.String() != text || h.Get("Content-Type") != "text/plain; charset=utf-8" ||
+			h.Get("Content-Length") != "" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("got %d %v %q", w.Code, h, w.Body)
+		}
+	}
+}
+
 func TestRenderJSON(t *testing.T) {
 	for _, tc := range []struct {
 		input any

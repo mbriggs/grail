@@ -554,6 +554,7 @@ github.com/mbriggs/grail/params.TestCheckboxEdit
 github.com/mbriggs/grail/params.TestCheckboxPolicy
 github.com/mbriggs/grail/params.TestNullableCheckbox
 github.com/mbriggs/grail/web.TestRenderJSON
+github.com/mbriggs/grail/web.TestRenderText
 github.com/mbriggs/grail/web.TestUploadSlots
 github.com/mbriggs/grail/web.TestSharedUploadLimit
 github.com/mbriggs/grail/web.TestMultipartEdit

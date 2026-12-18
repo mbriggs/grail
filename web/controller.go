@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -197,6 +198,18 @@ func Head(status int) Response {
 	return func(w http.ResponseWriter) error {
 		w.WriteHeader(status)
 		return nil
+	}
+}
+
+// RenderText stages plain UTF-8 text without escaping or adding a newline.
+func RenderText(text string, status int) Response {
+	return func(w http.ResponseWriter) error {
+		w.Header().Del("Content-Length")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(status)
+		_, err := io.WriteString(w, text)
+		return err
 	}
 }
 
