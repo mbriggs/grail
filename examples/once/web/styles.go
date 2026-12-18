@@ -14,7 +14,7 @@ type CustomStyles struct{ ApplicationController }
 
 func (c CustomStyles) actions() web.Actions {
 	c.Heading, c.Paths = "Custom CSS", "/account/edit"
-	edit := web.Page("account/styles", (*CustomStyles).Edit)
+	edit := web.Page("account/styles", (*CustomStyles).Edit).WithLayout("layouts/panel")
 	c.Views = loadViews(edit)
 	return web.BindActions(c, web.Methods[*CustomStyles]{Show: (*CustomStyles).Show, Edit: edit.Run, Update: (*CustomStyles).Update})
 }

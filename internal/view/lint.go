@@ -7,6 +7,8 @@ import (
 	"go/token"
 	"strings"
 
+	"golang.org/x/net/html"
+
 	"github.com/mbriggs/grail/internal/lint"
 )
 
@@ -15,10 +17,12 @@ func Lint(name, src string) error {
 	c := compiler{name: name, src: src, plain: strings.HasSuffix(name, ".text.grail")}
 	names := lintScope{"data": true, "view": true}
 	var frames [][]string
+	var tags []formatTag
 	var problems []error
 	yielded := false
 	report := func(message string) { problems = append(problems, fmt.Errorf("%s: %s", c.location(), message)) }
 	err := c.walkTags(func(t syntaxTag) {
+		tags = append(tags, formatTag{start: t.start, end: t.end})
 		if t.close {
 			i := len(frames) - 1
 			for _, name := range frames[i] {
@@ -51,7 +55,28 @@ func Lint(name, src string) error {
 			frames = append(frames, locals)
 		}
 	})
+	if err == nil && !c.plain && strings.Contains(src, ">{{") {
+		problems = append(problems, c.lintTextAreas(tags)...)
+	}
 	return errors.Join(append(problems, err)...)
+}
+
+// Browsers discard the first newline in a textarea. Leave a literal
+// newline before a dynamic value so its own first line survives a save.
+func (c *compiler) lintTextAreas(tags []formatTag) []error {
+	var problems []error
+	z := htmlTokenizer(c.src, tags)
+	end := 0
+	for kind := z.Next(); kind != html.ErrorToken; kind = z.Next() {
+		end += len(z.Raw())
+		if kind != html.StartTagToken || !strings.HasPrefix(c.src[end:], "{{") {
+			continue
+		}
+		if name, _ := z.TagName(); string(name) == "textarea" {
+			problems = append(problems, fmt.Errorf("%s: put a newline after the opening textarea tag to preserve a leading blank line", c.locationAt(end)))
+		}
+	}
+	return problems
 }
 
 type lintScope map[string]bool

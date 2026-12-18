@@ -84,14 +84,22 @@ type formatTag struct {
 
 // Mask template syntax so quotes and comparisons inside a tag cannot change
 // how the HTML tokenizer reads the surrounding markup.
-func indentHTML(src string, tags []formatTag) string {
+func htmlTokenizer(src string, tags []formatTag) *html.Tokenizer {
 	masked := []byte(src)
 	for _, tag := range tags {
 		for i := tag.start; i < tag.end; i++ {
 			masked[i] = 'x'
 		}
+		// A conditional attribute can immediately follow the element name.
+		if src[tag.start+1] == '%' {
+			masked[tag.start] = ' '
+		}
 	}
-	z := html.NewTokenizer(bytes.NewReader(masked))
+	return html.NewTokenizer(bytes.NewReader(masked))
+}
+
+func indentHTML(src string, tags []formatTag) string {
+	z := htmlTokenizer(src, tags)
 	offset := 0
 
 	for {

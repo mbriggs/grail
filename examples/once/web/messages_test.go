@@ -691,11 +691,11 @@ func TestMessageEditFrame(t *testing.T) {
 		if body := check(httptest.NewRequest("GET", path+"/edit", nil), 200); !strings.Contains(body, "Original") {
 			t.Fatal("saved message changed")
 		}
-		form := url.Values{"authenticity_token": {csrf}, "message[body]": {raw}}
+		form := url.Values{"authenticity_token": {csrf}, "message[body]": {"\n" + raw}}
 		req := httptest.NewRequest("PATCH", path, strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		body := check(req, 422)
-		if strings.Contains(body, raw) || strings.Contains(body, "Original") || !strings.Contains(body, "&lt;/textarea&gt;&lt;script&gt;") || !strings.Contains(body, `aria-invalid="true"`) || !strings.Contains(body, "Enter a valid message.") {
+		if strings.Contains(body, raw) || strings.Contains(body, "Original") || !strings.Contains(body, ">\n\n&lt;/textarea&gt;&lt;script&gt;") || !strings.Contains(body, `aria-invalid="true"`) || !strings.Contains(body, "Enter a valid message.") {
 			t.Fatal("rejected source must stay escaped in the editor")
 		}
 	}

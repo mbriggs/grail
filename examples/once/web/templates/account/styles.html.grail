@@ -1,10 +1,23 @@
-<a href="/account/edit">Back to account settings</a>
-{% if data.Notice != "" %}<p role="status">{{ data.Notice }}</p>{% end %}
-<p>Add custom CSS styles. Use caution, you could break things.</p>
-{% render "shared/form", view.Submission("/account/custom_styles", "PATCH") do %}
-	<label>Custom CSS
-		<textarea name="account[custom_styles]" placeholder="Add CSS styles…" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="16" cols="60">{{ data.CSS }}</textarea>
-	</label>
-	<button>Save changes</button>
-{% end %}
+<nav id="nav">{% render "shared/back", "/account/edit" %}</nav>
+{% render "shared/notice", data.Notice %}
+<section class="panel panel--wide txt-align-center flex flex-column position-relative" style="view-transition-name: custom-styles">
+	<div class="panel__button">{% render "shared/translate", view.StyleHelp() %}</div>
+	{% render "shared/form", view.Submission("/account/custom_styles", "PATCH") do %}
+		<div class="flex flex-column gap">
+			<div class="pad-inline-double margin-inline">
+				<h1 class="margin-none">Custom CSS</h1>
+				<p class="flex flex-wrap align-center justify-center gap margin-none-block-start" style="--column-gap: 0.5ch; --row-gap: 0">
+					<span>Add custom CSS styles.</span>
+					<img src="/assets/alert.svg" class="flex-inline colorize--black" width="16" height="16" alt="">
+					<span>Use caution. You could break things.</span>
+				</p>
+			</div>
+			<label class="flex align-start gap flex-item-grow">
+				<textarea class="input input--code" aria-label="Custom CSS" name="account[custom_styles]" placeholder="Add CSS styles…" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="16">
+{{ data.CSS }}</textarea>
+			</label>
+			<button class="btn btn--reversed center txt-large" type="submit"><img src="/assets/check.svg" alt="" width="20" height="20"><span class="for-screen-reader">Save changes</span></button>
+		</div>
+	{% end %}
+</section>
 <script type="module" src="/assets/custom-styles.js"></script>

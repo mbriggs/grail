@@ -19,6 +19,11 @@ func TestLint(t *testing.T) {
 		}
 	}
 	write("vendor/bad.grail", "{{oops}}")
+	write("views/body.html.grail", `<textarea>
+{{ data.Body }}</textarea><textarea>prefix{{ data.Body }}</textarea>
+<!-- <textarea>{{ data.Body }}</textarea> -->
+<script>const example = "<textarea>{{ data.Body }}</textarea>"</script>`)
+	write("body.text.grail", "<textarea>{{ data.Body }}</textarea>")
 	write("views/header.html.grail", `{% render "frame" do %}{% render "logo" %}{% end %}`)
 	write("views/card.html.grail", `{%for item in data.Items%}{%if item.Name!=""&&len(item.Tags)>0%}{%view.Form(item) do |f|%}{{f.Input("}}")}}{%end%}{%else if !item.Hidden%}{%render "link",item%}{%end%}{%else%}empty{%end%}`)
 	if err := c.run(t.Context(), []string{"lint"}); err != nil {
@@ -40,6 +45,8 @@ func TestLint(t *testing.T) {
 
 func TestLintBuffer(t *testing.T) {
 	for src, want := range map[string]string{
+		`<textarea{% if data.Bad %} required{% end %}>{{data.Body}}</textarea>`:                                 "newline after the opening textarea",
+		`<TEXTAREA title="{{ view.Label("a>b") }}"{% if data.Bad %} required{% end %}>{{data.Body}}</TEXTAREA>`: "newline after the opening textarea",
 		"{% if data.OK %}":                                          "missing end",
 		"{% for data in data.Items %}{% end %}":                     "invalid binding",
 		"{{data.private}}":                                          "unexported",

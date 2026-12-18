@@ -171,3 +171,15 @@ func (*RoomForms) RoomNameHelp() translations {
 		Japanese:   "ルームに名前を付ける",
 	}
 }
+
+func (*CustomStyles) StyleHelp() translations {
+	return translations{
+		English:    "Add custom CSS styles. Use Caution: you could break things.",
+		Spanish:    "Agrega estilos CSS personalizados. Usa precaución: podrías romper cosas.",
+		French:     "Ajoutez des styles CSS personnalisés. Utilisez avec précaution : vous pourriez casser des choses.",
+		Hindi:      "कस्टम CSS स्टाइल जोड़ें। सावधानी बरतें: आप चीज़ों को तोड़ सकते हैं।",
+		German:     "Fügen Sie benutzerdefinierte CSS-Stile hinzu. Vorsicht: Sie könnten Dinge kaputt machen.",
+		Portuguese: "Adicione estilos CSS personalizados. Use com cuidado: você pode quebrar coisas.",
+		Japanese:   "カスタムCSSスタイルを追加。注意: サイトが壊れる可能性があります。",
+	}
+}

@@ -40,6 +40,13 @@ func TestFormat(t *testing.T) {
 	{% end %}
 </main>`},
 		{"mail.text.grail", "  {%if data.OK%}\r\n {{data}}  \r\n{%end%}", "  {% if data.OK %}\r\n {{ data }}  \r\n{% end %}"},
+		{"editor.html.grail", `<form>
+<textarea{% if data.Bad %} required{% end %}>
+{{data.Body}}</textarea>
+</form>`, `<form>
+	<textarea{% if data.Bad %} required{% end %}>
+{{ data.Body }}</textarea>
+</form>`},
 		{"safe.grail", "<div>\n<pre>\n  a\n<b>{{data}}</b>\n</pre>\n<script>\nif (a < b) {}\n</script>\n</div>", "<div>\n\t<pre>\n  a\n<b>{{ data }}</b>\n</pre>\n\t<script>\nif (a < b) {}\n</script>\n</div>"},
 	} {
 		got, err := Format(tt.name, tt.src)

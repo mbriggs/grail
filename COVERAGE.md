@@ -3309,6 +3309,13 @@ reopen a multiline bio on PostgreSQL and SQLite. Campfire's handwritten
 [message editor](examples/campfire/web/templates/_editor.html.grail) use
 the same protective newline.
 
+The SQLite port lost one of two leading line breaks in the
+[CSS editor](examples/once/web/testdata/styles.mjs) on save. Once kept both.
+Before correction, `grail lint` flagged that editor, profile bio and message
+edit form. TestLintBuffer covers conditional attributes. TestFormat keeps
+the interpolation at column one. Chromium checks CSS and bio round trips
+and TestMessageEditFrame checks rejected input in full and frame responses.
+
 ## Editable session handlers
 
 [TestNewApp](cmd/grail/new_test.go) installs [authentication](cmd/grail/authentication.go)

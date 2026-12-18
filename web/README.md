@@ -153,7 +153,14 @@ Use `web.TextArea(&f, Notes.Body, "Body", note.Body)` for multiline text.
 The binder preserves the submitted string. Browsers display line breaks
 as LF and normally submit CRLF. The fields template adds one newline
 immediately after the opening tag because the HTML parser consumes it.
-Do the same in handwritten views to preserve a leading blank line.
+In handwritten views, start the value at column one on the next line.
+`grail lint` flags an interpolation immediately after the opening tag.
+`grail fmt` preserves whitespace inside the control.
+
+```html
+<textarea name="note[body]">
+{{ data.Body }}</textarea>
+```
 
 Use `web.Date(&f, Orders.DeliveryOn, "Delivery on", order.DeliveryOn)`
 for a required calendar day. A new form with a zero date starts blank.

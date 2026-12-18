@@ -14,6 +14,22 @@ try {
   const link = page.locator('link[rel=stylesheet][href^="/account/custom_styles"]')
   const input = page.getByRole("textbox",{name:"Custom CSS"})
   const save = page.getByRole("button",{name:"Save changes"})
+  for (const [width,height] of [[1280,844],[375,720]]) {
+    await page.setViewportSize({width,height})
+    await page.emulateMedia({colorScheme:width===375?"dark":"light"})
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    })
+    if (process.env.ONCE_CAPTURE) await page.screenshot({animations:"disabled",path:process.env.ONCE_CAPTURE+"styles-"+width+".png"})
+    const box = await input.boundingBox()
+    assert.ok(box.x >= 0 && box.x+box.width <= width && box.height >= 300)
+    const submit = await save.boundingBox()
+    assert.ok(submit.y >= box.y+box.height && submit.y+submit.height <= height)
+  }
+  await page.getByLabel("Translate").click()
+  await page.getByText(/Ajoutez des styles CSS/).waitFor()
+  await page.getByLabel("Translate").click()
   const saveCSS = async (value,shortcut) => {
     await input.fill(value)
     await Promise.all([page.waitForNavigation(), shortcut ? input.press(shortcut) : save.click()])
@@ -25,11 +41,13 @@ try {
   await saveCSS('body { outline-color: rgb(1, 2, 3); } </style></textarea><h1 id="injected">Injected</h1>',"Control+Enter")
   const first = await link.getAttribute("href")
   assert.equal(await page.evaluate(()=>getComputedStyle(document.body).outlineColor),"rgb(1, 2, 3)")
-  await saveCSS("body { outline-color: rgb(4, 5, 6); }","Meta+Enter")
+  await saveCSS("\n\nbody { outline-color: rgb(4, 5, 6); }","Meta+Enter")
   assert.notEqual(await link.getAttribute("href"),first)
   assert.equal(await page.evaluate(()=>getComputedStyle(document.body).outlineColor),"rgb(4, 5, 6)")
   await saveCSS("")
   assert.equal(await link.count(),0)
+  await page.getByRole("link",{name:"Back",exact:true}).click()
+  await page.waitForURL("**/account/edit")
 } finally {
   await browser.close()
 }
