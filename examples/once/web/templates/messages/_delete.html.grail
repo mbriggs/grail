@@ -1,0 +1,3 @@
+{% render "shared/form", view.Submission(view.MessagePath(data), "DELETE") do %}
+	<button class="btn btn--negative btn--icon" aria-label="Delete message" data-confirm="Are you sure you want to delete this message?"><img src="/assets/trash.svg" alt=""></button>
+{% end %}

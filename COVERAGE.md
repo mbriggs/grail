@@ -6492,6 +6492,10 @@ Opening an edit URL directly used to leave the textarea showing markup.
 The same test opens that URL with Lexxy blocked, then enabled, and checks
 formatting, focus, suggestion dismissal, cancellation and saving. The
 frame response stays script-free in TestMessageEditFrame.
+The [script-free detail page](examples/once/web/testdata/search.mjs)
+returns to the message anchor. [Attachment editing](examples/once/web/testdata/files.mjs)
+checks cancellation inside a Turbo frame. A document listener in the
+bubbling phase missed the confirmation because Turbo stopped propagation.
 Once passed 34 message system and controller tests
 with 268 assertions.
 

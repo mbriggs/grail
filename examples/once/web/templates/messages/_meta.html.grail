@@ -3,5 +3,5 @@
 		<img width="36" height="36" loading="lazy" src="{{ data.Avatar }}" alt="">
 	</a>
 	<strong class="message__author">{{ data.Author }}</strong>
-	<a class="permalink" data-turbo="false" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}"><time datetime="{{ data.Timestamp() }}">Permalink</time>{% if data.RoomName != "" %} → <span>{{ data.RoomName }}</span>{% end %}</a>
+	<a class="permalink" data-turbo="false" href="{{ view.Permalink(data) }}"><time datetime="{{ data.Timestamp() }}">Permalink</time>{% if data.RoomName != "" %} → <span>{{ data.RoomName }}</span>{% end %}</a>
 </message-meta>

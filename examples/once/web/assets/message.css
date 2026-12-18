@@ -1,0 +1,70 @@
+@import url("emoji.css");
+:root { --line: var(--color-border-darker) }
+message-content { display: block }
+.message {
+  width: fit-content;
+  max-width: 90%;
+  background: var(--color-message-bg);
+  border-radius: .7rem;
+  margin-bottom: 1.25rem;
+  padding: .6rem 1rem;
+  overflow-wrap: anywhere;
+}
+message-meta { display: block; font-size: .8rem }
+.message__avatar img { border-radius: 50%; object-fit: cover; display: block }
+.permalink { color: var(--color-text-subtle); text-decoration: none }
+.permalink:hover { text-decoration: underline }
+[data-viewer] { container-type: inline-size }
+[data-viewer] .message {
+  position: relative;
+  box-sizing: border-box;
+  max-width: calc(100% - 2rem);
+  margin-left: 2rem;
+}
+[data-viewer] .message--me { margin-left: auto; margin-right: 2rem }
+[data-viewer] .message__avatar { position: absolute; top: 0; left: -1.8rem }
+[data-viewer] .message--me .message__avatar { left: auto; right: -1.8rem }
+.message--me message-meta { text-align: right }
+.message__meta { display: flex; align-items: center }
+.message--me .message__meta { flex-direction: row-reverse }
+@media (width >= 40em) {
+  [data-stream] .message { max-width: calc(100% - 4.125rem) }
+}
+.message__avatar { text-decoration: none }
+.message__body + turbo-frame:not(:has(.boost, .boost-form, .boost-draft)) { display: block; height: 0 }
+.message .lexxy-content[data-emoji-only="true"] {
+  font-size: 2.4em;
+  line-height: 1.4;
+}
+.message:has(.lexxy-content[data-emoji-only="true"]) {
+  background: transparent;
+  border-radius: 0;
+}
+
+.og-embed {
+  display: flex;
+  gap: .8rem;
+  border: 1px solid var(--line);
+  background: var(--color-bg);
+  border-radius: .5rem;
+  padding: .8rem;
+  margin-block: .4rem;
+  overflow: clip;
+}
+.og-embed__content {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.og-embed__title { display: block; font-weight: 600 }
+.og-embed__image { flex: none; aspect-ratio: 16 / 9; width: 15vw; max-width: 100%; overflow: clip }
+.og-embed .og-embed__image img { width: 100%; height: 100%; border-radius: 0; object-fit: contain; object-position: top right }
+.og-embed--twitter-avatar .og-embed__image { width: 2lh; aspect-ratio: 1; border-radius: 50% }
+@media (width < 40em) {
+  .og-embed:not(.og-embed--twitter-avatar) { flex-direction: column }
+  .og-embed__image { width: 100% }
+  .og-embed .og-embed__image img { object-position: top left }
+}

@@ -266,6 +266,13 @@ try {
     }
     if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"editor-"+width+".png"})
   }
+  let confirmation
+  page.once("dialog",dialog => {
+    confirmation = dialog.message()
+    return dialog.dismiss()
+  })
+  await panel.getByRole("button",{name:"Delete message"}).click()
+  assert.equal(confirmation,"Are you sure you want to delete this message?")
   await panel.getByRole("link",{name:"Close editor and discard changes"}).click()
   await quoted.locator('a[download="added.png"]').waitFor()
   await editor.press("ArrowUp")

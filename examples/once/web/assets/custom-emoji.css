@@ -1,16 +1,4 @@
-.custom-emoji {
-  block-size: 1.375em;
-  display: inline-block;
-  inline-size: auto;
-  max-inline-size: 4em;
-  object-fit: contain;
-  vertical-align: middle;
-
-  .lexxy-prompt-menu__item & {
-    border-radius: 0;
-  }
-}
-
+@import url("emoji.css");
 .custom-emoji__header {
   align-items: center;
   display: grid;

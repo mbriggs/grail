@@ -59,7 +59,7 @@ var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detai
 
 func (c Messages) actions() web.Actions {
 	c.Heading, c.Paths = "Message", "/rooms"
-	show := web.Page("messages/show", (*Messages).Show).WithLayout("layouts/chat")
+	show := web.Page("messages/show", (*Messages).Show)
 	c.Views = loadViews(show, editMessage, messageList, messageCard, appendPost, replacePost, removePost, missingRoom, missingRoomStream)
 	return web.BindActions(c, web.Methods[*Messages]{
 		Index:   (*Messages).Index,
@@ -146,6 +146,10 @@ func (c *Messages) Edit(context.Context) (chat.MessageDetail, error) {
 
 func roomMessages(room int64) web.Paths {
 	return web.Paths("/rooms").Nested(room, "messages")
+}
+
+func (ApplicationHelper) Permalink(post chat.Post) string {
+	return web.Paths("/rooms").Show(post.RoomID) + "/@" + strconv.FormatInt(post.ID, 10)
 }
 
 func (ApplicationHelper) MessagePath(post chat.Post) string {

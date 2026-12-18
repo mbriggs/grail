@@ -587,7 +587,8 @@ the file and change the caption independently. Administrators can
 also edit and delete another member’s post. Campfire checks edit access
 before processing a replacement file and again inside the transaction.
 Losing access during an upload prevents the edit and its broadcast.
-**View message** works without JavaScript.
+**View message** works without JavaScript. Choose **Back to room** to
+return to that message in context, even if newer posts have arrived.
 
 Paste a public link to request a preview. Campfire sends the URL to
 the destination and checks the optional image. It asks fxtwitter.com

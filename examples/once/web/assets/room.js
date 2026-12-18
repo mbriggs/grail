@@ -1,3 +1,4 @@
+import "./confirm.js"
 import {editKeys} from "./edit-keys.js"
 import {remember, unchangedBody} from "./message_snapshots.js"
 import {group} from "./message.js"

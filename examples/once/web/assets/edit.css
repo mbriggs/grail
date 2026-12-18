@@ -1,3 +1,4 @@
+@import url("emoji.css");
 .message__body { display: block }
 .message__body-content--editing .message__attachment { max-height: 10rem; object-fit: contain }
 .message__edit-btns { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem }
