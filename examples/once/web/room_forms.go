@@ -20,7 +20,7 @@ type RoomForms struct {
 	Kind string
 }
 
-var roomPage = web.Page("rooms/form", (*RoomForms).Form).WithLayout("layouts/panel")
+var roomPage = web.Page("rooms/form", (*RoomForms).Form)
 
 func (c RoomForms) actions() web.Actions {
 	c.Paths = roomPaths(c.Kind)

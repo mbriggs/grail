@@ -16,7 +16,7 @@
 				<textarea class="input input--code" aria-label="Custom CSS" name="account[custom_styles]" placeholder="Add CSS styles…" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="16">
 {{ data.CSS }}</textarea>
 			</label>
-			<button class="btn btn--reversed center txt-large" type="submit"><img src="/assets/check.svg" alt="" width="20" height="20"><span class="for-screen-reader">Save changes</span></button>
+			{% render "shared/save", "Save changes" %}
 		</div>
 	{% end %}
 </section>

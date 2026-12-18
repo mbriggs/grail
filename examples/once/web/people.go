@@ -23,8 +23,8 @@ func (*People) Filters() web.Filters[*People] {
 
 func (c People) actions() web.Actions {
 	c.Heading, c.Paths = "People", "/"
-	index := web.Page("people/index", (*People).Index).WithLayout("layouts/panel")
-	show := web.Page("people/show", (*People).Show).WithLayout("layouts/panel")
+	index := web.Page("people/index", (*People).Index)
+	show := web.Page("people/show", (*People).Show)
 	c.Views = loadViews(index, show)
 	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run, Update: (*People).Update, Destroy: (*People).Destroy}, web.HTMLOnly)
 }

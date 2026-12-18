@@ -39,7 +39,7 @@ type Rooms struct {
 
 func (c Rooms) actions() web.Actions {
 	c.Heading, c.Paths = "Campfire", "/rooms"
-	show := web.Page("rooms/show", (*Rooms).Show)
+	show := web.Page("rooms/show", (*Rooms).Show).WithLayout("layouts/chat")
 	c.Views = loadViews(show, emptyRooms, messageCard)
 	return web.BindActions(c, web.Methods[*Rooms]{
 		Index: (*Rooms).Index, Show: show.Run, Destroy: (*Rooms).Destroy,
@@ -75,7 +75,7 @@ func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, names
 var emptyRooms = web.Page("rooms/empty", func(c *Rooms, _ context.Context) (string, error) {
 	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
 	return messages.Alert, nil
-})
+}).WithLayout("layouts/chat")
 
 func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
 	id, err := chat.NewestRoom(ctx, c.DB, c.UserID)

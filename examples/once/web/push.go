@@ -23,7 +23,7 @@ var pushFields = params.Permit(accounts.PushSubscriptions.Endpoint, accounts.Pus
 
 func (c PushSubscriptions) actions() web.Actions {
 	c.Paths, c.Heading = pushPath, "Push Notification Subscriptions"
-	index := web.Page("push_subscriptions/index", (*PushSubscriptions).Index).WithLayout("layouts/panel")
+	index := web.Page("push_subscriptions/index", (*PushSubscriptions).Index)
 	c.Views = loadViews(index)
 	return web.BindActions(c, web.Methods[*PushSubscriptions]{Index: index.Run, Create: (*PushSubscriptions).Create, Destroy: (*PushSubscriptions).Destroy})
 }

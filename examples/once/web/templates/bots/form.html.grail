@@ -1,19 +1,50 @@
-<a href="/account/bots">Back to chat bots</a>
-{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
-{% render "shared/upload", view.Submission(data.Action, data.Method) do %}
-	<label><img width="48" height="48" id="preview" alt="Bot avatar" src="{{ data.AvatarPath }}"> Upload bot avatar
-		<input type="file" accept="image/*" name="user[avatar]"></label>
-	<label>Name the bot <input name="user[name]" value="{{ data.Name }}" required autofocus></label>
-	<label>Webhook URL <input type="url" name="user[webhook_url]" value="{{ data.WebhookURL }}"></label>
-	<button>Save bot</button>
+{% view.Append("head") do %}
+	<link rel="stylesheet" href="/assets/separators.css">
+	<script type="module" src="/assets/avatar-preview.js"></script>
 {% end %}
-{% if data.KeyPath != "" %}
-	{% render "shared/form", view.Submission(data.KeyPath, "PUT") do %}
-		<button data-confirm="Change the bot key? All usage of this bot must be updated.">Generate a new key</button>
+<nav id="nav">{% render "shared/back", "/account/bots" %}</nav>
+<section class="panel">
+	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
+	{% render "shared/upload", view.Submission(data.Action, data.Method) do %}
+		<div class="flex flex-column gap">
+			<h1 class="for-screen-reader">Chat Bot Setup</h1>
+			<label class="align-center center avatar__form gap">
+				<span class="btn input--file">
+					<img src="/assets/camera.svg" alt="" width="20" height="20">
+					<input type="file" class="input" accept="image/*" name="user[avatar]" aria-label="Upload bot avatar">
+					<span class="for-screen-reader">Upload bot avatar</span>
+				</span>
+				<span class="avatar input--file txt-xx-large" style="--avatar-size: var(--btn-size)">
+					<img width="48" height="48" id="preview" alt="Bot avatar" src="{{ data.AvatarPath }}">
+				</span>
+			</label>
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.BotNameHelp() %}
+				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
+					<input class="input" aria-label="Name the bot" name="user[name]" value="{{ data.Name }}" autocomplete="name" placeholder="Name the bot" required autofocus data-1p-ignore>
+					<img src="/assets/bot.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.WebhookHelp() %}
+				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
+					<input class="input" type="url" aria-label="Webhook URL" name="user[webhook_url]" value="{{ data.WebhookURL }}" placeholder="Webhook URL">
+					<img src="/assets/web.svg" alt="" width="24" height="24" class="colorize--black">
+				</label>
+			</div>
+			{% render "shared/save", "Save bot" %}
+		</div>
 	{% end %}
-	{% render "shared/form", view.Submission(data.Action, "DELETE") do %}
-		<button data-confirm="Permanently remove this bot from the account? This can’t be undone.">Delete this chat bot</button>
+	{% if data.KeyPath != "" %}
+		<hr class="separator full-width margin-block-double">
+		<div class="flex align-center gap justify-space-between">
+			{% render "shared/form", view.Submission(data.Action, "DELETE") do %}
+				<button class="btn btn--negative" aria-label="Delete this chat bot" data-confirm="Permanently remove this bot from the account? This can’t be undone."><img src="/assets/trash.svg" alt="" width="20" height="20"><img src="/assets/bot.svg" alt="" width="20" height="20"></button>
+			{% end %}
+			{% render "shared/form", view.Submission(data.KeyPath, "PUT") do %}
+				<button class="btn btn--negative" aria-label="Generate a new key" data-confirm="Change the bot key? All usage of this bot must be updated."><img src="/assets/refresh.svg" alt="" width="20" height="20"><img src="/assets/key.svg" alt="" width="20" height="20"></button>
+			{% end %}
+		</div>
+		<script type="module" src="/assets/confirm.js"></script>
 	{% end %}
-	<script type="module" src="/assets/confirm.js"></script>
-{% end %}
-<script type="module" src="/assets/avatar-preview.js"></script>
+</section>

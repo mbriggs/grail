@@ -183,3 +183,39 @@ func (*CustomStyles) StyleHelp() translations {
 		Japanese:   "カスタムCSSスタイルを追加。注意: サイトが壊れる可能性があります。",
 	}
 }
+
+func (*Bots) BotNameHelp() translations {
+	return translations{
+		English:    "Name the bot",
+		Spanish:    "Nombrar al bot",
+		French:     "Nommer le bot",
+		Hindi:      "बॉट का नाम दें",
+		German:     "Benenne den Bot",
+		Portuguese: "Dê um nome ao bot",
+		Japanese:   "ボットに名前を付ける",
+	}
+}
+
+func (*Bots) WebhookHelp() translations {
+	return translations{
+		English:    "Webhook URL",
+		Spanish:    "URL del Webhook",
+		French:     "URL du webhook",
+		Hindi:      "वेबहुक URL",
+		German:     "Webhook-URL",
+		Portuguese: "URL do Webhook",
+		Japanese:   "Webhook URL",
+	}
+}
+
+func (*Bots) BotsHelp() translations {
+	return translations{
+		English:    "Chat bots. With Chat bots, other sites and services can post updates directly to Campfire.",
+		Spanish:    "Bots de chat. Con los bots de chat, otros sitios y servicios pueden publicar actualizaciones directamente en Campfire.",
+		French:     "Bots de discussion. Avec les bots de discussion, d'autres sites et services peuvent publier des mises à jour directement sur Campfire.",
+		Hindi:      "चैट बॉट। चैट बॉट के साथ, अन्य साइटों और सेवाएं सीधे कैम्पफायर में अपडेट पोस्ट कर सकती हैं।",
+		German:     "Chat-Bots. Mit Chat-Bots können andere Websites und Dienste Updates direkt in Campfire veröffentlichen.",
+		Portuguese: "Chat bots. Com Chat bots, outros sites e serviços podem postar atualizações diretamente no Campfire.",
+		Japanese:   "チャットボット。チャットボットを使用すると、他のサイトやサービスがCampfireに直接更新情報を投稿できます。",
+	}
+}

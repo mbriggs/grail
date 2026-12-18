@@ -62,6 +62,8 @@ func TestBotAdministration(t *testing.T) {
 		}
 	}
 	client.Get(path+"/2/edit", 404)
+	client.Get(path+"/0/edit", 404)
+	client.Get(path+"/invalid/edit", 404)
 	fields.Set("_method", "PATCH")
 	client.Do(webtest.Multipart(t, path+"/3", fields, bad), 302)
 	if !strings.Contains(client.Get(path+"/3/edit", 200).Body.String(), "Avatar is too large") {
@@ -151,12 +153,18 @@ func TestBotPartialEdit(t *testing.T) {
 	if err != nil || changed == avatar || after.Name != before.Name {
 		t.Fatal("avatar-only update", err)
 	}
-	fields.Del("user[webhook_url]")
 	fields.Set("_method", "PUT")
+	fields.Set("user[webhook_url]", "https://example.org/hook")
+	client.Post(bot, fields, 302)
+	after, _, err = accounts.BotForEdit(t.Context(), db, 1, 3)
+	if err != nil || after.WebhookURL != "https://example.org/hook" {
+		t.Fatal(after, err)
+	}
+	fields.Del("user[webhook_url]")
 	fields.Set("user[name]", "Bender's Friend")
 	client.Post(bot, fields, 302)
 	after, _, err = accounts.BotForEdit(t.Context(), db, 1, 3)
-	if err != nil || after.Name != "Bender's Friend" {
+	if err != nil || after.Name != "Bender's Friend" || after.WebhookURL != "" {
 		t.Fatal(after, err)
 	}
 }

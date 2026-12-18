@@ -20,11 +20,11 @@ type Access struct {
 
 type Sessions struct{ Access }
 
-var signInPage = web.Page("session/new", (*Sessions).New).WithLayout("layouts/panel")
+var signInPage = web.Page("session/new", (*Sessions).New)
 
 func (c Sessions) actions() web.Actions {
 	c.Heading, c.Paths = "Sign in", "/session"
-	account := web.Page("session/show", (*Sessions).Show)
+	account := web.Page("session/show", (*Sessions).Show).WithLayout("layouts/chat")
 	c.Views = loadViews(signInPage, account)
 	return web.BindActions(c, web.Methods[*Sessions]{
 		New:     signInPage.Run,

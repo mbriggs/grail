@@ -17,11 +17,10 @@ type Bots struct{ ApplicationController }
 func (c Bots) actions() web.Actions {
 	c.Heading, c.Paths = "Chat bots", botsPath
 	index := web.Page("bots/index", (*Bots).Index)
-	form := web.Page("bots/form", (*Bots).New)
-	edit := web.Page("bots/form", (*Bots).Edit)
+	form := web.Page("bots/form", (*Bots).Form)
 	c.Views = loadViews(index, form)
 	return web.BindActions(c, web.Methods[*Bots]{
-		Index: index.Run, New: form.Run, Edit: edit.Run,
+		Index: index.Run, New: form.Run, Edit: form.Run,
 		Create: (*Bots).Save, Update: (*Bots).Save, Destroy: (*Bots).Destroy,
 		Custom: web.Custom[*Bots]{"ResetKey": (*Bots).ResetKey},
 	}, web.HTMLOnly)
@@ -67,12 +66,11 @@ type botForm struct {
 	AvatarPath, Alert, Action, Method, KeyPath string
 }
 
-func (c *Bots) New(context.Context) (botForm, error) {
-	c.Heading = "New chat bot"
-	return botForm{Action: botsPath, Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}, nil
-}
-
-func (c *Bots) Edit(ctx context.Context) (botForm, error) {
+func (c *Bots) Form(ctx context.Context) (botForm, error) {
+	if c.ResourceID == 0 {
+		c.Heading = "New chat bot"
+		return botForm{Action: botsPath, Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}, nil
+	}
 	c.Heading = "Edit bot"
 	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, c.ResourceID)
 	if err != nil {

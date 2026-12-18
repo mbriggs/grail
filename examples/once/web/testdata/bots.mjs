@@ -14,9 +14,43 @@ try {
   const command = page.locator(".bot input").first()
   const edit = () => click("Edit Bender")
   const reset = () => click("Generate a new key")
+  async function panel(name, check) {
+    for (const [width,colorScheme] of [[1280,"light"],[375,"dark"]]) {
+      await page.emulateMedia({colorScheme})
+      await page.setViewportSize({width,height:width===375?720:844})
+      await page.evaluate(() => document.fonts.ready)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),width)
+      await check(colorScheme)
+      if (process.env.ONCE_CAPTURE) await page.screenshot({
+        path:process.env.ONCE_CAPTURE+name+"-"+width+".png", animations:"disabled",
+        style:"input[readonly],input[type=url]{color:transparent!important}"
+      })
+    }
+  }
+  async function checkForm(name) {
+    assert.ok(await page.getByLabel("Name the bot").evaluate(el=>el===document.activeElement))
+    await panel(name,async () => {
+      assert.ok((await page.locator("#preview").boundingBox()).width>=90)
+      const save = await page.getByRole("button",{name:"Save bot"}).boundingBox()
+      assert.ok(save.y>=0 && save.y+save.height<=page.viewportSize().height)
+    })
+    for (const [i,text] of ["Nommer le bot","URL du webhook"].entries()) {
+      const translate = page.getByLabel("Translate").nth(i)
+      await translate.click()
+      await page.getByText(text,{exact:true}).waitFor()
+      await translate.click()
+    }
+  }
   await page.goto(url+"/account/edit")
   await click("Chat bots")
   await click("Add a chat bot")
+  await checkForm("bot-new")
+  await page.getByLabel("Name the bot").fill("Invalid")
+  await page.locator("input[type=file]").setInputFiles({name:"bad.png",mimeType:"image/png",buffer:Buffer.from("bad")})
+  await click("Save bot")
+  await page.getByRole("alert").filter({hasText:"Avatar is too large"}).waitFor()
+  assert.equal(page.url(),url+"/account/bots/new")
+  assert.equal(await page.locator("input[type=file]").inputValue(),"")
   await page.getByLabel("Name the bot").fill("Bender")
   await page.getByLabel("Webhook URL").fill(worker+"/chat")
   await click("Save bot")
@@ -81,18 +115,17 @@ try {
   assert.equal((await context.request.post(worker+"/poll")).status(),200)
   await room.locator('article[data-creator="3"]').filter({hasText:"Ready for deployment"}).waitFor({timeout:5000})
   await room.close()
-  for (const [width,colorScheme] of [[1280,"light"],[375,"dark"]]) {
-    await page.emulateMedia({colorScheme})
-    await page.setViewportSize({width,height:720})
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),width)
+  const avatar = page.locator(".bot header .avatar img")
+  await panel("bots",async colorScheme => {
+    assert.equal(await avatar.evaluate(img=>getComputedStyle(img).borderRadius),"50%")
     const icon = page.locator(".add img").first()
     assert.equal(await icon.evaluate(img => getComputedStyle(img).filter),colorScheme==="dark" ? "invert(0)" : "invert(1)")
-    if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"bots-"+width+".png"})
-  }
+  })
   await page.locator(".bot button").first().click()
   await page.getByText("Copied",{exact:true}).waitFor()
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),first)
   await edit()
+  await checkForm("bot-edit")
   assert.equal(await page.getByLabel("Webhook URL").inputValue(),worker+"/chat")
   const icon = await (await context.request.get(url+"/assets/campfire-icon.png")).body()
   await page.locator("input[type=file]").setInputFiles({name:"bot.png",mimeType:"image/png",buffer:icon})
@@ -100,7 +133,7 @@ try {
   await page.getByLabel("Webhook URL").fill("")
   await click("Save bot")
   assert.equal(await command.inputValue(),first)
-  assert.match(await page.locator(".bot header > img").getAttribute("src"),/\?v=p/)
+  assert.match(await avatar.getAttribute("src"),/\?v=p/)
   await edit()
   assert.equal(await page.getByLabel("Webhook URL").inputValue(),"")
   page.once("dialog",d=>d.dismiss())

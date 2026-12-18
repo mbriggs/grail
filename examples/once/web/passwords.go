@@ -25,11 +25,11 @@ func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
 
 const resetPage web.View[*PasswordResets, resetForm] = "passwords/show.html.grail"
 
-var requestResetPage = web.Page("session/link", (*PasswordResets).New).WithLayout("layouts/panel")
+var requestResetPage = web.Page("session/link", (*PasswordResets).New)
 
 func (c PasswordResets) actions() web.Actions {
 	c.Heading = "Reset your password"
-	c.Views = loadViews(requestResetPage, web.WithLayout(resetPage, "layouts/panel"))
+	c.Views = loadViews(requestResetPage, web.WithLayout(resetPage, "layouts/application"))
 	return web.BindActions(c, web.Methods[*PasswordResets]{
 		New:    requestResetPage.Run,
 		Create: (*PasswordResets).Create,

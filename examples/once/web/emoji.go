@@ -20,7 +20,7 @@ const emojiPath = "/account/custom_emojis"
 var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
 var emojiFailure = web.View[ApplicationHelper, string]("emojis/error.html.grail")
 
-var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index)
+var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index).WithLayout("layouts/chat")
 
 func (c CustomEmojis) actions() web.Actions {
 	c.Heading, c.Paths = "Custom emoji", emojiPath

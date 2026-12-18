@@ -6613,7 +6613,10 @@ code, query or application cache. Build and binary costs unmeasured.
 [Chromium](examples/once/web/testdata/bots.mjs) reads four commands from
 the administrator page and runs curl with explicit arguments against the
 test server. Both text and file posts work with a bearer header or a URL
-key. The room shows four posts by the bot. [TestBotRotationDuringPost](examples/once/web/bot_messages_test.go)
+key. The room shows four posts by the bot. The editor checks both translation
+menus, a rejected avatar and the save control at 375 and 1280 pixels.
+Editing without a webhook clears it, as in Once.
+[TestBotRotationDuringPost](examples/once/web/bot_messages_test.go)
 rotates the key on the first body read. An overlay trusting the original
 identity returned 201 instead of 403. Removing the second administrator
 check independently exposed credentials after demotion in TestBotDirectory.

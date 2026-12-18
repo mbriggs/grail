@@ -18,7 +18,7 @@ func (*Account) Filters() web.Filters[*Account] {
 
 func (c Account) actions() web.Actions {
 	c.Heading, c.Paths = "Account settings", "/"
-	edit := web.Page("account/edit", (*Account).Edit).WithLayout("layouts/panel")
+	edit := web.Page("account/edit", (*Account).Edit)
 	c.Views = loadViews(edit)
 	return web.BindActions(c, web.Methods[*Account]{Edit: edit.Run, Create: (*Account).Reset, Update: (*Account).Update}, web.HTMLOnly)
 }

@@ -169,7 +169,7 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 		DB: db, Alerts: alerts, MailLinks: links, FileLimit: limit,
 		Limits:  cache.NewMemoryCounters(1 << 20),
 		Version: cmp.Or(os.Getenv("APP_VERSION"), revision, "0"), revision: revision,
-		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/panel")),
+		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/application")),
 	}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
 		base.PushKey, err = webpush.ParsePublicKey(key)

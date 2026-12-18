@@ -51,7 +51,7 @@
 					<img src="/assets/bio.svg" alt="" width="24" height="24" class="colorize--black">
 				</label>
 			</div>
-			<button class="btn btn--reversed center txt-large"><img src="/assets/check.svg" alt="" width="20" height="20"><span class="for-screen-reader">Save profile</span></button>
+			{% render "shared/save", "Save profile" %}
 		</div>
 	{% end %}
 	<a href="/users/me/push_subscriptions">Push notification subscriptions</a>

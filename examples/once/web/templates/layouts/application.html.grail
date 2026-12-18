@@ -1,29 +1,15 @@
 <!doctype html>
 <html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
-	<meta charset="utf-8">
-	<meta name="turbo-cache-control" content="no-cache">
-	{% if view.UserID != 0 %}<meta name="session" content="{{ view.PushSession() }}" data-turbo-track="reload">{% end %}
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	{% render "shared/appearance" %}
-	<link rel="stylesheet" href="/assets/buttons.css">
-	<title>{{ view.Heading }}</title>
-	<style>
-body { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; color: var(--color-text); background-color: var(--color-bg) }
-a { color: var(--color-link) }
-message-content { display: block }
-input, textarea, button { font: inherit; padding: .4rem .7rem }
-label, button { display: block; margin-top: 1rem }
-.error { color: #a21b1b }
-.search-highlight { background: #fff1ae; outline: 2px solid #be8c0a }
-#latest:not([hidden]) { position: fixed; bottom: 1rem; right: 1rem; padding: .5rem 1rem; color: white; background: #075e62; border-radius: 2rem }
-button[hidden] { display: none }
-	</style>
-	{% if view.StylesVersion != "" %}<link rel="stylesheet" href="/account/custom_styles?v={{ view.StylesVersion }}" data-turbo-track="reload">{% end %}
-	<main>
-		<h1><a href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
-		{{ data }}
-	</main>
-	{% if view.UserID != 0 %}
-		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>
-	{% end %}
+	<head>
+		{% render "shared/head", view.Heading %}
+		<link rel="stylesheet" href="/assets/panels.css">
+		{{ view.Section("head") }}
+		{% if view.StylesVersion != "" %}<link rel="stylesheet" href="/account/custom_styles?v={{ view.StylesVersion }}" data-turbo-track="reload">{% end %}
+		<script type="module" src="/assets/menus.js"></script>
+	</head>
+	<body>
+		<main id="main-content">{{ data }}</main>
+		{% render "shared/logo" %}
+		{% if view.UserID != 0 %}<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>{% end %}
+	</body>
 </html>

@@ -53,13 +53,13 @@ var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.gr
 var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
 var removePost = web.View[ApplicationHelper, chat.Post]("messages/destroy.html.grail")
 
-var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail chat.MessageDetail) string {
+var editMessage = web.Page("messages/edit", (*Messages).Edit).WithLayout("layouts/chat").InFrame(func(detail chat.MessageDetail) string {
 	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
 })
 
 func (c Messages) actions() web.Actions {
 	c.Heading, c.Paths = "Message", "/rooms"
-	show := web.Page("messages/show", (*Messages).Show)
+	show := web.Page("messages/show", (*Messages).Show).WithLayout("layouts/chat")
 	c.Views = loadViews(show, editMessage, messageList, messageCard, appendPost, replacePost, removePost, missingRoom, missingRoomStream)
 	return web.BindActions(c, web.Methods[*Messages]{
 		Index:   (*Messages).Index,
