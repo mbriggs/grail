@@ -466,6 +466,35 @@ Load the record in the action or its domain operation so writes can
 check access and read current data in the same transaction. For a named
 parent parameter such as `{room}`, use `web.PathID(c.Request, "room")`.
 
+For `/posts/{post}/comments/{id}`, bind the parent on both collection
+and member requests. Bind the child only on member requests.
+
+```go
+type Comments struct {
+    ApplicationController
+    postID int64
+}
+
+func (*Comments) Filters() web.Filters[*Comments] {
+    return web.Filters[*Comments]{
+        {Before: (*Comments).setPost},
+        {Before: (*Comments).RequireID, Only: []string{"Show"}},
+    }
+}
+
+func (c *Comments) setPost(context.Context) (web.Response, error) {
+    id, err := web.PathID(c.Request, "post")
+    c.postID = id
+    return nil, err
+}
+```
+
+In `Show`, pass both `c.postID` and `c.ResourceID` to the domain
+operation. Scope the lookup to the accessible post so a comment from
+another post returns 404. Test this with two real posts. Query and form
+fields cannot override either path value. For an opaque segment such as
+a transfer token, read `c.Request.PathValue("token")` in the action.
+
 Embed the exported parent by value. Grail reads each declaration once
 on a zero value at registration, parent first. Use method expressions
 to work on the request copy. A before method takes a context and returns

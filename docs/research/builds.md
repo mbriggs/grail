@@ -38,6 +38,24 @@ output but the stale build still deleted the product. An explicit
 route subset returned 405 and preserved the record. Widening the public
 mount in TestResourceExposure failed all four write checks. See D125.
 
+A second overlay paired the same generated methods with an executable
+per-mount selection like `people.Only("Show")`. The stale shop rejected
+DELETE and preserved the product. Eleven Campfire tests passed including
+four Chromium cases. Removing the directives saved 15 handwritten lines
+overall in Searches, Bots, Messages and routes. The selector added 32
+framework lines. It checked missing names at startup, whereas Go checks
+`web.Actions{Show: people.Show}` at compile time. The overlay reused
+generated output. It did not implement discovery across Go files.
+
+A 55-line reflective path filter saved six lines on a nested parent
+and added three on a transfer token. Both versions of BenchmarkRouteFilter
+used 12 allocations / 600 bytes on success and 18 / 1,323 on malformed
+IDs. Neither queries the database. Build costs were unmeasured. A fresh
+SQLite posts and comments app passed with either binder. Removing the
+parent predicate returned 200 instead of 404 for a different post's
+comment. Campfire caught four injected errors in retry order, profile
+writes, query-supplied room IDs and body-supplied session tokens.
+
 The fixed compiler checks on six workers measured chat at 6.583 s,
 212,703,542 bytes and 397,980 symbols, scale at 72.192 s, 1,172,538,674
 bytes and 2,304,369 symbols (five runs, scale range 56.694–126.944 s).

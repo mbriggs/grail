@@ -143,16 +143,6 @@ its required regressions until the replacement passes equivalent checks.
   database foreign keys and package-local generated associations.
   Verify rollback, revocation, query counts and generated records.
   Compare imports, public APIs and build costs before and after.
-- [ ] Compare the [first controller trial](research/builds.md#controller-bindings)
-  with one executable action selection per mount. Exercise nested comments,
-  shared actions, frame layouts and authentication order in the shop and
-  Campfire. Removing an action must close its route even with stale output.
-  Adding a helper or template must never publish an endpoint. Compare with
-  handwritten bindings before adopting a generator.
-- [ ] Try explicit `path` tags on request structs. Derive
-  route values only from matching path segments. Test collection and
-  member routes, malformed IDs after sign-in checks, opaque tokens and
-  conflicts with query or body fields. Compare with the existing filters.
 - [ ] Revisit tagged forms in the shop. Remove repeated field names
   and the need to bind scalars twice for multipart redisplay and assignment.
   Exercise registration with a server-verified email before replacing any

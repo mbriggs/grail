@@ -3425,6 +3425,24 @@ Use generated code for mechanical bindings only. Keep access checks,
 filter order and response exceptions visible. A generated file check is
 useful for drift but cannot be the only protection against stale routes.
 
+### D126. Keep typed controller bindings and explicit path filters
+
+Keep `web.Methods` and `web.Actions` as the declarations for now.
+The [second trial](docs/research/builds.md#controller-bindings) made
+route removal effective with stale bindings, but replaced checked Go
+field names with strings and left shared forms, frame handling and
+filter configuration in the controller. Fifteen lines saved across
+three controllers do not justify that trade or a regeneration step.
+Revisit generation if it can remove the wiring while keeping one
+compiler-checked selection per mount.
+
+Keep `RequireID` for repeated member checks, `PathID` for named parents
+and `Request.PathValue` for opaque values. The tagged alternative saved
+one small parent filter and exposed a transfer credential as a controller
+field. A shared parent filter already serves messages, attachments and
+involvement. Keep access checks and redirects ahead of parsing where the
+application requires that order.
+
 ## Pending
 
 None.
