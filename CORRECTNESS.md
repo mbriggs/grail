@@ -82,7 +82,7 @@ the 8.2 profile. Record intentional differences in the ledger.
 
 ```sh
 go test ./examples/store/web -run '^$' -bench '^BenchmarkEditorBlock$' -benchmem -count=5
-go test ./examples/campfire/web -run '^$' -bench '^Benchmark(RoomHistory|MessageDelivery)$' -benchmem -count=5
+go test ./internal/campfirepg/web -run '^$' -bench '^Benchmark(RoomHistory|MessageDelivery)$' -benchmem -count=5
 ```
 
 Set GRAIL_TEST_URL to a disposable PostgreSQL cluster for Campfire.
@@ -141,11 +141,11 @@ for checks still to implement.
 | SQLite pool waits preserve relative write lifetimes and respect absolute deadlines | [Six queued writes](cache/lease_delay_test.go) wait one virtual minute. Set and Fetch publish for another minute, an expired import fails to insert and all three pruning paths remove eligible rows. [Query plans](cache/expiry_plan_test.go) check the TTL and age indexes. | The same suite holds a separate WAL writer through SetMulti and SetVersions and checks the full batch TTL at unlock. A file lock wait can still consume the TTL of Set and Fetch. |
 | Subscribers share delivery and can cancel | [Shared polling](cable/shared_test.go) | Network partitions and revocation races |
 | Replay starts after the saved position, including any delivered but unsaved message | [PostgreSQL and SQLite replay](cable/shared_test.go) switches from a direct reader to a shared listener mid-page, appends while catching up and checks 1,031 positions through the last signed 64-bit value. A further batch fails atomically. | The application owns cursor durability and idempotency. A browser reconnect needs its own recovery policy. |
-| Text extracted for search preserves visible word boundaries | [Action Text comparisons](richtext/plain_text_test.go) cover 146 fragments including seven structural wrappers and [quoted replies](examples/campfire/testdata/reply.mjs). [Fuzzing](richtext/content_test.go) checks the exact tag and attribute policy before and after HTML5 parsing. [Chrome](examples/campfire/testdata/composer.mjs) checks two lines through reload and search. [PostgreSQL](examples/campfire/media_test.go) checks edits against the stored index. | Allowed formatting only. No inline attachments. Table cells, preformatted blocks and horizontal rules have extra separators in Grail. Browser and Rails comparisons require their respective checkouts. |
-| A reconnect preserves reading position across a gap longer than a page | [Chrome](examples/campfire/testdata/live.mjs) disconnects both transports during an edit, deletion and 45 posts. [PostgreSQL](examples/campfire/web/history_test.go) checks window contents and query counts across 4,001 equal timestamps. | Chrome requires GRAIL_PLAYWRIGHT. A missing anchor falls back to the latest page. The query counts cover the message window, excluding navigation and session setup. |
+| Text extracted for search preserves visible word boundaries | [Action Text comparisons](richtext/plain_text_test.go) cover 146 fragments including seven structural wrappers and [quoted replies](internal/campfirepg/testdata/reply.mjs). [Fuzzing](richtext/content_test.go) checks the exact tag and attribute policy before and after HTML5 parsing. [Chrome](internal/campfirepg/testdata/composer.mjs) checks two lines through reload and search. [PostgreSQL](internal/campfirepg/media_test.go) checks edits against the stored index. | Allowed formatting only. No inline attachments. Table cells, preformatted blocks and horizontal rules have extra separators in Grail. Browser and Rails comparisons require their respective checkouts. |
+| A reconnect preserves reading position across a gap longer than a page | [Chrome](internal/campfirepg/testdata/live.mjs) disconnects both transports during an edit, deletion and 45 posts. [PostgreSQL](internal/campfirepg/web/history_test.go) checks window contents and query counts across 4,001 equal timestamps. | Chrome requires GRAIL_PLAYWRIGHT. A missing anchor falls back to the latest page. The query counts cover the message window, excluding navigation and session setup. |
 | Resource declarations select the intended action | [26 requests](web/routes_test.go) cover singleton, nested, scoped and overlapping routes. The live comparison checks the same requests against Rails Journey. | Arbitrary declaration order, optional formats and route constraints |
-| A failed room form preserves the draft without changing permissions | [Submission tests](examples/campfire/room_form_test.go) parse returned controls and check persisted room state. | Other forms and concurrent changes to eligible members |
-| Only committed visibility changes invalidate a member’s sidebar | [Involvement tests](examples/campfire/involvement_test.go) cover 20 transitions, rollback and two concurrent writers. A subsequent PostgreSQL notification bounds each observation. | Disconnected clients and notification delivery outside the sidebar |
+| A failed room form preserves the draft without changing permissions | [Submission tests](internal/campfirepg/room_form_test.go) parse returned controls and check persisted room state. | Other forms and concurrent changes to eligible members |
+| Only committed visibility changes invalidate a member’s sidebar | [Involvement tests](internal/campfirepg/involvement_test.go) cover 20 transitions, rollback and two concurrent writers. A subsequent PostgreSQL notification bounds each observation. | Disconnected clients and notification delivery outside the sidebar |
 | HTTP handlers and application connections can drain together | [Server test](web/server_test.go) | Shutdown hooks must honor their deadline |
 
 ## Running the checks
@@ -257,7 +257,7 @@ hide a deleted one. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
 Rails' yarn.lock beside it with
 `npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5`.
-The [Campfire media test](examples/once/web/testdata/media.mjs) also needs
+The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
 `ffmpeg` with libx264 and `ffprobe` on PATH.
 The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from
 that directory's sibling package. Without `GRAIL_PLAYWRIGHT`, the command excludes

@@ -1,0 +1,172 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+// Exercise the actual signal handler and development view loader. Only the
+// child process sees the temporary templates and receives SIGTERM.
+func TestServerLifecycle(t *testing.T) {
+	if os.Getenv("GRAIL_CAMPFIRE_SERVER_CHILD") == "1" {
+		main()
+		return
+	}
+	dir := t.TempDir()
+	for _, path := range []string{"db/migrate", "web/templates"} {
+		if err := os.CopyFS(filepath.Join(dir, path), os.DirFS(path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := filepath.Join(dir, "test.sqlite3")
+	runner := migrate.Runner{SQLitePath: db, Sources: []fs.FS{os.DirFS("db/migrate")}}
+	if err := runner.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServerLifecycle$")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_SERVER_CHILD=1", "GRAIL_SQLITE_PATH="+db, "GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=", "GRAIL_RELOAD_VIEWS=1", "RESET_KEY=")
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if t.Failed() {
+			cancel()
+		}
+		if err := cmd.Wait(); err != nil {
+			t.Error(err)
+		}
+	}()
+	logs := bufio.NewScanner(stderr)
+	if !logs.Scan() {
+		t.Fatal("server did not start", logs.Err())
+	}
+	_, addr, ok := strings.Cut(logs.Text(), "listening addr=")
+	if !ok {
+		t.Fatal(logs.Text())
+	}
+	get := func(path string) string {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, "GET", "http://"+addr+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if res.StatusCode != 200 || err != nil {
+			t.Fatal(res.Status, err)
+		}
+		return string(body)
+	}
+	get("/up")
+	original := get("/first_run")
+	if !strings.Contains(original, "Set up Campfire") {
+		t.Fatal("missing signup")
+	}
+	edit := func(text string) {
+		if err := os.WriteFile(filepath.Join(dir, "web/templates/registration/show.html.grail"), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit("broken {{ data.Missing }}")
+	if !strings.Contains(get("/first_run"), "Add your avatar") || !logs.Scan() || !strings.Contains(logs.Text(), "view reload:") {
+		t.Fatal("missing fallback or diagnostic", logs.Text())
+	}
+	edit("<p>recovered</p>")
+	if !strings.Contains(get("/first_run"), "<p>recovered</p>") {
+		t.Fatal("did not reload repaired template")
+	}
+	socket := subscribeSidebar(t, ctx, db, "http://"+addr)
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	disconnect := readFrame(t, ctx, socket, "disconnect")
+	if disconnect.Reason != "server_restart" || !disconnect.Reconnect {
+		t.Fatal(disconnect)
+	}
+	if _, _, err := socket.Read(ctx); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
+		t.Fatalf("shutdown: %v", err)
+	}
+	for logs.Scan() {
+		t.Log(logs.Text())
+	}
+	if err := logs.Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type frame struct {
+	Type, Reason string
+	Reconnect    bool
+}
+
+func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn, want string) frame {
+	t.Helper()
+	for {
+		var f frame
+		if err := wsjson.Read(ctx, socket, &f); err != nil {
+			t.Fatal(err)
+		}
+		if f.Type == "ping" {
+			continue
+		}
+		if f.Type != want {
+			t.Fatalf("got %q, want %q", f.Type, want)
+		}
+		return f
+	}
+}
+
+func subscribeSidebar(t *testing.T, ctx context.Context, path, origin string) *websocket.Conn {
+	t.Helper()
+	db, err := sqlite.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket, _, err := websocket.Dial(ctx, origin+"/cable", &websocket.DialOptions{
+		HTTPHeader:   http.Header{"Origin": {origin}, "Cookie": {"session_token=" + token}},
+		Subprotocols: []string{actioncable.Protocol},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { socket.CloseNow() })
+	readFrame(t, ctx, socket, "welcome")
+	if err := wsjson.Write(ctx, socket, map[string]string{"command": "subscribe", "identifier": `{"channel":"SidebarChannel"}`}); err != nil {
+		t.Fatal(err)
+	}
+	readFrame(t, ctx, socket, "confirm_subscription")
+	return socket
+}

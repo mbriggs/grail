@@ -1,0 +1,112 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net/http"
+
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/web"
+)
+
+const importsPath = "/account/imports"
+
+const importProgress web.View[*Imports, chat.ImportRun] = "imports/show.html.grail"
+
+type Imports struct {
+	ApplicationController
+	uploads *web.UploadLimit
+}
+
+func (c Imports) actions() web.Actions {
+	c.Paths, c.Heading = "/account/edit", "Bring your past conversations"
+	newPage := web.Page("imports/new", (*Imports).alert)
+	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
+	return web.BindActions(c, web.Methods[*Imports]{
+		New: newPage.Run, Create: (*Imports).Create, Show: (*Imports).Show,
+		Custom: web.Custom[*Imports]{"Retry": (*Imports).Retry},
+	}, web.HTMLOnly)
+}
+
+func (*Imports) Filters() web.Filters[*Imports] {
+	return web.Filters[*Imports]{
+		{Before: (*Imports).requireAdmin},
+		{Before: (*Imports).running, Except: []string{"Show"}},
+		{Before: (*Imports).RequireID, Only: []string{"Show", "Retry"}},
+	}
+}
+
+func (c *Imports) running(ctx context.Context) (web.Response, error) {
+	run, err := chat.RunningImport(ctx, c.DB)
+	if err != nil || run == nil {
+		return nil, err
+	}
+	return web.RedirectTo(web.Paths(importsPath).Show(run.ID), 302), nil
+}
+
+func importStream(r *http.Request) bool {
+	return r.Header.Get("Content-Type") == "application/octet-stream"
+}
+
+func (c *Imports) Create(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	var file *storage.Upload
+	var err error
+	if importStream(r) {
+		release, busy := c.uploads.Try()
+		if busy != nil {
+			return busy, nil
+		}
+		defer release()
+		file, err = storage.SpoolUpload(r.Body, "export", "", math.MaxInt64)
+	} else {
+		header, ok := web.SingleFile(r, "import[export]", math.MaxInt64)
+		if !ok || header == nil {
+			return web.Head(400), nil
+		}
+		file, err = storage.OpenUpload(header)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return c.progress(chat.StartImport(ctx, c.DB, c.UserID, file))
+}
+
+func (c *Imports) Retry(ctx context.Context) (web.Response, error) {
+	return c.progress(chat.RetryImport(ctx, c.DB, c.UserID, c.ResourceID))
+}
+
+func (c *Imports) progress(id int64, err error) (web.Response, error) {
+	return c.moderated(web.Paths(importsPath).Show(id), err)
+}
+
+func (c *Imports) Show(ctx context.Context) (web.Response, error) {
+	run, err := chat.ImportProgress(ctx, c.DB, c.ResourceID)
+	if err != nil {
+		return nil, err
+	}
+	if run.Status == "completed" {
+		path, err := roomPath(chat.FirstRoom(ctx, c.DB, c.UserID))
+		if err != nil {
+			return nil, err
+		}
+		return web.RedirectTo(path, 302), nil
+	}
+	c.Heading = "Importing"
+	if run.Failure == "" {
+		c.Header().Set("Refresh", "60")
+	}
+	return web.RenderView(c, importProgress, run, 200), nil
+}
+
+func (c *Imports) RetryPath(id int64) string { return web.Paths(importsPath).Show(id) + "/retry" }
+
+func (c *Imports) RoomCount(n int64) string {
+	if n == 1 {
+		return "1 room"
+	}
+	return fmt.Sprintf("%d rooms", n)
+}

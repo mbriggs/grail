@@ -1,0 +1,308 @@
+package web_test
+
+import (
+	"context"
+	"errors"
+	"html"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/testdata"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+const importsPath = "/account/imports"
+
+func TestImportAdministration(t *testing.T) {
+	db, admin, member := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	client := webtest.New(t, app, "http://once.test")
+	client.Get(importsPath+"/new", 302)
+	const invalid = importsPath + "/bad"
+	client.Get(invalid, 302)
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
+	fields := url.Values{"authenticity_token": {csrf}}
+	bad := webtest.File{Field: "import[export]", Name: "bad.json", Data: []byte("bad")}
+	client.Post(importsPath, fields, 400)
+	client.Do(webtest.Multipart(t, importsPath, fields, bad, bad), 400)
+	client.Get(importsPath+"/999", 404)
+	client.Get(invalid, 404)
+	client.Post(invalid+"/retry", fields, 404)
+	const show = importsPath + "/1"
+	for range 2 {
+		if loc := client.Do(webtest.Multipart(t, importsPath, fields, bad), 302).Header().Get("Location"); loc != show {
+			t.Fatal(loc)
+		}
+	}
+	if loc := client.Get(importsPath+"/new", 302).Header().Get("Location"); loc != show {
+		t.Fatal(loc)
+	}
+	// A running import takes precedence over looking up the retry target.
+	if loc := client.Post(invalid+"/retry", fields, 302).Header().Get("Location"); loc != show {
+		t.Fatal(loc)
+	}
+	client.Get(invalid+"?id=1", 404)
+	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") != "60" {
+		t.Fatal(p.Body.String())
+	}
+	poll := chat.ImportJobs(db, 1024)
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	p := client.Get(show, 200)
+	if !strings.Contains(html.UnescapeString(p.Body.String()), "This isn't a Slack or Discord export") || p.Header().Get("Refresh") != "" {
+		t.Fatal(p.Body.String())
+	}
+	for range 2 {
+		if loc := client.Post(show+"/retry", fields, 302).Header().Get("Location"); loc != show {
+			t.Fatal(loc)
+		}
+	}
+	run, err := chat.ImportRuns.Find(ctx, db, 1)
+	if err != nil || run.CreatorID != 1 || run.Status != "pending" || run.Failure != "" || run.Attempt != 1 {
+		t.Fatal("retry did not requeue the original import", run, err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending WHERE queue='campfire.import'").Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := db.Exec("UPDATE import_runs SET updated_at=0"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(client.Get(show, 200).Body.String(), "stopped making progress") {
+		t.Fatal("missing stalled retry")
+	}
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	run, err = chat.ImportRuns.Find(ctx, db, run.ID)
+	if err != nil || run.Status != "failed" || run.Failure != "unreadable" || run.Attempt != 2 {
+		t.Fatal("retry did not process the same archive", run, err)
+	}
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	fields.Set("authenticity_token", webtest.Token(t, client.Get("/users/me/profile", 200)))
+	client.Get(show, 403)
+	client.Get(invalid, 403)
+	client.Post(invalid+"/retry", fields, 403)
+	client.Get(importsPath+"/new", 403)
+	client.Post(show+"/retry", fields, 403)
+	client.Do(webtest.Multipart(t, importsPath, fields, bad), 403)
+}
+
+func TestImportUpload(t *testing.T) {
+	db, admin, member := twoReaders(t)
+	t.Setenv("MAX_ATTACHMENT_SIZE", "1MB")
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://once.test")
+	archive := `{"channel":{"id":"100","name":"Ship"},"messages":[]}` + strings.Repeat(" ", 2<<20)
+	submit := func(path, csrf string, code int, read bool) {
+		t.Helper()
+		b := strings.NewReader(archive)
+		r := httptest.NewRequest("POST", path, b)
+		r.Header.Set("Content-Type", "application/octet-stream")
+		r.Header.Set("X-CSRF-Token", csrf)
+		client.Do(r, code)
+		if (b.Len() == 0) != read || (!read && b.Len() != len(archive)) {
+			t.Fatal("remaining bytes", b.Len())
+		}
+	}
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	submit(importsPath, webtest.Token(t, client.Get("/users/me/profile", 200)), 403, false)
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
+	submit(importsPath, "", 403, false)
+	submit("/rooms/1/messages", csrf, 413, false)
+	fields := url.Values{"authenticity_token": {csrf}}
+	file := webtest.File{Field: "import[export]", Name: "export.json", Data: []byte(archive)}
+	client.Do(webtest.Multipart(t, importsPath, fields, file), 413)
+	client.Post(importsPath, url.Values{"authenticity_token": {csrf}, "export": {archive}}, 413)
+	submit(importsPath, csrf, 302, true)
+	submit(importsPath, csrf, 302, false)
+	if worked, err := chat.ImportJobs(db, 1024)(t.Context()); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	client.SetCookie(&http.Cookie{Name: "last_room", Value: "2"})
+	destination := func(want string) {
+		t.Helper()
+		if loc := client.Get(importsPath+"/1", 302).Header().Get("Location"); loc != want {
+			t.Fatalf("completed import redirected to %s, want %s", loc, want)
+		}
+	}
+	destination("/rooms/1")
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	destination("/rooms/2")
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	destination("/")
+}
+
+// Pause after the first byte, once filters have run and the upload owns a slot.
+type duringUpload func()
+
+func (f duringUpload) Read([]byte) (int, error) {
+	f()
+	return 0, io.EOF
+}
+
+func TestOverlappingImports(t *testing.T) {
+	db, admin, _ := twoReaders(t)
+	if err := accounts.CreateBot(t.Context(), db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+		t.Fatal(err)
+	}
+	bot, err := accounts.BotCredentials.Find(t.Context(), db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://once.test")
+	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
+	submit := func(body io.Reader, code int) http.Header {
+		t.Helper()
+		r := httptest.NewRequest("POST", importsPath, body)
+		r.Header.Set("Content-Type", "application/octet-stream")
+		r.Header.Set("X-CSRF-Token", csrf)
+		return client.Do(r, code).Header()
+	}
+	body := func(name string, next duringUpload) io.Reader {
+		return io.MultiReader(strings.NewReader("a"), next, strings.NewReader(name))
+	}
+	role := func(actor, user int64, role string) {
+		t.Helper()
+		if err := accounts.ChangeRole(t.Context(), db, actor, user, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	role(1, 2, "administrator")
+	submit(body(" revoked upload", func() { role(2, 1, "member") }), 403)
+	role(2, 1, "administrator")
+	second := body(" faster upload", func() {
+		unread := strings.NewReader("busy")
+		if h := submit(unread, 503); h.Get("Retry-After") != "1" || unread.Len() != 4 {
+			t.Fatal(h, unread.Len())
+		}
+		// Imports, browser forms and bot messages share both slots.
+		file := webtest.File{Field: "attachment", Name: "note.txt", Data: []byte("hi")}
+		api := webtest.Multipart(t, "/rooms/1/bot/messages", nil, file)
+		api.Body = io.NopCloser(&onRead{api.Body, func() { t.Error("parsed bot upload while both slots were busy") }})
+		api.Header.Set("Authorization", "Bearer "+bot.Key())
+		form := webtest.Multipart(t, importsPath, url.Values{"authenticity_token": {csrf}}, file)
+		for _, r := range []*http.Request{api, form} {
+			w := client.Do(r, 503)
+			if w.Header().Get("Retry-After") != "1" || w.Body.String() != "Uploads busy. Try again.\n" {
+				t.Fatal(w.Header(), w.Body.String())
+			}
+		}
+	})
+	first := body(" slower upload", func() {
+		if h := submit(second, 302); h.Get("Location") != importsPath+"/1" {
+			t.Fatal(h)
+		}
+	})
+	if h := submit(first, 302); h.Get("Location") != importsPath+"/1" {
+		t.Fatal(h)
+	}
+	var runs, jobs int
+	var archive string
+	err = db.QueryRow(`SELECT (SELECT count(*) FROM import_runs), group_concat(data, ''),
+ (SELECT count(*) FROM grail_jobs_pending WHERE queue='campfire.import') FROM import_parts`).Scan(&runs, &archive, &jobs)
+	if err != nil || runs != 1 || archive != "a faster upload" || jobs != 1 {
+		t.Fatal(runs, archive, jobs, err)
+	}
+}
+
+func TestBrowserImports(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, _ := twoReaders(t)
+	poll := chat.ImportJobs(db, 1024)
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ok, err := poll(r.Context()); !ok || err != nil {
+			t.Errorf("import poll %v %v", ok, err)
+			w.WriteHeader(500)
+		}
+	}))
+	defer worker.Close()
+	archive := filepath.Join(t.TempDir(), "discord.zip")
+	if err := os.WriteFile(archive, testdata.BundledDiscord(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "imports", admin, worker.URL, archive)
+	run, err := chat.ImportProgress(t.Context(), db, 3)
+	if err != nil || run.Status != "completed" || run.Source != "discord" || run.RoomsImported != 2 || run.RoomsTotal != 2 {
+		t.Fatal(run, err)
+	}
+	var retained string
+	if err := db.QueryRow("SELECT group_concat(import_run_id) FROM import_parts").Scan(&retained); err != nil || retained != "1" {
+		t.Fatalf("expected only failed archive 1 to remain, got %q (%v)", retained, err)
+	}
+}
+
+func TestImportSubscription(t *testing.T) {
+	db, admin, member := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	subscribe := func(token string) (actioncable.Channel, error) {
+		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		conn, err := app.Sockets.Connect(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(conn.Remote.Close)
+		return conn.Channels["ImportsChannel"](ctx, nil)
+	}
+	if _, err := subscribe(member); !errors.Is(err, actioncable.ErrReject) {
+		t.Fatal(err)
+	}
+	ch, err := subscribe(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ch.Close()
+	log := cable.SQLite{DB: db}
+	if _, err := log.Broadcast(ctx, chat.ImportTopic, []byte("refresh")); err != nil {
+		t.Fatal(err)
+	}
+	// Revoke after a committed notification but before it reaches the socket.
+	if _, err := db.Exec("UPDATE users SET role='member' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	err = ch.Stream(ctx, func(context.Context, any) error {
+		t.Fatal("demoted administrator received a refresh")
+		return nil
+	})
+	if !errors.Is(err, actioncable.ErrReject) {
+		t.Fatal(err)
+	}
+}

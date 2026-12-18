@@ -2,152 +2,115 @@ package chat
 
 import (
 	"context"
-	"crypto/rand"
-	"errors"
-	"fmt"
+	"database/sql"
+	"encoding/json"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
-// A Visit belongs to one subscription and the membership it authorized.
-// Rejoining a room never restores a previously revoked visit.
-type Visit struct {
-	key                             string
-	session, membership, room, user int64
+// Each subscription owns its row. A late close cannot disconnect another
+// tab, and a removed membership cannot be renewed after the user rejoins.
+func Enter(ctx context.Context, db *sql.DB, token string, room int64) (Visit, error) {
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Visit, error) {
+		now := time.Now()
+		v := Visit{RoomID: room}
+		err := tx.QueryRowContext(ctx, `INSERT INTO visits(room_id,user_id,session_id,present_until,retire_at)
+ SELECT m.room_id,m.user_id,s.id,?,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id
+ JOIN memberships m ON m.user_id=u.id WHERE m.room_id=? AND s.token_digest=?
+ AND s.expires_at>? AND u.status='active' AND u.role<>'bot'
+ RETURNING id,user_id`, now.Add(time.Minute).UnixMicro(), room, accounts.TokenDigest(token), now.Unix()).Scan(&v.ID, &v.UserID)
+		if err != nil {
+			return Visit{}, err
+		}
+		return v, v.read(ctx, tx)
+	})
 }
 
-func (s Session) RoomMembership(room int64) record.Relation[Membership] {
-	sessions := Sessions.Where(Sessions.ID.Eq(s.ID), Sessions.UserID.Eq(s.UserID))
-	active := Users.Where(Users.Status.Eq("active"), Users.ID.InQuery(Sessions.UserID.SelectFrom(sessions)))
-	return Memberships.Where(Memberships.RoomID.Eq(room), Memberships.UserID.InQuery(Users.ID.SelectFrom(active)))
-}
-
-func (s Session) Visit(ctx context.Context, db record.DB, room int64) (Visit, error) {
-	m, err := s.RoomMembership(room).First(ctx, db)
+func (v Visit) read(ctx context.Context, tx *sqlite.Tx) error {
+	n, err := Memberships.Where(Memberships.RoomID.Eq(v.RoomID), Memberships.UserID.Eq(v.UserID), Memberships.UnreadAt.IsNotNull()).UpdateAll(ctx, tx, Memberships.UnreadAt.Null())
 	if err != nil {
-		return Visit{}, err
+		return err
 	}
-	return Visit{key: rand.Text(), session: s.ID, membership: m.ID, room: room, user: s.UserID}, nil
-}
-
-func (v Visit) Allowed(ctx context.Context, db record.DB) (bool, error) {
-	s := Session{ID: v.session, UserID: v.user}
-	return s.RoomMembership(v.room).Where(Memberships.ID.Eq(v.membership)).Exists(ctx, db)
-}
-
-func disconnected() record.Predicate[Membership] {
-	active := RoomConnections.Where(RoomConnections.Activity.Eq("present"), RoomConnections.ExpiresAt.Expr().GtExpr(arel.ClockTimestamp[*RoomConnection]()))
-	return Memberships.ID.NotInQuery(RoomConnections.MembershipID.SelectFrom(active))
-}
-
-func ReadTopic(user int64) string   { return fmt.Sprintf("user:%d:reads", user) }
-func (v Visit) TypingTopic() string { return fmt.Sprintf("room:%d:typing", v.room) }
-
-// Renew only while the original session and membership are still active.
-// Overlapping tabs have separate keys. Repeated actions on one tab are idempotent.
-func (v Visit) renew(ctx context.Context, tx pgx.Tx, activity string) error {
-	tag, err := tx.Exec(ctx, `INSERT INTO room_connections(id,membership_id,session_id,activity,expires_at)
- SELECT $1,m.id,s.id,$4::text,clock_timestamp()+CASE WHEN $4='typing' THEN interval '5 seconds' ELSE interval '60 seconds' END
- FROM memberships m JOIN users u ON u.id=m.user_id JOIN sessions s ON s.user_id=u.id
- WHERE m.id=$2 AND s.id=$3 AND u.status='active'
- ON CONFLICT(id) DO UPDATE SET expires_at=excluded.expires_at WHERE room_connections.activity=excluded.activity`, v.key, v.membership, v.session, activity)
-	if err == nil && tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	// A notification can arrive even when another tab cleared the badge.
+	// Timestamp the read while this transaction still excludes new posts.
+	read, err := json.Marshal(struct {
+		Room    int64   `json:"room_id"`
+		At      float64 `json:"at"`
+		Refresh bool    `json:"refresh"`
+	}{v.RoomID, float64(time.Now().UnixMicro()) / 1e6, n != 0})
+	if err != nil {
+		return err
 	}
+	_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, DirectoryTopic(v.UserID), read)
 	return err
 }
 
-// Present clears the unread marker and tells the user's other tabs after commit.
-// Refresh only extends a lease and does not acknowledge new messages.
-func (v Visit) Present(ctx context.Context, db record.DB) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if _, err := (User{ID: v.user}).lockConversation(ctx, tx, v.room); err != nil {
+func (v Visit) Present(ctx context.Context, db *sql.DB) error {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		if err := v.renew(ctx, tx, true); err != nil {
 			return err
 		}
-		if err := v.renew(ctx, tx, "present"); err != nil {
-			return err
-		}
-		_, err := Memberships.Where(Memberships.ID.Eq(v.membership), Memberships.UnreadAt.IsNotNull()).UpdateAll(ctx, tx, Memberships.UnreadAt.Null())
-		if err != nil {
-			return err
-		}
-		return broadcastRead(ctx, tx, v.user, v.room, v.membership)
+		return v.read(ctx, tx)
 	})
 }
 
-func (v Visit) Refresh(ctx context.Context, db record.DB) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return v.renew(ctx, tx, "present") })
+// Heartbeats extend presence without acknowledging unread messages.
+// An absent tab must explicitly return before it can renew.
+func (v Visit) Refresh(ctx context.Context, db *sql.DB) error {
+	return v.renew(ctx, db, false)
 }
 
-func (v Visit) Typing(ctx context.Context, db record.DB) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if err := v.renew(ctx, tx, "typing"); err != nil {
-			return err
-		}
-		return cable.Publish(ctx, tx, v.TypingTopic())
+func (v Visit) renew(ctx context.Context, db sqlite.DB, present bool) error {
+	now := time.Now()
+	var id int64
+	return sqlite.ScanRow(ctx, db, `UPDATE visits SET present_until=? WHERE id=? AND user_id=? AND room_id=?
+ AND (? OR present_until IS NOT NULL) AND EXISTS (
+ SELECT 1 FROM sessions s JOIN users u ON s.user_id=u.id
+ WHERE s.id=visits.session_id AND s.expires_at>? AND u.status='active')
+ RETURNING id`, []any{now.Add(time.Minute).UnixMicro(), v.ID, v.UserID, v.RoomID, present, now.Unix()}, &id)
+}
+
+func (v Visit) Absent(ctx context.Context, db *sql.DB) error {
+	_, err := Visits.Where(Visits.ID.Eq(v.ID)).UpdateAll(ctx, db, Visits.PresentUntil.Null())
+	return err
+}
+
+func (v Visit) Leave(ctx context.Context, db *sql.DB) error {
+	_, err := Visits.Where(Visits.ID.Eq(v.ID)).DeleteAll(ctx, db)
+	return err
+}
+
+// TrimVisits reclaims subscriptions that missed Leave. A missed heartbeat
+// alone is reversible, even when the tab is explicitly absent.
+func TrimVisits(ctx context.Context, db *sql.DB, limit int) (int64, error) {
+	deadline := Visits.RetireAt
+	expired := Visits.Where(deadline.Lte(time.Now().Unix()))
+	// Leave SQLite's writer available when the sweep is idle.
+	if due, err := expired.Exists(ctx, db); err != nil || !due {
+		return 0, err
+	}
+	page := expired.Order(deadline.Asc()).Limit(limit)
+	return Visits.Where(Visits.ID.InQuery(Visits.ID.SelectFrom(page))).DeleteAll(ctx, db)
+}
+
+// Shared rooms preserve the first unread timestamp. Direct conversations
+// refresh the sidebar on every unread post. Notify only changed memberships.
+func (m Message) markUnread(ctx context.Context, tx *sqlite.Tx) error {
+	batch, err := sqlite.Collect(ctx, tx, `UPDATE memberships SET unread_at=?1
+ WHERE room_id=?2 AND user_id<>?3 AND involvement<>'invisible'
+ AND (unread_at IS NULL OR (SELECT type FROM rooms WHERE id=?2)='Rooms::Direct')
+ AND NOT EXISTS (SELECT 1 FROM room_presences v
+ WHERE v.room_id=?2 AND v.user_id=memberships.user_id AND v.present_until>=?1 AND v.expires_at>?4)
+ RETURNING user_id`, []any{m.CreatedAt, m.RoomID, m.CreatorID, m.CreatedAt / 1_000_000}, func(row sqlite.Row) (cable.Broadcast, error) {
+		var user int64
+		err := row.Scan(&user)
+		return directoryRefresh(user), err
 	})
-}
-
-func (v Visit) Leave(ctx context.Context, db record.DB) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		var activity string
-		err := tx.QueryRow(ctx, "DELETE FROM room_connections WHERE id=$1 RETURNING activity", v.key).Scan(&activity)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil || activity != "typing" {
-			return err
-		}
-		return cable.Publish(ctx, tx, v.TypingTopic())
-	})
-}
-
-type Typist struct {
-	ID      int64     `json:"id"`
-	Name    string    `json:"name"`
-	Expires time.Time `json:"-"`
-}
-
-// Typists folds multiple editors for a user into one indicator.
-func (v Visit) Typists(ctx context.Context, db record.DB) ([]Typist, error) {
-	rows, err := db.Query(ctx, `SELECT u.id,u.name,max(c.expires_at) FROM memberships m
- JOIN users u ON u.id=m.user_id JOIN room_connections c ON c.membership_id=m.id
- WHERE m.room_id=$1 AND u.status='active' AND c.activity='typing' AND c.expires_at>statement_timestamp()
- AND EXISTS (SELECT 1 FROM memberships viewer JOIN users actor ON actor.id=viewer.user_id
- JOIN sessions s ON s.user_id=actor.id WHERE viewer.id=$2 AND actor.status='active' AND s.id=$3)
- GROUP BY u.id ORDER BY u.id`, v.room, v.membership, v.session)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Typist])
-}
-
-// AllowedVisits returns one decision per input, including repeated visits.
-// Check the original membership and session even if the user has rejoined.
-func AllowedVisits(ctx context.Context, db record.DB, visits []Visit) ([]bool, error) {
-	sessions, users := make([]int64, len(visits)), make([]int64, len(visits))
-	rooms, memberships := make([]int64, len(visits)), make([]int64, len(visits))
-	for i, v := range visits {
-		sessions[i], users[i], rooms[i], memberships[i] = v.session, v.user, v.room, v.membership
-	}
-	rows, err := db.Query(ctx, `SELECT v.ord FROM
- unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::bigint[])
- WITH ORDINALITY v(session_id,user_id,room_id,membership_id,ord)
- JOIN sessions s ON s.id=v.session_id AND s.user_id=v.user_id
- JOIN users u ON u.id=v.user_id AND u.status='active'
- JOIN memberships m ON m.id=v.membership_id AND m.room_id=v.room_id AND m.user_id=v.user_id`, sessions, users, rooms, memberships)
-	if err != nil {
-		return nil, err
-	}
-	allowed := make([]bool, len(visits))
-	var ord int64
-	_, err = pgx.ForEachRow(rows, []any{&ord}, func() error {
-		allowed[ord-1] = true
-		return nil
-	})
-	return allowed, err
+	return (cable.SQLite{DB: tx}).BroadcastBatch(ctx, batch)
 }

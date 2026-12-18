@@ -1,62 +1,75 @@
 package web
 
 import (
-	"net/http"
+	"context"
+	"html/template"
 	"net/url"
+	"strings"
 
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/web"
 )
 
-func (a *app) searches(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	ctx := r.Context()
-	term, err := chat.SearchTerm(r.URL.Query().Get("q"))
-	if err != nil {
-		http.Error(w, chat.ErrSearch.Error(), http.StatusUnprocessableEntity)
-		return
-	}
-	var p page
-	p.Cursor.Search = term
-	p.Viewer = *s.User
-	p.Messages, err = s.User.SearchMessages(ctx, a.db, term)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	recent, err := s.User.RecentSearches().All(ctx, a.db)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	if err := p.prepareBodies(ctx, a.db, a.links); err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	if err := web.Send(ctx, w, func(out http.ResponseWriter) error {
-		out.Header().Set("Content-Type", "text/html; charset=utf-8")
-		return p.search(out, web.Token(r), recent)
-	}); err != nil {
-		web.Failure(w, r, err)
-	}
+type Searches struct{ ApplicationController }
+
+var searchCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
+
+func (c *Searches) SearchCards(posts []chat.Post) (template.HTML, error) {
+	return searchCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
 }
 
-func (a *app) saveSearch(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	term, err := s.User.RecordSearch(r.Context(), a.db, r.PostForm.Get("q"))
-	if inputMessage(err, chat.ErrSearch) != "" {
-		http.Error(w, chat.ErrSearch.Error(), http.StatusUnprocessableEntity)
-		return
-	}
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	http.Redirect(w, r, "/searches?q="+url.QueryEscape(term), http.StatusSeeOther)
+func (c Searches) actions() web.Actions {
+	c.Heading = "Search"
+	index := web.Page("searches/index", (*Searches).Index).WithLayout("layouts/rooms")
+	c.Views = loadViews(index, searchCard)
+	return web.BindActions(c, web.Methods[*Searches]{
+		Index:  index.Run,
+		Create: (*Searches).Create,
+		Custom: web.Custom[*Searches]{"Clear": (*Searches).Clear},
+	}, web.HTMLOnly)
 }
 
-func (a *app) clearSearches(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	if err := s.User.ClearSearches(r.Context(), a.db); err != nil {
-		web.Failure(w, r, err)
-		return
+type results struct {
+	Exit   string
+	Input  string
+	Query  string
+	Recent []accounts.Search
+	Posts  []chat.Post
+}
+
+func (c *Searches) Index(ctx context.Context) (results, error) {
+	exit, err := c.backToRoom(ctx)
+	if err != nil {
+		return results{}, err
 	}
-	http.Redirect(w, r, "/searches", http.StatusSeeOther)
+	page := results{Input: c.Query.Get("q"), Exit: exit}
+	if query := chat.SearchQuery(page.Input); strings.TrimSpace(query) != "" {
+		page.Query = query
+	}
+	page.Posts, err = chat.SearchMessages(ctx, c.DB, c.UserID, page.Query, c.Request.Host)
+	if err != nil {
+		return results{}, err
+	}
+	page.Recent, err = accounts.RecentSearches(ctx, c.DB, c.UserID)
+	return page, err
+}
+
+func (c *Searches) Create(ctx context.Context) (web.Response, error) {
+	raw, err := web.ParamText(c.Request, "q")
+	if err != nil {
+		return web.Head(400), nil
+	}
+	query := chat.SearchQuery(raw)
+	if err := accounts.RecordSearch(ctx, c.DB, c.UserID, query); err != nil {
+		return nil, err
+	}
+	return web.RedirectTo("/searches?q="+url.QueryEscape(query), 302), nil
+}
+
+func (c *Searches) Clear(ctx context.Context) (web.Response, error) {
+	if err := accounts.ClearSearches(ctx, c.DB, c.UserID); err != nil {
+		return nil, err
+	}
+	return web.RedirectTo("/searches", 302), nil
 }

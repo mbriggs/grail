@@ -125,13 +125,13 @@ two controller types and a standalone partial without request access.
 
 ## Campfire replacement
 
-Use [the fresh SQLite app](../examples/once/README.md) and the locked
+Use [Campfire on SQLite](../examples/campfire/README.md) and the locked
 Once Campfire checkout at `8a58768a38d3`. Rails Campfire defines the
 application’s behavior. Read its routes, implementation and tests, then
 check the underlying Rails and Solid behavior. Justify departures against
 Grail’s design and evidence from the application.
 
-Derive each application invariant from Rails Campfire. The old Go port
+Derive each application invariant from Rails Campfire. The [PostgreSQL fixture](../internal/campfirepg/README.md)
 can suggest test cases. Keep its checks running until cutover and record
 any independent Grail guarantees as framework tests.
 
@@ -145,33 +145,33 @@ any independent Grail guarantees as framework tests.
 - [ ] Check real microphone capture on Firefox and Safari, and voice
   and MP4 playback in Safari. `safaridriver` refused a WebDriver session
   because Allow Remote Automation is disabled. [Synthetic capture and
-  playback](../examples/once/README.md#check-media-playback) cover
+  playback](../examples/campfire/README.md#check-media-playback) cover
   Firefox and Playwright WebKit.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [x] Replay queued mail, push and bot delivery, including failed writes,
-  worker shutdown and [SQLite restore](../examples/once/cmd/backup/mail_test.go).
+  worker shutdown and [SQLite restore](../examples/campfire/cmd/backup/mail_test.go).
 - [x] Audit [local worker recovery](../COVERAGE.md#campfire-worker-recovery)
   for imports, media, room cleanup, moderation and retention. Keep offsite
   backup durability and live provider reconciliation separate in the audit.
 - [x] Check [boot and operator recovery](../COVERAGE.md#campfire-boot-and-operator-recovery)
-  against all [7 boot cases](../examples/once/testdata/boot-cases.txt)
-  and the [console reset](../examples/once/testdata/script-cases.txt).
-- [x] Reconcile the [3 mailer cases](../examples/once/testdata/mailer-cases.txt),
-  [11 script policy cases](../examples/once/testdata/integration-cases.txt) and
-  [5 upload guard cases](../examples/once/testdata/middleware-cases.txt).
-- [x] Reconcile the [31 channel cases](../examples/once/testdata/channel-cases.txt),
+  against all [7 boot cases](../examples/campfire/testdata/boot-cases.txt)
+  and the [console reset](../examples/campfire/testdata/script-cases.txt).
+- [x] Reconcile the [3 mailer cases](../examples/campfire/testdata/mailer-cases.txt),
+  [11 script policy cases](../examples/campfire/testdata/integration-cases.txt) and
+  [5 upload guard cases](../examples/campfire/testdata/middleware-cases.txt).
+- [x] Reconcile the [31 channel cases](../examples/campfire/testdata/channel-cases.txt),
   including presence cleanup after membership revocation.
-- [x] Reconcile the [47 helper cases](../examples/once/testdata/helper-cases.txt)
+- [x] Reconcile the [47 helper cases](../examples/campfire/testdata/helper-cases.txt)
   for rendered messages, editing and media. File references use local IDs.
-- [x] Compare the [119 library cases](../examples/once/testdata/lib-cases.txt)
+- [x] Compare the [119 library cases](../examples/campfire/testdata/lib-cases.txt)
   and exercise TIFF, AVIF and HEIC previews in a separate Go application.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
-- [ ] Finish auditing the 994 mapped [Once cases](../examples/once/testdata/inventory.rb)
+- [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
-  [375 controller cases](../examples/once/testdata/controller-cases.txt),
-  [303 model cases](../examples/once/testdata/model-cases.txt) and
-  [92 system cases](../examples/once/testdata/system-cases.txt).
+  [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
+  [303 model cases](../examples/campfire/testdata/model-cases.txt) and
+  [92 system cases](../examples/campfire/testdata/system-cases.txt).
   Review [PostgreSQL test leads](../tools/testlog/testdata/campfire.txt)
   against Rails Campfire. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.
@@ -179,5 +179,5 @@ any independent Grail guarantees as framework tests.
   framework suites at cutover.
   They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
   from SQLite. Run on PostgreSQL as well as SQLite. Compare application
-  code, generated code, query counts and build costs. Replace the old
-  tree and update its links only after the cutover checks pass.
+  code, generated code, query counts and build costs. Remove the PostgreSQL
+  fixture and its links only after the cutover checks pass.

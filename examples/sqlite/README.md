@@ -902,7 +902,7 @@ All handles in this process share two image decode slots. Uploads stream
 to disk before waiting. Cached thumbnails need no slot. Canceling the
 context stops a queued decode. A running decoder finishes normally.
 Size each process for decoder scratch space as well as pixels. A single
-[Campfire JPEG preview](../campfire/PORT.md) allocated 244 MB in total.
+[Campfire JPEG preview](../../internal/campfirepg/PORT.md) allocated 244 MB in total.
 Peak memory depends on the image, live requests and garbage collection.
 
 An authorized catalog import can supply a reader and the expected SHA-256

@@ -213,8 +213,8 @@ message, look them up together and intersect mentions with room membership
 before notifying anyone. Repeated mentions keep their positions in the
 message while the recipient list contains each eligible user once.
 
-The [two-type trial](examples/campfire/web/inline_test.go) used one query
-and [Rails accepted the Go-signed GlobalIDs](examples/campfire/testdata/inline.rb).
+The [two-type trial](internal/campfirepg/web/inline_test.go) used one query
+and [Rails accepted the Go-signed GlobalIDs](internal/campfirepg/testdata/inline.rb).
 It compared labels and recipients only. Keep `richtext.Parse` unchanged
 while testing the full Campfire edit and render cycle. Choose the public
 API once the trial shows where the sanitizer and application need to
@@ -278,11 +278,11 @@ if changes.Changed(Users.PasswordDigest) {
 
 Save returns a fresh record with a clean revision. Keeping previous
 revisions on every saved record would impose a cost even when unused.
-The [Campfire regression](examples/campfire/profile_test.go) shows that
+The [Campfire regression](internal/campfirepg/profile_test.go) shows that
 a refreshed row can include a concurrent password reset. Changes attributes
 only the caller's edits. For actual transitions, compare a locked original
 with the returned row using Diff. Keep authorization checks under lock,
-as in [Campfire profiles](examples/campfire/chat/profile.go).
+as in [Campfire profiles](internal/campfirepg/chat/profile.go).
 
 ### D12. Declare permitted fields in the controller
 
@@ -306,7 +306,7 @@ over a computed insert default. A failed Apply returns the original value.
 Check the error before saving.
 
 [Stockroom](examples/store/web/patch.go) passes the permitted edit into
-the transaction. [Campfire](examples/once/web/account.go) applies its
+the transaction. [Campfire](examples/campfire/web/account.go) applies its
 selection to a zero value with `web.Permitted`. Both keep HTTP out of
 params. See [D116](#d116-how-does-a-write-accept-json-and-forms).
 
@@ -384,7 +384,7 @@ saved, err := messages.Save(ctx, db, edited)
 
 A caller cannot invoke Save on recent. This avoids guessing how an
 inequality should affect creation. Pass `messages.Relation` to helpers
-requiring a concrete relation, as [Campfire search](examples/campfire/chat/search.go)
+requiring a concrete relation, as [Campfire search](internal/campfirepg/chat/search.go)
 does. The [compiler tests](recordgen/association_test.go) check both adapters.
 
 ### D20. Grail owns conventions and lifecycle
@@ -540,7 +540,7 @@ Remove `web.Flash` and accept the source break. Keep `web.FlashStore[T]`
 for encrypted, typed messages. Campfire can keep its screen-specific
 display codes in application code.
 
-[Campfire](examples/campfire/profile_test.go) reproduced a profile notice
+[Campfire](internal/campfirepg/profile_test.go) reproduced a profile notice
 appearing in an account tab when both screens consumed the same cookie.
 The SQLite port reproduced the same failure in `TestProfileCredentials`.
 Rails sweeps messages on the next participating request. Keep that
@@ -1044,13 +1044,13 @@ The form preserves submitted text and can still validate the other
 fields. Apply returns the original on failure. Keep passwords outside
 echoing fields. A new column cannot expand a selection.
 
-[Invitation checkboxes](examples/campfire/PORT.md#account-settings)
+[Invitation checkboxes](internal/campfirepg/PORT.md#account-settings)
 accept the hidden fallback alone or followed by the checked value.
 Reject extra values, reversed pairs and repeated ordinary scalars.
 For a partial edit, `Apply` also accepts a single boolean scalar. Only
 a boolean field can consume the hidden and checked pair.
 
-Use `WithCheckboxes()` for [partial switch forms](examples/once/web/account.go).
+Use `WithCheckboxes()` for [partial switch forms](examples/campfire/web/account.go).
 Once sends the inverse of the stored value in a hidden field. Grail sends
 the actual checked state using the Rails checkbox helper convention.
 One selection option keeps the ordered pair check out of four controller
@@ -1063,7 +1063,7 @@ remain unmeasured.
 reads both maps of a parsed body because text values alone cannot expose
 file collisions. A collision rejects the entire edit. Keep JSON null
 distinct from omission for nullable fields.
-[Campfire member lists](examples/campfire/PORT.md#filtering-closed-room-members)
+[Campfire member lists](internal/campfirepg/PORT.md#filtering-closed-room-members)
 accept repeated IDs and require at least one member. Rails' hidden blank
 adds an invalid ID. A separate presence marker avoids that extra element
 but serves no purpose when both absence and an empty list fail.
@@ -1223,15 +1223,15 @@ HTML keeps the escaped label. A helper error
 discards the whole render. Editor includes authorized tokens. Stored returns
 canonical markup and search text derived from that markup, using a caller
 supplied placeholder to separate words. Keep errors on all three outputs
-because the [reader](examples/campfire/PORT.md#inline-readers) reparses
-the source. Retaining parsed nodes [cost more memory](examples/campfire/PORT.md#inline-lookup-memory).
+because the [reader](internal/campfirepg/PORT.md#inline-readers) reparses
+the source. Retaining parsed nodes [cost more memory](internal/campfirepg/PORT.md#inline-lookup-memory).
 
-[Campfire](examples/campfire/PORT.md#signed-message-workflow) authorizes
+[Campfire](internal/campfirepg/PORT.md#signed-message-workflow) authorizes
 again inside the write transaction. Its index uses # because a space
 fails the standalone message constraint and U+FFFC joined adjacent words
 under PostgreSQL's C locale. This sacrifices name searches to avoid
-stale labels in snippets. [Replay](examples/campfire/PORT.md#replaying-a-mention)
-shares the raw message load. [Concurrent delivery](examples/campfire/PORT.md#concurrent-mention-delivery)
+stale labels in snippets. [Replay](internal/campfirepg/PORT.md#replaying-a-mention)
+shares the raw message load. [Concurrent delivery](internal/campfirepg/PORT.md#concurrent-mention-delivery)
 closes the group before reading room visibility. Already waiting callers
 share that lookup. A replay during lookup starts again, so a revoked
 mention cannot inherit the earlier snapshot. Each recipient still needs
@@ -1252,7 +1252,7 @@ no HTTP request. [Stockroom](examples/store/inventory/mailer.go) uses
 once for capture, preview and delivery. The action supplies the receiver,
 data and envelope to `views.Render`. Both formats must compile for an
 action name. For a single format, pass the complete template filename,
-as in [Campfire](examples/campfire/chat/verification.go) with
+as in [Campfire](internal/campfirepg/chat/verification.go) with
 `invitation_mailer/verification.text.grail`. A filename selects exactly
 one binding even when its sibling exists. Rails discovers the available
 templates. Grail keeps the selected formats fixed across reloads so a
@@ -1325,7 +1325,7 @@ identical parts picked new MIME boundaries. Three shuffled race runs read
 the mixed rows through a typed projection with `coalesce(html, '')` and
 nullable attachments. The old All projection returned only plain text in
 both layouts. The [Stockroom](examples/store/store_test.go) and
-[Campfire](examples/campfire/invitation_test.go) commands now share a
+[Campfire](internal/campfirepg/invitation_test.go) commands now share a
 [text reader](mailer/deliveries/mailbox.go) that streams plain alternatives without loading
 attachment data. The [installed migration](job/migrations/002_delivery_parts.sql)
 adds nullable fields. [Upgrade tests](mailer/capture_test.go) keep old and new
@@ -1500,7 +1500,7 @@ reconnect. A signed stream name identifies the room but grants no access.
 Rejecting a room leaves other subscriptions live. Revoking the session
 ends the socket.
 
-[Campfire](examples/campfire/web/cable.go) implements both lifetimes with
+[Campfire](internal/campfirepg/web/cable.go) implements both lifetimes with
 private structs and ordinary [connection](actioncable/server.go) and
 [channel](actioncable/channel.go) callbacks. Keep the [connection and
 channel lifetimes](COVERAGE.md#application-cable) explicit. For a retained
@@ -1674,7 +1674,7 @@ database diagnostics in the rendered message.
 
 Preserve the native failure when ownership is uncertain. Neither the
 form allowlist nor a revision diff establishes causality. A normalized
-[Campfire address](examples/campfire/profile_test.go) can stay unchanged.
+[Campfire address](internal/campfirepg/profile_test.go) can stay unchanged.
 Even a submitted, changed value can be rewritten by a BEFORE trigger
 that leaves no statement context. A matching schema, table, SQLSTATE
 and rule name still cannot distinguish that case from invalid input.
@@ -1790,7 +1790,7 @@ publish cached content or leak a staged response.
 
 [Stockroom](examples/store/web/products.go) passes its controller to
 `notices.Commit(c, c.Request, &flash)` before returning a redirect.
-[Campfire](examples/campfire/web/profile.go) expires an alert in the page
+[Campfire](internal/campfirepg/web/profile.go) expires an alert in the page
 action. Both use `Header() http.Header`, the part of http.ResponseWriter
 needed to stage cookies. This also lets after filters edit the rendered
 headers without giving a filter a second way to send a body. Fetch the
@@ -1905,7 +1905,7 @@ version can identify every input to expensive rendering. Both allow
 private storage with mandatory revalidation. Keep no-store for pages
 that must never be retained.
 
-For example, [Campfire](examples/campfire/web/messages.go) checks room
+For example, [Campfire](internal/campfirepg/web/messages.go) checks room
 access and builds the visible message cards before checking the ETag.
 Include paging controls, edit permissions, resolved mentions and the
 digests of the pinned timeline and article templates. Changing an author
@@ -1919,7 +1919,7 @@ failed render from committing a validator. The [measured cost](docs/view-study.m
 is extra work on a miss in exchange for avoiding both template executions
 on a hit. The validator skips no authorization or database reads.
 
-The [SQLite port](examples/once/web/messages.go) reads a fresh database
+The [SQLite port](examples/campfire/web/messages.go) reads a fresh database
 snapshot and shares only bounded, viewer-independent HTML. Once uses
 a persistent SQLite observer, serialized records and per-page render
 locks. [Four concurrent reads](COVERAGE.md#campfire-message-page-costs)
@@ -2303,7 +2303,7 @@ The UUID selects the file and grants no permission.
 Campfire keeps one file per message. Its ordinary download URL follows
 edits, so storing that URL could show replacement bytes. A message
 timestamp changes on unrelated edits. A sequence can reuse identifiers
-after a migration rollback. The [upsert](examples/campfire/chat/attachment.go)
+after a migration rollback. The [upsert](internal/campfirepg/chat/attachment.go)
 takes the database's fresh UUID only when the original or preview changes.
 A rename keeps the reference and updates its label. This costs one UUID
 and unique index per file and an extra request when quoting a file.
@@ -2349,7 +2349,7 @@ with the worker when they can overlap. A hard delete cannot leave rows
 behind an immediate foreign key. Keep database cascades where the
 application needs immediate cleanup.
 
-[Campfire](examples/campfire/chat/administration.go) instead revokes
+[Campfire](internal/campfirepg/chat/administration.go) instead revokes
 memberships immediately and queues the room ID. The worker locks the
 room and checks for new members before deleting it. A generated callback
 could not infer whether to preserve a rejoined room or remove a fixed
@@ -2505,7 +2505,7 @@ depends on other parameters in the statement and whether pgx can encode
 the array. The caller chooses explicitly. A package function avoids
 adding a method to every generated column.
 
-[Campfire](examples/campfire/chat/administration.go) uses the predicate
+[Campfire](internal/campfirepg/chat/administration.go) uses the predicate
 for a room-scoped delete and the [grant](#d80-how-should-a-query-expose-a-write).
 Empty input is a domain error before deletion. See the
 [measurements and limits](COVERAGE.md#large-room-memberships).
@@ -3131,7 +3131,7 @@ Bot credentials and edit rights are checked before parsing. Reserving
 a shared upload slot at that point bounds temporary file use by bots.
 A slow bot can occupy a slot for the duration of the upload.
 
-Campfire owns the SQLite schema. A [part](examples/once/chat/files.go)
+Campfire owns the SQLite schema. A [part](examples/campfire/chat/files.go)
 is at most 1 MiB. This adds one generated table and a statement per
 part on write and sequential read. It preserves atomic message creation,
 broadcast and cleanup without a separate object store. A slow reader
@@ -3305,7 +3305,7 @@ unmeasured.
 
 Once extends Rails schema load and migration tasks because its Ruby
 dump omits SQLite triggers. Grail's SQL dump includes the triggers.
-Keep the counter invariant in [Campfire's database package](examples/once/db/counts.go).
+Keep the counter invariant in [Campfire's database package](examples/campfire/db/counts.go).
 The migration supplies both the original definitions and the repair
 script. Checking at startup also catches later damage without adding
 application hooks to the CLI. Use worker check after a table rebuild.
@@ -3354,7 +3354,7 @@ before running the callback.
 The application changes remove seven production lines overall, the
 framework ten. No generated code changes. Both paths reuse the same
 transaction and savepoint SQL, without probing the connection. Only the
-outer commit runs commit callbacks. [Creation faults](examples/once/chat/creation_test.go)
+outer commit runs commit callbacks. [Creation faults](examples/campfire/chat/creation_test.go)
 and [callback histories](record/history_test.go) check both rollback
 boundaries. Build time, artifact size and allocations remain unmeasured.
 
@@ -3463,7 +3463,7 @@ Keep content negotiation explicit at the mount or in a filter.
 The fourth trial generated a binding method on each controller and
 reused typed pages for layout and frame overrides. It also registered
 an exported helper as a custom action. No route exposed it. Discovery
-could not infer that [Bots](examples/once/web/bots.go) shares one form
+could not infer that [Bots](examples/campfire/web/bots.go) shares one form
 between New and Edit and one Save method between Create and Update.
 Before reconsidering generation, compare the complete handwritten
 setup for views, layouts, paths and action selection in Campfire and
@@ -3528,7 +3528,7 @@ Inventory replaces two one-line SQL calls. Campfire adds a 30-line
 command and shares its database path with boot. One optional function
 adds 35 framework lines and 133 test lines across both packages.
 Generated code stays unchanged. Build size, time and allocations remain
-unmeasured. [Recovery checks](examples/once/cmd/backup/main_test.go)
+unmeasured. [Recovery checks](examples/campfire/cmd/backup/main_test.go)
 exercise a concurrent writer and a duplicate destination.
 
 Check the destination and its SQLite sidecars before copying and again

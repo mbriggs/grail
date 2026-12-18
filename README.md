@@ -100,8 +100,7 @@ and use port 3001 in the links. Stop the server before changing Go code.
 ## Examples and development
 
 Try [Stockroom](examples/store/README.md) for subscriptions and restock mail,
-[Campfire](examples/campfire/README.md) for PostgreSQL chat,
-[Campfire on SQLite](examples/once/README.md) for the fresh port in progress or
+[Campfire](examples/campfire/README.md) for SQLite chat or
 [SQLite inventory](examples/sqlite/README.md) for embedded workflows.
 
 Run `bin/verify` for the required simulations or `bin/verify full` for

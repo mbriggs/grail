@@ -9,7 +9,7 @@ alone settles the choice.
 
 [Stockroom's form](../examples/store/web/templates/products/_editor.html.grail)
 needs a builder scoped to its children, escaped submitted values and
-errors. [Campfire's timeline](../examples/campfire/web/templates/_timeline.html.grail)
+errors. [Campfire's timeline](../internal/campfirepg/web/templates/_timeline.html.grail)
 needs cheap repetition, fragment reuse and correct URL construction.
 Upstream Campfire's rooms/show.html.erb also relies on nested partials
 contributing navigation and a footer before the layout runs.
@@ -78,7 +78,7 @@ this one shape. It gives a reason to investigate repeated formatting
 and reflection if a real request profile calls for it. It supplies no
 evidence for generating every page.
 
-[Benchmarks](../examples/campfire/web/render_cost_test.go) on Go 1.27.3,
+[Benchmarks](../internal/campfirepg/web/render_cost_test.go) on Go 1.27.3,
 darwin/arm64, 18-core M5 Pro, load average 1.18–2.13 at the endpoints.
 Run each pass in a fresh process so clearing the LRU between runs does
 not preserve the previous map capacity. Numbers below are medians and
@@ -86,7 +86,7 @@ ranges across five passes. No race instrumentation during timing.
 
 ```sh
 for pass in 1 2 3 4 5; do
-  go test ./examples/campfire/web -run '^$' -bench '^Benchmark(TimelineRender|RoomLoad|MessageViewLoad)$' -benchmem -benchtime=2048x
+  go test ./internal/campfirepg/web -run '^$' -bench '^Benchmark(TimelineRender|RoomLoad|MessageViewLoad)$' -benchmem -benchtime=2048x
 done
 ```
 
@@ -140,10 +140,10 @@ zero Go lines. Normal build archives from `go list -export` measured
 1,062,238 bytes for internal/view and 130,500,036 for Campfire web.
 The latter includes the rest of the application web package.
 
-[The Chrome test](../examples/campfire/web/reload_test.go) writes a
+[The Chrome test](../internal/campfirepg/web/reload_test.go) writes a
 temporary editable template, navigates to a local server that explicitly
 reloads the room set, waits for DOMContentLoaded and reads the heading.
-Run `go test -v -count=1 ./examples/campfire/web -run '^TestBrowserRoomReload$'`
+Run `go test -v -count=1 ./internal/campfirepg/web -run '^TestBrowserRoomReload$'`
 with GRAIL_PLAYWRIGHT set. Five interleaved edits per kind after warmup
 took 17.14 ms (16.81–19.07) for a literal, 17.16 (17.01–17.43) for a
 field, 15.84 (14.68–17.29) for a rejected typo and 16.66 (14.61–17.74)
@@ -153,7 +153,7 @@ and the expected heading without injected elements. Assets are blocked.
 This excludes a file watcher, browser paint and application startup.
 
 The shipped app embeds its views. Five unique heading edits to room.view
-via `go build -overlay` on ./examples/campfire after one warmup took
+via `go build -overlay` on ./internal/campfirepg after one warmup took
 4.578 s (4.484–4.606), with the marker verified in each binary. This
 measures a build through link only. The explicit reload experiment
 demonstrates the potential feedback loop without promising it in the CLI.
@@ -260,7 +260,7 @@ reflection on a busy timeline.
 
 ## What actually repeats in Campfire?
 
-After the review, a test overlay rendered the [timeline](../examples/campfire/web/templates/_timeline.html.grail)
+After the review, a test overlay rendered the [timeline](../internal/campfirepg/web/templates/_timeline.html.grail)
 with 40 loaded messages, two authors, 20 edit links, escaped names and
 rich text. Each operation checked the full output. The article contains
 URLs, nested templates and rich HTML, so the proposed restricted executor
@@ -431,7 +431,7 @@ Campfire's profile and message editor saved no lines. The profile
 sections and all 16 editor page and frame cases passed under the race
 detector. There were no SQL, generated code or template changes.
 
-Run `go test -run '^$' -bench '^BenchmarkProfileRender$' -benchmem -count=5 -benchtime=300ms ./examples/campfire/web`
+Run `go test -run '^$' -bench '^BenchmarkProfileRender$' -benchmem -count=5 -benchtime=300ms ./internal/campfirepg/web`
 with and without the overlay. Median warm render times on macOS arm64
 were 8.11 and 8.33 µs for an empty profile and 55.3 and 57.9 µs for
 50 rooms, explicit snapshot first. Both paths took 129 and 1,192
@@ -453,14 +453,14 @@ once when constructing the request receiver.
 Keep the current expression subset. The two applications exercise
 field selection, named loops, boolean guards, method calls, partials and
 typed blocks. Campfire keeps file classification in
-[AudioFile](../examples/campfire/web/files.go) and combines paging and
-search state in [messageList](../examples/campfire/web/message_view.go).
+[AudioFile](../internal/campfirepg/web/files.go) and combines paging and
+search state in [messageList](../internal/campfirepg/web/message_view.go).
 Neither needs more expression syntax.
 
-The [attachment check](../examples/campfire/web/message_view_test.go)
+The [attachment check](../internal/campfirepg/web/message_view_test.go)
 mutates the real audio branch in `templates/_file.view`. A separate Go
 test overlay applied the same mutations to the previous
-[html/template](../examples/campfire/web/testdata/message_views.html)
+[html/template](../internal/campfirepg/web/testdata/message_views.html)
 with the existing audioFile function registered. Each row below used
 a fresh parse. For the direct Go check, a call passing m.ByteSize to
 ApplicationHelper{}.AudioFile failed compilation at the argument.
@@ -644,14 +644,14 @@ Rails' `navigation_helper.rb` builds the button and passes its contents
 to `form_tag`. The tests in `navigation_helper_test.rb` cover block
 content, destinations and token behavior. Upstream Campfire's
 `messages/boosts/_boost.html.erb` supplies data attributes, an icon and
-screen-reader text. Compare a single call for [sign out](../examples/campfire/web/templates/room.html.grail)
+screen-reader text. Compare a single call for [sign out](../internal/campfirepg/web/templates/room.html.grail)
 with a form wrapper around an ordinary button for the boost case.
 At that point Stockroom's shared fields inferred PATCH from the record
 ID while Campfire wrote overrides by hand.
 
 ### Local submission trial
 
-[Sign out](../examples/campfire/web/templates/room.html.grail) uses
+[Sign out](../internal/campfirepg/web/templates/room.html.grail) uses
 `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`. The
 [Stockroom editor](../examples/store/web/templates/products/_editor.html.grail)
 passes the destination and method through the same [submission policy](../web/submission.go)
@@ -664,7 +664,7 @@ The first two sites cost 65 net framework lines and 10 net application
 lines. No generated code, public Go types or database statements changed.
 The editor needs an extra Go method to choose POST or PATCH. Keep the
 helpers internal while evaluating reuse. In particular, Campfire's
-[boost controls](../examples/campfire/web/assets/boosts.js) live outside
+[boost controls](../internal/campfirepg/web/assets/boosts.js) live outside
 cached markup and submit dynamically chosen destinations. A form in each
 shared card would break the viewer isolation contract.
 
@@ -787,7 +787,7 @@ context. General HTML validity remains the author’s responsibility.
 ## Public action dispatch
 
 [Stockroom](../examples/store/web/routes.go) binds action methods directly
-and keeps its ID guard. [Campfire](../examples/campfire/web/profile.go)
+and keeps its ID guard. [Campfire](../internal/campfirepg/web/profile.go)
 prepares the viewer before dispatch. Both use the public controller and
 response types. A generated controller uses the same path, with a small
 adapter from Show to its existing page template. Template execution now
@@ -813,7 +813,7 @@ this change and says little about successful writes.
 ## Request dispatch trial
 
 [Stockroom Show](../examples/store/web/products.go) returns one product.
-[Campfire Profile](../examples/campfire/web/profile.go) returns the viewer
+[Campfire Profile](../internal/campfirepg/web/profile.go) returns the viewer
 and their rooms. Each action receives its own controller and explicit
 context. The profile template no longer needs Campfire's shared page.
 Stockroom Create and Update return a response for rejected input, stale
@@ -1003,8 +1003,8 @@ until the layout and partial trials demonstrate what they can remove.
 
 ### Room list loops
 
-Like upstream Campfire's Users::ProfilesController, the [profile action](../examples/campfire/web/profile.go)
-partitions rooms before rendering. The [template](../examples/campfire/web/templates/profile.html.grail)
+Like upstream Campfire's Users::ProfilesController, the [profile action](../internal/campfirepg/web/profile.go)
+partitions rooms before rendering. The [template](../internal/campfirepg/web/templates/profile.html.grail)
 iterates twice over short lists of links. Each room appears in one list.
 The old layout walked the full room list twice and tested the kind each time.
 The new layout receives one rendered body. No query or generated code changed.
@@ -1020,7 +1020,7 @@ A typed helper block captures the current iteration values when it runs.
 
 An overlay compared the profile body with the templates at `fcf2850`
 for every list length from zero through 50, including HTML-sensitive names.
-All 51 matched byte for byte. [BenchmarkProfileRender](../examples/campfire/web/profile_test.go)
+All 51 matched byte for byte. [BenchmarkProfileRender](../internal/campfirepg/web/profile_test.go)
 includes grouping, rendering and the response recorder. It excludes the
 database. Medians of three 400 ms samples on an M5 Pro follow.
 
@@ -1064,7 +1064,7 @@ public Go types, generated files or database calls. The tradeoff is
 additional syntax to learn. Keep these operators confined to conditions.
 
 Three 400 ms runs on the M5 Pro included all four combinations of
-[profile sections](../examples/campfire/web/profile_test.go) in tests.
+[profile sections](../internal/campfirepg/web/profile_test.go) in tests.
 For 50 rooms, evaluating length and greater-than through separate
 template calls took 48.79 µs and 1,167 allocations. Once the compiler
 has checked the operand, template truth already answers whether its
@@ -1111,7 +1111,7 @@ The original error remains wrapped. A template ending in a non-text
 context can lack a node, in which case only the enclosing template is
 known. Runtime errors still use the expanded program's positions.
 
-`go test ./examples/campfire/web -run '^$' -bench '^BenchmarkMessageViewLoad$' -benchmem`
+`go test ./internal/campfirepg/web -run '^$' -bench '^BenchmarkMessageViewLoad$' -benchmem`
 loads a fresh set of room templates with warm process caches. On Go 1.27.3
 darwin/arm64, three alternating 400 ms runs with the compiler from
 `e9efdfe` overlaid gave median 665 → 667 µs, 798,096 → 819,101 bytes and
@@ -1120,8 +1120,8 @@ validation. Rendering, generated code, public API and database calls
 are unchanged. This excludes file watching, rebuilds and browser time.
 
 Upstream Campfire passes two collections to its membership partial.
-The [Grail profile](../examples/campfire/web/templates/profile.html.grail)
-uses two loops with one [link partial](../examples/campfire/web/templates/_membership.html.grail).
+The [Grail profile](../internal/campfirepg/web/templates/profile.html.grail)
+uses two loops with one [link partial](../internal/campfirepg/web/templates/_membership.html.grail).
 Only link presentation is covered here. The Rails involvement controls
 are separate work. [Live Action View](../internal/view/partial_rails_test.go)
 checks the nested rendering and conditional yield behavior against the
@@ -1134,7 +1134,7 @@ same fixture as the local scope tests.
 | Campfire profile, 50 rooms | 46.70 µs, 46,549 B, 1,127 allocations | 48.00 µs, 46,710 B, 1,128 allocations |
 
 Medians of three 400 ms runs on the M5 Pro. Run
-`go test -run '^$' -bench 'EditorBlock|CreateRejected|ProfileRender' -benchmem -benchtime=400ms -count=3 ./examples/store/web ./examples/campfire/web`.
+`go test -run '^$' -bench 'EditorBlock|CreateRejected|ProfileRender' -benchmem -benchtime=400ms -count=3 ./examples/store/web ./internal/campfirepg/web`.
 Stockroom's original handwritten template still took 8.29 µs and 189
 allocations. The main saving came from deleting the Go panel callback
 and intermediate buffers. The two applications lost 16 Go lines and
@@ -1187,10 +1187,10 @@ The stream still checks session and room membership before delivery.
 A shared helper could still read globals. The receiver check only limits
 what a template can reach through its inputs.
 
-[The comparison](../examples/campfire/web/message_view_test.go) uses
+[The comparison](../internal/campfirepg/web/message_view_test.go) uses
 the preceding html/template definitions as a byte oracle. Both paths use
 the same emoji formatter. Run
-`go test -run '^$' -bench '^BenchmarkMessageViews$' -benchmem -benchtime=400ms -count=3 ./examples/campfire/web`.
+`go test -run '^$' -bench '^BenchmarkMessageViews$' -benchmem -benchtime=400ms -count=3 ./internal/campfirepg/web`.
 Medians on Go 1.27.3, M5 Pro, against e86fba7 follow.
 
 | Fixture | Time before → after | Bytes/op | Allocations/op |
@@ -1233,7 +1233,7 @@ through ActionController with the reference bundle. This covers static
 choices at registration. Rails' dynamic layout callbacks and per-action
 filters are outside this test.
 
-Run `go test -run '^$' -bench '^BenchmarkProfileRender$' -benchmem -benchtime=300ms -count=3 ./examples/campfire/web`.
+Run `go test -run '^$' -bench '^BenchmarkProfileRender$' -benchmem -benchtime=300ms -count=3 ./internal/campfirepg/web`.
 Against b169db4 on Go 1.27.3, M5 Pro, median render times moved from
 4.50 to 4.44 µs empty and 48.89 to 48.80 µs with 50 rooms. Allocations
 stayed at 69 and 1,128 respectively. Three alternating warm rebuilds
@@ -1246,8 +1246,8 @@ missing-layout handling into shared rendering.
 
 ## Named content
 
-[Campfire's profile](../examples/campfire/web/templates/profile.html.grail)
-sets a title before its [layout](../examples/campfire/web/templates/layouts/profile.html.grail)
+[Campfire's profile](../internal/campfirepg/web/templates/profile.html.grail)
+sets a title before its [layout](../internal/campfirepg/web/templates/layouts/profile.html.grail)
 runs. Both use one receiver per render. The [document head](#campfire-document-head) now uses a typed partial. The typed
 page, its partials and the chosen layout compile into one snapshot.
 Missing convention candidates can fall back. A read error, broken
@@ -1306,7 +1306,7 @@ discards them together with the staged status, redirect and cookie.
 Handlers that write directly to the network still need a complete render
 before committing headers.
 
-Against `296e6aa`, [BenchmarkProfileResponse](../examples/campfire/web/profile_test.go)
+Against `296e6aa`, [BenchmarkProfileResponse](../internal/campfirepg/web/profile_test.go)
 includes grouping rooms, composing the layout and sending the staged
 response to an HTTP recorder. It excludes middleware and SQL. Median
 bytes per request fell from 17,785 to 13,643 with zero rooms and from
@@ -1357,7 +1357,7 @@ when helper behavior changes. Dynamic Go calls and globals are invisible
 to static dependency tracking. A stateless receiver alone cannot establish
 that input is safe to share.
 
-[Campfire](../examples/campfire/PORT.md#message-caching) hashes the JSON
+[Campfire](../internal/campfirepg/PORT.md#message-caching) hashes the JSON
 encoding of its display projection. This assumes valid UTF-8 from the
 database. The same Go loop prepares articles for search and timelines.
 Broadcasts use the same article renderer. The page pins one snapshot for
@@ -1365,7 +1365,7 @@ the list and articles. Edit controls and anchored messages bypass the
 article cache. Existing parsed text caching stays in place. Section
 writes, layout selection and token generation belong outside shared work.
 
-Run `go test -run '^$' -bench '^BenchmarkMessageViews$' -benchmem -benchtime=400ms -count=3 ./examples/campfire/web`.
+Run `go test -run '^$' -bench '^BenchmarkMessageViews$' -benchmem -benchtime=400ms -count=3 ./internal/campfirepg/web`.
 Medians on Go 1.27.3, M5 Pro, with the same benchmark overlaid on 50e9756.
 The miss workload changes every ID on each iteration. No database or
 socket I/O is included.
@@ -1392,15 +1392,15 @@ and SQL are unchanged.
 
 Upstream Campfire's `rooms/show/_composer.html.erb` contributes to
 `content_for :footer`. Its application layout yields that section.
-In Grail the [editor](../examples/campfire/web/templates/_editor.html.grail)
-appends two deferred scripts between the [room's](../examples/campfire/web/templates/room.html.grail)
-timeline and composer dependencies. The [layout](../examples/campfire/web/templates/layouts/messages.html.grail)
+In Grail the [editor](../internal/campfirepg/web/templates/_editor.html.grail)
+appends two deferred scripts between the [room's](../internal/campfirepg/web/templates/room.html.grail)
+timeline and composer dependencies. The [layout](../internal/campfirepg/web/templates/layouts/messages.html.grail)
 emits them in encounter order. Standalone editing needs just the editor
 pair. A matching Turbo Frame reuses the same form without contributing
 scripts or rendering a layout. This solves a placement problem that
 profile navigation never had.
 
-[BenchmarkRoomDocument](../examples/campfire/web/document_test.go) compares
+[BenchmarkRoomDocument](../internal/campfirepg/web/document_test.go) compares
 the former templates with the typed documents on Go 1.27.3, M5 Pro.
 Medians of three 400 ms runs include rendering the common head and
 timeline. The viewer owns all 40 articles, bypassing shared fragments.
@@ -1511,14 +1511,14 @@ Destroy redirect, while Turbo requests receive an append or remove.
 
 We tried all six actions with `web.BindActions`, a session and room
 filter and a member ID filter. A second version retained
-[the two typed guards](../examples/campfire/web/messages.go) shared by
+[the two typed guards](../internal/campfirepg/web/messages.go) shared by
 boosts and streamed file routes. Both pin the view set before session
 lookup, prepare the visible articles once and use the same existence
 query to distinguish a missing room from an empty timeline. The old
 handlers selected a snapshot after database reads and loaded the entire
 room for that check.
 
-[BenchmarkTimelineRequest](../examples/campfire/web/timeline_bench_test.go)
+[BenchmarkTimelineRequest](../internal/campfirepg/web/timeline_bench_test.go)
 includes the HTTP router, session, PostgreSQL reads, 40 messages,
 rendering and validator check. Two 200-request samples per case on Go
 1.27.3 darwin/arm64, M5 Pro, using in-place overlays against c5e76d2.
@@ -1537,7 +1537,7 @@ downloads. They use `web.Send` for the single-message wrapper and
 finish rendering the timeline before `web.ServePrivate` computes its ETag.
 Compile time was not isolated. The short runs do not establish a speedup.
 
-[The reload test](../examples/campfire/web/reload_test.go) changes both
+[The reload test](../internal/campfirepg/web/reload_test.go) changes both
 the article and timeline during session lookup. The original handler
 returned the new markers on the first GET. Both alternatives keep the
 old tree, then a request with the previous validator gets both markers
@@ -1547,14 +1547,14 @@ render the HTTP response cannot roll back an already committed message.
 
 ## Timeline revalidation
 
-The [timeline](../examples/campfire/web/messages.go) resolves the user,
+The [timeline](../internal/campfirepg/web/messages.go) resolves the user,
 room access, message page, visible references and emoji on every read.
 The strong ETag covers the resulting display values, paging and both
 [fragment digests](../internal/view/fragment.go) in the request snapshot.
 An author rename can invalidate the result without touching a message.
 An out-of-range JSON timestamp falls back to hashing the rendered bytes.
 
-[BenchmarkTimelineRequest](../examples/campfire/web/timeline_bench_test.go)
+[BenchmarkTimelineRequest](../internal/campfirepg/web/timeline_bench_test.go)
 uses 40 editable messages and PostgreSQL over a Unix socket.
 Three consecutive runs of 200 requests per case on Go 1.27.3 darwin/arm64,
 M5 Pro, before (f66ce41) and after the change, including session lookup.
@@ -1616,9 +1616,9 @@ compiler memory or rebuild latency.
 
 ## Campfire document head
 
-The [message](../examples/campfire/web/templates/layouts/messages.html.grail)
-and [profile](../examples/campfire/web/templates/layouts/profile.html.grail)
-layouts render the same [head](../examples/campfire/web/templates/layouts/_head.html.grail).
+The [message](../internal/campfirepg/web/templates/layouts/messages.html.grail)
+and [profile](../internal/campfirepg/web/templates/layouts/profile.html.grail)
+layouts render the same [head](../internal/campfirepg/web/templates/layouts/_head.html.grail).
 As in Action View's `TemplateRenderer#render_with_layout`, the page
 runs first so the layout sees the title and deferred scripts. Each
 layout passes its token to the head. The profile uses the same request
@@ -1628,14 +1628,14 @@ Previously, the layouts called a Go helper that rendered the head through
 a separate html/template set and returned trusted HTML. The typed layout
 now captures the head and its asset references in its own snapshot.
 Older pages still use html/template. Both engines read one
-[static asset list](../examples/campfire/web/templates/layouts/_assets.html.grail).
+[static asset list](../internal/campfirepg/web/templates/layouts/_assets.html.grail).
 Keep it free of expressions. Each engine owns its own document opening,
 title escaping and metadata. This repeats three lines of boilerplate
 and keeps script order identical. The legacy templates change on rebuild.
 
 Medians of five 300 ms runs on Go 1.27.3 darwin/arm64, Apple M5 Pro,
 against 2a721bd. Run `BenchmarkProfileResponse` and the typed cases of
-`BenchmarkRoomDocument` in `examples/campfire/web` with `-benchmem`.
+`BenchmarkRoomDocument` in `internal/campfirepg/web` with `-benchmem`.
 The profile fixture has no request token. The room fixture includes a
 token and renders editable messages outside the fragment cache.
 
@@ -1653,8 +1653,8 @@ are unchanged. These runs exclude rebuilds and database work.
 
 ## Campfire search and single messages
 
-The [single message](../examples/campfire/web/templates/single.html.grail)
-renders the same timeline partial as the room. [Search](../examples/campfire/web/templates/searches.html.grail)
+The [single message](../internal/campfirepg/web/templates/single.html.grail)
+renders the same timeline partial as the room. [Search](../internal/campfirepg/web/templates/searches.html.grail)
 gets a message list and recent searches. Both use the messages layout.
 This removes the two html/template calls across engines and binds each
 document to the snapshot that rendered its cards. The standalone timeline
@@ -1662,7 +1662,7 @@ still has its own validator and the same response bytes. Search now puts
 its masked form token in the head as well. Single messages have no forms
 and receive no token.
 
-[BenchmarkListPages](../examples/campfire/web/document_test.go) compares
+[BenchmarkListPages](../internal/campfirepg/web/document_test.go) compares
 the previous templates with typed entries in the same binary. Both write
 to fresh buffers with editable messages. The medians below cover five
 300 ms runs with `-benchmem` on Go 1.27.3 darwin/arm64. These measurements

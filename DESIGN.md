@@ -70,7 +70,8 @@ Choose how to deliver each [framework capability](DECISIONS.md#d20-grail-owns-co
 In [Stockroom](examples/store), `main.go` wires dependencies, `web/` calls
 domain operations in `inventory/`, and `inventory/records.gen.go` reflects
 the schema built from `db/migrate/`. [Campfire](examples/campfire) uses
-`chat/` as its domain package. Neither domain imports the HTTP handlers.
+separate packages for accounts, chat, imports and link previews.
+Domain packages never import HTTP handlers.
 
 | Packages | Responsibility and boundary | Database support today |
 |---|---|---|
@@ -106,8 +107,8 @@ the write when it can change concurrently.
 A controller can serve several resources. Regenerating a join code needs
 only a create handler for `POST /account/join_code`. In [Campfire](examples/campfire/web/messages.go),
 listing and posting share a signed-in user and room ID. Editing and
-[downloading files](examples/campfire/web/files.go) add a message ID.
-The [domain write](examples/campfire/chat/message.go) checks membership
+[downloading files](examples/campfire/web/attachments.go) add a message ID.
+The [domain write](examples/campfire/chat/messages.go) checks membership
 inside the transaction. Share preparation only where missing, forbidden
 and invalid inputs have the same handling.
 

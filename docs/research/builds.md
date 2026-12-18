@@ -173,7 +173,7 @@ expensive even with the smaller API.
 ## Campfire domain packages
 
 The shop can keep one records package. Campfire uses the same generator
-with [two owners](../../examples/once/grail.json) under D100. Chat imports
+with [two owners](../../examples/campfire/grail.json) under D100. Chat imports
 accounts. Push targeting and webhook delivery stay with chat because
 they need message rendering, membership and revocation checks. Accounts
 owns the lifetime of credentials and devices. Registration still grants

@@ -1,219 +1,469 @@
-// The outbox lives outside the replaceable timeline. Only a server card
-// carries a message ID or participates in pagination and read receipts.
-if (latest && conversation.dataset.stream) {
-  const outgoing = document.querySelector("#outgoing")
-  const field = composer.querySelector(".editable")
-  const plain = composer.querySelector("textarea")
-  const upload = composer.querySelector('input[type="file"]')
-  const alert = composer.querySelector('[role="alert"]')
-  const editor = field.hidden ? plain : field
-  let sending = Promise.resolve()
+import {Turbo} from "./frames.js"
+import {voiceNotes} from "./recording.js"
+import {edit, editorFor, previewType} from "./editor.js"
 
-  // A tab may be shared across logins. Keep only text for this login
-  // and room, never serialized markup, upload data or form credentials.
-  const prefix = "campfire:draft:"
-  const scope = prefix + composer.dataset.draftScope + ":"
-  const key = scope + document.querySelector("#typing").dataset.room
+// Keep the native form usable until the editor module has loaded.
+export function compose(timeline, beginPost, signal) {
+  timeline.addEventListener("turbo:frame-load", event => edit(event.target))
+  timeline.querySelectorAll("turbo-frame").forEach(edit)
+  const field = document.getElementById("composer")
+  // If typing started during a slow module fetch, leave the form intact.
+  if (field.value || document.activeElement === field) return
+  const form = field.form
+  form.id = "composer-frame"
+  const toggle = form.querySelector("[aria-pressed]")
+  const status = form.querySelector("[role=status]")
+  const key = `composer-draft-${timeline.dataset.viewer}-${timeline.dataset.room}`
+  const touch = navigator.maxTouchPoints > 0 || "ontouchstart" in window
+  const editor = editorFor(field, timeline.dataset)
+  previews(editor)
 
-  function draftText() {
-    return field.hidden ? plain.value : field.innerText
+  const draft = composerDraft(key, editor, status)
+  // Resume typing on desktop. Leave the first Tab for skip navigation on
+  // an empty composer, and keep the reader's place on a permalink.
+  if (!touch && timeline.dataset.anchor === "0" && !location.hash && editor.hasAttribute("value")) {
+    editor.addEventListener("lexxy:initialize", () => {
+      if (document.activeElement !== document.body || editor.isBlank) return
+      editor.focus()
+      editor.selection.placeCursorAtTheEnd()
+    }, {once:true})
+  }
+  field.replaceWith(editor)
+  const desktop = matchMedia("(min-width: 40em) and (any-hover: hover) and (pointer: fine)")
+  toggle.hidden = !desktop.matches
+  desktop.addEventListener("change", () => {
+    toggle.hidden = !desktop.matches
+    if (toggle.hidden) toolbar(false)
+  }, {signal})
+  timeline.dataset.replies = ""
+  timeline.addEventListener("click", event => {
+    if (!event.target.matches(".reply")) return
+    if (!editor.isBlank && !confirm("Replace your unsent draft with this reply?")) return
+    editor.value = quote(event.target.closest("article"))
+    editor.focus()
+    editor.selection.placeCursorAtTheEnd()
+  })
+
+  function toolbar(show) {
+    toggle.setAttribute("aria-pressed", show)
+    form.classList.toggle("formatting", show)
+  }
+  toggle.onclick = () => {
+    toolbar(!form.classList.contains("formatting"))
+    editor.focus()
   }
 
-  function saveDraft() {
-    try {
-      const text = draftText()
-      if (text.trim()) sessionStorage.setItem(key, text)
-      else sessionStorage.removeItem(key)
-    } catch {
-      // Storage can be disabled or full. Editing and sending still work.
-    }
-  }
+  document.addEventListener("keydown", event => {
+    if (event.key !== "ArrowUp" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+    // Leave arrows in other controls (including inline edits) to their owners.
+    if (event.target !== document.body && !editor.contains(event.target)) return
+    if (event.isComposing || editor.hasOpenPrompt || !editor.isBlank || !document.getElementById("later").hidden) return
+    const mine = timeline.querySelectorAll(`[data-creator="${timeline.dataset.viewer}"]`)
+    const message = mine[mine.length - 1]
+    if (!message) return
+    event.preventDefault()
+    const draft = message.querySelector("textarea, lexxy-editor, .edit-close")
+    if (draft) draft.focus()
+    else message.querySelector(".edit-message").click()
+  }, {capture:true, signal})
 
-  try {
-    for (const name of Object.keys(sessionStorage)) {
-      if (name.startsWith(prefix) && !name.startsWith(scope)) sessionStorage.removeItem(name)
-    }
-    const draft = sessionStorage.getItem(key)
-    if (draft && !field.textContent && !plain.value) {
-      if (field.hidden) plain.value = draft
-      else {
-        field.innerText = draft
-        if (document.activeElement === field) getSelection().collapse(field, field.childNodes.length)
-      }
-    }
-  } catch {
-    // Browsers can deny access even to the sessionStorage getter.
-  }
-  editor.addEventListener("input", saveDraft)
-
-  // Only jump from a blank live composer to the author's last saved card.
   editor.addEventListener("keydown", event => {
-    if (event.key !== "ArrowUp" || event.defaultPrevented || event.isComposing || event.repeat ||
-        event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
-    if (running || pending || outbox.childElementCount || upload.files.length ||
-        draftText().trim() || document.querySelector("#timeline .anchor")) return
-    const me = document.querySelector("#typing").dataset.user
-    const mine = document.querySelectorAll(`#timeline > article[data-creator="${me}"]`)
-    const edit = mine[mine.length - 1]?.firstElementChild.querySelector("a[href$='/edit']")
-    if (edit) {
+    if (event.key !== "Enter" || touch || event.isComposing || editor.hasOpenPrompt) return
+    if (event.metaKey || event.ctrlKey || (!event.shiftKey && !form.classList.contains("formatting"))) {
       event.preventDefault()
-      edit.click()
+      event.stopPropagation()
+      form.requestSubmit()
     }
-  })
+  }, true)
 
-  function warn(message) {
-    alert.textContent = message
-    alert.hidden = false
+  deliver({timeline, editor, form, status, beginPost, signal, draft, resetToolbar: () => toolbar(false)})
+}
+
+function composerDraft(key, editor, status) {
+  // A denied storage permission or full quota must not disable posting.
+  function storage(operation) {
+    try { return operation(localStorage) } catch {
+      status.textContent = "Draft storage is unavailable."
+    }
+  }
+  let saved = storage(store => store.getItem(key))
+  // Only an automatic recovery carries the POST identity. Ordinary
+  // drafts are editor HTML, including edits that undo back to the original.
+  let recovery
+  if (saved?.startsWith("{")) {
+    try { recovery = JSON.parse(saved) } catch { /* Ignore a damaged recovery. */ }
+  }
+  if (saved) editor.setAttribute("value", recovery?.submitted ?? saved)
+  editor.addEventListener("lexxy:change", () => {
+    if (editor.value !== recovery?.submitted) recovery = null
+    save()
+  })
+  function save(ifCurrent = false) {
+    storage(store => {
+      if (ifCurrent && store.getItem(key) !== saved) return
+      // Another tab may have saved a newer draft while this one sent.
+      if (editor.isBlank) {
+        if (store.getItem(key) === saved) store.removeItem(key)
+        saved = null
+      } else {
+        saved = recovery ? JSON.stringify(recovery) : editor.value
+        store.setItem(key, saved)
+      }
+    })
   }
 
-  // Only the live outbox can split a selection into independent requests.
-  const limit = 8
-  const list = document.createElement("div")
-  list.className = "attachments"
-  upload.closest("label").after(list)
-  upload.multiple = true
-  let selected = []
-
-  function select(files) {
-    const overflow = files.length > limit
-    if (overflow) files = selected
-    selected = files.sort((a, b) => a.name.localeCompare(b.name))
-    const transfer = new DataTransfer()
-    list.replaceChildren()
-    if (selected.length > 1) list.append("Text will be sent separately.")
-    for (const [index, file] of selected.entries()) {
-      transfer.items.add(file)
-      const remove = document.createElement("button")
-      remove.type = "button"
-      remove.textContent = "Remove " + file.name
-      remove.onclick = () => select(selected.filter((_, i) => i !== index))
-      list.append(remove)
+  return {
+    restore(id, submitted) {
+      recovery = {id, submitted}
+      editor.value = submitted
+    },
+    release(id, delivered) {
+      if (!recovery || recovery.id !== id) return
+      const clear = delivered && editor.value === recovery.submitted
+      recovery = null
+      if (clear) editor.value = ""
+      else save(true)
     }
-    upload.files = transfer.files
-    alert.hidden = true
-    if (overflow) warn("Choose up to eight files at a time.")
   }
+}
 
-  upload.addEventListener("change", () => select(upload.files.length ? [...selected, ...upload.files] : []))
-  document.addEventListener("dragover", event => {
-    if (!event.dataTransfer.types.includes("Files")) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = composer.inert ? "none" : "copy"
-  })
-  document.addEventListener("drop", event => {
-    if (!event.dataTransfer.files.length) return
-    event.preventDefault()
-    if (!composer.inert) select([...selected, ...event.dataTransfer.files])
-  })
+// The server has not resolved attachments or checked links yet. Copy only
+// text and formatting from the inert draft, including after a reload.
+function pendingBody(body, submitted, text) {
+  body.textContent = text
+  if (!submitted) return
+  body.dataset.emojiOnly = /^(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}|\uFE0F)+$/u.test(text.trim())
+  const template = document.createElement("template")
+  template.innerHTML = submitted
+  for (const node of template.content.querySelectorAll("*")) {
+    if (!node.matches("p,br,strong,b,em,i,s,del,u,code,pre,h1,blockquote,cite,ol,ul,li,table,thead,tbody,tr,th,td,span,a")) return
+    const clean = node.ownerDocument.createElement(node.localName === "a" ? "span" : node.localName)
+    while (node.firstChild) clean.append(node.firstChild)
+    node.replaceWith(clean)
+  }
+  body.replaceChildren(template.content)
+}
 
-  function snapshot(file, includeText) {
-    const body = new FormData(composer)
-    if (file) body.set(upload.name, file)
-    else body.delete(upload.name)
-    const text = includeText ? draftText() : ""
-    if (file && !text.trim()) body.delete(plain.name)
-    const nodes = includeText ? Array.from(field.childNodes) : []
-    const card = outgoing.content.firstElementChild.cloneNode(true)
-    const bytes = crypto.getRandomValues(new Uint8Array(16))
-    card.dataset.clientMessageId = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
-    body.set("message[client_message_id]", card.dataset.clientMessageId)
-    card.querySelector("p").textContent = text
-    if (file) card.querySelector("small").textContent = file.name
-    outbox.append(card)
-    outbox.scrollTop = outbox.scrollHeight
-
-    function fail(message) {
-      const status = card.querySelector("span")
-      status.setAttribute("role", "alert")
-      status.textContent = message
-      card.querySelector("div").hidden = false
-      const [restore, dismiss] = card.querySelectorAll("button")
-      restore.hidden = composer.hasAttribute("data-unavailable")
-      dismiss.onclick = () => card.remove()
-      restore.onclick = () => {
-        if (draftText().trim() || upload.files.length) {
-          warn("Clear the current draft before restoring another message.")
-          return
-        }
-        if (file) select([file])
-        field.replaceChildren(...nodes)
-        if (field.hidden) plain.value = text
-        saveDraft()
-        alert.hidden = true
-        card.remove()
-        editor.focus()
+function deliver({timeline, editor, form, status, beginPost, signal, draft, resetToolbar}) {
+  // Keep speculative messages out of the paged, server-owned timeline.
+  const outbox = document.getElementById("outbox")
+  const sounds = new Set(outbox.dataset.sounds.split(" "))
+  const deliveryWarning = "Could not confirm delivery. Check the room before resending."
+  const pending = new Map()
+  new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.dataset?.creator === timeline.dataset.viewer) acknowledge(node.dataset.clientMessageId)
       }
     }
-    return {body, card, fail, file}
+  }).observe(timeline, {childList:true})
+
+  function acknowledge(id) {
+    dismiss(id, true)
   }
 
-  async function post({body, card, fail, file}) {
-    if (composer.hasAttribute("data-unavailable")) return fail("This room is unavailable.")
+  function dismiss(id, delivered = false) {
+    draft.release(id, delivered)
+    const entry = pending.get(id)
+    if (!entry) return
+    entry.item.remove()
+    pending.delete(id)
+    if (status.textContent === deliveryWarning && !outbox.querySelector("[data-unconfirmed]")) status.textContent = ""
+  }
+
+  function show(id, submitted, text) {
+    const item = document.getElementById("pending-message").content.firstElementChild.cloneNode(true)
+    item.dataset.clientMessageId = id
+    const command = submitted && /^\/play (\w+)$/.exec(text.trim())
+    const body = item.querySelector(".lexxy-content")
+    const playing = command && sounds.has(command[1])
+    if (playing) body.textContent = "Playing " + command[1] + "…"
+    else pendingBody(body, submitted, text)
+    pending.set(id, {item, submitted, text, playing})
+    outbox.append(item)
+    return item
+  }
+
+  function markFailed(id, item) {
+    item.classList.add("message--failed")
+    const entry = pending.get(id)
+    if (entry?.playing) item.querySelector(".lexxy-content").textContent = entry.text
+  }
+
+  function failed(id, item, submitted, reason) {
+    if (reason) item.querySelector(".lexxy-content").textContent += reason
+    else {
+      item.dataset.unconfirmed = ""
+      status.textContent = deliveryWarning
+    }
+    markFailed(id, item)
+    const [restore, close] = item.querySelectorAll("button")
+    close.hidden = false
+    close.onclick = () => dismiss(id)
+    item.querySelector("progress")?.remove()
+    if (submitted === null) return
+    restore.hidden = false
+    restore.onclick = () => {
+      if (!editor.isBlank && editor.value !== submitted && !confirm("Replace your unsent draft?")) return
+      editor.value = submitted
+      editor.focus()
+      dismiss(id)
+    }
+  }
+
+  // A navigation can interrupt both acknowledgements. Keep the outbox
+  // in this tab only and never retry a potentially committed POST.
+  const key = `outbox-${timeline.dataset.viewer}-${timeline.dataset.room}`
+  function saveOutbox() {
     try {
-      const response = await fetch(composer.action, {
-        method: "POST", body, signal: AbortSignal.timeout(30000),
-        headers: {Accept: "text/vnd.turbo-stream.html"}
-      })
-      if (response.redirected) return file ? fail("Sign in again to upload files.") : location.replace("/")
-      // A rejected standalone upload must not cancel the next file.
-      if (file && response.status === 404 && !body.has(plain.name)) return fail("Could not upload this file.")
-      if (response.status === 404) {
-        composer.setAttribute("data-unavailable", "")
-        composer.inert = true
-        warn("This room is unavailable.")
-        return fail("This room is unavailable.")
+      const entries = []
+      for (const [id, {submitted, text}] of pending) {
+        if (submitted !== null) entries.push([id, submitted, text])
       }
-      if (response.status === 422) return fail(await response.text())
-      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
-        return fail("Could not send the message. Check the room before retrying.")
-      }
-      const html = await response.text()
-      // A broadcast or refresh already confirmed this send. Its card
-      // may even have been edited or deleted since the POST committed.
-      if (!card.isConnected) return
-      card.remove()
-      if (!patchTimeline(html)) await showLatest()
-      const timeline = document.querySelector("#timeline")
-      timeline.scrollTop = timeline.scrollHeight
-    } catch {
-      fail("Could not confirm delivery. Check the room before retrying.")
-    }
+      if (entries.length) sessionStorage.setItem(key, JSON.stringify(entries))
+    } catch { /* Storage can be disabled. */ }
   }
+  addEventListener("pagehide", saveOutbox, {signal})
+  signal.addEventListener("abort", saveOutbox)
+  const delivered = new Set(Array.from(timeline.children)
+    .filter(node => node.dataset.creator === timeline.dataset.viewer)
+    .map(node => node.dataset.clientMessageId))
+  for (const id of delivered) acknowledge(id)
+  try {
+    const saved = sessionStorage.getItem(key)
+    if (saved) {
+      sessionStorage.removeItem(key)
+      for (const [id, submitted, text] of JSON.parse(saved)) {
+        if (!delivered.has(id)) failed(id, show(id, submitted, text), submitted)
+      }
+    }
+  } catch { /* Ignore unavailable storage or a damaged outbox. */ }
 
-  composer.addEventListener("submit", event => {
-    if (event.defaultPrevented) return
+  const {takeFiles, add} = attachments(form, editor, signal)
+  const stopRecording = voiceNotes(form, add, signal)
+  let queue = Promise.resolve()
+  let sending = 0
+  form.addEventListener("submit", async event => {
     event.preventDefault()
-    if (composer.hasAttribute("data-unavailable")) return
-    const separateText = selected.length > 1 && draftText().trim() !== ""
-    const count = Math.max(1, selected.length) + Number(separateText)
-    if (count > limit) return warn("Send the text separately or remove one file.")
-    if (outbox.childElementCount + count > limit) {
-      warn("Wait for pending messages or dismiss failed messages before sending more.")
-      return
+    const recording = stopRecording?.()
+    if (recording) {
+      const draft = editor.value
+      if (!await recording.catch(() => false)) return
+      if (draft !== editor.value || form.inert) return
     }
-    for (const file of selected) {
-      const message = snapshot(file, selected.length === 1)
-      if (file.size > 5 * 1024 * 1024) message.fail("This file is larger than 5 MiB.")
-      else enqueue(message)
-    }
-    if (!selected.length || separateText) enqueue(snapshot(null, true))
-    field.replaceChildren()
-    plain.value = ""
-    select([])
-    composer.querySelector(".editor details").open = false
-    saveDraft()
+    const files = takeFiles()
+    if (editor.isBlank && !files.length) return
+    status.textContent = outbox.querySelector("[data-unconfirmed]") ? deliveryWarning : ""
+    for (const file of files) send(file)
+    if (!editor.isBlank) send()
+    editor.value = ""
+    resetToolbar()
     editor.focus()
   })
 
-  function enqueue(message) {
-    // Give the preceding POST a head start, but don't let a lost response
-    // block later sends forever. A timeout never resubmits a message.
-    sending = sending.then(() => new Promise(resolve => {
-      const timer = setTimeout(resolve, 10000)
-      post(message).finally(() => {
-        clearTimeout(timer)
-        resolve()
-      })
-    }))
+  function send(file) {
+    const id = crypto.getRandomValues(new Uint32Array(4)).join("-")
+    const submitted = file ? null : editor.value
+    const body = file ? new FormData() : new URLSearchParams(new FormData(form))
+    if (file) {
+      body.set("authenticity_token", form.elements.authenticity_token.value)
+      body.set("message[attachment]", file)
+    }
+    body.set("message[client_message_id]", id)
+    const item = show(id, submitted, file?.name ?? editor.querySelector("[contenteditable=true]").innerText)
+    item.scrollIntoView({block:"nearest"})
+    const {limit, limitLabel} = form.querySelector("#files").dataset
+    if (file && Number(limit) > 0 && file.size > Number(limit)) {
+      failed(id, item, null, " is larger than " + limitLabel)
+      return
+    }
+    form.setAttribute("aria-busy", "true")
+    sending++
+    queue = queue.then(async () => {
+      try {
+        const confirmPost = beginPost(id)
+        const response = file ? await upload(form.action, body, item) : await fetch(form.action, {
+          method: "POST", body, headers: {Accept:"text/vnd.turbo-stream.html"},
+          signal: AbortSignal.timeout(10000)
+        })
+        if (signal.aborted) return
+        if (response.redirected) return location.assign(response.url)
+        const type = response.headers.get("Content-Type")?.split(";")[0]
+        if (file && response.status === 422 && type === "text/plain") {
+          const reason = await response.text()
+          if (!signal.aborted && pending.has(id)) failed(id, item, null, reason && ": " + reason)
+          return
+        }
+        if (type !== "text/vnd.turbo-stream.html") {
+          throw new Error("Unexpected message response")
+        }
+        const stream = await response.text()
+        if (signal.aborted) return
+        if (response.status === 404) {
+          markFailed(id, item)
+          item.querySelector("progress")?.remove()
+          Turbo.renderStreamMessage(stream)
+          return
+        }
+        if (!response.ok) throw new Error("Message rejected")
+        if (pending.has(id)) confirmPost(stream)
+        acknowledge(id)
+      } catch {
+        if (signal.aborted || !pending.has(id)) return
+        failed(id, item, submitted)
+        if (!file && editor.isBlank && sending === 1) {
+          draft.restore(id, submitted)
+        }
+      } finally {
+        if (--sending === 0) form.removeAttribute("aria-busy")
+      }
+    })
   }
+}
+
+function attachments(form, editor, signal) {
+  const input = form.querySelector("#files")
+  const picker = form.querySelector("#attach")
+  const list = form.querySelector("#picked-files")
+  const files = []
+  picker.hidden = false
+  picker.onclick = () => input.click()
+  input.onchange = () => {
+    add(input.files)
+    input.value = ""
+  }
+  editor.addEventListener("paste", event => {
+    if (!event.clipboardData?.files.length) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    add(event.clipboardData.files)
+  }, true)
+  document.addEventListener("dragover", event => {
+    if (event.dataTransfer.types.includes("Files")) event.preventDefault()
+  }, {signal})
+  document.addEventListener("drop", event => {
+    if (!event.dataTransfer.files.length) return
+    event.preventDefault()
+    add(event.dataTransfer.files)
+  }, {signal})
+  signal.addEventListener("abort", takeFiles)
+  function add(items) {
+    // Insert only new entries. Rebuilding the list stops audio playback.
+    for (const file of items) {
+      const entry = pendingFile(file, Number(input.dataset.limit))
+      entry.node.querySelector("button").onclick = () => {
+        files.splice(files.indexOf(entry), 1)
+        entry.release()
+      }
+      const next = files.findIndex(other => file.name.localeCompare(other.file.name) < 0)
+      const index = next < 0 ? files.length : next
+      list.insertBefore(entry.node, files[index]?.node ?? null)
+      files.splice(index, 0, entry)
+    }
+  }
+  function takeFiles() {
+    return files.splice(0).map(entry => {
+      entry.release()
+      return entry.file
+    })
+  }
+  return {add, takeFiles}
+}
+
+function pendingFile(file, limit) {
+  const node = document.getElementById("picked-file").content.firstElementChild.cloneNode(true)
+  const button = node.querySelector("button")
+  button.setAttribute("aria-label", "Remove " + file.name)
+  button.title = file.name
+  const [stem, extension] = button.querySelector("bdi").children
+  const dot = file.name.lastIndexOf(".")
+  const split = dot > 0 ? dot : file.name.length
+  stem.textContent = file.name.slice(0, split)
+  extension.textContent = file.name.slice(split)
+  const thumbnail = button.querySelector(".file-thumbnail")
+  let url
+  if (file.type.startsWith("audio/")) {
+    const player = document.createElement("campfire-audio")
+    player.dataset.name = file.name
+    const audio = document.createElement("audio")
+    audio.controls = true
+    url = URL.createObjectURL(file)
+    audio.src = url
+    player.append(audio)
+    thumbnail.remove()
+    node.prepend(player)
+  } else if (file.type.startsWith("image/") && !(limit > 0 && file.size > limit)) {
+    const image = new Image()
+    image.alt = ""
+    image.loading = "lazy"
+    image.onerror = () => image.remove()
+    url = URL.createObjectURL(file)
+    image.src = url
+    thumbnail.append(image)
+  }
+  function release() {
+    node.remove()
+    if (url) URL.revokeObjectURL(url)
+  }
+  return {node, file, release}
+}
+
+function upload(url, body, item) {
+  const progress = document.createElement("progress")
+  item.append(progress)
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open("POST", url)
+    request.timeout = 60000
+    request.setRequestHeader("Accept", "text/vnd.turbo-stream.html")
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) progress.value = event.loaded / event.total
+    }
+    request.onerror = request.ontimeout = request.onabort = reject
+    request.onload = () => {
+      if (request.responseURL !== url || ![200, 404, 422].includes(request.status)) return reject()
+      resolve(new Response(request.responseText, {
+        status: request.status, headers: {"Content-Type":request.getResponseHeader("Content-Type") || ""}
+      }))
+    }
+    request.send(body)
+  })
+}
+
+function previews(editor) {
+  let pending
+  editor.addEventListener("lexxy:insert-link", async ({detail: {url, insertBelowLink}}) => {
+    pending?.abort()
+    const request = pending = new AbortController()
+    try {
+      const response = await fetch("/unfurl_link", {
+        method:"POST", signal:request.signal, body:JSON.stringify({url}),
+        headers:{"Content-Type":"application/json", "X-CSRF-Token":document.querySelector('meta[name="csrf-token"]').content}
+      })
+      if (response.status !== 200) return
+      const {content, sgid} = await response.json()
+      if (editor.isConnected && !request.signal.aborted && content && sgid) {
+        insertBelowLink(content, {attachment:{contentType:previewType, sgid}})
+      }
+    } catch {
+      // An unavailable preview leaves the original pasted link in place.
+    }
+  })
+}
+
+function quote(message) {
+  const body = message.querySelector("[dir=auto]").cloneNode(true)
+  const linkPreview = body.querySelector(".og-embed a")?.href
+  for (const card of body.querySelectorAll(".og-embed")) card.remove()
+  if (linkPreview && !body.textContent.trim()) body.textContent = linkPreview
+  for (const mention of body.querySelectorAll(".mention")) {
+    mention.replaceWith(mention.textContent.trim())
+  }
+  for (const emoji of body.querySelectorAll("img.custom-emoji")) emoji.replaceWith(emoji.alt)
+  const cite = document.createElement("cite")
+  const link = document.createElement("a")
+  link.href = message.querySelector(".permalink").href
+  link.textContent = "#"
+  cite.append(message.querySelector(".message__author").textContent, " ", link)
+  return `<blockquote>${body.innerHTML}</blockquote>${cite.outerHTML}<p><br></p>`
 }

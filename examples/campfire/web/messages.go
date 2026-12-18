@@ -2,344 +2,345 @@ package web
 
 import (
 	"context"
-	"encoding/json"
+	"database/sql"
 	"html/template"
-	"io"
+	"math"
+	"mime/multipart"
 	"net/http"
-	"slices"
+	"net/url"
 	"strconv"
+	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
-type conversation struct {
-	ApplicationHelper
-	Images                     emojiImages
-	inline                     map[int64]richtext.Content
-	Viewer                     chat.User
-	Messages                   []chat.Message
-	Cursor                     chat.Cursor
-	Older, Newer, Last, Anchor int64
-	Unread                     map[int64]bool
-	Live                       bool
+type Messages struct {
+	RoomScoped
+	ref       chat.MessageRef
+	format    string
+	detail    chat.MessageDetail
+	EditError string
 }
 
-type messageRequest struct {
-	roomRequest
-	messageID int64
+// Reserve space for multipart framing. Only browser uploads carry a caption.
+func messageFormLimit(limit chat.AttachmentLimit, caption int64) int64 {
+	if limit == 0 {
+		return math.MaxInt64
+	}
+	return int64(limit) + caption + (64 << 10)
 }
 
-type messagesController struct {
-	ApplicationController
-	roomID, messageID int64
+type messageInput struct {
+	Body       *string               `form:"body"`
+	ClientID   string                `form:"client_message_id"`
+	Attachment *multipart.FileHeader `form:"attachment"`
 }
 
-func (a *app) messageActions() web.Actions {
-	c := messagesController{ApplicationController: ApplicationController{app: a}}
-	c.Views = messageViews
-	return web.BindActions(c, web.Methods[*messagesController]{
-		Index: (*messagesController).Index, Create: (*messagesController).Create,
-		Show: (*messagesController).Show, Edit: (*messagesController).Edit,
-		Update: (*messagesController).Update, Destroy: (*messagesController).Destroy,
+var messageFields = params.Tagged[messageInput]("message").Must()
+
+var messageCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
+var messageCards = cache.NewMemory[template.HTML](32 << 20)
+
+func (c *ApplicationController) MessageCards(posts []chat.Post) (template.HTML, error) {
+	return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
+}
+
+var messageList = web.View[*Messages, []chat.Post]("messages/index.html.grail")
+
+const missingRoom web.View[*Messages, string] = "messages/unavailable.html.grail"
+const missingRoomStream web.View[ApplicationHelper, string] = "messages/unavailable_stream.html.grail"
+
+var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.grail")
+var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
+var removePost = web.View[ApplicationHelper, int64]("messages/destroy.html.grail")
+
+// MessageStreams binds the three room events to one template revision.
+type MessageStreams struct {
+	Append  chat.AppendPost
+	Replace chat.ReplacePost
+	Remove  chat.RemovePost
+}
+
+// LoadMessageStreams loads the same templates for jobs without a request.
+func LoadMessageStreams() MessageStreams {
+	return messageStreams(loadViews(appendPost, replacePost, removePost).Snapshot())
+}
+
+func messageStreams(snapshot *web.ViewSnapshot) MessageStreams {
+	return MessageStreams{
+		Append:  appendPost.Renderer(snapshot, ApplicationHelper{}),
+		Replace: replacePost.Renderer(snapshot, ApplicationHelper{}),
+		Remove:  removePost.Renderer(snapshot, ApplicationHelper{}),
+	}
+}
+
+var editMessage = web.Page("messages/edit", (*Messages).Edit).InFrame(func(detail chat.MessageDetail) string {
+	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
+})
+
+func (c Messages) actions() web.Actions {
+	c.Heading, c.Paths = "Message", "/rooms"
+	show := web.Page("messages/show", (*Messages).Show)
+	c.Views = loadViews(show, editMessage, messageList, messageCard, appendPost, replacePost, removePost, missingRoom, missingRoomStream)
+	return web.BindActions(c, web.Methods[*Messages]{
+		Index:   (*Messages).Index,
+		Show:    show.Run,
+		Edit:    editMessage.Run,
+		Create:  (*Messages).Create,
+		Update:  (*Messages).Update,
+		Destroy: (*Messages).Destroy,
 	})
 }
 
-// Parse path parameters after authentication. Reads scope the message to
-// the viewer's rooms. Writes check access again inside their transaction.
-func (*messagesController) Filters() web.Filters[*messagesController] {
-	return web.Filters[*messagesController]{
-		{Before: func(c *messagesController, _ context.Context) (web.Response, error) {
-			id, err := web.ID(c.Request)
-			c.roomID = id
-			return nil, err
-		}},
-		{Except: []string{"Index", "Create"}, Before: func(c *messagesController, _ context.Context) (web.Response, error) {
-			id, err := web.PathID(c.Request, "message")
-			c.messageID = id
-			return nil, err
-		}},
+func (*Messages) Filters() web.Filters[*Messages] {
+	return web.Filters[*Messages]{
+		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
+		{Before: (*Messages).negotiate},
+		{Before: (*Messages).loadEditor, Only: []string{"Edit"}},
 	}
 }
 
-func (a *app) onMessage(next func(http.ResponseWriter, *http.Request, messageRequest) error) http.HandlerFunc {
-	return a.inRoom(func(w http.ResponseWriter, r *http.Request, room roomRequest) error {
-		id, err := web.PathID(r, "message")
-		if err != nil {
-			return err
-		}
-		return next(w, r, messageRequest{room, id})
-	})
+func (c *Messages) setMessage(context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	c.ref = chat.MessageRef{Host: c.Request.Host, Viewer: c.Viewer, Room: c.roomID, ID: id}
+	return nil, err
 }
 
-func (a *app) read(w http.ResponseWriter, r *http.Request, q roomRequest) error {
-	last, err := strconv.ParseInt(r.PostForm.Get("last_id"), 10, 64)
-	if err != nil || last < 0 {
-		http.Error(w, "Invalid message.", 400)
-		return nil
-	}
-	if err := q.user.Read(r.Context(), a.db, q.roomID, last); err != nil {
-		return err
-	}
-	w.WriteHeader(204)
-	return nil
-}
-
-func (p *page) loadMessages(r *http.Request, db *pgxpool.Pool) error {
-	if raw := r.PathValue("anchor"); raw != "" {
-		found, err := p.loadAnchored(r, db, raw)
-		if err != nil || found {
-			return err
+func (c *Messages) negotiate(context.Context) (web.Response, error) {
+	offers := []string{web.HTML, web.TurboStream}
+	switch c.Request.Method {
+	case "GET", "HEAD":
+		// A redirected Turbo submission still prefers streams on the GET.
+		offers = offers[:1]
+	case "PATCH", "PUT":
+		// The editor needs the whole frame. The presentation target
+		// exists only in browsers that aren't editing the message.
+		c.Header().Add("Vary", "Turbo-Frame")
+		if c.Request.Header.Get("Turbo-Frame") != "" {
+			offers = offers[:1]
 		}
 	}
-	values := r.URL.Query()
-	p.Cursor.Search = values.Get("q")
-	for key, dst := range map[string]*int64{"before": &p.Cursor.Before, "after": &p.Cursor.After} {
-		raw := values.Get(key)
-		if raw == "" {
-			continue
-		}
-		n, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || n <= 0 {
-			return pgx.ErrNoRows
-		}
-		*dst = n
+	c.format = c.Negotiate(offers...)
+	if c.format == "" {
+		return web.Head(406), nil
 	}
-	messages, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, p.Cursor)
-	if err != nil {
-		return err
-	}
-	p.Messages = messages
-	if len(messages) == 0 {
-		return nil
-	}
-	p.Last = messages[len(messages)-1].ID
-	if p.Cursor.After != 0 || len(messages) == chat.PageSize {
-		p.Older = messages[0].ID
-	}
-	if p.Cursor.Before != 0 || p.Cursor.After != 0 && len(messages) == chat.PageSize {
-		p.Newer = p.Last
-	}
-	return nil
+	return nil, nil
 }
 
-func (p *page) loadAnchored(r *http.Request, db *pgxpool.Pool, raw string) (bool, error) {
-	anchor, _ := strconv.ParseInt(raw, 10, 64)
-	messages, err := p.Viewer.MessagesAround(r.Context(), db, p.Room.ID, anchor)
-	if report.IsOnly(err, pgx.ErrNoRows) {
-		return false, nil
+func (c *Messages) Index(ctx context.Context) (web.Response, error) {
+	h := chat.History{Host: c.Request.Host, Room: c.roomID, Viewer: c.UserID}
+	if !historyCursor(c.Query, &h) {
+		return web.Head(400), nil
 	}
-	if err != nil {
-		return false, err
-	}
-	p.Messages = messages
-	p.Anchor = anchor
-	index := slices.IndexFunc(messages, func(m chat.Message) bool { return m.ID == anchor })
-	if index == chat.PageSize {
-		p.Older = messages[0].ID
-	}
-	if len(messages)-index-1 == chat.PageSize {
-		p.Newer = messages[len(messages)-1].ID
-	}
-	return true, nil
-}
-
-func (a *app) change(r *http.Request, views *web.ViewSnapshot, roomID int64, action string, id int64, msg chat.Message) web.Response {
-	return func(w http.ResponseWriter) error {
-		w.Header().Add("Vary", "Accept")
-		if web.Negotiate(r, web.HTML, web.TurboStream) != web.TurboStream {
-			return web.Redirect(w, r, web.Paths("/rooms").Show(roomID), http.StatusFound)
-		}
-		html, err := renderChange(r.Context(), views, a.db, a.links, action, id, msg)
-		if err != nil {
-			return err
-		}
-		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
-		_, err = io.WriteString(w, html)
-		return err
-	}
-}
-
-func (c *messagesController) Index(context.Context) (web.Response, error) {
-	return c.app.timeline(c.Request, c.ViewSnapshot(), c.session.User, c.roomID)
-}
-
-func (a *app) timeline(r *http.Request, views *web.ViewSnapshot, user *chat.User, roomID int64) (web.Response, error) {
-	ok, err := user.AccessibleRooms().Where(chat.Rooms.ID.Eq(roomID)).Exists(r.Context(), a.db)
+	posts, err := h.Page(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, pgx.ErrNoRows
+	if len(posts) == 0 {
+		return web.Head(204), nil
 	}
-	p := page{conversation: conversation{Viewer: *user}, Room: chat.Room{ID: roomID}}
-	if err := p.loadMessages(r, a.db); err != nil {
-		return roomProblem(err)
-	}
-	if len(p.Messages) == 0 {
-		return func(w http.ResponseWriter) error { w.WriteHeader(http.StatusNoContent); return nil }, nil
-	}
-	if err := p.prepareBodies(r.Context(), a.db, a.links); err != nil {
-		return nil, err
-	}
-	return p.timelineResponse(r, views)
+	return web.RenderPrivate(c, messageList, posts), nil
 }
 
-// Revalidate only after resolving authorization, visible mentions and emoji.
-// A message timestamp alone misses changes to authors, boosts and controls.
-func (p *page) timelineResponse(r *http.Request, s *web.ViewSnapshot) (web.Response, error) {
-	timeline, err := timelineFragment.Digest(s)
+func (c *Messages) Show(ctx context.Context) (chat.MessageDetail, error) {
+	return c.ref.Find(ctx, c.DB)
+}
+
+func (c *Messages) loadEditor(ctx context.Context) (web.Response, error) {
+	detail, err := c.Show(ctx)
 	if err != nil {
 		return nil, err
 	}
-	article, err := articleView.Digest(s)
+	if !detail.CanAdminister {
+		return web.Head(403), nil
+	}
+	c.detail = detail
+	return nil, nil
+}
+
+func (c *Messages) Edit(context.Context) (chat.MessageDetail, error) {
+	return c.detail, nil
+}
+
+func roomMessages(room int64) web.Paths {
+	return web.Paths("/rooms").Nested(room, "messages")
+}
+
+func (ApplicationHelper) UserTitle(name, bio string) string {
+	return accounts.UserTitle(name, bio)
+}
+
+func (ApplicationHelper) Permalink(post chat.Post) string {
+	return web.Paths("/rooms").Show(post.RoomID) + "/@" + strconv.FormatInt(post.ID, 10)
+}
+
+func (ApplicationHelper) MessagePath(post chat.Post) string {
+	return roomMessages(post.RoomID).Show(post.ID)
+}
+
+func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Response, error) {
+	allowed, err := ref.CanEdit(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	list := p.listMetadata()
-	cards := make([]messageCard, len(p.Messages))
-	for i, m := range p.Messages {
-		cards[i], err = p.articleCard(m, m.ID == p.Anchor, m.ManagedBy(p.Viewer))
-		if err != nil {
-			return nil, err
-		}
+	if !allowed {
+		return web.Head(403), nil
 	}
-	version, err := json.Marshal(struct {
-		Timeline, Article string
-		List              messageList
-		Cards             []messageCard
-	}{timeline, article, list, cards})
-	if err != nil {
-		// PostgreSQL timestamps can exceed JSON's four-digit year limit.
-		body, err := p.timelineHTML(s)
-		if err != nil {
-			return nil, err
-		}
-		return func(w http.ResponseWriter) error {
-			web.ServePrivate(w, r, "text/html; charset=utf-8", []byte(body))
-			return nil
-		}, nil
-	}
-	return web.Private(r, "text/html; charset=utf-8", version, func(out io.Writer) error {
-		list.Articles = make([]template.HTML, len(cards))
-		for i, card := range cards {
-			item, err := card.render(s, fragments)
-			if err != nil {
-				return err
-			}
-			list.Articles[i] = item
-		}
-		return timelineView.Execute(out, s, ApplicationHelper{}, list)
-	}), nil
+	return nil, nil
 }
 
-func (c *messagesController) Create(ctx context.Context) (web.Response, error) {
-	post, err := c.app.postParams(c.Request)
-	if err != nil {
-		return roomProblem(err)
-	}
-	created, err := c.session.User.Post(ctx, c.app.db, c.roomID, post)
-	if err != nil {
-		return roomProblem(err)
-	}
-	created.Creator = c.session.User
-	created.Boosts = []chat.Boost{}
-	return c.app.change(c.Request, c.ViewSnapshot(), c.roomID, "append", created.ID, created), nil
-}
+type saveDraft func(context.Context, chat.Draft) (web.Response, error)
 
-func (c *messagesController) Update(ctx context.Context) (web.Response, error) {
-	post, err := c.app.postParams(c.Request)
-	if err == nil {
-		err = c.session.User.ReviseMessage(ctx, c.app.db, c.roomID, c.messageID, post)
+func (save saveDraft) withFile(ctx context.Context, draft chat.Draft, part *multipart.FileHeader, limit chat.AttachmentLimit) (web.Response, error) {
+	if limit > 0 && part.Size > int64(limit) {
+		return attachmentTooLarge(limit), nil
 	}
-	if alert := inputMessage(err, chat.ErrBody, chat.ErrFile); alert != "" {
-		return c.edit(ctx, alert)
-	}
+	file, err := storage.OpenUpload(part)
 	if err != nil {
-		return roomProblem(err)
-	}
-	return web.RedirectTo(c.Request.URL.EscapedPath(), 302), nil
-}
-
-func (c *messagesController) Destroy(ctx context.Context) (web.Response, error) {
-	if err := c.session.User.DeleteMessage(ctx, c.app.db, c.roomID, c.messageID); err != nil {
-		return roomProblem(err)
-	}
-	return c.app.change(c.Request, c.ViewSnapshot(), c.roomID, "remove", c.messageID, chat.Message{}), nil
-}
-
-func (c *messagesController) Show(ctx context.Context) (web.Response, error) {
-	msg, err := c.session.User.MessageIn(ctx, c.app.db, c.roomID, c.messageID)
-	if err != nil {
-		return roomProblem(err)
-	}
-	p := page{conversation: conversation{Viewer: *c.session.User, Messages: []chat.Message{msg}}, Room: chat.Room{ID: c.roomID}}
-	if err := p.prepareBodies(ctx, c.app.db, c.app.links); err != nil {
 		return nil, err
 	}
-	c.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return func(w http.ResponseWriter) error { return p.single(w, c.ViewSnapshot()) }, nil
+	defer file.Close()
+	draft.File = file
+	draft.Limit = int64(limit)
+	return save(ctx, draft)
 }
 
-func (c *messagesController) Edit(ctx context.Context) (web.Response, error) {
-	return c.edit(ctx, "")
-}
-
-func (c *messagesController) edit(ctx context.Context, alert string) (web.Response, error) {
+func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response, error) {
 	r := c.Request
-	msg, err := c.session.User.MessageIn(ctx, c.app.db, c.roomID, c.messageID)
-	if err != nil {
-		return roomProblem(err)
+	input, err := web.Permitted(r, messageFields)
+	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil {
+		return web.Head(400), nil
 	}
-	if !msg.ManagedBy(*c.session.User) {
-		return roomProblem(chat.ErrForbidden)
+	draft := chat.Draft{ClientMessageID: input.ClientID}
+	if input.Body != nil {
+		if len(*input.Body) > chat.MaxMessageBody {
+			return web.Head(400), nil
+		}
+		draft.Body = *input.Body
+		draft.ClearCaption = *input.Body == ""
 	}
-	status := http.StatusOK
-	if alert != "" {
-		status = http.StatusUnprocessableEntity
-		// Rejected input is plain text. Do not reuse the saved rich body.
-		msg.Body = r.PostForm.Get("message[body]")
-		msg.BodyHtml = ""
+	if r.MultipartForm == nil || len(r.MultipartForm.File) == 0 {
+		return save(ctx, draft)
 	}
-	frame := r.Header.Get("Turbo-Frame") == "edit_message_"+strconv.FormatInt(msg.ID, 10)
-	bodies, err := inlineBodies(ctx, c.app.db, c.app.links, []chat.Message{msg}, nil)
+	part := input.Attachment
+	if len(r.MultipartForm.File) != 1 || part == nil {
+		return web.Head(400), nil
+	}
+	if r.Method == http.MethodPost {
+		member, err := chat.Member(ctx, c.DB, c.UserID, c.roomID)
+		if err != nil {
+			return nil, err
+		}
+		if !member {
+			return c.unavailable(), nil
+		}
+	}
+	return save.withFile(ctx, draft, part, c.FileLimit)
+}
+
+func attachmentTooLarge(limit chat.AttachmentLimit) web.Response {
+	return web.RenderText("Attachment is larger than "+limit.ErrorLabel(), 422)
+}
+
+func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+	return c.withDraft(ctx, c.publish)
+}
+
+func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
+	render := messageStreams(c.ViewSnapshot()).Append
+	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, render)
+	if report.IsOnly(err, sql.ErrNoRows) {
+		return c.unavailable(), nil
+	}
+	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
+}
+
+func (c *Messages) unavailable() web.Response {
+	const notice = "This room was deleted or you no longer have access."
+	if c.format == web.TurboStream {
+		return c.streamError(missingRoomStream, notice, 404)
+	}
+	return web.RenderView(c, missingRoom, notice, 404)
+}
+
+func (c *Messages) Update(ctx context.Context) (web.Response, error) {
+	if halt, err := authorizeEdit(ctx, c.DB, c.ref); err != nil || halt != nil {
+		return halt, err
+	}
+	return c.withDraft(ctx, c.replace)
+}
+
+func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
+	render := messageStreams(c.ViewSnapshot()).Replace
+	payload, err := c.ref.Update(ctx, c.DB, draft, render)
+	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
+		if halt, err := c.loadEditor(ctx); err != nil || halt != nil {
+			return halt, err
+		}
+		c.EditError = "Enter a valid message."
+		c.detail.Editor = draft.Body
+		return editMessage.Render(c, c.detail, http.StatusUnprocessableEntity), nil
+	}
+	return c.respond(payload, err, web.RedirectTo(roomMessages(c.roomID).Show(c.ref.ID), 302))
+}
+
+func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
+	render := messageStreams(c.ViewSnapshot()).Remove
+	payload, err := c.ref.Destroy(ctx, c.DB, render)
+	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
+}
+
+func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
+	if report.IsOnly(err, chat.ErrBody) {
+		return web.Head(422), nil
+	}
+	if report.IsOnly(err, accounts.ErrForbidden) {
+		return web.Head(403), nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	rich, ok := bodies[msg.ID]
-	if !ok {
-		rich.HTML = formatted(msg)
-	} else {
-		msg.Body = rich.Text
+	if c.format == web.HTML {
+		return html, nil
 	}
-	c.Header().Add("Vary", "Turbo-Frame")
-	c.Header().Set("Content-Type", "text/html; charset=utf-8")
 	return func(w http.ResponseWriter) error {
-		w.WriteHeader(status)
-		return renderEdit(w, c.ViewSnapshot(), msg, rich.HTML, web.Token(r), alert, frame)
+		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
+		_, err := w.Write(payload)
+		return err
 	}, nil
 }
 
-func (a *app) createBoost(w http.ResponseWriter, r *http.Request, q messageRequest) error {
-	if err := q.user.BoostMessage(r.Context(), a.db, q.roomID, q.messageID, r.PostFormValue("boost[content]")); err != nil {
-		return err
+func historyCursor(q url.Values, h *chat.History) bool {
+	if q.Has("around") {
+		value, err := params.Scalar[string](q["around"])
+		if err != nil || q.Has("before") || q.Has("after") {
+			return false
+		}
+		for token := range strings.SplitSeq(value, ",") {
+			id, err := strconv.ParseInt(token, 10, 64)
+			if err != nil || id <= 0 || len(h.Around) >= 40 {
+				return false
+			}
+			h.Around = append(h.Around, id)
+		}
+		return true
 	}
-	w.WriteHeader(http.StatusNoContent)
-	return nil
-}
-
-func (a *app) destroyBoost(w http.ResponseWriter, r *http.Request, q messageRequest) error {
-	id, err := web.PathID(r, "boost")
-	if err != nil {
-		return err
+	selected := false
+	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After} {
+		if q.Has(name) {
+			id, err := params.Scalar[int64](q[name])
+			if err != nil || id <= 0 || selected {
+				return false
+			}
+			*dest = id
+			selected = true
+		}
 	}
-	if err := q.user.DeleteBoost(r.Context(), a.db, q.roomID, q.messageID, id); err != nil {
-		return err
-	}
-	w.WriteHeader(http.StatusNoContent)
-	return nil
+	return true
 }

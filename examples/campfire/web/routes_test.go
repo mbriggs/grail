@@ -5,51 +5,48 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	campfire "github.com/mbriggs/grail/examples/campfire/web"
-	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
-func TestRoomMethods(t *testing.T) {
-	// Obtain a real form token so unsafe requests reach the router.
-	var token string
-	w := httptest.NewRecorder()
-	web.FormProtection{SessionCookie: "session_token"}.Handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		token = web.Token(r)
-	})).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
-	cookie := w.Result().Cookies()[0]
-	handler := campfire.Routes(nil)
-	for _, path := range []string{"/rooms/1/@43", "/rooms/1/%4043", "/rooms/opens/new", "/rooms/1/messages", "/rooms/1/involvement"} {
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if w.Code != http.StatusFound || w.Header().Get("Location") != "/session/new" {
-			t.Errorf("GET %s missed authenticated handler, got %d", path, w.Code)
-		}
+func TestHealth(t *testing.T) {
+	handler, err := web.ServerHandler(nil, "192.0.2.0/24")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range []struct{ method, path, allow string }{
-		{"POST", "/rooms/123", "DELETE, GET, HEAD"},
-		{"PATCH", "/rooms/123", "DELETE, GET, HEAD"},
-		{"PUT", "/rooms/123", "DELETE, GET, HEAD"},
-		{"GET", "/rooms/1/read", "POST"},
-		{"DELETE", "/rooms/1/messages", "GET, HEAD, POST"},
-		{"OPTIONS", "/rooms/opens", "DELETE, GET, HEAD, POST"},
-		{"OPTIONS", "/rooms/opens/1", "GET, HEAD, PATCH, PUT"},
-		{"OPTIONS", "/rooms/1/@43", "GET, HEAD"},
-		{"OPTIONS", "/rooms/opens/@43", "GET, HEAD, PATCH, PUT"},
-		{"OPTIONS", "/rooms/1/not%2F@43", ""},
-		{"GET", "/rooms/1/@", ""},
-		{"GET", "/rooms/1/unknown", ""},
+	client := webtest.New(t, handler, "http://shop.example")
+	for path, want := range map[string]int{"/up": http.StatusOK, "/up.json": http.StatusOK, "/": http.StatusBadRequest} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "192.0.2.10:443"
+		client.Do(req, want)
+	}
+}
+
+func TestRequestIDs(t *testing.T) {
+	app, err := web.Routes(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, app, "http://campfire.example")
+	seen := map[string]bool{"": true, "caller": true}
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{"POST", "/session", 403},
+		{"GET", "/session", 405},
+		{"GET", "/rooms/1", 302},
+		{"POST", "/rooms/1/bot/messages", 303},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
-		r.AddCookie(cookie)
-		r.Header.Set("X-CSRF-Token", token)
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		want := http.StatusMethodNotAllowed
-		if tc.allow == "" {
-			want = http.StatusNotFound
+		r.Header.Set("X-Request-ID", "caller")
+		id := client.Do(r, tc.status).Header().Get("X-Request-ID")
+		if seen[id] {
+			t.Errorf("%s returned missing or reused ID %q", tc.path, id)
 		}
-		if w.Code != want || w.Header().Get("Allow") != tc.allow {
-			t.Errorf("%s %s got %d Allow %q, want %d %q", tc.method, tc.path, w.Code, w.Header().Get("Allow"), want, tc.allow)
-		}
+		seen[id] = true
+	}
+	if id := client.Get("/service-worker.js", 200).Header().Get("X-Request-ID"); id != "" {
+		t.Error("cacheable response carries a request ID")
 	}
 }

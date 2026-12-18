@@ -1,0 +1,97 @@
+package chat
+
+import (
+	"html/template"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/testdb"
+)
+
+func TestLiteralEmoji(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db.SetMaxOpenConns(1)
+	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	add := func() {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `INSERT INTO custom_emojis(name,image,content_type) VALUES('campfire',x'01','image/png')`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add()
+	const literal = `<code>:campfire:</code><pre>:campfire:</pre>`
+	const input = `<p>&lt;b&gt; &#58;campfire: :other:</p>` + literal
+	live, err := (Draft{Body: input, ClientMessageID: "literal"}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) { return []byte(p.Body.Linked()), nil })
+	if err != nil || strings.Count(string(live), "<img") != 1 || !strings.Contains(string(live), `&lt;b&gt; <img class="custom-emoji" src="/account/custom_emojis/1"`) || !strings.Contains(string(live), " :other:</p>"+literal) {
+		t.Fatal(string(live), err)
+	}
+	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
+	if err := RemoveEmoji(ctx, db, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := ref.Find(ctx, db)
+	if err != nil || strings.Contains(string(detail.Post.Body.Linked()), "<img") || !strings.Contains(detail.Editor, "&lt;b&gt; :campfire: :other:") {
+		t.Fatal(detail, err)
+	}
+	add()
+	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
+	if err != nil || len(page) != 1 || !strings.Contains(string(page[0].Body.Linked()), `src="/account/custom_emojis/2"`) || !strings.Contains(page[0].Body.Text, "<b> :campfire: :other:") {
+		t.Fatal(page, err)
+	}
+}
+
+func TestOnlyEmoji(t *testing.T) {
+	images := map[string]template.HTML{":campfire:": "<img>"}
+	for text, want := range map[string]bool{
+		":campfire:": true, ":campfire: 🎉": true, "🎉": true, ":campfire: time": false, ":nope:": false, "": false,
+		"😄🤘": true, "Haha! 😄🤘": false, "🔥\nmultiple lines\n💯": false, "🔥 💯": false,
+		"🔥:campfire:💯": true, "🔥 :campfire: 💯": false, "❤️": true, "👍🏽": true, "👩‍💻": false, "🎉\n": false,
+		":campfire: :nope:": false, ":campfire: :campfire:": true, "\u00a0:campfire:": false,
+	} {
+		if onlyEmoji(text, images) != want {
+			t.Errorf("onlyEmoji(%q) want %t", text, want)
+		}
+	}
+	if onlyEmoji(":campfire:", nil) {
+		t.Fatal("unknown emoji enlarged")
+	}
+}
+
+func TestEmojiCatalog(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := (Draft{Body: ":wave: :hello:", ClientMessageID: "catalog"}).Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
+		if err != nil || len(page) != 1 || string(page[0].Body.HTML) != want {
+			t.Fatalf("want %q, got %v, %v", want, page, err)
+		}
+	}
+	check(":wave: :hello:")
+	exec("INSERT INTO custom_emojis(creator_id,name,image,content_type) VALUES(2,'wave',x'01','image/png')")
+	check(string(emojiImageTag("1", ":wave:")) + " :hello:")
+	exec("UPDATE custom_emojis SET name='hello'")
+	check(":wave: " + string(emojiImageTag("1", ":hello:")))
+	exec("DELETE FROM memberships WHERE user_id=2; DELETE FROM users WHERE id=2")
+	emoji, err := CustomEmojis.Find(ctx, db, 1)
+	if err != nil || emoji.CreatorID != nil {
+		t.Fatal(emoji, err)
+	}
+	check(":wave: " + string(emojiImageTag("1", ":hello:")))
+	exec("DELETE FROM custom_emojis")
+	check(":wave: :hello:")
+}

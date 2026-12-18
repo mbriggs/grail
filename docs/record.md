@@ -35,7 +35,7 @@ A row here makes no claim that the whole family ships.
 | `first_or_create!`, `find_or_create_by!`, `create_or_find_by!` | Omit exception variants. Preserve constraint errors. |
 | `insert`, `insert_all`, `insert!`, `insert_all!`, `upsert`, `upsert_all` | Primitive insert and conflict policy. Keep skip, fail and update distinct even where Rails encodes policy in punctuation. |
 | `delete`, `delete_all`, `delete_by`, `update_all`, `touch_all` | Composition of scope and direct mutations. Check ownership in the statement. |
-| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../examples/campfire/rooms_test.go) verifies cancellation on rejoin, atomic cascade failure and retry. For [per-child work](../COVERAGE.md#nested-writes), use one transaction around the loop for association destruction. For relation destruction without an outer transaction, give each row its own transaction and continue only on a clean domain veto. |
+| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../internal/campfirepg/rooms_test.go) verifies cancellation on rejoin, atomic cascade failure and retry. For [per-child work](../COVERAGE.md#nested-writes), use one transaction around the loop for association destruction. For relation destruction without an outer transaction, give each row its own transaction and continue only on a clean domain veto. |
 | `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
 | `and`, `or`, `invert_where`, `excluding`, `without` | Compose typed predicates and key exclusions. [Room scopes](#rules-for-transforming-a-query) keep owner checks outside alternatives and negation. |
@@ -43,9 +43,9 @@ A row here makes no claim that the whole family ships.
 | `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources, joins and common table expressions. Generated association keys. |
 | `left_joins` | Omit duplicate spelling. |
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
-| `strict_loading` | Rails guards lazy reads. Grail field access never queries. [Campfire](../examples/campfire/web/message_view_test.go) checks the required graph before rendering. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
+| `strict_loading` | Rails guards lazy reads. Grail field access never queries. [Campfire](../internal/campfirepg/web/message_view_test.go) checks the required graph before rendering. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
 | `readonly` | [Rails](../record/readonly_rails_test.go) guards an instance. Ecto can omit repository writes. Grail uses [projections and read-only handles](../examples/store/readonly_test.go) for report data and database enforcement respectively. No sticky flag follows a full record to a writer. |
-| `includes`, `eager_load`, `references` | [Join for membership and preload for contents](../AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. A [singular join](../examples/campfire/PORT.md#session-activity) preserves two full revisions on PostgreSQL. For [paginated collections](../COVERAGE.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
+| `includes`, `eager_load`, `references` | [Join for membership and preload for contents](../AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. A [singular join](../internal/campfirepg/PORT.md#session-activity) preserves two full revisions on PostgreSQL. For [paginated collections](../COVERAGE.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
 | `lock`, `optimizer_hints`, `annotate` | [PostgreSQL lock strengths and targets](../AREL.md#locking-one-side-of-a-join) require an explicit transaction for a lock spanning calls. Use native SQL for mixed strengths, hints and comments. |
 | `extending` | Application functions over typed relations. |
 | `select`, `pluck`, `pick`, `ids` | Primitive typed projections. Composition for key projection. Keep partial results separate from tracked rows. |
@@ -58,7 +58,7 @@ A row here makes no claim that the whole family ships.
 Campfire's `app/controllers/concerns/tracked_room_visit.rb` at
 `8a58768a38d3` looks up the remembered room through the current user's
 memberships, then falls back. Grail can do both in one ordered selection
-([LandingRoom](../examples/campfire/chat/room.go)).
+([LandingRoom](../internal/campfirepg/chat/room.go)).
 
 ```go
 preferred := arel.Values(Rooms.ID, last).KeepOthers()
@@ -69,7 +69,7 @@ return u.AccessibleRooms().InOrderOf(preferred).
 The remembered ID influences rank only. It grants no access. Calling
 `Rooms.Find(ctx, db, last)` first would lose the membership condition.
 The separate redirect in Campfire's `rooms_controller.rb` uses
-`Current.user.rooms.last`. Grail also has a [scoped Last caller](../examples/campfire/web/administration.go).
+`Current.user.rooms.last`. Grail also has a [scoped Last caller](../internal/campfirepg/web/administration.go).
 
 ### Selection
 
@@ -213,7 +213,7 @@ The schedule is serial. It makes no claim about overlapping SQL execution.
 
 ### Revision allocation experiment
 
-Campfire's [timeline benchmark](../examples/campfire/chat/handles_test.go)
+Campfire's [timeline benchmark](../internal/campfirepg/chat/handles_test.go)
 isolates snapshotting 50 already decoded messages. A temporary Go overlay
 replaced the SearchDocument clone in snapshotMessage with
 `original.SearchDocument = nil`. Go 1.27.3, GOMAXPROCS=3, two runs of
@@ -239,7 +239,7 @@ must own independent copies of both.
 
 ### Cost of tracked reads
 
-[Full reads](../examples/campfire/chat/reads_test.go) compare
+[Full reads](../internal/campfirepg/chat/reads_test.go) compare
 `q.All(ctx, db)` with `record.Scan[Message](ctx, db, q.Query())`
 on the same PostgreSQL projection. Both use one SELECT and pgx name-based
 decoding. The timeline uses the application's ascending order and 40-row
@@ -251,7 +251,7 @@ Medians of five 500 ms samples, Go 1.27.3 darwin/arm64, GOMAXPROCS=3.
 Run with GRAIL_TEST_URL set and a disposable PostgreSQL server.
 
 ```sh
-go test -run '^$' -bench '^Benchmark(FullReads|AvatarRead)$' -benchmem -benchtime=500ms -count=5 ./examples/campfire/chat
+go test -run '^$' -bench '^Benchmark(FullReads|AvatarRead)$' -benchmem -benchtime=500ms -count=5 ./internal/campfirepg/chat
 ```
 
 | Read | Allocated bytes | Allocations | Extra live revision bytes | Time |
@@ -268,9 +268,9 @@ file detects an in-place byte edit. The scan has no revision and Save
 rejects it. The raw scan also bypasses association loading. Keep tracked
 full reads for editable records and use projections for read-only data.
 
-Campfire's [attachment query](../examples/campfire/chat/attachment.go)
+Campfire's [attachment query](../internal/campfirepg/chat/attachment.go)
 already selects the requested payload within its membership check.
-The [avatar handler](../examples/campfire/web/rooms.go) now picks only
+The [avatar handler](../internal/campfirepg/web/rooms.go) now picks only
 Data using the existing user key. For 256 KiB of stored bytes, Find took
 583,558 B and 35 allocations against Pick's 294,658 B and 34 allocations.
 Median time fell from 301 to 279 µs. Both use one SELECT. This added two
@@ -279,7 +279,7 @@ were unchanged. Build cost for this handler was unmeasured.
 
 Rails' Active Record calculations use a one-row pluck for an unloaded
 pick. Grail reports pgx.ErrNoRows for absence, which preserves Campfire's
-[default avatar redirect](../examples/campfire/directory_test.go).
+[default avatar redirect](../internal/campfirepg/directory_test.go).
 Upstream Campfire serves a WebP variant or a generated fallback. The
 Grail port retains its own PNG and static fallback behavior.
 
@@ -321,7 +321,7 @@ examples/store with GRAIL_TEST_URL set to measure the current query.
 ## Query composition
 
 Campfire's `app/models/message.rb` combines presentation scopes. The
-[Grail timeline](../examples/campfire/chat/message.go) starts with the
+[Grail timeline](../internal/campfirepg/chat/message.go) starts with the
 user's memberships and room. A search narrows that relation. A cursor
 lookup must succeed inside the same scope before either page is fetched.
 
@@ -338,7 +338,7 @@ after := q.Where(afterMessage(anchor.CreatedAt, anchor.ID))
 The anchor filter belongs to one branch. Leaking it into either page
 would discard the surrounding messages. Losing the room predicate could
 show messages from a different conversation. The (created_at, id) pair
-breaks ties. See [message page tests](../examples/campfire/messages_test.go).
+breaks ties. See [message page tests](../internal/campfirepg/messages_test.go).
 
 ### Rules for transforming a query
 
@@ -357,7 +357,7 @@ breaks ties. See [message page tests](../examples/campfire/messages_test.go).
 position of a filter matters. Upstream Campfire combines
 `room.memberships.unread.or(room.memberships.connected)`. Both branches
 carry the room restriction. Dropping it from the second branch admits
-connected users in other rooms. In Grail, [the unread worker](../examples/campfire/chat/notices.go)
+connected users in other rooms. In Grail, [the unread worker](../internal/campfirepg/chat/notices.go)
 keeps the room, creation cutoff and page cursor outside the alternatives.
 
 ```go
@@ -454,7 +454,7 @@ and values.
 Campfire's `app/models/user.rb` declares rooms through memberships and
 reachable messages through rooms. In Grail, `user.RoomsThroughMemberships`
 is a slice from an earlier load. `Users.RoomsThroughMemberships.For(user)`
-builds a query. For the longer path, [reachableMessages](../examples/campfire/chat/message.go)
+builds a query. For the longer path, [reachableMessages](../internal/campfirepg/chat/message.go)
 selects the user's room IDs from memberships inside the message query.
 This works without fetching room objects or generating another handle.
 
@@ -465,7 +465,7 @@ before the search limit. The Rails implementation in
 `app/models/message/searchable.rb` also handles a long suffix of private
 messages before returning the requested number of visible hits.
 
-The [reachability history](../examples/campfire/reachability_test.go)
+The [reachability history](../internal/campfirepg/reachability_test.go)
 keeps the original user graph while memberships move through all four
 subsets of two rooms and back. Six messages share a timestamp. A table of
 expected search hits determines the visible rooms. Each room and anchor
@@ -619,16 +619,16 @@ subscriptions. A serialized copy of the subscriber would miss an unsubscribe.
 
 | Operation | Source of authority | Input behavior |
 |---|---|---|
-| [Room edit](../examples/campfire/web/administration.go) | Route chooses the kind. The domain operation locks and checks the actor and room. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
-| [Profile edit](../examples/campfire/web/profile.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
-| [Profile display](../examples/campfire/rooms_test.go) | Viewer membership determines the rooms and whose name to exclude. | RoomList computes direct conversation names for the view. Never persist those labels as a shared room name. |
+| [Room edit](../internal/campfirepg/web/administration.go) | Route chooses the kind. The domain operation locks and checks the actor and room. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
+| [Profile edit](../internal/campfirepg/web/profile.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
+| [Profile display](../internal/campfirepg/rooms_test.go) | Viewer membership determines the rooms and whose name to exclude. | RoomList computes direct conversation names for the view. Never persist those labels as a shared room name. |
 
 Upstream `Users::ProfilesController` permits a subset of user fields and
 handles the challenge separately. Rails `strong_parameters.rb` filters
 before requiring roots in expect. Ecto `Changeset.cast` selects permitted
 external keys and converts them against existing data. Grail keeps
-permissions operation-specific. See [room submissions](../examples/campfire/room_form_test.go)
-and [concurrent profile edits](../examples/campfire/profile_test.go).
+permissions operation-specific. See [room submissions](../internal/campfirepg/room_form_test.go)
+and [concurrent profile edits](../internal/campfirepg/profile_test.go).
 
 ### What a shared binder must earn
 
@@ -1108,7 +1108,7 @@ Grail's shipped pgx reader also honors names. Scan silently read key 0
 and version 1 in place of key 1 and version 0. Clearing the positional
 reader when `ProjectRecord` replaces the projection passed the regression.
 
-Across three 250 ms runs of [full reads](../examples/campfire/chat/reads_test.go),
+Across three 250 ms runs of [full reads](../internal/campfirepg/chat/reads_test.go),
 Scan reduced tracked timeline allocations from 1,063 to 1,023 and
 median bytes from 89,516 to 84,397 per page. Plan retained 1,063.
 Stockroom plain and preloaded finds still issued one and two statements.
@@ -1234,7 +1234,7 @@ with concurrent work give a direction, not a reliable speedup estimate.
 
 Across three 250 ms runs, [plain and preloaded finds](../examples/store/finder_test.go)
 kept one and two statements and 34 and 87 allocations respectively.
-[Tracked timelines](../examples/campfire/chat/reads_test.go) kept 1,063
+[Tracked timelines](../internal/campfirepg/chat/reads_test.go) kept 1,063
 allocations per 50 rows. Indirect added one allocation and 48 bytes to
 each [subscriber scope](../examples/store/inventory/product_test.go).
 
@@ -1284,16 +1284,16 @@ aliases and 14 table variables in 30 lines. Generated volume stayed at
 one net line before template integration. For example,
 `u.AccessibleRooms()` became `UserAccessibleRooms(u)`. A domain edit reused
 the tables archive but still compiled chat, web and main. Both layouts
-used 1,063 allocations per [tracked timeline](../examples/campfire/chat/reads_test.go)
+used 1,063 allocations per [tracked timeline](../internal/campfirepg/chat/reads_test.go)
 in three 250 ms runs.
 
 The build measurements preceded a runtime failure in
-[room notification settings](../examples/campfire/web/templates/involvement.html.grail).
+[room notification settings](../internal/campfirepg/web/templates/involvement.html.grail).
 The template still invoked `.Room.Involvements`. The split required a
 helper there and in the legacy editor comparison. Private revision tests
 needed accessors in the generated package for the trial. The adapted
 Campfire suite passed under the race detector with browsers enabled,
-including [timeline statement counts](../examples/campfire/timeline_queries_test.go).
+including [timeline statement counts](../internal/campfirepg/timeline_queries_test.go).
 
 Prefer colocating behavior with rows. Split independent groups at
 existing application boundaries. A two-package probe with a room holding
@@ -1583,7 +1583,7 @@ Keep the shipped generator. A 3–4% archive saving leaves most of the
 cost in place and more than doubles generated volume.
 
 **Checked SQL.** Replace the candidate query in
-[SuggestPeople](../examples/campfire/chat/directory.go) with one static
+[SuggestPeople](../internal/campfirepg/chat/directory.go) with one static
 PostgreSQL statement. Require active users and, for a room, use EXISTS
 over both memberships. Keep the typed Go input and Person result, the
 empty-page authorization check and the Unicode folding loop. Bind the
@@ -1595,7 +1595,7 @@ database. It checked the parameter OIDs, result types, table and source
 column numbers. It rejected a missing column, reordered output, changed
 types and email aliased to name. Replacing the viewer check with a
 second check of the candidate's membership still passed preparation.
-The [HTTP and paging tests](../examples/campfire/directory_test.go)
+The [HTTP and paging tests](../internal/campfirepg/directory_test.go)
 both caught the revoked viewer receiving results.
 
 For page two of 100 equal names, all versions issued one statement and
@@ -1835,7 +1835,7 @@ values. A draft yields its defaults and an untracked input returns false.
 | Clear preview with 5 MiB original | 5,243,094 / 8 | 64 / 3 | 212 → 88 µs |
 
 Medians of three 500 ms runs, Go 1.27.3 darwin/arm64, six processors.
-[Campfire](../examples/campfire/chat/reads_test.go) and
+[Campfire](../internal/campfirepg/chat/reads_test.go) and
 [Stockroom](../examples/store/inventory/product_test.go) exclude the
 initial scan. These checks execute no SQL. Comparing equal file bytes
 still reads the whole file. Explicitly copying a baseline also copies
@@ -1864,7 +1864,7 @@ retains only names. In Campfire, the `original` column remains
 `file.Original` on a row and becomes `MessageFiles.OriginalColumn` on
 the table to leave room for `MessageFiles.Original(file)`.
 
-The [pending edit benchmark](../examples/campfire/chat/reads_test.go)
+The [pending edit benchmark](../internal/campfirepg/chat/reads_test.go)
 used 64 bytes and three allocations per operation in both cases.
 Medians over three 500 ms runs with six processors were 3.16 µs for
 the emoji and 170 µs for the file during concurrent verification.

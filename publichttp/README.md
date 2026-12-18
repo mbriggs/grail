@@ -43,8 +43,8 @@ requests and avoid logging pasted URLs. Public IPs can still route to
 internal services on your network. Enforce deployment-specific rules at
 the network boundary.
 
-[Campfire](../examples/once/opengraph/fetch.go) skips the preview on
-failure. Its [push worker](../examples/once/cmd/worker/provider.go)
+[Campfire](../examples/campfire/opengraph/fetch.go) skips the preview on
+failure. Its [push worker](../examples/campfire/cmd/worker/provider.go)
 uses the same address policy with an allowlist and passes the approved
 IP directly to [webpush](../webpush/README.md). A second DNS lookup
 could give a different answer.

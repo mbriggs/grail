@@ -2,73 +2,53 @@ package chat
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
-var ErrInvolvement = errors.New("choose a notification setting for this room")
-
-type RoomNotifications struct {
-	RoomID            int64
-	Kind, Involvement string
+type Involvement struct {
+	RoomID int64
+	Mode   string
+	Direct bool
 }
 
-func (n RoomNotifications) Choices() []string { return involvements(n.Kind) }
-
-// Keep the order of Campfire's notification bell.
-// A direct conversation always remains in the sidebar.
-func involvements(kind string) []string {
-	if kind == "direct" {
+func (i Involvement) modes() []string {
+	if i.Direct {
 		return []string{"everything", "nothing"}
 	}
 	return []string{"mentions", "everything", "nothing", "invisible"}
 }
 
-func (u User) membership(room int64) record.Relation[Membership] {
-	return Memberships.Where(Memberships.RoomID.Eq(room), Memberships.UserID.Eq(u.ID))
+func (i Involvement) Next() string {
+	modes := i.modes()
+	return modes[(slices.Index(modes, i.Mode)+1)%len(modes)]
 }
 
-func (u User) RoomInvolvement(ctx context.Context, db record.DB, roomID int64) (RoomNotifications, error) {
-	q := u.membership(roomID).Join(Memberships.Room.Join("room"))
-	return record.Pick(ctx, db, arel.SelectInto(q,
-		arel.Into(Memberships.RoomID, func(n *RoomNotifications) *int64 { return &n.RoomID }),
-		arel.Into(arel.Ref[*Membership]("room", Rooms.Kind), func(n *RoomNotifications) *string { return &n.Kind }),
-		arel.Into(Memberships.Involvement, func(n *RoomNotifications) *string { return &n.Involvement }),
-	))
+func RoomInvolvement(ctx context.Context, db sqlite.DB, user, room int64) (Involvement, error) {
+	i := Involvement{RoomID: room}
+	err := sqlite.ScanRow(ctx, db, "SELECT m.involvement,r.type='Rooms::Direct'"+roomAccess+" AND r.id=?", []any{user, room}, &i.Mode, &i.Direct)
+	return i, err
 }
 
-// SetInvolvement serializes transitions on this membership. Shared room
-// locks exclude roster changes while different members edit preferences.
-func (u User) SetInvolvement(ctx context.Context, db record.DB, roomID int64, value string) error {
-	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		if _, err := activeActor(ctx, tx, u.ID); err != nil {
-			return err
-		}
-		room, err := Rooms.Where(Rooms.ID.Eq(roomID)).ForShare().First(ctx, tx)
+func ChangeInvolvement(ctx context.Context, db sqlite.DB, user, room int64, mode string) error {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		old, err := RoomInvolvement(ctx, tx, user, room)
 		if err != nil {
 			return err
 		}
-		m, err := u.membership(roomID).ForUpdate().First(ctx, tx)
-		if err != nil {
-			return err
+		if !slices.Contains(old.modes(), mode) {
+			return ErrRoomInput
 		}
-		if !slices.Contains(involvements(room.Kind), value) {
-			return ErrInvolvement
-		}
-		if m.Involvement == value {
+		if old.Mode == mode {
 			return nil
 		}
-		if _, err := Memberships.Update(ctx, tx, m.ID, Memberships.Involvement.Set(value)); err != nil {
+		_, err = Memberships.Update(ctx, tx, room, user, Memberships.Involvement.Set(mode))
+		if err != nil {
 			return err
 		}
-		if room.Kind != "direct" && (m.Involvement == "invisible") != (value == "invisible") {
-			return cable.Publish(ctx, tx, fmt.Sprintf("rooms:%d", u.ID))
+		if !old.Direct && (mode == "invisible" || old.Mode == "invisible") {
+			return refreshDirectories(ctx, tx, nil, []int64{user})
 		}
 		return nil
 	})

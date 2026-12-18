@@ -12,13 +12,13 @@ trap 'rm -rf "$tmp"' EXIT
 
 case "$#:${1-}" in
     0:|1:chat)
-        pkg=github.com/mbriggs/grail/examples/campfire/chat
+        pkg=github.com/mbriggs/grail/internal/campfirepg/chat
         go list -json=Dir,EmbedPatterns,EmbedFiles "$pkg" >"$tmp/chat.json"
         imports=$(go list -f '{{join .Imports " "}}' "$pkg")
         files=$(go list -f '{{join .GoFiles " "}}' "$pkg")
         set --
         for file in $files; do
-            set -- "$@" "examples/campfire/chat/$file"
+            set -- "$@" "internal/campfirepg/chat/$file"
         done
         ;;
     1:scale)

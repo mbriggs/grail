@@ -21,7 +21,7 @@ var referenceMinimum = map[string]int{
 // tests must leave the full set of standalone Rails checks required.
 var railsBrowsers = []testKey{
 	{"github.com/mbriggs/grail/actioncable", "TestBrowserCableOrigins"},
-	{"github.com/mbriggs/grail/examples/campfire", "TestBrowserRevocationDuringRender"},
+	{"github.com/mbriggs/grail/internal/campfirepg", "TestBrowserRevocationDuringRender"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserDirectPhoto"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryForm"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryUpload"},

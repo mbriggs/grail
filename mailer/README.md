@@ -77,7 +77,7 @@ For links in email, pass the configured public site address to
 port and strips a trailing slash. Append an application path such as
 `origin + "/session/new?email_address=" + url.QueryEscape(address)`.
 Keep the host independent of incoming request headers.
-See [Campfire’s account emails](../examples/once/accounts/account_mailer.go).
+See [Campfire’s account emails](../examples/campfire/accounts/account_mailer.go).
 
 ## Inline images
 
@@ -306,7 +306,7 @@ for each suffix, such as `.text.card` and `.html.card`. The text part
 preserves literal characters and the HTML part applies contextual escaping.
 A translation error in either part or its layout rejects the whole set.
 Adding a sibling template later leaves this selection unchanged.
-[Campfire](../examples/campfire/chat/verification.go) uses one text
+[The PostgreSQL fixture](../internal/campfirepg/chat/verification.go) uses one text
 template for existing members and new invitations.
 
 ## Rendering and reloads

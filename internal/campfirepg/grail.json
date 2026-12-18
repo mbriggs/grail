@@ -1,0 +1,12 @@
+{
+  "records": [
+    {
+      "package": "chat",
+      "output": "chat/records.gen.go",
+      "through": [
+        {"owner": "users", "via": "Memberships", "source": "Room"},
+        {"owner": "rooms", "via": "Memberships", "source": "User"}
+      ]
+    }
+  ]
+}

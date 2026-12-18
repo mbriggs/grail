@@ -124,7 +124,7 @@ use `subscribers.Create(ctx, db, field)` or
 `subscribers.Update(ctx, db, subscriber, field)`. Supplying the owner
 column in either assignment list fails. A persisted Save checks the
 original key, owner and any managed version together, even on a refresh.
-Authorize the operation separately. See [Campfire messages](../examples/campfire/chat/message.go).
+Authorize the operation separately. See [PostgreSQL fixture messages](../internal/campfirepg/chat/message.go).
 
 Only the immediate For or ForPtr result exposes these single-record writes.
 Where, Order and other query methods return ordinary relations. Pass

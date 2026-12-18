@@ -1,0 +1,553 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/webpush"
+)
+
+func TestRoomPush(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(2,'author','key','auth','agent',1,1);
+ UPDATE memberships SET involvement='everything' WHERE user_id=2`)
+	var mu sync.Mutex
+	var sent []notification
+	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, p []byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if s.UserID != 1 {
+			t.Error("sent to author")
+		}
+		var n notification
+		if err := json.Unmarshal(p, &n); err != nil {
+			t.Error(err)
+		}
+		sent = append(sent, n)
+		return nil
+	})
+	drain := func(work bool, want int) {
+		t.Helper()
+		sent = nil
+		if ok, err := poll(ctx); ok != work || err != nil || len(sent) != want {
+			t.Fatalf("processed=%v sent=%d want %d err=%v", ok, len(sent), want, err)
+		}
+	}
+	render := func(Post) ([]byte, error) { return []byte("post"), nil }
+	post := func(room int64, text string) {
+		t.Helper()
+		if _, err := (Draft{Body: text}).Publish(ctx, db, room, 2, render); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fail := errors.New("render failed")
+	if _, err := (Draft{Body: "rollback"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return nil, fail }); !errors.Is(err, fail) {
+		t.Fatal(err)
+	}
+	drain(false, 0)
+	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 2)
+	if err != nil || len(list.Users) != 1 {
+		t.Fatal(err)
+	}
+	mention := `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
+	post(1, "Hi @Ada")
+	latest, err := Messages.Last(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := (pushJob{Message: latest.ID}).notifications(ctx, db, pushCursor{})
+	if err != nil || len(batch.devices) != 0 || batch.notice != (notification{}) {
+		t.Errorf("built payload without recipients: %+v, %v", batch, err)
+	}
+	drain(true, 0)
+	post(1, "Hi "+mention)
+	drain(true, 2)
+	n := sent[0]
+	latest, err = Messages.Last(ctx, db)
+	if err != nil || n.Options.Data.At != float64(latest.CreatedAt)/1e6 {
+		t.Fatal("post time", n.Options.Data.At, latest.CreatedAt, err)
+	}
+	if n.Title == "" || n.Options.Body != "Grace: Hi @Ada" || n.Options.Data.Path != "/rooms/1" || n.Options.Data.Room != 1 || n.Options.Data.At == 0 || n.Options.Data.Badge != 1 || n.Options.Icon != "/account/logo" {
+		t.Fatalf("payload %+v", n)
+	}
+	for _, level := range []string{"nothing", "invisible", "everything"} {
+		post(1, "Hi "+mention)
+		exec("UPDATE memberships SET involvement=? WHERE user_id=1", level)
+		if level == "everything" {
+			drain(true, 2)
+		} else {
+			drain(true, 0)
+		}
+	}
+	for _, tc := range []struct{ caption, want string }{{"", "Grace: report.txt"}, {"<b>Report</b>", "Grace: Report"}} {
+		draft := Draft{Body: tc.caption, File: upload("report.txt", []byte("confidential"))}
+		if _, err := draft.Publish(ctx, db, 1, 2, render); err != nil {
+			t.Fatal(err)
+		}
+		drain(true, 2)
+		if got := sent[0].Options.Body; got != tc.want {
+			t.Fatal(got)
+		}
+	}
+	post(1, "read")
+	visit, err := Enter(ctx, db, token, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain(true, 0)
+	if err := visit.Absent(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	post(1, "back")
+	drain(true, 2)
+	post(1, "ban")
+	exec("UPDATE users SET status='banned' WHERE id=1")
+	drain(true, 0)
+	exec("UPDATE users SET status='active' WHERE id=1")
+	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post(pair.ID, "private")
+	exec("UPDATE users SET status='banned' WHERE id=1")
+	drain(true, 0)
+	exec("UPDATE users SET status='active' WHERE id=1")
+	post(1, strings.Repeat("茶", 4200))
+	drain(true, 2)
+	if sent[0].Options.Body != "Grace: "+strings.Repeat("茶", 199)+"…" {
+		t.Fatal(sent[0].Options.Body)
+	}
+	post(pair.ID, strings.Repeat("茶", 201))
+	drain(true, 2)
+	n = sent[0]
+	if n.Title != "Grace" || n.Options.Body != strings.Repeat("茶", 199)+"…" || n.Options.Data.Badge != 2 {
+		t.Fatalf("direct %+v", n)
+	}
+	post(1, "removed "+mention)
+	exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1")
+	drain(true, 0)
+	post(pair.ID, "retracted")
+	exec("DELETE FROM messages WHERE body='retracted'")
+	drain(true, 0)
+	drain(false, 0)
+}
+
+func TestDeviceExpiry(t *testing.T) {
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	db.SetMaxOpenConns(1)
+	s := accounts.PushSubscription{Endpoint: "https://web.push.apple.com/one", P256dhKey: "key", AuthKey: "auth"}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	publicAnswer := func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}
+	check(s.Register(ctx, db, token, publicAnswer))
+	_, err := db.Exec("UPDATE push_subscriptions SET updated_at=1")
+	check(err)
+	var attempts atomic.Int32
+	poll := PushMessages(db, func(ctx context.Context, device accounts.PushSubscription, p []byte) error {
+		var n notification
+		if err := json.Unmarshal(p, &n); err != nil || n.Title != "Campfire Test" || n.Options.Body == "" || n.Options.Data.Path != "/users/me/push_subscriptions" || device.ID != 1 {
+			t.Error("test payload", n, err)
+		}
+		if attempts.Add(1) == 1 {
+			// The same device can resync while its old delivery is in flight.
+			if err := s.Register(ctx, db, token, publicAnswer); err != nil {
+				t.Error(err)
+			}
+		}
+		return webpush.ErrExpired
+	})
+	// A queued test must observe the same account suspension as a room post.
+	check(TestNotification(ctx, db, 1, 1))
+	_, err = db.Exec("UPDATE users SET status='banned' WHERE id=1")
+	check(err)
+	if ok, err := poll(ctx); !ok || err != nil || attempts.Load() != 0 {
+		t.Fatal("test sent after ban", ok, err, attempts.Load())
+	}
+	_, err = db.Exec("UPDATE users SET status='active' WHERE id=1")
+	check(err)
+	for _, keep := range []bool{true, false} {
+		check(TestNotification(ctx, db, 1, 1))
+		if ok, err := poll(ctx); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if any, err := accounts.PushSubscriptions.Exists(ctx, db); err != nil || any != keep {
+			t.Fatal("stale device deletion", any, err)
+		}
+	}
+	if attempts.Load() != 2 {
+		t.Fatal(attempts.Load())
+	}
+}
+
+func TestPushBadgeBatch(t *testing.T) {
+	pool, _ := presenceDB(t)
+	db, takeCount := testdb.SQLiteQueries(t, pool)
+	if _, err := pool.Exec("UPDATE memberships SET unread_at=1 WHERE user_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 4; i++ {
+		if _, err := pool.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(?,?,'key','auth','agent',1,1)`, 1+i%2, fmt.Sprint(i)); err != nil {
+			t.Fatal(err)
+		}
+		if i%2 != 0 {
+			continue
+		}
+		devices, err := destinations(t.Context(), db, " ORDER BY p.id")
+		if count := takeCount(); err != nil || len(devices) != i || count != 1 {
+			t.Fatalf("%d devices in %d queries: %v", len(devices), count, err)
+		}
+		for _, d := range devices {
+			if d.badge != int(2-d.UserID) {
+				t.Fatalf("user %d received badge %d", d.UserID, d.badge)
+			}
+		}
+	}
+}
+
+// Posting uses one batch of directory refreshes even when Cable switches
+// from bound values to packed input. Push reads access again for each page.
+func TestMessageFanout(t *testing.T) {
+	small := checkFanout(t, 1)
+	large := checkFanout(t, 1025)
+	if small != large {
+		t.Fatalf("publishing grew from %d to %d database calls", small, large)
+	}
+	t.Logf("publishing to 1 and 1025 recipients used %d calls each", small)
+}
+
+func checkFanout(t *testing.T, recipients int) int64 {
+	t.Helper()
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if _, err := db.ExecContext(ctx, `WITH RECURSIVE people(id) AS (
+ SELECT 3 WHERE ?1>=3 UNION ALL SELECT id+1 FROM people WHERE id<?1
+ ) INSERT INTO users(id,name,password_digest) SELECT id,'Member','x' FROM people`, recipients+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id) SELECT 1,id FROM users WHERE id>2;
+ UPDATE memberships SET involvement='everything';
+ INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ SELECT id,id,'device-'||id,'key','auth','agent',1,1 FROM users`); err != nil {
+		t.Fatal(err)
+	}
+	pool, takeCount := testdb.SQLiteQueries(t, db)
+	takeCount()
+	if _, err := (Draft{Body: "Hello"}).Publish(ctx, pool, 1, 1, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	calls := takeCount()
+	var refreshed int
+	if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT m.user_id) FROM memberships m JOIN grail_cable_messages c
+ ON c.topic='user:'||m.user_id||':rooms' WHERE m.unread_at IS NOT NULL AND m.user_id<>1 AND CAST(c.payload AS TEXT)='refresh'`).Scan(&refreshed); err != nil || refreshed != recipients {
+		t.Fatalf("%d of %d unread directories refreshed, err=%v", refreshed, recipients, err)
+	}
+	checkFanoutDelivery(t, pool, recipients)
+	t.Logf("%d recipients: %d worker statements", recipients, takeCount())
+	return calls
+}
+
+func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
+	t.Helper()
+	var mu sync.Mutex
+	seen := make(map[int64]bool)
+	last := int64(recipients + 1)
+	revoke := recipients > pushConcurrency
+	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, _ []byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(seen) == 0 && revoke {
+			if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=?", last); err != nil {
+				t.Error(err)
+			}
+		}
+		if seen[s.UserID] || s.UserID == 1 || (revoke && s.UserID == last) {
+			t.Errorf("unexpected push to user %d", s.UserID)
+		}
+		seen[s.UserID] = true
+		return nil
+	})
+	if revoke {
+		recipients--
+	}
+	if ok, err := poll(t.Context()); err != nil || !ok || len(seen) != recipients {
+		t.Fatalf("delivered to %d of %d recipients, processed=%v err=%v", len(seen), recipients, ok, err)
+	}
+	if ok, err := poll(t.Context()); err != nil || ok {
+		t.Fatalf("extra push job, processed=%v err=%v", ok, err)
+	}
+}
+
+func TestPushRevocation(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	plan := testdb.SQLitePlan(t, db, deviceBadges+roomDevices, 1, 1, 11, 2, `["1"]`, 1, 1, pushConcurrency)
+	if !strings.Contains(plan, "room_id=? AND user_id>?") || strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") {
+		t.Fatalf("expected a membership range without a room-wide sort:\n%s", plan)
+	}
+	if _, err := db.Exec(`INSERT INTO users(name,password_digest) VALUES('Jo','x');
+ INSERT INTO memberships(room_id,user_id,involvement) VALUES(1,3,'everything');
+ UPDATE memberships SET involvement='mentions' WHERE user_id=1;
+ WITH RECURSIVE devices(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM devices WHERE id<12)
+ INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ SELECT id,CASE WHEN id=1 THEN 3 ELSE 1 END,'device-'||id,'key','auth','agent',1,1 FROM devices`); err != nil {
+		t.Fatal(err)
+	}
+	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 2)
+	if err != nil || len(list.Users) != 1 {
+		t.Fatal(err)
+	}
+	tag := `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
+	if _, err := (Draft{Body: tag + " and " + tag}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	// Remove Ada before any of the first ten deliveries can finish.
+	// Device 12 loses access. Jo registered first, but follows Ada in room order.
+	var remove sync.Once
+	var mu sync.Mutex
+	seen := make(map[int64]string)
+	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
+		remove.Do(func() {
+			if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
+				t.Error(err)
+			}
+		})
+		var n notification
+		if err := json.Unmarshal(payload, &n); err != nil {
+			t.Error(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if _, duplicate := seen[s.ID]; duplicate {
+			t.Errorf("duplicate push to device %d", s.ID)
+		}
+		seen[s.ID] = n.Options.Body
+		return nil
+	})
+	if ok, err := poll(ctx); !ok || err != nil {
+		t.Fatalf("processed=%v err=%v", ok, err)
+	}
+	for id := int64(2); id <= 11; id++ {
+		if seen[id] != "Grace: @Ada and @Ada" {
+			t.Errorf("device %d got %q", id, seen[id])
+		}
+	}
+	if len(seen) != 11 || seen[1] != "Grace: @someone and @someone" {
+		t.Fatalf("after removal: device 12 got %q, device 1 got %q", seen[12], seen[1])
+	}
+}
+
+func TestPushWorkerShutdown(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := TestNotification(ctx, db, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stop after the last device starts. Exceeding the worker grace period
+	// must release the claim even when there is no next batch to read.
+	parent, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	started := false
+	interrupted := PushMessages(db, func(work context.Context, _ accounts.PushSubscription, _ []byte) error {
+		started = true
+		stop()
+		<-work.Done()
+		// Resolution redacts its underlying error, including cancellation.
+		return accounts.ErrPushEndpoint
+	})
+	worker := job.Worker{Queues: []job.Poll{interrupted}, Grace: time.Millisecond, OnError: func(err error) {
+		if !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+	}}
+	if err := worker.Run(parent); err != nil {
+		t.Fatal(err)
+	}
+	if !started {
+		t.Fatal("worker never attempted delivery")
+	}
+	var attempts int
+	if err := db.QueryRow("SELECT attempts FROM grail_jobs_pending WHERE queue='rooms.push' AND token IS NULL").Scan(&attempts); err != nil || attempts != 0 {
+		t.Fatalf("interrupted job was not released: attempts=%d, err=%v", attempts, err)
+	}
+
+	// A provider deadline while the worker is healthy is a device failure.
+	// Retrying that failure would also replay successful devices.
+	calls := 0
+	restarted := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error {
+		calls++
+		return context.DeadlineExceeded
+	})
+	for _, want := range []bool{true, false} {
+		if ok, err := restarted(ctx); ok != want || err != nil || calls != 1 {
+			t.Fatalf("after restart: worked=%v, deliveries=%d, err=%v", ok, calls, err)
+		}
+	}
+}
+
+func TestPushDeviceFailures(t *testing.T) {
+	for _, mode := range []string{"same error", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			db, _ := presenceDB(t)
+			if _, err := db.Exec(`UPDATE memberships SET involvement='everything';
+INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'ok','key','auth','agent',1,1)`); err != nil {
+				t.Fatal(err)
+			}
+			var failures, successful atomic.Int32
+			ctx := report.WithSubscriber(t.Context(), "push", func(_ context.Context, event report.Event) {
+				if event.Source != "campfire.push" || !event.Handled || strings.Contains(event.Err.Error(), "private-device") {
+					t.Error("invalid push report", event.Source, event.Handled)
+				}
+				failures.Add(1)
+			})
+			if _, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+				t.Fatal(err)
+			}
+			poll := PushMessages(db, func(_ context.Context, s accounts.PushSubscription, _ []byte) error {
+				if s.Endpoint == "ok" {
+					successful.Add(1)
+					return nil
+				}
+				if mode == "panic" {
+					panic("private-device")
+				}
+				return accounts.ErrPushEndpoint
+			})
+			for _, want := range []bool{true, false} {
+				if ok, err := poll(ctx); ok != want || err != nil {
+					t.Fatal(ok, err)
+				}
+			}
+			if successful.Load() != 1 || failures.Load() != 2 {
+				t.Fatalf("successful deliveries %d, failure reports %d", successful.Load(), failures.Load())
+			}
+		})
+	}
+}
+
+func TestPushPayloadSize(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'device','key','auth','agent',1,1);
+ UPDATE memberships SET involvement='everything' WHERE user_id=1`); err != nil {
+		t.Fatal(err)
+	}
+	public, private, err := webpush.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender, err := webpush.New(private, "mailto:ops@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got notification
+	poll := PushMessages(db, func(ctx context.Context, _ accounts.PushSubscription, payload []byte) error {
+		req, err := sender.Request(ctx, "https://web.push.apple.com/one", public, "AAAAAAAAAAAAAAAAAAAAAA", payload)
+		if err != nil {
+			t.Errorf("cannot encrypt %d bytes: %v", len(payload), err)
+		} else {
+			req.Body.Close()
+		}
+		if err := json.Unmarshal(payload, &got); err != nil {
+			t.Error(err)
+		}
+		return nil
+	})
+	check := func(room int64, body, title, want string) {
+		t.Helper()
+		got = notification{}
+		if _, err := (Draft{Body: body}).Publish(ctx, db, room, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := poll(ctx); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if got.Title != title || got.Options.Body != want || got.Options.Data.Room != room {
+			t.Errorf("wrong notification for room %d: title %d bytes, body %d bytes", room, len(got.Title), len(got.Options.Body))
+		}
+	}
+	if _, err := db.Exec("UPDATE users SET name=? WHERE id=2", strings.Repeat("茶", 1500)); err != nil {
+		t.Fatal(err)
+	}
+	check(pair.ID, "hi", strings.Repeat("茶", 199)+"…", "hi")
+	// Each ampersand expands to six bytes in the JSON sent for encryption.
+	if _, err := db.Exec("UPDATE rooms SET name=? WHERE id=1", strings.Repeat("&", 201)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE users SET name=? WHERE id=2", strings.Repeat("&", 201)); err != nil {
+		t.Fatal(err)
+	}
+	short := strings.Repeat("&", 199) + "…"
+	check(1, strings.Repeat("&amp;", 201), short, short+": "+short)
+}
+
+// Rails Campfire's WebPush::Pool invalidates expired subscriptions only.
+// See testdata/grail_push_test.rb for the provider-side comparison.
+func TestPushProviderResponses(t *testing.T) {
+	db, _ := presenceDB(t)
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range []error{webpush.StatusError(404), webpush.StatusError(429), webpush.ErrExpired} {
+		var reports []error
+		ctx := report.WithSubscriber(t.Context(), "provider", func(_ context.Context, e report.Event) {
+			reports = append(reports, e.Err)
+		})
+		if err := TestNotification(ctx, db, 1, 1); err != nil {
+			t.Fatal(err)
+		}
+		poll := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error { return result })
+		if worked, err := poll(ctx); !worked || err != nil {
+			t.Fatal(result, worked, err)
+		}
+		keep := result != webpush.ErrExpired
+		if exists, err := accounts.PushSubscriptions.Exists(ctx, db); err != nil || exists != keep {
+			t.Fatal(result, exists, err)
+		}
+		if keep && (len(reports) != 1 || !errors.Is(reports[0], result)) || !keep && len(reports) != 0 {
+			t.Fatal(result, reports)
+		}
+	}
+}

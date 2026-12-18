@@ -240,7 +240,7 @@ and work inside triggers add nothing. All goroutines using the measured pool
 contribute, so run unrelated workers on the setup pool. No SQL or argument
 values are collected.
 
-See [Campfire sign-in](../examples/once/web/session_queries_test.go) for a
+See [Campfire sign-in](../examples/campfire/web/session_queries_test.go) for a
 request budget and [Inventory](../examples/sqlite/stock_test.go) for a stale
 write that rolls back. The helper requires a file and the application's
 registered `modernc.org/sqlite` driver.

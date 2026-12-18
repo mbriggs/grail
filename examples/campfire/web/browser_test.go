@@ -1,0 +1,491 @@
+package web_test
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"os/exec"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/webpush"
+)
+
+func TestBrowserCampfire(t *testing.T) {
+	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
+	t.Setenv("APP_VERSION", "0")
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	secret := strings.Repeat("de", 32)
+	t.Setenv("RESET_KEY", secret)
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	links, err := accounts.NewMailLinks(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var link string
+		sender := accounts.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
+			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
+			link, _, _ = strings.Cut(tail, "\n")
+			return nil
+		}}
+		poll, err := sender.Poll(db, links)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		if ok, err := poll(r.Context()); !ok || err != nil {
+			http.Error(w, "missing mail", 500)
+			return
+		}
+		_, _ = w.Write([]byte(link))
+	}))
+	defer inbox.Close()
+	runRoomBrowser(t, db, "room", inbox.URL)
+}
+
+func TestBrowserModeration(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := roomMembers(t, "Grace")
+	// Only the test process can advance worker queues.
+	cleanup := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+	jobs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/moderation" {
+			if ok, err := cleanup(r.Context()); !ok || err != nil {
+				http.Error(w, "missing cleanup", 500)
+			}
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == "/directory" {
+			if _, err := db.ExecContext(r.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1001)
+ INSERT INTO users(name,email_address,password_digest)
+ SELECT printf('Visitor %04d',n),n||'@example.org','unused' FROM seq`); err != nil {
+				http.Error(w, err.Error(), 500)
+			}
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer jobs.Close()
+	runRoomBrowser(t, db, "moderation", token, second, jobs.URL)
+}
+
+func twoReaders(t testing.TB) (*sql.DB, string, string) {
+	t.Helper()
+	db, token, second := roomMembers(t, "<em>Kevin</em>")
+	if _, err := (chat.RoomChange{Type: chat.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	return db, token, second
+}
+
+func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
+	t.Helper()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	ctx := t.Context()
+	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, token, second
+}
+
+func TestBrowserMissedMessages(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "missed", token, second)
+}
+
+func TestBrowserDelivery(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "delivery", token, second)
+}
+
+func addPromptEmojis(t *testing.T, db *sql.DB) {
+	t.Helper()
+	ctx := t.Context()
+	icon, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"basecamp", "campfire"} {
+		if err := chat.AddEmoji(ctx, db, 1, name, icon); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func seedRoomPosts(t *testing.T, db *sql.DB, count int) {
+	t.Helper()
+	streams := web.LoadMessageStreams()
+	for i := range count {
+		draft := chat.Draft{Body: fmt.Sprintf("Post %d", i)}
+		if _, err := draft.Publish(t.Context(), db, 1, 1, streams.Append); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBrowserBoostPrompt(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	addPromptEmojis(t, db)
+	seedRoomPosts(t, db, 24)
+	runRoomBrowser(t, db, "boost-prompt", token)
+}
+
+func TestBrowserComposer(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Run("drafts and replies", func(t *testing.T) {
+		db, token, second := twoReaders(t)
+		addPromptEmojis(t, db)
+		runRoomBrowser(t, db, "composer", token, second)
+	})
+	t.Run("boosts and emoji", func(t *testing.T) {
+		db, token, second := twoReaders(t)
+		addPromptEmojis(t, db)
+		// Keep the boost editor low enough to be obscured by a phone keyboard.
+		seedRoomPosts(t, db, 6)
+		runRoomBrowser(t, db, "boosts", token, second)
+	})
+	t.Run("mentions and rich text", richMessages)
+}
+
+func richMessages(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	ctx := t.Context()
+	// Start with stored Trix markup, bypassing the current editor and write path.
+	archive, err := (chat.RoomChange{Type: chat.Open, Name: "Archive"}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matches, err := (chat.UserSearch{RoomID: archive.ID, Query: "Kevin"}).Suggestions(ctx, db, 1)
+	if err != nil || len(matches.Users) != 1 {
+		t.Fatal("archive mention", err)
+	}
+	body := `<div>Hello <strong>bold</strong> <em>italic</em> <del>gone</del> <a href="https://example.com/">link</a><br>second line</div>` +
+		"<h1>Heading</h1><blockquote>quoted</blockquote><pre>line 1\nline 2</pre><ul><li>one</li><li>two</li></ul><ol><li>first</li></ol>" +
+		`<div>Hey <action-text-attachment sgid="` + matches.Users[0].Token + `" content-type="application/octet-stream"></action-text-attachment></div>`
+	if _, err := db.ExecContext(ctx, "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES (?,1,?,'trix',?)", archive.ID, body, time.Now().UnixMicro()); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "rich-messages", token)
+}
+
+func TestBrowserMessageIdentity(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "message-identity", token, second)
+}
+
+func TestBrowserPresence(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	for _, users := range [][]int64{{2}, {1}} {
+		if _, err := (chat.RoomChange{Type: chat.Direct, Users: users}).Save(t.Context(), db, 1, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var n int
+		if err := db.QueryRowContext(r.Context(), "SELECT count(*) FROM visits WHERE user_id=1 AND room_id=1 AND present_until>=?", time.Now().UnixMicro()).Scan(&n); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		fmt.Fprint(w, n)
+	}))
+	defer probe.Close()
+	runRoomBrowser(t, db, "presence", token, second, probe.URL)
+}
+
+func runRoomBrowser(t *testing.T, db *sql.DB, script string, args ...string) {
+	t.Helper()
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runBrowser(t, app, script, args...)
+}
+
+func runBrowser(t *testing.T, app *web.Application, script string, args ...string) {
+	t.Helper()
+	server := httptest.NewServer(app)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	defer app.Sockets.Shutdown(ctx)
+	cmd := exec.CommandContext(ctx, "node", append([]string{"testdata/" + script + ".mjs", server.URL}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestBrowserPushRegistration(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(2,'https://web.push.apple.com/abc','abc','xyz','test',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	// Resolve the same endpoint publicly for the first user and after
+	// password rotation, then refuse it when DNS changes for the next session.
+	var resolutions atomic.Int32
+	app, err := web.RoutesWithPushLookup(db, func(_ context.Context, _, host string) ([]netip.Addr, error) {
+		if host != "web.push.apple.com" {
+			t.Errorf("unexpected push host %q", host)
+		}
+		ip := "8.8.8.8"
+		if resolutions.Add(1) > 2 {
+			ip = "169.254.169.254"
+		}
+		return []netip.Addr{netip.MustParseAddr(ip)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runBrowser(t, app, "push", token, second)
+	if got := resolutions.Load(); got != 3 {
+		t.Fatalf("got %d endpoint validations, want 3", got)
+	}
+	if any, err := accounts.PushSubscriptions.Exists(t.Context(), db); err != nil || any {
+		t.Fatal("device subscription survived sign out", err)
+	}
+}
+
+func TestBrowserPushBell(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	public := configurePush(t)
+	runRoomBrowser(t, db, "bell", token, public)
+}
+
+func configurePush(t *testing.T) string {
+	t.Helper()
+	public, _, err := webpush.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VAPID_PUBLIC_KEY", public)
+	return public
+}
+
+func TestBrowserMessageCode(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "code", token, second)
+}
+
+func TestBrowserMessageSounds(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "sounds", token, second)
+}
+
+func TestBrowserMessageFiles(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Run("file picker", func(t *testing.T) {
+		db, token, _ := twoReaders(t)
+		runRoomBrowser(t, db, "file-picker", token)
+	})
+	t.Run("upload and manage", func(t *testing.T) {
+		db, token, _ := twoReaders(t)
+		runRoomBrowser(t, db, "files", token)
+	})
+	t.Run("existing inline file", inlineFile)
+	t.Run("failed uploads", uploadFailures)
+	t.Run("changes during editing", func(t *testing.T) {
+		db, token, second := twoReaders(t)
+		runRoomBrowser(t, db, "file-changes", token, second)
+	})
+}
+
+func inlineFile(t *testing.T) {
+	db, session, _ := twoReaders(t)
+	ctx := t.Context()
+	// Reproduce Once's prepared variant fixture, including a signed rich
+	// text reference that the current composer cannot create.
+	icon, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'','file',1);
+ INSERT INTO message_files(message_id,filename,byte_size,media_type,preview) VALUES(1,'moon.jpg',12800,'image/jpeg',?)`, icon); err != nil {
+		t.Fatal(err)
+	}
+	key, err := accounts.SigningSecret(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := signed.New[string]("campfire/message-file", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := files.Sign(messageFileID(t, db, 1), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `<blockquote><action-text-attachment sgid="file.` + token + `"></action-text-attachment></blockquote>`
+	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,'quote',2)", body); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "inline-file", session)
+}
+
+func uploadFailures(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	ctx := t.Context()
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "upload-failures", token, fmt.Sprint(room.ID))
+	for user, want := range map[int64]bool{1: false, 2: true} {
+		if member, err := chat.Member(ctx, db, user, room.ID); err != nil || member != want {
+			t.Fatalf("user %d after revocation: membership %v, want %v, %v", user, member, want, err)
+		}
+	}
+	if posted, err := chat.Messages.Where(chat.Messages.RoomID.Eq(room.ID)).Exists(ctx, db); err != nil || posted {
+		t.Fatalf("upload after revocation: posted %v, %v", posted, err)
+	}
+}
+
+func TestBrowserMessageMedia(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	poll := chat.PrepareMedia(db, web.LoadMessageStreams().Replace)
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ok, err := poll(r.Context()); err != nil || !ok {
+			t.Errorf("prepare media: %v %v", ok, err)
+			w.WriteHeader(500)
+		}
+	}))
+	defer worker.Close()
+	runRoomBrowser(t, db, "media", token, worker.URL)
+}
+
+func TestBrowserVoiceNotes(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	runRoomBrowser(t, db, "voice", token)
+}
+
+func TestBrowserLogin(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("RESET_KEY", strings.Repeat("de", 32))
+	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
+	t.Setenv("APP_VERSION", "0")
+	db, _, _ := twoReaders(t)
+	name := "37signals"
+	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	links, err := accounts.NewMailLinks(os.Getenv("RESET_KEY"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var path string
+		worker := accounts.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(ctx context.Context, m mailer.Message) error {
+			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
+			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
+				return fmt.Errorf("wrong reset recipient")
+			}
+			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
+			path, _, _ = strings.Cut(tail, "\n")
+			return nil
+		}}
+		poll, err := worker.Poll(db, links)
+		if err != nil {
+			t.Error(err)
+			w.WriteHeader(500)
+			return
+		}
+		if ok, err := poll(r.Context()); !ok || err != nil || !strings.HasPrefix(path, "/session/password_resets/") {
+			t.Errorf("missing reset mail: %v", err)
+			w.WriteHeader(500)
+			return
+		}
+		_, _ = w.Write([]byte(path))
+	}))
+	defer inbox.Close()
+	runRoomBrowser(t, db, "login", inbox.URL)
+	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), db); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+}
+
+func TestBrowserAppearance(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, second := twoReaders(t)
+	runRoomBrowser(t, db, "appearance", admin, second)
+}
+
+func TestBrowserCatchUp(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	if _, err := db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<120)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT 1,2,'Earlier '||n,'old-'||n,n FROM seq`); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "catch-up", token, second)
+}
+
+func TestBrowserAccountSettings(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("RESET_KEY", strings.Repeat("da", 32))
+	db, admin, _ := twoReaders(t)
+	runRoomBrowser(t, db, "account-settings", admin)
+	settings, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
+	if err != nil || !settings.RestrictRoomCreation || settings.VoiceNotesEnabled || settings.VerifyEmailAddresses || settings.Name != "Our chat" {
+		t.Fatal(settings, err)
+	}
+}
+
+func TestBrowserInlineEditor(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	icon, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := chat.AddEmoji(t.Context(), db, 1, "wave", icon); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "inline", token)
+
+	// Keep verified references, never the picker labels or editor markup.
+	for id, want := range []int{1, 3} {
+		message, err := chat.Messages.Find(t.Context(), db, int64(id+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(message.Body, `<action-text-attachment sgid="`) != want ||
+			strings.Contains(message.Body, "Kevin") || strings.Contains(message.Body, "contenteditable") {
+			t.Fatalf("message %d did not preserve %d signed slots", message.ID, want)
+		}
+	}
+}

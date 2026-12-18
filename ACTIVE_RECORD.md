@@ -32,7 +32,7 @@ becomes `Products.FindAssociation`. New and Save are reserved for the
 For example, use `Products.Where(...).DeleteAll` for a filtered delete.
 A keyed `Products.Destroy` takes no scope.
 
-1. Review each two-hop association before regenerating. Declare the paths in [grail.json](examples/campfire/grail.json). Each direction defaults to read-only. [Link writes](AREL.md#through-associations) require a separate opt-in and a database key. Campfire keeps just two membership paths. Deleting a user’s messages as a side effect of unlinking a room is no longer an inferred operation.
+1. Review each two-hop association before regenerating. Declare the paths in [grail.json](internal/campfirepg/grail.json). Each direction defaults to read-only. [Link writes](AREL.md#through-associations) require a separate opt-in and a database key. Campfire keeps just two membership paths. Deleting a user’s messages as a side effect of unlinking a room is no longer an inferred operation.
 2. Migrate Stockroom before regenerating. For a regular non-null integer or bigint lock_version outside the primary key on a keyed table, generated writes own the column. Create starts at zero. Pass the loaded version after the complete key to Update, Touch and Destroy. A zero-row result means the version changed or the row disappeared. Handle record.ErrStale. An empty update checks the version and returns the current row without writing.
    Both `db:generate` and `db:generate --check` warn if a table has a
    `lock_version` column that cannot protect writes. A nullable column
@@ -52,8 +52,8 @@ Regenerate tables with fields that collide with [relation methods](AREL.md#findi
 | Rails source | Grail behavior and checks |
 | --- | --- |
 | relation/query_methods.rb none, relation/calculations.rb and test/cases/null_relation_test.rb | [Empty scopes](AREL.md#empty-scopes) match [live Rails](record/none_rails_test.go) without SQL for reads, calculations and filtered writes. [Stockroom](examples/store/none_test.go) covers touches and counters. [SQLite](examples/sqlite/none_test.go) covers direct and through preloads. |
-| relation/query_methods.rb excluding and test/cases/excluding_test.rb | [Exclusion](AREL.md#excluding-records) by record or scope covers duplicates, filters and pages against [live Rails](record/excluding_rails_test.go). [SQLite](examples/sqlite/excluding_test.go) exercises collated composite keys and [Campfire](examples/campfire/chat/search.go) prunes history. |
-| relation/query_methods.rb in_order_of and test/cases/relation/field_ordered_values_test.rb | [Value ordering](AREL.md#ordering-by-a-list-of-values) compares grouped values, NULLs, expressions, prior orders and unlisted rows with [live Rails](record/value_order_rails_test.go). [Campfire](examples/campfire/chat/room.go) applies a room preference within the membership scope. |
+| relation/query_methods.rb excluding and test/cases/excluding_test.rb | [Exclusion](AREL.md#excluding-records) by record or scope covers duplicates, filters and pages against [live Rails](record/excluding_rails_test.go). [SQLite](examples/sqlite/excluding_test.go) exercises collated composite keys and [Campfire](internal/campfirepg/chat/search.go) prunes history. |
+| relation/query_methods.rb in_order_of and test/cases/relation/field_ordered_values_test.rb | [Value ordering](AREL.md#ordering-by-a-list-of-values) compares grouped values, NULLs, expressions, prior orders and unlisted rows with [live Rails](record/value_order_rails_test.go). [Campfire](internal/campfirepg/chat/room.go) applies a room preference within the membership scope. |
 | relation/finder_methods.rb find_with_ids, find_some and find_some_ordered | [FindMany](AREL.md#finding-several-records-by-key) compares request order, explicit order, filters and missing IDs with [live Rails](record/membership_rails_test.go). [SQLite warehouses](examples/sqlite/finder_test.go) use composite keys and [Stockroom](examples/store/finder_test.go) exercises generated keys and preloads. Grail applies page bounds consistently even for a single key. [Grouped SQLite lookups](examples/sqlite/finder_test.go) and [PostgreSQL numeric keys](recordgen/testdata/association_test.go) check distinct requests that compare equal in SQL. |
 | relation/finder_methods.rb include? and member?, test/cases/finder_test.rb | [Contains](AREL.md#checking-membership) compares composite keys, pages and grouped joins with HAVING against [live Rails](record/membership_rails_test.go). [Stockroom](examples/store/finder_test.go) checks DISTINCT ON representatives, [SQLite](examples/sqlite/finder_test.go) checks mixed collations, and [generated models](recordgen/testdata/association_test.go) check array keys and missing primary keys. [PostgreSQL functions](recordgen/source_test.go) keep result keys and reject batching. |
 | relation.rb update_counters and touch_all | [Grouped writes](AREL.md#grouped-writes) share primary key selection with update_all. [Live Rails](record/counters_rails_test.go) checks versioned rows. [Stockroom](examples/store/finder_test.go) and [SQLite inventory](examples/sqlite/counters_test.go) check page membership and statement counts. |
@@ -151,7 +151,7 @@ one label per code for a reversible mapping. A nil pointer means SQL
 NULL. A non-nil pointer with no known label can mean another deployment
 added a state. Preserve it when editing unrelated fields. A SQL CHECK
 can restrict all writers when the database owns the set of allowed
-values. [Campfire](examples/campfire/chat/involvement.go) further
+values. [Campfire](internal/campfirepg/chat/involvement.go) further
 restricts notification choices by room kind.
 
 ## Pending and saved changes
@@ -388,7 +388,7 @@ the draft defaults or loaded revision. Like Rails’ `changes_to_save`,
 it describes pending edits. It omits computed columns, managed versions
 and changes to a persisted primary key. An untracked value has no baseline,
 so Changes returns an empty diff and Save rejects the value. A successful
-Save returns a clean record. See the [two-writer example](examples/campfire/profile_test.go).
+Save returns a clean record. See the [two-writer example](internal/campfirepg/profile_test.go).
 
 Changes performs no SQL and retains only changed names. For an in-place
 edit, request an independent copy of the tracked columns when you need

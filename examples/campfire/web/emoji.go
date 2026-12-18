@@ -1,115 +1,138 @@
 package web
 
 import (
-	"bytes"
-	"html"
-	"io"
+	"context"
 	"net/http"
-	"strconv"
-	"time"
 
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
+type CustomEmojis struct {
+	ApplicationController
+	canAdd bool
+}
+
 const emojiPath = "/account/custom_emojis"
 
-func (a *app) suggestEmoji(w http.ResponseWriter, r *http.Request, _ chat.Session) {
-	entries, err := chat.SuggestEmoji(r.Context(), a.db, r.URL.Query().Get("filter"))
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	options := make([]emojiOption, 0, len(entries))
-	for _, e := range entries {
-		token, err := a.links.SignURL("gid://campfire/CustomEmoji/"+strconv.FormatInt(e.ID, 10), time.Time{})
-		if err != nil {
-			web.Failure(w, r, err)
-			return
-		}
-		options = append(options, emojiOption{e.ID, e.Name, token})
-	}
-	renderAccount(w, r, http.StatusOK, emojiOptionsView, options)
+var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
+var emojiFailure = web.View[ApplicationHelper, string]("emojis/error.html.grail")
+
+var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index)
+
+func (c CustomEmojis) actions() web.Actions {
+	c.Heading, c.Paths = "Custom emoji", emojiPath
+	c.Views = loadViews(emojiIndex, emojiFailure)
+	return web.BindActions(c, web.Methods[*CustomEmojis]{Index: emojiIndex.Run, Show: (*CustomEmojis).Show, Create: (*CustomEmojis).Create, Destroy: (*CustomEmojis).Destroy})
 }
 
-func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	account, err := chat.Accounts.Find(r.Context(), a.db, 1)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
+func (*CustomEmojis) Filters() web.Filters[*CustomEmojis] {
+	return web.Filters[*CustomEmojis]{
+		{Before: (*CustomEmojis).permissions, Only: []string{"Index", "Create"}},
+		{Before: (*CustomEmojis).RequireID, Only: []string{"Show", "Destroy"}},
 	}
-	p := emojiData{Viewer: *s.User, CanCreate: account.CanAddEmoji(*s.User)}
-	status := http.StatusOK
-	if r.Method == http.MethodPost {
-		if !p.CanCreate {
-			http.Error(w, "Forbidden", http.StatusForbidden)
-			return
-		}
-		p.Name = r.PostForm.Get("custom_emoji[name]")
-		err = a.addEmoji(r, p.Viewer, p.Name)
-		p.Alert = inputMessage(err, chat.ErrEmojiName, chat.ErrEmojiTaken, chat.ErrEmojiImage)
-		switch {
-		case err == nil:
-			http.Redirect(w, r, emojiPath, http.StatusFound)
-			return
-		case p.Alert != "":
-			status = http.StatusUnprocessableEntity
-		default:
-			roomActionFailure(w, r, err)
-			return
-		}
-		w.Header().Add("Vary", "Accept")
-		if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
-			w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
-			w.WriteHeader(status)
-			io.WriteString(w, `<turbo-stream action="replace" target="custom_emoji_errors"><template><div id="custom_emoji_errors"><p role="alert">`+html.EscapeString(p.Alert)+`</p></div></template></turbo-stream>`)
-			return
-		}
-	}
-	p.Emojis, err = chat.Emojis(r.Context(), a.db)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	renderAccount(w, r, status, emojisView, p)
 }
 
-func (a *app) addEmoji(r *http.Request, u chat.User, name string) error {
-	image, err := singleUpload(r, "custom_emoji[image]", chat.MaxEmojiSize, chat.ErrEmojiImage)
+func (c *CustomEmojis) permissions(ctx context.Context) (web.Response, error) {
+	allowed, err := accounts.CanAddEmoji(ctx, c.DB, c.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed && c.Request.Method == "POST" {
+		return web.Head(403), nil
+	}
+	c.canAdd = allowed
+	return nil, nil
+}
+
+type emojiList struct {
+	Items         []chat.Emoji
+	CanAdd, Empty bool
+	Name, Alert   string
+}
+
+func (c *CustomEmojis) Index(ctx context.Context) (emojiList, error) {
+	items, err := chat.Emojis(ctx, c.DB, c.UserID)
+	return emojiList{Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
+}
+
+func (c *CustomEmojis) Show(ctx context.Context) (web.Response, error) {
+	emoji, err := chat.CustomEmojis.Find(ctx, c.DB, c.ResourceID)
+	if err != nil {
+		return nil, err
+	}
+	return func(w http.ResponseWriter) error {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		web.ServePrivate(w, c.Request, emoji.ContentType, emoji.Image)
+		return nil
+	}, nil
+}
+
+func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
+	format := c.Negotiate(web.HTML, web.TurboStream)
+	if format == "" {
+		return web.Head(406), nil
+	}
+	input, err := web.Permitted(c.Request, emojiFields)
+	if err != nil {
+		err = chat.ErrEmojiName
+	} else {
+		err = c.add(ctx, input.Name)
+	}
+	switch err {
+	case chat.ErrEmojiName, chat.ErrEmojiImage, chat.ErrEmojiSize, chat.ErrEmojiTaken:
+		if format == web.TurboStream {
+			return c.streamError(emojiFailure, err.Error(), 422), nil
+		}
+		page, loadErr := c.Index(ctx)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		page.Name, page.Alert = input.Name, err.Error()
+		return emojiIndex.Render(c, page, 422), nil
+	default:
+		return c.moderated(emojiPath, err)
+	}
+}
+
+func (c *CustomEmojis) add(ctx context.Context, name string) error {
+	file, ok := web.SingleFile(c.Request, "custom_emoji[image]", chat.EmojiLimit)
+	if !ok {
+		return chat.ErrEmojiSize
+	}
+	if file == nil {
+		return chat.ErrEmojiImage
+	}
+	data, err := web.ReadUpload(file)
 	if err != nil {
 		return err
 	}
-	if image == nil {
-		return chat.ErrEmojiImage
-	}
-	return u.AddEmoji(r.Context(), a.db, name, image.Data)
+	return chat.AddEmoji(ctx, c.DB, c.UserID, name, data)
 }
 
-func (a *app) emojiImage(w http.ResponseWriter, r *http.Request, _ chat.Session) {
-	id, err := web.ID(r)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	emoji, err := chat.CustomEmojis.Find(r.Context(), a.db, id)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	w.Header().Set("Content-Type", emoji.ContentType)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	http.ServeContent(w, r, emoji.Name, emoji.UpdatedAt, bytes.NewReader(emoji.Image))
+func (c *CustomEmojis) Destroy(ctx context.Context) (web.Response, error) {
+	return c.moderated(emojiPath, chat.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
-func (a *app) removeEmoji(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	id, err := web.ID(r)
-	if err == nil {
-		err = s.User.RemoveEmoji(r.Context(), a.db, id)
+type emojiProblem struct {
+	Field string
+	Help  translations
+	Shown bool
+}
+
+func (h ApplicationHelper) EmojiProblems(message string) []emojiProblem {
+	problems := []emojiProblem{
+		{"type", h.EmojiTypeError(), message == chat.ErrEmojiImage.Error()},
+		{"size", h.EmojiSizeError(), message == chat.ErrEmojiSize.Error()},
 	}
-	if err != nil {
-		roomActionFailure(w, r, err)
-		return
+	switch message {
+	case chat.ErrEmojiName.Error():
+		return append(problems, emojiProblem{"name", h.EmojiNameError(), true})
+	case chat.ErrEmojiTaken.Error():
+		return append(problems, emojiProblem{"name", h.EmojiTakenError(), true})
 	}
-	http.Redirect(w, r, emojiPath, http.StatusFound)
+	return problems
 }

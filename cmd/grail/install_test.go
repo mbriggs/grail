@@ -126,11 +126,11 @@ func TestSQLiteStoreRecords(t *testing.T) {
 }
 
 func TestJobReinstall(t *testing.T) {
-	for _, app := range []string{"store", "campfire"} {
+	for app, path := range map[string]string{"store": "examples/store", "campfire": "internal/campfirepg"} {
 		t.Run(app, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			if err := os.CopyFS(dir, os.DirFS("../../examples/"+app+"/db/migrate")); err != nil {
+			if err := os.CopyFS(dir, os.DirFS("../../"+path+"/db/migrate")); err != nil {
 				t.Fatal(err)
 			}
 			if paths, err := migrate.Copy(dir, "job", job.Migrations()); err != nil || len(paths) != 0 {
@@ -181,7 +181,7 @@ func TestPackageInstallTimestampLimit(t *testing.T) {
 
 func BenchmarkJobReinstall(b *testing.B) {
 	dir := b.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../examples/campfire/db/migrate")); err != nil {
+	if err := os.CopyFS(dir, os.DirFS("../../internal/campfirepg/db/migrate")); err != nil {
 		b.Fatal(err)
 	}
 	src := job.Migrations()

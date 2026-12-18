@@ -1,72 +1,80 @@
-// Shared message cards contain neither session tokens nor delete controls.
-customElements.define("campfire-boost", class extends HTMLElement {
-  connectedCallback() {
-    if (this.dataset.booster !== document.querySelector("#typing").dataset.user) return
-    const text = this.querySelector("span")
-    if (!text) return
-    const toggle = document.createElement("button")
-    toggle.append(...text.childNodes)
-    toggle.ariaExpanded = "false"
-    const remove = document.createElement("button")
-    remove.textContent = "Delete this boost"
-    remove.hidden = true
-    toggle.onclick = () => {
-      remove.hidden = !remove.hidden
-      toggle.ariaExpanded = String(!remove.hidden)
-    }
-    remove.onclick = () => sendBoost(this, null)
-    text.replaceWith(toggle, remove)
-  }
+import {combobox} from "./combobox.js"
+import "./frames.js"
+
+// Touch keyboards need focus during the tap. Let Turbo load the authorized
+// form as usual, carrying over anything typed while the request was in flight.
+document.addEventListener("click", event => {
+  if (event.pointerType !== "touch") return
+  const link = event.target.closest(".new-boost, .boost-add")
+  if (!link) return
+  const frame = link.closest("article").querySelector("turbo-frame[id^=new_boost_message_]")
+  if (!frame || frame.querySelector("input")) return
+  const draft = document.createElement("input")
+  draft.className = "boost-draft"
+  draft.setAttribute("aria-label", "Add a boost")
+  draft.maxLength = 16
+  draft.autocomplete = "off"
+  frame.append(draft)
+  draft.focus()
 })
 
-conversation.addEventListener("click", event => {
-  const button = event.target.closest(".quick-boosts button, .new-boost")
-  if (!button) return
-  button.closest("details").open = false
-  if (!button.matches(".new-boost")) {
-    sendBoost(button, button.textContent)
-    return
-  }
-  const card = button.closest("article")
-  let form = card.querySelector(".boost-form")
-  if (!form) {
-    form = document.querySelector("#boost-form").content.firstElementChild.cloneNode(true)
-    card.append(form)
-    const input = form.querySelector("input")
-    form.onsubmit = event => {
-      event.preventDefault()
-      if (input.value.trim()) sendBoost(form, input.value)
-    }
-    form.querySelector("[type=button]").onclick = () => form.remove()
-    input.onkeydown = event => {
-      if (event.key === "Escape") form.remove()
-    }
-  }
-  form.querySelector("input").focus()
-})
-
-async function sendBoost(control, content) {
-  if (control.inert) return
-  const card = control.closest("article")
-  let path = composer.action + "/" + card.id.slice(8) + "/boosts"
-  const body = new URLSearchParams()
-  if (content === null) {
-    path += "/" + control.dataset.id
-    body.set("_method", "DELETE")
-  } else {
-    body.set("boost[content]", content)
-  }
-  control.inert = true
-  try {
-    const response = await fetch(path, {
-      method: "POST", mode: "same-origin", headers: {"X-CSRF-Token": csrfToken}, body, redirect: "error"
-    })
-    if (response.status !== 204) throw Error("Boost failed")
-    if (control.matches("form")) control.remove()
-    if (conversation.dataset.live !== "true") refresh()
-  } catch {
-    window.alert("Could not confirm your boost. Check the message before retrying.")
-  } finally {
-    control.inert = false
-  }
+// The keyboard can resize the room before or after Turbo replaces the draft.
+// The room's scroll padding leaves space for the header and composer.
+function revealBoost() {
+  const field = document.activeElement
+  if (field?.matches(".boost-draft, .boost-form input")) field.scrollIntoView({block:"nearest"})
 }
+window.addEventListener("resize", revealBoost)
+document.addEventListener("focusin", revealBoost)
+
+document.addEventListener("turbo:fetch-request-error", event => {
+  event.target.querySelector(":scope > .boost-draft")?.remove()
+})
+
+document.addEventListener("turbo:before-frame-render", event => {
+  const draft = event.target.querySelector(":scope > .boost-draft")
+  if (!draft) return
+  const input = event.detail.newFrame.querySelector(".boost-form input")
+  if (input) input.value = draft.value
+})
+
+// The same markup reaches every viewer through history and the live stream.
+customElements.define("message-boost", class extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.booster !== this.closest("[data-viewer]")?.dataset.viewer) return
+    const content = this.querySelector(".boost-content")
+    const form = this.querySelector(".boost-delete")
+    content.disabled = false
+    content.setAttribute("aria-describedby", "boost-delete-help")
+    content.setAttribute("aria-expanded", String(!form.hidden))
+    content.onclick = () => {
+      form.hidden = !form.hidden
+      content.setAttribute("aria-expanded", String(!form.hidden))
+      if (!form.hidden) form.querySelector("button").focus()
+    }
+  }
+})
+
+// A frame can accept input before Turbo announces its load. Bind on
+// first focus so each field owns its request and selection immediately.
+document.addEventListener("focusin", event => {
+  const input = event.target
+  if (!input.matches(".boost-form input[role=combobox]") || input.dataset.ready) return
+  input.dataset.ready = "true"
+  let start
+  combobox(input, async signal => {
+    const prefix = input.value.slice(0,input.selectionStart)
+    const match = prefix.match(/(?:^|\s):([^:\s]*)$/)
+    if (!match) return
+    start = prefix.lastIndexOf(":")
+    const response = await fetch("/autocompletable/custom_emojis?" + new URLSearchParams({filter:match[1]}), {signal})
+    if (!response.ok || response.redirected) return
+    const doc = new DOMParser().parseFromString(await response.text(), "text/html")
+    return Array.from(doc.querySelectorAll("lexxy-prompt-item"), prompt => ({
+      label: prompt.querySelector("template[type=menu]").content,
+      text: prompt.querySelector("template[type=text]").content.textContent.trim()
+    }))
+  }, item => {
+    input.setRangeText(item.text, start, input.selectionStart, "end")
+  }, () => input.form.querySelector(".boost-cancel").click())
+})

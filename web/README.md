@@ -38,7 +38,7 @@ defer release()
 ```
 
 In a plain HTTP handler, call `busy(w)` and return when the limit is reached.
-See [Campfire’s bot endpoint](../examples/once/web/bot_messages.go)
+See [Campfire’s bot endpoint](../examples/campfire/web/bot_messages.go)
 for a controller sharing the browser’s image processing budget.
 
 ## Restrict page scripts
@@ -187,7 +187,7 @@ After validation, `Supplied` counts the pair as one field. For ordinary
 scalar controls both paths use
 `params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.
 HTML preserves the first submitted value for correction. Keep passwords
-out of echoing controls. [Campfire settings](../examples/campfire/PORT.md#account-settings)
+out of echoing controls. [PostgreSQL fixture settings](../internal/campfirepg/PORT.md#account-settings)
 accept only a hidden zero or that zero followed by a checked one.
 
 For repeated checkboxes use `ids, err := web.FormIDs(r, "user_ids[]")`.
@@ -220,13 +220,13 @@ from explicit zeroes. For a partial update, call
 `edit := web.Edit(r, productFields)` and apply `next, err := edit(original)`
 after loading and authorizing the row. Both use the parsed body, ignore
 query parameters, and reject files under permitted scalar names. See
-[Campfire settings](../examples/once/web/account.go) and
+[Campfire settings](../examples/campfire/web/account.go) and
 [Stockroom updates](../examples/store/web/patch.go).
 
 ### Accept JSON and forms on the same write
 
 Inside `web.Forms`, opt into JSON once and pass the result to the same
-helpers you use for browser forms. [Campfire](../examples/once/web/push.go)
+helpers you use for browser forms. [Campfire](../examples/campfire/web/push.go)
 accepts either `push_subscription[endpoint]` in a form or `endpoint` inside
 a JSON object named `push_subscription`.
 
@@ -360,7 +360,7 @@ reads `"43"` from `r.PathValue("message")`. The suffix must be nonempty.
 Each segment is decoded separately, as in ServeMux.
 A handler returning 404 ends the request. If only the method misses,
 the 405 response lists allowed methods across all groups. Put any
-catch-all last. See [Campfire’s route declarations](../examples/once/web/routes.go).
+catch-all last. See [Campfire’s route declarations](../examples/campfire/web/routes.go).
 Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree)
 to migrate a seven-handler controller.
 
@@ -411,7 +411,7 @@ mux.HandleFunc("GET /products/{id}", web.Action(Products{DB: db}, (*Products).Sh
 Each request gets a shallow copy. Keep mutable request state off the
 prototype. Pointers, slices and maps still share their backing data.
 [Stockroom](../examples/store/web/products.go) prepares member IDs before
-calling an action. [Campfire](../examples/campfire/web/profile.go) uses
+calling an action. [The PostgreSQL fixture](../internal/campfirepg/web/profile.go) uses
 `web.Dispatch` after authentication to supply a viewer and handle the
 returned error itself. Either guard can return early.
 
@@ -423,7 +423,7 @@ one integer. Route parameters and form fields stay separate.
 Dispatch parses the query once before controller filters. Invalid escapes,
 unescaped semicolons, invalid UTF-8 and NUL bytes return HTTP 400. Treat
 `c.Query` as read-only. It is nil for an empty query. To build a next-page
-link, [copy the values](../examples/once/web/mentions.go) before calling
+link, [copy the values](../examples/campfire/web/mentions.go) before calling
 `Set`. Plain HTTP handlers still choose how to parse the query.
 
 Return `c.Redirect("/products"), nil` for a local redirect. The default
@@ -572,7 +572,7 @@ undeclared check fail at registration. A route alias reuses the same
 bound handler. Inherited selectors also have to match the actions bound
 on each child. Put selectors for optional actions on the child controller.
 For a custom action, name the method in `Methods.Custom`. Filters can
-select that name. For example, [Campfire](../examples/once/web/searches.go)
+select that name. For example, [Campfire](../examples/campfire/web/searches.go)
 registers `Custom: web.Custom[*Searches]{"Clear": (*Searches).Clear}` and
 routes `searches.Custom("Clear")` on the collection. See
 [Stockroom](../examples/store/web/products.go) for multiple custom actions. Controllers declaring
@@ -602,7 +602,7 @@ Minimums compare decimal components, so 17.10 follows 17.2. Omit a
 family to leave it unrestricted. Missing versions, unknown clients and
 common crawlers pass. Chromium derivatives can advertise Chrome’s
 version. Treat this as a usability hint. Clients control the header.
-[Campfire](../examples/once/web/browser.go) renders a translated upgrade
+[Campfire](../examples/campfire/web/browser.go) renders a translated upgrade
 page and keeps its assets accessible.
 
 ## HTML pages
@@ -842,7 +842,7 @@ body, err := card.Cached(views.Snapshot(), store, key, item)
 Reserve the `web.FragmentStore` for trusted HTML. The renderer includes
 the template and literal partials in its digest. Bump Revision when Go
 helper behavior changes. See the [generated shop preview](../cmd/grail/testdata/preview.go)
-and [Campfire card](../examples/campfire/web/message_view.go).
+and [PostgreSQL fixture card](../internal/campfirepg/web/message_view.go).
 
 ### Shared message cards
 
@@ -858,9 +858,9 @@ func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML
 ```
 
 Register the fragment alongside every page that calls
-`{{ view.MessageCards(data.Posts) }}`. [Campfire](../examples/once/web/messages.go)
+`{{ view.MessageCards(data.Posts) }}`. [Campfire](../examples/campfire/web/messages.go)
 uses the same card for the initial room and older messages. Its
-[key](../examples/once/chat/messages.go) includes the author and
+[key](../examples/campfire/chat/messages.go) includes the author and
 ordered boosts because either can change without touching the message.
 Keep viewer-specific state outside the fragment.
 
@@ -935,7 +935,7 @@ pages that clients must never retain.
 For HTML, include the pinned template trees, helper revisions, locale,
 permissions, and all other display inputs. `fragment.Digest(snapshot)`
 covers the declared revision and literal partials. Include separately
-rendered fragments explicitly. [Campfire](../examples/campfire/web/messages.go)
+rendered fragments explicitly. [The PostgreSQL fixture](../internal/campfirepg/web/messages.go)
 combines the article and timeline digests with the visible cards and
 paging controls. A timestamp on the parent record misses edits to its
 associations.
@@ -1005,7 +1005,7 @@ A route that fixes a format can skip negotiation and its Vary entry.
 In an action or filter, `format := c.Negotiate(web.HTML, web.TurboStream)`
 stages `Vary: Accept` even when no offer matches. It preserves existing
 fields, including `Vary: *`. Choose the fallback or return 406 before
-writing to the database. [Campfire](../examples/once/web/messages.go)
+writing to the database. [Campfire](../examples/campfire/web/messages.go)
 offers HTML alone for edits inside a Turbo frame.
 
 In a plain HTTP handler, set the header yourself.
@@ -1053,7 +1053,7 @@ choose a log key. Mount public cacheable files separately so a shared
 response cannot replay a previous request's ID.
 
 To trace rejected forms too, put `RequestIDs` outside form protection.
-[Campfire](../examples/once/web/routes.go) wraps its dynamic mux once
+[Campfire](../examples/campfire/web/routes.go) wraps its dynamic mux once
 for bots and browser requests. Only browser requests pass through form
 protection. Cacheable files stay on the outer mux.
 
@@ -1123,7 +1123,7 @@ For custom markup, pass the destination and verb once to the generated
 ```
 
 Both helpers require a local action. GET omits the token. Writes fail
-without one. For file inputs, use a [multipart partial](../examples/once/web/templates/shared/_upload.html.grail)
+without one. For file inputs, use a [multipart partial](../examples/campfire/web/templates/shared/_upload.html.grail)
 with the same submission.
 
 On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. In a controller view, use `{{ view.CSRFToken() }}` for the hidden field value. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
@@ -1215,7 +1215,7 @@ page.Notice, _ = notices.TakeFor(w, r, r.URL.EscapedPath())
 
 Use the same escaped path at both ends. When a redirect leads through
 another page, pass the original destination to `TakeFor` at the final
-page. [Campfire](../examples/once/web/rooms.go) uses `/` when the welcome
+page. [Campfire](../examples/campfire/web/rooms.go) uses `/` when the welcome
 page redirects to the last room.
 
 For multiple keys or messages that need to survive another request,

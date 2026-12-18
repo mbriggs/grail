@@ -32,7 +32,7 @@ raise `db.SetMaxOpenConns` and `db.SetMaxIdleConns` together.
 
 Use a fresh path in a private directory on a filesystem that supports
 hard links. Pass a pool with a free connection. For a busy single-connection
-application, open a separate pool as in [Campfire](../../examples/once/cmd/backup/main.go).
+application, open a separate pool as in [Campfire](../../examples/campfire/cmd/backup/main.go).
 
 ```go
 if err := sqlite.Backup(ctx, db, path); err != nil {

@@ -76,7 +76,7 @@ func checkCampfireCutover(t *testing.T, req requirements) {
 		required[name] = true
 	}
 	original := func(name string) bool {
-		return strings.HasPrefix(name, "examples/campfire.") || strings.HasPrefix(name, "examples/campfire/")
+		return strings.HasPrefix(name, "internal/campfirepg.") || strings.HasPrefix(name, "internal/campfirepg/")
 	}
 	seen := make(map[string]bool)
 	for i, line := range strings.Split(string(data), "\n") {
@@ -125,11 +125,13 @@ func checkHistories(t *testing.T, req requirements, pkg, path string) {
 
 func checkExampleImports(t *testing.T, pkg listedPackage) {
 	t.Helper()
-	if !strings.HasPrefix(pkg.ImportPath, "github.com/mbriggs/grail/examples/") {
+	const fixture = "github.com/mbriggs/grail/internal/campfirepg/"
+	inFixture := strings.HasPrefix(pkg.ImportPath+"/", fixture)
+	if !inFixture && !strings.HasPrefix(pkg.ImportPath, "github.com/mbriggs/grail/examples/") {
 		return
 	}
 	for _, dep := range pkg.Imports {
-		if !strings.HasPrefix(dep, "github.com/mbriggs/grail/internal/") {
+		if !strings.HasPrefix(dep, "github.com/mbriggs/grail/internal/") || (inFixture && strings.HasPrefix(dep, fixture)) {
 			continue
 		}
 		t.Errorf("%s imports %s directly, which external applications cannot use", pkg.ImportPath, dep)

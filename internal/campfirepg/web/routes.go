@@ -1,0 +1,229 @@
+// Package web serves Campfire's browser endpoints.
+package web
+
+import (
+	"context"
+	"crypto/sha256"
+	"embed"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/campfirepg/chat"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/web"
+)
+
+//go:embed assets/* templates/*.html.grail templates/layouts/*.html.grail
+var files embed.FS
+
+// Sanitized text and viewer-independent articles share one LRU budget.
+// Text keys are decimal IDs. Article keys contain two SHA-256 digests.
+var fragments = cache.NewMemory[template.HTML](64 << 20)
+
+func formatted(message chat.Message) template.HTML {
+	if message.BodyHtml == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(message.BodyHtml))
+	key := strconv.FormatInt(message.ID, 10)
+	revision := fragments.WithVersion(string(sum[:]))
+	if html, ok := revision.Get(key); ok {
+		return html
+	}
+	html := message.Formatted().HTML
+	revision.Set(key, html, 0)
+	return html
+}
+
+var publicAssets = assets(files)
+
+type app struct {
+	shutdown    <-chan struct{}
+	origin      string
+	cable       *cable.Hub
+	remote      *cable.Listener
+	streams     *signed.Verifier[string]
+	links       *signed.Verifier[string]
+	changes     *messageRenderer
+	db          *pgxpool.Pool
+	invitations chat.Invitations
+	counts      cache.Postgres
+}
+
+func assets(source fs.FS) *web.Assets {
+	a, err := web.LoadAssets(source, "assets")
+	if err != nil {
+		panic(err)
+	}
+	return a
+}
+
+func Routes(db *pgxpool.Pool) http.Handler {
+	return Config{}.Routes(db)
+}
+
+// Config supplies deployment settings for the browser routes.
+type Config struct {
+	Origin       string
+	MailDisabled bool
+	Cable        *cable.Hub
+	Streams      *signed.Verifier[string]
+}
+
+const Origin = "http://127.0.0.1:3001"
+
+// Handler drains event streams and upgraded sockets on shutdown.
+type Handler struct {
+	http.Handler
+	stopStreams context.CancelFunc
+	sockets     *actioncable.Server
+}
+
+func (h *Handler) Shutdown(ctx context.Context) error {
+	if h.stopStreams != nil {
+		h.stopStreams()
+	}
+	if h.sockets == nil {
+		return nil
+	}
+	return h.sockets.Shutdown(ctx)
+}
+
+func (c Config) Routes(db *pgxpool.Pool) *Handler {
+	if c.Origin == "" {
+		c.Origin = Origin
+	}
+	a := app{streams: c.Streams, links: linkVerifier(c.Streams), origin: c.Origin, cable: c.Cable, db: db, invitations: chat.Invitations{DB: db, MailDisabled: c.MailDisabled}, counts: cache.Postgres{DB: db}}
+	mux := http.NewServeMux()
+	root := http.NewServeMux()
+	handler := &Handler{Handler: root}
+	root.Handle("GET /assets/{name}", publicAssets)
+	routes := web.NewRoutes(mux)
+	routes.Resource("first_run", web.Actions{Show: a.setup, Create: a.setup})
+	account := routes.Resource("account", web.Actions{
+		Edit: a.authenticated(a.invite), Update: a.authenticated(a.settings),
+	})
+	mux.HandleFunc("GET /autocompletable/users", a.authenticated(a.suggestPeople))
+	mux.HandleFunc("GET /autocompletable/users.json", a.authenticated(a.suggestPeople))
+	mux.HandleFunc("GET /autocompletable/custom_emojis", a.authenticated(a.suggestEmoji))
+	account.Resources("custom_emojis", "id", web.Actions{
+		Index: a.authenticated(a.emojiIndex), Create: a.authenticated(a.emojiIndex),
+		Show: a.authenticated(a.emojiImage), Destroy: a.authenticated(a.removeEmoji),
+	})
+	account.Resource("join_code", web.Actions{Create: a.authenticated(a.resetCode)})
+	for _, method := range []string{"GET", "POST"} {
+		mux.HandleFunc(method+" /join/{code}", a.guest(a.join))
+		mux.HandleFunc(method+" /join/{code}/email_verification", a.guest(a.verify))
+	}
+	session := routes.Resource("session", a.sessionActions())
+	if !c.MailDisabled {
+		session.Resources("password_resets", "token", web.Actions{
+			New: a.newPasswordReset, Create: a.requestPasswordReset,
+			Show: a.showPasswordReset, Update: a.resetPassword,
+		})
+	}
+	searches := routes.Resources("searches", "id", web.Actions{
+		Index: a.authenticated(a.searches), Create: a.authenticated(a.saveSearch),
+	})
+	searches.Collection("DELETE", "clear", a.authenticated(a.clearSearches))
+	if a.cable != nil {
+		streams, stop := context.WithCancel(context.Background())
+		handler.stopStreams = stop
+		a.shutdown = streams.Done()
+		a.changes = &messageRenderer{db: db, links: a.links}
+		a.remote = cable.Stream{Source: cable.Postgres{DB: db}, Hub: a.cable, PollInterval: 5 * time.Second}.Shared()
+		handler.sockets = &actioncable.Server{Origin: a.origin, Connect: a.connectCable}
+		root.Handle("GET /cable", handler.sockets)
+	}
+	profile := a.profileActions()
+	routes.Scope("users/{user}").Resource("profile", profile)
+	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
+	mux.HandleFunc("DELETE /users/me/avatar", profile.Custom("RemoveAvatar"))
+	forms := web.FormProtection{MaxBytes: maxFormBytes, MaxUploads: 2, SessionCookie: "session_token"}
+	actions := web.ReportErrors(a.withRooms(mux))
+	root.Handle("/", forms.Handler(web.RequestIDs(traceJobs(actions))))
+	return handler
+}
+
+// Carry the server-issued ID into jobs without retaining request headers or cancellation.
+func traceJobs(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		env := job.CurrentEnvironment(ctx)
+		env.RequestID = web.RequestID(ctx)
+		ctx, err := job.WithEnvironment(ctx, env)
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (a *app) withRooms(mux *http.ServeMux) http.Handler {
+	routes := web.NewRoutes(mux)
+	c := roomsController{ApplicationController{app: a}}
+	c.Views = messageViews
+	actions := web.BindActions(c, web.Methods[*roomsController]{
+		Index: (*roomsController).Index, Show: (*roomsController).Show, Destroy: removeRoom(false),
+		Custom: web.Custom[*roomsController]{
+			"Home": (*roomsController).Home, "DestroyDirect": removeRoom(true),
+		},
+	})
+	mux.HandleFunc("GET /{$}", actions.Custom("Home"))
+	destroyDirect := actions.Custom("DestroyDirect")
+	rooms := routes.Resources("rooms", "id", actions)
+	messages := rooms.Resources("messages", "message", a.messageActions())
+	messages.Resources("boosts", "boost", web.Actions{
+		Create: a.onMessage(a.createBoost), Destroy: a.onMessage(a.destroyBoost),
+	})
+	messages.Resource("reference", web.Actions{Show: a.onMessage(a.fileReference)})
+	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
+	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
+	rooms.Member("POST", "read", a.inRoom(a.read))
+	anchor := rooms.PrefixedMember("GET", "@{anchor}", actions.Show)
+	rooms.Resource("involvement", web.Actions{
+		Show: a.inRoom(a.showInvolvement), Update: a.inRoom(a.updateInvolvement),
+	})
+	if a.cable != nil {
+		rooms.Member("GET", "events", a.authenticated(a.events))
+	}
+	// Journey gives nested messages precedence over room namespaces at
+	// /rooms/opens/messages. Go rejects the two patterns on one mux.
+	admin := web.NewRoutes(http.NewServeMux()).Scope("rooms")
+	for _, kind := range []string{"open", "closed", "direct"} {
+		actions := a.roomSettings(kind)
+		if kind == "direct" {
+			actions.Destroy = destroyDirect
+		}
+		admin.Resources(kind+"s", "id", actions)
+	}
+
+	return web.OrderedRoutes(routes, anchor, admin)
+}
+
+type page struct {
+	Stream     string
+	DraftScope string
+	conversation
+	Token, Alert, Name string
+	Room               chat.Room
+	Rooms              []chat.Room
+
+	CanCreate, Manage bool
+}
+
+func cookie(w web.HeaderWriter, r *http.Request, name, value string, age int) {
+	cookie := &http.Cookie{Name: web.HostCookieName(r, name), Value: value, MaxAge: age, Path: "/", SameSite: http.SameSiteLaxMode, HttpOnly: true, Secure: web.IsHTTPS(r)}
+	if value := cookie.String(); value != "" {
+		w.Header().Add("Set-Cookie", value)
+	}
+}

@@ -66,7 +66,7 @@ use [Stream](#application-connections-and-channels) and its send callback.
 
 For an authenticated application, keep identity on one object per socket.
 Allocate state for each room inside the subscription callback. For example,
-[Campfire](../examples/campfire/web/cable.go) uses these private types.
+[The PostgreSQL fixture](../internal/campfirepg/web/cable.go) uses these private types.
 
 ```go
 type applicationConnection struct {
@@ -86,7 +86,7 @@ It checks the session again before welcome to cover a logout during setup.
 Set `Check: c.activeSession, CheckInterval: time.Minute` to limit idle sockets
 to one lookup per minute. Channel producers can still check the session
 concurrently. Each room gets a fresh visit tied to its original membership.
-[Messages](../examples/campfire/web/message_stream.go) check that visit
+[Messages](../internal/campfirepg/web/message_stream.go) check that visit
 again after rendering, including when another viewer populated the cache.
 
 Return `ErrReject` when a room loses access. The Rails client forgets the
@@ -138,13 +138,13 @@ and `null` origins fail before either callback. Both paths require
 - Subscribe receives the complete identifier object as JSON. Validate all parameters, authorize the channel and register any sources before returning. The server confirms only after setup succeeds. The exact identifier string distinguishes subscriptions. Duplicate subscribe commands are ignored. Unknown channels and subscriptions over the limit receive a rejection.
 - Each socket serializes commands. Actions receive the JSON inside the command’s data string. The default action is receive. Only names in Actions are callable. A non-nil return value goes to that subscription. Unknown actions and messages to absent subscriptions are ignored.
 - Stream starts after confirmation and can run concurrently with actions. Call `send(ctx, value)` with the context passed to the producer. Transmit marshals before handing off to the serial writer. It waits for the socket write result unless canceled. A sequential producer can then check access for the next message. Cancellation cannot retract a write in progress. Success gives no delivery acknowledgement. See the [slow subscriber tests](pressure_test.go). Returning nil ends the producer and leaves the subscription active. ErrReject removes the subscription. Other errors close the connection, with reconnect enabled unless the error is ErrUnauthorized.
-- Combine independent producers with `actioncable.Streams(messages, memberships)`. Each producer keeps its own ordering. A nil return ends that producer. An error or panic cancels its peers and cleanup waits for all of them. A connection-wide denial takes precedence over a subscription rejection. See [Campfire room subscriptions](../examples/campfire/web/message_stream.go).
+- Combine independent producers with `actioncable.Streams(messages, memberships)`. Each producer keeps its own ordering. A nil return ends that producer. An error or panic cancels its peers and cleanup waits for all of them. A connection-wide denial takes precedence over a subscription rejection. See [PostgreSQL fixture room subscriptions](../internal/campfirepg/web/message_stream.go).
 - Stop work when the subscription context is canceled. Close runs after Stream exits, including during unsubscribe and connection teardown. If Subscribe registers a source before it rejects, return a Channel with Close alongside ErrReject. Connection.Close runs after all channel cleanup.
 - Each command defaults to a 32 KiB limit. The default maximum is 64 subscriptions per connection. Writes time out after five seconds. Bound application work separately. A blocked callback can delay heartbeats, command handling and shutdown.
 - A callback panic stops the socket. Grail logs a stack without formatting the panic value and requests no reconnect if the transport still accepts a disconnect frame. Return errors for expected failures. A channel cleanup panic still lets sibling channels close.
 - Call Server.Shutdown with a deadline during application shutdown. It stops upgrades, requests a reconnect with the server_restart reason and waits for channel cleanup, connection cleanup and reader exit. Cancellation gives an in-flight write up to 250 ms to finish. If it succeeds, the disconnect frame and close handshake share a separate 250 ms transport deadline. A failed write ends the connection without a disconnect frame. Application callbacks must honor cancellation. HTTP server shutdown alone does not drain hijacked sockets.
 
-[Campfire’s RoomChannel](../examples/campfire/web/cable.go) uses a session cookie and checks room membership before confirmation and on every wakeup. The socket carries refresh signals. The HTTP page still authorizes and renders viewer-specific content.
+[The PostgreSQL fixture’s RoomChannel](../internal/campfirepg/web/cable.go) uses a session cookie and checks room membership before confirmation and on every wakeup. The socket carries refresh signals. The HTTP page still authorizes and renders viewer-specific content.
 
 ## Sharing a Rails subscription
 
@@ -174,7 +174,7 @@ return actioncable.Forward[string](ctx, listener, topic, checkMembership)
 `actioncable.ErrUnauthorized` to disconnect the client. Check current
 membership and session state. A captured login-time flag cannot detect
 revocation. Use `string` for text or `json.RawMessage` for a JSON value
-that the publisher already encoded. See [Campfire's channels](../examples/once/web/channel.go).
+that the publisher already encoded. See [Campfire's channels](../examples/campfire/web/channel.go).
 
 When access depends on the payload, authorize the subscription first,
 then use `StreamFrom` to check each event and select what to send.
@@ -199,7 +199,7 @@ identifies mutable data, load current state and check access after the
 lookup. A delivery error discards the value. Return `nil, nil` to skip one event,
 `nil, actioncable.ErrReject` to revoke the subscription, or
 `nil, actioncable.ErrUnauthorized` to end the connection.
-See [filtered room notices](../examples/campfire/web/cable.go).
+See [filtered room notices](../internal/campfirepg/web/cable.go).
 
 ## Switching streams
 
@@ -274,8 +274,8 @@ return log.BroadcastBatch(ctx, append(events, command))
 
 Each socket follows its own cursor starting at subscribe time. The server owns the subscription once returned from Connect. A command cancels ongoing work and sends a disconnect frame with reason `remote`. A read error or history gap closes the socket with reconnect enabled so the next handshake can reauthorize. Schedule trimming for the log. Trimming retains one position per targeted identity.
 
-Reserve the `action_cable/` topic prefix for server commands. The topic contains the SHA-256 digest of the identity. Anyone with write access to these topics can disconnect clients. Revoke credentials independently, check access again after subscribing to cover concurrent revocation, and revalidate during long sessions. See [Campfire](../examples/campfire/web/cable.go).
+Reserve the `action_cable/` topic prefix for server commands. The topic contains the SHA-256 digest of the identity. Anyone with write access to these topics can disconnect clients. Revoke credentials independently, check access again after subscribing to cover concurrent revocation, and revalidate during long sessions. See [The PostgreSQL fixture](../internal/campfirepg/web/cable.go).
 
 ## Scope
 
-The reference server paths are Action Cable’s server/socket.rb, connection/base.rb, connection/subscriptions.rb and channel/base.rb. The [JavaScript test](testdata/client.mjs) exercises subscribe, reject, perform, receive and unsubscribe. Grail uses explicit Go handlers. [Campfire](../examples/campfire/README.md#action-cable-clients) supplies signed Turbo stream names, membership checks, presence and typing. Delivery acknowledgements remain open.
+The reference server paths are Action Cable’s server/socket.rb, connection/base.rb, connection/subscriptions.rb and channel/base.rb. The [JavaScript test](testdata/client.mjs) exercises subscribe, reject, perform, receive and unsubscribe. Grail uses explicit Go handlers. [The PostgreSQL fixture](../internal/campfirepg/README.md#action-cable-clients) supplies signed Turbo stream names, membership checks, presence and typing. Delivery acknowledgements remain open.

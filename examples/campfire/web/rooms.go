@@ -2,207 +2,184 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
-	"errors"
-	"fmt"
+	"database/sql"
 	"net/http"
-	"slices"
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
 
-type roomRequest struct {
-	user   *chat.User
+// RoomScoped parses the parent route after authentication. Domain operations
+// check membership when they read or change the room.
+type RoomScoped struct {
+	ApplicationController
 	roomID int64
 }
 
-func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) error) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		s, ok := a.authenticate(w, r)
-		if !ok {
-			return
-		}
-		id, err := web.ID(r)
-		if err == nil {
-			err = next(w, r, roomRequest{s.User, id})
-		}
-		if err != nil {
-			roomActionFailure(w, r, err)
-		}
-	}
+func (*RoomScoped) Filters() web.Filters[*RoomScoped] {
+	return web.Filters[*RoomScoped]{{Before: (*RoomScoped).setRoom}}
 }
 
-// Show only the application's own text, never a wrapper's diagnostics.
-func inputMessage(err error, allowed ...error) string {
-	if report.Single(err) {
-		for _, problem := range allowed {
-			if errors.Is(err, problem) {
-				return problem.Error()
-			}
-		}
-	}
-	return ""
+func (c *RoomScoped) setRoom(context.Context) (web.Response, error) {
+	id, err := web.PathID(c.Request, "room")
+	c.roomID = id
+	return nil, err
 }
 
-func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
-	response, err := roomProblem(err)
+type Rooms struct {
+	ApplicationController
+	Streams *signed.Verifier[int64]
+}
+
+var roomTimeline = web.Page("rooms/show", (*Rooms).timeline)
+
+func (c Rooms) actions() web.Actions {
+	c.Paths = "/rooms"
+	c.Views = loadViews(roomTimeline, emptyRooms, messageCard)
+	return web.BindActions(c, web.Methods[*Rooms]{
+		Index: (*Rooms).Index, Show: (*Rooms).Show, Destroy: (*Rooms).Destroy,
+		Custom: web.Custom[*Rooms]{"Welcome": (*Rooms).Welcome},
+	}, web.HTMLOnly)
+}
+
+func (c *ApplicationController) missingRoom() (web.Response, error) {
+	return c.redirectAlert("/", "Room not found or inaccessible")
+}
+
+func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
+	id, err := web.PathID(c.Request, "room")
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return c.missingRoom()
 	}
-	if err := response(w); err != nil {
-		web.Failure(w, r, err)
-	}
+	return c.destroyRoom(ctx, id, "")
 }
 
-func roomProblem(err error) (web.Response, error) {
-	message := inputMessage(err, chat.ErrBoost, chat.ErrBody, chat.ErrFile, chat.ErrInvolvement, chat.ErrSearch)
-	switch {
-	case report.IsOnly(err, errMessageFields):
-		return badRequest(errMessageFields.Error()), nil
-	case report.IsOnly(err, chat.ErrForbidden):
-		return errorResponse(403, "Forbidden"), nil
-	case message != "":
-		return errorResponse(422, message), nil
-	default:
-		return nil, err
-	}
+func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
+	err := chat.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
+	return c.roomResult(web.RedirectTo("/", 302), err)
 }
 
-type roomsController struct{ ApplicationController }
-
-func (c *roomsController) Home(ctx context.Context) (web.Response, error) {
-	r := c.Request
-	var last int64
-	if saved, err := r.Cookie(web.HostCookieName(r, "last_room")); err == nil {
-		last, _ = strconv.ParseInt(saved.Value, 10, 64)
+// A stale room link takes the reader home. Nested requests for messages
+// and files keep their own error responses.
+func (c *ApplicationController) roomResult(page web.Response, err error) (web.Response, error) {
+	if report.IsOnly(err, sql.ErrNoRows) {
+		return c.missingRoom()
 	}
-	room, err := c.session.User.LandingRoom(ctx, c.app.db, last)
-	if report.IsOnly(err, pgx.ErrNoRows) {
-		return c.showRooms(ctx, 0)
+	if report.IsOnly(err, accounts.ErrForbidden) {
+		return web.Head(403), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
+	return page, nil
 }
 
-func (c *roomsController) Index(ctx context.Context) (web.Response, error) {
-	room, err := c.session.User.AccessibleRooms().Last(ctx, c.app.db)
-	return roomResponse(room.ID, err)
+// Welcome can render the empty page or redirect to the last room.
+var emptyRooms = web.Page("rooms/empty", (*Rooms).alert)
+
+func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
+	id, err := chat.NewestRoom(ctx, c.DB, c.UserID)
+	return c.openRoom(ctx, id, err)
 }
 
-func removeRoom(direct bool) func(*roomsController, context.Context) (web.Response, error) {
-	return func(c *roomsController, ctx context.Context) (web.Response, error) {
-		id, err := web.ID(c.Request)
-		if err == nil {
-			err = chat.RemoveRoom(ctx, c.app.db, *c.session.User, id, direct)
-		}
-		return roomResponse(0, err)
+func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
+	id, err := c.lastRoom(ctx)
+	return c.openRoom(ctx, id, err)
+}
+
+func (c *ApplicationController) lastRoom(ctx context.Context) (int64, error) {
+	var id int64
+	if cookie, err := c.Request.Cookie("last_room"); err == nil {
+		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
+	return chat.LastRoom(ctx, c.DB, c.UserID, id)
 }
 
-func (c *roomsController) Show(ctx context.Context) (web.Response, error) {
-	r := c.Request
-	if anchor := r.PathValue("anchor"); anchor != "" {
-		n, err := strconv.ParseInt(anchor, 10, 64)
-		if err != nil || n < 1 {
-			return nil, pgx.ErrNoRows
-		}
+func (c *ApplicationController) backToRoom(ctx context.Context) (string, error) {
+	return roomPath(c.lastRoom(ctx))
+}
+
+func roomPath(id int64, err error) (string, error) {
+	if report.IsOnly(err, sql.ErrNoRows) {
+		return "/", nil
 	}
-	id, err := web.ID(r)
 	if err != nil {
-		return web.RedirectTo("/", 302), nil
+		return "", err
 	}
-	return c.showRooms(ctx, id)
+	return web.Paths("/rooms").Show(id), nil
 }
 
-func (c *roomsController) showRooms(ctx context.Context, id int64) (web.Response, error) {
-	a, r, s := c.app, c.Request, c.session
-	rooms, err := s.User.RoomList(ctx, a.db)
+func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
+	if report.IsOnly(err, sql.ErrNoRows) {
+		c.Heading = "No rooms yet"
+		return emptyRooms.Run(c, ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
-	account, err := chat.Accounts.Find(ctx, a.db, 1)
-	if err != nil {
-		return nil, err
-	}
-	p := page{Rooms: rooms, Name: s.User.Name, CanCreate: account.CanCreateRooms(*s.User)}
-	if id == 0 {
-		return c.document(&p), nil
-	}
-	for _, room := range rooms {
-		if room.ID == id {
-			p.Room = room
-			break
-		}
-	}
-	if p.Room.ID == 0 {
-		return web.RedirectTo("/", 302), nil
-	}
-	p.Live = a.cable != nil
-	if p.Live && a.streams != nil {
-		p.Stream, err = a.streams.Sign(streamName("Room", id, "messages"), time.Time{})
-		if err != nil {
-			return nil, err
-		}
-	}
-	p.DraftScope = fmt.Sprintf("%x", sha256.Sum256([]byte("campfire/drafts/"+s.TokenDigest)))
-	p.Viewer = *s.User
-	flags, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(s.UserID),
-		chat.Memberships.UnreadAt.IsNotNull().Or(chat.Memberships.Involvement.Eq("invisible"))).All(ctx, a.db)
-	if err != nil {
-		return nil, err
-	}
-	p.Unread = make(map[int64]bool)
-	hidden := make(map[int64]bool)
-	for _, m := range flags {
-		if m.Involvement == "invisible" {
-			hidden[m.RoomID] = true
-		}
-		p.Unread[m.RoomID] = m.UnreadAt != nil
-	}
-	// Hidden rooms are still accessible through a permalink or search.
-	p.Rooms = slices.DeleteFunc(p.Rooms, func(room chat.Room) bool { return hidden[room.ID] })
-	if err := p.loadMessages(r, a.db); err != nil {
-		return roomProblem(err)
-	}
-	p.Manage = p.Room.ManagedBy(*s.User)
-	cookie(c, r, "last_room", strconv.FormatInt(id, 10), 20*365*24*3600)
-	err = p.prepareBodies(ctx, a.db, a.links)
-	if err != nil {
-		return nil, err
-	}
-	return c.document(&p), nil
+	return c.Redirect(c.Paths.Show(id)), nil
 }
 
-func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	id := s.UserID
-	if key := r.PathValue("user"); key != "me" {
-		var ok bool
-		id, ok = a.mentionID(key)
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-	}
-	avatar := chat.Avatars.Where(chat.Avatars.UserID.Eq(id))
-	data, err := record.Pick(r.Context(), a.db, chat.Avatars.Data.SelectFrom(avatar))
-	if errors.Is(err, pgx.ErrNoRows) {
-		http.Redirect(w, r, "/assets/default-avatar.svg", 302)
-		return
-	}
+type timeline struct {
+	feedback
+	FileLimit  chat.AttachmentLimit
+	ID, Anchor int64
+	chat.Timeline
+	Action, Stream string
+}
+
+func (c *ApplicationController) rememberRoom(id int64) {
+	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, Expires: time.Now().UTC().AddDate(20, 0, 0)}
+	c.Header().Add("Set-Cookie", cookie.String())
+}
+
+func (c *Rooms) Show(ctx context.Context) (web.Response, error) {
+	return c.roomResult(roomTimeline.Run(c, ctx))
+}
+
+func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
+	id, err := web.PathID(c.Request, "room")
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return timeline{}, err
 	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Write(data)
+	// Missing or malformed anchors open the newest page.
+	anchor, _ := web.PathID(c.Request, "message")
+	history := chat.History{Host: c.Request.Host, Room: id, Viewer: c.UserID}
+	if anchor != 0 {
+		history.Around = []int64{anchor}
+	}
+	page, err := history.Timeline(ctx, c.DB)
+	if err != nil {
+		return timeline{}, err
+	}
+	c.Heading = page.Name
+	stream, err := c.Streams.SignURL(id, time.Time{})
+	if err != nil {
+		return timeline{}, err
+	}
+	c.rememberRoom(id)
+	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
+	return timeline{feedback: messages, FileLimit: c.FileLimit, Timeline: page, Stream: stream, ID: id, Anchor: anchor, Action: string(roomMessages(id))}, nil
+}
+
+type Sidebars struct{ ApplicationController }
+
+var sidebar = web.View[*Sidebars, chat.Sidebar]("rooms/sidebar.html.grail")
+
+func (c Sidebars) actions() web.Actions {
+	c.Views = loadViews(sidebar)
+	return web.BindActions(c, web.Methods[*Sidebars]{Show: (*Sidebars).Show}, web.HTMLOnly)
+}
+
+func (c *Sidebars) Show(ctx context.Context) (web.Response, error) {
+	data, err := chat.SidebarFor(ctx, c.DB, c.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return web.RenderPrivate(c, sidebar, data), nil
 }

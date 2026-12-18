@@ -54,5 +54,5 @@ The sender retains pools for up to 15 approved IP addresses, with up to
 10 idle connections per pool for 30 seconds. Reuse requires the same
 host and port within that pool. Bound concurrent sends in the worker.
 
-See [Campfire’s worker](../examples/once/cmd/worker/provider.go) and
-[endpoint checks](../examples/once/accounts/push.go).
+See [Campfire’s worker](../examples/campfire/cmd/worker/provider.go) and
+[endpoint checks](../examples/campfire/accounts/push.go).

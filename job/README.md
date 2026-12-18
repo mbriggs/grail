@@ -96,7 +96,7 @@ handler := runner.HandleTx(func(ctx context.Context, tx pgx.Tx, id, account int6
 })
 ```
 
-Campfire uses this pattern for [unread notifications](../examples/campfire/chat/notices.go). Each page keeps the same job ID, arguments and batch membership. The job completes once, after its last page. A paused job retains its place in ID order among jobs with equal priority. Use a delay when other jobs should run between pages.
+The PostgreSQL fixture uses this pattern for [unread notifications](../internal/campfirepg/chat/notices.go). Each page keeps the same job ID, arguments and batch membership. The job completes once, after its last page. A paused job retains its place in ID order among jobs with equal priority. Use a delay when other jobs should run between pages.
 
 - **Steps.** Call `step.Run(ctx, fn)` for work without a cursor. Completed steps are skipped on resume. Use `job.Step{Name: "publish", Isolated: true}` to give a step its own attempt. Every attempt must encounter recorded steps in order. Missing, renamed, nested or duplicate steps return `ErrInvalidStep`. Run steps serially inside the handler. Keep step names and cursor types stable across deployments.
 - **Pause signals.** A planned pause returns nil to the perform hook and passes a nil cause to the resume delay. At the limit the runner reports `ErrResumeLimit`. A genuine handler error that exhausts the limit remains available through `errors.Is`.
@@ -325,7 +325,7 @@ may already be underway when a later payload fails.
 
 A custom JSON marshaler should return an error for unsupported values. A panic propagates on the calling goroutine during a direct insert. COPY converts a marshaler panic to an encoding error because streaming runs on a pgx goroutine.
 
-A transient lookup failure retains its cause and follows normal retries. Keep errors free of secrets because the worker stores failure text. [Stockroom](../examples/store/inventory/restock.go) checks product ownership under a shared lock. [Campfire](../examples/campfire/chat/notices.go) resolves the message again when a page resumes from its saved cursor.
+A transient lookup failure retains its cause and follows normal retries. Keep errors free of secrets because the worker stores failure text. [Stockroom](../examples/store/inventory/restock.go) checks product ownership under a shared lock. [The PostgreSQL fixture](../internal/campfirepg/chat/notices.go) resolves the message again when a page resumes from its saved cursor.
 
 ### Dates, named zones and ranges
 
@@ -362,7 +362,7 @@ The [live comparison](arguments_rails_test.go) exercises zoned ranges and Global
 
 ## Enqueue and perform hooks
 
-Use a `Producer[T]` when a single enqueue needs application code before or after the insert. It opens a transaction on a pool or connection and a savepoint inside a transaction. A failed hook rolls back the insert and any other writes in that scope. The [Campfire verification producer](../examples/campfire/chat/verification.go) locks the account settings and gives repeated requests for one recipient a shared concurrency key.
+Use a `Producer[T]` when a single enqueue needs application code before or after the insert. It opens a transaction on a pool or connection and a savepoint inside a transaction. A failed hook rolls back the insert and any other writes in that scope. The [PostgreSQL fixture verification producer](../internal/campfirepg/chat/verification.go) locks the account settings and gives repeated requests for one recipient a shared concurrency key.
 
 ```go
 producer := job.Producer[Report]{
@@ -445,7 +445,7 @@ Omit `Concurrency` for unrestricted work. A nonempty key defaults to one slot an
 
 `EnqueueAllWith` applies a single configuration to a COPY batch. For a batch with different keys or schedules, pass `[]job.Entry[T]` to `EnqueueBatch`. PostgreSQL locks distinct keys in consistent order within the statement. If you issue separate statements for multiple keys in one transaction, keep a consistent order among producers to avoid deadlocks.
 
-[Campfire](../examples/campfire/chat/verification.go) uses the normalized email address as the key for verification mail. Repeated requests wait their turn. Other recipients can proceed independently.
+[The PostgreSQL fixture](../internal/campfirepg/chat/verification.go) uses the normalized email address as the key for verification mail. Repeated requests wait their turn. Other recipients can proceed independently.
 
 ### Recovering blocked jobs
 
@@ -460,7 +460,7 @@ Use `job.MaintenancePoll` for application cleanup that can run once
 a minute. Return the count processed, whether another page is due,
 and any error. The worker rotates through other queues between pages.
 Each process runs its own sweep, so make concurrent sweeps safe at the
-database. [Campfire’s worker](../examples/once/cmd/worker/main.go)
+database. [Campfire’s worker](../examples/campfire/cmd/worker/main.go)
 trims the retained cable log in pages of 500.
 
 If every waiter is locked when a holder finishes, the release trigger skips them. This can leave a free slot with nobody left to release it. Maintenance checks for these gaps and expired reservations on its first poll and at most once per minute thereafter. It runs as the worker rotates through pollers. Busy handlers can delay the next check.
@@ -475,7 +475,7 @@ Run `grail jobs:release-blocked 100` or call `job.SweepBlocked(ctx, pool, 100)` 
 
 For a specific key, call `reports.Admin().ReleaseBlocked(ctx, pool, job.Concurrency{Key: accountID})` where accountID is a string. Supply the original Group if the key is shared. Only Key and Group identify the reservation. Stored settings govern admission. A false result with a nil error means no promotion occurred.
 
-Recovery covers all queues, including paused queues and groups shared across queue names. It only changes eligibility. Pauses and worker selection still govern execution. The [Campfire recovery test](../examples/campfire/invitation_test.go) holds the second verification request locked during delivery of the first, then drains the worker after releasing the lock.
+Recovery covers all queues, including paused queues and groups shared across queue names. It only changes eligibility. Pauses and worker selection still govern execution. The [PostgreSQL fixture recovery test](../internal/campfirepg/invitation_test.go) holds the second verification request locked during delivery of the first, then drains the worker after releasing the lock.
 
 ## Job batches
 
@@ -728,7 +728,7 @@ Register the same producers on **every scheduler replica**. The database stores 
 
 The scheduler locks the due task and checks its execution history before calling the hook. Use `job.CurrentOccurrence(ctx)` to read TaskKey, Queue and the original ScheduledAt. The hook receives the latest stored payload and priority. Changing the entry affects only this occurrence. Setting At delays eligibility while preserving the original execution marker. An empty Concurrency inherits the stored settings because only the digest of the original key is available. Supply a new key to replace them. A recurring job cannot join a batch.
 
-Keep hooks short and use the supplied transaction. A hook returning nil without calling next rolls back its own writes and advances the schedule without a job or marker. A hook error or panic before commit leaves the occurrence due. After a commit callback panics, Tick counts the committed job and returns an error. Observers receive one EnqueueRecurring event per attempt. See [Campfire’s cleanup check](../examples/campfire/maintenance.go) and [failure and concurrency tests](scheduled_producer_test.go).
+Keep hooks short and use the supplied transaction. A hook returning nil without calling next rolls back its own writes and advances the schedule without a job or marker. A hook error or panic before commit leaves the occurrence due. After a commit callback panics, Tick counts the committed job and returns an error. Observers receive one EnqueueRecurring event per attempt. See [Campfire’s cleanup check](../internal/campfirepg/maintenance.go) and [failure and concurrency tests](scheduled_producer_test.go).
 
 ### Scheduling a backlog
 

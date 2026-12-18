@@ -4,387 +4,71 @@ package chat
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 	"slices"
-	"time"
 )
 
-type Account struct {
-	revision                             *Account  `db:"-" json:"-"`
-	ID                                   int64     `db:"id"`
-	Name                                 string    `db:"name"`
-	JoinCode                             string    `db:"join_code"`
-	CreatedAt                            time.Time `db:"created_at"`
-	UpdatedAt                            time.Time `db:"updated_at"`
-	VerifyEmailAddresses                 bool      `db:"verify_email_addresses"`
-	RestrictRoomCreationToAdministrators bool      `db:"restrict_room_creation_to_administrators"`
-	RestrictCustomEmojiToAdministrators  bool      `db:"restrict_custom_emoji_to_administrators"`
+type ActivePushDevice struct {
+	ID        *int64  `db:"id"`
+	UserID    *int64  `db:"user_id"`
+	Endpoint  *string `db:"endpoint"`
+	P256dhKey *string `db:"p256dh_key"`
+	AuthKey   *string `db:"auth_key"`
+	UpdatedAt *int64  `db:"updated_at"`
 }
 
-func snapshotAccount(row *Account) {
-	original := *row
-	row.revision = &original
+type opsActivePushDevice struct{}
+
+var batchesActivePushDevice = record.BatchSchema[ActivePushDevice]{Keys: []record.BatchKey{}, Columns: map[string]func(*ActivePushDevice) any{}}
+
+func relationActivePushDevice() sqlite.Relation[ActivePushDevice] {
+	return sqlite.FromView[ActivePushDevice]("", "active_push_devices", []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "updated_at"}, func(row *ActivePushDevice) []any {
+		return []any{&row.ID, &row.UserID, &row.Endpoint, &row.P256dhKey, &row.AuthKey, &row.UpdatedAt}
+	}).WithBatchSchema(&batchesActivePushDevice)
 }
 
-// Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsAccount) Original(row Account) (Account, bool) {
-	if row.revision == nil {
-		return Account{}, false
-	}
-	baseline := *row.revision
-	snapshotAccount(&baseline)
-	return *baseline.revision, true
+type tableActivePushDevice struct {
+	sqlite.Relation[ActivePushDevice]
+	opsActivePushDevice
+	ID        arel.Number[*ActivePushDevice, int64, int64, float64]
+	UserID    arel.Number[*ActivePushDevice, int64, int64, float64]
+	Endpoint  arel.SQLiteText[*ActivePushDevice]
+	P256dhKey arel.SQLiteText[*ActivePushDevice]
+	AuthKey   arel.SQLiteText[*ActivePushDevice]
+	UpdatedAt arel.Number[*ActivePushDevice, int64, int64, float64]
 }
 
-type opsAccount struct{}
-
-var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Account) any{
-	"id":                     func(row *Account) any { return row.ID },
-	"name":                   func(row *Account) any { return row.Name },
-	"join_code":              func(row *Account) any { return row.JoinCode },
-	"created_at":             func(row *Account) any { return row.CreatedAt },
-	"updated_at":             func(row *Account) any { return row.UpdatedAt },
-	"verify_email_addresses": func(row *Account) any { return row.VerifyEmailAddresses },
-	"restrict_room_creation_to_administrators": func(row *Account) any { return row.RestrictRoomCreationToAdministrators },
-	"restrict_custom_emoji_to_administrators":  func(row *Account) any { return row.RestrictCustomEmojiToAdministrators },
-}}
-var columnsAccount = record.Columns[Account]("id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators", "restrict_custom_emoji_to_administrators")
-
-type tableAccount struct {
-	record.Relation[Account]
-	opsAccount
-	ID                                   arel.Number[*Account, int64, pgtype.Numeric, pgtype.Numeric]
-	Name                                 arel.Text[*Account]
-	JoinCode                             arel.Text[*Account]
-	CreatedAt                            arel.Ordered[*Account, time.Time]
-	UpdatedAt                            arel.Ordered[*Account, time.Time]
-	VerifyEmailAddresses                 arel.Column[*Account, bool]
-	RestrictRoomCreationToAdministrators arel.Column[*Account, bool]
-	RestrictCustomEmojiToAdministrators  arel.Column[*Account, bool]
+var ActivePushDevices = tableActivePushDevice{
+	Relation:  relationActivePushDevice(),
+	ID:        arel.NumericColumn[*ActivePushDevice, int64, int64, float64]("id"),
+	UserID:    arel.NumericColumn[*ActivePushDevice, int64, int64, float64]("user_id"),
+	Endpoint:  arel.SQLiteTextColumn[*ActivePushDevice]("endpoint"),
+	P256dhKey: arel.SQLiteTextColumn[*ActivePushDevice]("p256dh_key"),
+	AuthKey:   arel.SQLiteTextColumn[*ActivePushDevice]("auth_key"),
+	UpdatedAt: arel.NumericColumn[*ActivePushDevice, int64, int64, float64]("updated_at"),
 }
 
-var Accounts = tableAccount{
-	Relation:                             record.ProjectRecord(record.From[Account]("public", "accounts"), columnsAccount).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount),
-	ID:                                   arel.NumericColumn[*Account, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	Name:                                 arel.TextColumn[*Account]("name"),
-	JoinCode:                             arel.TextColumn[*Account]("join_code"),
-	CreatedAt:                            arel.Ordered[*Account, time.Time]{Column: "created_at"},
-	UpdatedAt:                            arel.Ordered[*Account, time.Time]{Column: "updated_at"},
-	VerifyEmailAddresses:                 "verify_email_addresses",
-	RestrictRoomCreationToAdministrators: "restrict_room_creation_to_administrators",
-	RestrictCustomEmojiToAdministrators:  "restrict_custom_emoji_to_administrators",
-}
-
-func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
-	var d record.Diff[Account]
-	record.Compare(&d, &Accounts.ID, before.ID, after.ID)
-	record.Compare(&d, &Accounts.Name, before.Name, after.Name)
-	record.Compare(&d, &Accounts.JoinCode, before.JoinCode, after.JoinCode)
-	record.Compare(&d, &Accounts.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &Accounts.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
-	record.Compare(&d, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, after.RestrictRoomCreationToAdministrators)
-	record.Compare(&d, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, after.RestrictCustomEmojiToAdministrators)
+func (opsActivePushDevice) Diff(before, after *ActivePushDevice) record.Diff[ActivePushDevice] {
+	var d record.Diff[ActivePushDevice]
+	record.CompareNullable(&d, &ActivePushDevices.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &ActivePushDevices.UserID, before.UserID, after.UserID)
+	record.CompareNullable(&d, &ActivePushDevices.Endpoint, before.Endpoint, after.Endpoint)
+	record.CompareNullable(&d, &ActivePushDevices.P256dhKey, before.P256dhKey, after.P256dhKey)
+	record.CompareNullable(&d, &ActivePushDevices.AuthKey, before.AuthKey, after.AuthKey)
+	record.CompareNullable(&d, &ActivePushDevices.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
-}
-func defaultsAccount() Account {
-	return Account{ID: 1, VerifyEmailAddresses: false, RestrictRoomCreationToAdministrators: false, RestrictCustomEmojiToAdministrators: false}
-}
-
-var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators", "restrict_custom_emoji_to_administrators"}, []string(nil), columnsAccount...).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount).WithUniqueIndexes(
-	record.UniqueIndex{Name: "accounts_pkey", Columns: []string{"id"}, Constraint: "accounts_pkey"},
-).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
-
-func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[*Account], error) {
-	return storeAccount.BuildInsert(rows, opts)
-}
-
-func (opsAccount) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Account], opts record.InsertOptions[Account]) ([]Account, error) {
-	return storeAccount.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsAccount) BuildUpsert(rows []record.Row[Account], opts record.UpsertOptions[Account]) (arel.Mutation[*Account], error) {
-	return storeAccount.BuildUpsert(rows, opts)
-}
-
-func (opsAccount) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Account], opts record.UpsertOptions[Account]) ([]Account, error) {
-	return storeAccount.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsAccount) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Account]) (Account, bool, error) {
-	return storeAccount.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsAccount) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Account]) (Account, bool, error) {
-	return storeAccount.CreateOrFind(ctx, db, lookup)
-}
-
-func (opsAccount) Key(keyID int64) record.Key[Account] {
-	return record.NewKey[Account](arel.Arg("pg_catalog", "int8", keyID))
-}
-
-func (opsAccount) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Account], opts ...record.TouchOptions[Account]) ([]Account, error) {
-	return storeAccount.TouchWhere(ctx, db, scope, opts...)
-}
-
-func (opsAccount) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Account]) (Account, error) {
-	return storeAccount.Create(ctx, db, fields...)
-}
-
-func (opsAccount) Find(ctx context.Context, db record.DB, keyID int64) (Account, error) {
-	return storeAccount.Find(ctx, db, keyID)
-}
-
-func (opsAccount) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Account]) (Account, error) {
-	return storeAccount.Update(ctx, db, []any{keyID}, fields...)
-}
-
-func (opsAccount) Destroy(ctx context.Context, db record.DB, keyID int64) (Account, error) {
-	return storeAccount.Destroy(ctx, db, keyID)
-}
-
-func (opsAccount) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Account]) error {
-	return storeAccount.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsAccount) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Account]) (Account, error) {
-	return storeAccount.TouchFields(ctx, db, []any{keyID}, opts...)
-}
-
-var draftAccount = defaultsAccount()
-
-func (opsAccount) New() Account {
-	row := defaultsAccount()
-	row.revision = &draftAccount
-	return row
-}
-
-// Changes reports edits to writable fields since New or the last full read.
-// Untracked values have no baseline and Save rejects them.
-func (table opsAccount) Changes(row Account) record.Diff[Account] {
-	if row.revision == nil {
-		return record.Diff[Account]{}
-	}
-	before := row.revision
-	if row.revision != &draftAccount {
-		row.ID = before.ID
-	}
-	return table.Diff(before, &row)
-}
-
-func (table opsAccount) Save(ctx context.Context, db record.DB, row Account) (Account, error) {
-	keys, fields, err := table.writePlan(row, true)
-	if err != nil {
-		return Account{}, err
-	}
-	if keys == nil {
-		return table.Create(ctx, db, fields...)
-	}
-	return storeAccount.Update(ctx, db, keys, fields...)
-}
-
-func (opsAccount) writePlan(row Account, collect bool) ([]any, record.Row[Account], error) {
-	before := row.revision
-	if before == nil {
-		return nil, nil, errors.New("cannot save untracked Account: use New or load a full record")
-	}
-	insert := before == &draftAccount
-	var fields record.Row[Account]
-	if collect {
-		if insert {
-			record.AppendChange(&fields, &Accounts.ID, before.ID, row.ID, false)
-		}
-		record.AppendChange(&fields, &Accounts.Name, before.Name, row.Name, insert)
-		record.AppendChange(&fields, &Accounts.JoinCode, before.JoinCode, row.JoinCode, insert)
-		record.AppendChange(&fields, &Accounts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &Accounts.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-		record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
-		record.AppendChange(&fields, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, row.RestrictRoomCreationToAdministrators, false)
-		record.AppendChange(&fields, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
-	}
-	if insert {
-		return nil, fields, nil
-	}
-	return []any{before.ID}, fields, nil
-}
-
-type Avatar struct {
-	revision *Avatar `db:"-" json:"-"`
-	UserID   int64   `db:"user_id"`
-	Data     []byte  `db:"data"`
-	User     *User   `db:"-" json:"-"`
-}
-
-func snapshotAvatar(row *Avatar) {
-	original := *row
-	original.Data = slices.Clone(original.Data)
-	row.revision = &original
-}
-
-// Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsAvatar) Original(row Avatar) (Avatar, bool) {
-	if row.revision == nil {
-		return Avatar{}, false
-	}
-	baseline := *row.revision
-	snapshotAvatar(&baseline)
-	return *baseline.revision, true
-}
-
-type opsAvatar struct{}
-
-var batchesAvatar = record.BatchSchema[Avatar]{Keys: []record.BatchKey{
-	{Columns: []string{"user_id"}, Primary: true},
-}, Columns: map[string]func(*Avatar) any{
-	"user_id": func(row *Avatar) any { return row.UserID },
-	"data":    func(row *Avatar) any { return row.Data },
-}}
-var columnsAvatar = record.Columns[Avatar]("user_id", "data")
-
-type tableAvatar struct {
-	record.Relation[Avatar]
-	opsAvatar
-	UserID arel.Number[*Avatar, int64, pgtype.Numeric, pgtype.Numeric]
-	Data   arel.Column[*Avatar, []byte]
-	User   record.Association[Avatar, User]
-}
-
-var Avatars = tableAvatar{
-	Relation: record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar),
-	UserID:   arel.NumericColumn[*Avatar, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	Data:     "data",
-	User: record.NewAssociation("Avatar.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Avatar) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
-	}, func(row *Avatar, items []User) {
-		row.User = nil
-		if len(items) > 0 {
-			row.User = &items[0]
-		}
-	}).WithForeignKeys([]string{"user_id"}).WithInverse("User.Avatar", func(child *User, owner *Avatar) { child.Avatar = owner }),
-}
-
-func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
-	var d record.Diff[Avatar]
-	record.Compare(&d, &Avatars.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Avatars.Data, before.Data, after.Data)
-	return d
-}
-func defaultsAvatar() Avatar {
-	return Avatar{}
-}
-
-var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id"}, []string{"user_id", "data"}, []string(nil), columnsAvatar...).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar).WithUniqueIndexes(
-	record.UniqueIndex{Name: "avatars_pkey", Columns: []string{"user_id"}, Constraint: "avatars_pkey"},
-)
-
-func (opsAvatar) BuildInsert(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
-	return storeAvatar.BuildInsert(rows, opts)
-}
-
-func (opsAvatar) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) ([]Avatar, error) {
-	return storeAvatar.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsAvatar) BuildUpsert(rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
-	return storeAvatar.BuildUpsert(rows, opts)
-}
-
-func (opsAvatar) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) ([]Avatar, error) {
-	return storeAvatar.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsAvatar) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
-	return storeAvatar.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsAvatar) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
-	return storeAvatar.CreateOrFind(ctx, db, lookup)
-}
-
-func (opsAvatar) Key(keyUserID int64) record.Key[Avatar] {
-	return record.NewKey[Avatar](arel.Arg("pg_catalog", "int8", keyUserID))
-}
-
-func (opsAvatar) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Avatar]) (Avatar, error) {
-	return storeAvatar.Create(ctx, db, fields...)
-}
-
-func (opsAvatar) Find(ctx context.Context, db record.DB, keyUserID int64) (Avatar, error) {
-	return storeAvatar.Find(ctx, db, keyUserID)
-}
-
-func (opsAvatar) Update(ctx context.Context, db record.DB, keyUserID int64, fields ...record.Assignment[Avatar]) (Avatar, error) {
-	return storeAvatar.Update(ctx, db, []any{keyUserID}, fields...)
-}
-
-func (opsAvatar) Destroy(ctx context.Context, db record.DB, keyUserID int64) (Avatar, error) {
-	return storeAvatar.Destroy(ctx, db, keyUserID)
-}
-
-var draftAvatar = defaultsAvatar()
-
-func (opsAvatar) New() Avatar {
-	row := defaultsAvatar()
-	row.revision = &draftAvatar
-	return row
-}
-
-// Changes reports edits to writable fields since New or the last full read.
-// Untracked values have no baseline and Save rejects them.
-func (table opsAvatar) Changes(row Avatar) record.Diff[Avatar] {
-	if row.revision == nil {
-		return record.Diff[Avatar]{}
-	}
-	before := row.revision
-	if row.revision != &draftAvatar {
-		row.UserID = before.UserID
-	}
-	return table.Diff(before, &row)
-}
-
-func (table opsAvatar) Save(ctx context.Context, db record.DB, row Avatar) (Avatar, error) {
-	keys, fields, err := table.writePlan(row, true)
-	if err != nil {
-		return Avatar{}, err
-	}
-	if keys == nil {
-		return table.Create(ctx, db, fields...)
-	}
-	return storeAvatar.Update(ctx, db, keys, fields...)
-}
-
-func (opsAvatar) writePlan(row Avatar, collect bool) ([]any, record.Row[Avatar], error) {
-	before := row.revision
-	if before == nil {
-		return nil, nil, errors.New("cannot save untracked Avatar: use New or load a full record")
-	}
-	insert := before == &draftAvatar
-	var fields record.Row[Avatar]
-	if collect {
-		if insert {
-			record.AppendChange(&fields, &Avatars.UserID, before.UserID, row.UserID, insert)
-		}
-		record.AppendChange(&fields, &Avatars.Data, before.Data, row.Data, insert)
-	}
-	if insert {
-		return nil, fields, nil
-	}
-	return []any{before.UserID}, fields, nil
 }
 
 type Boost struct {
-	revision  *Boost    `db:"-" json:"-"`
-	ID        int64     `db:"id"`
-	MessageID int64     `db:"message_id"`
-	BoosterID int64     `db:"booster_id"`
-	Content   string    `db:"content"`
-	CreatedAt time.Time `db:"created_at"`
-	Booster   *User     `db:"-" json:"-"`
-	Message   *Message  `db:"-" json:"-"`
+	revision  *Boost   `db:"-" json:"-"`
+	ID        int64    `db:"id"`
+	MessageID int64    `db:"message_id"`
+	BoosterID int64    `db:"booster_id"`
+	Content   string   `db:"content"`
+	CreatedAt int64    `db:"created_at"`
+	Message   *Message `db:"-" json:"-"`
 }
 
 func snapshotBoost(row *Boost) {
@@ -413,37 +97,33 @@ var batchesBoost = record.BatchSchema[Boost]{Keys: []record.BatchKey{
 	"content":    func(row *Boost) any { return row.Content },
 	"created_at": func(row *Boost) any { return row.CreatedAt },
 }}
-var columnsBoost = record.Columns[Boost]("id", "message_id", "booster_id", "content", "created_at")
+
+func relationBoost() sqlite.Relation[Boost] {
+	return sqlite.From[Boost]("", "boosts", []string{"id", "message_id", "booster_id", "content", "created_at"}, func(row *Boost) []any {
+		return []any{&row.ID, &row.MessageID, &row.BoosterID, &row.Content, &row.CreatedAt}
+	}).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost)
+}
 
 type tableBoost struct {
-	record.Relation[Boost]
+	sqlite.Relation[Boost]
 	opsBoost
-	ID        arel.Number[*Boost, int64, pgtype.Numeric, pgtype.Numeric]
-	MessageID arel.Number[*Boost, int64, pgtype.Numeric, pgtype.Numeric]
-	BoosterID arel.Number[*Boost, int64, pgtype.Numeric, pgtype.Numeric]
-	Content   arel.Text[*Boost]
-	CreatedAt arel.Ordered[*Boost, time.Time]
-	Booster   record.Association[Boost, User]
-	Message   record.Association[Boost, Message]
+	ID        arel.Number[*Boost, int64, int64, float64]
+	MessageID arel.Number[*Boost, int64, int64, float64]
+	BoosterID arel.Number[*Boost, int64, int64, float64]
+	Content   arel.SQLiteText[*Boost]
+	CreatedAt arel.Number[*Boost, int64, int64, float64]
+	Message   sqlite.Association[Boost, Message]
 }
 
 var Boosts = tableBoost{
-	Relation:  record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost),
-	ID:        arel.NumericColumn[*Boost, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	MessageID: arel.NumericColumn[*Boost, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
-	BoosterID: arel.NumericColumn[*Boost, int64, pgtype.Numeric, pgtype.Numeric]("booster_id"),
-	Content:   arel.TextColumn[*Boost]("content"),
-	CreatedAt: arel.Ordered[*Boost, time.Time]{Column: "created_at"},
-	Booster: record.NewAssociation("Boost.Booster", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Boost) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.BoosterID)}
-	}, func(row *Boost, items []User) {
-		row.Booster = nil
-		if len(items) > 0 {
-			row.Booster = &items[0]
-		}
-	}).WithForeignKeys([]string{"booster_id"}),
-	Message: record.NewAssociation("Boost.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"id"}, func(row *Boost) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MessageID)}
+	Relation:  relationBoost(),
+	ID:        arel.NumericColumn[*Boost, int64, int64, float64]("id"),
+	MessageID: arel.NumericColumn[*Boost, int64, int64, float64]("message_id"),
+	BoosterID: arel.NumericColumn[*Boost, int64, int64, float64]("booster_id"),
+	Content:   arel.SQLiteTextColumn[*Boost]("content"),
+	CreatedAt: arel.NumericColumn[*Boost, int64, int64, float64]("created_at"),
+	Message: sqlite.NewAssociation("Boost.Message", relationMessage(), []string{"id"}, func(row *Boost) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
 	}, func(row *Boost, items []Message) {
 		row.Message = nil
 		if len(items) > 0 {
@@ -465,15 +145,13 @@ func defaultsBoost() Boost {
 	return Boost{}
 }
 
-var storeBoost = record.NewStore[Boost]("public", "boosts", []string{"id"}, []string{"message_id", "booster_id", "content", "created_at"}, []string(nil), columnsBoost...).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost).WithUniqueIndexes(
-	record.UniqueIndex{Name: "boosts_pkey", Columns: []string{"id"}, Constraint: "boosts_pkey"},
-).WithTouchColumns([]string{"created_at"}...)
+var storeBoost = sqlite.NewStore[Boost]("", "boosts", []string{"id"}, []string{"id", "message_id", "booster_id", "content", "created_at"}, []string(nil), relationBoost()).WithCounterColumns([]string{"created_at"}...)
 
 func (opsBoost) BuildInsert(rows []record.Row[Boost], opts record.InsertOptions[Boost]) (arel.Mutation[*Boost], error) {
 	return storeBoost.BuildInsert(rows, opts)
 }
 
-func (opsBoost) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Boost], opts record.InsertOptions[Boost]) ([]Boost, error) {
+func (opsBoost) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Boost], opts record.InsertOptions[Boost]) ([]Boost, error) {
 	return storeBoost.InsertAll(ctx, db, rows, opts)
 }
 
@@ -481,48 +159,44 @@ func (opsBoost) BuildUpsert(rows []record.Row[Boost], opts record.UpsertOptions[
 	return storeBoost.BuildUpsert(rows, opts)
 }
 
-func (opsBoost) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Boost], opts record.UpsertOptions[Boost]) ([]Boost, error) {
+func (opsBoost) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Boost], opts record.UpsertOptions[Boost]) ([]Boost, error) {
 	return storeBoost.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsBoost) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
+func (opsBoost) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
 	return storeBoost.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsBoost) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
+func (opsBoost) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
 	return storeBoost.CreateOrFind(ctx, db, lookup)
 }
 
 func (opsBoost) Key(keyID int64) record.Key[Boost] {
-	return record.NewKey[Boost](arel.Arg("pg_catalog", "int8", keyID))
+	return record.NewKey[Boost](arel.Arg("", "INTEGER", keyID))
 }
 
-func (opsBoost) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Boost], opts ...record.TouchOptions[Boost]) ([]Boost, error) {
-	return storeBoost.TouchWhere(ctx, db, scope, opts...)
+func (opsBoost) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Boost]) (Boost, error) {
+	return storeBoost.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsBoost) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Boost]) (Boost, error) {
+func (opsBoost) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Boost], updates ...record.CounterUpdate[Boost]) ([]Boost, error) {
+	return storeBoost.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsBoost) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Boost]) (Boost, error) {
 	return storeBoost.Create(ctx, db, fields...)
 }
 
-func (opsBoost) Find(ctx context.Context, db record.DB, keyID int64) (Boost, error) {
+func (opsBoost) Find(ctx context.Context, db sqlite.DB, keyID int64) (Boost, error) {
 	return storeBoost.Find(ctx, db, keyID)
 }
 
-func (opsBoost) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Boost]) (Boost, error) {
+func (opsBoost) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Boost]) (Boost, error) {
 	return storeBoost.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func (opsBoost) Destroy(ctx context.Context, db record.DB, keyID int64) (Boost, error) {
+func (opsBoost) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Boost, error) {
 	return storeBoost.Destroy(ctx, db, keyID)
-}
-
-func (opsBoost) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Boost]) error {
-	return storeBoost.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsBoost) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Boost]) (Boost, error) {
-	return storeBoost.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
 var draftBoost = defaultsBoost()
@@ -540,11 +214,13 @@ func (table opsBoost) Changes(row Boost) record.Diff[Boost] {
 		return record.Diff[Boost]{}
 	}
 	before := row.revision
-	row.ID = before.ID
+	if row.revision != &draftBoost {
+		row.ID = before.ID
+	}
 	return table.Diff(before, &row)
 }
 
-func (table opsBoost) Save(ctx context.Context, db record.DB, row Boost) (Boost, error) {
+func (table opsBoost) Save(ctx context.Context, db sqlite.DB, row Boost) (Boost, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
 		return Boost{}, err
@@ -563,15 +239,59 @@ func (opsBoost) writePlan(row Boost, collect bool) ([]any, record.Row[Boost], er
 	insert := before == &draftBoost
 	var fields record.Row[Boost]
 	if collect {
+		if insert {
+			record.AppendChange(&fields, &Boosts.ID, before.ID, row.ID, false)
+		}
 		record.AppendChange(&fields, &Boosts.MessageID, before.MessageID, row.MessageID, insert)
 		record.AppendChange(&fields, &Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
 		record.AppendChange(&fields, &Boosts.Content, before.Content, row.Content, insert)
-		record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
 	}
 	if insert {
 		return nil, fields, nil
 	}
 	return []any{before.ID}, fields, nil
+}
+
+type ChatDirectory struct {
+	ID            *int64  `db:"id"`
+	Name          *string `db:"name"`
+	AvatarVersion *int64  `db:"avatar_version"`
+	Bio           *string `db:"bio"`
+}
+
+type opsChatDirectory struct{}
+
+var batchesChatDirectory = record.BatchSchema[ChatDirectory]{Keys: []record.BatchKey{}, Columns: map[string]func(*ChatDirectory) any{}}
+
+func relationChatDirectory() sqlite.Relation[ChatDirectory] {
+	return sqlite.FromView[ChatDirectory]("", "chat_directory", []string{"id", "name", "avatar_version", "bio"}, func(row *ChatDirectory) []any { return []any{&row.ID, &row.Name, &row.AvatarVersion, &row.Bio} }).WithBatchSchema(&batchesChatDirectory)
+}
+
+type tableChatDirectory struct {
+	sqlite.Relation[ChatDirectory]
+	opsChatDirectory
+	ID            arel.Number[*ChatDirectory, int64, int64, float64]
+	Name          arel.SQLiteText[*ChatDirectory]
+	AvatarVersion arel.Number[*ChatDirectory, int64, int64, float64]
+	Bio           arel.SQLiteText[*ChatDirectory]
+}
+
+var ChatDirectoryTable = tableChatDirectory{
+	Relation:      relationChatDirectory(),
+	ID:            arel.NumericColumn[*ChatDirectory, int64, int64, float64]("id"),
+	Name:          arel.SQLiteTextColumn[*ChatDirectory]("name"),
+	AvatarVersion: arel.NumericColumn[*ChatDirectory, int64, int64, float64]("avatar_version"),
+	Bio:           arel.SQLiteTextColumn[*ChatDirectory]("bio"),
+}
+
+func (opsChatDirectory) Diff(before, after *ChatDirectory) record.Diff[ChatDirectory] {
+	var d record.Diff[ChatDirectory]
+	record.CompareNullable(&d, &ChatDirectoryTable.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &ChatDirectoryTable.Name, before.Name, after.Name)
+	record.CompareNullable(&d, &ChatDirectoryTable.AvatarVersion, before.AvatarVersion, after.AvatarVersion)
+	record.CompareNullable(&d, &ChatDirectoryTable.Bio, before.Bio, after.Bio)
+	return d
 }
 
 type CustomEmoji struct {
@@ -581,9 +301,6 @@ type CustomEmoji struct {
 	Name        string       `db:"name"`
 	Image       []byte       `db:"image"`
 	ContentType string       `db:"content_type"`
-	CreatedAt   time.Time    `db:"created_at"`
-	UpdatedAt   time.Time    `db:"updated_at"`
-	Creator     *User        `db:"-" json:"-"`
 }
 
 func snapshotCustomEmoji(row *CustomEmoji) {
@@ -609,51 +326,38 @@ func (opsCustomEmoji) Original(row CustomEmoji) (CustomEmoji, bool) {
 type opsCustomEmoji struct{}
 
 var batchesCustomEmoji = record.BatchSchema[CustomEmoji]{Keys: []record.BatchKey{
-	{Columns: []string{"name"}},
+	{Columns: []string{"name"}, Collations: []string{"BINARY"}},
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*CustomEmoji) any{
 	"id":           func(row *CustomEmoji) any { return row.ID },
 	"name":         func(row *CustomEmoji) any { return row.Name },
 	"image":        func(row *CustomEmoji) any { return row.Image },
 	"content_type": func(row *CustomEmoji) any { return row.ContentType },
-	"created_at":   func(row *CustomEmoji) any { return row.CreatedAt },
-	"updated_at":   func(row *CustomEmoji) any { return row.UpdatedAt },
 }}
-var columnsCustomEmoji = record.Columns[CustomEmoji]("id", "creator_id", "name", "image", "content_type", "created_at", "updated_at")
+
+func relationCustomEmoji() sqlite.Relation[CustomEmoji] {
+	return sqlite.From[CustomEmoji]("", "custom_emojis", []string{"id", "creator_id", "name", "image", "content_type"}, func(row *CustomEmoji) []any {
+		return []any{&row.ID, &row.CreatorID, &row.Name, &row.Image, &row.ContentType}
+	}).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji)
+}
 
 type tableCustomEmoji struct {
-	record.Relation[CustomEmoji]
+	sqlite.Relation[CustomEmoji]
 	opsCustomEmoji
-	ID          arel.Number[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
-	CreatorID   arel.Number[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
-	Name        arel.Text[*CustomEmoji]
+	ID          arel.Number[*CustomEmoji, int64, int64, float64]
+	CreatorID   arel.Number[*CustomEmoji, int64, int64, float64]
+	Name        arel.SQLiteText[*CustomEmoji]
 	Image       arel.Column[*CustomEmoji, []byte]
-	ContentType arel.Text[*CustomEmoji]
-	CreatedAt   arel.Ordered[*CustomEmoji, time.Time]
-	UpdatedAt   arel.Ordered[*CustomEmoji, time.Time]
-	Creator     record.Association[CustomEmoji, User]
+	ContentType arel.SQLiteText[*CustomEmoji]
 }
 
 var CustomEmojis = tableCustomEmoji{
-	Relation:    record.ProjectRecord(record.From[CustomEmoji]("public", "custom_emojis"), columnsCustomEmoji).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji),
-	ID:          arel.NumericColumn[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	CreatorID:   arel.NumericColumn[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
-	Name:        arel.TextColumn[*CustomEmoji]("name"),
+	Relation:    relationCustomEmoji(),
+	ID:          arel.NumericColumn[*CustomEmoji, int64, int64, float64]("id"),
+	CreatorID:   arel.NumericColumn[*CustomEmoji, int64, int64, float64]("creator_id"),
+	Name:        arel.SQLiteTextColumn[*CustomEmoji]("name"),
 	Image:       "image",
-	ContentType: arel.TextColumn[*CustomEmoji]("content_type"),
-	CreatedAt:   arel.Ordered[*CustomEmoji, time.Time]{Column: "created_at"},
-	UpdatedAt:   arel.Ordered[*CustomEmoji, time.Time]{Column: "updated_at"},
-	Creator: record.NewAssociation("CustomEmoji.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *CustomEmoji) []arel.Argument {
-		if row.CreatorID == nil {
-			return nil
-		}
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", *row.CreatorID)}
-	}, func(row *CustomEmoji, items []User) {
-		row.Creator = nil
-		if len(items) > 0 {
-			row.Creator = &items[0]
-		}
-	}).WithForeignKeys([]string{"creator_id"}),
+	ContentType: arel.SQLiteTextColumn[*CustomEmoji]("content_type"),
 }
 
 func (opsCustomEmoji) Diff(before, after *CustomEmoji) record.Diff[CustomEmoji] {
@@ -663,24 +367,21 @@ func (opsCustomEmoji) Diff(before, after *CustomEmoji) record.Diff[CustomEmoji] 
 	record.Compare(&d, &CustomEmojis.Name, before.Name, after.Name)
 	record.Compare(&d, &CustomEmojis.Image, before.Image, after.Image)
 	record.Compare(&d, &CustomEmojis.ContentType, before.ContentType, after.ContentType)
-	record.Compare(&d, &CustomEmojis.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &CustomEmojis.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
 func defaultsCustomEmoji() CustomEmoji {
 	return CustomEmoji{}
 }
 
-var storeCustomEmoji = record.NewStore[CustomEmoji]("public", "custom_emojis", []string{"id"}, []string{"creator_id", "name", "image", "content_type", "created_at", "updated_at"}, []string(nil), columnsCustomEmoji...).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji).WithUniqueIndexes(
-	record.UniqueIndex{Name: "custom_emojis_name_key", Columns: []string{"name"}, Constraint: "custom_emojis_name_key"},
-	record.UniqueIndex{Name: "custom_emojis_pkey", Columns: []string{"id"}, Constraint: "custom_emojis_pkey"},
-).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
+var storeCustomEmoji = sqlite.NewStore[CustomEmoji]("", "custom_emojis", []string{"id"}, []string{"id", "creator_id", "name", "image", "content_type"}, []string(nil), relationCustomEmoji()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_custom_emojis_1", Columns: []string{"name"}, Dialect: arel.SQLite, TargetSQL: "(\"name\" COLLATE \"BINARY\")"},
+)
 
 func (opsCustomEmoji) BuildInsert(rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
 	return storeCustomEmoji.BuildInsert(rows, opts)
 }
 
-func (opsCustomEmoji) InsertAll(ctx context.Context, db record.DB, rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
+func (opsCustomEmoji) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
 	return storeCustomEmoji.InsertAll(ctx, db, rows, opts)
 }
 
@@ -688,48 +389,36 @@ func (opsCustomEmoji) BuildUpsert(rows []record.Row[CustomEmoji], opts record.Up
 	return storeCustomEmoji.BuildUpsert(rows, opts)
 }
 
-func (opsCustomEmoji) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
+func (opsCustomEmoji) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
 	return storeCustomEmoji.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsCustomEmoji) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
+func (opsCustomEmoji) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
 	return storeCustomEmoji.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsCustomEmoji) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
+func (opsCustomEmoji) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
 	return storeCustomEmoji.CreateOrFind(ctx, db, lookup)
 }
 
 func (opsCustomEmoji) Key(keyID int64) record.Key[CustomEmoji] {
-	return record.NewKey[CustomEmoji](arel.Arg("pg_catalog", "int8", keyID))
+	return record.NewKey[CustomEmoji](arel.Arg("", "INTEGER", keyID))
 }
 
-func (opsCustomEmoji) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*CustomEmoji], opts ...record.TouchOptions[CustomEmoji]) ([]CustomEmoji, error) {
-	return storeCustomEmoji.TouchWhere(ctx, db, scope, opts...)
-}
-
-func (opsCustomEmoji) Create(ctx context.Context, db record.DB, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
+func (opsCustomEmoji) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
 	return storeCustomEmoji.Create(ctx, db, fields...)
 }
 
-func (opsCustomEmoji) Find(ctx context.Context, db record.DB, keyID int64) (CustomEmoji, error) {
+func (opsCustomEmoji) Find(ctx context.Context, db sqlite.DB, keyID int64) (CustomEmoji, error) {
 	return storeCustomEmoji.Find(ctx, db, keyID)
 }
 
-func (opsCustomEmoji) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
+func (opsCustomEmoji) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
 	return storeCustomEmoji.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func (opsCustomEmoji) Destroy(ctx context.Context, db record.DB, keyID int64) (CustomEmoji, error) {
+func (opsCustomEmoji) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (CustomEmoji, error) {
 	return storeCustomEmoji.Destroy(ctx, db, keyID)
-}
-
-func (opsCustomEmoji) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[CustomEmoji]) error {
-	return storeCustomEmoji.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsCustomEmoji) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[CustomEmoji]) (CustomEmoji, error) {
-	return storeCustomEmoji.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
 var draftCustomEmoji = defaultsCustomEmoji()
@@ -747,11 +436,13 @@ func (table opsCustomEmoji) Changes(row CustomEmoji) record.Diff[CustomEmoji] {
 		return record.Diff[CustomEmoji]{}
 	}
 	before := row.revision
-	row.ID = before.ID
+	if row.revision != &draftCustomEmoji {
+		row.ID = before.ID
+	}
 	return table.Diff(before, &row)
 }
 
-func (table opsCustomEmoji) Save(ctx context.Context, db record.DB, row CustomEmoji) (CustomEmoji, error) {
+func (table opsCustomEmoji) Save(ctx context.Context, db sqlite.DB, row CustomEmoji) (CustomEmoji, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
 		return CustomEmoji{}, err
@@ -770,12 +461,13 @@ func (opsCustomEmoji) writePlan(row CustomEmoji, collect bool) ([]any, record.Ro
 	insert := before == &draftCustomEmoji
 	var fields record.Row[CustomEmoji]
 	if collect {
+		if insert {
+			record.AppendChange(&fields, &CustomEmojis.ID, before.ID, row.ID, false)
+		}
 		record.AppendNullableChange(&fields, &CustomEmojis.CreatorID, before.CreatorID, row.CreatorID)
 		record.AppendChange(&fields, &CustomEmojis.Name, before.Name, row.Name, insert)
 		record.AppendChange(&fields, &CustomEmojis.Image, before.Image, row.Image, insert)
 		record.AppendChange(&fields, &CustomEmojis.ContentType, before.ContentType, row.ContentType, insert)
-		record.AppendChange(&fields, &CustomEmojis.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &CustomEmojis.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -783,189 +475,625 @@ func (opsCustomEmoji) writePlan(row CustomEmoji, collect bool) ([]any, record.Ro
 	return []any{before.ID}, fields, nil
 }
 
-type EmailVerification struct {
-	revision     *EmailVerification `db:"-" json:"-"`
-	TokenDigest  string             `db:"token_digest"`
-	EmailAddress string             `db:"email_address"`
-	ExpiresAt    time.Time          `db:"expires_at"`
+type ImportOrigin struct {
+	revision  *ImportOrigin `db:"-" json:"-"`
+	Key       string        `db:"key"`
+	UserID    *int64        `db:"user_id"`
+	RoomID    *int64        `db:"room_id"`
+	MessageID *int64        `db:"message_id"`
+	Message   *Message      `db:"-" json:"-"`
+	Room      *Room         `db:"-" json:"-"`
 }
 
-func snapshotEmailVerification(row *EmailVerification) {
+func snapshotImportOrigin(row *ImportOrigin) {
 	original := *row
+	if original.UserID != nil {
+		v := *original.UserID
+		original.UserID = &v
+	}
+	if original.RoomID != nil {
+		v := *original.RoomID
+		original.RoomID = &v
+	}
+	if original.MessageID != nil {
+		v := *original.MessageID
+		original.MessageID = &v
+	}
 	row.revision = &original
 }
 
 // Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsEmailVerification) Original(row EmailVerification) (EmailVerification, bool) {
+func (opsImportOrigin) Original(row ImportOrigin) (ImportOrigin, bool) {
 	if row.revision == nil {
-		return EmailVerification{}, false
+		return ImportOrigin{}, false
 	}
 	baseline := *row.revision
-	snapshotEmailVerification(&baseline)
+	snapshotImportOrigin(&baseline)
 	return *baseline.revision, true
 }
 
-type opsEmailVerification struct{}
+type opsImportOrigin struct{}
 
-var batchesEmailVerification = record.BatchSchema[EmailVerification]{Keys: []record.BatchKey{
-	{Columns: []string{"token_digest"}, Primary: true},
-}, Columns: map[string]func(*EmailVerification) any{
-	"token_digest":  func(row *EmailVerification) any { return row.TokenDigest },
-	"email_address": func(row *EmailVerification) any { return row.EmailAddress },
-	"expires_at":    func(row *EmailVerification) any { return row.ExpiresAt },
+var batchesImportOrigin = record.BatchSchema[ImportOrigin]{Keys: []record.BatchKey{
+	{Columns: []string{"key"}, Primary: true, Collations: []string{"BINARY"}},
+}, Columns: map[string]func(*ImportOrigin) any{
+	"key": func(row *ImportOrigin) any { return row.Key },
 }}
-var columnsEmailVerification = record.Columns[EmailVerification]("token_digest", "email_address", "expires_at")
 
-type tableEmailVerification struct {
-	record.Relation[EmailVerification]
-	opsEmailVerification
-	TokenDigest  arel.Text[*EmailVerification]
-	EmailAddress arel.Text[*EmailVerification]
-	ExpiresAt    arel.Ordered[*EmailVerification, time.Time]
+func relationImportOrigin() sqlite.Relation[ImportOrigin] {
+	return sqlite.From[ImportOrigin]("", "import_origins", []string{"key", "user_id", "room_id", "message_id"}, func(row *ImportOrigin) []any { return []any{&row.Key, &row.UserID, &row.RoomID, &row.MessageID} }).WithBatchSchema(&batchesImportOrigin).WithSnapshot(snapshotImportOrigin)
 }
 
-var EmailVerifications = tableEmailVerification{
-	Relation:     record.ProjectRecord(record.From[EmailVerification]("public", "email_verifications"), columnsEmailVerification).WithBatchSchema(&batchesEmailVerification).WithSnapshot(snapshotEmailVerification),
-	TokenDigest:  arel.TextColumn[*EmailVerification]("token_digest"),
-	EmailAddress: arel.TextColumn[*EmailVerification]("email_address"),
-	ExpiresAt:    arel.Ordered[*EmailVerification, time.Time]{Column: "expires_at"},
+type tableImportOrigin struct {
+	sqlite.Relation[ImportOrigin]
+	opsImportOrigin
+	KeyColumn arel.SQLiteText[*ImportOrigin]
+	UserID    arel.Number[*ImportOrigin, int64, int64, float64]
+	RoomID    arel.Number[*ImportOrigin, int64, int64, float64]
+	MessageID arel.Number[*ImportOrigin, int64, int64, float64]
+	Message   sqlite.Association[ImportOrigin, Message]
+	Room      sqlite.Association[ImportOrigin, Room]
 }
 
-func (opsEmailVerification) Diff(before, after *EmailVerification) record.Diff[EmailVerification] {
-	var d record.Diff[EmailVerification]
-	record.Compare(&d, &EmailVerifications.TokenDigest, before.TokenDigest, after.TokenDigest)
-	record.Compare(&d, &EmailVerifications.EmailAddress, before.EmailAddress, after.EmailAddress)
-	record.Compare(&d, &EmailVerifications.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+var ImportOrigins = tableImportOrigin{
+	Relation:  relationImportOrigin(),
+	KeyColumn: arel.SQLiteTextColumn[*ImportOrigin]("key"),
+	UserID:    arel.NumericColumn[*ImportOrigin, int64, int64, float64]("user_id"),
+	RoomID:    arel.NumericColumn[*ImportOrigin, int64, int64, float64]("room_id"),
+	MessageID: arel.NumericColumn[*ImportOrigin, int64, int64, float64]("message_id"),
+	Message: sqlite.NewAssociation("ImportOrigin.Message", relationMessage(), []string{"id"}, func(row *ImportOrigin) []arel.Argument {
+		if row.MessageID == nil {
+			return nil
+		}
+		return []arel.Argument{arel.Arg("", "INTEGER", *row.MessageID)}
+	}, func(row *ImportOrigin, items []Message) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+	Room: sqlite.NewAssociation("ImportOrigin.Room", relationRoom(), []string{"id"}, func(row *ImportOrigin) []arel.Argument {
+		if row.RoomID == nil {
+			return nil
+		}
+		return []arel.Argument{arel.Arg("", "INTEGER", *row.RoomID)}
+	}, func(row *ImportOrigin, items []Room) {
+		row.Room = nil
+		if len(items) > 0 {
+			row.Room = &items[0]
+		}
+	}).WithForeignKeys([]string{"room_id"}),
+}
+
+func (opsImportOrigin) Diff(before, after *ImportOrigin) record.Diff[ImportOrigin] {
+	var d record.Diff[ImportOrigin]
+	record.Compare(&d, &ImportOrigins.KeyColumn, before.Key, after.Key)
+	record.CompareNullable(&d, &ImportOrigins.UserID, before.UserID, after.UserID)
+	record.CompareNullable(&d, &ImportOrigins.RoomID, before.RoomID, after.RoomID)
+	record.CompareNullable(&d, &ImportOrigins.MessageID, before.MessageID, after.MessageID)
 	return d
 }
-func defaultsEmailVerification() EmailVerification {
-	return EmailVerification{}
+func defaultsImportOrigin() ImportOrigin {
+	return ImportOrigin{}
 }
 
-var storeEmailVerification = record.NewStore[EmailVerification]("public", "email_verifications", []string{"token_digest"}, []string{"token_digest", "email_address", "expires_at"}, []string(nil), columnsEmailVerification...).WithBatchSchema(&batchesEmailVerification).WithSnapshot(snapshotEmailVerification).WithUniqueIndexes(
-	record.UniqueIndex{Name: "email_verifications_pkey", Columns: []string{"token_digest"}, Constraint: "email_verifications_pkey"},
-).WithTouchColumns([]string{"expires_at"}...)
+var storeImportOrigin = sqlite.NewStore[ImportOrigin]("", "import_origins", []string{"key"}, []string{"key", "user_id", "room_id", "message_id"}, []string(nil), relationImportOrigin()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_import_origins_1", Columns: []string{"key"}, Dialect: arel.SQLite, TargetSQL: "(\"key\" COLLATE \"BINARY\")"},
+)
 
-func (opsEmailVerification) BuildInsert(rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) (arel.Mutation[*EmailVerification], error) {
-	return storeEmailVerification.BuildInsert(rows, opts)
+func (opsImportOrigin) BuildInsert(rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
+	return storeImportOrigin.BuildInsert(rows, opts)
 }
 
-func (opsEmailVerification) InsertAll(ctx context.Context, db record.DB, rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) ([]EmailVerification, error) {
-	return storeEmailVerification.InsertAll(ctx, db, rows, opts)
+func (opsImportOrigin) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
+	return storeImportOrigin.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsEmailVerification) BuildUpsert(rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) (arel.Mutation[*EmailVerification], error) {
-	return storeEmailVerification.BuildUpsert(rows, opts)
+func (opsImportOrigin) BuildUpsert(rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
+	return storeImportOrigin.BuildUpsert(rows, opts)
 }
 
-func (opsEmailVerification) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) ([]EmailVerification, error) {
-	return storeEmailVerification.UpsertAll(ctx, db, rows, opts)
+func (opsImportOrigin) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
+	return storeImportOrigin.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsEmailVerification) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[EmailVerification]) (EmailVerification, bool, error) {
-	return storeEmailVerification.FindOrCreate(ctx, db, lookup)
+func (opsImportOrigin) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
+	return storeImportOrigin.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsEmailVerification) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[EmailVerification]) (EmailVerification, bool, error) {
-	return storeEmailVerification.CreateOrFind(ctx, db, lookup)
+func (opsImportOrigin) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
+	return storeImportOrigin.CreateOrFind(ctx, db, lookup)
 }
 
-func (opsEmailVerification) Key(keyTokenDigest string) record.Key[EmailVerification] {
-	return record.NewKey[EmailVerification](arel.Arg("pg_catalog", "text", keyTokenDigest))
+func (opsImportOrigin) Key(keyKey string) record.Key[ImportOrigin] {
+	return record.NewKey[ImportOrigin](arel.Arg("", "TEXT", keyKey))
 }
 
-func (opsEmailVerification) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*EmailVerification], opts ...record.TouchOptions[EmailVerification]) ([]EmailVerification, error) {
-	return storeEmailVerification.TouchWhere(ctx, db, scope, opts...)
+func (opsImportOrigin) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportOrigin]) (ImportOrigin, error) {
+	return storeImportOrigin.Create(ctx, db, fields...)
 }
 
-func (opsEmailVerification) Create(ctx context.Context, db record.DB, fields ...record.Assignment[EmailVerification]) (EmailVerification, error) {
-	return storeEmailVerification.Create(ctx, db, fields...)
+func (opsImportOrigin) Find(ctx context.Context, db sqlite.DB, keyKey string) (ImportOrigin, error) {
+	return storeImportOrigin.Find(ctx, db, keyKey)
 }
 
-func (opsEmailVerification) Find(ctx context.Context, db record.DB, keyTokenDigest string) (EmailVerification, error) {
-	return storeEmailVerification.Find(ctx, db, keyTokenDigest)
+func (opsImportOrigin) Update(ctx context.Context, db sqlite.DB, keyKey string, fields ...record.Assignment[ImportOrigin]) (ImportOrigin, error) {
+	return storeImportOrigin.Update(ctx, db, []any{keyKey}, fields...)
 }
 
-func (opsEmailVerification) Update(ctx context.Context, db record.DB, keyTokenDigest string, fields ...record.Assignment[EmailVerification]) (EmailVerification, error) {
-	return storeEmailVerification.Update(ctx, db, []any{keyTokenDigest}, fields...)
+func (opsImportOrigin) Destroy(ctx context.Context, db sqlite.DB, keyKey string) (ImportOrigin, error) {
+	return storeImportOrigin.Destroy(ctx, db, keyKey)
 }
 
-func (opsEmailVerification) Destroy(ctx context.Context, db record.DB, keyTokenDigest string) (EmailVerification, error) {
-	return storeEmailVerification.Destroy(ctx, db, keyTokenDigest)
-}
+var draftImportOrigin = defaultsImportOrigin()
 
-func (opsEmailVerification) TouchLater(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[EmailVerification]) error {
-	return storeEmailVerification.TouchLater(ctx, db, []any{keyTokenDigest}, opts...)
-}
-
-func (opsEmailVerification) Touch(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[EmailVerification]) (EmailVerification, error) {
-	return storeEmailVerification.TouchFields(ctx, db, []any{keyTokenDigest}, opts...)
-}
-
-var draftEmailVerification = defaultsEmailVerification()
-
-func (opsEmailVerification) New() EmailVerification {
-	row := defaultsEmailVerification()
-	row.revision = &draftEmailVerification
+func (opsImportOrigin) New() ImportOrigin {
+	row := defaultsImportOrigin()
+	row.revision = &draftImportOrigin
 	return row
 }
 
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
-func (table opsEmailVerification) Changes(row EmailVerification) record.Diff[EmailVerification] {
+func (table opsImportOrigin) Changes(row ImportOrigin) record.Diff[ImportOrigin] {
 	if row.revision == nil {
-		return record.Diff[EmailVerification]{}
+		return record.Diff[ImportOrigin]{}
 	}
 	before := row.revision
-	if row.revision != &draftEmailVerification {
-		row.TokenDigest = before.TokenDigest
+	if row.revision != &draftImportOrigin {
+		row.Key = before.Key
 	}
 	return table.Diff(before, &row)
 }
 
-func (table opsEmailVerification) Save(ctx context.Context, db record.DB, row EmailVerification) (EmailVerification, error) {
+func (table opsImportOrigin) Save(ctx context.Context, db sqlite.DB, row ImportOrigin) (ImportOrigin, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
-		return EmailVerification{}, err
+		return ImportOrigin{}, err
 	}
 	if keys == nil {
 		return table.Create(ctx, db, fields...)
 	}
-	return storeEmailVerification.Update(ctx, db, keys, fields...)
+	return storeImportOrigin.Update(ctx, db, keys, fields...)
 }
 
-func (opsEmailVerification) writePlan(row EmailVerification, collect bool) ([]any, record.Row[EmailVerification], error) {
+func (opsImportOrigin) writePlan(row ImportOrigin, collect bool) ([]any, record.Row[ImportOrigin], error) {
 	before := row.revision
 	if before == nil {
-		return nil, nil, errors.New("cannot save untracked EmailVerification: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked ImportOrigin: use New or load a full record")
 	}
-	insert := before == &draftEmailVerification
-	var fields record.Row[EmailVerification]
+	insert := before == &draftImportOrigin
+	var fields record.Row[ImportOrigin]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &EmailVerifications.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+			record.AppendChange(&fields, &ImportOrigins.KeyColumn, before.Key, row.Key, insert)
 		}
-		record.AppendChange(&fields, &EmailVerifications.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
-		record.AppendChange(&fields, &EmailVerifications.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
+		record.AppendNullableChange(&fields, &ImportOrigins.UserID, before.UserID, row.UserID)
+		record.AppendNullableChange(&fields, &ImportOrigins.RoomID, before.RoomID, row.RoomID)
+		record.AppendNullableChange(&fields, &ImportOrigins.MessageID, before.MessageID, row.MessageID)
 	}
 	if insert {
 		return nil, fields, nil
 	}
-	return []any{before.TokenDigest}, fields, nil
+	return []any{before.Key}, fields, nil
+}
+
+type ImportPart struct {
+	revision    *ImportPart `db:"-" json:"-"`
+	ImportRunID int64       `db:"import_run_id"`
+	Position    int64       `db:"position"`
+	Data        []byte      `db:"data"`
+	ImportRun   *ImportRun  `db:"-" json:"-"`
+}
+
+func snapshotImportPart(row *ImportPart) {
+	original := *row
+	original.Data = slices.Clone(original.Data)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsImportPart) Original(row ImportPart) (ImportPart, bool) {
+	if row.revision == nil {
+		return ImportPart{}, false
+	}
+	baseline := *row.revision
+	snapshotImportPart(&baseline)
+	return *baseline.revision, true
+}
+
+type opsImportPart struct{}
+
+var batchesImportPart = record.BatchSchema[ImportPart]{Keys: []record.BatchKey{
+	{Columns: []string{"import_run_id", "position"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+}, Columns: map[string]func(*ImportPart) any{
+	"import_run_id": func(row *ImportPart) any { return row.ImportRunID },
+	"position":      func(row *ImportPart) any { return row.Position },
+	"data":          func(row *ImportPart) any { return row.Data },
+}}
+
+func relationImportPart() sqlite.Relation[ImportPart] {
+	return sqlite.From[ImportPart]("", "import_parts", []string{"import_run_id", "position", "data"}, func(row *ImportPart) []any { return []any{&row.ImportRunID, &row.Position, &row.Data} }).WithBatchSchema(&batchesImportPart).WithSnapshot(snapshotImportPart)
+}
+
+type tableImportPart struct {
+	sqlite.Relation[ImportPart]
+	opsImportPart
+	ImportRunID arel.Number[*ImportPart, int64, int64, float64]
+	Position    arel.Number[*ImportPart, int64, int64, float64]
+	Data        arel.Column[*ImportPart, []byte]
+	ImportRun   sqlite.Association[ImportPart, ImportRun]
+}
+
+var ImportParts = tableImportPart{
+	Relation:    relationImportPart(),
+	ImportRunID: arel.NumericColumn[*ImportPart, int64, int64, float64]("import_run_id"),
+	Position:    arel.NumericColumn[*ImportPart, int64, int64, float64]("position"),
+	Data:        "data",
+	ImportRun: sqlite.NewAssociation("ImportPart.ImportRun", relationImportRun(), []string{"id"}, func(row *ImportPart) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ImportRunID)}
+	}, func(row *ImportPart, items []ImportRun) {
+		row.ImportRun = nil
+		if len(items) > 0 {
+			row.ImportRun = &items[0]
+		}
+	}).WithForeignKeys([]string{"import_run_id"}),
+}
+
+func (opsImportPart) Diff(before, after *ImportPart) record.Diff[ImportPart] {
+	var d record.Diff[ImportPart]
+	record.Compare(&d, &ImportParts.ImportRunID, before.ImportRunID, after.ImportRunID)
+	record.Compare(&d, &ImportParts.Position, before.Position, after.Position)
+	record.Compare(&d, &ImportParts.Data, before.Data, after.Data)
+	return d
+}
+func defaultsImportPart() ImportPart {
+	return ImportPart{}
+}
+
+var storeImportPart = sqlite.NewStore[ImportPart]("", "import_parts", []string{"import_run_id", "position"}, []string{"import_run_id", "position", "data"}, []string(nil), relationImportPart()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_import_parts_1", Columns: []string{"import_run_id", "position"}, Dialect: arel.SQLite, TargetSQL: "(\"import_run_id\" COLLATE \"BINARY\", \"position\" COLLATE \"BINARY\")"},
+)
+
+func (opsImportPart) BuildInsert(rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
+	return storeImportPart.BuildInsert(rows, opts)
+}
+
+func (opsImportPart) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) ([]ImportPart, error) {
+	return storeImportPart.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportPart) BuildUpsert(rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
+	return storeImportPart.BuildUpsert(rows, opts)
+}
+
+func (opsImportPart) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) ([]ImportPart, error) {
+	return storeImportPart.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportPart) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
+	return storeImportPart.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsImportPart) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
+	return storeImportPart.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsImportPart) Key(keyImportRunID int64, keyPosition int64) record.Key[ImportPart] {
+	return record.NewKey[ImportPart](arel.Arg("", "INTEGER", keyImportRunID), arel.Arg("", "INTEGER", keyPosition))
+}
+
+func (opsImportPart) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportPart]) (ImportPart, error) {
+	return storeImportPart.Create(ctx, db, fields...)
+}
+
+func (opsImportPart) Find(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64) (ImportPart, error) {
+	return storeImportPart.Find(ctx, db, keyImportRunID, keyPosition)
+}
+
+func (opsImportPart) Update(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64, fields ...record.Assignment[ImportPart]) (ImportPart, error) {
+	return storeImportPart.Update(ctx, db, []any{keyImportRunID, keyPosition}, fields...)
+}
+
+func (opsImportPart) Destroy(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64) (ImportPart, error) {
+	return storeImportPart.Destroy(ctx, db, keyImportRunID, keyPosition)
+}
+
+var draftImportPart = defaultsImportPart()
+
+func (opsImportPart) New() ImportPart {
+	row := defaultsImportPart()
+	row.revision = &draftImportPart
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsImportPart) Changes(row ImportPart) record.Diff[ImportPart] {
+	if row.revision == nil {
+		return record.Diff[ImportPart]{}
+	}
+	before := row.revision
+	if row.revision != &draftImportPart {
+		row.ImportRunID = before.ImportRunID
+	}
+	if row.revision != &draftImportPart {
+		row.Position = before.Position
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsImportPart) Save(ctx context.Context, db sqlite.DB, row ImportPart) (ImportPart, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return ImportPart{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeImportPart.Update(ctx, db, keys, fields...)
+}
+
+func (opsImportPart) writePlan(row ImportPart, collect bool) ([]any, record.Row[ImportPart], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked ImportPart: use New or load a full record")
+	}
+	insert := before == &draftImportPart
+	var fields record.Row[ImportPart]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &ImportParts.ImportRunID, before.ImportRunID, row.ImportRunID, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &ImportParts.Position, before.Position, row.Position, insert)
+		}
+		record.AppendChange(&fields, &ImportParts.Data, before.Data, row.Data, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ImportRunID, before.Position}, fields, nil
+}
+
+type ImportRun struct {
+	revision      *ImportRun   `db:"-" json:"-"`
+	ID            int64        `db:"id"`
+	CreatorID     int64        `db:"creator_id"`
+	ByteSize      int64        `db:"byte_size"`
+	Status        string       `db:"status"`
+	Source        string       `db:"source"`
+	Failure       string       `db:"failure"`
+	RoomsTotal    int64        `db:"rooms_total"`
+	RoomsImported int64        `db:"rooms_imported"`
+	Attempt       int64        `db:"attempt"`
+	UpdatedAt     int64        `db:"updated_at"`
+	JobID         int64        `db:"job_id"`
+	ImportParts   []ImportPart `db:"-" json:"-"`
+}
+
+func snapshotImportRun(row *ImportRun) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsImportRun) Original(row ImportRun) (ImportRun, bool) {
+	if row.revision == nil {
+		return ImportRun{}, false
+	}
+	baseline := *row.revision
+	snapshotImportRun(&baseline)
+	return *baseline.revision, true
+}
+
+type opsImportRun struct{}
+
+var batchesImportRun = record.BatchSchema[ImportRun]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*ImportRun) any{
+	"id":             func(row *ImportRun) any { return row.ID },
+	"creator_id":     func(row *ImportRun) any { return row.CreatorID },
+	"byte_size":      func(row *ImportRun) any { return row.ByteSize },
+	"status":         func(row *ImportRun) any { return row.Status },
+	"source":         func(row *ImportRun) any { return row.Source },
+	"failure":        func(row *ImportRun) any { return row.Failure },
+	"rooms_total":    func(row *ImportRun) any { return row.RoomsTotal },
+	"rooms_imported": func(row *ImportRun) any { return row.RoomsImported },
+	"attempt":        func(row *ImportRun) any { return row.Attempt },
+	"updated_at":     func(row *ImportRun) any { return row.UpdatedAt },
+	"job_id":         func(row *ImportRun) any { return row.JobID },
+}}
+
+func relationImportRun() sqlite.Relation[ImportRun] {
+	return sqlite.From[ImportRun]("", "import_runs", []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}, func(row *ImportRun) []any {
+		return []any{&row.ID, &row.CreatorID, &row.ByteSize, &row.Status, &row.Source, &row.Failure, &row.RoomsTotal, &row.RoomsImported, &row.Attempt, &row.UpdatedAt, &row.JobID}
+	}).WithBatchSchema(&batchesImportRun).WithSnapshot(snapshotImportRun)
+}
+
+type tableImportRun struct {
+	sqlite.Relation[ImportRun]
+	opsImportRun
+	ID            arel.Number[*ImportRun, int64, int64, float64]
+	CreatorID     arel.Number[*ImportRun, int64, int64, float64]
+	ByteSize      arel.Number[*ImportRun, int64, int64, float64]
+	Status        arel.SQLiteText[*ImportRun]
+	Source        arel.SQLiteText[*ImportRun]
+	Failure       arel.SQLiteText[*ImportRun]
+	RoomsTotal    arel.Number[*ImportRun, int64, int64, float64]
+	RoomsImported arel.Number[*ImportRun, int64, int64, float64]
+	Attempt       arel.Number[*ImportRun, int64, int64, float64]
+	UpdatedAt     arel.Number[*ImportRun, int64, int64, float64]
+	JobID         arel.Number[*ImportRun, int64, int64, float64]
+	ImportParts   childAssociation[ImportRun, ImportPart]
+}
+
+var ImportRuns = tableImportRun{
+	Relation:      relationImportRun(),
+	ID:            arel.NumericColumn[*ImportRun, int64, int64, float64]("id"),
+	CreatorID:     arel.NumericColumn[*ImportRun, int64, int64, float64]("creator_id"),
+	ByteSize:      arel.NumericColumn[*ImportRun, int64, int64, float64]("byte_size"),
+	Status:        arel.SQLiteTextColumn[*ImportRun]("status"),
+	Source:        arel.SQLiteTextColumn[*ImportRun]("source"),
+	Failure:       arel.SQLiteTextColumn[*ImportRun]("failure"),
+	RoomsTotal:    arel.NumericColumn[*ImportRun, int64, int64, float64]("rooms_total"),
+	RoomsImported: arel.NumericColumn[*ImportRun, int64, int64, float64]("rooms_imported"),
+	Attempt:       arel.NumericColumn[*ImportRun, int64, int64, float64]("attempt"),
+	UpdatedAt:     arel.NumericColumn[*ImportRun, int64, int64, float64]("updated_at"),
+	JobID:         arel.NumericColumn[*ImportRun, int64, int64, float64]("job_id"),
+	ImportParts: childAssociation[ImportRun, ImportPart]{sqlite.NewAssociation("ImportRun.ImportParts", relationImportPart(), []string{"import_run_id"}, func(row *ImportRun) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *ImportRun, items []ImportPart) {
+		if items == nil {
+			items = []ImportPart{}
+		}
+		row.ImportParts = items
+	}).WithParent("import_runs", []string{"id"}).WithInverse("ImportPart.ImportRun", func(child *ImportPart, owner *ImportRun) { child.ImportRun = owner }), &storeImportPart, childPlanner[ImportPart](opsImportPart{}).writePlan},
+}
+
+func (opsImportRun) Diff(before, after *ImportRun) record.Diff[ImportRun] {
+	var d record.Diff[ImportRun]
+	record.Compare(&d, &ImportRuns.ID, before.ID, after.ID)
+	record.Compare(&d, &ImportRuns.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &ImportRuns.ByteSize, before.ByteSize, after.ByteSize)
+	record.Compare(&d, &ImportRuns.Status, before.Status, after.Status)
+	record.Compare(&d, &ImportRuns.Source, before.Source, after.Source)
+	record.Compare(&d, &ImportRuns.Failure, before.Failure, after.Failure)
+	record.Compare(&d, &ImportRuns.RoomsTotal, before.RoomsTotal, after.RoomsTotal)
+	record.Compare(&d, &ImportRuns.RoomsImported, before.RoomsImported, after.RoomsImported)
+	record.Compare(&d, &ImportRuns.Attempt, before.Attempt, after.Attempt)
+	record.Compare(&d, &ImportRuns.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &ImportRuns.JobID, before.JobID, after.JobID)
+	return d
+}
+func defaultsImportRun() ImportRun {
+	return ImportRun{Status: "pending", Source: "", Failure: "", RoomsTotal: 0, RoomsImported: 0, Attempt: 0, JobID: 0}
+}
+
+var storeImportRun = sqlite.NewStore[ImportRun]("", "import_runs", []string{"id"}, []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}, []string(nil), relationImportRun()).WithCounterColumns([]string{"byte_size", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}...)
+
+func (opsImportRun) BuildInsert(rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
+	return storeImportRun.BuildInsert(rows, opts)
+}
+
+func (opsImportRun) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) ([]ImportRun, error) {
+	return storeImportRun.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportRun) BuildUpsert(rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
+	return storeImportRun.BuildUpsert(rows, opts)
+}
+
+func (opsImportRun) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) ([]ImportRun, error) {
+	return storeImportRun.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsImportRun) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
+	return storeImportRun.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsImportRun) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
+	return storeImportRun.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsImportRun) Key(keyID int64) record.Key[ImportRun] {
+	return record.NewKey[ImportRun](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsImportRun) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[ImportRun]) (ImportRun, error) {
+	return storeImportRun.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsImportRun) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*ImportRun], updates ...record.CounterUpdate[ImportRun]) ([]ImportRun, error) {
+	return storeImportRun.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsImportRun) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
+	return storeImportRun.Create(ctx, db, fields...)
+}
+
+func (opsImportRun) Find(ctx context.Context, db sqlite.DB, keyID int64) (ImportRun, error) {
+	return storeImportRun.Find(ctx, db, keyID)
+}
+
+func (opsImportRun) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
+	return storeImportRun.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsImportRun) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (ImportRun, error) {
+	return storeImportRun.Destroy(ctx, db, keyID)
+}
+
+var draftImportRun = defaultsImportRun()
+
+func (opsImportRun) New() ImportRun {
+	row := defaultsImportRun()
+	row.revision = &draftImportRun
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsImportRun) Changes(row ImportRun) record.Diff[ImportRun] {
+	if row.revision == nil {
+		return record.Diff[ImportRun]{}
+	}
+	before := row.revision
+	if row.revision != &draftImportRun {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsImportRun) Save(ctx context.Context, db sqlite.DB, row ImportRun) (ImportRun, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return ImportRun{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeImportRun.Update(ctx, db, keys, fields...)
+}
+
+func (opsImportRun) writePlan(row ImportRun, collect bool) ([]any, record.Row[ImportRun], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked ImportRun: use New or load a full record")
+	}
+	insert := before == &draftImportRun
+	var fields record.Row[ImportRun]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &ImportRuns.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &ImportRuns.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, &ImportRuns.ByteSize, before.ByteSize, row.ByteSize, insert)
+		record.AppendChange(&fields, &ImportRuns.Status, before.Status, row.Status, false)
+		record.AppendChange(&fields, &ImportRuns.Source, before.Source, row.Source, false)
+		record.AppendChange(&fields, &ImportRuns.Failure, before.Failure, row.Failure, false)
+		record.AppendChange(&fields, &ImportRuns.RoomsTotal, before.RoomsTotal, row.RoomsTotal, false)
+		record.AppendChange(&fields, &ImportRuns.RoomsImported, before.RoomsImported, row.RoomsImported, false)
+		record.AppendChange(&fields, &ImportRuns.Attempt, before.Attempt, row.Attempt, false)
+		record.AppendChange(&fields, &ImportRuns.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
+		record.AppendChange(&fields, &ImportRuns.JobID, before.JobID, row.JobID, false)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type Membership struct {
-	revision        *Membership      `db:"-" json:"-"`
-	ID              int64            `db:"id"`
-	RoomID          int64            `db:"room_id"`
-	UserID          int64            `db:"user_id"`
-	Involvement     string           `db:"involvement"`
-	CreatedAt       time.Time        `db:"created_at"`
-	UpdatedAt       time.Time        `db:"updated_at"`
-	UnreadAt        *time.Time       `db:"unread_at"`
-	Room            *Room            `db:"-" json:"-"`
-	User            *User            `db:"-" json:"-"`
-	RoomConnections []RoomConnection `db:"-" json:"-"`
+	revision          *Membership       `db:"-" json:"-"`
+	RoomID            int64             `db:"room_id"`
+	UserID            int64             `db:"user_id"`
+	Involvement       string            `db:"involvement"`
+	UnreadAt          *int64            `db:"unread_at"`
+	AccessID          string            `db:"access_id"`
+	Room              *Room             `db:"-" json:"-"`
+	Visits            []Visit           `db:"-" json:"-"`
+	WebhookDeliveries []WebhookDelivery `db:"-" json:"-"`
 }
 
 func snapshotMembership(row *Membership) {
@@ -990,93 +1118,88 @@ func (opsMembership) Original(row Membership) (Membership, bool) {
 type opsMembership struct{}
 
 var batchesMembership = record.BatchSchema[Membership]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-	{Columns: []string{"room_id", "user_id"}},
+	{Columns: []string{"room_id", "user_id"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
 }, Columns: map[string]func(*Membership) any{
-	"id":          func(row *Membership) any { return row.ID },
 	"room_id":     func(row *Membership) any { return row.RoomID },
 	"user_id":     func(row *Membership) any { return row.UserID },
 	"involvement": func(row *Membership) any { return row.Involvement },
-	"created_at":  func(row *Membership) any { return row.CreatedAt },
-	"updated_at":  func(row *Membership) any { return row.UpdatedAt },
+	"access_id":   func(row *Membership) any { return row.AccessID },
 }}
-var columnsMembership = record.Columns[Membership]("id", "room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at")
+
+func relationMembership() sqlite.Relation[Membership] {
+	return sqlite.From[Membership]("", "memberships", []string{"room_id", "user_id", "involvement", "unread_at", "access_id"}, func(row *Membership) []any {
+		return []any{&row.RoomID, &row.UserID, &row.Involvement, &row.UnreadAt, &row.AccessID}
+	}).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership)
+}
 
 type tableMembership struct {
-	record.Relation[Membership]
+	sqlite.Relation[Membership]
 	opsMembership
-	ID              arel.Number[*Membership, int64, pgtype.Numeric, pgtype.Numeric]
-	RoomID          arel.Number[*Membership, int64, pgtype.Numeric, pgtype.Numeric]
-	UserID          arel.Number[*Membership, int64, pgtype.Numeric, pgtype.Numeric]
-	Involvement     arel.Text[*Membership]
-	CreatedAt       arel.Ordered[*Membership, time.Time]
-	UpdatedAt       arel.Ordered[*Membership, time.Time]
-	UnreadAt        arel.Ordered[*Membership, time.Time]
-	Room            record.Association[Membership, Room]
-	User            record.Association[Membership, User]
-	RoomConnections childAssociation[Membership, RoomConnection]
+	RoomID            arel.Number[*Membership, int64, int64, float64]
+	UserID            arel.Number[*Membership, int64, int64, float64]
+	Involvement       arel.SQLiteText[*Membership]
+	UnreadAt          arel.Number[*Membership, int64, int64, float64]
+	AccessID          arel.SQLiteText[*Membership]
+	Room              sqlite.Association[Membership, Room]
+	Visits            childAssociation[Membership, Visit]
+	WebhookDeliveries childAssociation[Membership, WebhookDelivery]
 }
 
 var Memberships = tableMembership{
-	Relation:    record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership),
-	ID:          arel.NumericColumn[*Membership, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	RoomID:      arel.NumericColumn[*Membership, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
-	UserID:      arel.NumericColumn[*Membership, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	Involvement: arel.TextColumn[*Membership]("involvement"),
-	CreatedAt:   arel.Ordered[*Membership, time.Time]{Column: "created_at"},
-	UpdatedAt:   arel.Ordered[*Membership, time.Time]{Column: "updated_at"},
-	UnreadAt:    arel.Ordered[*Membership, time.Time]{Column: "unread_at"},
-	Room: record.NewAssociation("Membership.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"id"}, func(row *Membership) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.RoomID)}
+	Relation:    relationMembership(),
+	RoomID:      arel.NumericColumn[*Membership, int64, int64, float64]("room_id"),
+	UserID:      arel.NumericColumn[*Membership, int64, int64, float64]("user_id"),
+	Involvement: arel.SQLiteTextColumn[*Membership]("involvement"),
+	UnreadAt:    arel.NumericColumn[*Membership, int64, int64, float64]("unread_at"),
+	AccessID:    arel.SQLiteTextColumn[*Membership]("access_id"),
+	Room: sqlite.NewAssociation("Membership.Room", relationRoom(), []string{"id"}, func(row *Membership) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID)}
 	}, func(row *Membership, items []Room) {
 		row.Room = nil
 		if len(items) > 0 {
 			row.Room = &items[0]
 		}
 	}).WithForeignKeys([]string{"room_id"}),
-	User: record.NewAssociation("Membership.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Membership) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
-	}, func(row *Membership, items []User) {
-		row.User = nil
-		if len(items) > 0 {
-			row.User = &items[0]
-		}
-	}).WithForeignKeys([]string{"user_id"}),
-	RoomConnections: childAssociation[Membership, RoomConnection]{record.NewAssociation("Membership.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"membership_id"}, func(row *Membership) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *Membership, items []RoomConnection) {
+	Visits: childAssociation[Membership, Visit]{sqlite.NewAssociation("Membership.Visits", relationVisit(), []string{"room_id", "user_id"}, func(row *Membership) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Membership, items []Visit) {
 		if items == nil {
-			items = []RoomConnection{}
+			items = []Visit{}
 		}
-		row.RoomConnections = items
-	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Membership", func(child *RoomConnection, owner *Membership) { child.Membership = owner }), &storeRoomConnection, childPlanner[RoomConnection](opsRoomConnection{}).writePlan},
+		row.Visits = items
+	}).WithParent("memberships", []string{"room_id", "user_id"}).WithInverse("Visit.Membership", func(child *Visit, owner *Membership) { child.Membership = owner }), &storeVisit, childPlanner[Visit](opsVisit{}).writePlan},
+	WebhookDeliveries: childAssociation[Membership, WebhookDelivery]{sqlite.NewAssociation("Membership.WebhookDeliveries", relationWebhookDelivery(), []string{"room_id", "bot_id"}, func(row *Membership) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Membership, items []WebhookDelivery) {
+		if items == nil {
+			items = []WebhookDelivery{}
+		}
+		row.WebhookDeliveries = items
+	}).WithParent("memberships", []string{"room_id", "user_id"}).WithInverse("WebhookDelivery.Membership", func(child *WebhookDelivery, owner *Membership) { child.Membership = owner }), &storeWebhookDelivery, childPlanner[WebhookDelivery](opsWebhookDelivery{}).writePlan},
 }
 
 func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
 	var d record.Diff[Membership]
-	record.Compare(&d, &Memberships.ID, before.ID, after.ID)
 	record.Compare(&d, &Memberships.RoomID, before.RoomID, after.RoomID)
 	record.Compare(&d, &Memberships.UserID, before.UserID, after.UserID)
 	record.Compare(&d, &Memberships.Involvement, before.Involvement, after.Involvement)
-	record.Compare(&d, &Memberships.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &Memberships.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	record.CompareNullable(&d, &Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
+	record.Compare(&d, &Memberships.AccessID, before.AccessID, after.AccessID)
 	return d
 }
 func defaultsMembership() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
-var storeMembership = record.NewStore[Membership]("public", "memberships", []string{"id"}, []string{"room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at"}, []string(nil), columnsMembership...).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership).WithUniqueIndexes(
-	record.UniqueIndex{Name: "memberships_pkey", Columns: []string{"id"}, Constraint: "memberships_pkey"},
-	record.UniqueIndex{Name: "memberships_room_id_user_id_key", Columns: []string{"room_id", "user_id"}, Constraint: "memberships_room_id_user_id_key"},
-).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at", "unread_at"}...)
+var storeMembership = sqlite.NewStore[Membership]("", "memberships", []string{"room_id", "user_id"}, []string{"room_id", "user_id", "involvement", "unread_at", "access_id"}, []string(nil), relationMembership()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_memberships_1", Columns: []string{"room_id", "user_id"}, Dialect: arel.SQLite, TargetSQL: "(\"room_id\" COLLATE \"BINARY\", \"user_id\" COLLATE \"BINARY\")"},
+).WithCounterColumns([]string{"unread_at"}...)
 
 func (opsMembership) BuildInsert(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[*Membership], error) {
 	return storeMembership.BuildInsert(rows, opts)
 }
 
-func (opsMembership) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.InsertOptions[Membership]) ([]Membership, error) {
+func (opsMembership) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Membership], opts record.InsertOptions[Membership]) ([]Membership, error) {
 	return storeMembership.InsertAll(ctx, db, rows, opts)
 }
 
@@ -1084,48 +1207,44 @@ func (opsMembership) BuildUpsert(rows []record.Row[Membership], opts record.Upse
 	return storeMembership.BuildUpsert(rows, opts)
 }
 
-func (opsMembership) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.UpsertOptions[Membership]) ([]Membership, error) {
+func (opsMembership) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Membership], opts record.UpsertOptions[Membership]) ([]Membership, error) {
 	return storeMembership.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsMembership) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
+func (opsMembership) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
 	return storeMembership.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsMembership) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
+func (opsMembership) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
 	return storeMembership.CreateOrFind(ctx, db, lookup)
 }
 
-func (opsMembership) Key(keyID int64) record.Key[Membership] {
-	return record.NewKey[Membership](arel.Arg("pg_catalog", "int8", keyID))
+func (opsMembership) Key(keyRoomID int64, keyUserID int64) record.Key[Membership] {
+	return record.NewKey[Membership](arel.Arg("", "INTEGER", keyRoomID), arel.Arg("", "INTEGER", keyUserID))
 }
 
-func (opsMembership) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Membership], opts ...record.TouchOptions[Membership]) ([]Membership, error) {
-	return storeMembership.TouchWhere(ctx, db, scope, opts...)
+func (opsMembership) UpdateCounters(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64, updates ...record.CounterUpdate[Membership]) (Membership, error) {
+	return storeMembership.UpdateCounters(ctx, db, []any{keyRoomID, keyUserID}, updates...)
 }
 
-func (opsMembership) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Membership]) (Membership, error) {
+func (opsMembership) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Membership], updates ...record.CounterUpdate[Membership]) ([]Membership, error) {
+	return storeMembership.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsMembership) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Membership]) (Membership, error) {
 	return storeMembership.Create(ctx, db, fields...)
 }
 
-func (opsMembership) Find(ctx context.Context, db record.DB, keyID int64) (Membership, error) {
-	return storeMembership.Find(ctx, db, keyID)
+func (opsMembership) Find(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64) (Membership, error) {
+	return storeMembership.Find(ctx, db, keyRoomID, keyUserID)
 }
 
-func (opsMembership) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Membership]) (Membership, error) {
-	return storeMembership.Update(ctx, db, []any{keyID}, fields...)
+func (opsMembership) Update(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64, fields ...record.Assignment[Membership]) (Membership, error) {
+	return storeMembership.Update(ctx, db, []any{keyRoomID, keyUserID}, fields...)
 }
 
-func (opsMembership) Destroy(ctx context.Context, db record.DB, keyID int64) (Membership, error) {
-	return storeMembership.Destroy(ctx, db, keyID)
-}
-
-func (opsMembership) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Membership]) error {
-	return storeMembership.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsMembership) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Membership]) (Membership, error) {
-	return storeMembership.TouchFields(ctx, db, []any{keyID}, opts...)
+func (opsMembership) Destroy(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64) (Membership, error) {
+	return storeMembership.Destroy(ctx, db, keyRoomID, keyUserID)
 }
 
 var draftMembership = defaultsMembership()
@@ -1143,11 +1262,16 @@ func (table opsMembership) Changes(row Membership) record.Diff[Membership] {
 		return record.Diff[Membership]{}
 	}
 	before := row.revision
-	row.ID = before.ID
+	if row.revision != &draftMembership {
+		row.RoomID = before.RoomID
+	}
+	if row.revision != &draftMembership {
+		row.UserID = before.UserID
+	}
 	return table.Diff(before, &row)
 }
 
-func (table opsMembership) Save(ctx context.Context, db record.DB, row Membership) (Membership, error) {
+func (table opsMembership) Save(ctx context.Context, db sqlite.DB, row Membership) (Membership, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
 		return Membership{}, err
@@ -1166,35 +1290,231 @@ func (opsMembership) writePlan(row Membership, collect bool) ([]any, record.Row[
 	insert := before == &draftMembership
 	var fields record.Row[Membership]
 	if collect {
-		record.AppendChange(&fields, &Memberships.RoomID, before.RoomID, row.RoomID, insert)
-		record.AppendChange(&fields, &Memberships.UserID, before.UserID, row.UserID, insert)
+		if insert {
+			record.AppendChange(&fields, &Memberships.RoomID, before.RoomID, row.RoomID, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &Memberships.UserID, before.UserID, row.UserID, insert)
+		}
 		record.AppendChange(&fields, &Memberships.Involvement, before.Involvement, row.Involvement, false)
-		record.AppendChange(&fields, &Memberships.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &Memberships.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 		record.AppendNullableChange(&fields, &Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
+		record.AppendChange(&fields, &Memberships.AccessID, before.AccessID, row.AccessID, false)
 	}
 	if insert {
 		return nil, fields, nil
 	}
-	return []any{before.ID}, fields, nil
+	return []any{before.RoomID, before.UserID}, fields, nil
+}
+
+type MessageFilePart struct {
+	revision  *MessageFilePart `db:"-" json:"-"`
+	MessageID int64            `db:"message_id"`
+	Position  int64            `db:"position"`
+	Data      []byte           `db:"data"`
+	Message   *MessageFile     `db:"-" json:"-"`
+}
+
+func snapshotMessageFilePart(row *MessageFilePart) {
+	original := *row
+	original.Data = slices.Clone(original.Data)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMessageFilePart) Original(row MessageFilePart) (MessageFilePart, bool) {
+	if row.revision == nil {
+		return MessageFilePart{}, false
+	}
+	baseline := *row.revision
+	snapshotMessageFilePart(&baseline)
+	return *baseline.revision, true
+}
+
+type opsMessageFilePart struct{}
+
+var batchesMessageFilePart = record.BatchSchema[MessageFilePart]{Keys: []record.BatchKey{
+	{Columns: []string{"message_id", "position"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+}, Columns: map[string]func(*MessageFilePart) any{
+	"message_id": func(row *MessageFilePart) any { return row.MessageID },
+	"position":   func(row *MessageFilePart) any { return row.Position },
+	"data":       func(row *MessageFilePart) any { return row.Data },
+}}
+
+func relationMessageFilePart() sqlite.Relation[MessageFilePart] {
+	return sqlite.From[MessageFilePart]("", "message_file_parts", []string{"message_id", "position", "data"}, func(row *MessageFilePart) []any { return []any{&row.MessageID, &row.Position, &row.Data} }).WithBatchSchema(&batchesMessageFilePart).WithSnapshot(snapshotMessageFilePart)
+}
+
+type tableMessageFilePart struct {
+	sqlite.Relation[MessageFilePart]
+	opsMessageFilePart
+	MessageID arel.Number[*MessageFilePart, int64, int64, float64]
+	Position  arel.Number[*MessageFilePart, int64, int64, float64]
+	Data      arel.Column[*MessageFilePart, []byte]
+	Message   sqlite.Association[MessageFilePart, MessageFile]
+}
+
+var MessageFileParts = tableMessageFilePart{
+	Relation:  relationMessageFilePart(),
+	MessageID: arel.NumericColumn[*MessageFilePart, int64, int64, float64]("message_id"),
+	Position:  arel.NumericColumn[*MessageFilePart, int64, int64, float64]("position"),
+	Data:      "data",
+	Message: sqlite.NewAssociation("MessageFilePart.Message", relationMessageFile(), []string{"message_id"}, func(row *MessageFilePart) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *MessageFilePart, items []MessageFile) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+}
+
+func (opsMessageFilePart) Diff(before, after *MessageFilePart) record.Diff[MessageFilePart] {
+	var d record.Diff[MessageFilePart]
+	record.Compare(&d, &MessageFileParts.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &MessageFileParts.Position, before.Position, after.Position)
+	record.Compare(&d, &MessageFileParts.Data, before.Data, after.Data)
+	return d
+}
+func defaultsMessageFilePart() MessageFilePart {
+	return MessageFilePart{}
+}
+
+var storeMessageFilePart = sqlite.NewStore[MessageFilePart]("", "message_file_parts", []string{"message_id", "position"}, []string{"message_id", "position", "data"}, []string(nil), relationMessageFilePart()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_message_file_parts_1", Columns: []string{"message_id", "position"}, Dialect: arel.SQLite, TargetSQL: "(\"message_id\" COLLATE \"BINARY\", \"position\" COLLATE \"BINARY\")"},
+)
+
+func (opsMessageFilePart) BuildInsert(rows []record.Row[MessageFilePart], opts record.InsertOptions[MessageFilePart]) (arel.Mutation[*MessageFilePart], error) {
+	return storeMessageFilePart.BuildInsert(rows, opts)
+}
+
+func (opsMessageFilePart) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFilePart], opts record.InsertOptions[MessageFilePart]) ([]MessageFilePart, error) {
+	return storeMessageFilePart.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageFilePart) BuildUpsert(rows []record.Row[MessageFilePart], opts record.UpsertOptions[MessageFilePart]) (arel.Mutation[*MessageFilePart], error) {
+	return storeMessageFilePart.BuildUpsert(rows, opts)
+}
+
+func (opsMessageFilePart) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFilePart], opts record.UpsertOptions[MessageFilePart]) ([]MessageFilePart, error) {
+	return storeMessageFilePart.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageFilePart) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFilePart]) (MessageFilePart, bool, error) {
+	return storeMessageFilePart.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsMessageFilePart) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFilePart]) (MessageFilePart, bool, error) {
+	return storeMessageFilePart.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsMessageFilePart) Key(keyMessageID int64, keyPosition int64) record.Key[MessageFilePart] {
+	return record.NewKey[MessageFilePart](arel.Arg("", "INTEGER", keyMessageID), arel.Arg("", "INTEGER", keyPosition))
+}
+
+func (opsMessageFilePart) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MessageFilePart]) (MessageFilePart, error) {
+	return storeMessageFilePart.Create(ctx, db, fields...)
+}
+
+func (opsMessageFilePart) Find(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64) (MessageFilePart, error) {
+	return storeMessageFilePart.Find(ctx, db, keyMessageID, keyPosition)
+}
+
+func (opsMessageFilePart) Update(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64, fields ...record.Assignment[MessageFilePart]) (MessageFilePart, error) {
+	return storeMessageFilePart.Update(ctx, db, []any{keyMessageID, keyPosition}, fields...)
+}
+
+func (opsMessageFilePart) Destroy(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64) (MessageFilePart, error) {
+	return storeMessageFilePart.Destroy(ctx, db, keyMessageID, keyPosition)
+}
+
+var draftMessageFilePart = defaultsMessageFilePart()
+
+func (opsMessageFilePart) New() MessageFilePart {
+	row := defaultsMessageFilePart()
+	row.revision = &draftMessageFilePart
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMessageFilePart) Changes(row MessageFilePart) record.Diff[MessageFilePart] {
+	if row.revision == nil {
+		return record.Diff[MessageFilePart]{}
+	}
+	before := row.revision
+	if row.revision != &draftMessageFilePart {
+		row.MessageID = before.MessageID
+	}
+	if row.revision != &draftMessageFilePart {
+		row.Position = before.Position
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsMessageFilePart) Save(ctx context.Context, db sqlite.DB, row MessageFilePart) (MessageFilePart, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return MessageFilePart{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMessageFilePart.Update(ctx, db, keys, fields...)
+}
+
+func (opsMessageFilePart) writePlan(row MessageFilePart, collect bool) ([]any, record.Row[MessageFilePart], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked MessageFilePart: use New or load a full record")
+	}
+	insert := before == &draftMessageFilePart
+	var fields record.Row[MessageFilePart]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &MessageFileParts.MessageID, before.MessageID, row.MessageID, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &MessageFileParts.Position, before.Position, row.Position, insert)
+		}
+		record.AppendChange(&fields, &MessageFileParts.Data, before.Data, row.Data, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.MessageID, before.Position}, fields, nil
 }
 
 type MessageFile struct {
-	revision  *MessageFile `db:"-" json:"-"`
-	MessageID int64        `db:"message_id"`
-	Original  []byte       `db:"original"`
-	Preview   *[]byte      `db:"preview"`
-	FileID    pgtype.UUID  `db:"file_id"`
-	Message   *Message     `db:"-" json:"-"`
+	revision          *MessageFile       `db:"-" json:"-"`
+	MessageID         int64              `db:"message_id"`
+	Filename          string             `db:"filename"`
+	Preview           *[]byte            `db:"preview"`
+	MediaType         string             `db:"media_type"`
+	ByteSize          int64              `db:"byte_size"`
+	PlayableSize      *int64             `db:"playable_size"`
+	FileID            string             `db:"file_id"`
+	Duration          *float64           `db:"duration"`
+	PreviewWidth      int64              `db:"preview_width"`
+	PreviewHeight     int64              `db:"preview_height"`
+	MessageFileParts  []MessageFilePart  `db:"-" json:"-"`
+	Message           *Message           `db:"-" json:"-"`
+	MessageVideoParts []MessageVideoPart `db:"-" json:"-"`
 }
 
 func snapshotMessageFile(row *MessageFile) {
 	original := *row
-	original.Original = slices.Clone(original.Original)
 	if original.Preview != nil {
 		v := *original.Preview
 		original.Preview = &v
 		v = slices.Clone(v)
+	}
+	if original.PlayableSize != nil {
+		v := *original.PlayableSize
+		original.PlayableSize = &v
+	}
+	if original.Duration != nil {
+		v := *original.Duration
+		original.Duration = &v
 	}
 	row.revision = &original
 }
@@ -1212,63 +1532,107 @@ func (opsMessageFile) Original(row MessageFile) (MessageFile, bool) {
 type opsMessageFile struct{}
 
 var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey{
-	{Columns: []string{"file_id"}},
+	{Columns: []string{"file_id"}, Collations: []string{"BINARY"}},
 	{Columns: []string{"message_id"}, Primary: true},
 }, Columns: map[string]func(*MessageFile) any{
-	"message_id": func(row *MessageFile) any { return row.MessageID },
-	"original":   func(row *MessageFile) any { return row.Original },
-	"file_id":    func(row *MessageFile) any { return row.FileID },
+	"message_id":     func(row *MessageFile) any { return row.MessageID },
+	"filename":       func(row *MessageFile) any { return row.Filename },
+	"media_type":     func(row *MessageFile) any { return row.MediaType },
+	"byte_size":      func(row *MessageFile) any { return row.ByteSize },
+	"file_id":        func(row *MessageFile) any { return row.FileID },
+	"preview_width":  func(row *MessageFile) any { return row.PreviewWidth },
+	"preview_height": func(row *MessageFile) any { return row.PreviewHeight },
 }}
-var columnsMessageFile = record.Columns[MessageFile]("message_id", "original", "preview", "file_id")
+
+func relationMessageFile() sqlite.Relation[MessageFile] {
+	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"}, func(row *MessageFile) []any {
+		return []any{&row.MessageID, &row.Filename, &row.Preview, &row.MediaType, &row.ByteSize, &row.PlayableSize, &row.FileID, &row.Duration, &row.PreviewWidth, &row.PreviewHeight}
+	}).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile)
+}
 
 type tableMessageFile struct {
-	record.Relation[MessageFile]
+	sqlite.Relation[MessageFile]
 	opsMessageFile
-	MessageID      arel.Number[*MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
-	OriginalColumn arel.Column[*MessageFile, []byte]
-	Preview        arel.Column[*MessageFile, []byte]
-	FileID         arel.Ordered[*MessageFile, pgtype.UUID]
-	Message        record.Association[MessageFile, Message]
+	MessageID         arel.Number[*MessageFile, int64, int64, float64]
+	Filename          arel.SQLiteText[*MessageFile]
+	Preview           arel.Column[*MessageFile, []byte]
+	MediaType         arel.SQLiteText[*MessageFile]
+	ByteSize          arel.Number[*MessageFile, int64, int64, float64]
+	PlayableSize      arel.Number[*MessageFile, int64, int64, float64]
+	FileID            arel.SQLiteText[*MessageFile]
+	Duration          arel.Number[*MessageFile, float64, float64, float64]
+	PreviewWidth      arel.Number[*MessageFile, int64, int64, float64]
+	PreviewHeight     arel.Number[*MessageFile, int64, int64, float64]
+	MessageFileParts  childAssociation[MessageFile, MessageFilePart]
+	Message           sqlite.Association[MessageFile, Message]
+	MessageVideoParts childAssociation[MessageFile, MessageVideoPart]
 }
 
 var MessageFiles = tableMessageFile{
-	Relation:       record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile),
-	MessageID:      arel.NumericColumn[*MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
-	OriginalColumn: "original",
-	Preview:        "preview",
-	FileID:         arel.Ordered[*MessageFile, pgtype.UUID]{Column: "file_id"},
-	Message: record.NewAssociation("MessageFile.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"id"}, func(row *MessageFile) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MessageID)}
+	Relation:      relationMessageFile(),
+	MessageID:     arel.NumericColumn[*MessageFile, int64, int64, float64]("message_id"),
+	Filename:      arel.SQLiteTextColumn[*MessageFile]("filename"),
+	Preview:       "preview",
+	MediaType:     arel.SQLiteTextColumn[*MessageFile]("media_type"),
+	ByteSize:      arel.NumericColumn[*MessageFile, int64, int64, float64]("byte_size"),
+	PlayableSize:  arel.NumericColumn[*MessageFile, int64, int64, float64]("playable_size"),
+	FileID:        arel.SQLiteTextColumn[*MessageFile]("file_id"),
+	Duration:      arel.NumericColumn[*MessageFile, float64, float64, float64]("duration"),
+	PreviewWidth:  arel.NumericColumn[*MessageFile, int64, int64, float64]("preview_width"),
+	PreviewHeight: arel.NumericColumn[*MessageFile, int64, int64, float64]("preview_height"),
+	MessageFileParts: childAssociation[MessageFile, MessageFilePart]{sqlite.NewAssociation("MessageFile.MessageFileParts", relationMessageFilePart(), []string{"message_id"}, func(row *MessageFile) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *MessageFile, items []MessageFilePart) {
+		if items == nil {
+			items = []MessageFilePart{}
+		}
+		row.MessageFileParts = items
+	}).WithParent("message_files", []string{"message_id"}).WithInverse("MessageFilePart.Message", func(child *MessageFilePart, owner *MessageFile) { child.Message = owner }), &storeMessageFilePart, childPlanner[MessageFilePart](opsMessageFilePart{}).writePlan},
+	Message: sqlite.NewAssociation("MessageFile.Message", relationMessage(), []string{"id"}, func(row *MessageFile) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
 	}, func(row *MessageFile, items []Message) {
 		row.Message = nil
 		if len(items) > 0 {
 			row.Message = &items[0]
 		}
 	}).WithForeignKeys([]string{"message_id"}).WithInverse("Message.MessageFile", func(child *Message, owner *MessageFile) { child.MessageFile = owner }),
+	MessageVideoParts: childAssociation[MessageFile, MessageVideoPart]{sqlite.NewAssociation("MessageFile.MessageVideoParts", relationMessageVideoPart(), []string{"message_id"}, func(row *MessageFile) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *MessageFile, items []MessageVideoPart) {
+		if items == nil {
+			items = []MessageVideoPart{}
+		}
+		row.MessageVideoParts = items
+	}).WithParent("message_files", []string{"message_id"}).WithInverse("MessageVideoPart.Message", func(child *MessageVideoPart, owner *MessageFile) { child.Message = owner }), &storeMessageVideoPart, childPlanner[MessageVideoPart](opsMessageVideoPart{}).writePlan},
 }
 
 func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
 	var d record.Diff[MessageFile]
 	record.Compare(&d, &MessageFiles.MessageID, before.MessageID, after.MessageID)
-	record.Compare(&d, &MessageFiles.OriginalColumn, before.Original, after.Original)
+	record.Compare(&d, &MessageFiles.Filename, before.Filename, after.Filename)
 	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
+	record.Compare(&d, &MessageFiles.MediaType, before.MediaType, after.MediaType)
+	record.Compare(&d, &MessageFiles.ByteSize, before.ByteSize, after.ByteSize)
+	record.CompareNullable(&d, &MessageFiles.PlayableSize, before.PlayableSize, after.PlayableSize)
 	record.Compare(&d, &MessageFiles.FileID, before.FileID, after.FileID)
+	record.CompareNullable(&d, &MessageFiles.Duration, before.Duration, after.Duration)
+	record.Compare(&d, &MessageFiles.PreviewWidth, before.PreviewWidth, after.PreviewWidth)
+	record.Compare(&d, &MessageFiles.PreviewHeight, before.PreviewHeight, after.PreviewHeight)
 	return d
 }
 func defaultsMessageFile() MessageFile {
-	return MessageFile{}
+	return MessageFile{MediaType: "", ByteSize: 0, PreviewWidth: 0, PreviewHeight: 0}
 }
 
-var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview", "file_id"}, []string(nil), columnsMessageFile...).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile).WithUniqueIndexes(
-	record.UniqueIndex{Name: "message_files_file_id_key", Columns: []string{"file_id"}, Constraint: "message_files_file_id_key"},
-	record.UniqueIndex{Name: "message_files_pkey", Columns: []string{"message_id"}, Constraint: "message_files_pkey"},
-)
+var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"}, []string(nil), relationMessageFile()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_message_files_1", Columns: []string{"file_id"}, Dialect: arel.SQLite, TargetSQL: "(\"file_id\" COLLATE \"BINARY\")"},
+).WithCounterColumns([]string{"byte_size", "playable_size", "duration", "preview_width", "preview_height"}...)
 
 func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
 	return storeMessageFile.BuildInsert(rows, opts)
 }
 
-func (opsMessageFile) InsertAll(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) ([]MessageFile, error) {
+func (opsMessageFile) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) ([]MessageFile, error) {
 	return storeMessageFile.InsertAll(ctx, db, rows, opts)
 }
 
@@ -1276,35 +1640,43 @@ func (opsMessageFile) BuildUpsert(rows []record.Row[MessageFile], opts record.Up
 	return storeMessageFile.BuildUpsert(rows, opts)
 }
 
-func (opsMessageFile) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) ([]MessageFile, error) {
+func (opsMessageFile) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) ([]MessageFile, error) {
 	return storeMessageFile.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsMessageFile) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
+func (opsMessageFile) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
 	return storeMessageFile.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsMessageFile) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
+func (opsMessageFile) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
 	return storeMessageFile.CreateOrFind(ctx, db, lookup)
 }
 
 func (opsMessageFile) Key(keyMessageID int64) record.Key[MessageFile] {
-	return record.NewKey[MessageFile](arel.Arg("pg_catalog", "int8", keyMessageID))
+	return record.NewKey[MessageFile](arel.Arg("", "INTEGER", keyMessageID))
 }
 
-func (opsMessageFile) Create(ctx context.Context, db record.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
+func (opsMessageFile) UpdateCounters(ctx context.Context, db sqlite.DB, keyMessageID int64, updates ...record.CounterUpdate[MessageFile]) (MessageFile, error) {
+	return storeMessageFile.UpdateCounters(ctx, db, []any{keyMessageID}, updates...)
+}
+
+func (opsMessageFile) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*MessageFile], updates ...record.CounterUpdate[MessageFile]) ([]MessageFile, error) {
+	return storeMessageFile.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsMessageFile) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
 	return storeMessageFile.Create(ctx, db, fields...)
 }
 
-func (opsMessageFile) Find(ctx context.Context, db record.DB, keyMessageID int64) (MessageFile, error) {
+func (opsMessageFile) Find(ctx context.Context, db sqlite.DB, keyMessageID int64) (MessageFile, error) {
 	return storeMessageFile.Find(ctx, db, keyMessageID)
 }
 
-func (opsMessageFile) Update(ctx context.Context, db record.DB, keyMessageID int64, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
+func (opsMessageFile) Update(ctx context.Context, db sqlite.DB, keyMessageID int64, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
 	return storeMessageFile.Update(ctx, db, []any{keyMessageID}, fields...)
 }
 
-func (opsMessageFile) Destroy(ctx context.Context, db record.DB, keyMessageID int64) (MessageFile, error) {
+func (opsMessageFile) Destroy(ctx context.Context, db sqlite.DB, keyMessageID int64) (MessageFile, error) {
 	return storeMessageFile.Destroy(ctx, db, keyMessageID)
 }
 
@@ -1329,7 +1701,7 @@ func (table opsMessageFile) Changes(row MessageFile) record.Diff[MessageFile] {
 	return table.Diff(before, &row)
 }
 
-func (table opsMessageFile) Save(ctx context.Context, db record.DB, row MessageFile) (MessageFile, error) {
+func (table opsMessageFile) Save(ctx context.Context, db sqlite.DB, row MessageFile) (MessageFile, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
 		return MessageFile{}, err
@@ -1349,11 +1721,17 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 	var fields record.Row[MessageFile]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, insert)
+			record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, false)
 		}
-		record.AppendChange(&fields, &MessageFiles.OriginalColumn, before.Original, row.Original, insert)
+		record.AppendChange(&fields, &MessageFiles.Filename, before.Filename, row.Filename, insert)
 		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
+		record.AppendChange(&fields, &MessageFiles.MediaType, before.MediaType, row.MediaType, false)
+		record.AppendChange(&fields, &MessageFiles.ByteSize, before.ByteSize, row.ByteSize, false)
+		record.AppendNullableChange(&fields, &MessageFiles.PlayableSize, before.PlayableSize, row.PlayableSize)
 		record.AppendChange(&fields, &MessageFiles.FileID, before.FileID, row.FileID, false)
+		record.AppendNullableChange(&fields, &MessageFiles.Duration, before.Duration, row.Duration)
+		record.AppendChange(&fields, &MessageFiles.PreviewWidth, before.PreviewWidth, row.PreviewWidth, false)
+		record.AppendChange(&fields, &MessageFiles.PreviewHeight, before.PreviewHeight, row.PreviewHeight, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1361,29 +1739,201 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 	return []any{before.MessageID}, fields, nil
 }
 
+type MessageVideoPart struct {
+	revision  *MessageVideoPart `db:"-" json:"-"`
+	MessageID int64             `db:"message_id"`
+	Position  int64             `db:"position"`
+	Data      []byte            `db:"data"`
+	Message   *MessageFile      `db:"-" json:"-"`
+}
+
+func snapshotMessageVideoPart(row *MessageVideoPart) {
+	original := *row
+	original.Data = slices.Clone(original.Data)
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMessageVideoPart) Original(row MessageVideoPart) (MessageVideoPart, bool) {
+	if row.revision == nil {
+		return MessageVideoPart{}, false
+	}
+	baseline := *row.revision
+	snapshotMessageVideoPart(&baseline)
+	return *baseline.revision, true
+}
+
+type opsMessageVideoPart struct{}
+
+var batchesMessageVideoPart = record.BatchSchema[MessageVideoPart]{Keys: []record.BatchKey{
+	{Columns: []string{"message_id", "position"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+}, Columns: map[string]func(*MessageVideoPart) any{
+	"message_id": func(row *MessageVideoPart) any { return row.MessageID },
+	"position":   func(row *MessageVideoPart) any { return row.Position },
+	"data":       func(row *MessageVideoPart) any { return row.Data },
+}}
+
+func relationMessageVideoPart() sqlite.Relation[MessageVideoPart] {
+	return sqlite.From[MessageVideoPart]("", "message_video_parts", []string{"message_id", "position", "data"}, func(row *MessageVideoPart) []any { return []any{&row.MessageID, &row.Position, &row.Data} }).WithBatchSchema(&batchesMessageVideoPart).WithSnapshot(snapshotMessageVideoPart)
+}
+
+type tableMessageVideoPart struct {
+	sqlite.Relation[MessageVideoPart]
+	opsMessageVideoPart
+	MessageID arel.Number[*MessageVideoPart, int64, int64, float64]
+	Position  arel.Number[*MessageVideoPart, int64, int64, float64]
+	Data      arel.Column[*MessageVideoPart, []byte]
+	Message   sqlite.Association[MessageVideoPart, MessageFile]
+}
+
+var MessageVideoParts = tableMessageVideoPart{
+	Relation:  relationMessageVideoPart(),
+	MessageID: arel.NumericColumn[*MessageVideoPart, int64, int64, float64]("message_id"),
+	Position:  arel.NumericColumn[*MessageVideoPart, int64, int64, float64]("position"),
+	Data:      "data",
+	Message: sqlite.NewAssociation("MessageVideoPart.Message", relationMessageFile(), []string{"message_id"}, func(row *MessageVideoPart) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *MessageVideoPart, items []MessageFile) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+}
+
+func (opsMessageVideoPart) Diff(before, after *MessageVideoPart) record.Diff[MessageVideoPart] {
+	var d record.Diff[MessageVideoPart]
+	record.Compare(&d, &MessageVideoParts.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &MessageVideoParts.Position, before.Position, after.Position)
+	record.Compare(&d, &MessageVideoParts.Data, before.Data, after.Data)
+	return d
+}
+func defaultsMessageVideoPart() MessageVideoPart {
+	return MessageVideoPart{}
+}
+
+var storeMessageVideoPart = sqlite.NewStore[MessageVideoPart]("", "message_video_parts", []string{"message_id", "position"}, []string{"message_id", "position", "data"}, []string(nil), relationMessageVideoPart()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_message_video_parts_1", Columns: []string{"message_id", "position"}, Dialect: arel.SQLite, TargetSQL: "(\"message_id\" COLLATE \"BINARY\", \"position\" COLLATE \"BINARY\")"},
+)
+
+func (opsMessageVideoPart) BuildInsert(rows []record.Row[MessageVideoPart], opts record.InsertOptions[MessageVideoPart]) (arel.Mutation[*MessageVideoPart], error) {
+	return storeMessageVideoPart.BuildInsert(rows, opts)
+}
+
+func (opsMessageVideoPart) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageVideoPart], opts record.InsertOptions[MessageVideoPart]) ([]MessageVideoPart, error) {
+	return storeMessageVideoPart.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageVideoPart) BuildUpsert(rows []record.Row[MessageVideoPart], opts record.UpsertOptions[MessageVideoPart]) (arel.Mutation[*MessageVideoPart], error) {
+	return storeMessageVideoPart.BuildUpsert(rows, opts)
+}
+
+func (opsMessageVideoPart) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageVideoPart], opts record.UpsertOptions[MessageVideoPart]) ([]MessageVideoPart, error) {
+	return storeMessageVideoPart.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsMessageVideoPart) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageVideoPart]) (MessageVideoPart, bool, error) {
+	return storeMessageVideoPart.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsMessageVideoPart) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageVideoPart]) (MessageVideoPart, bool, error) {
+	return storeMessageVideoPart.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsMessageVideoPart) Key(keyMessageID int64, keyPosition int64) record.Key[MessageVideoPart] {
+	return record.NewKey[MessageVideoPart](arel.Arg("", "INTEGER", keyMessageID), arel.Arg("", "INTEGER", keyPosition))
+}
+
+func (opsMessageVideoPart) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MessageVideoPart]) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Create(ctx, db, fields...)
+}
+
+func (opsMessageVideoPart) Find(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Find(ctx, db, keyMessageID, keyPosition)
+}
+
+func (opsMessageVideoPart) Update(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64, fields ...record.Assignment[MessageVideoPart]) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Update(ctx, db, []any{keyMessageID, keyPosition}, fields...)
+}
+
+func (opsMessageVideoPart) Destroy(ctx context.Context, db sqlite.DB, keyMessageID int64, keyPosition int64) (MessageVideoPart, error) {
+	return storeMessageVideoPart.Destroy(ctx, db, keyMessageID, keyPosition)
+}
+
+var draftMessageVideoPart = defaultsMessageVideoPart()
+
+func (opsMessageVideoPart) New() MessageVideoPart {
+	row := defaultsMessageVideoPart()
+	row.revision = &draftMessageVideoPart
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMessageVideoPart) Changes(row MessageVideoPart) record.Diff[MessageVideoPart] {
+	if row.revision == nil {
+		return record.Diff[MessageVideoPart]{}
+	}
+	before := row.revision
+	if row.revision != &draftMessageVideoPart {
+		row.MessageID = before.MessageID
+	}
+	if row.revision != &draftMessageVideoPart {
+		row.Position = before.Position
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsMessageVideoPart) Save(ctx context.Context, db sqlite.DB, row MessageVideoPart) (MessageVideoPart, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return MessageVideoPart{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMessageVideoPart.Update(ctx, db, keys, fields...)
+}
+
+func (opsMessageVideoPart) writePlan(row MessageVideoPart, collect bool) ([]any, record.Row[MessageVideoPart], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked MessageVideoPart: use New or load a full record")
+	}
+	insert := before == &draftMessageVideoPart
+	var fields record.Row[MessageVideoPart]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &MessageVideoParts.MessageID, before.MessageID, row.MessageID, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &MessageVideoParts.Position, before.Position, row.Position, insert)
+		}
+		record.AppendChange(&fields, &MessageVideoParts.Data, before.Data, row.Data, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.MessageID, before.Position}, fields, nil
+}
+
 type Message struct {
-	revision        *Message         `db:"-" json:"-"`
-	ID              int64            `db:"id"`
-	RoomID          int64            `db:"room_id"`
-	CreatorID       int64            `db:"creator_id"`
-	Body            string           `db:"body"`
-	ClientMessageID string           `db:"client_message_id"`
-	CreatedAt       time.Time        `db:"created_at"`
-	UpdatedAt       time.Time        `db:"updated_at"`
-	BodyHtml        string           `db:"body_html"`
-	Filename        string           `db:"filename"`
-	ByteSize        int64            `db:"byte_size"`
-	HasPreview      bool             `db:"has_preview"`
-	SearchDocument  *pgtype.TSVector `db:"search_document"`
-	Boosts          []Boost          `db:"-" json:"-"`
-	MessageFile     *MessageFile     `db:"-" json:"-"`
-	Creator         *User            `db:"-" json:"-"`
-	Room            *Room            `db:"-" json:"-"`
+	revision          *Message          `db:"-" json:"-"`
+	ID                int64             `db:"id"`
+	RoomID            int64             `db:"room_id"`
+	CreatorID         int64             `db:"creator_id"`
+	Body              string            `db:"body"`
+	ClientMessageID   string            `db:"client_message_id"`
+	CreatedAt         int64             `db:"created_at"`
+	Boosts            []Boost           `db:"-" json:"-"`
+	ImportOrigins     []ImportOrigin    `db:"-" json:"-"`
+	MessageFile       *MessageFile      `db:"-" json:"-"`
+	Room              *Room             `db:"-" json:"-"`
+	WebhookDeliveries []WebhookDelivery `db:"-" json:"-"`
 }
 
 func snapshotMessage(row *Message) {
 	original := *row
-	original.SearchDocument = Message{}.SearchDocument
 	row.revision = &original
 }
 
@@ -1408,81 +1958,78 @@ var batchesMessage = record.BatchSchema[Message]{Keys: []record.BatchKey{
 	"body":              func(row *Message) any { return row.Body },
 	"client_message_id": func(row *Message) any { return row.ClientMessageID },
 	"created_at":        func(row *Message) any { return row.CreatedAt },
-	"updated_at":        func(row *Message) any { return row.UpdatedAt },
-	"body_html":         func(row *Message) any { return row.BodyHtml },
-	"filename":          func(row *Message) any { return row.Filename },
-	"byte_size":         func(row *Message) any { return row.ByteSize },
-	"has_preview":       func(row *Message) any { return row.HasPreview },
 }}
-var columnsMessage = record.Columns[Message]("id", "room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview", "search_document")
+
+func relationMessage() sqlite.Relation[Message] {
+	return sqlite.From[Message]("", "messages", []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"}, func(row *Message) []any {
+		return []any{&row.ID, &row.RoomID, &row.CreatorID, &row.Body, &row.ClientMessageID, &row.CreatedAt}
+	}).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage)
+}
 
 type tableMessage struct {
-	record.Relation[Message]
+	sqlite.Relation[Message]
 	opsMessage
-	ID              arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
-	RoomID          arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
-	CreatorID       arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
-	Body            arel.Text[*Message]
-	ClientMessageID arel.Text[*Message]
-	CreatedAt       arel.Ordered[*Message, time.Time]
-	UpdatedAt       arel.Ordered[*Message, time.Time]
-	BodyHtml        arel.Text[*Message]
-	Filename        arel.Text[*Message]
-	ByteSize        arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
-	HasPreview      arel.Column[*Message, bool]
-	SearchDocument  arel.TSVector[*Message, pgtype.TSVector]
-	Boosts          childAssociation[Message, Boost]
-	MessageFile     childAssociation[Message, MessageFile]
-	Creator         record.Association[Message, User]
-	Room            record.Association[Message, Room]
+	ID                arel.Number[*Message, int64, int64, float64]
+	RoomID            arel.Number[*Message, int64, int64, float64]
+	CreatorID         arel.Number[*Message, int64, int64, float64]
+	Body              arel.SQLiteText[*Message]
+	ClientMessageID   arel.SQLiteText[*Message]
+	CreatedAt         arel.Number[*Message, int64, int64, float64]
+	Boosts            childAssociation[Message, Boost]
+	ImportOrigins     childAssociation[Message, ImportOrigin]
+	MessageFile       childAssociation[Message, MessageFile]
+	Room              sqlite.Association[Message, Room]
+	WebhookDeliveries childAssociation[Message, WebhookDelivery]
 }
 
 var Messages = tableMessage{
-	Relation:        record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage),
-	ID:              arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	RoomID:          arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
-	CreatorID:       arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
-	Body:            arel.TextColumn[*Message]("body"),
-	ClientMessageID: arel.TextColumn[*Message]("client_message_id"),
-	CreatedAt:       arel.Ordered[*Message, time.Time]{Column: "created_at"},
-	UpdatedAt:       arel.Ordered[*Message, time.Time]{Column: "updated_at"},
-	BodyHtml:        arel.TextColumn[*Message]("body_html"),
-	Filename:        arel.TextColumn[*Message]("filename"),
-	ByteSize:        arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("byte_size"),
-	HasPreview:      "has_preview",
-	SearchDocument:  arel.TSVector[*Message, pgtype.TSVector]{Column: "search_document"},
-	Boosts: childAssociation[Message, Boost]{record.NewAssociation("Message.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"message_id"}, func(row *Message) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	Relation:        relationMessage(),
+	ID:              arel.NumericColumn[*Message, int64, int64, float64]("id"),
+	RoomID:          arel.NumericColumn[*Message, int64, int64, float64]("room_id"),
+	CreatorID:       arel.NumericColumn[*Message, int64, int64, float64]("creator_id"),
+	Body:            arel.SQLiteTextColumn[*Message]("body"),
+	ClientMessageID: arel.SQLiteTextColumn[*Message]("client_message_id"),
+	CreatedAt:       arel.NumericColumn[*Message, int64, int64, float64]("created_at"),
+	Boosts: childAssociation[Message, Boost]{sqlite.NewAssociation("Message.Boosts", relationBoost(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Message, items []Boost) {
 		if items == nil {
 			items = []Boost{}
 		}
 		row.Boosts = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
-	MessageFile: childAssociation[Message, MessageFile]{record.NewAssociation("Message.MessageFile", record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile), []string{"message_id"}, func(row *Message) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	}).WithParent("messages", []string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
+	ImportOrigins: childAssociation[Message, ImportOrigin]{sqlite.NewAssociation("Message.ImportOrigins", relationImportOrigin(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Message, items []ImportOrigin) {
+		if items == nil {
+			items = []ImportOrigin{}
+		}
+		row.ImportOrigins = items
+	}).WithParent("messages", []string{"id"}).WithInverse("ImportOrigin.Message", func(child *ImportOrigin, owner *Message) { child.Message = owner }), &storeImportOrigin, childPlanner[ImportOrigin](opsImportOrigin{}).writePlan},
+	MessageFile: childAssociation[Message, MessageFile]{sqlite.NewAssociation("Message.MessageFile", relationMessageFile(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Message, items []MessageFile) {
 		row.MessageFile = nil
 		if len(items) > 0 {
 			row.MessageFile = &items[0]
 		}
-	}).WithParentKeys([]string{"id"}).WithInverse("MessageFile.Message", func(child *MessageFile, owner *Message) { child.Message = owner }), &storeMessageFile, childPlanner[MessageFile](opsMessageFile{}).writePlan},
-	Creator: record.NewAssociation("Message.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Message) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.CreatorID)}
-	}, func(row *Message, items []User) {
-		row.Creator = nil
-		if len(items) > 0 {
-			row.Creator = &items[0]
-		}
-	}).WithForeignKeys([]string{"creator_id"}),
-	Room: record.NewAssociation("Message.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"id"}, func(row *Message) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.RoomID)}
+	}).WithParent("messages", []string{"id"}).WithInverse("MessageFile.Message", func(child *MessageFile, owner *Message) { child.Message = owner }), &storeMessageFile, childPlanner[MessageFile](opsMessageFile{}).writePlan},
+	Room: sqlite.NewAssociation("Message.Room", relationRoom(), []string{"id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID)}
 	}, func(row *Message, items []Room) {
 		row.Room = nil
 		if len(items) > 0 {
 			row.Room = &items[0]
 		}
 	}).WithForeignKeys([]string{"room_id"}),
+	WebhookDeliveries: childAssociation[Message, WebhookDelivery]{sqlite.NewAssociation("Message.WebhookDeliveries", relationWebhookDelivery(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Message, items []WebhookDelivery) {
+		if items == nil {
+			items = []WebhookDelivery{}
+		}
+		row.WebhookDeliveries = items
+	}).WithParent("messages", []string{"id"}).WithInverse("WebhookDelivery.Message", func(child *WebhookDelivery, owner *Message) { child.Message = owner }), &storeWebhookDelivery, childPlanner[WebhookDelivery](opsWebhookDelivery{}).writePlan},
 }
 
 func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
@@ -1493,27 +2040,19 @@ func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
 	record.Compare(&d, &Messages.Body, before.Body, after.Body)
 	record.Compare(&d, &Messages.ClientMessageID, before.ClientMessageID, after.ClientMessageID)
 	record.Compare(&d, &Messages.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &Messages.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, &Messages.BodyHtml, before.BodyHtml, after.BodyHtml)
-	record.Compare(&d, &Messages.Filename, before.Filename, after.Filename)
-	record.Compare(&d, &Messages.ByteSize, before.ByteSize, after.ByteSize)
-	record.Compare(&d, &Messages.HasPreview, before.HasPreview, after.HasPreview)
-	record.CompareNullable(&d, &Messages.SearchDocument, before.SearchDocument, after.SearchDocument)
 	return d
 }
 func defaultsMessage() Message {
-	return Message{BodyHtml: "", Filename: "", ByteSize: 0, HasPreview: false}
+	return Message{}
 }
 
-var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}, []string{"room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview"}, []string(nil), columnsMessage...).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage).WithUniqueIndexes(
-	record.UniqueIndex{Name: "messages_pkey", Columns: []string{"id"}, Constraint: "messages_pkey"},
-).WithCounterColumns([]string{"byte_size"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
+var storeMessage = sqlite.NewStore[Message]("", "messages", []string{"id"}, []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"}, []string(nil), relationMessage()).WithCounterColumns([]string{"created_at"}...)
 
 func (opsMessage) BuildInsert(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[*Message], error) {
 	return storeMessage.BuildInsert(rows, opts)
 }
 
-func (opsMessage) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.InsertOptions[Message]) ([]Message, error) {
+func (opsMessage) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Message], opts record.InsertOptions[Message]) ([]Message, error) {
 	return storeMessage.InsertAll(ctx, db, rows, opts)
 }
 
@@ -1521,56 +2060,44 @@ func (opsMessage) BuildUpsert(rows []record.Row[Message], opts record.UpsertOpti
 	return storeMessage.BuildUpsert(rows, opts)
 }
 
-func (opsMessage) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.UpsertOptions[Message]) ([]Message, error) {
+func (opsMessage) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Message], opts record.UpsertOptions[Message]) ([]Message, error) {
 	return storeMessage.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsMessage) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
+func (opsMessage) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Message]) (Message, bool, error) {
 	return storeMessage.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsMessage) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
+func (opsMessage) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Message]) (Message, bool, error) {
 	return storeMessage.CreateOrFind(ctx, db, lookup)
 }
 
 func (opsMessage) Key(keyID int64) record.Key[Message] {
-	return record.NewKey[Message](arel.Arg("pg_catalog", "int8", keyID))
+	return record.NewKey[Message](arel.Arg("", "INTEGER", keyID))
 }
 
-func (opsMessage) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Message]) (Message, error) {
+func (opsMessage) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Message]) (Message, error) {
 	return storeMessage.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsMessage) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[*Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
+func (opsMessage) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
 	return storeMessage.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsMessage) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Message], opts ...record.TouchOptions[Message]) ([]Message, error) {
-	return storeMessage.TouchWhere(ctx, db, scope, opts...)
-}
-
-func (opsMessage) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Message]) (Message, error) {
+func (opsMessage) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Message]) (Message, error) {
 	return storeMessage.Create(ctx, db, fields...)
 }
 
-func (opsMessage) Find(ctx context.Context, db record.DB, keyID int64) (Message, error) {
+func (opsMessage) Find(ctx context.Context, db sqlite.DB, keyID int64) (Message, error) {
 	return storeMessage.Find(ctx, db, keyID)
 }
 
-func (opsMessage) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Message]) (Message, error) {
+func (opsMessage) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Message]) (Message, error) {
 	return storeMessage.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func (opsMessage) Destroy(ctx context.Context, db record.DB, keyID int64) (Message, error) {
+func (opsMessage) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Message, error) {
 	return storeMessage.Destroy(ctx, db, keyID)
-}
-
-func (opsMessage) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Message]) error {
-	return storeMessage.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsMessage) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Message]) (Message, error) {
-	return storeMessage.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
 var draftMessage = defaultsMessage()
@@ -1588,12 +2115,13 @@ func (table opsMessage) Changes(row Message) record.Diff[Message] {
 		return record.Diff[Message]{}
 	}
 	before := row.revision
-	row.ID = before.ID
-	row.SearchDocument = before.SearchDocument
+	if row.revision != &draftMessage {
+		row.ID = before.ID
+	}
 	return table.Diff(before, &row)
 }
 
-func (table opsMessage) Save(ctx context.Context, db record.DB, row Message) (Message, error) {
+func (table opsMessage) Save(ctx context.Context, db sqlite.DB, row Message) (Message, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
 		return Message{}, err
@@ -1612,16 +2140,14 @@ func (opsMessage) writePlan(row Message, collect bool) ([]any, record.Row[Messag
 	insert := before == &draftMessage
 	var fields record.Row[Message]
 	if collect {
+		if insert {
+			record.AppendChange(&fields, &Messages.ID, before.ID, row.ID, false)
+		}
 		record.AppendChange(&fields, &Messages.RoomID, before.RoomID, row.RoomID, insert)
 		record.AppendChange(&fields, &Messages.CreatorID, before.CreatorID, row.CreatorID, insert)
 		record.AppendChange(&fields, &Messages.Body, before.Body, row.Body, insert)
-		record.AppendChange(&fields, &Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, false)
-		record.AppendChange(&fields, &Messages.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &Messages.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-		record.AppendChange(&fields, &Messages.BodyHtml, before.BodyHtml, row.BodyHtml, false)
-		record.AppendChange(&fields, &Messages.Filename, before.Filename, row.Filename, false)
-		record.AppendChange(&fields, &Messages.ByteSize, before.ByteSize, row.ByteSize, false)
-		record.AppendChange(&fields, &Messages.HasPreview, before.HasPreview, row.HasPreview, false)
+		record.AppendChange(&fields, &Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, insert)
+		record.AppendChange(&fields, &Messages.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1629,403 +2155,60 @@ func (opsMessage) writePlan(row Message, collect bool) ([]any, record.Row[Messag
 	return []any{before.ID}, fields, nil
 }
 
-type PasswordReset struct {
-	revision    *PasswordReset `db:"-" json:"-"`
-	TokenDigest string         `db:"token_digest"`
-	UserID      int64          `db:"user_id"`
-	ExpiresAt   time.Time      `db:"expires_at"`
-	User        *User          `db:"-" json:"-"`
+type RoomPresence struct {
+	RoomID       *int64 `db:"room_id"`
+	UserID       *int64 `db:"user_id"`
+	PresentUntil *int64 `db:"present_until"`
+	ExpiresAt    *int64 `db:"expires_at"`
 }
 
-func snapshotPasswordReset(row *PasswordReset) {
-	original := *row
-	row.revision = &original
+type opsRoomPresence struct{}
+
+var batchesRoomPresence = record.BatchSchema[RoomPresence]{Keys: []record.BatchKey{}, Columns: map[string]func(*RoomPresence) any{}}
+
+func relationRoomPresence() sqlite.Relation[RoomPresence] {
+	return sqlite.FromView[RoomPresence]("", "room_presences", []string{"room_id", "user_id", "present_until", "expires_at"}, func(row *RoomPresence) []any {
+		return []any{&row.RoomID, &row.UserID, &row.PresentUntil, &row.ExpiresAt}
+	}).WithBatchSchema(&batchesRoomPresence)
 }
 
-// Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsPasswordReset) Original(row PasswordReset) (PasswordReset, bool) {
-	if row.revision == nil {
-		return PasswordReset{}, false
-	}
-	baseline := *row.revision
-	snapshotPasswordReset(&baseline)
-	return *baseline.revision, true
+type tableRoomPresence struct {
+	sqlite.Relation[RoomPresence]
+	opsRoomPresence
+	RoomID       arel.Number[*RoomPresence, int64, int64, float64]
+	UserID       arel.Number[*RoomPresence, int64, int64, float64]
+	PresentUntil arel.Number[*RoomPresence, int64, int64, float64]
+	ExpiresAt    arel.Number[*RoomPresence, int64, int64, float64]
 }
 
-type opsPasswordReset struct{}
-
-var batchesPasswordReset = record.BatchSchema[PasswordReset]{Keys: []record.BatchKey{
-	{Columns: []string{"token_digest"}, Primary: true},
-}, Columns: map[string]func(*PasswordReset) any{
-	"token_digest": func(row *PasswordReset) any { return row.TokenDigest },
-	"user_id":      func(row *PasswordReset) any { return row.UserID },
-	"expires_at":   func(row *PasswordReset) any { return row.ExpiresAt },
-}}
-var columnsPasswordReset = record.Columns[PasswordReset]("token_digest", "user_id", "expires_at")
-
-type tablePasswordReset struct {
-	record.Relation[PasswordReset]
-	opsPasswordReset
-	TokenDigest arel.Text[*PasswordReset]
-	UserID      arel.Number[*PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]
-	ExpiresAt   arel.Ordered[*PasswordReset, time.Time]
-	User        record.Association[PasswordReset, User]
+var RoomPresences = tableRoomPresence{
+	Relation:     relationRoomPresence(),
+	RoomID:       arel.NumericColumn[*RoomPresence, int64, int64, float64]("room_id"),
+	UserID:       arel.NumericColumn[*RoomPresence, int64, int64, float64]("user_id"),
+	PresentUntil: arel.NumericColumn[*RoomPresence, int64, int64, float64]("present_until"),
+	ExpiresAt:    arel.NumericColumn[*RoomPresence, int64, int64, float64]("expires_at"),
 }
 
-var PasswordResets = tablePasswordReset{
-	Relation:    record.ProjectRecord(record.From[PasswordReset]("public", "password_resets"), columnsPasswordReset).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset),
-	TokenDigest: arel.TextColumn[*PasswordReset]("token_digest"),
-	UserID:      arel.NumericColumn[*PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	ExpiresAt:   arel.Ordered[*PasswordReset, time.Time]{Column: "expires_at"},
-	User: record.NewAssociation("PasswordReset.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *PasswordReset) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
-	}, func(row *PasswordReset, items []User) {
-		row.User = nil
-		if len(items) > 0 {
-			row.User = &items[0]
-		}
-	}).WithForeignKeys([]string{"user_id"}),
-}
-
-func (opsPasswordReset) Diff(before, after *PasswordReset) record.Diff[PasswordReset] {
-	var d record.Diff[PasswordReset]
-	record.Compare(&d, &PasswordResets.TokenDigest, before.TokenDigest, after.TokenDigest)
-	record.Compare(&d, &PasswordResets.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &PasswordResets.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+func (opsRoomPresence) Diff(before, after *RoomPresence) record.Diff[RoomPresence] {
+	var d record.Diff[RoomPresence]
+	record.CompareNullable(&d, &RoomPresences.RoomID, before.RoomID, after.RoomID)
+	record.CompareNullable(&d, &RoomPresences.UserID, before.UserID, after.UserID)
+	record.CompareNullable(&d, &RoomPresences.PresentUntil, before.PresentUntil, after.PresentUntil)
+	record.CompareNullable(&d, &RoomPresences.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	return d
-}
-func defaultsPasswordReset() PasswordReset {
-	return PasswordReset{}
-}
-
-var storePasswordReset = record.NewStore[PasswordReset]("public", "password_resets", []string{"token_digest"}, []string{"token_digest", "user_id", "expires_at"}, []string(nil), columnsPasswordReset...).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset).WithUniqueIndexes(
-	record.UniqueIndex{Name: "password_resets_pkey", Columns: []string{"token_digest"}, Constraint: "password_resets_pkey"},
-).WithTouchColumns([]string{"expires_at"}...)
-
-func (opsPasswordReset) BuildInsert(rows []record.Row[PasswordReset], opts record.InsertOptions[PasswordReset]) (arel.Mutation[*PasswordReset], error) {
-	return storePasswordReset.BuildInsert(rows, opts)
-}
-
-func (opsPasswordReset) InsertAll(ctx context.Context, db record.DB, rows []record.Row[PasswordReset], opts record.InsertOptions[PasswordReset]) ([]PasswordReset, error) {
-	return storePasswordReset.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsPasswordReset) BuildUpsert(rows []record.Row[PasswordReset], opts record.UpsertOptions[PasswordReset]) (arel.Mutation[*PasswordReset], error) {
-	return storePasswordReset.BuildUpsert(rows, opts)
-}
-
-func (opsPasswordReset) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[PasswordReset], opts record.UpsertOptions[PasswordReset]) ([]PasswordReset, error) {
-	return storePasswordReset.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsPasswordReset) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[PasswordReset]) (PasswordReset, bool, error) {
-	return storePasswordReset.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsPasswordReset) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[PasswordReset]) (PasswordReset, bool, error) {
-	return storePasswordReset.CreateOrFind(ctx, db, lookup)
-}
-
-func (opsPasswordReset) Key(keyTokenDigest string) record.Key[PasswordReset] {
-	return record.NewKey[PasswordReset](arel.Arg("pg_catalog", "text", keyTokenDigest))
-}
-
-func (opsPasswordReset) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*PasswordReset], opts ...record.TouchOptions[PasswordReset]) ([]PasswordReset, error) {
-	return storePasswordReset.TouchWhere(ctx, db, scope, opts...)
-}
-
-func (opsPasswordReset) Create(ctx context.Context, db record.DB, fields ...record.Assignment[PasswordReset]) (PasswordReset, error) {
-	return storePasswordReset.Create(ctx, db, fields...)
-}
-
-func (opsPasswordReset) Find(ctx context.Context, db record.DB, keyTokenDigest string) (PasswordReset, error) {
-	return storePasswordReset.Find(ctx, db, keyTokenDigest)
-}
-
-func (opsPasswordReset) Update(ctx context.Context, db record.DB, keyTokenDigest string, fields ...record.Assignment[PasswordReset]) (PasswordReset, error) {
-	return storePasswordReset.Update(ctx, db, []any{keyTokenDigest}, fields...)
-}
-
-func (opsPasswordReset) Destroy(ctx context.Context, db record.DB, keyTokenDigest string) (PasswordReset, error) {
-	return storePasswordReset.Destroy(ctx, db, keyTokenDigest)
-}
-
-func (opsPasswordReset) TouchLater(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[PasswordReset]) error {
-	return storePasswordReset.TouchLater(ctx, db, []any{keyTokenDigest}, opts...)
-}
-
-func (opsPasswordReset) Touch(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[PasswordReset]) (PasswordReset, error) {
-	return storePasswordReset.TouchFields(ctx, db, []any{keyTokenDigest}, opts...)
-}
-
-var draftPasswordReset = defaultsPasswordReset()
-
-func (opsPasswordReset) New() PasswordReset {
-	row := defaultsPasswordReset()
-	row.revision = &draftPasswordReset
-	return row
-}
-
-// Changes reports edits to writable fields since New or the last full read.
-// Untracked values have no baseline and Save rejects them.
-func (table opsPasswordReset) Changes(row PasswordReset) record.Diff[PasswordReset] {
-	if row.revision == nil {
-		return record.Diff[PasswordReset]{}
-	}
-	before := row.revision
-	if row.revision != &draftPasswordReset {
-		row.TokenDigest = before.TokenDigest
-	}
-	return table.Diff(before, &row)
-}
-
-func (table opsPasswordReset) Save(ctx context.Context, db record.DB, row PasswordReset) (PasswordReset, error) {
-	keys, fields, err := table.writePlan(row, true)
-	if err != nil {
-		return PasswordReset{}, err
-	}
-	if keys == nil {
-		return table.Create(ctx, db, fields...)
-	}
-	return storePasswordReset.Update(ctx, db, keys, fields...)
-}
-
-func (opsPasswordReset) writePlan(row PasswordReset, collect bool) ([]any, record.Row[PasswordReset], error) {
-	before := row.revision
-	if before == nil {
-		return nil, nil, errors.New("cannot save untracked PasswordReset: use New or load a full record")
-	}
-	insert := before == &draftPasswordReset
-	var fields record.Row[PasswordReset]
-	if collect {
-		if insert {
-			record.AppendChange(&fields, &PasswordResets.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
-		}
-		record.AppendChange(&fields, &PasswordResets.UserID, before.UserID, row.UserID, insert)
-		record.AppendChange(&fields, &PasswordResets.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
-	}
-	if insert {
-		return nil, fields, nil
-	}
-	return []any{before.TokenDigest}, fields, nil
-}
-
-type RoomConnection struct {
-	revision     *RoomConnection `db:"-" json:"-"`
-	ID           string          `db:"id"`
-	MembershipID int64           `db:"membership_id"`
-	SessionID    int64           `db:"session_id"`
-	Activity     string          `db:"activity"`
-	ExpiresAt    time.Time       `db:"expires_at"`
-	Membership   *Membership     `db:"-" json:"-"`
-	Session      *Session        `db:"-" json:"-"`
-}
-
-func snapshotRoomConnection(row *RoomConnection) {
-	original := *row
-	row.revision = &original
-}
-
-// Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsRoomConnection) Original(row RoomConnection) (RoomConnection, bool) {
-	if row.revision == nil {
-		return RoomConnection{}, false
-	}
-	baseline := *row.revision
-	snapshotRoomConnection(&baseline)
-	return *baseline.revision, true
-}
-
-type opsRoomConnection struct{}
-
-var batchesRoomConnection = record.BatchSchema[RoomConnection]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*RoomConnection) any{
-	"id":            func(row *RoomConnection) any { return row.ID },
-	"membership_id": func(row *RoomConnection) any { return row.MembershipID },
-	"session_id":    func(row *RoomConnection) any { return row.SessionID },
-	"activity":      func(row *RoomConnection) any { return row.Activity },
-	"expires_at":    func(row *RoomConnection) any { return row.ExpiresAt },
-}}
-var columnsRoomConnection = record.Columns[RoomConnection]("id", "membership_id", "session_id", "activity", "expires_at")
-
-type tableRoomConnection struct {
-	record.Relation[RoomConnection]
-	opsRoomConnection
-	ID           arel.Text[*RoomConnection]
-	MembershipID arel.Number[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
-	SessionID    arel.Number[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
-	Activity     arel.Text[*RoomConnection]
-	ExpiresAt    arel.Ordered[*RoomConnection, time.Time]
-	Membership   record.Association[RoomConnection, Membership]
-	Session      record.Association[RoomConnection, Session]
-}
-
-var RoomConnections = tableRoomConnection{
-	Relation:     record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection),
-	ID:           arel.TextColumn[*RoomConnection]("id"),
-	MembershipID: arel.NumericColumn[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("membership_id"),
-	SessionID:    arel.NumericColumn[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("session_id"),
-	Activity:     arel.TextColumn[*RoomConnection]("activity"),
-	ExpiresAt:    arel.Ordered[*RoomConnection, time.Time]{Column: "expires_at"},
-	Membership: record.NewAssociation("RoomConnection.Membership", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"id"}, func(row *RoomConnection) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MembershipID)}
-	}, func(row *RoomConnection, items []Membership) {
-		row.Membership = nil
-		if len(items) > 0 {
-			row.Membership = &items[0]
-		}
-	}).WithForeignKeys([]string{"membership_id"}),
-	Session: record.NewAssociation("RoomConnection.Session", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession), []string{"id"}, func(row *RoomConnection) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.SessionID)}
-	}, func(row *RoomConnection, items []Session) {
-		row.Session = nil
-		if len(items) > 0 {
-			row.Session = &items[0]
-		}
-	}).WithForeignKeys([]string{"session_id"}),
-}
-
-func (opsRoomConnection) Diff(before, after *RoomConnection) record.Diff[RoomConnection] {
-	var d record.Diff[RoomConnection]
-	record.Compare(&d, &RoomConnections.ID, before.ID, after.ID)
-	record.Compare(&d, &RoomConnections.MembershipID, before.MembershipID, after.MembershipID)
-	record.Compare(&d, &RoomConnections.SessionID, before.SessionID, after.SessionID)
-	record.Compare(&d, &RoomConnections.Activity, before.Activity, after.Activity)
-	record.Compare(&d, &RoomConnections.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
-	return d
-}
-func defaultsRoomConnection() RoomConnection {
-	return RoomConnection{}
-}
-
-var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connections", []string{"id"}, []string{"id", "membership_id", "session_id", "activity", "expires_at"}, []string(nil), columnsRoomConnection...).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection).WithUniqueIndexes(
-	record.UniqueIndex{Name: "room_connections_pkey", Columns: []string{"id"}, Constraint: "room_connections_pkey"},
-).WithTouchColumns([]string{"expires_at"}...)
-
-func (opsRoomConnection) BuildInsert(rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) (arel.Mutation[*RoomConnection], error) {
-	return storeRoomConnection.BuildInsert(rows, opts)
-}
-
-func (opsRoomConnection) InsertAll(ctx context.Context, db record.DB, rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) ([]RoomConnection, error) {
-	return storeRoomConnection.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsRoomConnection) BuildUpsert(rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) (arel.Mutation[*RoomConnection], error) {
-	return storeRoomConnection.BuildUpsert(rows, opts)
-}
-
-func (opsRoomConnection) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) ([]RoomConnection, error) {
-	return storeRoomConnection.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsRoomConnection) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[RoomConnection]) (RoomConnection, bool, error) {
-	return storeRoomConnection.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsRoomConnection) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[RoomConnection]) (RoomConnection, bool, error) {
-	return storeRoomConnection.CreateOrFind(ctx, db, lookup)
-}
-
-func (opsRoomConnection) Key(keyID string) record.Key[RoomConnection] {
-	return record.NewKey[RoomConnection](arel.Arg("pg_catalog", "text", keyID))
-}
-
-func (opsRoomConnection) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*RoomConnection], opts ...record.TouchOptions[RoomConnection]) ([]RoomConnection, error) {
-	return storeRoomConnection.TouchWhere(ctx, db, scope, opts...)
-}
-
-func (opsRoomConnection) Create(ctx context.Context, db record.DB, fields ...record.Assignment[RoomConnection]) (RoomConnection, error) {
-	return storeRoomConnection.Create(ctx, db, fields...)
-}
-
-func (opsRoomConnection) Find(ctx context.Context, db record.DB, keyID string) (RoomConnection, error) {
-	return storeRoomConnection.Find(ctx, db, keyID)
-}
-
-func (opsRoomConnection) Update(ctx context.Context, db record.DB, keyID string, fields ...record.Assignment[RoomConnection]) (RoomConnection, error) {
-	return storeRoomConnection.Update(ctx, db, []any{keyID}, fields...)
-}
-
-func (opsRoomConnection) Destroy(ctx context.Context, db record.DB, keyID string) (RoomConnection, error) {
-	return storeRoomConnection.Destroy(ctx, db, keyID)
-}
-
-func (opsRoomConnection) TouchLater(ctx context.Context, db record.DB, keyID string, opts ...record.TouchOptions[RoomConnection]) error {
-	return storeRoomConnection.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsRoomConnection) Touch(ctx context.Context, db record.DB, keyID string, opts ...record.TouchOptions[RoomConnection]) (RoomConnection, error) {
-	return storeRoomConnection.TouchFields(ctx, db, []any{keyID}, opts...)
-}
-
-var draftRoomConnection = defaultsRoomConnection()
-
-func (opsRoomConnection) New() RoomConnection {
-	row := defaultsRoomConnection()
-	row.revision = &draftRoomConnection
-	return row
-}
-
-// Changes reports edits to writable fields since New or the last full read.
-// Untracked values have no baseline and Save rejects them.
-func (table opsRoomConnection) Changes(row RoomConnection) record.Diff[RoomConnection] {
-	if row.revision == nil {
-		return record.Diff[RoomConnection]{}
-	}
-	before := row.revision
-	if row.revision != &draftRoomConnection {
-		row.ID = before.ID
-	}
-	return table.Diff(before, &row)
-}
-
-func (table opsRoomConnection) Save(ctx context.Context, db record.DB, row RoomConnection) (RoomConnection, error) {
-	keys, fields, err := table.writePlan(row, true)
-	if err != nil {
-		return RoomConnection{}, err
-	}
-	if keys == nil {
-		return table.Create(ctx, db, fields...)
-	}
-	return storeRoomConnection.Update(ctx, db, keys, fields...)
-}
-
-func (opsRoomConnection) writePlan(row RoomConnection, collect bool) ([]any, record.Row[RoomConnection], error) {
-	before := row.revision
-	if before == nil {
-		return nil, nil, errors.New("cannot save untracked RoomConnection: use New or load a full record")
-	}
-	insert := before == &draftRoomConnection
-	var fields record.Row[RoomConnection]
-	if collect {
-		if insert {
-			record.AppendChange(&fields, &RoomConnections.ID, before.ID, row.ID, insert)
-		}
-		record.AppendChange(&fields, &RoomConnections.MembershipID, before.MembershipID, row.MembershipID, insert)
-		record.AppendChange(&fields, &RoomConnections.SessionID, before.SessionID, row.SessionID, insert)
-		record.AppendChange(&fields, &RoomConnections.Activity, before.Activity, row.Activity, insert)
-		record.AppendChange(&fields, &RoomConnections.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
-	}
-	if insert {
-		return nil, fields, nil
-	}
-	return []any{before.ID}, fields, nil
 }
 
 type Room struct {
-	revision                *Room        `db:"-" json:"-"`
-	ID                      int64        `db:"id"`
-	CreatorID               int64        `db:"creator_id"`
-	Name                    string       `db:"name"`
-	Kind                    string       `db:"kind"`
-	CreatedAt               time.Time    `db:"created_at"`
-	UpdatedAt               time.Time    `db:"updated_at"`
-	MessagesCount           int64        `db:"messages_count"`
-	Memberships             []Membership `db:"-" json:"-"`
-	Messages                []Message    `db:"-" json:"-"`
-	Creator                 *User        `db:"-" json:"-"`
-	UsersThroughMemberships []User       `db:"-" json:"-"`
+	revision      *Room          `db:"-" json:"-"`
+	ID            int64          `db:"id"`
+	Name          string         `db:"name"`
+	Type          string         `db:"type"`
+	CreatorID     int64          `db:"creator_id"`
+	UpdatedAt     int64          `db:"updated_at"`
+	MessagesCount int64          `db:"messages_count"`
+	ImportOrigins []ImportOrigin `db:"-" json:"-"`
+	Memberships   []Membership   `db:"-" json:"-"`
+	Messages      []Message      `db:"-" json:"-"`
 }
 
 func snapshotRoom(row *Room) {
@@ -2049,98 +2232,88 @@ var batchesRoom = record.BatchSchema[Room]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*Room) any{
 	"id":             func(row *Room) any { return row.ID },
-	"creator_id":     func(row *Room) any { return row.CreatorID },
 	"name":           func(row *Room) any { return row.Name },
-	"kind":           func(row *Room) any { return row.Kind },
-	"created_at":     func(row *Room) any { return row.CreatedAt },
+	"type":           func(row *Room) any { return row.Type },
+	"creator_id":     func(row *Room) any { return row.CreatorID },
 	"updated_at":     func(row *Room) any { return row.UpdatedAt },
 	"messages_count": func(row *Room) any { return row.MessagesCount },
 }}
-var columnsRoom = record.Columns[Room]("id", "creator_id", "name", "kind", "created_at", "updated_at", "messages_count")
+
+func relationRoom() sqlite.Relation[Room] {
+	return sqlite.From[Room]("", "rooms", []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"}, func(row *Room) []any {
+		return []any{&row.ID, &row.Name, &row.Type, &row.CreatorID, &row.UpdatedAt, &row.MessagesCount}
+	}).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom)
+}
 
 type tableRoom struct {
-	record.Relation[Room]
+	sqlite.Relation[Room]
 	opsRoom
-	ID                      arel.Number[*Room, int64, pgtype.Numeric, pgtype.Numeric]
-	CreatorID               arel.Number[*Room, int64, pgtype.Numeric, pgtype.Numeric]
-	Name                    arel.Text[*Room]
-	Kind                    arel.Text[*Room]
-	CreatedAt               arel.Ordered[*Room, time.Time]
-	UpdatedAt               arel.Ordered[*Room, time.Time]
-	MessagesCount           arel.Number[*Room, int64, pgtype.Numeric, pgtype.Numeric]
-	Memberships             childAssociation[Room, Membership]
-	Messages                childAssociation[Room, Message]
-	Creator                 record.Association[Room, User]
-	UsersThroughMemberships record.Through[Room, Membership, User]
+	ID            arel.Number[*Room, int64, int64, float64]
+	Name          arel.SQLiteText[*Room]
+	Type          arel.SQLiteText[*Room]
+	CreatorID     arel.Number[*Room, int64, int64, float64]
+	UpdatedAt     arel.Number[*Room, int64, int64, float64]
+	MessagesCount arel.Number[*Room, int64, int64, float64]
+	ImportOrigins childAssociation[Room, ImportOrigin]
+	Memberships   childAssociation[Room, Membership]
+	Messages      childAssociation[Room, Message]
 }
 
 var Rooms = tableRoom{
-	Relation:      record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom),
-	ID:            arel.NumericColumn[*Room, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	CreatorID:     arel.NumericColumn[*Room, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
-	Name:          arel.TextColumn[*Room]("name"),
-	Kind:          arel.TextColumn[*Room]("kind"),
-	CreatedAt:     arel.Ordered[*Room, time.Time]{Column: "created_at"},
-	UpdatedAt:     arel.Ordered[*Room, time.Time]{Column: "updated_at"},
-	MessagesCount: arel.NumericColumn[*Room, int64, pgtype.Numeric, pgtype.Numeric]("messages_count"),
-	Memberships: childAssociation[Room, Membership]{record.NewAssociation("Room.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"room_id"}, func(row *Room) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	Relation:      relationRoom(),
+	ID:            arel.NumericColumn[*Room, int64, int64, float64]("id"),
+	Name:          arel.SQLiteTextColumn[*Room]("name"),
+	Type:          arel.SQLiteTextColumn[*Room]("type"),
+	CreatorID:     arel.NumericColumn[*Room, int64, int64, float64]("creator_id"),
+	UpdatedAt:     arel.NumericColumn[*Room, int64, int64, float64]("updated_at"),
+	MessagesCount: arel.NumericColumn[*Room, int64, int64, float64]("messages_count"),
+	ImportOrigins: childAssociation[Room, ImportOrigin]{sqlite.NewAssociation("Room.ImportOrigins", relationImportOrigin(), []string{"room_id"}, func(row *Room) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Room, items []ImportOrigin) {
+		if items == nil {
+			items = []ImportOrigin{}
+		}
+		row.ImportOrigins = items
+	}).WithParent("rooms", []string{"id"}).WithInverse("ImportOrigin.Room", func(child *ImportOrigin, owner *Room) { child.Room = owner }), &storeImportOrigin, childPlanner[ImportOrigin](opsImportOrigin{}).writePlan},
+	Memberships: childAssociation[Room, Membership]{sqlite.NewAssociation("Room.Memberships", relationMembership(), []string{"room_id"}, func(row *Room) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Room, items []Membership) {
 		if items == nil {
 			items = []Membership{}
 		}
 		row.Memberships = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Membership.Room", func(child *Membership, owner *Room) { child.Room = owner }), &storeMembership, childPlanner[Membership](opsMembership{}).writePlan},
-	Messages: childAssociation[Room, Message]{record.NewAssociation("Room.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"room_id"}, func(row *Room) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	}).WithParent("rooms", []string{"id"}).WithInverse("Membership.Room", func(child *Membership, owner *Room) { child.Room = owner }), &storeMembership, childPlanner[Membership](opsMembership{}).writePlan},
+	Messages: childAssociation[Room, Message]{sqlite.NewAssociation("Room.Messages", relationMessage(), []string{"room_id"}, func(row *Room) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Room, items []Message) {
 		if items == nil {
 			items = []Message{}
 		}
 		row.Messages = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Message.Room", func(child *Message, owner *Room) { child.Room = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
-	Creator: record.NewAssociation("Room.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Room) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.CreatorID)}
-	}, func(row *Room, items []User) {
-		row.Creator = nil
-		if len(items) > 0 {
-			row.Creator = &items[0]
-		}
-	}).WithForeignKeys([]string{"creator_id"}),
-	UsersThroughMemberships: record.NewThrough(record.NewAssociation("Room.UsersThroughMemberships", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"room_id"}, func(row *Room) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *Room, items []User) {
-		if items == nil {
-			items = []User{}
-		}
-		row.UsersThroughMemberships = items
-	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), "_grail_link", []string{"id"}, []string{"user_id"}, []string{"id"}),
+	}).WithParent("rooms", []string{"id"}).WithInverse("Message.Room", func(child *Message, owner *Room) { child.Room = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
 }
 
 func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
 	var d record.Diff[Room]
 	record.Compare(&d, &Rooms.ID, before.ID, after.ID)
-	record.Compare(&d, &Rooms.CreatorID, before.CreatorID, after.CreatorID)
 	record.Compare(&d, &Rooms.Name, before.Name, after.Name)
-	record.Compare(&d, &Rooms.Kind, before.Kind, after.Kind)
-	record.Compare(&d, &Rooms.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Rooms.Type, before.Type, after.Type)
+	record.Compare(&d, &Rooms.CreatorID, before.CreatorID, after.CreatorID)
 	record.Compare(&d, &Rooms.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	record.Compare(&d, &Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
 	return d
 }
 func defaultsRoom() Room {
-	return Room{MessagesCount: 0}
+	return Room{UpdatedAt: 0, MessagesCount: 0}
 }
 
-var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []string{"creator_id", "name", "kind", "created_at", "updated_at", "messages_count"}, []string(nil), columnsRoom...).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom).WithUniqueIndexes(
-	record.UniqueIndex{Name: "rooms_pkey", Columns: []string{"id"}, Constraint: "rooms_pkey"},
-).WithCounterColumns([]string{"messages_count"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
+var storeRoom = sqlite.NewStore[Room]("", "rooms", []string{"id"}, []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"}, []string(nil), relationRoom()).WithCounterColumns([]string{"updated_at", "messages_count"}...)
 
 func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[*Room], error) {
 	return storeRoom.BuildInsert(rows, opts)
 }
 
-func (opsRoom) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.InsertOptions[Room]) ([]Room, error) {
+func (opsRoom) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Room], opts record.InsertOptions[Room]) ([]Room, error) {
 	return storeRoom.InsertAll(ctx, db, rows, opts)
 }
 
@@ -2148,56 +2321,44 @@ func (opsRoom) BuildUpsert(rows []record.Row[Room], opts record.UpsertOptions[Ro
 	return storeRoom.BuildUpsert(rows, opts)
 }
 
-func (opsRoom) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.UpsertOptions[Room]) ([]Room, error) {
+func (opsRoom) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Room], opts record.UpsertOptions[Room]) ([]Room, error) {
 	return storeRoom.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsRoom) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
+func (opsRoom) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Room]) (Room, bool, error) {
 	return storeRoom.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsRoom) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
+func (opsRoom) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Room]) (Room, bool, error) {
 	return storeRoom.CreateOrFind(ctx, db, lookup)
 }
 
 func (opsRoom) Key(keyID int64) record.Key[Room] {
-	return record.NewKey[Room](arel.Arg("pg_catalog", "int8", keyID))
+	return record.NewKey[Room](arel.Arg("", "INTEGER", keyID))
 }
 
-func (opsRoom) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Room]) (Room, error) {
+func (opsRoom) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Room]) (Room, error) {
 	return storeRoom.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsRoom) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[*Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
+func (opsRoom) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
 	return storeRoom.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsRoom) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Room], opts ...record.TouchOptions[Room]) ([]Room, error) {
-	return storeRoom.TouchWhere(ctx, db, scope, opts...)
-}
-
-func (opsRoom) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Room]) (Room, error) {
+func (opsRoom) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Room]) (Room, error) {
 	return storeRoom.Create(ctx, db, fields...)
 }
 
-func (opsRoom) Find(ctx context.Context, db record.DB, keyID int64) (Room, error) {
+func (opsRoom) Find(ctx context.Context, db sqlite.DB, keyID int64) (Room, error) {
 	return storeRoom.Find(ctx, db, keyID)
 }
 
-func (opsRoom) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Room]) (Room, error) {
+func (opsRoom) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Room]) (Room, error) {
 	return storeRoom.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func (opsRoom) Destroy(ctx context.Context, db record.DB, keyID int64) (Room, error) {
+func (opsRoom) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Room, error) {
 	return storeRoom.Destroy(ctx, db, keyID)
-}
-
-func (opsRoom) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Room]) error {
-	return storeRoom.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsRoom) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Room]) (Room, error) {
-	return storeRoom.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
 var draftRoom = defaultsRoom()
@@ -2215,11 +2376,13 @@ func (table opsRoom) Changes(row Room) record.Diff[Room] {
 		return record.Diff[Room]{}
 	}
 	before := row.revision
-	row.ID = before.ID
+	if row.revision != &draftRoom {
+		row.ID = before.ID
+	}
 	return table.Diff(before, &row)
 }
 
-func (table opsRoom) Save(ctx context.Context, db record.DB, row Room) (Room, error) {
+func (table opsRoom) Save(ctx context.Context, db sqlite.DB, row Room) (Room, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
 		return Room{}, err
@@ -2238,10 +2401,12 @@ func (opsRoom) writePlan(row Room, collect bool) ([]any, record.Row[Room], error
 	insert := before == &draftRoom
 	var fields record.Row[Room]
 	if collect {
-		record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
+		if insert {
+			record.AppendChange(&fields, &Rooms.ID, before.ID, row.ID, false)
+		}
 		record.AppendChange(&fields, &Rooms.Name, before.Name, row.Name, insert)
-		record.AppendChange(&fields, &Rooms.Kind, before.Kind, row.Kind, insert)
-		record.AppendChange(&fields, &Rooms.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Rooms.Type, before.Type, row.Type, insert)
+		record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
 		record.AppendChange(&fields, &Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 		record.AppendChange(&fields, &Rooms.MessagesCount, before.MessagesCount, row.MessagesCount, false)
 	}
@@ -2251,189 +2416,200 @@ func (opsRoom) writePlan(row Room, collect bool) ([]any, record.Row[Room], error
 	return []any{before.ID}, fields, nil
 }
 
-type Search struct {
-	revision  *Search   `db:"-" json:"-"`
-	ID        int64     `db:"id"`
-	UserID    int64     `db:"user_id"`
-	Query     string    `db:"query"`
-	CreatedAt time.Time `db:"created_at"`
-	UpdatedAt time.Time `db:"updated_at"`
-	User      *User     `db:"-" json:"-"`
+type Visit struct {
+	revision     *Visit      `db:"-" json:"-"`
+	ID           int64       `db:"id"`
+	RoomID       int64       `db:"room_id"`
+	UserID       int64       `db:"user_id"`
+	SessionID    int64       `db:"session_id"`
+	PresentUntil *int64      `db:"present_until"`
+	RetireAt     int64       `db:"retire_at"`
+	Membership   *Membership `db:"-" json:"-"`
 }
 
-func snapshotSearch(row *Search) {
+func snapshotVisit(row *Visit) {
 	original := *row
+	if original.PresentUntil != nil {
+		v := *original.PresentUntil
+		original.PresentUntil = &v
+	}
 	row.revision = &original
 }
 
 // Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsSearch) Original(row Search) (Search, bool) {
+func (opsVisit) Original(row Visit) (Visit, bool) {
 	if row.revision == nil {
-		return Search{}, false
+		return Visit{}, false
 	}
 	baseline := *row.revision
-	snapshotSearch(&baseline)
+	snapshotVisit(&baseline)
 	return *baseline.revision, true
 }
 
-type opsSearch struct{}
+type opsVisit struct{}
 
-var batchesSearch = record.BatchSchema[Search]{Keys: []record.BatchKey{
+var batchesVisit = record.BatchSchema[Visit]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
-	{Columns: []string{"user_id", "query"}},
-}, Columns: map[string]func(*Search) any{
-	"id":         func(row *Search) any { return row.ID },
-	"user_id":    func(row *Search) any { return row.UserID },
-	"query":      func(row *Search) any { return row.Query },
-	"created_at": func(row *Search) any { return row.CreatedAt },
-	"updated_at": func(row *Search) any { return row.UpdatedAt },
+}, Columns: map[string]func(*Visit) any{
+	"id":         func(row *Visit) any { return row.ID },
+	"room_id":    func(row *Visit) any { return row.RoomID },
+	"user_id":    func(row *Visit) any { return row.UserID },
+	"session_id": func(row *Visit) any { return row.SessionID },
+	"retire_at":  func(row *Visit) any { return row.RetireAt },
 }}
-var columnsSearch = record.Columns[Search]("id", "user_id", "query", "created_at", "updated_at")
 
-type tableSearch struct {
-	record.Relation[Search]
-	opsSearch
-	ID          arel.Number[*Search, int64, pgtype.Numeric, pgtype.Numeric]
-	UserID      arel.Number[*Search, int64, pgtype.Numeric, pgtype.Numeric]
-	QueryColumn arel.Text[*Search]
-	CreatedAt   arel.Ordered[*Search, time.Time]
-	UpdatedAt   arel.Ordered[*Search, time.Time]
-	User        record.Association[Search, User]
+func relationVisit() sqlite.Relation[Visit] {
+	return sqlite.From[Visit]("", "visits", []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"}, func(row *Visit) []any {
+		return []any{&row.ID, &row.RoomID, &row.UserID, &row.SessionID, &row.PresentUntil, &row.RetireAt}
+	}).WithBatchSchema(&batchesVisit).WithSnapshot(snapshotVisit)
 }
 
-var Searches = tableSearch{
-	Relation:    record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch),
-	ID:          arel.NumericColumn[*Search, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	UserID:      arel.NumericColumn[*Search, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	QueryColumn: arel.TextColumn[*Search]("query"),
-	CreatedAt:   arel.Ordered[*Search, time.Time]{Column: "created_at"},
-	UpdatedAt:   arel.Ordered[*Search, time.Time]{Column: "updated_at"},
-	User: record.NewAssociation("Search.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Search) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
-	}, func(row *Search, items []User) {
-		row.User = nil
+type tableVisit struct {
+	sqlite.Relation[Visit]
+	opsVisit
+	ID           arel.Number[*Visit, int64, int64, float64]
+	RoomID       arel.Number[*Visit, int64, int64, float64]
+	UserID       arel.Number[*Visit, int64, int64, float64]
+	SessionID    arel.Number[*Visit, int64, int64, float64]
+	PresentUntil arel.Number[*Visit, int64, int64, float64]
+	RetireAt     arel.Number[*Visit, int64, int64, float64]
+	Membership   sqlite.Association[Visit, Membership]
+}
+
+var Visits = tableVisit{
+	Relation:     relationVisit(),
+	ID:           arel.NumericColumn[*Visit, int64, int64, float64]("id"),
+	RoomID:       arel.NumericColumn[*Visit, int64, int64, float64]("room_id"),
+	UserID:       arel.NumericColumn[*Visit, int64, int64, float64]("user_id"),
+	SessionID:    arel.NumericColumn[*Visit, int64, int64, float64]("session_id"),
+	PresentUntil: arel.NumericColumn[*Visit, int64, int64, float64]("present_until"),
+	RetireAt:     arel.NumericColumn[*Visit, int64, int64, float64]("retire_at"),
+	Membership: sqlite.NewAssociation("Visit.Membership", relationMembership(), []string{"room_id", "user_id"}, func(row *Visit) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.UserID)}
+	}, func(row *Visit, items []Membership) {
+		row.Membership = nil
 		if len(items) > 0 {
-			row.User = &items[0]
+			row.Membership = &items[0]
 		}
-	}).WithForeignKeys([]string{"user_id"}),
+	}).WithForeignKeys([]string{"room_id", "user_id"}),
 }
 
-func (opsSearch) Diff(before, after *Search) record.Diff[Search] {
-	var d record.Diff[Search]
-	record.Compare(&d, &Searches.ID, before.ID, after.ID)
-	record.Compare(&d, &Searches.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Searches.QueryColumn, before.Query, after.Query)
-	record.Compare(&d, &Searches.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &Searches.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+func (opsVisit) Diff(before, after *Visit) record.Diff[Visit] {
+	var d record.Diff[Visit]
+	record.Compare(&d, &Visits.ID, before.ID, after.ID)
+	record.Compare(&d, &Visits.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, &Visits.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Visits.SessionID, before.SessionID, after.SessionID)
+	record.CompareNullable(&d, &Visits.PresentUntil, before.PresentUntil, after.PresentUntil)
+	record.Compare(&d, &Visits.RetireAt, before.RetireAt, after.RetireAt)
 	return d
 }
-func defaultsSearch() Search {
-	return Search{}
+func defaultsVisit() Visit {
+	return Visit{RetireAt: 0}
 }
 
-var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, []string{"user_id", "query", "created_at", "updated_at"}, []string(nil), columnsSearch...).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch).WithUniqueIndexes(
-	record.UniqueIndex{Name: "searches_pkey", Columns: []string{"id"}, Constraint: "searches_pkey"},
-	record.UniqueIndex{Name: "searches_user_id_query_key", Columns: []string{"user_id", "query"}, Constraint: "searches_user_id_query_key"},
-).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
+var storeVisit = sqlite.NewStore[Visit]("", "visits", []string{"id"}, []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"}, []string(nil), relationVisit()).WithCounterColumns([]string{"present_until", "retire_at"}...)
 
-func (opsSearch) BuildInsert(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[*Search], error) {
-	return storeSearch.BuildInsert(rows, opts)
+func (opsVisit) BuildInsert(rows []record.Row[Visit], opts record.InsertOptions[Visit]) (arel.Mutation[*Visit], error) {
+	return storeVisit.BuildInsert(rows, opts)
 }
 
-func (opsSearch) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Search], opts record.InsertOptions[Search]) ([]Search, error) {
-	return storeSearch.InsertAll(ctx, db, rows, opts)
+func (opsVisit) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Visit], opts record.InsertOptions[Visit]) ([]Visit, error) {
+	return storeVisit.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsSearch) BuildUpsert(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[*Search], error) {
-	return storeSearch.BuildUpsert(rows, opts)
+func (opsVisit) BuildUpsert(rows []record.Row[Visit], opts record.UpsertOptions[Visit]) (arel.Mutation[*Visit], error) {
+	return storeVisit.BuildUpsert(rows, opts)
 }
 
-func (opsSearch) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Search], opts record.UpsertOptions[Search]) ([]Search, error) {
-	return storeSearch.UpsertAll(ctx, db, rows, opts)
+func (opsVisit) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Visit], opts record.UpsertOptions[Visit]) ([]Visit, error) {
+	return storeVisit.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsSearch) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Search]) (Search, bool, error) {
-	return storeSearch.FindOrCreate(ctx, db, lookup)
+func (opsVisit) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
+	return storeVisit.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsSearch) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Search]) (Search, bool, error) {
-	return storeSearch.CreateOrFind(ctx, db, lookup)
+func (opsVisit) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
+	return storeVisit.CreateOrFind(ctx, db, lookup)
 }
 
-func (opsSearch) Key(keyID int64) record.Key[Search] {
-	return record.NewKey[Search](arel.Arg("pg_catalog", "int8", keyID))
+func (opsVisit) Key(keyID int64) record.Key[Visit] {
+	return record.NewKey[Visit](arel.Arg("", "INTEGER", keyID))
 }
 
-func (opsSearch) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Search], opts ...record.TouchOptions[Search]) ([]Search, error) {
-	return storeSearch.TouchWhere(ctx, db, scope, opts...)
+func (opsVisit) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Visit]) (Visit, error) {
+	return storeVisit.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsSearch) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Search]) (Search, error) {
-	return storeSearch.Create(ctx, db, fields...)
+func (opsVisit) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Visit], updates ...record.CounterUpdate[Visit]) ([]Visit, error) {
+	return storeVisit.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsSearch) Find(ctx context.Context, db record.DB, keyID int64) (Search, error) {
-	return storeSearch.Find(ctx, db, keyID)
+func (opsVisit) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Visit]) (Visit, error) {
+	return storeVisit.Create(ctx, db, fields...)
 }
 
-func (opsSearch) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Search]) (Search, error) {
-	return storeSearch.Update(ctx, db, []any{keyID}, fields...)
+func (opsVisit) Find(ctx context.Context, db sqlite.DB, keyID int64) (Visit, error) {
+	return storeVisit.Find(ctx, db, keyID)
 }
 
-func (opsSearch) Destroy(ctx context.Context, db record.DB, keyID int64) (Search, error) {
-	return storeSearch.Destroy(ctx, db, keyID)
+func (opsVisit) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Visit]) (Visit, error) {
+	return storeVisit.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func (opsSearch) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Search]) error {
-	return storeSearch.TouchLater(ctx, db, []any{keyID}, opts...)
+func (opsVisit) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Visit, error) {
+	return storeVisit.Destroy(ctx, db, keyID)
 }
 
-func (opsSearch) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Search]) (Search, error) {
-	return storeSearch.TouchFields(ctx, db, []any{keyID}, opts...)
-}
+var draftVisit = defaultsVisit()
 
-var draftSearch = defaultsSearch()
-
-func (opsSearch) New() Search {
-	row := defaultsSearch()
-	row.revision = &draftSearch
+func (opsVisit) New() Visit {
+	row := defaultsVisit()
+	row.revision = &draftVisit
 	return row
 }
 
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
-func (table opsSearch) Changes(row Search) record.Diff[Search] {
+func (table opsVisit) Changes(row Visit) record.Diff[Visit] {
 	if row.revision == nil {
-		return record.Diff[Search]{}
+		return record.Diff[Visit]{}
 	}
 	before := row.revision
-	row.ID = before.ID
+	if row.revision != &draftVisit {
+		row.ID = before.ID
+	}
 	return table.Diff(before, &row)
 }
 
-func (table opsSearch) Save(ctx context.Context, db record.DB, row Search) (Search, error) {
+func (table opsVisit) Save(ctx context.Context, db sqlite.DB, row Visit) (Visit, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
-		return Search{}, err
+		return Visit{}, err
 	}
 	if keys == nil {
 		return table.Create(ctx, db, fields...)
 	}
-	return storeSearch.Update(ctx, db, keys, fields...)
+	return storeVisit.Update(ctx, db, keys, fields...)
 }
 
-func (opsSearch) writePlan(row Search, collect bool) ([]any, record.Row[Search], error) {
+func (opsVisit) writePlan(row Visit, collect bool) ([]any, record.Row[Visit], error) {
 	before := row.revision
 	if before == nil {
-		return nil, nil, errors.New("cannot save untracked Search: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Visit: use New or load a full record")
 	}
-	insert := before == &draftSearch
-	var fields record.Row[Search]
+	insert := before == &draftVisit
+	var fields record.Row[Visit]
 	if collect {
-		record.AppendChange(&fields, &Searches.UserID, before.UserID, row.UserID, insert)
-		record.AppendChange(&fields, &Searches.QueryColumn, before.Query, row.Query, insert)
-		record.AppendChange(&fields, &Searches.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &Searches.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		if insert {
+			record.AppendChange(&fields, &Visits.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Visits.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, &Visits.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &Visits.SessionID, before.SessionID, row.SessionID, insert)
+		record.AppendNullableChange(&fields, &Visits.PresentUntil, before.PresentUntil, row.PresentUntil)
+		record.AppendChange(&fields, &Visits.RetireAt, before.RetireAt, row.RetireAt, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -2441,521 +2617,188 @@ func (opsSearch) writePlan(row Search, collect bool) ([]any, record.Row[Search],
 	return []any{before.ID}, fields, nil
 }
 
-type Session struct {
-	revision        *Session         `db:"-" json:"-"`
-	ID              int64            `db:"id"`
-	UserID          int64            `db:"user_id"`
-	TokenDigest     string           `db:"token_digest"`
-	UserAgent       string           `db:"user_agent"`
-	IPAddress       string           `db:"ip_address"`
-	LastActiveAt    time.Time        `db:"last_active_at"`
-	CreatedAt       time.Time        `db:"created_at"`
-	UpdatedAt       time.Time        `db:"updated_at"`
-	RoomConnections []RoomConnection `db:"-" json:"-"`
-	User            *User            `db:"-" json:"-"`
+type WebhookDelivery struct {
+	revision   *WebhookDelivery `db:"-" json:"-"`
+	ID         int64            `db:"id"`
+	MessageID  int64            `db:"message_id"`
+	RoomID     int64            `db:"room_id"`
+	BotID      int64            `db:"bot_id"`
+	Membership *Membership      `db:"-" json:"-"`
+	Message    *Message         `db:"-" json:"-"`
 }
 
-func snapshotSession(row *Session) {
+func snapshotWebhookDelivery(row *WebhookDelivery) {
 	original := *row
 	row.revision = &original
 }
 
 // Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsSession) Original(row Session) (Session, bool) {
+func (opsWebhookDelivery) Original(row WebhookDelivery) (WebhookDelivery, bool) {
 	if row.revision == nil {
-		return Session{}, false
+		return WebhookDelivery{}, false
 	}
 	baseline := *row.revision
-	snapshotSession(&baseline)
+	snapshotWebhookDelivery(&baseline)
 	return *baseline.revision, true
 }
 
-type opsSession struct{}
+type opsWebhookDelivery struct{}
 
-var batchesSession = record.BatchSchema[Session]{Keys: []record.BatchKey{
+var batchesWebhookDelivery = record.BatchSchema[WebhookDelivery]{Keys: []record.BatchKey{
+	{Columns: []string{"message_id", "bot_id"}, Collations: []string{"BINARY", "BINARY"}},
 	{Columns: []string{"id"}, Primary: true},
-	{Columns: []string{"token_digest"}},
-}, Columns: map[string]func(*Session) any{
-	"id":             func(row *Session) any { return row.ID },
-	"user_id":        func(row *Session) any { return row.UserID },
-	"token_digest":   func(row *Session) any { return row.TokenDigest },
-	"user_agent":     func(row *Session) any { return row.UserAgent },
-	"ip_address":     func(row *Session) any { return row.IPAddress },
-	"last_active_at": func(row *Session) any { return row.LastActiveAt },
-	"created_at":     func(row *Session) any { return row.CreatedAt },
-	"updated_at":     func(row *Session) any { return row.UpdatedAt },
+}, Columns: map[string]func(*WebhookDelivery) any{
+	"id":         func(row *WebhookDelivery) any { return row.ID },
+	"message_id": func(row *WebhookDelivery) any { return row.MessageID },
+	"room_id":    func(row *WebhookDelivery) any { return row.RoomID },
+	"bot_id":     func(row *WebhookDelivery) any { return row.BotID },
 }}
-var columnsSession = record.Columns[Session]("id", "user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at")
 
-type tableSession struct {
-	record.Relation[Session]
-	opsSession
-	ID              arel.Number[*Session, int64, pgtype.Numeric, pgtype.Numeric]
-	UserID          arel.Number[*Session, int64, pgtype.Numeric, pgtype.Numeric]
-	TokenDigest     arel.Text[*Session]
-	UserAgent       arel.Text[*Session]
-	IPAddress       arel.Text[*Session]
-	LastActiveAt    arel.Ordered[*Session, time.Time]
-	CreatedAt       arel.Ordered[*Session, time.Time]
-	UpdatedAt       arel.Ordered[*Session, time.Time]
-	RoomConnections childAssociation[Session, RoomConnection]
-	User            record.Association[Session, User]
+func relationWebhookDelivery() sqlite.Relation[WebhookDelivery] {
+	return sqlite.From[WebhookDelivery]("", "webhook_deliveries", []string{"id", "message_id", "room_id", "bot_id"}, func(row *WebhookDelivery) []any { return []any{&row.ID, &row.MessageID, &row.RoomID, &row.BotID} }).WithBatchSchema(&batchesWebhookDelivery).WithSnapshot(snapshotWebhookDelivery)
 }
 
-var Sessions = tableSession{
-	Relation:     record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession),
-	ID:           arel.NumericColumn[*Session, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	UserID:       arel.NumericColumn[*Session, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	TokenDigest:  arel.TextColumn[*Session]("token_digest"),
-	UserAgent:    arel.TextColumn[*Session]("user_agent"),
-	IPAddress:    arel.TextColumn[*Session]("ip_address"),
-	LastActiveAt: arel.Ordered[*Session, time.Time]{Column: "last_active_at"},
-	CreatedAt:    arel.Ordered[*Session, time.Time]{Column: "created_at"},
-	UpdatedAt:    arel.Ordered[*Session, time.Time]{Column: "updated_at"},
-	RoomConnections: childAssociation[Session, RoomConnection]{record.NewAssociation("Session.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"session_id"}, func(row *Session) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *Session, items []RoomConnection) {
-		if items == nil {
-			items = []RoomConnection{}
-		}
-		row.RoomConnections = items
-	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Session", func(child *RoomConnection, owner *Session) { child.Session = owner }), &storeRoomConnection, childPlanner[RoomConnection](opsRoomConnection{}).writePlan},
-	User: record.NewAssociation("Session.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Session) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
-	}, func(row *Session, items []User) {
-		row.User = nil
+type tableWebhookDelivery struct {
+	sqlite.Relation[WebhookDelivery]
+	opsWebhookDelivery
+	ID         arel.Number[*WebhookDelivery, int64, int64, float64]
+	MessageID  arel.Number[*WebhookDelivery, int64, int64, float64]
+	RoomID     arel.Number[*WebhookDelivery, int64, int64, float64]
+	BotID      arel.Number[*WebhookDelivery, int64, int64, float64]
+	Membership sqlite.Association[WebhookDelivery, Membership]
+	Message    sqlite.Association[WebhookDelivery, Message]
+}
+
+var WebhookDeliveries = tableWebhookDelivery{
+	Relation:  relationWebhookDelivery(),
+	ID:        arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("id"),
+	MessageID: arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("message_id"),
+	RoomID:    arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("room_id"),
+	BotID:     arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("bot_id"),
+	Membership: sqlite.NewAssociation("WebhookDelivery.Membership", relationMembership(), []string{"room_id", "user_id"}, func(row *WebhookDelivery) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.RoomID), arel.Arg("", "INTEGER", row.BotID)}
+	}, func(row *WebhookDelivery, items []Membership) {
+		row.Membership = nil
 		if len(items) > 0 {
-			row.User = &items[0]
+			row.Membership = &items[0]
 		}
-	}).WithForeignKeys([]string{"user_id"}),
+	}).WithForeignKeys([]string{"room_id", "bot_id"}),
+	Message: sqlite.NewAssociation("WebhookDelivery.Message", relationMessage(), []string{"id"}, func(row *WebhookDelivery) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *WebhookDelivery, items []Message) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
 }
 
-func (opsSession) Diff(before, after *Session) record.Diff[Session] {
-	var d record.Diff[Session]
-	record.Compare(&d, &Sessions.ID, before.ID, after.ID)
-	record.Compare(&d, &Sessions.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Sessions.TokenDigest, before.TokenDigest, after.TokenDigest)
-	record.Compare(&d, &Sessions.UserAgent, before.UserAgent, after.UserAgent)
-	record.Compare(&d, &Sessions.IPAddress, before.IPAddress, after.IPAddress)
-	record.Compare(&d, &Sessions.LastActiveAt, before.LastActiveAt, after.LastActiveAt)
-	record.Compare(&d, &Sessions.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &Sessions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+func (opsWebhookDelivery) Diff(before, after *WebhookDelivery) record.Diff[WebhookDelivery] {
+	var d record.Diff[WebhookDelivery]
+	record.Compare(&d, &WebhookDeliveries.ID, before.ID, after.ID)
+	record.Compare(&d, &WebhookDeliveries.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &WebhookDeliveries.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, &WebhookDeliveries.BotID, before.BotID, after.BotID)
 	return d
 }
-func defaultsSession() Session {
-	return Session{}
+func defaultsWebhookDelivery() WebhookDelivery {
+	return WebhookDelivery{}
 }
 
-var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}, []string{"user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at"}, []string(nil), columnsSession...).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sessions_pkey", Columns: []string{"id"}, Constraint: "sessions_pkey"},
-	record.UniqueIndex{Name: "sessions_token_digest_key", Columns: []string{"token_digest"}, Constraint: "sessions_token_digest_key"},
-).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"last_active_at", "created_at", "updated_at"}...)
+var storeWebhookDelivery = sqlite.NewStore[WebhookDelivery]("", "webhook_deliveries", []string{"id"}, []string{"id", "message_id", "room_id", "bot_id"}, []string(nil), relationWebhookDelivery()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_webhook_deliveries_1", Columns: []string{"message_id", "bot_id"}, Dialect: arel.SQLite, TargetSQL: "(\"message_id\" COLLATE \"BINARY\", \"bot_id\" COLLATE \"BINARY\")"},
+)
 
-func (opsSession) BuildInsert(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[*Session], error) {
-	return storeSession.BuildInsert(rows, opts)
+func (opsWebhookDelivery) BuildInsert(rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
+	return storeWebhookDelivery.BuildInsert(rows, opts)
 }
 
-func (opsSession) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Session], opts record.InsertOptions[Session]) ([]Session, error) {
-	return storeSession.InsertAll(ctx, db, rows, opts)
+func (opsWebhookDelivery) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
+	return storeWebhookDelivery.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsSession) BuildUpsert(rows []record.Row[Session], opts record.UpsertOptions[Session]) (arel.Mutation[*Session], error) {
-	return storeSession.BuildUpsert(rows, opts)
+func (opsWebhookDelivery) BuildUpsert(rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
+	return storeWebhookDelivery.BuildUpsert(rows, opts)
 }
 
-func (opsSession) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Session], opts record.UpsertOptions[Session]) ([]Session, error) {
-	return storeSession.UpsertAll(ctx, db, rows, opts)
+func (opsWebhookDelivery) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
+	return storeWebhookDelivery.UpsertAll(ctx, db, rows, opts)
 }
 
-func (opsSession) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Session]) (Session, bool, error) {
-	return storeSession.FindOrCreate(ctx, db, lookup)
+func (opsWebhookDelivery) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
+	return storeWebhookDelivery.FindOrCreate(ctx, db, lookup)
 }
 
-func (opsSession) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Session]) (Session, bool, error) {
-	return storeSession.CreateOrFind(ctx, db, lookup)
+func (opsWebhookDelivery) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
+	return storeWebhookDelivery.CreateOrFind(ctx, db, lookup)
 }
 
-func (opsSession) Key(keyID int64) record.Key[Session] {
-	return record.NewKey[Session](arel.Arg("pg_catalog", "int8", keyID))
+func (opsWebhookDelivery) Key(keyID int64) record.Key[WebhookDelivery] {
+	return record.NewKey[WebhookDelivery](arel.Arg("", "INTEGER", keyID))
 }
 
-func (opsSession) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Session], opts ...record.TouchOptions[Session]) ([]Session, error) {
-	return storeSession.TouchWhere(ctx, db, scope, opts...)
+func (opsWebhookDelivery) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[WebhookDelivery]) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Create(ctx, db, fields...)
 }
 
-func (opsSession) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Session]) (Session, error) {
-	return storeSession.Create(ctx, db, fields...)
+func (opsWebhookDelivery) Find(ctx context.Context, db sqlite.DB, keyID int64) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Find(ctx, db, keyID)
 }
 
-func (opsSession) Find(ctx context.Context, db record.DB, keyID int64) (Session, error) {
-	return storeSession.Find(ctx, db, keyID)
+func (opsWebhookDelivery) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[WebhookDelivery]) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func (opsSession) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Session]) (Session, error) {
-	return storeSession.Update(ctx, db, []any{keyID}, fields...)
+func (opsWebhookDelivery) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (WebhookDelivery, error) {
+	return storeWebhookDelivery.Destroy(ctx, db, keyID)
 }
 
-func (opsSession) Destroy(ctx context.Context, db record.DB, keyID int64) (Session, error) {
-	return storeSession.Destroy(ctx, db, keyID)
-}
+var draftWebhookDelivery = defaultsWebhookDelivery()
 
-func (opsSession) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Session]) error {
-	return storeSession.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsSession) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Session]) (Session, error) {
-	return storeSession.TouchFields(ctx, db, []any{keyID}, opts...)
-}
-
-var draftSession = defaultsSession()
-
-func (opsSession) New() Session {
-	row := defaultsSession()
-	row.revision = &draftSession
+func (opsWebhookDelivery) New() WebhookDelivery {
+	row := defaultsWebhookDelivery()
+	row.revision = &draftWebhookDelivery
 	return row
 }
 
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
-func (table opsSession) Changes(row Session) record.Diff[Session] {
+func (table opsWebhookDelivery) Changes(row WebhookDelivery) record.Diff[WebhookDelivery] {
 	if row.revision == nil {
-		return record.Diff[Session]{}
+		return record.Diff[WebhookDelivery]{}
 	}
 	before := row.revision
-	row.ID = before.ID
+	if row.revision != &draftWebhookDelivery {
+		row.ID = before.ID
+	}
 	return table.Diff(before, &row)
 }
 
-func (table opsSession) Save(ctx context.Context, db record.DB, row Session) (Session, error) {
+func (table opsWebhookDelivery) Save(ctx context.Context, db sqlite.DB, row WebhookDelivery) (WebhookDelivery, error) {
 	keys, fields, err := table.writePlan(row, true)
 	if err != nil {
-		return Session{}, err
+		return WebhookDelivery{}, err
 	}
 	if keys == nil {
 		return table.Create(ctx, db, fields...)
 	}
-	return storeSession.Update(ctx, db, keys, fields...)
+	return storeWebhookDelivery.Update(ctx, db, keys, fields...)
 }
 
-func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Session], error) {
+func (opsWebhookDelivery) writePlan(row WebhookDelivery, collect bool) ([]any, record.Row[WebhookDelivery], error) {
 	before := row.revision
 	if before == nil {
-		return nil, nil, errors.New("cannot save untracked Session: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked WebhookDelivery: use New or load a full record")
 	}
-	insert := before == &draftSession
-	var fields record.Row[Session]
+	insert := before == &draftWebhookDelivery
+	var fields record.Row[WebhookDelivery]
 	if collect {
-		record.AppendChange(&fields, &Sessions.UserID, before.UserID, row.UserID, insert)
-		record.AppendChange(&fields, &Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
-		record.AppendChange(&fields, &Sessions.UserAgent, before.UserAgent, row.UserAgent, insert)
-		record.AppendChange(&fields, &Sessions.IPAddress, before.IPAddress, row.IPAddress, insert)
-		record.AppendChange(&fields, &Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
-		record.AppendChange(&fields, &Sessions.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &Sessions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	}
-	if insert {
-		return nil, fields, nil
-	}
-	return []any{before.ID}, fields, nil
-}
-
-type User struct {
-	revision                *User           `db:"-" json:"-"`
-	ID                      int64           `db:"id"`
-	Name                    string          `db:"name"`
-	EmailAddress            string          `db:"email_address"`
-	PasswordDigest          string          `db:"password_digest"`
-	Role                    string          `db:"role"`
-	Status                  string          `db:"status"`
-	CreatedAt               time.Time       `db:"created_at"`
-	UpdatedAt               time.Time       `db:"updated_at"`
-	Bio                     string          `db:"bio"`
-	Avatar                  *Avatar         `db:"-" json:"-"`
-	Boosts                  []Boost         `db:"-" json:"-"`
-	CustomEmojis            []CustomEmoji   `db:"-" json:"-"`
-	Memberships             []Membership    `db:"-" json:"-"`
-	Messages                []Message       `db:"-" json:"-"`
-	PasswordResets          []PasswordReset `db:"-" json:"-"`
-	Rooms                   []Room          `db:"-" json:"-"`
-	Searches                []Search        `db:"-" json:"-"`
-	Sessions                []Session       `db:"-" json:"-"`
-	RoomsThroughMemberships []Room          `db:"-" json:"-"`
-}
-
-func snapshotUser(row *User) {
-	original := *row
-	row.revision = &original
-}
-
-// Original returns an independent, untracked copy of the loaded revision or draft defaults.
-func (opsUser) Original(row User) (User, bool) {
-	if row.revision == nil {
-		return User{}, false
-	}
-	baseline := *row.revision
-	snapshotUser(&baseline)
-	return *baseline.revision, true
-}
-
-type opsUser struct{}
-
-var batchesUser = record.BatchSchema[User]{Keys: []record.BatchKey{
-	{Columns: []string{"email_address"}},
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*User) any{
-	"id":              func(row *User) any { return row.ID },
-	"name":            func(row *User) any { return row.Name },
-	"email_address":   func(row *User) any { return row.EmailAddress },
-	"password_digest": func(row *User) any { return row.PasswordDigest },
-	"role":            func(row *User) any { return row.Role },
-	"status":          func(row *User) any { return row.Status },
-	"created_at":      func(row *User) any { return row.CreatedAt },
-	"updated_at":      func(row *User) any { return row.UpdatedAt },
-	"bio":             func(row *User) any { return row.Bio },
-}}
-var columnsUser = record.Columns[User]("id", "name", "email_address", "password_digest", "role", "status", "created_at", "updated_at", "bio")
-
-type tableUser struct {
-	record.Relation[User]
-	opsUser
-	ID                      arel.Number[*User, int64, pgtype.Numeric, pgtype.Numeric]
-	Name                    arel.Text[*User]
-	EmailAddress            arel.Text[*User]
-	PasswordDigest          arel.Text[*User]
-	Role                    arel.Text[*User]
-	Status                  arel.Text[*User]
-	CreatedAt               arel.Ordered[*User, time.Time]
-	UpdatedAt               arel.Ordered[*User, time.Time]
-	Bio                     arel.Text[*User]
-	Avatar                  childAssociation[User, Avatar]
-	Boosts                  childAssociation[User, Boost]
-	CustomEmojis            childAssociation[User, CustomEmoji]
-	Memberships             childAssociation[User, Membership]
-	Messages                childAssociation[User, Message]
-	PasswordResets          childAssociation[User, PasswordReset]
-	Rooms                   childAssociation[User, Room]
-	Searches                childAssociation[User, Search]
-	Sessions                childAssociation[User, Session]
-	RoomsThroughMemberships record.Through[User, Membership, Room]
-}
-
-var Users = tableUser{
-	Relation:       record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser),
-	ID:             arel.NumericColumn[*User, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	Name:           arel.TextColumn[*User]("name"),
-	EmailAddress:   arel.TextColumn[*User]("email_address"),
-	PasswordDigest: arel.TextColumn[*User]("password_digest"),
-	Role:           arel.TextColumn[*User]("role"),
-	Status:         arel.TextColumn[*User]("status"),
-	CreatedAt:      arel.Ordered[*User, time.Time]{Column: "created_at"},
-	UpdatedAt:      arel.Ordered[*User, time.Time]{Column: "updated_at"},
-	Bio:            arel.TextColumn[*User]("bio"),
-	Avatar: childAssociation[User, Avatar]{record.NewAssociation("User.Avatar", record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar), []string{"user_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Avatar) {
-		row.Avatar = nil
-		if len(items) > 0 {
-			row.Avatar = &items[0]
+		if insert {
+			record.AppendChange(&fields, &WebhookDeliveries.ID, before.ID, row.ID, false)
 		}
-	}).WithParentKeys([]string{"id"}).WithInverse("Avatar.User", func(child *Avatar, owner *User) { child.User = owner }), &storeAvatar, childPlanner[Avatar](opsAvatar{}).writePlan},
-	Boosts: childAssociation[User, Boost]{record.NewAssociation("User.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"booster_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Boost) {
-		if items == nil {
-			items = []Boost{}
-		}
-		row.Boosts = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Booster", func(child *Boost, owner *User) { child.Booster = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
-	CustomEmojis: childAssociation[User, CustomEmoji]{record.NewAssociation("User.CustomEmojis", record.ProjectRecord(record.From[CustomEmoji]("public", "custom_emojis"), columnsCustomEmoji).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji), []string{"creator_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []CustomEmoji) {
-		if items == nil {
-			items = []CustomEmoji{}
-		}
-		row.CustomEmojis = items
-	}).WithParentKeys([]string{"id"}).WithInverse("CustomEmoji.Creator", func(child *CustomEmoji, owner *User) { child.Creator = owner }), &storeCustomEmoji, childPlanner[CustomEmoji](opsCustomEmoji{}).writePlan},
-	Memberships: childAssociation[User, Membership]{record.NewAssociation("User.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"user_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Membership) {
-		if items == nil {
-			items = []Membership{}
-		}
-		row.Memberships = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Membership.User", func(child *Membership, owner *User) { child.User = owner }), &storeMembership, childPlanner[Membership](opsMembership{}).writePlan},
-	Messages: childAssociation[User, Message]{record.NewAssociation("User.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"creator_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Message) {
-		if items == nil {
-			items = []Message{}
-		}
-		row.Messages = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Message.Creator", func(child *Message, owner *User) { child.Creator = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
-	PasswordResets: childAssociation[User, PasswordReset]{record.NewAssociation("User.PasswordResets", record.ProjectRecord(record.From[PasswordReset]("public", "password_resets"), columnsPasswordReset).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset), []string{"user_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []PasswordReset) {
-		if items == nil {
-			items = []PasswordReset{}
-		}
-		row.PasswordResets = items
-	}).WithParentKeys([]string{"id"}).WithInverse("PasswordReset.User", func(child *PasswordReset, owner *User) { child.User = owner }), &storePasswordReset, childPlanner[PasswordReset](opsPasswordReset{}).writePlan},
-	Rooms: childAssociation[User, Room]{record.NewAssociation("User.Rooms", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"creator_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Room) {
-		if items == nil {
-			items = []Room{}
-		}
-		row.Rooms = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Room.Creator", func(child *Room, owner *User) { child.Creator = owner }), &storeRoom, childPlanner[Room](opsRoom{}).writePlan},
-	Searches: childAssociation[User, Search]{record.NewAssociation("User.Searches", record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch), []string{"user_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Search) {
-		if items == nil {
-			items = []Search{}
-		}
-		row.Searches = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Search.User", func(child *Search, owner *User) { child.User = owner }), &storeSearch, childPlanner[Search](opsSearch{}).writePlan},
-	Sessions: childAssociation[User, Session]{record.NewAssociation("User.Sessions", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession), []string{"user_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Session) {
-		if items == nil {
-			items = []Session{}
-		}
-		row.Sessions = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Session.User", func(child *Session, owner *User) { child.User = owner }), &storeSession, childPlanner[Session](opsSession{}).writePlan},
-	RoomsThroughMemberships: record.NewThrough(record.NewAssociation("User.RoomsThroughMemberships", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"user_id"}, func(row *User) []arel.Argument {
-		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
-	}, func(row *User, items []Room) {
-		if items == nil {
-			items = []Room{}
-		}
-		row.RoomsThroughMemberships = items
-	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), "_grail_link", []string{"id"}, []string{"room_id"}, []string{"id"}),
-}
-
-func (opsUser) Diff(before, after *User) record.Diff[User] {
-	var d record.Diff[User]
-	record.Compare(&d, &Users.ID, before.ID, after.ID)
-	record.Compare(&d, &Users.Name, before.Name, after.Name)
-	record.Compare(&d, &Users.EmailAddress, before.EmailAddress, after.EmailAddress)
-	record.Compare(&d, &Users.PasswordDigest, before.PasswordDigest, after.PasswordDigest)
-	record.Compare(&d, &Users.Role, before.Role, after.Role)
-	record.Compare(&d, &Users.Status, before.Status, after.Status)
-	record.Compare(&d, &Users.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &Users.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, &Users.Bio, before.Bio, after.Bio)
-	return d
-}
-func defaultsUser() User {
-	return User{Role: "member", Status: "active", Bio: ""}
-}
-
-var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at", "bio"}, []string(nil), columnsUser...).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser).WithUniqueIndexes(
-	record.UniqueIndex{Name: "users_email_address_key", Columns: []string{"email_address"}, Constraint: "users_email_address_key"},
-	record.UniqueIndex{Name: "users_pkey", Columns: []string{"id"}, Constraint: "users_pkey"},
-).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
-
-func (opsUser) BuildInsert(rows []record.Row[User], opts record.InsertOptions[User]) (arel.Mutation[*User], error) {
-	return storeUser.BuildInsert(rows, opts)
-}
-
-func (opsUser) InsertAll(ctx context.Context, db record.DB, rows []record.Row[User], opts record.InsertOptions[User]) ([]User, error) {
-	return storeUser.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsUser) BuildUpsert(rows []record.Row[User], opts record.UpsertOptions[User]) (arel.Mutation[*User], error) {
-	return storeUser.BuildUpsert(rows, opts)
-}
-
-func (opsUser) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[User], opts record.UpsertOptions[User]) ([]User, error) {
-	return storeUser.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsUser) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[User]) (User, bool, error) {
-	return storeUser.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsUser) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[User]) (User, bool, error) {
-	return storeUser.CreateOrFind(ctx, db, lookup)
-}
-
-func (opsUser) Key(keyID int64) record.Key[User] {
-	return record.NewKey[User](arel.Arg("pg_catalog", "int8", keyID))
-}
-
-func (opsUser) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*User], opts ...record.TouchOptions[User]) ([]User, error) {
-	return storeUser.TouchWhere(ctx, db, scope, opts...)
-}
-
-func (opsUser) Create(ctx context.Context, db record.DB, fields ...record.Assignment[User]) (User, error) {
-	return storeUser.Create(ctx, db, fields...)
-}
-
-func (opsUser) Find(ctx context.Context, db record.DB, keyID int64) (User, error) {
-	return storeUser.Find(ctx, db, keyID)
-}
-
-func (opsUser) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[User]) (User, error) {
-	return storeUser.Update(ctx, db, []any{keyID}, fields...)
-}
-
-func (opsUser) Destroy(ctx context.Context, db record.DB, keyID int64) (User, error) {
-	return storeUser.Destroy(ctx, db, keyID)
-}
-
-func (opsUser) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) error {
-	return storeUser.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
-func (opsUser) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) (User, error) {
-	return storeUser.TouchFields(ctx, db, []any{keyID}, opts...)
-}
-
-var draftUser = defaultsUser()
-
-func (opsUser) New() User {
-	row := defaultsUser()
-	row.revision = &draftUser
-	return row
-}
-
-// Changes reports edits to writable fields since New or the last full read.
-// Untracked values have no baseline and Save rejects them.
-func (table opsUser) Changes(row User) record.Diff[User] {
-	if row.revision == nil {
-		return record.Diff[User]{}
-	}
-	before := row.revision
-	row.ID = before.ID
-	return table.Diff(before, &row)
-}
-
-func (table opsUser) Save(ctx context.Context, db record.DB, row User) (User, error) {
-	keys, fields, err := table.writePlan(row, true)
-	if err != nil {
-		return User{}, err
-	}
-	if keys == nil {
-		return table.Create(ctx, db, fields...)
-	}
-	return storeUser.Update(ctx, db, keys, fields...)
-}
-
-func (opsUser) writePlan(row User, collect bool) ([]any, record.Row[User], error) {
-	before := row.revision
-	if before == nil {
-		return nil, nil, errors.New("cannot save untracked User: use New or load a full record")
-	}
-	insert := before == &draftUser
-	var fields record.Row[User]
-	if collect {
-		record.AppendChange(&fields, &Users.Name, before.Name, row.Name, insert)
-		record.AppendChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
-		record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
-		record.AppendChange(&fields, &Users.Role, before.Role, row.Role, false)
-		record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
-		record.AppendChange(&fields, &Users.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &Users.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-		record.AppendChange(&fields, &Users.Bio, before.Bio, row.Bio, false)
+		record.AppendChange(&fields, &WebhookDeliveries.MessageID, before.MessageID, row.MessageID, insert)
+		record.AppendChange(&fields, &WebhookDeliveries.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, &WebhookDeliveries.BotID, before.BotID, row.BotID, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -2967,13 +2810,13 @@ type childPlanner[T any] interface {
 	writePlan(T, bool) ([]any, record.Row[T], error)
 }
 type childAssociation[P, T any] struct {
-	record.Association[P, T]
-	store *record.StoreFor[T, record.DB]
+	sqlite.Association[P, T]
+	store *record.StoreFor[T, sqlite.DB]
 	plan  func(T, bool) ([]any, record.Row[T], error)
 }
 type childRows[T any] struct {
-	record.Relation[T]
-	record.ChildWrites[T, record.DB]
+	sqlite.Relation[T]
+	record.ChildWrites[T, sqlite.DB]
 }
 
 func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&owner) }

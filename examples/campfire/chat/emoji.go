@@ -2,62 +2,56 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"regexp"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
 
-const MaxEmojiSize = 128 << 10
+const EmojiLimit = 128 << 10
 
 var (
 	emojiName     = regexp.MustCompile("^[a-z0-9_+-]{1,14}$")
 	ErrEmojiName  = errors.New("Use up to 14 letters, numbers, +, - or _")
 	ErrEmojiTaken = errors.New("That name is taken")
-	ErrEmojiImage = errors.New("Use a PNG, JPEG, GIF or WebP up to 128 KB")
+	ErrEmojiSize  = errors.New("Use an image smaller than 128 KB")
+	ErrEmojiImage = errors.New("Use a PNG, GIF, JPEG or WebP image")
 )
 
-// Emoji lists omit the image bytes. Each image is fetched separately by ID.
 type Emoji struct {
 	ID        int64
 	Name      string
-	CreatorID *int64 `db:"creator_id"`
+	Removable bool
 }
 
-func Emojis(ctx context.Context, db record.DB) ([]Emoji, error) {
-	e := &CustomEmojis
-	return record.Scan[Emoji](ctx, db, e.Query().Project(e.ID, e.Name, e.CreatorID).Order(e.Name.Asc()))
-}
+func (e Emoji) Shortcode() string { return ":" + e.Name + ":" }
 
-func SuggestEmoji(ctx context.Context, db record.DB, filter string) ([]Emoji, error) {
-	if !validText(filter) || len(filter) > 14 {
-		return nil, nil
+func Emojis(ctx context.Context, db *sql.DB, actor int64) ([]Emoji, error) {
+	rows, err := db.QueryContext(ctx, `SELECT e.id,e.name,u.role='administrator' OR e.creator_id IS u.id
+ FROM custom_emojis e JOIN users u ON u.id=? AND u.status='active' ORDER BY e.name`, actor)
+	if err != nil {
+		return nil, err
 	}
-	e := &CustomEmojis
-	q := e.Query().Project(e.ID, e.Name, e.CreatorID)
-	if strings.TrimSpace(filter) != "" {
-		pattern := arel.EscapeLike(strings.ToLower(filter)) + "%"
-		prefix := arel.Case(e.Name.Like(pattern), 1).Else(0)
-		q = q.Where(e.Name.Like("%" + pattern)).Order(prefix.Desc())
+	defer rows.Close()
+	var list []Emoji
+	for rows.Next() {
+		var e Emoji
+		if err := rows.Scan(&e.ID, &e.Name, &e.Removable); err != nil {
+			return nil, err
+		}
+		list = append(list, e)
 	}
-	return record.Scan[Emoji](ctx, db, q.Order(e.Name.Asc()).Limit(20))
+	return list, rows.Err()
 }
 
-func (a Account) CanAddEmoji(u User) bool {
-	return !a.RestrictCustomEmojiToAdministrators || u.Administrator()
-}
-
-func (e Emoji) ManagedBy(u User) bool {
-	return u.Administrator() || e.CreatorID != nil && *e.CreatorID == u.ID
-}
-
+// Keep GIF and WebP bytes intact. Resizing flattens animation.
 func emojiImage(data []byte) ([]byte, string, error) {
-	if len(data) > MaxEmojiSize {
-		return nil, "", ErrEmojiImage
+	if len(data) > EmojiLimit {
+		return nil, "", ErrEmojiSize
 	}
 	source, err := storage.DecodeImage(data)
 	if err != nil {
@@ -67,72 +61,57 @@ func emojiImage(data []byte) ([]byte, string, error) {
 	case "gif", "webp":
 		return data, "image/" + source.Format, nil
 	case "png", "jpeg":
-		if preview := source.Thumbnail(128, 128); len(preview) > 0 && len(preview) <= MaxEmojiSize {
+		if preview := source.Thumbnail(128, 128); preview != nil {
 			return preview, "image/png", nil
 		}
 	}
 	return nil, "", ErrEmojiImage
 }
 
-func (u User) AddEmoji(ctx context.Context, db record.DB, name string, data []byte) error {
+func AddEmoji(ctx context.Context, db *sql.DB, actor int64, name string, data []byte) error {
 	name = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), ":", "")
 	if !emojiName.MatchString(name) {
 		return ErrEmojiName
 	}
-	data, kind, err := emojiImage(data)
+	body, media, err := emojiImage(data)
 	if err != nil {
 		return err
 	}
-	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		actor, err := activeActor(ctx, tx, u.ID)
+	// Validate the image outside the writer lock, then recheck permissions
+	// and let only the unique name constraint identify a duplicate.
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		allowed, err := accounts.CanAddEmoji(ctx, tx, actor)
 		if err != nil {
 			return err
 		}
-		account, err := Accounts.Where(Accounts.ID.Eq(1)).ForShare().First(ctx, tx)
+		if !allowed {
+			return accounts.ErrForbidden
+		}
+		result, err := tx.ExecContext(ctx, `INSERT INTO custom_emojis(creator_id,name,image,content_type)
+ VALUES(?,?,?,?) ON CONFLICT(name) DO NOTHING`, actor, name, body, media)
 		if err != nil {
 			return err
 		}
-		if !account.CanAddEmoji(actor) {
-			return ErrForbidden
-		}
-		e := &CustomEmojis
-		_, err = e.Create(ctx, tx, e.CreatorID.Set(actor.ID), e.Name.Set(name), e.Image.Set(data), e.ContentType.Set(kind))
-		if uniqueConflict(err, "custom_emojis", "custom_emojis_name_key") {
+		n, err := result.RowsAffected()
+		if err == nil && n == 0 {
 			return ErrEmojiTaken
 		}
 		return err
 	})
 }
 
-func (u User) RemoveEmoji(ctx context.Context, db record.DB, id int64) error {
-	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		actor, err := activeActor(ctx, tx, u.ID)
+func RemoveEmoji(ctx context.Context, db *sql.DB, actor, id int64) error {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		var allowed bool
+		err := tx.QueryRowContext(ctx, `SELECT u.role='administrator' OR e.creator_id IS u.id
+ FROM custom_emojis e JOIN users u ON u.id=? AND u.status='active' WHERE e.id=?`, actor, id).Scan(&allowed)
 		if err != nil {
 			return err
 		}
-		e, err := CustomEmojis.Where(CustomEmojis.ID.Eq(id)).ForUpdate().First(ctx, tx)
-		if err != nil {
-			return err
+		if !allowed {
+			return accounts.ErrForbidden
 		}
-		if !(Emoji{CreatorID: e.CreatorID}).ManagedBy(actor) {
-			return ErrForbidden
-		}
-		_, err = CustomEmojis.Destroy(ctx, tx, id)
+		_, err = CustomEmojis.Where(CustomEmojis.ID.Eq(id)).DeleteAll(ctx, tx)
 		return err
 	})
-}
-
-func EmojiIDs(ctx context.Context, db record.DB, names []string) (map[string]int64, error) {
-	rows, err := db.Query(ctx, "SELECT name, id FROM custom_emojis WHERE name = ANY($1)", names)
-	if err != nil {
-		return nil, err
-	}
-	images := map[string]int64{}
-	var name string
-	var id int64
-	_, err = pgx.ForEachRow(rows, []any{&name, &id}, func() error {
-		images[name] = id
-		return nil
-	})
-	return images, err
 }

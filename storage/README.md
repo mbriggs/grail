@@ -38,7 +38,7 @@ return saveRecording(ctx, file, kind)
 `MediaType` reads up to 512 bytes and leaves the file position unchanged.
 For containers such as WebM, the declared type can help choose between
 audio and video controls. Treat both the filename and the declared type
-as untrusted. [Campfire](../examples/once/chat/files.go) decodes images
+as untrusted. [Campfire](../examples/campfire/chat/files.go) decodes images
 under a separate byte limit and serves originals as binary downloads.
 
 For a stream such as an HTTP response, use `storage.SpoolUpload`. It
@@ -121,7 +121,7 @@ A seek failure returns a generic error to the client. Report backend
 diagnostics at the reader if needed. No helper holds a database
 connection or owns authorization.
 
-[Campfire](../examples/campfire/chat/attachment.go) checks membership
+[The PostgreSQL fixture](../internal/campfirepg/chat/attachment.go) checks membership
 and file identity on every new database chunk. [SQLite inventory](../examples/sqlite/photos.go)
 verifies an expiring link and a live attachment before opening a cached
 variant. Removing a link cannot take back bytes already sent.
