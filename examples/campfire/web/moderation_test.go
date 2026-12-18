@@ -55,8 +55,7 @@ func TestModeration(t *testing.T) {
 		t.Helper()
 		guest := webtest.New(t, app, origin)
 		fields := url.Values{"email_address": {"customer@example.org"}, "password": {"test password"}, "authenticity_token": {webtest.Token(t, guest.Get("/session/new", 200))}}
-		req := httptest.NewRequest("POST", "/session", strings.NewReader(fields.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req := webtest.Form(t, "POST", "/session", fields)
 		req.Header.Set("X-Forwarded-For", "203.0.113.99")
 		req.RemoteAddr = address
 		guest.Do(req, status)
@@ -88,9 +87,7 @@ func TestModeration(t *testing.T) {
 		if method == "DELETE" {
 			fields.Set("_method", method)
 		}
-		if got := actor.Post("/users/2/ban", fields, 302).Header().Get("Location"); got != "/users/2" {
-			t.Fatal(got)
-		}
+		webtest.AssertRedirect(t, actor.Post("/users/2/ban", fields, 302), "/users/2")
 	}
 	moderate("POST")
 	count("users WHERE id=2 AND status='banned'", 1)
@@ -356,8 +353,7 @@ func TestBannedAddress(t *testing.T) {
 	fields := url.Values{"authenticity_token": {webtest.Token(t, actor.Get("/rooms/1", 200))}, "message[body]": {"Hello"}}
 	post := func(address string, status int) {
 		t.Helper()
-		req := httptest.NewRequest("POST", path, strings.NewReader(fields.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req := webtest.Form(t, "POST", path, fields)
 		req.Header.Set("Accept", "text/vnd.turbo-stream.html")
 		req.RemoteAddr = address
 		actor.Do(req, status)

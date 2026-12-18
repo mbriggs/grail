@@ -84,9 +84,7 @@ func TestPasswordRecovery(t *testing.T) {
 	if w := client.Post(path, invalid, 422); w.Header().Get("Referrer-Policy") != "no-referrer" || !strings.Contains(w.Body.String(), "ada@example.org") {
 		t.Fatal("missing referrer policy or verified username on invalid password")
 	}
-	if got := client.Post(path, values, 302).Header().Get("Location"); got != "/" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, client.Post(path, values, 302), "/")
 	client.Get("/rooms/1", 200)
 	if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("old session survived")

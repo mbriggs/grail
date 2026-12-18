@@ -49,9 +49,31 @@ func (s *Session) Get(path string, status int) *httptest.ResponseRecorder {
 // Post submits exactly the supplied form fields, including any authenticity_token.
 func (s *Session) Post(path string, fields url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
-	r := httptest.NewRequestWithContext(s.t.Context(), "POST", path, strings.NewReader(fields.Encode()))
+	return s.Do(Form(s.t, "POST", path, fields), status)
+}
+
+// Form builds a URL-encoded request for Session.Do or a handler test.
+// Set headers on the returned request before sending it. Supply all fields,
+// including any authenticity_token. Repeated values keep their order.
+func Form(t testing.TB, method, path string, fields url.Values) *http.Request {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(fields.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	return s.Do(r, status)
+	return r
+}
+
+// AssertRedirect checks for a redirect to exactly want, including any query
+// string. The session checks the expected status without following the redirect.
+func AssertRedirect(t testing.TB, response *httptest.ResponseRecorder, want string) {
+	t.Helper()
+	switch response.Code {
+	case 301, 302, 303, 307, 308:
+		if locations := response.Result().Header.Values("Location"); len(locations) != 1 || locations[0] != want || want == "" {
+			t.Fatalf("webtest: status %d, unexpected redirect destination", response.Code)
+		}
+	default:
+		t.Fatalf("webtest: got status %d, want redirect", response.Code)
+	}
 }
 
 // Do sends a server request made with httptest.NewRequest and an origin-relative

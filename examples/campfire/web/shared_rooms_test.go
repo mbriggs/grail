@@ -346,9 +346,7 @@ func TestRoomManagement(t *testing.T) {
 			t.Fatal("wrong direct participant")
 		}
 	}
-	if got := admin.Get(open+"/2", 302).Header().Get("Location"); got != "/rooms/2" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, admin.Get(open+"/2", 302), "/rooms/2")
 	post(creator, "POST", direct, 422, "999")
 	post(creator, "POST", closed, 400, "bad")
 	post(creator, "POST", closed, 422)
@@ -444,9 +442,7 @@ func TestRoomSelfRemoval(t *testing.T) {
 	owner.Post(closed, fields, 302)
 	for _, path := range []string{closed, open} {
 		owner.Get("/rooms/1", 200)
-		if got := owner.Get(path, 302).Header().Get("Location"); got != "/rooms/2" {
-			t.Fatal(got)
-		}
+		webtest.AssertRedirect(t, owner.Get(path, 302), "/rooms/2")
 		if got := owner.Get("/", 302).Header().Get("Location"); got != "/rooms/2" {
 			t.Errorf("%s did not remember the visit: %s", path, got)
 		}
@@ -455,9 +451,7 @@ func TestRoomSelfRemoval(t *testing.T) {
 	if got := owner.Post(closed, fields, 302).Header().Get("Location"); got != "/" {
 		t.Errorf("removed member redirected to %s", got)
 	}
-	if got := owner.Get("/", 302).Header().Get("Location"); got != "/rooms/1" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, owner.Get("/", 302), "/rooms/1")
 	const alert = "Room not found or inaccessible"
 	if !strings.Contains(owner.Get("/rooms/1", 200).Body.String(), alert) {
 		t.Error("missing self-removal alert")

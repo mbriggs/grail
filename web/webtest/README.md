@@ -18,9 +18,7 @@ login := customer.Post("/session", url.Values{
     "password":           {"test password"},
     "authenticity_token": {webtest.Token(t, form)},
 }, 303)
-if login.Header().Get("Location") != "/session" {
-    t.Fatal("unexpected destination")
-}
+webtest.AssertRedirect(t, login, "/session")
 customer.Get("/session", 200)
 guest.Get("/session", 302)
 ```
@@ -28,9 +26,17 @@ guest.Get("/session", 302)
 Each session has its own Go cookie jar. Use paths starting with a slash.
 The status argument checks the immediate response. Inspect the returned
 `*httptest.ResponseRecorder` for the body, headers or cookie attributes.
-To exercise other methods or headers, pass an
-`httptest.NewRequestWithContext` request with a relative path to
-`customer.Do(req, status)`. The session supplies the host and TLS state.
+Use `AssertRedirect` to check the exact destination, including the query
+string. To send a form with a custom method or headers, build the request
+with `Form` and pass it to `Do`. The session supplies the host and TLS state.
+
+```go
+req := webtest.Form(t, "PATCH", "/account", fields)
+req.Header.Set("Accept", "application/json")
+customer.Do(req, 204)
+```
+
+For other bodies, pass a request built with `httptest.NewRequestWithContext`.
 Use `SetCookie` to replay a saved cookie in a test.
 
 Use `Multipart` to send files along with the form’s hidden fields. Repeat

@@ -34,15 +34,11 @@ func TestBotAdministration(t *testing.T) {
 	fields := url.Values{"authenticity_token": {csrf}, "user[name]": {"Bender"}, "user[role]": {"administrator"}}
 	client.Post(path, url.Values{"user[name]": {"Bender"}}, 403)
 	bad := webtest.File{Field: "user[avatar]", Name: "bad.png", Data: []byte("invalid")}
-	if got := client.Do(webtest.Multipart(t, path, fields, bad), 302).Header().Get("Location"); got != path+"/new" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, client.Do(webtest.Multipart(t, path, fields, bad), 302), path+"/new")
 	if !strings.Contains(client.Get(path+"/new", 200).Body.String(), "Avatar is too large") {
 		t.Fatal("missing alert")
 	}
-	if got := client.Post(path, fields, 302).Header().Get("Location"); got != path {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, client.Post(path, fields, 302), path)
 	key, err := accounts.BotCredentials.Find(ctx, db, 3)
 	if err != nil {
 		t.Fatal(err)
@@ -88,9 +84,7 @@ func TestBotAdministration(t *testing.T) {
 	manager := signedIn(t, app, admin)
 	remove := url.Values{"authenticity_token": {webtest.Token(t, manager.Get(path+"/3/edit", 200))}, "_method": {"DELETE"}}
 	manager.Post(path+"/2", remove, 404)
-	if got := manager.Post(path+"/3", remove, 302).Header().Get("Location"); got != path {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, manager.Post(path+"/3", remove, 302), path)
 	if bot, err := accounts.Users.Find(ctx, db, 3); err != nil || bot.Status != "deactivated" {
 		t.Fatal("bot still active", err)
 	}

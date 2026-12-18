@@ -40,7 +40,7 @@ func TestRailsLabelParameters(t *testing.T) {
 func labelAttempts(t *testing.T) (string, []StockChange) {
 	t.Helper()
 	ctx, db := catalog(t)
-	c := locationsClient{t: t, h: Stock{LabelAt: new(time.Time)}.Locations(db.DB)}
+	c := newLocationsClient(t, Stock{LabelAt: new(time.Time)}.Locations(db.DB))
 	const count = "product[inventory_count]"
 	for _, bad := range [][]string{nil, {"bad"}, {"-1"}, {"7", "9"}} {
 		v := c.get()

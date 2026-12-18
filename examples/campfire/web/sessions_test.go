@@ -79,8 +79,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal("password redisplayed")
 	}
 	values.Set("password", "secret phrase")
-	request := httptest.NewRequest("POST", "/session", strings.NewReader(values.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request := webtest.Form(t, "POST", "/session", values)
 	request.Header.Set("User-Agent", "first device")
 	request.Header.Set("X-Forwarded-For", "1.1.1.1")
 	login := client.Do(request, 302)
@@ -160,8 +159,7 @@ func checkLinkFailure(t *testing.T, db *sql.DB, client *webtest.Session, path, r
 	}
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
-	req := httptest.NewRequestWithContext(ctx, "POST", path, strings.NewReader(fields.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req := webtest.Form(t, "POST", path, fields).WithContext(ctx)
 	w := client.Do(req, 500)
 	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
 		t.Fatal(err)
@@ -194,8 +192,7 @@ func TestFormMetadata(t *testing.T) {
 			{"none", origin, ""},
 		} {
 			form := url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}, "authenticity_token": {tc.token}}
-			req := httptest.NewRequest("POST", "/session", strings.NewReader(form.Encode()))
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req := webtest.Form(t, "POST", "/session", form)
 			req.Header.Set("Origin", tc.origin)
 			if tc.site != "" {
 				req.Header.Set("Sec-Fetch-Site", tc.site)
@@ -205,8 +202,7 @@ func TestFormMetadata(t *testing.T) {
 		guest.Post("/session", url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}, "authenticity_token": {csrf}}, 302)
 		page := guest.Get("/rooms/1", 200)
 		fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "_method": {"DELETE"}}
-		req := httptest.NewRequest("POST", "/rooms/1", strings.NewReader(fields.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req := webtest.Form(t, "POST", "/rooms/1", fields)
 		req.Header.Set("Sec-Fetch-Site", "cross-site")
 		guest.Do(req, 403)
 		guest.Get("/rooms/1", 200)

@@ -24,19 +24,18 @@ import (
 const locationPath = "/products/1/locations"
 
 type locationsClient struct {
-	t      *testing.T
-	h      http.Handler
-	cookie *http.Cookie
+	t *testing.T
+	*webtest.Session
 }
 
-func (c *locationsClient) get() url.Values {
-	w := httptest.NewRecorder()
-	c.h.ServeHTTP(w, httptest.NewRequestWithContext(c.t.Context(), "GET", locationPath, nil))
-	if w.Code != 200 {
-		c.t.Fatal(w.Code, w.Body)
-	}
-	c.cookie = w.Result().Cookies()[0]
-	return locationValues(c.t, w.Body.String())
+func newLocationsClient(t *testing.T, h http.Handler) locationsClient {
+	t.Helper()
+	return locationsClient{t, webtest.New(t, h, "http://inventory.example")}
+}
+
+func (c locationsClient) get() url.Values {
+	c.t.Helper()
+	return locationValues(c.t, c.Get(locationPath, 200).Body.String())
 }
 
 func locationValues(t *testing.T, body string) url.Values {
@@ -62,15 +61,7 @@ func locationValues(t *testing.T, body string) url.Values {
 
 func (c locationsClient) post(v url.Values, want int) string {
 	c.t.Helper()
-	r := httptest.NewRequestWithContext(c.t.Context(), "POST", locationPath, strings.NewReader(v.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.AddCookie(c.cookie)
-	w := httptest.NewRecorder()
-	c.h.ServeHTTP(w, r)
-	if w.Code != want {
-		c.t.Fatalf("want %d got %d: %s", want, w.Code, w.Body)
-	}
-	return w.Body.String()
+	return c.Post(locationPath, v, want).Body.String()
 }
 
 func placementKey(index int, col string) string {
@@ -90,7 +81,7 @@ func movePlacement(v url.Values, from, to int) {
 func TestSparseLocations(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
-	c := locationsClient{t: t, h: Stock{}.Locations(db.DB)}
+	c := newLocationsClient(t, Stock{}.Locations(db.DB))
 	for _, index := range []string{"", "00", "-1", "0][id", "1.5"} {
 		v := c.get()
 		for key, values := range v {
@@ -141,19 +132,14 @@ func TestSparseLocations(t *testing.T) {
 func TestLocationFileCollisions(t *testing.T) {
 	t.Parallel()
 	_, db := catalog(t)
-	c := locationsClient{t: t, h: Stock{}.Locations(db.DB)}
+	c := newLocationsClient(t, Stock{}.Locations(db.DB))
 	before := c.get()
 	for _, key := range []string{"product[inventory_count]", "product[lock_version]", placementKey(0, "original"), placementKey(0, "id"), placementKey(0, "aisle"), placementKey(0, "_destroy"), placementKey(99, "aisle"), packInput(88, "units"), packInput(0, "id"), barcodeInput(99, 1, "code"), barcodeInput(0, 0, "id")} {
 		v := c.get()
 		v.Set("product[inventory_count]", "10")
 		v.Set(placementKey(0, "aisle"), "new")
 		r := webtest.Multipart(t, locationPath, v, webtest.File{Field: key, Name: "other.txt", ContentType: "text/plain"})
-		r.AddCookie(c.cookie)
-		w := httptest.NewRecorder()
-		c.h.ServeHTTP(w, r)
-		if w.Code != 400 {
-			t.Fatalf("file under %s: got %d", key, w.Code)
-		}
+		c.Do(r, 400)
 	}
 	after := c.get()
 	before.Del("authenticity_token")
@@ -168,7 +154,7 @@ func TestLocationEdits(t *testing.T) {
 	ctx, db := catalog(t)
 	var changes []StockChange
 	s := Stock{LabelAt: new(time.Time), OnChange: func(c StockChange) { changes = append(changes, c) }}
-	c := locationsClient{t: t, h: s.Locations(db.DB)}
+	c := newLocationsClient(t, s.Locations(db.DB))
 	const count = "product[inventory_count]"
 	v := c.get()
 	if v.Get(placementKey(0, "id")) != "1" || v.Get(placementKey(2, "id")) != "2" {
@@ -262,7 +248,7 @@ func TestRailsLocations(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	pg := testdb.Postgres(t)
 	ctx, db := catalog(t)
-	client := locationsClient{t: t, h: Stock{}.Locations(db.DB)}
+	client := newLocationsClient(t, Stock{}.Locations(db.DB))
 	v := client.get()
 	submitted := url.Values{}
 	for key, values := range v {

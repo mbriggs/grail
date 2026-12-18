@@ -49,13 +49,9 @@ func TestVerifiedSignup(t *testing.T) {
 	const origin = "http://campfire.example"
 	admin := signedIn(t, app, token)
 	guest := webtest.New(t, app, origin)
-	if got := guest.Get(verify, 302).Header().Get("Location"); got != path {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, guest.Get(verify, 302), path)
 	requestAddress := url.Values{"authenticity_token": {webtest.Token(t, guest.Get(path, 200))}, "email_address": {"no-mail@example.org"}}
-	if got := guest.Post(verify, requestAddress, 302).Header().Get("Location"); got != path {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, guest.Post(verify, requestAddress, 302), path)
 	settings := url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[verify_email_addresses]": {"0", "1"}}
 	admin.Post("/account", settings, 302)
 	rename := url.Values{"_method": {"PUT"}, "authenticity_token": settings["authenticity_token"], "account[name]": {"Team & Co"}}
@@ -73,9 +69,7 @@ func TestVerifiedSignup(t *testing.T) {
 	if err != nil || !account.VerifyEmailAddresses || account.Name != "Team & Co" {
 		t.Fatal(account, err)
 	}
-	if got := guest.Get(path, 302).Header().Get("Location"); got != verify {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, guest.Get(path, 302), verify)
 	guest.Get(path+"?verification_token=invalid", 302)
 	if bad := guest.Get("/join/invalid/email_verification", 404); bad.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("missing referrer policy on invalid invitation")
@@ -85,9 +79,7 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Fatal("invalid token did not prompt for a fresh link")
 	}
 	guest.Post("/join/invalid/email_verification", requestAddress, 404)
-	if got := admin.Get(verify, 302).Header().Get("Location"); got != "/" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, admin.Get(verify, 302), "/")
 	var message mailer.Message
 	sender := accounts.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
 	links, err := accounts.NewMailLinks(secret)

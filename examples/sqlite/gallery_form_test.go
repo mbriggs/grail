@@ -65,8 +65,8 @@ func TestGalleryForm(t *testing.T) {
 	post := func(version, body []string, status int) {
 		t.Helper()
 		w := s.Post(galleryPath+"?version=1", url.Values{"authenticity_token": {token}, "gallery": body, "version": version}, status)
-		if status == 303 && w.Header().Get("Location") != galleryPath {
-			t.Fatal(w.Header())
+		if status == 303 {
+			webtest.AssertRedirect(t, w, galleryPath)
 		}
 	}
 	v := []string{"1"}

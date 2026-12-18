@@ -5567,9 +5567,17 @@ followed the guest from `/` through 302 redirects to `/session/new` and
 room with two 302s. The room and first Turbo Stream post both returned
 200. The [setup check](examples/campfire/web/first_run_test.go) checks the same
 navigation and persisted Campfire, administrator, All Talk, Rooms::Open
-and mentions defaults. [Delivery](examples/campfire/web/messages_test.go)
-checks sanitized payloads and rollback. The Rails trace uses a format
-suffix and the Go test sends Accept. The two tests use different bodies.
+and mentions defaults. Both send the same HTML and Turbo Stream Accept
+header, sign out, try the wrong password and sign back in. The room must
+show the original message exactly once. [Delivery](examples/campfire/web/messages_test.go)
+separately checks sanitized payloads and rollback.
+
+Rails integration tests combine parameters with request headers and
+assert redirects on the last response. [webtest](web/webtest/README.md)
+keeps the request and response explicit. Form replaces hand encoding
+for POST and PATCH. AssertRedirect checks a single exact destination
+on the committed response. Campfire uses it in 26 places. Inventory
+shares the session cookie jar across HTML, JSON and multipart requests.
 
 The upstream first-run, session, password reset, welcome, invitation,
 user and room channel tests and one message create test passed locally.

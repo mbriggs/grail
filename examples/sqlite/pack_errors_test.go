@@ -3,7 +3,6 @@ package sqlite
 import (
 	"encoding/json"
 	"maps"
-	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
@@ -12,19 +11,17 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/net/html"
 )
 
 func (c locationsClient) postJSON(v url.Values, status int) map[string][]string {
 	c.t.Helper()
-	r := httptest.NewRequestWithContext(c.t.Context(), "POST", locationPath, strings.NewReader(v.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r := webtest.Form(c.t, "POST", locationPath, v)
 	r.Header.Set("Accept", "application/json")
-	r.AddCookie(c.cookie)
-	w := httptest.NewRecorder()
-	c.h.ServeHTTP(w, r)
-	if w.Code != status || w.Header().Get("Vary") != "Accept" {
-		c.t.Fatalf("want %d got %d: %v %s", status, w.Code, w.Header(), w.Body)
+	w := c.Do(r, status)
+	if w.Header().Get("Vary") != "Accept" {
+		c.t.Fatal(w.Header(), w.Body)
 	}
 	if status == 204 && w.Body.Len() == 0 {
 		return nil
@@ -145,15 +142,9 @@ func TestSubmittedErrors(t *testing.T) {
 	v.Set(placementKey(700000000, "aisle"), "East")
 	v.Set(packInput(1, "units"), "12")
 	v.Set(barcodeInput(1, 100000000, "code"), "0005")
-	r := httptest.NewRequestWithContext(t.Context(), "POST", locationPath, strings.NewReader(v.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r := webtest.Form(t, "POST", locationPath, v)
 	r.Header.Set("Accept", "image/png")
-	r.AddCookie(c.cookie)
-	w := httptest.NewRecorder()
-	c.h.ServeHTTP(w, r)
-	if w.Code != 406 {
-		t.Fatal(w.Code)
-	}
+	c.Do(r, 406)
 	check("4/0/Pair,Tray,Other/1:001,2:002,3:003/0/0")
 	c.postJSON(v, 204)
 	check("11/1/Tray,Other/2:002,3:003,2:0005/1/1")

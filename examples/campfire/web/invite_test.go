@@ -48,17 +48,13 @@ func TestInvitation(t *testing.T) {
 	if !strings.Contains(setup.Body.String(), path) {
 		t.Fatal("missing invitation")
 	}
-	if got := admin.Get(path, 302).Header().Get("Location"); got != "/" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, admin.Get(path, 302), "/")
 	guest := webtest.New(t, app, origin)
 	guest.Get("/join/invalid", 404)
 	fields := url.Values{"user[name]": {"Grace"}, "user[password]": {"secret123456"}, "user[email_address]": {"grace@example.org"}, "user[role]": {"administrator"}}
 	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
 	rejectOversizedAvatar(t, guest, path, fields)
-	if got := admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, setup)}}, 302).Header().Get("Location"); got != "/account/edit" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, setup)}}, 302), "/account/edit")
 	guest.Post(path, fields, 404)
 	guest.Get(path, 404)
 	// A verification requirement must not lock everyone out when mail is disabled.
@@ -89,8 +85,6 @@ func TestInvitation(t *testing.T) {
 	}
 	duplicate := webtest.New(t, app, origin)
 	fields.Set("authenticity_token", webtest.Token(t, duplicate.Get(path, 200)))
-	if got := duplicate.Post(path, fields, 302).Header().Get("Location"); got != "/session/new?email_address=grace%40example.org" {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, duplicate.Post(path, fields, 302), "/session/new?email_address=grace%40example.org")
 	duplicate.Get("/rooms/1", 302)
 }

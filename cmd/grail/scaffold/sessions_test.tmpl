@@ -60,7 +60,7 @@ func TestSessions(t *testing.T){
  if strings.Contains(client.Post("/session",values,401).Body.String(),"do not redisplay"){t.Fatal("password redisplayed")}
  values.Set("password","secret phrase")
  login:=client.Post("/session",values,303)
- if path:=login.Header().Get("Location");path!="/session"{t.Fatal(path)}
+ webtest.AssertRedirect(t,login,"/session")
  const name="__Host-session_token"
  first:=cookie(login,name)
  if !first.HttpOnly||!first.Secure||first.SameSite!=http.SameSiteLaxMode||first.Path!="/"{t.Fatal("bad cookie")}
@@ -72,7 +72,7 @@ func TestSessions(t *testing.T){
  values.Set("authenticity_token",csrf())
  values.Set("return_to","/session?tab=security")
  login=client.Post("/session",values,303)
- if path:=login.Header().Get("Location");path!="/session?tab=security"{t.Fatal(path)}
+ webtest.AssertRedirect(t,login,"/session?tab=security")
  current:=cookie(login,name)
  if current.Value==first.Value{t.Fatal("no rotation")}
  client.SetCookie(first)

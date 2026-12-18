@@ -142,8 +142,7 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 				for i := 2; i < 4; i++ {
 					id := fmt.Sprintf("mixed-%d-%d", round, i)
 					fields := url.Values{"authenticity_token": {csrf[i]}, "message[body]": {richPost(id)}, "message[client_message_id]": {id}}
-					r := httptest.NewRequest("POST", origin+room+"/messages", strings.NewReader(fields.Encode()))
-					r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+					r := webtest.Form(b, "POST", origin+room+"/messages", fields)
 					r.Header.Set("Accept", "text/vnd.turbo-stream.html")
 					requests[i] = r
 				}

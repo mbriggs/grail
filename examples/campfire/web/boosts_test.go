@@ -1,7 +1,6 @@
 package web_test
 
 import (
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -55,9 +54,7 @@ func TestBoostFrames(t *testing.T) {
 	client.Post(path, fields, 422)
 	fields.Set("boost[content]", "<em>yes</em>")
 	fields.Set("boost[booster_id]", "2")
-	if got := client.Post(path, fields, 303).Header().Get("Location"); got != path {
-		t.Fatal(got)
-	}
+	webtest.AssertRedirect(t, client.Post(path, fields, 303), path)
 	body := client.Get(path, 200).Body.String()
 	if !strings.Contains(body, `data-booster="1"`) || !strings.Contains(body, `&lt;em&gt;yes&lt;/em&gt;`) || strings.Contains(body, "authenticity_token") {
 		t.Fatal(body)
@@ -127,8 +124,7 @@ func TestBoostQueries(t *testing.T) {
 	fields := url.Values{"authenticity_token": {csrf}, "boost[content]": {"Thanks"}}
 	write := func(path string, code int) {
 		t.Helper()
-		r := httptest.NewRequest("POST", path, strings.NewReader(fields.Encode()))
-		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r := webtest.Form(t, "POST", path, fields)
 		r.Header.Set("Prefer", "return=minimal")
 		w := client.Do(r, code)
 		if w.Header().Get("Location") != "" || code == 204 && w.Body.Len() != 0 {

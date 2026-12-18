@@ -684,6 +684,7 @@ github.com/mbriggs/grail/internal/campfirepg.TestInvolvementSnapshot
 github.com/mbriggs/grail/params.TestCalendarInput
 github.com/mbriggs/grail/web.TestDateControl
 github.com/mbriggs/grail/web/webtest.TestSessions
+github.com/mbriggs/grail/web/webtest.TestAssertRedirect
 github.com/mbriggs/grail/web/webtest.TestCookieScope
 github.com/mbriggs/grail/web/webtest.TestFormToken
 github.com/mbriggs/grail/testdb.TestSQLite

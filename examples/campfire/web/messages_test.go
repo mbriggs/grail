@@ -96,8 +96,7 @@ func TestMessageDelivery(t *testing.T) {
 	}
 	post := func(status int) *httptest.ResponseRecorder {
 		fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "message[body]": {"<strong>Hi</strong><script>bad()</script>"}, "message[client_message_id]": {"123"}}
-		r := httptest.NewRequest("POST", "/rooms/1/messages", strings.NewReader(fields.Encode()))
-		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r := webtest.Form(t, "POST", "/rooms/1/messages", fields)
 		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
 		return client.Do(r, status)
 	}
@@ -223,8 +222,7 @@ func TestMessageAdministration(t *testing.T) {
 	edit := func(frame string, want int) []byte {
 		t.Helper()
 		fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}, "message[body]": {"stream edit"}}
-		r := httptest.NewRequest("PATCH", path, strings.NewReader(fields.Encode()))
-		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r := webtest.Form(t, "PATCH", path, fields)
 		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
 		if frame != "" {
 			r.Header.Set("Turbo-Frame", frame)
@@ -642,8 +640,7 @@ func TestMissingComposerRoom(t *testing.T) {
 		{"*/*", "text/html"}, {"text/vnd.turbo-stream.html", "text/vnd.turbo-stream.html"},
 	} {
 		fields := url.Values{"message[body]": {"Anyone?"}, "authenticity_token": {csrf}}
-		req := httptest.NewRequest("POST", "/rooms/1/messages", strings.NewReader(fields.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req := webtest.Form(t, "POST", "/rooms/1/messages", fields)
 		req.Header.Set("Accept", tc.accept)
 		got := client.Do(req, 404)
 		body := got.Body.String()
@@ -759,8 +756,7 @@ func checkMessageEditor(t *testing.T, author *webtest.Session, path string, atta
 			t.Fatal("saved message changed")
 		}
 		form := url.Values{"authenticity_token": {csrf}, "message[body]": {"\n" + raw}}
-		req := httptest.NewRequest("PATCH", path, strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req := webtest.Form(t, "PATCH", path, form)
 		body = check(req, 422)
 		if strings.Contains(body, raw) || strings.Contains(body, "Original") || !strings.Contains(body, ">\n\n&lt;/textarea&gt;&lt;script&gt;") || !strings.Contains(body, `aria-invalid="true"`) || !strings.Contains(body, "Enter a valid message.") {
 			t.Fatal("rejected source must stay escaped in the editor")

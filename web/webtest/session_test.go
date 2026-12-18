@@ -92,3 +92,44 @@ func TestCookieScope(t *testing.T) {
 		}
 	}
 }
+
+type redirectFailure struct {
+	testing.TB
+	message string
+}
+
+func (f *redirectFailure) Fatalf(format string, args ...any) {
+	f.message = fmt.Sprintf(format, args...)
+}
+
+func TestAssertRedirect(t *testing.T) {
+	const target = "/session?next=%2Fprivate"
+	for _, tc := range []struct {
+		code      int
+		locations []string
+		ok        bool
+	}{
+		{301, []string{target}, true},
+		{302, []string{target}, true},
+		{303, []string{target}, true},
+		{307, []string{target}, true},
+		{308, []string{target}, true},
+		{201, []string{target}, false},
+		{304, []string{target}, false},
+		{302, nil, false},
+		{302, []string{target, target}, false},
+		{302, []string{"/session?next=/private"}, false},
+	} {
+		w := httptest.NewRecorder()
+		for _, location := range tc.locations {
+			w.Header().Add("Location", location)
+		}
+		w.WriteHeader(tc.code)
+		w.Header().Set("Location", target) // Too late to change the redirect.
+		failure := &redirectFailure{TB: t}
+		webtest.AssertRedirect(failure, w, target)
+		if (failure.message == "") != tc.ok || strings.Contains(failure.message, "private") {
+			t.Errorf("status %d, %d locations: %q", tc.code, len(tc.locations), failure.message)
+		}
+	}
+}
