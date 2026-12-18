@@ -68,6 +68,10 @@ func (r ImportRun) publish(ctx context.Context, tx *sqlite.Tx, fields ...record.
 	if err := r.progress(ctx, tx, fields...); err != nil {
 		return err
 	}
+	return refreshImports(ctx, tx)
+}
+
+func refreshImports(ctx context.Context, tx *sqlite.Tx) error {
 	_, err := (cable.SQLite{DB: tx}).Broadcast(ctx, ImportTopic, []byte("refresh"))
 	return err
 }

@@ -90,7 +90,11 @@ func RetryImport(ctx context.Context, db *sql.DB, actor, id int64) (int64, error
 		if err != nil || r.Failure == "" {
 			return r, err
 		}
-		return ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set(""), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
+		r, err = ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set(""), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
+		if err != nil {
+			return ImportRun{}, err
+		}
+		return r, refreshImports(ctx, tx)
 	})
 }
 

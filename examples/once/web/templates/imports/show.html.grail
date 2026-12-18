@@ -3,7 +3,7 @@
 	{% if data.Failure != "" %}
 		<div class="panel__button">{% render "shared/translate", view.Reason(data.Failure) %}</div>
 		<h1 class="margin-none pad-inline-double">The import stopped</h1>
-		<p class="margin-none">{{ view.Reason(data.Failure).English }}</p>
+		<p class="margin-none" role="status" data-import-status="{{ data.Failure }}">{{ view.Reason(data.Failure).English }}</p>
 		<div class="flex align-center gap center">
 			{% render "shared/form", view.Submission(view.RetryPath(data.ID), "POST") do %}
 				<button class="btn btn--reversed">Try again</button>
@@ -14,11 +14,11 @@
 		<div class="panel__button">{% render "shared/translate", view.ProgressHelp() %}</div>
 		<h1 class="margin-none pad-inline-double">Bringing your conversations over</h1>
 		<div class="hearth--burning">{% render "imports/hearth" %}</div>
-		<p class="margin-none txt-subtle" role="status">
+		<p class="margin-none txt-subtle" role="status" data-import-status="running">
 			{% if data.RoomsTotal == 0 %}Reading the export…{% else %}
 				{{ data.RoomsImported }} of {{ view.RoomCount(data.RoomsTotal) }} done
 			{% end %}
 		</p>
-		<script type="module" src="/assets/import-progress.js"></script>
 	{% end %}
 </section>
+<script type="module" src="/assets/import-progress.js"></script>

@@ -1,6 +1,6 @@
 import {cable} from "./frames.js"
 
-const status = document.querySelector("[role=status]")
+const status = document.querySelector("[data-import-status]")
 const consumer = await cable.getConsumer()
 let fetching = false, dirty = false
 
@@ -16,8 +16,8 @@ async function refresh() {
       const response = await fetch(location.href, {cache:"no-store"})
       if (response.redirected || !response.ok) return location.reload()
       const doc = new DOMParser().parseFromString(await response.text(), "text/html")
-      const next = doc.querySelector("[role=status]")
-      if (!next) return location.reload()
+      const next = doc.querySelector("[data-import-status]")
+      if (next?.dataset.importStatus !== status.dataset.importStatus) return location.reload()
       status.textContent = next.textContent
       status.dataset.connected = ""
     }

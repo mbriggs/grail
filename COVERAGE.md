@@ -7060,11 +7060,13 @@ remains unverified.
 TestImportAdministration covers multipart forms, duplicate requests,
 retry, stalls and access. TestImportUpload streams a 2 MiB export past
 the 1 MiB attachment limit. Rejected streams leave the body unread.
-TestBrowserImports exercises a failed upload, unreadable archive, retry,
-replacement JSON export, room redirect and imported message in Chromium
-at 390 pixels wide. The test advances the SQLite worker explicitly.
-Removing delivery authorization
-by overlay let TestImportSubscription receive a queued refresh after
+TestBrowserImports reproduced a second tab stuck on an unreadable archive.
+Both Chromium tabs now follow a retry through processing and failure.
+TestStalledImport aborts enqueue to prove the refresh rolls back, then
+checks two retry requests publish once. The 390px browser run also covers
+failed upload, replacement JSON export, room redirect and imported message.
+Removing delivery authorization by overlay let TestImportSubscription
+receive a queued refresh after
 demotion. The import channel carries no record data.
 
 TestBrowserImports and a live Once system test uploaded the same Discord

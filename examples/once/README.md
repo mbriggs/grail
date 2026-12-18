@@ -189,7 +189,8 @@ import. The server checks administrator access again before saving.
 If the worker stops mid-import, the same queue job can resume as soon as
 its lease expires or is released. It skips committed messages. A separate
 job cannot take over a live import. Use **Try again** after a failure or
-ten minutes without progress.
+ten minutes without progress. Other connected tabs showing the stopped
+import follow the retry automatically.
 
 Successful imports remove the archive and return you to the first room.
 Failed imports keep the archive in the database for retry, including when

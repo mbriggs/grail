@@ -101,12 +101,23 @@ func TestStalledImport(t *testing.T) {
 	if err := first.progress(ctx, db); !errors.Is(err, errSuperseded) {
 		t.Fatal(err)
 	}
+	const refreshes = "grail_cable_messages WHERE topic='imports'"
+	if _, err := db.Exec("CREATE TRIGGER stop_retry BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'no retry'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RetryImport(ctx, db, 1, id); err == nil || !strings.Contains(err.Error(), "no retry") {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{refreshes: 0, "import_runs WHERE status='processing' AND updated_at=0": 1, "grail_jobs_pending": 1})
+	if _, err := db.Exec("DROP TRIGGER stop_retry"); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if got, err := RetryImport(ctx, db, 1, id); err != nil || got != id {
 			t.Fatal(got, err)
 		}
 	}
-	checkHistory(t, db, map[string]int{"grail_jobs_pending": 2})
+	checkHistory(t, db, map[string]int{"grail_jobs_pending": 2, refreshes: 1})
 	second, err := claimImport(ctx, db, id, 2)
 	if err != nil || second.Attempt != 2 {
 		t.Fatal(second, err)
