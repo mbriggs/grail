@@ -1,3 +1,28 @@
+// Read a real frame response, let a competing change reach the browser,
+// then wait until Turbo has applied the older response.
+export async function delayedFrame(frame, path, button, during) {
+  const read = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  await frame.page().route(path, async route => {
+    const response = await route.fetch()
+    read.resolve()
+    await release.promise
+    await route.fulfill({response})
+  }, {times:1})
+  const result = await frame.evaluateHandle(el => ({
+    loaded: new Promise(resolve => el.addEventListener("turbo:frame-load", () => resolve(), {once:true}))
+  }))
+  try {
+    await button.click()
+    await read.promise
+    await during()
+  } finally {
+    release.resolve()
+  }
+  await result.evaluate(r => r.loaded)
+  await result.dispose()
+}
+
 export async function messageAction(article, name) {
   await article.getByRole("button", {name:"Message options"}).click()
   const role = name === "Reply" ? "button" : "link"

@@ -1,6 +1,6 @@
 import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
-import {deleteFrom, messageAction} from "./actions.mjs"
+import {delayedFrame, deleteFrom, messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 
@@ -412,25 +412,14 @@ try {
   // its response reaches this tab after the live removal.
   await post.getByRole("link",{name:"Add a boost"}).click()
   await boost.waitFor()
-  const cancelRead = Promise.withResolvers()
-  const releaseCancel = Promise.withResolvers()
-  await tab.route("**/boosts", async route => {
-    const response = await route.fetch()
-    cancelRead.resolve()
-    await releaseCancel.promise
-    await route.fulfill({response})
-  }, {times:1})
-  await post.getByRole("link",{name:"Cancel"}).click()
-  await cancelRead.promise
-  try {
+  const editorFrame = post.locator("turbo-frame[id^=new_boost_message_]")
+  await delayedFrame(editorFrame, "**/boosts", post.getByRole("link",{name:"Cancel"}), async () => {
     await detail.locator(".boost-content").click()
     await detail.getByRole("button",{name:"Delete this boost"}).click()
     await detail.locator(".boost").waitFor({state:"detached"})
     await observed.locator(".boost").waitFor({state:"detached"})
     await post.locator(".boost").waitFor({state:"detached"})
-  } finally {
-    releaseCancel.resolve()
-  }
+  })
   await boost.waitFor({state:"detached"})
   assert.equal(await post.locator(".boost").count(),0)
   await detail.close()

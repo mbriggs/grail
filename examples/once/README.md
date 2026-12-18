@@ -553,8 +553,7 @@ Choose **Reply** beside a file to quote it.
 
 Choose **New boost** (+) for up to 16 characters. Start with a non-space
 character. A custom emoji counts as its full name including both colons.
-If someone has already
-reacted, choose **Add a boost** beside the reactions in the room or in
+If someone has already reacted, choose **Add a boost** beside the reactions in the room or in
 search results. Type `:` to find an emoji. Arrow keys change the
 selection, Enter or Tab inserts it, and Escape closes the list. Only the
 person who sent a boost can delete it. Select your reaction or press
@@ -807,6 +806,11 @@ position. Message and boost drafts stay attached for posts still
 in the authorized window. Missed edits and boosts refresh around the
 open draft. Drafts live in the page and are lost on reload. Removing
 a post also removes its open editor when the reader reconnects.
+
+In a connected room, Cable updates the boost list in commit order. A
+late form response closes only the submitted editor if its text still
+matches. Search results, standalone messages and disconnected rooms
+use the list returned by the server.
 
 For live edits and boosts, [Once](testdata/grail_scroll_test.rb) keeps
 the content below the change in place. The [room](web/assets/room.js)

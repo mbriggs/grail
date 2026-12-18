@@ -1,3 +1,5 @@
+import {delayedFrame} from "./actions.mjs"
+import {cableConnection} from "./connection.mjs"
 import {execFileSync} from "node:child_process"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
@@ -98,6 +100,45 @@ try {
   await draft.press("Escape")
   await draft.waitFor({state:"detached"})
   assert.equal(await addBoost.count(),0)
+
+  // Deliver each frame response after Cable has advanced past its snapshot.
+  const frame = article.locator("turbo-frame[id^=boosting_message_]")
+  await article.getByRole("button",{name:"Message options"}).click()
+  let laterID
+  const newer = article.locator(".boost-content").filter({hasText:"Later"})
+  const mine = article.locator(".boost-content").filter({hasText:"👍"})
+  await delayedFrame(frame, "**/boosts", article.getByRole("button",{name:"Thumbs up"}), async () => {
+    await mine.waitFor()
+    const response = await context.request.post(endpoint+"/boosts",{data:"Later"})
+    assert.equal(response.status(),201)
+    laterID = (await response.json()).id
+    await newer.waitFor()
+  })
+  assert.equal(await newer.count(),1)
+  await addBoost.click()
+  await draft.fill("Another idea")
+  await mine.click()
+  await delayedFrame(frame, "**/boosts/*", article.getByRole("button",{name:"Delete this boost"}), async () => {
+    await mine.waitFor({state:"detached"})
+    assert.equal((await context.request.delete(endpoint+"/boosts/"+laterID)).status(),204)
+    await newer.waitFor({state:"detached"})
+  })
+  assert.equal(await article.locator(".boost").count(),0)
+  assert.equal(await draft.inputValue(),"Another idea")
+  await delayedFrame(frame, "**/boosts", article.getByRole("button",{name:"Submit"}), async () => {
+    await article.locator(".boost-content").filter({hasText:"Another idea"}).waitFor()
+    await draft.fill("Next thought")
+  })
+  assert.equal(await draft.inputValue(),"Next thought")
+  await draft.press("Escape")
+  await draft.waitFor({state:"detached"})
+  // Without a subscription the form response must still refresh the list.
+  await cableConnection(room,"disconnect")
+  await article.locator(".boost-content").click()
+  await article.getByRole("button",{name:"Delete this boost"}).click()
+  await article.locator(".boost").waitFor({state:"detached"})
+  await cableConnection(room,"connect")
+  assert.equal(await article.locator(".boost").count(),0)
   const editPost = await context.request.patch(endpoint,{data:"Deployed 🚀!"})
   assert.equal(editPost.status(),200)
   assert.equal((await editPost.json()).body.plain_text,"Deployed 🚀!")

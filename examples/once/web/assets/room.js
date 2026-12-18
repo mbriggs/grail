@@ -49,6 +49,27 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   const editing = ".message__body-content--editing"
   const draftSelector = editing + ", .boost-form, .boost-draft"
 
+  // Cable delivers this room's boosts in commit order. A redirected
+  // form response can already be behind. Close only the submitted editor,
+  // leaving a newer draft intact even when the user deletes a boost.
+  // Offline rooms, search and standalone messages use the whole frame.
+  const submittedBoosts = new WeakMap()
+  timeline.addEventListener("turbo:submit-end", ({target, detail}) => {
+    if (detail.success && target.matches(".boost-form")) {
+      submittedBoosts.set(target, detail.formSubmission.body.get("boost[content]"))
+    }
+  }, {signal})
+  timeline.addEventListener("turbo:before-frame-render", event => {
+    if (!timeline.dataset.connected || !event.target.id.startsWith("boosting_message_")) return
+    event.detail.render = (current, incoming) => {
+      const input = current.querySelector(".boost-form input")
+      if (!input || !submittedBoosts.has(input.form)) return
+      const sent = submittedBoosts.get(input.form)
+      submittedBoosts.delete(input.form)
+      if (sent === input.value) input.closest("turbo-frame").replaceWith(incoming.querySelector(":scope > turbo-frame"))
+    }
+  }, {signal})
+
   // Turbo can remove a post before Cable delivers the deletion.
   const removals = new MutationObserver(changes => {
     for (const change of changes) {

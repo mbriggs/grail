@@ -6737,6 +6737,12 @@ boost system cases (37 assertions). A live Once check also accepted
 `Longer :campfire:` after completion bypassed maxlength. Grail checks
 the completed text in the form because the server rejects 17 characters.
 
+TestBrowserBots delayed frame responses past live additions and removals.
+The old frame lost a newer reaction. Resetting every editor also discarded
+a draft during deletion. The replay checks both races, edits during submit
+and deletion with Cable disconnected. Once passed 18 browser and bot
+controller cases with 130 assertions.
+
 ### Campfire message page costs
 
 On an M5 Pro, five samples of 30 authenticated in-process GETs each
