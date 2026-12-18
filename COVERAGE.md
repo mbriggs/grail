@@ -7011,11 +7011,14 @@ a second delivery overwriting a completed copy and broadcasting again.
 
 ### Campfire mention editing
 
-Both TestBrowserInlineEditor suites check standalone mentions and
-deleting and undoing the second mention around a custom emoji. SQLite
-also compares the signed references after save and reload. Changing
-only the last signature in the edit response failed that comparison.
-Live Once restored the repeated mention and resolved one recipient.
+The external run at 986cb4b7 failed TestBrowserInlineEditor. After
+End and Left, Backspace sometimes selected the mention. Chromium
+showed `node--selected` and all three original references. [Rails](examples/campfire/testdata/grail_composer_test.rb)
+and [Grail](examples/campfire/web/testdata/inline.mjs) now select the
+second mention explicitly, delete it with one Backspace and undo.
+Rails resolves one recipient. Grail checks the signed references
+around a custom emoji through save and reload. Changing only the
+last signature in the edit response failed that comparison.
 
 ### Campfire recent searches
 

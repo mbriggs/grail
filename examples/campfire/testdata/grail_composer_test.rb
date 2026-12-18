@@ -1,6 +1,28 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "Backspace removes one selected mention and undo restores both" do
+    sign_in "jz@37signals.com"
+    room = rooms(:designers)
+    mention = mention_attachment_for(:jason)
+    message = room.messages.create!(creator: users(:jz), body: "<p>Hello #{mention} and #{mention}!</p>")
+    join_room room
+    within_message message do
+      reveal_message_actions
+      find(".message__edit-btn").click
+      all("lexxy-editor .mention", count: 2).last.click
+      assert_selector ".node--selected .mention", count: 1
+      page.send_keys :backspace
+      assert_selector "lexxy-editor .mention", count: 1
+      page.send_keys [ RUBY_PLATFORM.include?("darwin") ? :command : :control, "z" ]
+      assert_selector "lexxy-editor .mention", count: 2
+      click_on "Save changes"
+      assert_no_selector "lexxy-editor"
+      assert_selector ".mention", count: 2
+    end
+    assert_equal [users(:jason)], message.reload.mentionees
+  end
+
   test "formatted text survives live delivery and history after an edit" do
     sign_in "jz@37signals.com"
     room = rooms(:designers)

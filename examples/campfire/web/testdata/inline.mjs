@@ -52,13 +52,18 @@ try {
   const edit = post.locator("lexxy-editor [contenteditable=true]")
   await edit.locator(mention).nth(1).waitFor()
   assert.deepEqual(await slots(edit),original)
-  await edit.press("End")
-  // Lexxy inserts a trailing space after a picked attachment.
-  await edit.press("ArrowLeft")
+  // Select the attachment itself. Backspace at a caret may just select it.
+  await edit.locator(mention).nth(1).click()
+  const selected = edit.locator("action-text-attachment.node--selected .mention")
+  await selected.waitFor()
+  assert.deepEqual(await slots(edit),original)
   await edit.press("Backspace")
   assert.deepEqual(await slots(edit),original.slice(0,2))
   await edit.press("ControlOrMeta+z")
   assert.deepEqual(await slots(edit),original)
+  // Undo also restores the node selection. Return to text before Home.
+  await edit.press("ArrowRight")
+  await selected.waitFor({state:"detached"})
   await edit.press("Home")
   await edit.pressSequentially("Edited ")
   await edit.press("Control+Enter")
