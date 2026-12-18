@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json/v2"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/once/chat"
@@ -17,16 +16,11 @@ func (c UnfurlLinks) actions() web.Actions {
 }
 
 func (c *UnfurlLinks) Create(ctx context.Context) (web.Response, error) {
-	object, err := web.JSONOrForm(c.Request, "")
+	input, err := web.JSONOrForm(c.Request, "")
 	if err != nil {
 		return nil, err
 	}
-	var address string
-	if object != nil {
-		err = json.Unmarshal(object["url"], &address)
-	} else {
-		address, err = web.FormText(c.Request, "url")
-	}
+	address, err := web.ParamText(input, "url")
 	if err != nil || strings.TrimSpace(address) == "" {
 		return web.Head(400), nil
 	}

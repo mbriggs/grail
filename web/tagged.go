@@ -48,7 +48,7 @@ func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T
 				values = r.MultipartForm.Value
 			}
 			var err error
-			next, err = FormEdit(r, selection)(old)
+			next, err = Edit(r, selection)(old)
 			if err != nil {
 				form.input = err.(model.Errors[T])
 			}

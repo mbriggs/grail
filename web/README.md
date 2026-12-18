@@ -217,28 +217,45 @@ invalidates it even when the field also contains valid text.
 Inside `web.Forms`, use `input, err := web.Permitted(r, fields)` for a new
 input. Declare optional fields as pointers to distinguish omitted values
 from explicit zeroes. For a partial update, call
-`edit := web.FormEdit(r, productFields)` and apply `next, err := edit(original)`
+`edit := web.Edit(r, productFields)` and apply `next, err := edit(original)`
 after loading and authorizing the row. Both use the parsed body, ignore
 query parameters, and reject files under permitted scalar names. See
 [Campfire settings](../examples/once/web/account.go) and
 [Stockroom updates](../examples/store/web/patch.go).
 
-For a write accepting both JSON and browser forms inside `web.Forms`,
-call `object, err := web.JSONOrForm(r, fields.Root())`. Return any error
-to the dispatcher. Invalid JSON or a missing object gives 400, a body
-over the limit gives 413 and unsupported media gives 415. JSON decoding
-rejects duplicate names, invalid UTF-8 and trailing values.
+### Accept JSON and forms on the same write
 
-- A nil object means a parsed form. Use `web.Permitted` or `web.FormEdit`.
-- For JSON, apply `fields.ApplyJSON(original, object)` to the authorized row.
-  [Campfire](../examples/once/web/push.go) requires a nested
-  `push_subscription` object. [Stockroom](../examples/store/web/patch.go)
-  passes `""` for a top-level object and checks its version before saving.
+Inside `web.Forms`, opt into JSON once and pass the result to the same
+helpers you use for browser forms. [Campfire](../examples/once/web/push.go)
+accepts either `push_subscription[endpoint]` in a form or `endpoint` inside
+a JSON object named `push_subscription`.
 
-For a form that accepts no files, `email, err := web.FormText(r, "email")`
-requires one text value in the parsed body. It ignores the query string
-and rejects any file part. An empty string is a value. Validate required
-content in the application.
+```go
+input, err := web.JSONOrForm(r, pushFields.Root())
+if err != nil {
+    return nil, err
+}
+sub, err := web.Permitted(input, pushFields)
+if err != nil {
+    return web.Head(400), nil
+}
+```
+
+The root argument selects a required JSON object. Pass `""` for the
+top level. Form names stay unchanged. The dispatcher returns 400 for
+malformed JSON or a missing object, 413 for an oversized request and
+415 for an unsupported media type. Duplicate JSON names, invalid UTF-8
+and trailing values fail parsing.
+
+- `web.ParamText(input, "url")` requires one string, allows empty text
+  and rejects NULs or any uploaded file.
+- `web.ParamInt64(input, "version")` requires a JSON integer or a
+  single decimal form value. [Stockroom](../examples/store/web/patch.go)
+  checks the version separately from `web.Edit(input, productFields)`.
+
+For form-only handlers, pass `r` directly to these helpers.
+
+### Read an upload
 
 Inside `web.Forms`, `header, ok := web.SingleFile(r, "draft", 4096)`
 accepts at most one file up to 4096 bytes. Check `ok` first. A nil

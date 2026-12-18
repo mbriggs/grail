@@ -92,8 +92,8 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  form.Error="Try again later."
  return signInPage.Render(c,form,http.StatusTooManyRequests),nil
  }
- email,emailErr:=web.FormText(r, "email_address")
- password,passwordErr:=web.FormText(r, "password")
+ email,emailErr:=web.ParamText(r, "email_address")
+ password,passwordErr:=web.ParamText(r, "password")
  form.Error="Check your email address and password."
  if emailErr!=nil||passwordErr!=nil{return signInPage.Render(c,form,http.StatusBadRequest),nil}
  token,err:=domain.SignIn(ctx,c.DB,email,password,sessionCookie.Token(r))

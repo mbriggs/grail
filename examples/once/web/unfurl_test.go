@@ -30,7 +30,7 @@ func TestUnfurlLink(t *testing.T) {
 	send("{}", 303)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
 	csrf = webtest.Token(t, client.Get("/users/me/profile", 200))
-	for _, body := range []string{"{}", `{"url":" "}`, `{"url":1}`, `{"url":"a","url":"b"}`, `{"url":"a"}{}`} {
+	for _, body := range []string{"{}", `{"url":" "}`, `{"url":1}`, `{"url":null}`, `{"url":"a\u0000b"}`, `{"url":"a","url":"b"}`, `{"url":"a"}{}`} {
 		send(body, 400)
 	}
 	send(`{"url":"http://127.0.0.1/"}`, 204)

@@ -13,37 +13,49 @@ import (
 	"github.com/mbriggs/grail/params"
 )
 
-// JSONOrForm accepts application/json or a parsed browser form. Use it
-// inside FormProtection on writes, after the request body has been bounded.
-// For JSON, root names a required nested object. Pass "" for the whole
-// object. For a form the result is nil, nil and the parsed fields remain
-// available to Permitted, FormEdit or FormText. Query values never participate.
-func JSONOrForm(r *http.Request, root string) (map[string]json.RawMessage, error) {
+// Input is a parsed write body. Pass it in place of a form request to
+// Permitted, Edit, ParamText or ParamInt64. Query values never participate.
+type Input struct {
+	form   *http.Request
+	object map[string]json.RawMessage
+}
+
+func inputOf[B *http.Request | Input](body B) Input {
+	if r, ok := any(body).(*http.Request); ok {
+		return Input{form: r}
+	}
+	return any(body).(Input)
+}
+
+// JSONOrForm accepts application/json or a parsed browser form inside
+// FormProtection. For JSON, root names a required nested object. Pass ""
+// for the whole object. Form names retain their original brackets.
+func JSONOrForm(r *http.Request, root string) (Input, error) {
 	if Token(r) == "" || r.Method == http.MethodGet || r.Method == http.MethodHead {
-		return nil, errors.New("web: JSONOrForm requires a write inside FormProtection")
+		return Input{}, errors.New("web: JSONOrForm requires a write inside FormProtection")
 	}
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
-		return nil, ErrUnsupportedMediaType
+		return Input{}, ErrUnsupportedMediaType
 	}
 	switch media {
 	case "application/x-www-form-urlencoded", "multipart/form-data":
-		return nil, nil
+		return Input{form: r}, nil
 	case JSON:
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			return nil, err
+			return Input{}, err
 		}
 		object, ok := params.JSONObject(body)
 		if ok && root != "" {
 			object, ok = params.JSONObject(object[root])
 		}
 		if !ok {
-			return nil, ErrInvalidJSON
+			return Input{}, ErrInvalidJSON
 		}
-		return object, nil
+		return Input{object: object}, nil
 	default:
-		return nil, ErrUnsupportedMediaType
+		return Input{}, ErrUnsupportedMediaType
 	}
 }
 
@@ -53,14 +65,46 @@ var (
 	ErrUnsupportedMediaType = errors.New("web: expected JSON or form data")
 )
 
-// FormText reads one text field from a parsed, file-free form body.
-// It ignores the query string and rejects missing, repeated, invalid UTF-8
-// or NUL-containing values. An explicitly empty string is valid.
-func FormText(r *http.Request, name string) (string, error) {
-	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
-		return "", errors.New("web: unexpected file in text form")
+// ParamText reads one string from a file-free form or JSON object.
+// It rejects missing, repeated, invalid UTF-8 or NUL-containing values.
+// An explicitly empty string is valid.
+func ParamText[B *http.Request | Input](body B, name string) (string, error) {
+	in := inputOf(body)
+	if r := in.form; r != nil {
+		if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+			return "", errors.New("web: unexpected file in text form")
+		}
+		return params.Scalar[string](r.PostForm[name])
 	}
-	return params.Scalar[string](r.PostForm[name])
+	var text *string
+	if json.Unmarshal(in.object[name], &text) != nil || text == nil {
+		return "", ErrInvalidJSON
+	}
+	return params.Scalar[string]([]string{*text})
+}
+
+// ParamInt64 reads one signed decimal form field or JSON integer.
+// It rejects quoted JSON numbers and file parts under the same name.
+func ParamInt64[B *http.Request | Input](body B, name string) (int64, error) {
+	in := inputOf(body)
+	if r := in.form; r != nil {
+		if r.MultipartForm != nil && len(r.MultipartForm.File[name]) != 0 {
+			return 0, errors.New("web: unexpected file in integer field")
+		}
+		if len(r.PostForm[name]) != 1 {
+			return 0, errors.New("web: expected one integer field")
+		}
+		return parseInteger(r.PostForm[name][0])
+	}
+	return parseInteger(string(in.object[name]))
+}
+
+func parseInteger(raw string) (int64, error) {
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, errors.Unwrap(err) // Omit the submitted value from NumError.
+	}
+	return n, nil
 }
 
 // FormIDs reads a repeated field such as "user_ids[]" from the parsed
@@ -86,18 +130,23 @@ func FormIDs(r *http.Request, name string) ([]int64, error) {
 	return ids, nil
 }
 
-// Permitted reads a new input from a parsed form body. Fields omitted by
-// the client keep their zero values. Use pointer fields to track omission.
-func Permitted[T any](r *http.Request, fields params.Selection[T]) (T, error) {
+// Permitted reads a new value from a parsed form or JSONOrForm input.
+// Omitted fields keep their zero values. Use pointers to track omission.
+func Permitted[T any, B *http.Request | Input](body B, fields params.Selection[T]) (T, error) {
 	var zero T
-	return FormEdit(r, fields)(zero)
+	return Edit(body, fields)(zero)
 }
 
-// FormEdit returns a partial edit to apply to an authorized record during
+// Edit returns a partial edit to apply to an authorized record during
 // this request. Call after Forms has parsed the body. Query parameters
 // never participate. A file under a selected scalar key rejects the edit.
-func FormEdit[T any](r *http.Request, fields params.Selection[T]) func(T) (T, error) {
+func Edit[T any, B *http.Request | Input](body B, fields params.Selection[T]) func(T) (T, error) {
+	in := inputOf(body)
 	return func(old T) (T, error) {
+		r := in.form
+		if r == nil {
+			return fields.ApplyJSON(old, in.object)
+		}
 		if r.MultipartForm != nil {
 			return fields.ApplyMultipart(old, r.MultipartForm)
 		}

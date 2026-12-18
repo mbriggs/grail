@@ -42,7 +42,7 @@ func (c *EmailVerifications) Show(context.Context) (linkForm, error) {
 func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	target := r.URL.EscapedPath()
-	raw, err := web.FormText(r, "email_address")
+	raw, err := web.ParamText(r, "email_address")
 	address, normalizeErr := accounts.NormalizeEmail(raw)
 	if err != nil || normalizeErr != nil || !mailer.ValidAddress(address) {
 		return c.redirectAlert(target, "Enter an email address like name@example.com.")

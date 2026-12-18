@@ -48,7 +48,7 @@ func (c *Controller) ReturnTo(fallback string) string {
 			target = query.Get("return_to")
 		}
 	default:
-		target, _ = FormText(r, "return_to")
+		target, _ = ParamText(r, "return_to")
 	}
 	if LocalPath(target) {
 		return target

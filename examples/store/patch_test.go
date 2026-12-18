@@ -63,6 +63,7 @@ func TestProductPatch(t *testing.T) {
 	for _, body := range []string{
 		`[]`, `null`, `{"version":0,"inventory_count":2,"` + "\xff" + `":0}`,
 		`{"inventory_count":2}`, `{"version":null,"inventory_count":2}`,
+		`{"version":"0","inventory_count":2}`, `{"version":0.0,"inventory_count":2}`,
 		`{"version":0,"name":"Tea","\u006eame":"Coffee"}`,
 		`{"version":0,"version":1,"inventory_count":1}`,
 		`{"version":0,"inventory_count":1}{}`, `{"version":0,`,

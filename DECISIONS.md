@@ -305,16 +305,10 @@ keep the submitted version separate and check presence for explicit zero
 over a computed insert default. A failed Apply returns the original value.
 Check the error before saving.
 
-[Stockroom](examples/store/web/patch.go) uses `web.FormEdit` and `ApplyJSON`
-with the same permitted fields. `web.FormEdit` picks `ApplyMultipart` or
-`Apply` from the parsed request. [Campfire](examples/once/web/account.go)
-uses `web.Permitted` to apply that same edit to a zero value. This keeps
-HTTP out of params and removes the transport choice from five actions.
-Both applications use `params.JSONObject` to reject duplicate JSON keys
-before taking the lock. Stockroom passes a flat object. Campfire also
-decodes the named subscription object. This moves the strict decoder
-out of the example without changing generated records, database queries
-or the existing form path. JSON decode costs and build size are unmeasured.
+[Stockroom](examples/store/web/patch.go) passes the permitted edit into
+the transaction. [Campfire](examples/once/web/account.go) applies its
+selection to a zero value with `web.Permitted`. Both keep HTTP out of
+params. See [D116](#d116-how-does-a-write-accept-json-and-forms).
 
 Stockroom applies the parsed values to the version-checked row inside
 the transaction. This holds the lock during scalar conversion but avoids a
@@ -3267,20 +3261,22 @@ and Campfire exercise rotation. Omitting the CSRF reset fails
 
 ### D116. How does a write accept JSON and forms?
 
-Rails dispatch parses JSON before Once permits subscription fields or
-requires a link URL. Grail leaves the wire format explicit. A handler
-inside form protection can opt into `web.JSONOrForm`. Push registration
-requires a nested object. Link previews and Stockroom patches use the
-top level. Stockroom checks the edit version separately and formats its
-own errors. Form-only endpoints keep their existing input contract.
+Rails parses the body before Once permits subscription fields or
+requires a link URL. Inside form protection, `web.JSONOrForm` makes that
+choice explicit. Its result and ordinary parsed form requests work with
+`Permitted`, `Edit`, `ParamText` and `ParamInt64`. A direct request reads
+only form fields. JSON keeps its native types. Applications still choose
+the JSON root, authorize records, check versions and format errors.
 
-This removes 25 net lines across three handlers. Web gains 50 lines,
-one function and two input errors. The helper leaves application policy,
-query parameters and record loading alone. Generated code and SQL are
-unchanged. Build, binary and allocation costs are unmeasured.
-`TestJSONOrForm` checks malformed input and chunked limits.
-`TestFailureAfterRollback` checks that a joined cleanup failure still
-reaches the reporter.
+This removes the format branches from Campfire push registration,
+link previews and Stockroom patches, plus Stockroom’s version parser.
+The three workflows shed 32 lines. Web gained 49 production lines,
+an input type and an integer reader. Scaffold calls changed names with
+no extra lines. No SQL or generated record changes. A nested JSON edit
+kept 18 allocations on success and 21 on a bad field. The web archive
+grew by 19,676 bytes on Go 1.27.5 darwin/arm64. Rebuild time unmeasured.
+`TestJSONOrForm` checks parsing and limits. `TestJSONOrFormEdit` checks
+the same allowlist, omitted values and atomic failures in both formats.
 
 ### D117. How does a worker deliver account mail?
 

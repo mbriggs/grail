@@ -158,25 +158,13 @@ func (c *productsController) Edit(ctx context.Context) (web.Response, error) {
 	return c.editPage(&productEditor{Form: form, Version: strconv.FormatInt(product.LockVersion, 10)}, http.StatusOK), nil
 }
 
-func editVersion(r *http.Request) (int64, bool) {
-	if r.MultipartForm != nil && len(r.MultipartForm.File["version"]) != 0 {
-		return 0, false
-	}
-	values := r.PostForm["version"]
-	if len(values) != 1 {
-		return 0, false
-	}
-	v, err := strconv.ParseInt(values[0], 10, 64)
-	return v, err == nil && v >= 0
-}
-
 func (c *productsController) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0)
 }
 
 func (c *productsController) Update(ctx context.Context) (web.Response, error) {
-	version, ok := editVersion(c.Request)
-	if !ok {
+	version, err := web.ParamInt64(c.Request, "version")
+	if err != nil || version < 0 {
 		return web.RenderText(c.Copy.Text("Invalid edit version.")+"\n", http.StatusBadRequest), nil
 	}
 	return c.save(ctx, version)
@@ -229,8 +217,8 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 }
 
 func (c *productsController) Destroy(ctx context.Context) (web.Response, error) {
-	version, ok := editVersion(c.Request)
-	if !ok {
+	version, err := web.ParamInt64(c.Request, "version")
+	if err != nil || version < 0 {
 		return web.RenderText("Invalid edit version.\n", http.StatusBadRequest), nil
 	}
 	product, err := inventory.Products.Destroy(ctx, c.DB, c.ResourceID, version)

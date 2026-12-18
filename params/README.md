@@ -21,7 +21,7 @@ var listingFields = params.Tagged[listingEdit]("item").Must()
 ```
 
 After body parsing, call `edit, err := web.Permitted(r, listingFields)`
-for a new value or `edit, err := web.FormEdit(r, listingFields)(old)`
+for a new value or `edit, err := web.Edit(r, listingFields)(old)`
 to preserve omitted fields. The keys are `item[name]`, `item[quantity]`
 and `item[photo]`. Check file size before opening an upload. An empty
 file chooser leaves the previous value alone.

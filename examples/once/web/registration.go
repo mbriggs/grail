@@ -51,7 +51,7 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 		fields = verifiedFields
 	}
 	initial := registrationInput{Registration: accounts.Registration{Email: c.VerifiedEmail}}
-	input, err := web.FormEdit(c.Request, fields)(initial)
+	input, err := web.Edit(c.Request, fields)(initial)
 	if err != nil {
 		return c.redirectAlert(c.FormPath(), accounts.ErrRegistration.Error())
 	}

@@ -49,7 +49,7 @@ func (c *CustomStyles) Edit(ctx context.Context) (stylePage, error) {
 }
 
 func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
-	css, err := web.FormText(c.Request, "account[custom_styles]")
+	css, err := web.ParamText(c.Request, "account[custom_styles]")
 	if err != nil {
 		return web.Head(400), nil
 	}

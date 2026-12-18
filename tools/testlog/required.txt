@@ -577,6 +577,8 @@ github.com/mbriggs/grail/web.TestSharedUploadLimit
 github.com/mbriggs/grail/web.TestMultipartEdit
 github.com/mbriggs/grail/web.TestTaggedEdit
 github.com/mbriggs/grail/web.TestJSONOrForm
+github.com/mbriggs/grail/web.TestJSONOrFormEdit
+github.com/mbriggs/grail/web.TestParamInt64
 github.com/mbriggs/grail/params.TestRepeatedAndMalformedScalars
 github.com/mbriggs/grail/record.TestSavepointCleanup
 github.com/mbriggs/grail/record.TestTracedTransaction

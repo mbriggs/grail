@@ -76,8 +76,8 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if !allowed {
 		return c.rejectLogin(ctx, http.StatusTooManyRequests, "")
 	}
-	email, emailErr := web.FormText(r, "email_address")
-	password, passwordErr := web.FormText(r, "password")
+	email, emailErr := web.ParamText(r, "email_address")
+	password, passwordErr := web.ParamText(r, "password")
 	if emailErr != nil || passwordErr != nil {
 		return c.rejectLogin(ctx, http.StatusBadRequest, email)
 	}
@@ -92,7 +92,7 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
-	endpoint, _ := web.FormText(c.Request, "push_subscription_endpoint")
+	endpoint, _ := web.ParamText(c.Request, "push_subscription_endpoint")
 	if err := accounts.SignOut(ctx, c.DB, sessionCookie.Token(c.Request), endpoint); err != nil {
 		return nil, err
 	}

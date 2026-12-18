@@ -8016,3 +8016,9 @@ tags let a forged admin checkbox through and failed TestTaggedForm.
 An independent shop using public guides passed four multipart cases
 including invalid redisplay. Its initial Valid(nil) compile error led
 to a typed empty-errors example in the params guide.
+
+[JSON and form binding](DECISIONS.md#d116-how-does-a-write-accept-json-and-forms)
+passed 27 application race tests, including four Chromium cases.
+The generated shop passed on both engines. Once’s push registration and
+unfurl controllers passed 24 tests with 96 assertions. Applying JSON
+to a zero record erased an omitted count and failed TestJSONOrFormEdit.

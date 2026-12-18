@@ -57,7 +57,7 @@ func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 
 func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	email, err := web.FormText(r, "email_address")
+	email, err := web.ParamText(r, "email_address")
 	if err != nil {
 		return requestResetPage.Render(c, linkForm{Action: resetPath, Error: "Check your email address."}, http.StatusBadRequest), nil
 	}
@@ -100,7 +100,7 @@ func (c *PasswordResets) linkFailure(err error) (web.Response, error) {
 }
 
 func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
-	password, err := web.FormText(c.Request, "password")
+	password, err := web.ParamText(c.Request, "password")
 	if err != nil {
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)
 	}

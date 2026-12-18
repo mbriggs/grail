@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
@@ -23,7 +22,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 		issues.AddBase("invalid", message)
 		return patchFailure(format, status, issues)
 	}
-	object, err := web.JSONOrForm(r, "")
+	input, err := web.JSONOrForm(r, "")
 	switch err {
 	case web.ErrInvalidJSON:
 		return rejectPatch(400, "Invalid product edit."), nil
@@ -33,19 +32,11 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 	default:
 		return nil, err
 	}
-	version, valid := editVersion(r)
-	edit := web.FormEdit(r, productFields)
-	if object != nil {
-		version, err = strconv.ParseInt(string(object["version"]), 10, 64)
-		valid = err == nil && version >= 0
-		edit = func(row inventory.Product) (inventory.Product, error) {
-			return productFields.ApplyJSON(row, object)
-		}
-	}
-	if !valid {
+	version, err := web.ParamInt64(input, "version")
+	if err != nil || version < 0 {
 		return rejectPatch(400, "Invalid edit version."), nil
 	}
-	_, err = inventory.PatchProduct(ctx, c.DB, c.ResourceID, version, edit)
+	_, err = inventory.PatchProduct(ctx, c.DB, c.ResourceID, version, web.Edit(input, productFields))
 	if err != nil {
 		if !report.Single(err) {
 			return nil, err

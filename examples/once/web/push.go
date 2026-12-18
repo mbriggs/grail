@@ -43,16 +43,11 @@ func (c *PushSubscriptions) Index(ctx context.Context) (devicePage, error) {
 
 func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	object, err := web.JSONOrForm(r, pushFields.Root())
+	input, err := web.JSONOrForm(r, pushFields.Root())
 	if err != nil {
 		return nil, err
 	}
-	var sub accounts.PushSubscription
-	if object != nil {
-		sub, err = pushFields.ApplyJSON(sub, object)
-	} else {
-		sub, err = web.Permitted(r, pushFields)
-	}
+	sub, err := web.Permitted(input, pushFields)
 	if err != nil {
 		return web.Head(400), nil
 	}

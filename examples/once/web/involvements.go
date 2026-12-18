@@ -21,7 +21,7 @@ func (c *Involvements) Show(ctx context.Context) (chat.Involvement, error) {
 }
 
 func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
-	mode, err := web.FormText(c.Request, "involvement")
+	mode, err := web.ParamText(c.Request, "involvement")
 	if err != nil {
 		return web.Head(400), nil
 	}

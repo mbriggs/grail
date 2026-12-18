@@ -56,7 +56,7 @@ func (c *Searches) Index(ctx context.Context) (results, error) {
 }
 
 func (c *Searches) Create(ctx context.Context) (web.Response, error) {
-	raw, err := web.FormText(c.Request, "q")
+	raw, err := web.ParamText(c.Request, "q")
 	if err != nil {
 		return web.Head(400), nil
 	}

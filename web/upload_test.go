@@ -158,7 +158,7 @@ func TestMultipartEdit(t *testing.T) {
 		flag := web.Checkbox(&f, active, "Active", old.Active)
 		f.CheckMultipart(r.MultipartForm)
 		got, err := selection.ApplyMultipart(old, r.MultipartForm)
-		if edited, editErr := web.FormEdit(r, selection)(old); edited != got || (editErr == nil) != (err == nil) {
+		if edited, editErr := web.Edit(r, selection)(old); edited != got || (editErr == nil) != (err == nil) {
 			t.Fatalf("form edit = %+v, %v, want %+v, %v", edited, editErr, got, err)
 		}
 		input, inputErr := web.Permitted(r, selection)
@@ -298,7 +298,7 @@ func TestFormText(t *testing.T) {
 		if tc.file != "" {
 			r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{tc.file: {{Filename: "photo"}}}}
 		}
-		got, err := web.FormText(r, "name")
+		got, err := web.ParamText(r, "name")
 		if got != tc.want || (err == nil) != tc.valid {
 			t.Errorf("%+v: %q, %v", tc, got, err)
 		}
@@ -435,12 +435,8 @@ func TestJSONOrForm(t *testing.T) {
 			web.Failure(w, r, err)
 			return
 		}
-		if obj == nil {
-			if r.PostForm.Get("name") != "tea" {
-				t.Fatal("lost form body")
-			}
-		} else if string(obj["name"]) != `"tea"` {
-			t.Fatal("wrong JSON object", obj)
+		if name, err := web.ParamText(obj, "name"); err != nil || name != "tea" {
+			t.Fatal("wrong body value", name, err)
 		}
 		w.WriteHeader(204)
 	}), 2048)
@@ -469,4 +465,83 @@ func TestJSONOrForm(t *testing.T) {
 	r := webtest.Multipart(t, "/", url.Values{"name": {"tea"}})
 	r.Header.Set("X-CSRF-Token", token)
 	client.Do(r, 204)
+}
+
+func TestJSONOrFormEdit(t *testing.T) {
+	type item struct {
+		Name  string `form:"name"`
+		Count int64  `form:"count"`
+		Admin bool
+	}
+	fields := params.Tagged[item]("item").Must()
+	handler := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			w.Header().Set("Token", web.Token(r))
+			return
+		}
+		if r.Header.Get("Content-Type") == web.JSON {
+			if _, err := web.Permitted(r, fields); err == nil {
+				t.Fatal("form-only action accepted JSON")
+			}
+		}
+		input, err := web.JSONOrForm(r, fields.Root())
+		if err != nil {
+			t.Fatal(err)
+		}
+		version, err := web.ParamInt64(input, "version")
+		if err != nil || version != 0 {
+			t.Fatal(version, err)
+		}
+		old := item{Name: "old", Count: 7}
+		edited, err := web.Edit(input, fields)(old)
+		created, createErr := web.Permitted(input, fields)
+		if err != nil {
+			if createErr == nil || edited != old || created != (item{}) {
+				t.Fatal("partial assignment")
+			}
+			w.WriteHeader(422)
+			return
+		}
+		if createErr != nil || created != (item{Name: "tea"}) || edited != (item{Name: "tea", Count: 7}) {
+			t.Fatal(created, edited, createErr)
+		}
+		w.WriteHeader(204)
+	}))
+	client := webtest.New(t, handler, "https://shop.example")
+	token := client.Get("/", 200).Header().Get("Token")
+	for _, tc := range []struct {
+		media, body string
+		status      int
+	}{
+		{web.JSON, `{"item":{"name":"tea","version":0,"admin":true}}`, 204},
+		{web.JSON, `{"item":{"name":"tea","version":0,"count":"7"}}`, 422},
+		{"application/x-www-form-urlencoded", "item[name]=tea&version=0&item[admin]=1", 204},
+		{"application/x-www-form-urlencoded", "item[name]=tea&version=0&item[count]=bad", 422},
+	} {
+		r := httptest.NewRequest("POST", "/?version=2&item[count]=99", strings.NewReader(tc.body))
+		r.Header.Set("Content-Type", tc.media)
+		r.Header.Set("X-CSRF-Token", token)
+		client.Do(r, tc.status)
+	}
+	form := url.Values{"version": {"0"}, "item[name]": {"tea"}}
+	for key, status := range map[string]int{"photo": 204, "item[name]": 422} {
+		r := webtest.Multipart(t, "/", form, webtest.File{Field: key, Name: "photo.png"})
+		r.Header.Set("X-CSRF-Token", token)
+		client.Do(r, status)
+	}
+}
+
+func TestParamInt64(t *testing.T) {
+	r := httptest.NewRequest("POST", "/?version=5", nil)
+	for _, values := range [][]string{nil, {"0", "1"}, {" 0"}, {"private"}, {"9223372036854775808"}} {
+		r.PostForm = url.Values{"version": values}
+		if n, err := web.ParamInt64(r, "version"); err == nil || n != 0 || strings.Contains(err.Error(), "private") {
+			t.Fatal(values, n, err)
+		}
+	}
+	r.PostForm = url.Values{"version": {"0"}}
+	r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{"version": {{Filename: "v"}}}}
+	if _, err := web.ParamInt64(r, "version"); err == nil {
+		t.Fatal("accepted a file collision")
+	}
 }
