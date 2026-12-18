@@ -11,11 +11,29 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
     live = css_select(selector).sole
     assert_includes live.text, "Shared card"
     assert_not_includes live.to_html, "authenticity_token"
+    get room_messages_url(room)
+    assert_response :success
+    tag = response.headers.fetch("ETag")
     sign_in :jz
     assert_not users(:jz).administrator?
     get room_messages_url(room)
     assert_response :success
     assert_equal live.to_html, css_select(selector).sole.to_html
+    get room_messages_url(room), headers: { "If-None-Match" => tag }
+    assert_response :not_modified
+    assert_empty response.body
+
+    users(:david).update!(name: "Renamed author")
+    get room_messages_url(room), headers: { "If-None-Match" => tag }
+    assert_response :success
+    assert_select "#{selector} .message__author", text: "Renamed author"
+    fresh = response.headers.fetch("ETag")
+    assert_not_equal tag, fresh
+
+    room.memberships.find_by!(user: users(:jz)).destroy!
+    assert_raises(ActiveRecord::RecordNotFound) do
+      get room_messages_url(room), headers: { "If-None-Match" => fresh }
+    end
   end
 
   test "a rotated phone photo reserves portrait space before the preview loads" do
@@ -84,6 +102,14 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
       boosts = cards[i - 2].css(".boost")
       assert_equal authors.map(&:id), boosts.map { |boost| boost["data-boost-delete-booster-id-value"].to_i }
     end
+    get room_messages_url(room, before: posts[42])
+    assert_response :success
+    tag = response.headers.fetch("ETag")
+    assert_equal posts[2..41].map(&:id), css_select(".message[data-message-id]").map { |card| card["data-message-id"].to_i }
+    get room_messages_url(room, after: posts[42]), headers: { "If-None-Match" => tag }
+    assert_response :success
+    assert_not_equal tag, response.headers.fetch("ETag")
+    assert_equal posts[43..82].map(&:id), css_select(".message[data-message-id]").map { |card| card["data-message-id"].to_i }
     posts[42].destroy!
     get room_at_message_path(room, posts[42])
     assert_response :success

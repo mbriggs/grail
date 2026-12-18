@@ -14,6 +14,7 @@ internal/campfirepg.TestFileLimitAndRollback examples/campfire/web.TestLargeMess
 internal/campfirepg.TestWorkerReport examples/campfire/cmd/worker.TestWorkerReport
 internal/campfirepg.TestSettingPairs examples/campfire/web.TestAccountSwitches
 internal/campfirepg.TestTimelineAccess examples/campfire/chat.TestHistoryAccess examples/campfire/web.TestTimelineAccess
+# Rails shares identical cards across members. Check access before returning 304.
 internal/campfirepg.TestTimelineRevalidation examples/campfire/web.TestMessageHistory examples/campfire/web.TestMessageCards
 internal/campfirepg.TestMessageEditFrame examples/campfire/web.TestMessageEditFrame
 internal/campfirepg.TestMessageEditRollback examples/campfire/web.TestMessageEditRollback
@@ -59,7 +60,8 @@ internal/campfirepg/web.TestEditDocument examples/campfire/web.TestMessageEditFr
 internal/campfirepg/web.TestTurboChangeRenderFailure examples/campfire/web.TestTurboChangeRenderFailure examples/campfire/web.TestMessageAdministration
 internal/campfirepg/web.TestDocumentHead examples/campfire/web.TestDocumentHead examples/campfire/web.TestRoomPublication examples/campfire/web.TestPagePolicy examples/campfire/web.TestRegistrationAssets
 internal/campfirepg/web.TestListDocuments examples/campfire/web.TestMessageCards examples/campfire/web.TestSearches examples/campfire/web.TestSearchDocuments
-internal/campfirepg/web.TestMessageViewParity examples/campfire/web.TestMessageCards examples/campfire/web.TestMessageHistory
+# Retire the comparison between prototype renderers. Keep byte-sensitive validators and shared partial checks.
+internal/campfirepg/web.TestMessageViewParity examples/campfire/web.TestMessageCards examples/campfire/web.TestMessageHistory examples/campfire/web.TestSharedMessageViews examples/campfire/web.TestMessageFiles
 internal/campfirepg/web.TestTimelineTemplateValidators examples/campfire/web.TestTimelineDuringReload examples/campfire/web.TestMessageCards
 internal/campfirepg/web.TestRoomDocument examples/campfire/web.TestRoomPublication examples/campfire/web.TestWelcome
 

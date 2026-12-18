@@ -83,7 +83,7 @@ func TestTimelineAccess(t *testing.T) {
 	const path = "/rooms/1/messages"
 	// Session, BEGIN, authorized messages, all boosts, COMMIT. A denied
 	// page checks membership instead of loading boosts and rolls back.
-	get := func(target, tag string, status int) *httptest.ResponseRecorder {
+	get := func(target, tag string, status int, calls int64) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest("GET", target, nil)
 		if tag != "" {
@@ -91,24 +91,25 @@ func TestTimelineAccess(t *testing.T) {
 		}
 		take()
 		w := client.Do(req, status)
-		if n := take(); n != 5 {
-			t.Errorf("%s (%d) used %d calls, want 5", target, status, n)
+		if n := take(); n != calls {
+			t.Errorf("%s (%d) used %d calls, want %d", target, status, n, calls)
 		}
 		return w
 	}
 	check := func(messages, boosts int) string {
 		t.Helper()
-		page := get(path, "", 200)
+		page := get(path, "", 200, 5)
 		body := page.Body.String()
 		if strings.Count(body, `<article class="message"`) != messages || strings.Count(body, `id="boost_`) != boosts {
 			t.Fatalf("expected %d messages and %d boosts", messages, boosts)
 		}
 		tag := page.Header().Get("ETag")
-		if tag == "" || get(path, tag, 304).Header().Get("ETag") != tag {
+		if tag == "" || get(path, tag, 304, 5).Header().Get("ETag") != tag {
 			t.Fatal("missing or unstable history validator")
 		}
-		get(path+"/1", "", 200)
-		get(path+"/1/edit", "", 200)
+		get(path+"/1", "", 200, 5)
+		// The editor reads only the authorized source and skips boosts.
+		get(path+"/1/edit", "", 200, 4)
 		return tag
 	}
 	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'private message','first',1)"); err != nil {
@@ -122,12 +123,13 @@ func TestTimelineAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	tag := check(40, 40)
-	get(path+"?around=101,100,3", "", 200)
+	get(path+"?around=101,100,3", "", 200, 5)
 	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
 		t.Fatal(err)
 	}
-	denied := get(path, tag, 404)
-	get(path+"?around=101,100,3", tag, 404)
+	denied := get(path, tag, 404, 5)
+	get(path+"?around=101,100,3", tag, 404, 5)
+	get(path+"/1/edit", "", 404, 4)
 	if denied.Header().Get("ETag") != "" || strings.Contains(denied.Body.String(), "private message") {
 		t.Fatal("revoked viewer received message data")
 	}
@@ -157,6 +159,7 @@ func TestMessageHistory(t *testing.T) {
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT i,1,1,'body','same', (i-1)/2 FROM n ORDER BY i DESC`)
 	ids := regexp.MustCompile(`<article class="message" id="message_([0-9]+)"`)
+	pages := map[string]string{}
 	check := func(query string, start int) string {
 		t.Helper()
 		page := client.Get(path+query, 200)
@@ -174,6 +177,10 @@ func TestMessageHistory(t *testing.T) {
 		if tag == "" || page.Header().Get("Cache-Control") != "private, no-cache" {
 			t.Fatal(page.Header())
 		}
+		if prior, ok := pages[tag]; ok && prior != html {
+			t.Fatalf("%s reused a timeline validator for different content", query)
+		}
+		pages[tag] = html
 		return tag
 	}
 	for _, tc := range []struct{ anchor, start, end int }{

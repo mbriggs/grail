@@ -8501,14 +8501,14 @@ and passed alone with the same binary and timeout.
 
 ### Campfire history access and revalidation
 
-Before the fix, TestHistoryAccess admitted a banned reader on all five
-page shapes after session lookup. SQLite now checks active membership
-in the history snapshot. TestMessageCards checks boost changes and
-revocation with a current ETag. TestTimelineDuringReload caught an
-overlay that read the latest card template mid-request, returning 200
-instead of 304. Targeted SQLite and PostgreSQL timeline tests passed
-under race. Once cached response and fragment tests passed all 173
-assertions across 27 cases.
+TestHistoryAccess checks active membership in all five history snapshots.
+[Rails Campfire](examples/campfire/testdata/grail_room_routes_test.rb) and
+TestMessageCards reuse the author's ETag for a second member, refresh
+after an author edit and reject a revoked member. The prototype's
+viewer-specific validators retire with its per-viewer menus.
+TestMessageHistory caught an overlay hashing only the first byte across
+cursor pages. TestTimelineDuringReload caught one that changed templates
+mid-request. SQLite and PostgreSQL timeline tests passed under race.
 
 ### Room grants and cleanup
 
@@ -8573,7 +8573,8 @@ transaction failed the stale permalink check. Once passed 17 room,
 welcome and pagination tests with 103 assertions.
 
 SQLite TestTimelineAccess counted five calls including BEGIN and COMMIT
-for one plain post and for 40 posts with 40 boosts. A per-post boost
+for one plain post and for 40 posts with 40 boosts. Editing skips boosts
+and takes four calls, including when access is revoked. A per-post boost
 lookup overlay raised both the 200 and 304 paths to 44 calls. Membership
 removal returned 404 without an ETag even with the last valid tag.
 
