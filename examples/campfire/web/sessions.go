@@ -77,10 +77,10 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !allowed {
-		return c.rejectLogin(ctx, http.StatusTooManyRequests, "")
-	}
 	email, emailErr := web.ParamText(r, "email_address")
+	if !allowed {
+		return c.rejectLogin(ctx, http.StatusTooManyRequests, email)
+	}
 	password, passwordErr := web.ParamText(r, "password")
 	if emailErr != nil || passwordErr != nil {
 		return c.rejectLogin(ctx, http.StatusBadRequest, email)

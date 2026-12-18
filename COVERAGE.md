@@ -7658,6 +7658,11 @@ and allocation deltas unmeasured.
 
 ### Browser compatibility and sign-in
 
+The Rails setup trace supplied cache counts 10 and 11 to exercise both
+sides of the sign-in limit with the test environment’s null cache.
+TestSessions caught the missing email on HTTP 429. Campfire retains one
+escaped address, omits the password and gives a distinct retry hint.
+
 Once's session suite and a frozen-clock probe at one hour and one second
 later passed (5 runs, 13 assertions). TestSessionActivity replays the
 PostgreSQL refresh, rollback, revocation and ban outcomes on SQLite,

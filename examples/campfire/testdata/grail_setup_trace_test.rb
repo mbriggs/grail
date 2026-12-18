@@ -1,6 +1,20 @@
 require "test_helper"
 
 class GrailSetupTraceTest < ActionDispatch::IntegrationTest
+  test "rejected sign-in retains only the email on both responses" do
+    credentials = { email_address: "a&b@example.org", password: "never redisplay" }
+    SessionsController.cache_store.stubs(:increment).returns(10, 11)
+    [:unauthorized, :too_many_requests].each do |status|
+      post session_url, params: credentials
+      assert_response status
+      assert_select "input[name=email_address]" do |fields|
+        assert_equal credentials[:email_address], fields.first["value"]
+      end
+      assert_select "[role=alert]", text: "Too many requests or unauthorized."
+      assert_not_includes response.body, credentials[:password]
+    end
+  end
+
   test "a profile form left open across logout cannot change the user" do
     sign_in :david
     get user_profile_url

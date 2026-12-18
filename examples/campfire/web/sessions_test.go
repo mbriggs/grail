@@ -150,6 +150,16 @@ func TestSessions(t *testing.T) {
 	if body := client.Post("/session", values, 429).Body.String(); !strings.Contains(body, `name="return_to" value="/users/me/profile?tab=security"`) {
 		t.Fatal("rate limit lost the return path")
 	}
+	values.Set("email_address", "a&b@example.org")
+	values.Set("password", "never redisplay")
+	body := client.Post("/session", values, 429).Body.String()
+	if !strings.Contains(body, `value="a&amp;b@example.org"`) || strings.Contains(body, "never redisplay") || !strings.Contains(body, "Try again later.") {
+		t.Fatal("rate limit should retain the escaped email and retry hint only")
+	}
+	values.Add("email_address", "other@example.org")
+	if body := client.Post("/session", values, 429).Body.String(); strings.Contains(body, "@example.org") {
+		t.Fatal("ambiguous email redisplayed")
+	}
 }
 
 func checkLinkFailure(t *testing.T, db *sql.DB, client *webtest.Session, path, route string, fields url.Values, secrets ...string) {
