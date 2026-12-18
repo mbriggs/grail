@@ -31,7 +31,7 @@
 </template>
 <template id="picked-file">
 	<div>
-		<button type="button"><span class="file-thumbnail"></span><bdi></bdi> ×</button>
+		<button type="button"><span class="file-thumbnail"></span><bdi><span></span><span></span></bdi> ×</button>
 	</div>
 </template>
 {% render "shared/form", view.Submission(data.Action, "POST") do %}

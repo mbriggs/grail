@@ -305,6 +305,14 @@ func TestBrowserMessageSounds(t *testing.T) {
 
 func TestBrowserMessageFiles(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Run("file picker", func(t *testing.T) {
+		db, token, _ := twoReaders(t)
+		runRoomBrowser(t, db, "file-picker", token)
+	})
+	t.Run("upload and manage", messageFiles)
+}
+
+func messageFiles(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	ctx := t.Context()
 	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)

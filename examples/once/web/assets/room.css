@@ -274,7 +274,9 @@ main > form[inert] { opacity: .6 }
 }
 #picked-files button { white-space: nowrap; padding: .4rem .75rem }
 #picked-files button:has(.file-thumbnail) { padding: .2rem; border-radius: 1em }
-#picked-files bdi { display: inline-block; vertical-align: bottom; max-width: 13ch; overflow: hidden; text-overflow: ellipsis }
+#picked-files bdi { display: inline-flex; vertical-align: bottom; max-width: 13ch }
+#picked-files bdi span { overflow: hidden; text-overflow: ellipsis }
+#picked-files bdi span:last-child { flex: none; max-width: 65% }
 .file-thumbnail { display: block; width: 15ch; aspect-ratio: 5 / 4; margin-bottom: .25rem; border: 1px solid var(--line); border-radius: .85em; overflow: hidden }
 .file-thumbnail img { width: 100%; height: 100%; object-fit: cover }
 .file-thumbnail:empty::before { content: ""; display: block; height: 100%; background: currentColor; mask: url(/assets/attachment.svg) center / 50% no-repeat }

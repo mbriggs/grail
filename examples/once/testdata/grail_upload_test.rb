@@ -12,4 +12,23 @@ class GrailUploadTest < ApplicationSystemTestCase
     assert_selector ".composer__file", count: 1
     assert_selector ".composer__file", text: "moon"
   end
+
+  test "long filenames keep their extension visible" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    Dir.mktmpdir do |dir|
+      files = %w[csv pdf].map do |ext|
+        path = File.join(dir, "Quarterly report for international accounts.final.#{ext}")
+        File.write(path, "draft")
+        path
+      end
+      find("input[type=file][data-action~='composer#filePicked']", visible: :all).set(files)
+    end
+    assert_selector ".composer__file-caption", count: 2
+    all(".composer__file-caption").zip(%w[csv pdf]).each do |caption, ext|
+      assert_equal ext, caption.find("span:last-child").text
+      assert caption.evaluate_script("this.firstElementChild.scrollWidth > this.firstElementChild.clientWidth")
+      assert caption.evaluate_script("this.lastElementChild.getBoundingClientRect().right <= this.getBoundingClientRect().right + 1")
+    end
+  end
 end

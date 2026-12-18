@@ -359,7 +359,11 @@ function pendingFile(file, limit) {
   const button = node.querySelector("button")
   button.setAttribute("aria-label", "Remove " + file.name)
   button.title = file.name
-  button.querySelector("bdi").textContent = file.name
+  const [stem, extension] = button.querySelector("bdi").children
+  const dot = file.name.lastIndexOf(".")
+  const split = dot > 0 ? dot : file.name.length
+  stem.textContent = file.name.slice(0, split)
+  extension.textContent = file.name.slice(split)
   const thumbnail = button.querySelector(".file-thumbnail")
   let url
   if (file.type.startsWith("audio/")) {
