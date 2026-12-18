@@ -610,8 +610,9 @@ Choose **Reply** beside a file to quote it.
 Choose **New boost** (+) for up to 16 characters. Start with a non-space
 character. A custom emoji counts as its full name including both colons.
 If someone has already reacted, choose **Add a boost** beside the reactions in the room or in
-search results. Type `:` to find an emoji. Arrow keys change the
-selection, Enter or Tab inserts it, and Escape closes the list. Only the
+search results. Type `:` to find an emoji. Up and Down stop at the
+first and last suggestions. Enter or Tab inserts the selection.
+Escape closes the list. Press Escape again to cancel the boost. Only the
 person who sent a boost can delete it. Select your reaction or press
 Enter to reveal its delete button. Select the portrait to visit the
 author’s profile. Signed avatar links require sign-in on the first

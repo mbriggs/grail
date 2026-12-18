@@ -1,6 +1,24 @@
 require "application_system_test_case"
 
 class GrailScrollTest < ApplicationSystemTestCase
+  test "boost suggestions open below when there is space and stop at the ends" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    within_message messages(:third) do
+      reveal_message_actions
+      click_on "New boost"
+      fill_in "boost[content]", with: ":camp"
+      assert_selector "[role=option]", count: 2
+      input = find_field("boost[content]")
+      assert_operator find("[role=listbox]").native.rect.y, :>, input.native.rect.y
+      first, last = all("[role=option]").map { |item| item[:id] }
+      [[:up, first], [:down, last], [:down, last], [:up, first]].each do |key, id|
+        input.send_keys key
+        assert_equal id, input["aria-activedescendant"]
+      end
+    end
+  end
+
   test "reconnecting keeps the conversation when both visible edges were deleted" do
     sign_in "jz@37signals.com"
     room = rooms(:designers)

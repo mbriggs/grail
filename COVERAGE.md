@@ -6015,6 +6015,18 @@ far as needed on focus and resize. TestBrowserComposer checks both boost
 links, the pending input, the loaded form and the composer. Removing the
 resize listener reproduced y=574. Real phone keyboards remain unverified.
 
+The [Rails browser probe](examples/once/testdata/grail_scroll_test.rb)
+checked both ends of the boost suggestion list and placement below the
+field. TestBrowserComposer caught Arrow Up wrapping to the last option.
+[TestBrowserBoostPrompt](examples/once/web/testdata/boost-prompt.mjs)
+checks both edges and Escape in isolation.
+In a 390 × 430 Chromium viewport with the field at y=30, the old menu
+started at y=−34. It now starts at y=51 and flips above the field near
+the composer. The focused test, RoomPeople and Search passed with
+`-race`. Recheck `go test -race -count=1 -run '^TestBrowserComposer$' ./examples/once/web`
+with Chromium. The 30-second deadline killed the script under load.
+A Playwright trace reached the mention picker after the boost checks.
+
 Once's skip link put the next Tab inside the main area in live Chromium.
 Grail's main element also wraps the sidebar. The room link targets the
 message list directly. TestBrowserComposer checks first focus and the next

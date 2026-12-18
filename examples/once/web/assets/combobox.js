@@ -46,7 +46,14 @@ export function combobox(input, suggestions, choose, cancel) {
         menu.append(item)
       }
       if (menu.firstElementChild) {
-        if (prompt) menu.classList.add("lexxy-prompt-menu--visible")
+        if (prompt) {
+          menu.classList.add("lexxy-prompt-menu--visible")
+          menu.removeAttribute("data-above")
+          const results = menu.closest("#search-results")
+          const bottom = results?.getBoundingClientRect().bottom ??
+            document.querySelector("#composer")?.getBoundingClientRect().top ?? innerHeight
+          menu.toggleAttribute("data-above", menu.getBoundingClientRect().bottom > Math.min(bottom, visualViewport.height))
+        }
         input.setAttribute("aria-expanded", "true")
         select(menu.firstElementChild)
       }
@@ -63,9 +70,12 @@ export function combobox(input, suggestions, choose, cancel) {
       if (selected || pending && !pending.signal.aborted) close()
       else cancel?.()
     } else if (!selected) return
-    else if (event.key === "ArrowDown") select(selected.nextElementSibling || menu.firstElementChild)
-    else if (event.key === "ArrowUp") select(selected.previousElementSibling || menu.lastElementChild)
-    else if (event.key === "Enter" || event.key === "Tab") insert(selected)
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const down = event.key === "ArrowDown"
+      const next = down ? selected.nextElementSibling : selected.previousElementSibling
+      if (next) select(next)
+      else if (!prompt) select(down ? menu.firstElementChild : menu.lastElementChild)
+    } else if (event.key === "Enter" || event.key === "Tab") insert(selected)
     else return
     event.preventDefault()
     event.stopPropagation()

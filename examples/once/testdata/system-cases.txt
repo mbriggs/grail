@@ -35,5 +35,5 @@ unfurling_links 18 | LinkPreview | Quoted image URL in an intercepted preview
 unread_rooms 8,31,58,73 | Presence | Read ordering, late notices, same-second posts and sidebar refresh
 uploading_files 9,20,33 | MessageFiles | Abort transport, enforce size before upload and refuse one file
 uploading_files 43,52 | MessageFiles | Revoke only the sender’s membership, delete a room or end the session while uploading. Verify the surviving room has no post
-using_custom_emoji 8,23,42 | Composer | Pick emoji in composer and boost and close menu
+using_custom_emoji 8,23,42 | Composer,BoostPrompt | Pick emoji in composer and boost, navigate suggestions and dismiss the menu
 using_custom_emoji 61,75,88 | Campfire | Add and remove stickers, translate simultaneous size and type errors, block invalid names before upload and retain the selected file on a duplicate name

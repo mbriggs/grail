@@ -123,9 +123,8 @@ func TestBrowserDelivery(t *testing.T) {
 	runRoomBrowser(t, db, "delivery", token, second)
 }
 
-func TestBrowserComposer(t *testing.T) {
-	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db, token, second := twoReaders(t)
+func addPromptEmojis(t *testing.T, db *sql.DB) {
+	t.Helper()
 	ctx := t.Context()
 	icon, err := os.ReadFile("assets/campfire-icon.png")
 	if err != nil {
@@ -136,6 +135,27 @@ func TestBrowserComposer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestBrowserBoostPrompt(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	addPromptEmojis(t, db)
+	streams := web.LoadMessageStreams()
+	for i := range 24 {
+		draft := chat.Draft{Body: fmt.Sprintf("Post %d", i)}
+		if _, err := draft.Publish(t.Context(), db, 1, 1, streams.Append); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runRoomBrowser(t, db, "boost-prompt", token)
+}
+
+func TestBrowserComposer(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	addPromptEmojis(t, db)
+	ctx := t.Context()
 	// Start with stored Trix markup, bypassing the current editor and write path.
 	archive, err := (chat.RoomChange{Type: chat.Open, Name: "Archive"}).Save(ctx, db, 1, 0)
 	if err != nil {
