@@ -121,6 +121,10 @@ func TestBrowserMissedMessages(t *testing.T) {
 func TestBrowserDelivery(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
+	users := accounts.Users
+	if _, err := users.Where(users.ID.Eq(1)).UpdateAll(t.Context(), db, users.Name.Set("J$Z$ $constructor$")); err != nil {
+		t.Fatal(err)
+	}
 	runRoomBrowser(t, db, "delivery", token, second)
 }
 

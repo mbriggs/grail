@@ -6492,15 +6492,22 @@ When the POST committed but its reply was lost, reconnecting left an
 already delivered draft ready to send again. TestBrowserDelivery reproduced
 the same failure on a fresh room visit. Chromium checks untouched, replaced
 and retyped drafts, plus a warning after revisiting a failed send.
+With a 503 held while a second tab typed, reloading that tab showed the
+failed post in place of its newer draft. The same two-window Rails probe
+kept the new text. TestBrowserDelivery checks the recovered copy in the
+sending tab and the newer saved draft after both tabs reload.
 Switching rooms with two posts queued and dropping the first request
 left only that post recoverable. The second reached the original room.
 An overlay that compared only the final text erased the retyped
 draft and failed the test. TestBrowserMessageFiles caught a size refusal clearing
-an earlier upload warning. All nine Once sending cases passed 82
-assertions. Once reconciles pending elements without restoring text
+an earlier upload warning. The Once sending and composer suites passed
+23 cases with 198 assertions. Once reconciles pending elements without restoring text
 into the composer. The Rails composer probe kept strikethrough on an
 offline send. The previous Grail build lost it even before the response.
-TestBrowserDelivery checks both states and tab-local previews.
+TestBrowserDelivery checks both states and tab-local previews. The
+PostgreSQL fixture’s login-only draft lifetime and combined file/text
+retry can retire. Rails keeps drafts by room across logins and sends
+files separately. Grail also scopes drafts to the signed-in user.
 
 Rails Campfire’s ComposerController starts text separately from its
 file loop. [Holding the first upload](examples/campfire/testdata/grail_composer_test.rb)

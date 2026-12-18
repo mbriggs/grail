@@ -866,7 +866,8 @@ the formatted message and asks before replacing newer work. **Dismiss**
 removes the pending copy.
 
 If a send fails while the composer is empty, Campfire can put the text
-back for you. Campfire clears that automatic copy when it sees the
+back for you. If another tab has saved a newer draft, the recovered text
+stays in the sending tab. Campfire clears that automatic copy when it sees the
 delivered message, even after reopening the room. Editing the text,
 choosing **Restore draft** or dismissing the warning keeps the draft.
 A rejected file shows its size error beside its name. A delivery

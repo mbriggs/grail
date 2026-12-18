@@ -96,12 +96,12 @@ function composerDraft(key, editor, status) {
   if (saved) editor.setAttribute("value", recovery?.submitted ?? saved)
   editor.addEventListener("lexxy:change", () => {
     if (editor.value !== recovery?.submitted) recovery = null
-    save()
+    save(Boolean(recovery))
   })
-  function save(ifCurrent = false) {
+  function save(automatic) {
     storage(store => {
-      if (ifCurrent && store.getItem(key) !== saved) return
-      // Another tab may have saved a newer draft while this one sent.
+      // Only user edits can replace a newer draft from another tab.
+      if (automatic && store.getItem(key) !== saved) return
       if (editor.isBlank) {
         if (store.getItem(key) === saved) store.removeItem(key)
         saved = null

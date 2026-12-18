@@ -17,6 +17,38 @@ try {
   // A server error keeps the draft. A successful response must not
   // erase edits made while the submission was in flight.
   const path = "**/rooms/1/messages"
+  const literal = "sed 's/a/$&/' and echo $'b' and $$ and $` and $messageTimestamp$ end"
+  // This tab's empty composer doesn't mean the shared draft is empty.
+  const sibling = await context.newPage()
+  const otherField = sibling.locator("#composer [contenteditable=true]")
+  const respond = Promise.withResolvers()
+  await nextPost(tab, path, async route => {
+    await respond.promise
+    await route.fulfill({status:503})
+  })
+  await field.pressSequentially(literal)
+  await field.press("Enter")
+  try {
+    await empty()
+    await sibling.goto(url+"/rooms/1")
+    await otherField.waitFor()
+    assert.equal(await otherField.textContent(),"")
+    await otherField.pressSequentially("Newer draft")
+    await tab.waitForFunction(() => localStorage.getItem("composer-draft-1-1")?.includes("Newer draft"))
+  } finally {
+    respond.resolve()
+  }
+  const failedText = tab.locator(".message--failed .lexxy-content")
+  assert.equal(await failedText.textContent(),literal)
+  await restored(literal)
+  await sibling.reload()
+  await otherField.waitFor()
+  assert.equal(await otherField.textContent(),"Newer draft")
+  await sibling.close()
+  await room(1)
+  await restored("Newer draft")
+  await tab.locator(".message--failed").getByRole("button",{name:"Dismiss"}).click()
+  await field.press("ControlOrMeta+a")
   await nextPost(tab, path, route => route.fulfill({status:503}))
   await field.pressSequentially("Keep me")
   await restored("Keep me")
@@ -113,14 +145,13 @@ try {
     await route.continue()
   })
   const pending = tab.locator("[data-pending-message]")
-  const literal = "sed 's/a/$&/' and echo $'b' and $$ and $` and $messageTimestamp$ end"
   await field.press("ControlOrMeta+a")
   await field.pressSequentially(literal)
   await field.press("Enter")
   const peer = await browser.newContext()
   try {
     await pending.waitFor()
-    assert.equal(await pending.locator(".message__author").textContent(),"Ada")
+    assert.equal(await pending.locator(".message__author").textContent(),"J$Z$ $constructor$")
     assert.equal(await pending.locator(".lexxy-content").textContent(),literal)
     const id = await pending.getAttribute("data-client-message-id")
     await empty()
