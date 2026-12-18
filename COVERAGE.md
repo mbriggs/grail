@@ -6600,6 +6600,10 @@ creation requests. The transaction still checks current policy.
 Campfire owns the threshold and membership policy. One projection replaces
 two full-record reads on edit. Filtering sends no requests and still
 requires rendering the entire active directory.
+[Rails Campfire](examples/campfire/testdata/grail_people_test.rb) partitions
+closed room members before rendering. Grail orders the same groups in SQL.
+TestBrowserRoomPeople caught the missing divider and checks it follows the
+visible groups. Both browsers retained a selection made by filtering for RENÉE.
 
 ### Campfire sounds
 

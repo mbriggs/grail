@@ -14,6 +14,12 @@
   }
 }
 
+/* Separate current members from other people, even in a filtered list. */
+.room-access [data-member]:not([hidden]) ~ :nth-child(1 of [data-person]:not([data-member], [hidden])) {
+  border-block-start: 1px solid var(--color-border-darker);
+  padding-block-start: var(--block-space);
+}
+
 .room-access .switch__input {
   position: absolute;
   inset: 0;

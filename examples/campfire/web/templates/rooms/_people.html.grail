@@ -16,7 +16,7 @@
 			<script type="module" src="/assets/room-people.js"></script>
 		{% end %}
 		{% for user in data.People %}
-			<li data-person class="flex align-center gap margin-none">
+			<li data-person{% if user.Selected && data.Error == "" %} data-member{% end %} class="flex align-center gap margin-none">
 				<figure class="avatar flex-item-no-shrink" style="--avatar-size: 4ch"><img src="{{ user.AvatarPath }}" alt="" loading="lazy"></figure>
 				<strong class="overflow-ellipsis">{{ user.Name }}</strong>
 				<hr class="separator" aria-hidden="true">

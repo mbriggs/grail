@@ -1,0 +1,22 @@
+require "application_system_test_case"
+
+class GrailPeopleTest < ApplicationSystemTestCase
+  test "closed room edit separates members and keeps selections while filtering" do
+    18.times do |i|
+      User.create!(name: "Person #{i}", email_address: "person#{i}@example.com", password: "secret123456")
+    end
+    guest = User.create!(name: "Renée O'Neil", email_address: "renee@example.com", password: "secret123456")
+    sign_in "david@37signals.com"
+    visit edit_rooms_closed_path(rooms(:designers))
+    within "[data-filter-target=list]" do
+      assert_selector "li + hr.full-width + li", count: 1
+      assert_no_selector "li:has(input:not(:checked)) ~ li:has(input:checked)"
+    end
+    fill_in "search", with: "RENÉE"
+    assert_selector "[data-filter-target=list] li", count: 1, text: guest.name
+    find("li", text: guest.name).find("label").click
+    fill_in "search", with: ""
+    assert_selector "[data-filter-target=list] li", minimum: 21
+    assert_selector "input[value='#{guest.id}']:checked", visible: :all
+  end
+end
