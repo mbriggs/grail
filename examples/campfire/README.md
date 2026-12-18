@@ -667,8 +667,10 @@ Removal ends sessions, releases the email address for a new signup and
 removes shared room memberships. Campfire disconnects the member’s room
 tabs. If a pending text message reaches the server after removal, the
 sender sees the sign-in page and the message stays unpublished.
-Direct conversations and past messages survive. The account must retain
-an active administrator.
+Direct conversations and past messages survive. Select a former member’s
+avatar on a message to see their name, portrait and departure notice.
+Their profile no longer offers a direct conversation or a sign-in link.
+The account must retain an active administrator.
 
 Open **People** in the room menu to find a member. Select their name
 to see their profile and start or reopen a direct conversation. The
@@ -678,7 +680,8 @@ blocks writes from public addresses recorded on those sessions. This
 also affects other people sharing a public address. Configure trusted
 proxies before deploying behind a reverse proxy. Sessions that predate
 address tracking have no recorded address. Bans preserve device
-subscriptions for a later unban. Deactivation removes them.
+subscriptions for a later unban. Deactivation removes them. Only
+administrators can open a banned member’s profile to lift the ban.
 
 Run the worker to remove messages and broadcast the removals. Until then
 the messages remain visible. **Remove ban** allows a fresh sign-in.

@@ -162,7 +162,9 @@ func TestPeopleVisibility(t *testing.T) {
 	member.SetCookie(signInForTest(t, db))
 	_, err = db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<500)
  INSERT INTO users(name,email_address,password_digest,status)
- SELECT 'Zed',n||'@example.org','private',CASE n WHEN 499 THEN 'banned' ELSE 'active' END FROM seq`)
+ SELECT 'Zed',n||'@example.org','private',CASE n WHEN 499 THEN 'banned' ELSE 'active' END FROM seq;
+ INSERT INTO users(name,email_address,password_digest,status,bio)
+ VALUES('Departed','private@example.org','private','deactivated','Former bio')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,6 +190,10 @@ func TestPeopleVisibility(t *testing.T) {
 	member.Get("/account/users?page=0", 404)
 	member.Get("/account/users?page=1&page=2", 404)
 	member.Get("/users/501", 404)
+	for _, client := range []*webtest.Session{member, admin} {
+		checkDepartedProfile(t, client, "/users/503", "Departed")
+		client.Get("/users/504", 404)
+	}
 	if html := member.Get("/users/1", 200).Body.String(); strings.Contains(html, "@example.org") || strings.Contains(html, "/ban") {
 		t.Fatal("leaked administrator controls or address")
 	}
@@ -199,6 +205,19 @@ func TestPeopleVisibility(t *testing.T) {
 	}
 	if html := admin.Get("/users/501", 200).Body.String(); !strings.Contains(html, "Remove ban") || !strings.Contains(html, "499@example.org") {
 		t.Fatal("missing moderation controls")
+	}
+}
+
+func checkDepartedProfile(t *testing.T, client *webtest.Session, path, name string) {
+	t.Helper()
+	body := client.Get(path, 200).Body.String()
+	if !strings.Contains(body, name+" is no longer on this account") || !strings.Contains(body, `alt="Profile avatar"`) {
+		t.Fatal("missing departed author")
+	}
+	for _, private := range []string{"Former bio", "@example.org", "mailto:", "<form", "/session/transfers/", "/ban"} {
+		if strings.Contains(body, private) {
+			t.Errorf("departed profile contained %q", private)
+		}
 	}
 }
 
@@ -290,7 +309,8 @@ func TestAccountMembers(t *testing.T) {
 	admin.Post(other, fields(csrf, "PATCH", "member"), 302)
 	admin.Post(other, fields(csrf, "DELETE", ""), 302)
 	member.Get("/rooms/1", 302)
-	admin.Get("/users/2", 404)
+	checkDepartedProfile(t, admin, "/users/2", "Bea")
+	admin.Post("/users/2/ban", fields(csrf, "DELETE", ""), 404)
 	admin.Post(other, fields(csrf, "PATCH", "administrator"), 404)
 	var rooms, messages, sessions int
 	err = db.QueryRow(`SELECT (SELECT group_concat(room_id) FROM memberships WHERE user_id=2),

@@ -11,7 +11,7 @@ type Person struct {
 	Name, Bio, Email, AvatarPath string
 	Banned, CanBan, Self         bool
 	Admin, Manage                bool
-	Bot, Departed                bool
+	Bot, Departed, CanTransfer   bool
 }
 
 func UserTitle(name, bio string) string {
@@ -85,15 +85,21 @@ SELECT u.id,u.name,banned,role='administrator',manage,`+AvatarFields+` FROM (
 func (v Viewer) Person(ctx context.Context, db *sql.DB, id int64) (Person, error) {
 	var p Person
 	var avatar AvatarLink
-	// Message avatars link to bots even after removal. Keep them out of the
-	// account directory and never expose human account details or controls.
-	err := db.QueryRowContext(ctx, `SELECT u.id,u.name,CASE WHEN u.role='bot' THEN '' ELSE u.bio END,
- CASE WHEN viewer.admin AND u.role<>'bot' THEN coalesce(u.email_address,'') ELSE '' END,
- u.status='banned',viewer.admin AND u.role<>'bot' AND u.id<>viewer.id,u.id=viewer.id,
- u.role='bot',u.status='deactivated',`+AvatarFields+directoryFrom+AvatarJoins+` WHERE u.id=? AND (`+directoryMember+`
- OR (u.role='bot' AND u.status IN ('active','deactivated')))`, v.Administrator, v.UserID, id).
-		Scan(&p.ID, &p.Name, &p.Bio, &p.Email, &p.Banned, &p.CanBan, &p.Self, &p.Bot, &p.Departed, &avatar.Secret, &avatar.Version)
+	var admin bool
+	// A retained message still links to its author. Departed users and
+	// bots have a portrait but no contact details or account controls.
+	err := db.QueryRowContext(ctx, `SELECT u.id,u.name,u.role='bot',u.status='deactivated',u.status='banned',
+ viewer.admin, u.id=viewer.id,
+ CASE WHEN u.role<>'bot' AND u.status<>'deactivated' THEN u.bio ELSE '' END,
+ CASE WHEN viewer.admin AND u.role<>'bot' AND u.status<>'deactivated' THEN coalesce(u.email_address,'') ELSE '' END,
+ `+AvatarFields+directoryFrom+AvatarJoins+`
+ WHERE u.id=? AND (u.status IN ('active','deactivated') OR (u.status='banned' AND viewer.admin AND u.role<>'bot'))`,
+		v.Administrator, v.UserID, id).
+		Scan(&p.ID, &p.Name, &p.Bot, &p.Departed, &p.Banned, &admin, &p.Self, &p.Bio, &p.Email, &avatar.Secret, &avatar.Version)
 	if err == nil {
+		manage := admin && !p.Bot && !p.Departed
+		p.CanBan = manage && !p.Self
+		p.CanTransfer = manage && !p.Banned
 		p.AvatarPath, err = avatar.Path(p.ID, p.Name)
 	}
 	return p, err

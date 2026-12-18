@@ -8232,8 +8232,14 @@ rebuild kept the visit, unread timestamp and involvement with no FK errors.
 
 ### Campfire account and directory authorization
 
-Once uses Current.user.can_administer? for account controls, banned
-people and email visibility. Its account, session and user controllers
+Rails Campfire scopes directory listings with `visible_to` but looks
+up profiles with `User.find`. The [profile comparison](examples/campfire/testdata/grail_member_profile_test.rb)
+passed 40 assertions as administrator and member. TestBrowserModeration
+formerly reached a 404 from a retained post. A departed author's profile
+now shows their name and portrait. Grail keeps banned profiles admin-only
+so a direct link cannot resurface a banned bio to other members.
+
+Once's account, session and user controllers
 passed 38 cases with 138 assertions. SQLite TestSessionSnapshot reproduced
 a member request gaining controls and email access after revocation
 and promotion. Viewer reads now require both the authenticated role and

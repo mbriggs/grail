@@ -237,8 +237,8 @@ func TestSessionSnapshot(t *testing.T) {
 			t.Error("admin controls", settings.Admin, err)
 		}
 		person, err := viewer.Person(ctx, db, 2)
-		if err != nil || person.Email != "" || person.CanBan {
-			t.Error("privileged profile", person.Email != "", person.CanBan, err)
+		if err != nil || person.Email != "" || person.CanBan || person.CanTransfer {
+			t.Error("privileged profile", person.Email != "", person.CanBan, person.CanTransfer, err)
 		}
 		page, err := viewer.People(ctx, db, 1)
 		if err != nil || len(page.Members) == 0 {
