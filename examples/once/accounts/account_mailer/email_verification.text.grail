@@ -1,6 +1,6 @@
 Hi there,
 
-Follow this link to finish joining {{ data.Account }}.
+You're one step away from joining {{ view.Name }}. Just click the link below to finish signing up.
 
 {{ data.Link }}
 

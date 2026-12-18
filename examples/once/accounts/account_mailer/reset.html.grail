@@ -1,3 +1,6 @@
-<p>Hi {{ data.FirstName }},</p>
-<p><a href="{{ data.Link }}">Choose a new password</a></p>
-<p>This link will work for {{ data.Lifetime }}. If you didn't request a reset, ignore this email and your password will stay the same.</p>
+<p class="mail-text">Hi {{ data.FirstName }},</p>
+<p class="mail-text">Can't remember your password? No worries! Just click the button below to choose a new one.</p>
+
+{% render "button", data %}
+
+<p class="mail-fine-print">This link will work for {{ data.Lifetime }}. If you didn't ask for this, you can ignore this email and your password stays the same.</p>

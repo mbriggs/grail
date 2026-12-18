@@ -201,3 +201,49 @@ func TestAccountMailAddressChange(t *testing.T) {
 		delete(want, address)
 	}
 }
+
+func TestAccountMailLayout(t *testing.T) {
+	db, _ := presenceDB(t)
+	ctx := t.Context()
+	links, err := NewMailLinks(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent []mailer.Message
+	poll := accountPoll(t, db, links, &sent)
+	invite, err := Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RequestReset(ctx, db, "ada@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"ada@example.org", "new@example.org"} {
+		if err := RequestVerification(ctx, db, invite.Code, address); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The worker must use branding as of delivery, even for password resets.
+	if _, err := db.Exec(`UPDATE accounts SET name='Team & Co';
+INSERT INTO logos(account_id,version,large,small) VALUES(1,'updated',x'01',x'02')`); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if worked, err := poll(ctx); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+	}
+	if len(sent) != 3 {
+		t.Fatal(len(sent))
+	}
+	for _, m := range sent {
+		for _, fragment := range []string{`class="mail-panel"`, `class="mail-button"`, `prefers-color-scheme: dark`, `Team &amp; Co`, `src="https://campfire.example/account/logo?size=small&amp;v=updated"`} {
+			if !strings.Contains(string(m.HTML), fragment) || strings.Contains(m.Body, fragment) {
+				t.Errorf("%s: expected %q in HTML only", m.Subject, fragment)
+			}
+		}
+	}
+}

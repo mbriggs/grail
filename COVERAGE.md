@@ -7403,11 +7403,16 @@ Removing the referrer header failed `TestSensitiveHTML` on 406 and 500.
 The [Rails mail probe](examples/once/testdata/grail_account_mail_test.rb)
 moved a user to an address with a pending invitation. Once delivered the
 reset and reminder to the new address and still sent the join link
-there (four mailer tests, 26 assertions). TestAccountMailAddressChange
+there. TestAccountMailAddressChange
 checks Grail’s deliberate difference. A reset belongs to the original
 account revision. Signup requests belong to the submitted address and
 use current membership, so a new member gets sign-in instructions.
 Bypassing the membership check sent a join link and failed the test.
+
+All three Rails messages used the current account name, small logo,
+dark mode and the same action URL in both parts (five mailer tests,
+48 assertions). TestAccountMailLayout caught the missing shared layout
+on all three Grail messages before the port.
 
 Once selects the mailer action before enqueue. Rails renders it at
 delivery. After a two-day queue delay, Once and Campfire both gave

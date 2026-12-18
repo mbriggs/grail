@@ -1,7 +1,7 @@
 Hi {{ data.FirstName }},
 
-Choose a new password here.
+Can't remember your password? No worries! Just click the link below to choose a new one.
 
 {{ data.Link }}
 
-This link will work for {{ data.Lifetime }}. If you didn't request a reset, ignore this email and your password will stay the same.
+This link will work for {{ data.Lifetime }}. If you didn't ask for this, you can ignore this email and your password stays the same.

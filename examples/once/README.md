@@ -462,7 +462,11 @@ and request a link at `/session/password_resets/new`. For local delivery
 open the path from the saved email on the loopback server.
 
 The [account mail worker](accounts/account_mailer.go) handles both reset
-and signup requests. A crash after SMTP delivery can cause a duplicate.
+and signup requests. All three emails share an [HTML layout](accounts/layouts/mailer.html.grail)
+with the current account name and logo. Each includes a plain text version
+with the same links.
+
+A crash after SMTP delivery can cause a duplicate.
 On [retry](accounts/account_mailer_test.go) the worker keeps the message
 ID and checks the current account again. Changing the password or email
 address cancels a pending reset. Signup replies stay with the address

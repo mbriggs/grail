@@ -18,7 +18,7 @@ import (
 	"github.com/mbriggs/grail/signed"
 )
 
-//go:embed account_mailer/*.grail
+//go:embed account_mailer/*.grail layouts/mailer.html.grail
 var accountMailFiles embed.FS
 
 type AccountMailer struct {
@@ -27,12 +27,15 @@ type AccountMailer struct {
 	Deliver func(context.Context, mailer.Message) error
 }
 
+type mailBrand struct{ Name, Logo string }
+
 type accountMail struct {
-	FirstName, Account, Link, ResetLink, Lifetime string
+	Account, LogoVersion                         string
+	FirstName, Button, Link, ResetLink, Lifetime string
 }
 
-func accountViews(action string) (*mailer.Views[struct{}, accountMail], error) {
-	return mailer.LoadViews[struct{}, accountMail](accountMailFiles, "account_mailer/"+action)
+func accountViews(action string) (*mailer.Views[mailBrand, accountMail], error) {
+	return mailer.LoadViews[mailBrand, accountMail](accountMailFiles, "account_mailer/"+action)
 }
 
 func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
@@ -62,8 +65,9 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	if err != nil {
 		return nil, err
 	}
-	send := func(ctx context.Context, views *mailer.Views[struct{}, accountMail], page accountMail, id, to, subject string) error {
-		message, err := views.Render(struct{}{}, page, mailer.Message{
+	send := func(ctx context.Context, views *mailer.Views[mailBrand, accountMail], page accountMail, id, to, subject string) error {
+		brand := mailBrand{Name: page.Account, Logo: origin + "/account/logo?size=small&v=" + url.QueryEscape(page.LogoVersion)}
+		message, err := views.Render(brand, page, mailer.Message{
 			ID: id + "@" + host, From: from, To: []mail.Address{{Address: to}}, Subject: subject,
 		})
 		if err != nil {
@@ -84,7 +88,13 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		if err != nil {
 			return err
 		}
+		brand, err := SignInPage(ctx, db)
+		if err != nil {
+			return err
+		}
 		page := accountMail{
+			Account: brand.Name, LogoVersion: brand.LogoVersion,
+			Button:    "Choose a new password",
 			FirstName: FirstName(user.Name),
 			Link:      origin + "/session/password_resets/" + token,
 			Lifetime:  calendar.Decompose(resetLifetime).String(),
@@ -95,9 +105,9 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		// Check the invitation, policy and membership in one snapshot on each attempt.
 		var page accountMail
 		var member *string
-		err := db.QueryRowContext(ctx, `SELECT a.name,
+		err := db.QueryRowContext(ctx, `SELECT a.name,`+LogoVersionSQL+`,
  (SELECT name FROM users WHERE email_address=? AND status='active' AND role<>'bot')`+
-			invitedAccount+" AND a.verify_email_addresses", v.Address, v.Code).Scan(&page.Account, &member)
+			invitedAccount+" AND a.verify_email_addresses", v.Address, v.Code).Scan(&page.Account, &page.LogoVersion, &member)
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -106,6 +116,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		}
 		key := fmt.Sprintf("verify-%d", id)
 		if member != nil {
+			page.Button = "Sign in"
 			page.FirstName = FirstName(*member)
 			page.Link = origin + "/session/new?email_address=" + url.QueryEscape(v.Address)
 			page.ResetLink = origin + "/session/password_resets/new"
@@ -115,6 +126,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		if err != nil {
 			return err
 		}
+		page.Button = "Finish signing up"
 		page.Lifetime = calendar.Decompose(verificationLifetime).String()
 		page.Link = origin + "/join/" + v.Code + "?verification_token=" + token
 		return send(ctx, join, page, key, v.Address, "Finish joining "+page.Account)
