@@ -168,7 +168,19 @@ try {
   await field.press("Enter")
   assert.ok((await sent).ok())
   assert.equal((await context.request.post(worker+"/poll")).status(),200)
-  await room.locator('article[data-creator="3"]').filter({hasText:"Ready for deployment"}).waitFor({timeout:5000})
+  const reply = room.locator('article[data-creator="3"]').filter({hasText:"Ready for deployment"})
+  await reply.getByRole("link",{name:"Profile of Bender"}).click()
+  const profile = url+"/users/3"
+  await room.waitForURL(profile)
+  assert.equal(await room.locator("fieldset, a[href^='mailto:'], form[action*='/ban']").count(),0)
+  const ping = room.getByRole("button",{name:"Message Bender"})
+  await ping.click()
+  await room.locator("#composer").waitFor()
+  assert.match(room.url(),/\/rooms\/\d+$/)
+  assert.notEqual(room.url(),url+"/rooms/1")
+  await room.getByRole("link",{name:"Settings for this Ping"}).click()
+  await room.locator(".member strong").waitFor()
+  assert.deepEqual(await room.locator(".member strong").allTextContents(),["Bender"])
   await room.close()
   const avatar = page.locator(".bot header .avatar img")
   await panel("bots",async colorScheme => {
@@ -202,6 +214,9 @@ try {
   await click("Delete this chat bot")
   await page.waitForURL(url+"/account/bots")
   assert.equal(await page.locator(".bot").count(),0)
+  await page.goto(profile)
+  await page.getByText("Bender is no longer on this account").waitFor()
+  assert.equal(await page.locator("section.panel form, fieldset, a[href^='mailto:']").count(),0)
 } finally {
   await browser.close()
 }

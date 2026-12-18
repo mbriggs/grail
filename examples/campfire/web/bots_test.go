@@ -66,6 +66,22 @@ func TestBotAdministration(t *testing.T) {
 		t.Fatal("missing edit alert")
 	}
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	checkProfile := func(active bool) {
+		t.Helper()
+		body := client.Get("/users/3", 200).Body.String()
+		if strings.Contains(body, "Message Bender") != active || strings.Contains(body, "Bender is no longer on this account") == active {
+			t.Fatal("wrong bot availability")
+		}
+		for _, private := range []string{"mailto:", "/ban", "/session/transfers/", key.Key()} {
+			if strings.Contains(body, private) {
+				t.Fatal("unexpected account details on bot profile")
+			}
+		}
+		if strings.Contains(client.Get("/account/users", 200).Body.String(), "Bender") {
+			t.Fatal("bot appeared in the people directory")
+		}
+	}
+	checkProfile(true)
 	csrf = webtest.Token(t, client.Get("/users/me/profile", 200))
 	fields.Set("authenticity_token", csrf)
 	for _, target := range []string{path, path + "/new", path + "/3/edit"} {
@@ -93,6 +109,7 @@ func TestBotAdministration(t *testing.T) {
 	}
 	manager.Post(path+"/3", remove, 404)
 	manager.Get(path+"/3/edit", 404)
+	checkProfile(false)
 }
 
 func TestBotPartialEdit(t *testing.T) {

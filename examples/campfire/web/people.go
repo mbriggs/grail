@@ -56,7 +56,7 @@ func (c *People) Show(ctx context.Context) (personPage, error) {
 	person, err := c.Viewer.Person(ctx, c.DB, c.ResourceID)
 	c.Heading = person.Name
 	page := personPage{Person: person}
-	if err == nil && c.Administrator && !person.Banned {
+	if err == nil && c.Administrator && !person.Bot && !person.Banned {
 		page.Transfer, err = c.transfer(ctx, c.ResourceID)
 	}
 	return page, err

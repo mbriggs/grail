@@ -7243,6 +7243,13 @@ code, query or application cache. Build and binary costs unmeasured.
 
 ### Campfire bot access
 
+The [Rails profile probe](examples/campfire/testdata/grail_bot_profile_test.rb)
+checked bot pings and removal as a member and administrator (22 assertions).
+TestBrowserBots originally followed a message avatar to a missing profile.
+It now opens the ping, checks its sole other participant and revisits the
+profile after removal. TestBotAdministration keeps bots out of the people
+directory and checks that their profiles omit account controls.
+
 Like Rails `render plain:`, [RenderText](web/controller.go) preserves
 the exact string. A live Action Controller matched the empty, token and
 Unicode cases in TestRenderText. An extra newline failed the test.

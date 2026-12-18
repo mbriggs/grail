@@ -11,6 +11,7 @@ type Person struct {
 	Name, Bio, Email, AvatarPath string
 	Banned, CanBan, Self         bool
 	Admin, Manage                bool
+	Bot, Departed                bool
 }
 
 func UserTitle(name, bio string) string {
@@ -28,7 +29,7 @@ const directoryFrom = `
  FROM users u JOIN (
    SELECT id, ? AND role='administrator' AS admin FROM users WHERE id=? AND status='active'
  ) viewer ON true`
-const visiblePeople = ` WHERE u.role<>'bot' AND (u.status='active' OR (u.status='banned' AND viewer.admin))`
+const directoryMember = `u.role<>'bot' AND (u.status='active' OR (u.status='banned' AND viewer.admin))`
 
 type PeoplePage struct {
 	Admins, Members []Person
@@ -44,7 +45,7 @@ func (v Viewer) People(ctx context.Context, db *sql.DB, page int64) (PeoplePage,
 	// snapshot so a concurrent role change cannot duplicate or hide a user.
 	rows, err := db.QueryContext(ctx, `WITH visible AS (
  SELECT u.id,u.name,u.role,u.status='banned' AS banned,
-        viewer.admin AND viewer.id<>u.id AND u.status='active' AS manage`+directoryFrom+visiblePeople+`
+        viewer.admin AND viewer.id<>u.id AND u.status='active' AS manage`+directoryFrom+" WHERE "+directoryMember+`
 ), members AS (
  SELECT * FROM visible WHERE role='member' ORDER BY lower(name),id LIMIT ? OFFSET ?
 )
@@ -84,10 +85,14 @@ SELECT u.id,u.name,banned,role='administrator',manage,`+AvatarFields+` FROM (
 func (v Viewer) Person(ctx context.Context, db *sql.DB, id int64) (Person, error) {
 	var p Person
 	var avatar AvatarLink
-	err := db.QueryRowContext(ctx, `SELECT u.id,u.name,u.bio,
- CASE WHEN viewer.admin THEN coalesce(u.email_address,'') ELSE '' END,
- u.status='banned',viewer.admin AND u.id<>viewer.id,u.id=viewer.id,`+AvatarFields+directoryFrom+AvatarJoins+visiblePeople+" AND u.id=?", v.Administrator, v.UserID, id).
-		Scan(&p.ID, &p.Name, &p.Bio, &p.Email, &p.Banned, &p.CanBan, &p.Self, &avatar.Secret, &avatar.Version)
+	// Message avatars link to bots even after removal. Keep them out of the
+	// account directory and never expose human account details or controls.
+	err := db.QueryRowContext(ctx, `SELECT u.id,u.name,CASE WHEN u.role='bot' THEN '' ELSE u.bio END,
+ CASE WHEN viewer.admin AND u.role<>'bot' THEN coalesce(u.email_address,'') ELSE '' END,
+ u.status='banned',viewer.admin AND u.role<>'bot' AND u.id<>viewer.id,u.id=viewer.id,
+ u.role='bot',u.status='deactivated',`+AvatarFields+directoryFrom+AvatarJoins+` WHERE u.id=? AND (`+directoryMember+`
+ OR (u.role='bot' AND u.status IN ('active','deactivated')))`, v.Administrator, v.UserID, id).
+		Scan(&p.ID, &p.Name, &p.Bio, &p.Email, &p.Banned, &p.CanBan, &p.Self, &p.Bot, &p.Departed, &avatar.Secret, &avatar.Version)
 	if err == nil {
 		p.AvatarPath, err = avatar.Path(p.ID, p.Name)
 	}

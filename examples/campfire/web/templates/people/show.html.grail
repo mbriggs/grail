@@ -5,12 +5,17 @@
 <section class="panel txt-align-center">
 	<div class="flex flex-column gap{% if data.Banned %} banned{% end %}">
 		<figure class="avatar txt-xx-large center" style="background: white"><img src="{{ data.AvatarPath }}" alt="Profile avatar"></figure>
-		<div class="flex flex-column gap" style="--row-gap: calc(var(--block-space) / 3)">
-			<h1 class="txt-x-large txt-tight-lines margin-none">{{ data.Name }}</h1>
-			{% if data.Email != "" %}<a href="{{ view.MailTo(data.Email) }}">{{ data.Email }}</a>{% end %}
-			<div>{{ data.Bio }}</div>
-		</div>
-		{% if !data.Banned %}
+		{% if !data.Bot %}
+			<div class="flex flex-column gap" style="--row-gap: calc(var(--block-space) / 3)">
+				<h1 class="txt-x-large txt-tight-lines margin-none">{{ data.Name }}</h1>
+				{% if data.Email != "" %}<a href="{{ view.MailTo(data.Email) }}">{{ data.Email }}</a>{% end %}
+				<div>{{ data.Bio }}</div>
+			</div>
+		{% end %}
+		{% if data.Departed %}
+			<div>{{ data.Name }} is no longer on this account</div>
+		{% end %}
+		{% if !data.Banned && !data.Departed %}
 			<div class="pad-inline-double margin-inline margin-block-start">
 				{% render "shared/form", view.Submission("/rooms/directs", "POST") do %}
 					<button class="btn btn--reversed full-width txt-large" name="user_ids[]" value="{{ data.ID }}"><img src="/assets/messages.svg" alt="Message {{ data.Name }}"></button>
