@@ -718,6 +718,8 @@ github.com/mbriggs/grail/examples/once/web.TestProfileChallengeLimit
 github.com/mbriggs/grail/examples/once/web.TestProfileParameterShapes
 github.com/mbriggs/grail/params.TestAlternateFormKeys
 github.com/mbriggs/grail/examples/once/web.TestProfileCredentials
+github.com/mbriggs/grail/examples/once/web.TestProfileSections
+github.com/mbriggs/grail/examples/once/web.TestProfileStaging
 github.com/mbriggs/grail/examples/once/web.TestMessageAdministration
 github.com/mbriggs/grail/examples/once/web.TestMessageEditFrame
 github.com/mbriggs/grail/examples/once/web.TestCustomEmoji

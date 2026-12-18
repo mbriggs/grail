@@ -18,9 +18,20 @@ try {
       const meta = page.locator(`meta[name="theme-color"][content="${color}"]`)
       assert.equal(await meta.getAttribute("media"), choice === "auto" ? `(prefers-color-scheme: ${scheme})` : choice === scheme ? "all" : "not all")
     }
-    if (page.url() === profile) assert.equal(await page.locator('[name="color_scheme"]:checked').inputValue(),choice)
+    if (page.url() !== profile) return
+    const controls = await page.getByRole("group",{name:"Appearance"}).evaluate(group => {
+      const form = document.createElement("form")
+      form.append(group.cloneNode(true))
+      const selected = [...new FormData(form)]
+      for (const radio of form.querySelectorAll("input")) radio.checked = false
+      return {selected, cleared:[...new FormData(form)], posted:[...document.forms].some(f => new FormData(f).has("color_scheme"))}
+    })
+    assert.deepEqual(controls,{selected:[["color_scheme",choice]], cleared:[], posted:false})
   }
   await page.goto(profile)
+  const forms = await page.evaluate(() => Array.from(document.forms, form => new FormData(form).getAll("authenticity_token")))
+  assert.ok(forms.length >= 3 && forms[0][0])
+  for (const tokens of forms) assert.deepEqual(tokens,[forms[0][0]])
   await check("auto","light")
   for (const width of [390,1280]) {
     await page.setViewportSize({width,height:844})
@@ -37,6 +48,7 @@ try {
   await page.getByLabel("Always light").check()
   await check("light","light")
   await page.getByLabel("Same as device").check()
+  await check("auto","dark")
   await page.reload()
   await check("auto","dark")
 
@@ -90,6 +102,11 @@ try {
   assert.deepEqual(errors, [])
   await page.goto(profile)
   await check("dark","dark")
+  await page.evaluate(() => {
+    document.cookie = "color_scheme=unknown; path=/"
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  await check("auto","dark")
 
   // The initial document must paint correctly even before scripts run.
   const plain = await browser.newContext({javaScriptEnabled:false,colorScheme:"light"})

@@ -3042,10 +3042,13 @@ message cards must remain token-free.
 
 ## Radio groups
 
-[Profile tests](examples/campfire/web/profile_test.go) pin radio names,
-order, values and initial checked state. `TestRailsAppearance` compares
-the rendered DOM with Action View's `radio_button_tag`. Grail wraps
-controls in labels and omits generated IDs. [TestBrowserAppearance](examples/campfire/testdata/appearance.mjs)
+[PostgreSQL](examples/campfire/web/profile_test.go) and
+[SQLite](examples/once/web/profile_sections_test.go) pin radio names,
+order, values and initial checked state across all four combinations of
+shared and direct rooms. `TestRailsAppearance` compares the rendered DOM
+with Action View's `radio_button_tag`, including saved light and dark
+preferences on SQLite. Grail wraps controls in labels and omits generated IDs.
+[TestBrowserAppearance](examples/once/web/testdata/appearance.mjs)
 selects by label, checks that a detached form containing the group
 submits exactly the checked value or nothing, and verifies the real
 profile POST fields exclude this browser preference. Run `bin/verify full`
@@ -3053,6 +3056,12 @@ for the local fixture and `bin/verify external` with Playwright for the
 live comparisons. [Port limits](examples/campfire/PORT.md) include
 full page navigation and the JavaScript requirement for overriding
 the device scheme.
+
+[TestProfileStaging](examples/once/web/profile_staging_test.go) fails an
+after filter with flash deletion, session replacement and CSRF reset
+staged. The response withholds cookies and private profile data. The next
+successful request displays the pending notice once. An overlay copying
+buffered headers on failure broke this check.
 
 ## Multipart controls
 
