@@ -1,6 +1,23 @@
 require "test_helper"
 
 class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
+  test "admin live append matches member history" do
+    host! "once.campfire.test"
+    sign_in :david
+    room = rooms(:designers)
+    post room_messages_url(room, format: :turbo_stream), params: {message: {body: "Shared card", client_message_id: 123}}
+    assert_response :success
+    selector = "#message_#{room.messages.maximum(:id)}"
+    live = css_select(selector).sole
+    assert_includes live.text, "Shared card"
+    assert_not_includes live.to_html, "authenticity_token"
+    sign_in :jz
+    assert_not users(:jz).administrator?
+    get room_messages_url(room)
+    assert_response :success
+    assert_equal live.to_html, css_select(selector).sole.to_html
+  end
+
   test "a rotated phone photo reserves portrait space before the preview loads" do
     sign_in :david
     room = rooms(:designers)

@@ -1,4 +1,6 @@
 github.com/mbriggs/grail/internal/view.TestFragmentCollection
+github.com/mbriggs/grail/internal/view.TestFragmentBoundary
+github.com/mbriggs/grail/internal/view.TestFragmentViewerIsolation
 github.com/mbriggs/grail/internal/view.TestMissingRenderInputs
 github.com/mbriggs/grail/internal/view.TestPartialWithoutInput
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
@@ -788,6 +790,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestRoomGrantRollback
 github.com/mbriggs/grail/examples/campfire/chat.TestRoomMembershipRevision
 github.com/mbriggs/grail/examples/campfire/chat.TestMemberAccountStatus
 github.com/mbriggs/grail/examples/campfire/web.TestMessageCards
+github.com/mbriggs/grail/examples/campfire/web.TestSharedMessageViews
 github.com/mbriggs/grail/examples/campfire/web.TestMessageSnapshot
 github.com/mbriggs/grail/examples/campfire/web.TestDocumentHead
 github.com/mbriggs/grail/examples/campfire/web.TestTimelineDuringReload

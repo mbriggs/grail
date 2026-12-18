@@ -53,19 +53,12 @@ func streamID(name string) json.RawMessage {
 }
 
 func TestMessageDelivery(t *testing.T) {
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db, token, member := roomMembers(t, "Grace")
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	const origin = "http://campfire.example"
-	client := webtest.New(t, app, origin)
-	cookie := &http.Cookie{Name: "session_token", Value: token}
-	client.SetCookie(cookie)
+	client := signedIn(t, app, token)
 	page := client.Get("/rooms/1", 200)
 	name := signedRoom(t, page.Body.String())
 	ident := streamID(name)
@@ -118,6 +111,13 @@ func TestMessageDelivery(t *testing.T) {
 	}
 	if !bytes.Contains(payload, []byte("<strong>Hi</strong>")) || bytes.Contains(payload, []byte("bad()")) || bytes.Contains(payload, []byte("authenticity_token")) {
 		t.Fatal("unexpected markup", reply.Body.String())
+	}
+	// Neither the author's live card nor a member's history carries viewer state.
+	history := signedIn(t, app, member).Get("/rooms/1/messages", 200)
+	_, stream, opened := bytes.Cut(payload, []byte("<template>"))
+	card, _, closed := bytes.Cut(stream, []byte("</template>"))
+	if !opened || !closed || !bytes.Equal(bytes.TrimSpace(card), bytes.TrimSpace(history.Body.Bytes())) {
+		t.Fatal("the author's broadcast differs from a member's history")
 	}
 	// The channel is already open and the event committed. Revoke before
 	// the producer reads the event. Neither replay nor resubscribe may leak it.

@@ -120,18 +120,50 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	}
 }
 
-// Reload after dispatch pins its snapshot, before Index reads the page.
-// The collection, cached card and nested presentation must change together.
-func TestTimelineDuringReload(t *testing.T) {
-	db := timelineDB(t)
-	root := t.TempDir()
+func editableTemplates(t *testing.T) (fs.FS, string) {
+	t.Helper()
 	source, err := fs.Sub(files, "templates")
 	if err != nil {
 		t.Fatal(err)
 	}
+	root := t.TempDir()
 	if err := os.CopyFS(root, source); err != nil {
 		t.Fatal(err)
 	}
+	return source, root
+}
+
+// An attachment is several partials deep and may never render during a
+// visit. A request-only field there must still prevent publishing shared HTML.
+func TestSharedMessageViews(t *testing.T) {
+	source, root := editableTemplates(t)
+	const path = "messages/_attachment.html.grail"
+	body, err := fs.ReadFile(source, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, path), append(body, "{{ view.UserID }}"...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	edited := os.DirFS(root)
+	if _, err := web.LoadViews(edited, web.View[*Messages, chat.Post](path)); err != nil {
+		t.Fatal("expected the controller to expose its user ID", err)
+	}
+	for _, entry := range []web.ViewBinding{messageCard, appendPost, replacePost} {
+		views := loadViews(entry)
+		before := views.Snapshot()
+		err := views.Reload(edited)
+		if err == nil || !strings.Contains(err.Error(), path) || views.Snapshot() != before {
+			t.Errorf("%v: expected rejection at %s and unchanged snapshot, got %v", entry, path, err)
+		}
+	}
+}
+
+// Reload after dispatch pins its snapshot, before Index reads the page.
+// The collection, cached card and nested presentation must change together.
+func TestTimelineDuringReload(t *testing.T) {
+	db := timelineDB(t)
+	source, root := editableTemplates(t)
 	views, err := web.LoadViews(source, messageList, messageCard)
 	if err != nil {
 		t.Fatal(err)

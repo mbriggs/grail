@@ -5755,6 +5755,15 @@ The [Rails probe](examples/campfire/testdata/grail_room_queries_test.rb)
 passed 49 assertions and counted 2, 21, 41, 41, 82 and 41 uncached emoji
 queries on first reads. Rails served the smaller repeats without SQL.
 
+The [Rails room probe](examples/campfire/testdata/grail_room_routes_test.rb)
+and TestMessageDelivery compare an administrator’s live card with a
+member’s history. Changing the author only during live rendering failed
+the comparison even though HTTP and Cable still agreed. TestSharedMessageViews
+rejects a viewer ID in a nested attachment on cache, append and replace
+reloads. The prototype’s missing association check retires with its row
+type. SQLite projects authors directly and loads boosts per page.
+TestRoomPublication withholds the page when that read fails.
+
 Two PostgreSQL prototype checks now run independently in
 [TestAssociations](recordgen/testdata/preload_revision_test.go).
 Copying a generated table and editing its column and relation left the
