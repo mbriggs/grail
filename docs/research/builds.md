@@ -77,13 +77,23 @@ frame without configuration hooks. Scanning by template directory also
 picked up the browser upgrade page owned by Access. Keep shared views
 explicit. Messages still passed seven additional entries.
 
-Sessions, Messages and Stockroom Products saved 6, 9 and 13 handwritten
-lines for 52 generated lines, excluding the generator's separate action
-lists. All 13 focused tests passed under `-race`, including Chromium
-login and message identity. The trial left forms, filters, paths and
-mounts unchanged. A public generator still needs to eliminate the
-separate action lists while keeping route removal effective with stale
-output (D125).
+Discovering standard methods and exported response methods directly
+on each receiver removed the separate action lists. Sessions, Messages
+and Stockroom Products saved 6, 9 and 13 handwritten lines for 52
+generated lines. Eleven runs of the compiled scanner plus gofmt took
+median 12.5 ms for Campfire and 7.8 ms for Stockroom. These exclude
+type checking and application builds. Both overlays passed 13 focused
+race tests including Chromium login and message identity. Once passed
+40 session and message tests (234 assertions).
+
+With identical generated bindings, the external SQLite shop passed CRUD
+and a restricted mount refused DELETE (405, row preserved). Replacing
+the selection with all handlers failed the check (303). An exported
+response helper also appeared in Custom, though no route exposed it.
+Discovery alone cannot express Bots mapping Save to Create and Update
+or RoomForms withholding Show and Update for direct rooms. Keep those
+decisions in executable Go. The trial left forms, filters and paths
+unchanged.
 
 A 55-line reflective path filter saved six lines on a nested parent
 and added three on a transfer token. Both versions of BenchmarkRouteFilter
