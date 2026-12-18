@@ -273,7 +273,7 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 		c.detail.Editor = c.draft.Body
 		return editMessage.Render(c, c.detail, http.StatusUnprocessableEntity), nil
 	}
-	return c.respond(payload, err, c.found(roomMessages(c.roomID).Show(c.ref.ID)))
+	return c.respond(payload, err, web.RedirectTo(roomMessages(c.roomID).Show(c.ref.ID), 302))
 }
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {

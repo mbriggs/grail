@@ -22,11 +22,6 @@ func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 	return web.Filters[*ApplicationController]{{Name: "session", Before: (*ApplicationController).requireSession}}
 }
 
-// Campfire clients expect 302 even after a non-GET request.
-func (c *ApplicationController) found(path string) web.Response {
-	return func(w http.ResponseWriter) error { return web.Redirect(w, c.Request, path, http.StatusFound) }
-}
-
 func (c *ApplicationController) requireSession(context.Context) (web.Response, error) {
 	s, halt, err := c.app.resume(c.Request)
 	c.session = s

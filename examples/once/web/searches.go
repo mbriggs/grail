@@ -57,12 +57,12 @@ func (c *Searches) Create(ctx context.Context) (web.Response, error) {
 	if err := accounts.RecordSearch(ctx, c.DB, c.UserID, query); err != nil {
 		return nil, err
 	}
-	return c.found("/searches?q=" + url.QueryEscape(query)), nil
+	return web.RedirectTo("/searches?q="+url.QueryEscape(query), 302), nil
 }
 
 func (c *Searches) Clear(ctx context.Context) (web.Response, error) {
 	if err := accounts.ClearSearches(ctx, c.DB, c.UserID); err != nil {
 		return nil, err
 	}
-	return c.found("/searches"), nil
+	return web.RedirectTo("/searches", 302), nil
 }

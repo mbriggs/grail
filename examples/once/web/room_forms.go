@@ -94,7 +94,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	c.rememberRoom(room.ID)
-	return c.found(web.Paths("/rooms").Show(room.ID)), nil
+	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
 }
 
 func (c *RoomForms) form(ctx context.Context, room chat.Room) (roomForm, error) {
@@ -147,7 +147,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	if change.Type == chat.Closed && !slices.Contains(change.Users, c.UserID) {
 		return c.redirectAlert("/", "Room not found or inaccessible")
 	}
-	return c.found(web.Paths("/rooms").Show(room.ID)), nil
+	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
 }
 
 func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange) (web.Response, error) {

@@ -111,5 +111,5 @@ func (c *ApplicationController) moderated(path string, err error) (web.Response,
 	if err != nil {
 		return nil, err
 	}
-	return c.found(path), nil
+	return web.RedirectTo(path, 302), nil
 }

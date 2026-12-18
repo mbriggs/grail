@@ -2,6 +2,8 @@ github.com/mbriggs/grail/internal/view.TestFragmentCollection
 github.com/mbriggs/grail/internal/view.TestMissingRenderInputs
 github.com/mbriggs/grail/internal/view.TestPartialWithoutInput
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
+github.com/mbriggs/grail/web.TestRedirect
+github.com/mbriggs/grail/web.TestRedirectTo
 github.com/mbriggs/grail/web.TestControllerSubmissions
 github.com/mbriggs/grail/web.TestFormText
 github.com/mbriggs/grail/web.TestFormIDs

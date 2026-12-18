@@ -149,7 +149,7 @@ func (c *sessionsController) Destroy(ctx context.Context) (web.Response, error) 
 	clearReturn(c, c.Request)
 	web.ResetCSRF(c, c.Request)
 	cookie(c, c.Request, "session_token", "", -1)
-	return c.found("/"), nil
+	return web.RedirectTo("/", 302), nil
 }
 
 func (c *sessionsController) Create(ctx context.Context) (web.Response, error) {
@@ -175,7 +175,7 @@ func (c *sessionsController) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.found(a.startSession(c, r, token)), nil
+	return web.RedirectTo(a.startSession(c, r, token), 302), nil
 }
 
 func (a *app) startSession(w web.HeaderWriter, r *http.Request, token string) string {

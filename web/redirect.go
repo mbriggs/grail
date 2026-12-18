@@ -64,19 +64,33 @@ func (c *Controller) Redirect(target string) Response {
 	return func(w http.ResponseWriter) error { return Redirect(w, c.Request, target, 0) }
 }
 
+// RedirectTo stages a local redirect with an explicit 301, 302, 303,
+// 307 or 308 status. Use Controller.Redirect for method-based defaults.
+func RedirectTo(target string, status int) Response {
+	return func(w http.ResponseWriter) error { return writeRedirect(w, target, status) }
+}
+
 // Redirect writes a local redirect. Status zero selects 302 for GET and HEAD
 // and 303 for other methods. An application may explicitly request
 // another redirect status. External links require a separate caller policy.
 func Redirect(w http.ResponseWriter, r *http.Request, target string, status int) error {
-	if !LocalPath(target) {
-		return errors.New("web: invalid local redirect")
-	}
-	switch status {
-	case 0:
+	if status == 0 {
+		if r == nil {
+			return errors.New("web: default redirect status requires a request")
+		}
 		status = http.StatusSeeOther
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			status = http.StatusFound
 		}
+	}
+	return writeRedirect(w, target, status)
+}
+
+func writeRedirect(w http.ResponseWriter, target string, status int) error {
+	if !LocalPath(target) {
+		return errors.New("web: invalid local redirect")
+	}
+	switch status {
 	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
 	default:
 		return errors.New("web: invalid redirect status")

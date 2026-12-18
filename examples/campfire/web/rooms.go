@@ -90,12 +90,12 @@ func (c *roomsController) Home(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.found(web.Paths("/rooms").Show(room.ID)), nil
+	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
 }
 
 func (c *roomsController) Index(ctx context.Context) (web.Response, error) {
 	room, err := c.session.User.AccessibleRooms().Last(ctx, c.app.db)
-	return roomResponse(c.Request, room.ID, err)
+	return roomResponse(room.ID, err)
 }
 
 func removeRoom(direct bool) func(*roomsController, context.Context) (web.Response, error) {
@@ -104,7 +104,7 @@ func removeRoom(direct bool) func(*roomsController, context.Context) (web.Respon
 		if err == nil {
 			err = chat.RemoveRoom(ctx, c.app.db, *c.session.User, id, direct)
 		}
-		return roomResponse(c.Request, 0, err)
+		return roomResponse(0, err)
 	}
 }
 
@@ -118,7 +118,7 @@ func (c *roomsController) Show(ctx context.Context) (web.Response, error) {
 	}
 	id, err := web.ID(r)
 	if err != nil {
-		return c.found("/"), nil
+		return web.RedirectTo("/", 302), nil
 	}
 	return c.showRooms(ctx, id)
 }
@@ -144,7 +144,7 @@ func (c *roomsController) showRooms(ctx context.Context, id int64) (web.Response
 		}
 	}
 	if p.Room.ID == 0 {
-		return c.found("/"), nil
+		return web.RedirectTo("/", 302), nil
 	}
 	p.Live = a.cable != nil
 	if p.Live && a.streams != nil {

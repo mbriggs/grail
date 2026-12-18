@@ -38,7 +38,7 @@ func (*Users) Filters() web.Filters[*Users] {
 func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response, error) {
 	_, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(c.Request))
 	if err == nil {
-		return c.found("/"), nil
+		return web.RedirectTo("/", 302), nil
 	}
 	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return nil, nil
@@ -56,7 +56,7 @@ func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 func (c *Users) Create(ctx context.Context) (web.Response, error) {
 	token, err := c.MailLinks.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, c.input)
 	if report.IsOnly(err, accounts.ErrRegistered) {
-		return c.found("/session/new?email_address=" + url.QueryEscape(c.input.Email)), nil
+		return web.RedirectTo("/session/new?email_address="+url.QueryEscape(c.input.Email), 302), nil
 	}
 	return c.registered(token, err)
 }
@@ -72,7 +72,7 @@ func (c *Users) verifyEmail(context.Context) (web.Response, error) {
 		if token != "" {
 			return c.redirectAlert(target, "That link has expired. Ask for a new one.")
 		}
-		return c.found(target), nil
+		return web.RedirectTo(target, 302), nil
 	}
 	c.token = token
 	return nil, nil

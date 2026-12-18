@@ -71,10 +71,10 @@ func (a *app) roomSettings(kind string) web.Actions {
 
 func (c *roomSettingsController) Show(ctx context.Context) (web.Response, error) {
 	_, err := c.session.User.AccessibleRooms().Where(chat.Rooms.ID.Eq(c.id), chat.Rooms.Kind.In("open", "closed")).First(ctx, c.app.db)
-	return roomResponse(c.Request, c.id, err)
+	return roomResponse(c.id, err)
 }
 
-func roomResponse(r *http.Request, id int64, err error) (web.Response, error) {
+func roomResponse(id int64, err error) (web.Response, error) {
 	target := "/"
 	switch {
 	case err != nil && !report.Single(err):
@@ -89,7 +89,7 @@ func roomResponse(r *http.Request, id int64, err error) (web.Response, error) {
 	case id != 0:
 		target = web.Paths("/rooms").Show(id)
 	}
-	return func(w http.ResponseWriter) error { return web.Redirect(w, r, target, http.StatusFound) }, nil
+	return web.RedirectTo(target, 302), nil
 }
 
 func (c *roomSettingsController) Form(ctx context.Context) (web.Response, error) {
@@ -112,14 +112,14 @@ func (c *roomSettingsController) Save(ctx context.Context) (web.Response, error)
 	if report.Single(err) && (errors.Is(err, chat.ErrRoom) || errors.As(err, &issues)) {
 		return c.form(ctx, input.Members, err)
 	}
-	return roomResponse(r, room.ID, err)
+	return roomResponse(room.ID, err)
 }
 
 func (*roomSettingsController) Filters() web.Filters[*roomSettingsController] {
 	return web.Filters[*roomSettingsController]{{Except: []string{"New", "Create"}, Before: func(c *roomSettingsController, _ context.Context) (web.Response, error) {
 		id, err := web.ID(c.Request)
 		if err != nil {
-			return c.found("/"), nil
+			return web.RedirectTo("/", 302), nil
 		}
 		c.id = id
 		return nil, nil
@@ -149,7 +149,7 @@ func (c *roomSettingsController) form(ctx context.Context, selected []int64, rej
 	// control check marks on those candidates, never who appears in the form.
 	p, err := c.app.editRoom(r, u, c.id, c.kind)
 	if err != nil {
-		return roomResponse(r, 0, err)
+		return roomResponse(0, err)
 	}
 	status := http.StatusOK
 	var submitted url.Values
@@ -166,7 +166,7 @@ func (c *roomSettingsController) form(ctx context.Context, selected []int64, rej
 		members := chat.Rooms.Memberships.For(p.Room)
 		selected, err = record.Pluck(ctx, c.app.db, chat.Memberships.UserID.SelectFrom(members))
 		if err != nil {
-			return roomResponse(r, 0, err)
+			return roomResponse(0, err)
 		}
 	}
 	p.selected = make(map[int64]bool, len(selected))

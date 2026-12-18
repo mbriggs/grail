@@ -10,21 +10,23 @@ try {
   }})
   await page.route("**/*", route => new URL(route.request().url()).origin === base ? route.continue() : route.abort())
   await page.goto(base)
-  for (const method of ["POST", "DELETE"]) {
-    for (const legacy of [false, true]) {
-      const result = await page.evaluate(async ({method, legacy}) => {
-        const response = await fetch("/go?to=/arrived" + (legacy ? "&legacy" : ""), {method})
-        return [response.redirected, await response.text()]
-      }, {method, legacy})
-      assert.deepEqual(result, [true, legacy && method === "DELETE" ? "DELETE" : "GET"])
+  for (const path of ["/go", "/staged"]) {
+    for (const method of ["POST", "DELETE"]) {
+      for (const found of [false, true]) {
+        const result = await page.evaluate(async ({path, method, found}) => {
+          const response = await fetch(path + "?to=/arrived" + (found ? "&found" : ""), {method})
+          return [response.redirected, await response.text()]
+        }, {path, method, found})
+        assert.deepEqual(result, [true, found && method === "DELETE" ? "DELETE" : "GET"])
+      }
     }
-  }
-  for (const target of process.argv[3].split("&")) {
-    const result = await page.evaluate(async target => {
-      const response = await fetch("/go?to=" + target, {method: "POST"})
-      return [response.status, response.redirected, response.headers.has("X-Test")]
-    }, target)
-    assert.deepEqual(result, [400, false, false], target)
+    for (const target of process.argv[3].split("&")) {
+      const result = await page.evaluate(async ({path, target}) => {
+        const response = await fetch(path + "?to=" + target, {method: "POST"})
+        return [response.status, response.redirected, response.headers.has("X-Test")]
+      }, {path, target})
+      assert.deepEqual(result, [400, false, false], target)
+    }
   }
 } finally {
   await browser.close()

@@ -90,7 +90,7 @@ func (c *Registration) registered(token string, err error) (web.Response, error)
 		return nil, err
 	}
 	if token == "" {
-		return c.found("/"), nil
+		return web.RedirectTo("/", 302), nil
 	}
 	return c.transition(token, "/")
 }

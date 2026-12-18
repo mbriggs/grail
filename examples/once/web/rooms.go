@@ -68,7 +68,7 @@ func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, names
 	if err != nil {
 		return nil, err
 	}
-	return c.found("/"), nil
+	return web.RedirectTo("/", 302), nil
 }
 
 // Welcome can render the empty page or redirect to the last room.

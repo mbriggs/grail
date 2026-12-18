@@ -22,6 +22,9 @@ var rejected = []string{
 }
 
 func TestRedirect(t *testing.T) {
+	if err := web.Redirect(httptest.NewRecorder(), nil, "/", 0); err == nil {
+		t.Fatal("selected a method-based redirect without a request")
+	}
 	for _, target := range rejected {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "https://shop.test/", nil)
@@ -55,6 +58,35 @@ func TestRedirect(t *testing.T) {
 	}
 }
 
+func TestRedirectTo(t *testing.T) {
+	const path = "/rooms/7?q=a%2Fb#part/../note"
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		w := httptest.NewRecorder()
+		err := web.Send(t.Context(), w, web.RedirectTo(path, status))
+		if err != nil || w.Code != status || w.Header().Get("Location") != path || w.Body.Len() != 0 {
+			t.Fatalf("redirect %d: %v, got %v", status, err, w)
+		}
+	}
+	check := func(path string, status int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		err := web.Send(t.Context(), w, func(out http.ResponseWriter) error {
+			out.Header().Add("Set-Cookie", "notice=created")
+			return web.RedirectTo(path, status)(out)
+		})
+		w.WriteHeader(400)
+		if err == nil || w.Code != 400 || len(w.Header()) != 0 || w.Body.Len() != 0 {
+			t.Fatalf("redirect %d to %q: %v, got %v", status, path, err, w)
+		}
+	}
+	for _, target := range rejected {
+		check(target, 302)
+	}
+	for _, status := range []int{0, 200, 304, 400} {
+		check(path, status)
+	}
+}
+
 func TestBrowserRedirect(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	handler, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,9 +100,20 @@ func TestBrowserRedirect(t *testing.T) {
 			fmt.Fprint(w, "<p>redirect</p>")
 		case "/arrived":
 			fmt.Fprint(w, r.Method)
+		case "/staged":
+			target := r.URL.Query().Get("to")
+			err := web.Dispatch(w, r, web.Controller{}, func(c *web.Controller, _ context.Context) (web.Response, error) {
+				if r.URL.Query().Has("found") {
+					return web.RedirectTo(target, http.StatusFound), nil
+				}
+				return c.Redirect(target), nil
+			})
+			if err != nil {
+				http.Error(w, "invalid", 400)
+			}
 		case "/go":
 			status := 0
-			if r.URL.Query().Has("legacy") {
+			if r.URL.Query().Has("found") {
 				status = http.StatusFound
 			}
 			if err := web.Redirect(w, r, r.URL.Query().Get("to"), status); err != nil {

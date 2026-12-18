@@ -79,10 +79,6 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 
 const sessionCookie web.SessionCookie = "session_token"
 
-func (c *ApplicationController) found(target string) web.Response {
-	return func(w http.ResponseWriter) error { return web.Redirect(w, c.Request, target, http.StatusFound) }
-}
-
 func (c *ApplicationController) streamError(entry web.View[ApplicationHelper, string], message string, status int) web.Response {
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
@@ -99,11 +95,11 @@ func (c *ApplicationController) feedback() feedback {
 }
 
 func (c *ApplicationController) redirectAlert(target, message string) (web.Response, error) {
-	return c.found(target), c.Alerts.PutFor(c, c.Request, target, feedback{Alert: message})
+	return web.RedirectTo(target, 302), c.Alerts.PutFor(c, c.Request, target, feedback{Alert: message})
 }
 
 func (c *ApplicationController) redirectNotice(target, message string) (web.Response, error) {
-	return c.found(target), c.Alerts.PutFor(c, c.Request, target, feedback{Notice: message})
+	return web.RedirectTo(target, 302), c.Alerts.PutFor(c, c.Request, target, feedback{Notice: message})
 }
 
 func (c *ApplicationController) alert(context.Context) (string, error) {
@@ -187,7 +183,7 @@ func (c *ApplicationController) PushSession() string {
 }
 
 func (c *ApplicationController) transition(token, target string) (web.Response, error) {
-	return c.found(target), sessionCookie.Set(c, c.Request, token)
+	return web.RedirectTo(target, 302), sessionCookie.Set(c, c.Request, token)
 }
 
 func (c *ApplicationController) requireAdmin(context.Context) (web.Response, error) {

@@ -410,7 +410,11 @@ link, [copy the values](../examples/once/web/mentions.go) before calling
 `Set`. Plain HTTP handlers still choose how to parse the query.
 
 Return `c.Redirect("/products"), nil` for a local redirect. The default
-is 302 for GET and HEAD and 303 otherwise. Direct handlers can call
+is 302 for GET and HEAD and 303 otherwise. When a client expects a
+specific status after a write, return `web.RedirectTo("/products", 302), nil`.
+Prefer the default 303 after DELETE. A browser can repeat DELETE at the
+destination when following a 302.
+Direct handlers can call
 `web.Redirect(w, r, path, status)`. Only root-relative paths are accepted.
 
 Use `c.AbsoluteURL(path)` for links in API responses. It preserves path

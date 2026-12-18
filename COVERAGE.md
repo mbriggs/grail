@@ -1946,8 +1946,12 @@ staging a cookie. [Chromium](web/testdata/redirect.mjs) uses
 trusted proxy headers, rejects unsafe inputs and follows POST with GET
 for both 302 and 303. DELETE stays DELETE after Campfire's explicit 302
 and becomes GET after Stockroom's default 303. Run `bin/verify external`
-with Playwright configured. Existing direct handlers still own their
-destinations. The public helper is web.Redirect.
+with Playwright configured. The same browser checks cover direct handlers
+and staged actions. Forcing 303 in `web.RedirectTo` broke both the status
+test and Chromium's DELETE check. The generated shop staged a 307 and
+discarded its header for a rejected destination. Both Campfire ports
+use the explicit status in place of local `found` wrappers. Once's session,
+search and message controllers passed 47 tests with 263 assertions.
 
 [Buffered responses](web/response_test.go) match a direct
 Go server when a renderer changes a cookie slice and adds a second cookie

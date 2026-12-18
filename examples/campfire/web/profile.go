@@ -88,7 +88,7 @@ func (c *profileController) Update(ctx context.Context) (web.Response, error) {
 		}
 		if !ok {
 			profileAlert.set(c, r, "limited")
-			return c.found(profilePath), nil
+			return web.RedirectTo(profilePath, 302), nil
 		}
 	}
 	rotation, err := input.Save(ctx, a.db, s, d)
@@ -97,7 +97,7 @@ func (c *profileController) Update(ctx context.Context) (web.Response, error) {
 	case err != nil && !report.Single(err):
 		return nil, err
 	case errors.Is(err, chat.ErrUnauthorized):
-		return c.found("/session/new"), nil
+		return web.RedirectTo("/session/new", 302), nil
 	case errors.Is(err, chat.ErrRegistered):
 		profileAlert.set(c, r, "taken")
 	case errors.As(err, &issues):
@@ -121,16 +121,16 @@ func (c *profileController) Update(ctx context.Context) (web.Response, error) {
 		}
 		profileAlert.set(c, r, "saved")
 	}
-	return c.found(profilePath), nil
+	return web.RedirectTo(profilePath, 302), nil
 }
 
 func (c *profileController) RemoveAvatar(ctx context.Context) (web.Response, error) {
 	err := c.session.RemoveAvatar(ctx, c.app.db)
 	if report.IsOnly(err, chat.ErrUnauthorized) {
-		return c.found("/session/new"), nil
+		return web.RedirectTo("/session/new", 302), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return c.found(profilePath), nil
+	return web.RedirectTo(profilePath, 302), nil
 }

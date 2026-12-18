@@ -109,7 +109,7 @@ func (c *Profiles) rejected(edit accounts.ProfileEdit, err error) (web.Response,
 	}
 	switch {
 	case errors.Is(err, accounts.ErrUnauthorized):
-		return c.found("/session/new"), nil
+		return web.RedirectTo("/session/new", 302), nil
 	case errors.Is(err, accounts.ErrChallenge) && edit.Challenge == "":
 		return c.redirectAlert(profilePath, "Enter your current password to change your email address or password.")
 	case errors.Is(err, accounts.ErrChallenge), errors.Is(err, accounts.ErrProfile), errors.Is(err, accounts.ErrPassword), errors.Is(err, accounts.ErrRegistered):
@@ -148,7 +148,7 @@ func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
 
 func (c *Avatars) Destroy(ctx context.Context) (web.Response, error) {
 	_, err := accounts.Avatars.Where(accounts.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
-	return c.found(profilePath), err
+	return web.RedirectTo(profilePath, 302), err
 }
 
 type schemeOption struct {

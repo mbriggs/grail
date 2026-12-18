@@ -262,7 +262,7 @@ func (c *messagesController) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return roomProblem(err)
 	}
-	return c.found(c.Request.URL.EscapedPath()), nil
+	return web.RedirectTo(c.Request.URL.EscapedPath(), 302), nil
 }
 
 func (c *messagesController) Destroy(ctx context.Context) (web.Response, error) {

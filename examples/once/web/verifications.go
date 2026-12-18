@@ -30,7 +30,7 @@ func (c *Invited) verificationRequired() bool {
 
 func (c *EmailVerifications) ensureEnabled(context.Context) (web.Response, error) {
 	if !c.verificationRequired() {
-		return c.found("/join/" + url.PathEscape(c.Request.PathValue("code"))), nil
+		return web.RedirectTo("/join/"+url.PathEscape(c.Request.PathValue("code")), 302), nil
 	}
 	return nil, nil
 }

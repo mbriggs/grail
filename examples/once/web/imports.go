@@ -43,7 +43,7 @@ func (c *Imports) running(ctx context.Context) (web.Response, error) {
 	if err != nil || run == nil {
 		return nil, err
 	}
-	return c.found(web.Paths(importsPath).Show(run.ID)), nil
+	return web.RedirectTo(web.Paths(importsPath).Show(run.ID), 302), nil
 }
 
 func importStream(r *http.Request) bool {
@@ -93,7 +93,7 @@ func (c *Imports) Show(ctx context.Context) (web.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		return c.found(path), nil
+		return web.RedirectTo(path, 302), nil
 	}
 	c.Heading = "Importing"
 	if run.Failure == "" {
