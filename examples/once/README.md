@@ -803,7 +803,12 @@ A saved draft with an unavailable mention needs editing before sending.
 
 Unsent messages stay in local storage by account and room when available.
 They survive sign-out and are readable by people with access to the
-browser profile. Inline edits stay in the open page only. Sending immediately opens the composer for the next message.
+browser profile. On desktop, returning to a room places the cursor at
+the end of a saved draft. Opening a message link leaves focus on the
+page. On touch devices, tap to resume editing.
+
+Inline edits stay in the open page only. Sending immediately opens the
+composer for the next message.
 Pending posts appear below the timeline and send in order. Switching
 rooms in the sidebar lets queued sends finish in the original room.
 When you navigate away, this tab saves unconfirmed text in session storage if

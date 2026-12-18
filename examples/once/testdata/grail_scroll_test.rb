@@ -1,6 +1,18 @@
 require "application_system_test_case"
 
 class GrailScrollTest < ApplicationSystemTestCase
+  test "returning to a desktop draft resumes typing at the end" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    type_in_composer "Still writing"
+    join_room rooms(:hq)
+    assert_composer_empty
+    join_room rooms(:designers)
+    assert_composer_text "Still writing"
+    page.driver.browser.action.send_keys(" after switching").perform
+    assert_composer_text "Still writing after switching"
+  end
+
   test "boost suggestions open below when there is space and stop at the ends" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)

@@ -19,6 +19,15 @@ export function compose(timeline, beginPost, signal) {
   previews(editor)
 
   const draft = composerDraft(key, editor, status)
+  // Resume typing on desktop. Leave the first Tab for skip navigation on
+  // an empty composer, and keep the reader's place on a permalink.
+  if (!touch && timeline.dataset.anchor === "0" && !location.hash && editor.hasAttribute("value")) {
+    editor.addEventListener("lexxy:initialize", () => {
+      if (document.activeElement !== document.body || editor.isBlank) return
+      editor.focus()
+      editor.selection.placeCursorAtTheEnd()
+    }, {once:true})
+  }
   // Editing and clearing a draft invalidates a pending file quote too.
   let revision = 0
   editor.addEventListener("lexxy:change", () => revision++)

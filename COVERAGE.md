@@ -6031,6 +6031,13 @@ also checks the signed user reference and Campfire content type in the
 submitted fields after insertion, reload and recovery of a Trix mention.
 Once passed the three mention, edit and reply cases in Chrome (25 assertions).
 
+[Once](examples/once/testdata/grail_scroll_test.rb) resumed a desktop
+draft at the end without a click (10 assertions). TestBrowserComposer
+caught missing focus on return. Grail resumes a draft on a normal desktop
+visit while preserving permalink position and leaving touch focus alone.
+Once also focused an empty editor on entry. Grail keeps the first Tab
+available for the skip link when there is no draft.
+
 Once's skip link put the next Tab inside the main area in live Chromium.
 Grail's main element also wraps the sidebar. The room link targets the
 message list directly. TestBrowserComposer checks first focus and the next
