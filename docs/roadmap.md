@@ -126,9 +126,14 @@ two controller types and a standalone partial without request access.
 ## Campfire replacement
 
 Use [the fresh SQLite app](../examples/once/README.md) and the locked
-Once Campfire checkout at `8a58768a38d3`. Derive each workflow from the
-Rails routes, implementation and tests. Retain the PostgreSQL port and
-its required regressions until the replacement passes equivalent checks.
+Once Campfire checkout at `8a58768a38d3`. Rails Campfire defines the
+application’s behavior. Read its routes, implementation and tests, then
+check the underlying Rails and Solid behavior. Justify departures against
+Grail’s design and evidence from the application.
+
+The old Go port can suggest test cases. Its behavior, limits and commands
+are not requirements for the replacement. Retain it and its required
+checks until cutover.
 
 - [ ] When the lint and editor tools land, retain the no-input partial
   cases in the syntax checks and tree-sitter corpus.
@@ -158,11 +163,11 @@ its required regressions until the replacement passes equivalent checks.
   [11 script policy cases](../examples/once/testdata/integration-cases.txt),
   [5 upload guard cases](../examples/once/testdata/middleware-cases.txt) and
   [operator recovery](../examples/once/testdata/script-cases.txt).
-  Compare the assertions in each [PostgreSQL regression and its related
-  tests](../tools/testlog/testdata/campfire.txt). The inventory checks
-  that both sides stay required. Review the behavior before retiring
-  any fixture. Preserve the PostgreSQL replay and mid-render revocation tests at
-  cutover. They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
+  Review [PostgreSQL test leads](../tools/testlog/testdata/campfire.txt)
+  against Rails Campfire. Keep useful framework checks separately from
+  application expectations. Document prototype-only cases for retirement.
+  Preserve the PostgreSQL replay and mid-render revocation tests at cutover.
+  They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
   from SQLite. Run on PostgreSQL as well as SQLite. Compare application
   code, generated code, query counts and build costs. Replace the old
   tree and update its links only after the cutover checks pass.

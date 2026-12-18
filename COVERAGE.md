@@ -4518,7 +4518,7 @@ a peer received after a partial network write.
 | Generated bulk inserts and upserts | rails/activerecord insert_all.rb, connection_adapters/{postgresql,sqlite3}_adapter.rb and test/cases/insert_all_test.rb | [Validation and defaults](record/bulk_test.go), [timestamp overrides on both engines](recordgen/testdata/index_test.go), [cross-model diagnostics](recordgen/association_test.go), [Custom projections and counts](AREL.md#choosing-bulk-results), [PostgreSQL conflicts and atomicity](examples/store/bulk_test.go), [SQLite aisle imports and stale edits](examples/sqlite/bulk_test.go) |
 | Grouped writes | rails/activerecord/test/cases/relation/{update,delete}_all_test.rb | [Live Rails comparison](record/membership_rails_test.go), [Stockroom joined update](examples/store/finder_test.go), [SQLite composite delete](examples/sqlite/finder_test.go), [ambiguous key groups](record/sqlite/key_test.go), [scope rules](AREL.md#grouped-writes) |
 | Relation batch writes | rails/activerecord relation/batches.rb and test/cases/batches_test.rb | [Range probes and exact keys](record/internal/batch/batch_test.go), [PostgreSQL concurrent inserts and SKIP LOCKED](examples/store/batches_test.go), [SQLite composite deletes and deferred preloads](examples/sqlite/batches_test.go), [tuple SQL](arel/persistence_test.go) |
-| Campfire room counts | once-campfire room/messages_count.rb, initializer and room_messages_count.rake | [PostgreSQL repair, concurrency and schema restore](examples/campfire/message_counts_test.go), [operator procedure](examples/campfire/README.md#repair-room-counts). [Single-room recount after a concurrent commit](examples/campfire/message_counts_test.go). |
+| Campfire room counts | once-campfire room/messages_count.rb, initializer and room_messages_count.rake | [SQLite repair, concurrency and schema restore](examples/once/internal/boot/counts_test.go), [message counts and bot snapshots](examples/once/chat/history_test.go). The [prototype’s single-room command](examples/campfire/message_counts_test.go) has no Once counterpart. |
 | Association counter reconstruction | rails/activerecord counter_cache.rb reset_counters and test/cases/counter_cache_test.rb | [Live scoped and empty resets](record/counters_rails_test.go), [generated composite, through and self associations on both engines](recordgen/testdata/index_test.go), [coordination and comparison rules](AREL.md#reconstructing-counters) |
 | SQLite temporal touch keys | UTC timestamp bindings and local calendar dates | [Generated composite-key regression](recordgen/testdata/sqlite_test.go) reproduced a stale commit before normalization. It checks merged touches, one keyed update, retained nanoseconds and cancellation by a savepoint destroy. |
 | Deferred touches | rails/activerecord touch_later.rb, locking/optimistic.rb and test/cases/touch_later_test.rb | [Live Rails comparison](record/touch_later_test.go), [savepoint ordering](record/internal/txhooks/pending_test.go), [PostgreSQL and SQLite application cases](ACTIVE_RECORD.md#deferred-touches). Parent traversal stays explicit. |
@@ -6653,12 +6653,12 @@ checks per-user clearing, rollback and deactivation. Removing the active
 account predicate with a Go overlay let a late request save a search
 after deactivation and failed the regression.
 
-Both ports keep ten recent terms after 16 concurrent submissions.
-Repeating the oldest moves it to the front. SQLite replaces its private
-row ID, while PostgreSQL and Once touch the row. Live Once accepted
-and saved 1,025 bytes. Grail retains the prototype's 1,024-byte cap.
-TestSearchLength caught both missing checks and a trim-before-count
-mutation. TestBlankSearchSkipsDatabase needs no connection.
+Once keeps ten recent terms and moves a repeated search to the front.
+TestSearchHistory checks this after 16 concurrent submissions. SQLite
+replaces the private row ID. The [Once probe](examples/once/testdata/grail_search_test.rb)
+saved a 1,025-byte Unicode query through the form and redirect. TestSearchLength
+caught the prototype’s 1,024-byte cap returning 422 in the SQLite port.
+TestBlankSearchSkipsDatabase needs no connection.
 
 ### Campfire message search
 

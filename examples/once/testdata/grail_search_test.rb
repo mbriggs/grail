@@ -13,6 +13,17 @@ class GrailSearchTest < ActionDispatch::IntegrationTest
     assert_includes messages.search("delivered"), message
   end
 
+  test "long Unicode searches survive the form, redirect and recent history" do
+    sign_in :david
+    query = "é" * 512 + "x"
+    post searches_url, params: { q: query }
+    assert_redirected_to searches_url(q: query)
+    follow_redirect!
+    assert_response :success
+    assert_equal query, css_select("input[role=searchbox]").first["value"]
+    assert_equal query, users(:david).searches.ordered.first.query
+  end
+
   test "direct search links preserve input and show only searchable terms in the heading" do
     sign_in :david
     { "salt—AND" => "salt AND", "!?" => nil, 'a ?&+#"</h2>' => "a        h2 " }.each do |raw, heading|

@@ -422,16 +422,18 @@ func TestSearchLength(t *testing.T) {
 	}
 	reader := signedIn(t, app, token)
 	csrf := webtest.Token(t, reader.Get("/searches", 200))
-	reader.Get("/searches?q=first&q=last", 400)
-	limit := strings.Repeat("é", 512)
-	for _, query := range []string{limit + "x", strings.Repeat(" ", 1024) + "x"} {
-		reader.Post("/searches", url.Values{"q": {query}, "authenticity_token": {csrf}}, 422)
-		reader.Get("/searches?q="+url.QueryEscape(query), 422)
+	// Once preserves the submitted term through the redirect and history.
+	query := strings.Repeat("é", 512) + "x"
+	path := "/searches?q=" + url.QueryEscape(query)
+	if !strings.Contains(reader.Get(path, 200).Body.String(), `name="q" value="`+query+`"`) {
+		t.Fatal("shared search lost the query")
 	}
-	reader.Get("/searches?q="+url.QueryEscape(limit), 200)
-	reader.Post("/searches", url.Values{"q": {limit}, "authenticity_token": {csrf}}, 302)
+	save := reader.Post("/searches", url.Values{"q": {query}, "authenticity_token": {csrf}}, 302)
+	if got := save.Header().Get("Location"); got != path {
+		t.Fatal("redirect lost the query", got)
+	}
 	recent, err := accounts.RecentSearches(t.Context(), db, 2)
-	if err != nil || len(recent) != 1 || recent[0].Query != limit {
-		t.Fatal("history includes an invalid query", len(recent), err)
+	if err != nil || len(recent) != 1 || recent[0].Query != query {
+		t.Fatal("history lost the query", len(recent), err)
 	}
 }

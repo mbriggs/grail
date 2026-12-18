@@ -1,5 +1,5 @@
-# Each line pairs a required PostgreSQL regression with required tests to replay.
-# Paths are relative to the module. These are audit leads, not proof of equivalence.
+# Rails Campfire defines application behavior. The Go prototype supplies test ideas.
+# Each line links required checks for review. Paths are relative to the module.
 # Keep the original checks until the cutover audit resolves every difference.
 
 # Application behavior to compare on both engines
@@ -21,6 +21,7 @@ examples/campfire.TestRequestReport examples/once/web.TestRequestReport
 examples/campfire.TestInvolvementCommit examples/once/chat.TestInvolvementCommit
 examples/campfire.TestRichMessageText examples/once/web.TestRichMessageText
 examples/campfire.TestMessageReachability examples/once/chat.TestMessageReachability examples/once/chat.TestHistoryCursorReads
+# Once accepts long Unicode terms. TestSearchLength rejects the prototype-only cap.
 examples/campfire.TestSearches examples/once/web.TestSearches examples/once/chat.TestMessageSearch examples/once/web.TestSearchLength
 examples/campfire.TestSearchFilteredMarkup examples/once/chat.TestSearchFilteredMarkup examples/once/chat.TestRoomMentions
 examples/campfire.TestSearchHistory examples/once/chat.TestSearchHistory examples/once/chat.TestRecentSearches
