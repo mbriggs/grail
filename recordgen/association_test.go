@@ -75,7 +75,8 @@ func TestAssociations(t *testing.T) {
  INSERT INTO routes VALUES(ARRAY[1,2], 'north'), (ARRAY[3,2], 'south');
  INSERT INTO stops VALUES(1,ARRAY[1,2]), (2,ARRAY[3,2]);
  CREATE TABLE profiles(person_id bigint UNIQUE REFERENCES people, bio text, person text);
- CREATE TABLE photos(id int PRIMARY KEY,profile_id bigint REFERENCES profiles(person_id));
+ CREATE TABLE photos(id int PRIMARY KEY,profile_id bigint REFERENCES profiles(person_id),
+   original bytea NOT NULL, preview bytea);
  CREATE TABLE posts(id int PRIMARY KEY, person_id bigint REFERENCES people, editor_id bigint REFERENCES people);
  CREATE TABLE comments(id int PRIMARY KEY,post_id int REFERENCES posts);
  CREATE TABLE teams(id int PRIMARY KEY, org text,code int, UNIQUE(org,code));
@@ -89,7 +90,7 @@ func TestAssociations(t *testing.T) {
  CREATE TABLE players(id int PRIMARY KEY, org text,code int,FOREIGN KEY(org,code) REFERENCES teams(org,code));
  INSERT INTO people VALUES(1,NULL),(2,1),(3,1);
  INSERT INTO profiles VALUES(1,'one',NULL);
- INSERT INTO photos VALUES(1,1),(2,1);
+ INSERT INTO photos VALUES(1,1,'large','small'),(2,1,'second',NULL);
  INSERT INTO posts VALUES(11,1,2),(12,1,3),(13,2,NULL),(14,NULL,NULL);
  INSERT INTO comments VALUES(21,11),(22,11),(23,12);
  INSERT INTO teams VALUES(1,'a',1),(2,'b',2),(3,'b',1);

@@ -5728,6 +5728,13 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Two PostgreSQL prototype checks now run independently in
+[TestAssociations](recordgen/testdata/preload_revision_test.go).
+Copying a generated table and editing its column and relation left the
+original SQL and arguments intact. A preloaded photo retained independent
+bytes for the row, snapshot and returned original. The generated tests
+passed under race. Skipping the nullable preview clone failed TestPhotoOriginal.
+
 From Once Campfire at `8a58768a38d3`, run
 `bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb`.
 The [inventory](examples/campfire/testdata/inventory.rb) checks the
