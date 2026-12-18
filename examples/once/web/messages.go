@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"html/template"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -28,6 +29,14 @@ type Messages struct {
 }
 
 const maxMessageBody = 64 << 10
+
+// Reserve space for multipart framing. Only browser uploads carry a caption.
+func messageFormLimit(limit chat.AttachmentLimit, caption int64) int64 {
+	if limit == 0 {
+		return math.MaxInt64
+	}
+	return int64(limit) + caption + (64 << 10)
+}
 
 type messageInput struct {
 	Body       *string               `form:"body"`
@@ -186,13 +195,17 @@ func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Re
 
 type saveDraft func(context.Context, chat.Draft) (web.Response, error)
 
-func (save saveDraft) withFile(ctx context.Context, draft chat.Draft, part *multipart.FileHeader) (web.Response, error) {
+func (save saveDraft) withFile(ctx context.Context, draft chat.Draft, part *multipart.FileHeader, limit chat.AttachmentLimit) (web.Response, error) {
+	if limit > 0 && part.Size > int64(limit) {
+		return attachmentTooLarge(limit), nil
+	}
 	file, err := storage.OpenUpload(part)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 	draft.File = file
+	draft.Limit = int64(limit)
 	return save(ctx, draft)
 }
 
@@ -226,11 +239,7 @@ func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response,
 			return c.unavailable(), nil
 		}
 	}
-	draft.Limit = int64(c.FileLimit)
-	if draft.Limit > 0 && part.Size > draft.Limit {
-		return attachmentTooLarge(c.FileLimit), nil
-	}
-	return save.withFile(ctx, draft, part)
+	return save.withFile(ctx, draft, part, c.FileLimit)
 }
 
 func attachmentTooLarge(limit chat.AttachmentLimit) web.Response {

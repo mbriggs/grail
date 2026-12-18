@@ -6488,6 +6488,14 @@ lost the server's 422 explanation when the tab had an older limit.
 The composer now shows it as text beside the rejected filename.
 
 Bot uploads and webhook replies share the attachment limit formatter.
+The [Rails bot probe](examples/once/testdata/grail_bot_upload_test.rb)
+confirmed that Once accepts an oversized attachment on edit. Grail keeps
+the same disk budget for creates and edits. TestBotEdits checks the
+previous file and caption after rejection. TestBotMessages and
+TestOverlappingImports caught reads of bot uploads that the declared
+length or a full processing pool already ruled out. An unknown-length
+body still hits the streaming limit.
+
 TestAttachmentSize caught scientific notation, ties rounded down, a
 missing PB unit and “1 bytes”. Of 164 live Active Support comparisons
 from 1 KiB up, 163 matched. One byte below 1 PiB, Rails' logarithm

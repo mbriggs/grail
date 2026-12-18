@@ -3130,6 +3130,12 @@ application checks membership. A typo should never silently remove
 the operator's disk budget. One optional FormProtection field keeps
 large multipart requests separate from ordinary form bodies.
 
+Apply the file limit on replacement too. Once validates size only on
+creation, but replacing a file consumes the same storage as posting it.
+Bot credentials and edit rights are checked before parsing. Reserving
+a shared upload slot at that point bounds temporary file use by bots.
+A slow bot can occupy a slot for the duration of the upload.
+
 Campfire owns the SQLite schema. A [part](examples/once/chat/files.go)
 is at most 1 MiB. This adds one generated table and a statement per
 part on write and sequential read. It preserves atomic message creation,

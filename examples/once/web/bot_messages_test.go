@@ -64,10 +64,17 @@ func TestBotMessages(t *testing.T) {
 	file := webtest.File{Field: "attachment", Name: "notice.txt", Data: bytes.Repeat([]byte("a"), 10<<10)}
 	client.Do(webtest.Multipart(t, path, nil, file, file), 400)
 	client.Do(webtest.Multipart(t, path, nil, file), 201)
-	file.Data = append(file.Data, '!')
-	for _, size := range []int{len(file.Data), 100 << 10} {
-		file.Data = make([]byte, size)
+	for _, tc := range []struct {
+		size   int
+		stream bool
+	}{{(10 << 10) + 1, false}, {100 << 10, false}, {100 << 10, true}} {
+		file.Data = make([]byte, tc.size)
 		r := webtest.Multipart(t, api, nil, file)
+		if tc.stream {
+			r.ContentLength = -1
+		} else if tc.size == 100<<10 {
+			r.Body = io.NopCloser(&onRead{r.Body, func() { t.Error("read an already oversized request") }})
+		}
 		r.Header.Set("Authorization", "Bearer "+bot.Key())
 		if got := client.Do(r, 422).Body.String(); got != "Attachment is larger than 10 KB" {
 			t.Fatal(got)
@@ -146,6 +153,7 @@ func TestBotRotationDuringPost(t *testing.T) {
 }
 
 func TestBotEdits(t *testing.T) {
+	t.Setenv("MAX_ATTACHMENT_SIZE", "10 KB")
 	ctx := t.Context()
 	db, admin, _ := twoReaders(t)
 	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
@@ -217,6 +225,11 @@ func TestBotEdits(t *testing.T) {
 	}
 	attach("old.txt")
 	attach("new.txt")
+	rejected := webtest.Multipart(t, path+"/1", nil, webtest.File{Field: "attachment", Name: "large.txt", Data: make([]byte, (10<<10)+1)})
+	rejected.Method = "PATCH"
+	if got := client.Do(rejected, 422).Body.String(); got != "Attachment is larger than 10 KB" {
+		t.Fatal(got)
+	}
 	ref := chat.MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
 	name, r, err := ref.Attachment("").File(ctx, db)
 	if err != nil || name != "new.txt" {

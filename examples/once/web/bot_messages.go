@@ -151,35 +151,35 @@ func botText(r *http.Request) (string, web.Response) {
 
 func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response, error) {
 	r := c.Request
-	limit := int64(c.limit)
-	if limit == 0 {
-		limit = math.MaxInt64 - (64 << 10)
-	}
-	r.Body = http.MaxBytesReader(nil, r.Body, limit+(64<<10))
-	err := r.ParseMultipartForm(1 << 20)
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
-	}
-	var tooLarge *http.MaxBytesError
-	if err != nil && !errors.As(err, &tooLarge) {
-		return web.Head(400), nil
-	}
-	part, ok := web.SingleFile(r, "attachment", math.MaxInt64)
-	if !ok {
-		return web.Head(400), nil
-	}
-	if tooLarge != nil || part != nil && part.Size > limit {
+	limit := messageFormLimit(c.limit, 0)
+	if r.ContentLength > limit {
 		return attachmentTooLarge(c.limit), nil
-	}
-	if part == nil || len(r.MultipartForm.File) != 1 {
-		return web.Head(422), nil
 	}
 	release, busy := c.uploads.Try()
 	if busy != nil {
 		return busy, nil
 	}
 	defer release()
-	return save.withFile(ctx, chat.Draft{Limit: int64(c.limit)}, part)
+	r.Body = http.MaxBytesReader(nil, r.Body, limit)
+	err := r.ParseMultipartForm(1 << 20)
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return attachmentTooLarge(c.limit), nil
+	}
+	if err != nil {
+		return web.Head(400), nil
+	}
+	part, ok := web.SingleFile(r, "attachment", math.MaxInt64)
+	if !ok {
+		return web.Head(400), nil
+	}
+	if part == nil || len(r.MultipartForm.File) != 1 {
+		return web.Head(422), nil
+	}
+	return save.withFile(ctx, chat.Draft{}, part, c.limit)
 }
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {

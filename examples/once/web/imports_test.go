@@ -211,6 +211,7 @@ func TestOverlappingImports(t *testing.T) {
 		// Imports, browser forms and bot messages share both slots.
 		file := webtest.File{Field: "attachment", Name: "note.txt", Data: []byte("hi")}
 		api := webtest.Multipart(t, "/rooms/1/bot/messages", nil, file)
+		api.Body = io.NopCloser(&onRead{api.Body, func() { t.Error("parsed bot upload while both slots were busy") }})
 		api.Header.Set("Authorization", "Bearer "+bot.Key())
 		form := webtest.Multipart(t, importsPath, url.Values{"authenticity_token": {csrf}}, file)
 		for _, r := range []*http.Request{api, form} {
