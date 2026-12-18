@@ -6102,6 +6102,9 @@ buttons. At 320px a failed share also overlapped Close. TestBrowserMessageFiles
 caught both and checks that closing the menu aborts a download and clears
 a pending retry. Rails Campfire passed 15 menu, upload and sharing tests
 (85 assertions). Both browsers used a simulated share sheet.
+Following Rails Campfire’s `web_share_controller.js`, a second refusal
+shows failure and cancellation restores Share. Chromium caught an
+unlimited retry mutation and verified a fresh download after cancellation.
 The old Quick boost control
 failed the first Message options click. Chromium checks lazy creation,
 reopening, dismissal, clipboard contents, editing permissions and file

@@ -73,7 +73,7 @@ try {
       return file.type === "image/png"
     }
     navigator.share = async ({title,files:[file]}) => {
-      if (window.refuse) throw new DOMException("Tap again", "NotAllowedError")
+      if (window.refuse) throw new DOMException("Share dismissed", window.refuse)
       window.shares.push({title,file})
       await new Promise(resolve => window.finishShare = resolve)
     }
@@ -172,7 +172,7 @@ try {
   })
   await page.setViewportSize({width:320,height:568})
   await share.click()
-  await page.evaluate(()=>window.refuse = true)
+  await page.evaluate(()=>window.refuse = "NotAllowedError")
   const failedShare = viewer.getByText("Couldn't share this file")
   const failureBox = await failedShare.boundingBox()
   if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-320.png"})
@@ -185,9 +185,23 @@ try {
   await share.click()
   assert.equal(downloads,2)
   await assertShared("picture.png",icon)
-  await page.evaluate(()=>window.refuse = true)
+  await page.evaluate(()=>window.refuse = "NotAllowedError")
   await share.click()
   await ready.waitFor()
+  // A second refusal ends this attempt. Cancelling the next sheet should
+  // restore the ordinary button and discard the downloaded bytes.
+  await ready.click()
+  await failedShare.waitFor()
+  assert.equal(downloads,3)
+  await page.evaluate(()=>window.refuse = "AbortError")
+  await failedShare.click()
+  await share.waitFor()
+  assert.equal(downloads,4)
+  assert.equal(await page.evaluate(()=>shares.length),0)
+  await page.evaluate(()=>window.refuse = "NotAllowedError")
+  await share.click()
+  await ready.waitFor()
+  assert.equal(downloads,5)
   await page.keyboard.press("Escape")
   await page.locator("dialog.lightbox").waitFor({state:"detached"})
   await picture.click()
