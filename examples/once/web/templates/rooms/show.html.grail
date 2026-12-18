@@ -8,15 +8,12 @@
 {% render "messages/actions", view.Reactions() %}
 {% render "messages/viewer" %}
 <style>
-	{% if view.Administrator %}
-		[data-stream] .edit-message { display: inline }
-	{% else %}
-		[data-stream] [data-creator="{{ view.UserID }}"] .edit-message { display: inline }
-	{% end %}
+	[data-stream][data-admin] .edit-message,
+	[data-stream] [data-creator="{{ view.UserID }}"] .edit-message { display: inline }
 </style>
 {% render "rooms/header", data %}
 <button id="earlier" hidden>Earlier messages</button>
-<section tabindex="-1" data-emoji="{{ data.HasEmoji }}" data-viewer="{{ view.UserID }}" data-anchor="{{ data.Anchor }}" id="messages_room_{{ data.ID }}" aria-label="Messages" data-room="{{ data.ID }}" data-history="{{ data.Action }}" data-stream="{{ data.Stream }}">
+<section tabindex="-1"{% if view.Administrator %} data-admin{% end %} data-emoji="{{ data.HasEmoji }}" data-viewer="{{ view.UserID }}" data-anchor="{{ data.Anchor }}" id="messages_room_{{ data.ID }}" aria-label="Messages" data-room="{{ data.ID }}" data-history="{{ data.Action }}" data-stream="{{ data.Stream }}">
 	{{ view.MessageCards(data.Posts) }}
 </section>
 <button id="later" hidden>Later messages</button>

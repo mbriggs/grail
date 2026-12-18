@@ -32,6 +32,42 @@ async function checkProfile(page, button, state) {
     }
   }
 }
+
+async function checkDemotion(page,other,admin,url) {
+  await admin.goto(url+"/account/edit")
+  const promote = admin.getByRole("button",{name:"Make Grace an administrator"})
+  await promote.click()
+  const demote = admin.getByRole("button",{name:"Make Grace a member"})
+  await demote.waitFor()
+  await post(page,"Another post")
+  await other.reload()
+  await other.waitForSelector("[data-connected]",{state:"attached"})
+  const kept = other.locator("article").filter({hasText:"Still here"})
+  const keptID = await kept.getAttribute("id")
+  await messageAction(kept,"Edit message")
+  const card = other.locator("#"+keptID)
+  const draft = card.locator("[contenteditable=true]")
+  await draft.filter({hasText:"Still here"}).waitFor()
+  await replace(draft,"Unsent role edit")
+  await demote.click()
+  await promote.waitFor()
+  const second = other.locator("article").filter({hasText:"Another post"})
+  const denied = other.waitForResponse(r => r.url().endsWith("/edit") && r.status() === 403)
+  await messageAction(second,"Edit message")
+  await denied
+  await second.getByRole("alert").filter({hasText:"edit"}).waitFor()
+  await draft.press("Control+Enter")
+  await card.getByRole("alert").filter({hasText:"Could not save"}).waitFor()
+  assert.equal(await draft.textContent(),"Unsent role edit")
+  await card.getByRole("link",{name:"Close editor and discard changes"}).click()
+  await kept.waitFor()
+  await kept.getByRole("button",{name:"Message options"}).click()
+  assert.equal(await kept.getByRole("link",{name:"Edit message"}).count(),0)
+  await other.keyboard.press("Escape")
+  await messageAction(other.locator("article").filter({hasText:"Spam two"}),"Edit message")
+  await other.getByRole("link",{name:"Close editor and discard changes"}).click()
+}
+
 try {
   const [url, ada, member, jobs] = process.argv.slice(2)
   const {page,other} = await readers(browser,url,ada,member)
@@ -53,6 +89,7 @@ try {
   await replace(removedEditor, "Unsent moderation edit")
   await cableConnection(sleeping, "disconnect")
   const admin = await context.newPage()
+  await checkDemotion(page,other,admin,url)
   await admin.goto(new URL("/account/users",page.url()).href)
   await admin.getByRole("link",{name:"Grace"}).click()
   const ban = admin.getByRole("button",{name:"Ban Grace"})

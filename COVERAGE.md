@@ -7519,6 +7519,12 @@ query on browser file edits. Moderators need both the authenticated
 and current roles. Removing the writer check let unauthorized updates
 and deletes reach the renderer in TestMessagePrivileges.
 
+Once denied an edit after demotion in an open room (seven live
+assertions). TestBrowserModeration checks the same 403, a visible
+explanation, preservation of an unsent edit and continued access to
+the member's own editor. Keeping the administrator flag after denial
+left one stale Edit link and failed the Chromium check.
+
 ### Editor frame selection
 
 Both Campfire TestMessageEditFrame cases and PostgreSQL's 16 TestEditDocument

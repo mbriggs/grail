@@ -250,9 +250,24 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     if (!signal.aborted) compose(timeline, beginPost, signal)
   }, () => {})
   timeline.addEventListener("turbo:before-fetch-response", event => {
-    const editor = event.target.closest(editing)
     const {response} = event.detail.fetchResponse
-    if (!editor || response.ok) return
+    if (response.ok) return
+    const frame = event.target.closest("turbo-frame.message__body")
+    if (!frame) return
+    const editor = frame.querySelector(editing)
+    // A moderator can lose the role while reading or editing another person's post.
+    if (response.status === 403 && frame.closest("article").dataset.creator !== timeline.dataset.viewer) {
+      timeline.removeAttribute("data-admin")
+      if (!editor) {
+        event.preventDefault()
+        const error = document.createElement("div")
+        error.role = "alert"
+        frame.append(error)
+        error.textContent = "You can no longer edit this message."
+        return
+      }
+    }
+    if (!editor) return
     event.preventDefault()
     editor.querySelector("[role=alert]").textContent = response.status === 422
       ? "Enter a message." : "Could not save. Check your connection and access to this room."
