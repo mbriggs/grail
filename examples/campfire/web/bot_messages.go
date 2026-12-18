@@ -150,27 +150,11 @@ func botText(r *http.Request) (string, web.Response) {
 
 func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response, error) {
 	r := c.Request
-	limit := messageFormLimit(c.limit, 0)
-	if r.ContentLength > limit {
-		return attachmentTooLarge(c.limit), nil
-	}
-	release, busy := c.uploads.Try()
-	if busy != nil {
-		return busy, nil
+	release, halt := c.uploads.Multipart(r, messageFormLimit(c.limit, 0), attachmentTooLarge(c.limit))
+	if halt != nil {
+		return halt, nil
 	}
 	defer release()
-	r.Body = http.MaxBytesReader(nil, r.Body, limit)
-	err := r.ParseMultipartForm(1 << 20)
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
-	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return attachmentTooLarge(c.limit), nil
-	}
-	if err != nil {
-		return web.Head(400), nil
-	}
 	part, ok := web.SingleFile(r, "attachment", math.MaxInt64)
 	if !ok {
 		return web.Head(400), nil

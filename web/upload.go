@@ -239,6 +239,57 @@ func uploadsBusy(w http.ResponseWriter) error {
 	return nil
 }
 
+// Multipart admits an authenticated API request before reading its body.
+// Pass an unparsed request and a whole-request byte limit. Return halt when
+// non-nil (400 for malformed input, 503 when busy, tooLarge or 413 on
+// overflow). Otherwise defer release to remove temporary files and free
+// the slot. Browser forms use FormProtection and Handler instead.
+func (l *UploadLimit) Multipart(r *http.Request, maxBytes int64, tooLarge Response) (release func(), halt Response) {
+	if r.MultipartForm != nil {
+		return nil, Head(http.StatusBadRequest)
+	}
+	if tooLarge == nil {
+		tooLarge = Head(http.StatusRequestEntityTooLarge)
+	}
+	if r.ContentLength > maxBytes {
+		return nil, tooLarge
+	}
+	free, busy := l.Try()
+	if busy != nil {
+		return nil, busy
+	}
+	cleanup := func() {
+		defer free()
+		if r.MultipartForm != nil {
+			r.MultipartForm.RemoveAll()
+		}
+	}
+	defer func() {
+		if release == nil {
+			cleanup()
+		}
+	}()
+	r.Body = http.MaxBytesReader(nil, r.Body, maxBytes)
+	if err := parseMultipart(r, maxBytes); err != nil {
+		var overflow *http.MaxBytesError
+		if errors.As(err, &overflow) {
+			return nil, tooLarge
+		}
+		return nil, Head(http.StatusBadRequest)
+	}
+	return cleanup, nil
+}
+
+// ParseMultipartForm stops at the closing boundary. Read the epilogue
+// through MaxBytesReader too, including any error buffered with that boundary.
+func parseMultipart(r *http.Request, limit int64) error {
+	if err := r.ParseMultipartForm(min(limit, 1<<20)); err != nil {
+		return err
+	}
+	_, err := io.Copy(io.Discard, r.Body)
+	return err
+}
+
 // Handler admits parsed file uploads. Wrap it inside FormProtection so
 // invalid CSRF tokens and ordinary text forms never compete for slots.
 func (l *UploadLimit) Handler(next http.Handler) http.Handler {

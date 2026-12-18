@@ -26,20 +26,29 @@ matching request limit at the proxy and budget temporary storage.
 
 For one budget shared by browser forms and API uploads, leave
 `MaxUploads` at zero and create `uploads := web.NewUploadLimit(2)` at
-startup. Mount `forms.Handler(uploads.Handler(browser))`. In the API,
-authenticate and validate the file first. Reserve a slot before decoding.
+startup. Mount `forms.Handler(uploads.Handler(browser))`. In an API
+controller, authenticate and authorize before reading the body. For
+multipart uploads, reserve the slot and parse the request together.
 
 ```go
-release, busy := uploads.Try()
-if busy != nil {
-    return busy, nil
+release, halt := uploads.Multipart(c.Request, 3<<20, nil)
+if halt != nil {
+    return halt, nil
 }
 defer release()
+photo, ok := web.SingleFile(c.Request, "photo", 2<<20)
+if !ok || photo == nil {
+    return web.Head(422), nil
+}
 ```
 
-In a plain HTTP handler, call `busy(w)` and return when the limit is reached.
-See [Campfire’s bot endpoint](../examples/campfire/web/bot_messages.go)
-for a controller sharing the browser’s image processing budget.
+Pass an unparsed request. The limit includes framing and trailing bytes.
+The last argument can replace the default 413 response, as in
+[Campfire’s bot endpoint](../examples/campfire/web/bot_messages.go).
+Read the file before returning. Releasing the slot also removes temporary
+files. For a raw stream, use `release, halt := uploads.Try()` and bound
+the body separately. In a plain HTTP handler, call `halt(w)` and return
+when admission fails.
 
 ## Restrict page scripts
 

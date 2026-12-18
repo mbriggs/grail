@@ -177,7 +177,7 @@ func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request)
 	}
 	switch media {
 	case "multipart/form-data":
-		return r.ParseMultipartForm(min(limit, 1<<20))
+		return parseMultipart(r, limit)
 	case "application/x-www-form-urlencoded":
 		// net/http reads urlencoded bodies only on POST, PUT and PATCH.
 		if r.Method == http.MethodDelete {

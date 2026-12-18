@@ -6704,8 +6704,16 @@ confirmed that Once accepts an oversized attachment on edit. Grail keeps
 the same disk budget for creates and edits. TestBotEdits checks the
 previous file and caption after rejection. TestBotMessages and
 TestOverlappingImports caught reads of bot uploads that the declared
-length or a full processing pool already ruled out. An unknown-length
-body still hits the streaming limit.
+length or a full processing pool already ruled out. The 31 Rails bot
+controller tests passed (105 assertions).
+
+Go stops parsing at the closing multipart boundary. An oversized streamed
+epilogue previously reached the browser handler (204) and created a bot
+message (201). [Whole-request checks](web/upload_test.go) now reject
+both (413 and 422), accept the exact limit and check slot and temporary
+file cleanup. The generated shop exercised authorization, 503, 413, a
+separate file limit and successful retry. All 170 web tests passed under
+race, along with Campfire's upload, concurrency and Chromium checks.
 
 TestAttachmentSize caught scientific notation, ties rounded down, a
 missing PB unit and “1 bytes”. Of 164 live Active Support comparisons

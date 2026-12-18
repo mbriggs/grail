@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -364,6 +365,17 @@ func TestMultipartLimit(t *testing.T) {
 			t.Fatalf("%s: %d, want %d", r.Header.Get("Content-Type"), w.Code, want)
 		}
 	}
+	// The cap covers the whole request, including bytes after the last part.
+	for _, size := range []int64{2048, 2049, 8192} {
+		r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "a.png"})
+		r.Body = io.NopCloser(io.MultiReader(r.Body, strings.NewReader(strings.Repeat(" ", int(size-r.ContentLength)))))
+		r.ContentLength = -1
+		if size == 2048 {
+			check(r, 204)
+		} else {
+			check(r, 413)
+		}
+	}
 	for _, unknown := range []bool{false, true} {
 		for _, n := range []int{512, 4096} {
 			r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "a.png", Data: make([]byte, n)})
@@ -382,6 +394,62 @@ func TestMultipartLimit(t *testing.T) {
 			r.ContentLength = -1
 		}
 		check(r, 413)
+	}
+}
+
+func TestMultipartAdmission(t *testing.T) {
+	slots := web.NewUploadLimit(1)
+	request := func() *http.Request {
+		return webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "a.png", Data: make([]byte, (1<<20)+1)})
+	}
+	reject := func(r *http.Request, maxBytes int64, want int) {
+		t.Helper()
+		release, halt := slots.Multipart(r, maxBytes, web.Head(422))
+		if release != nil || halt == nil {
+			t.Fatal("unexpected admission")
+		}
+		w := httptest.NewRecorder()
+		if err := halt(w); err != nil || w.Code != want || want == 503 && w.Header().Get("Retry-After") != "1" {
+			t.Fatal(w.Code, w.Header(), err)
+		}
+	}
+	r := request()
+	reject(r, r.ContentLength-1, 422)
+	release, halt := slots.Multipart(r, r.ContentLength, nil)
+	if halt != nil {
+		t.Fatal("exact limit refused or oversized request consumed its body")
+	}
+	part, ok := web.SingleFile(r, "photo", 2<<20)
+	if !ok || part == nil {
+		t.Fatal("missing file")
+	}
+	next := request()
+	reject(next, next.ContentLength, 503)
+	release()
+	if _, err := web.ReadUpload(part); err == nil {
+		t.Fatal("spooled file survived release")
+	}
+	reject(r, r.ContentLength, 400)
+	limit := next.ContentLength
+	next.ContentLength = -1
+	next.Body = io.NopCloser(io.MultiReader(next.Body, strings.NewReader("x")))
+	reject(next, limit, 422)
+	part, ok = web.SingleFile(next, "photo", 2<<20)
+	if !ok || part == nil {
+		t.Fatal("expected overflow after file parsing")
+	}
+	if _, err := web.ReadUpload(part); err == nil {
+		t.Fatal("spooled file survived rejection")
+	}
+	w := httptest.NewRecorder()
+	if release, halt := slots.Multipart(request(), 1, nil); release != nil || halt == nil || halt(w) != nil || w.Code != 413 {
+		t.Fatal("missing default rejection for large requests")
+	}
+	reject(httptest.NewRequest("POST", "/", nil), 1024, 400)
+	if release, busy := slots.Try(); busy != nil {
+		t.Fatal("rejection leaked a slot")
+	} else {
+		release()
 	}
 }
 

@@ -3571,6 +3571,22 @@ and replaces one method with one function at equal framework size.
 Generated code and SQL stay unchanged. [Measurements and checks](COVERAGE.md#bound-renderers)
 cover the two applications.
 
+### D132. Admit API uploads after authorization
+
+Rails Campfire reads the attachment from parameters parsed by Rack and
+Action Dispatch. Grail bots must prove room access before consuming an
+upload and share a processing limit with browser forms. Use
+`UploadLimit.Multipart` on unparsed API requests. The caller selects the
+request limit, file policy and optional size response. Grail reserves the
+slot, parses through the end of the bounded body and gives the caller one
+cleanup function. Browser forms still check CSRF before taking a slot.
+
+This adds one method and 51 framework lines, removes 16 net controller
+lines and adds 75 test lines. No generated code or database work changed
+on accepted requests. Against `a7b671cc` the combined web and Campfire
+web archives grew by 17,560 bytes on Go 1.27.5 arm64. Build time and
+allocations remain unmeasured.
+
 ## Pending
 
 None.

@@ -64,6 +64,13 @@ func TestBotMessages(t *testing.T) {
 	file := webtest.File{Field: "attachment", Name: "notice.txt", Data: bytes.Repeat([]byte("a"), 10<<10)}
 	client.Do(webtest.Multipart(t, path, nil, file, file), 400)
 	client.Do(webtest.Multipart(t, path, nil, file), 201)
+	trailing := webtest.Multipart(t, api, nil, file)
+	trailing.ContentLength = -1
+	trailing.Body = io.NopCloser(io.MultiReader(trailing.Body, strings.NewReader(strings.Repeat(" ", 64<<10))))
+	trailing.Header.Set("Authorization", "Bearer "+bot.Key())
+	if got := client.Do(trailing, 422).Body.String(); got != "Attachment is larger than 10 KB" {
+		t.Fatal(got)
+	}
 	for _, tc := range []struct {
 		size   int
 		stream bool

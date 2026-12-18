@@ -650,6 +650,7 @@ github.com/mbriggs/grail/web.TestFilterTraces
 github.com/mbriggs/grail/web.TestHeadResponse
 github.com/mbriggs/grail/web.TestStreamDispatch
 github.com/mbriggs/grail/web.TestMultipartLimit
+github.com/mbriggs/grail/web.TestMultipartAdmission
 github.com/mbriggs/grail/web.TestAbsoluteURL
 github.com/mbriggs/grail/web.TestForwardingBoundary
 github.com/mbriggs/grail/web.TestMaskedSessionToken
