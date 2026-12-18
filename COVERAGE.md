@@ -5635,8 +5635,12 @@ handler knows the application's six resource verbs. This is local to
 Campfire. The framework and public API are unchanged.
 
 [Room management](examples/once/web/shared_rooms_test.go) rejected
-direct-to-shared edits for the creator and an administrator. Widening
-the lookup to direct rooms made GET return 200 instead of 404. Six
+direct-to-shared edits for the creator and an administrator. The
+[Once route probe](examples/once/testdata/grail_room_routes_test.rb)
+confirmed that stale room links and settings redirect home with an alert.
+TestStaleRoomLinks caught a 404. Chromium followed a saved permalink
+after revocation and checked the alert disappeared on reload. Nested
+history and file requests still return 404 without exposing content. Six
 SQLite requests converged on one conversation. Chromium followed a
 revoked reader back to All Talk. Once's reference run including room
 model tests passed 176 tests and 681 assertions. Grail refreshes a

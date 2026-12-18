@@ -467,6 +467,11 @@ one server process.
 Start in All Talk. Press Tab and then Enter on **Skip to main content**
 to move past the room list to the messages.
 
+If a room is deleted or you lose access, a saved room link or message
+permalink takes you home with a one-time alert. Campfire opens your last
+visited room if you still have access. Otherwise it opens your first
+available room or the welcome page if none remain.
+
 If you have no rooms, open the room menu to start a
 ping or join a room when it appears. Choose **New Chat Room** to invite every active user,
 including future signups. Choose **Give only some access to this room**

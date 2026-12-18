@@ -322,7 +322,7 @@ func TestSearches(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
-	reader.Get("/rooms/1", 404)
+	staleRoom(t, reader, "/rooms/1")
 	req := httptest.NewRequest("GET", query, nil)
 	req.Header.Set("If-None-Match", "*")
 	fresh := reader.Do(req, 200)

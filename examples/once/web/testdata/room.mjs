@@ -267,6 +267,15 @@ try {
   await sidebar.getByText("All Talk").waitFor()
   assert.equal(await sidebar.getByText("Library").count(),0)
 
+  // Follow a saved permalink after losing access to the room.
+  await other.goto(new URL("/rooms/2/@42", other.url()).href)
+  await other.waitForURL("**/rooms/1")
+  const unavailable = other.getByRole("alert").filter({hasText:"Room not found or inaccessible"})
+  await unavailable.waitFor({state:"attached"})
+  await other.reload()
+  assert.equal(await unavailable.count(),0)
+  await other.locator("[data-stream][data-connected]").waitFor({state:"attached"})
+
   await settings.click()
   await liveSettings("closeds")
   await page.waitForURL("**/rooms/closeds/2/edit")

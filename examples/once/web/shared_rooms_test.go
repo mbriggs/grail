@@ -19,6 +19,57 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func staleRoom(t *testing.T, client *webtest.Session, path string) {
+	t.Helper()
+	res := client.Get(path, 302)
+	if res.Header().Get("Location") != "/" || strings.Contains(res.Body.String(), "<article") {
+		t.Fatalf("%s exposed a room instead of redirecting home", path)
+	}
+	for _, cookie := range res.Result().Cookies() {
+		if cookie.Name == "last_room" {
+			t.Fatalf("%s replaced the last accessible room", path)
+		}
+	}
+}
+
+func TestStaleRoomLinks(t *testing.T) {
+	db, _, member := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, member)
+	client.Get("/rooms/1", 200)
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	const alert = "Room not found or inaccessible"
+	for _, id := range []string{"2", "999", "missing"} {
+		for _, suffix := range []string{"", "/@42"} {
+			path := "/rooms/" + id + suffix
+			staleRoom(t, client, path)
+			if next := client.Get("/", 302).Header().Get("Location"); next != "/rooms/1" {
+				t.Fatalf("%s returned to %s", path, next)
+			}
+			for _, want := range []bool{true, false} {
+				if strings.Contains(client.Get("/rooms/1", 200).Body.String(), alert) != want {
+					t.Fatalf("%s expected alert visible=%v", path, want)
+				}
+			}
+		}
+		for _, kind := range []string{"opens", "closeds", "directs"} {
+			staleRoom(t, client, "/rooms/"+kind+"/"+id+"/edit")
+		}
+	}
+	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	staleRoom(t, client, "/rooms/1")
+	if !strings.Contains(client.Get("/", 200).Body.String(), alert) {
+		t.Fatal("missing alert on the empty home page")
+	}
+}
+
 func TestWelcome(t *testing.T) {
 	db, _, member := twoReaders(t)
 	app, err := web.Routes(db)
@@ -232,8 +283,8 @@ func TestRoomManagement(t *testing.T) {
 	if got := post(creator, "POST", closed, 302, "1", "2"); got != "/rooms/2" {
 		t.Fatal(got)
 	}
-	guest.Get("/rooms/2", 404)
-	guest.Get(open+"/2/edit", 404)
+	staleRoom(t, guest, "/rooms/2")
+	staleRoom(t, guest, open+"/2/edit")
 	if strings.Contains(guest.Get("/users/me/sidebar", 200).Body.String(), "Private") {
 		t.Fatal("private room leaked")
 	}
@@ -279,7 +330,7 @@ func TestRoomManagement(t *testing.T) {
 	if stale := frame(tag, 200); stale.Header().Get("ETag") == tag || strings.Contains(stale.Body.String(), "Private") {
 		t.Fatal("sidebar retained the room after membership revocation")
 	}
-	guest.Get("/rooms/2", 404)
+	staleRoom(t, guest, "/rooms/2")
 	if got := post(creator, "POST", direct, 302, "1", "1"); got != "/rooms/3" {
 		t.Fatal(got)
 	}
@@ -303,14 +354,20 @@ func TestRoomManagement(t *testing.T) {
 	post(creator, "POST", closed, 422)
 	for _, actor := range []*webtest.Session{admin, creator} {
 		for _, path := range []string{open + "/3", closed + "/3"} {
-			actor.Get(path+"/edit", 404)
-			post(actor, "PATCH", path, 404, "1", "2", "3")
+			staleRoom(t, actor, path)
+			staleRoom(t, actor, path+"/edit")
+			if got := post(actor, "PATCH", path, 302, "1", "2", "3"); got != "/" {
+				t.Fatalf("direct room conversion redirected to %q", got)
+			}
 		}
 	}
-	guest.Get("/rooms/3", 404)
+	staleRoom(t, guest, "/rooms/3")
 	room, err := chat.Rooms.Find(ctx, db, 3)
 	if err != nil || room.Type != chat.Direct {
 		t.Fatal(room, err)
+	}
+	if member, err := chat.Member(ctx, db, 3, 3); err != nil || member {
+		t.Fatal("direct conversion exposed the conversation", member, err)
 	}
 	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[restrict_room_creation]": {"0", "1"}}, 302)
 	menu(creator, "/rooms/1", false)
@@ -331,7 +388,7 @@ func TestRoomManagement(t *testing.T) {
 	if got := post(guest, "DELETE", direct+"/4", 302); got != "/" {
 		t.Fatal(got)
 	}
-	creator.Get("/rooms/4", 404)
+	staleRoom(t, creator, "/rooms/4")
 	if worked, err := chat.RoomCleanup(db)(ctx); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
@@ -352,13 +409,13 @@ func TestRoomManagement(t *testing.T) {
 	if got := post(admin, "DELETE", direct+"/3", 302); got != "/" {
 		t.Fatal(got)
 	}
-	creator.Get("/rooms/3", 404)
+	staleRoom(t, creator, "/rooms/3")
 
 	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
 	post(admin, "PATCH", open+"/2", 500)
-	guest.Get("/rooms/2", 404)
+	staleRoom(t, guest, "/rooms/2")
 	post(admin, "DELETE", "/rooms/2", 500)
 	creator.Get("/rooms/2", 200)
 	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
@@ -411,10 +468,12 @@ func TestRoomSelfRemoval(t *testing.T) {
 	fields.Set("room[name]", "Stale")
 	fields.Add("user_ids[]", "1")
 	for _, path := range []string{closed, open} {
-		owner.Get(path+"/edit", 404)
-		owner.Post(path, fields, 404)
+		staleRoom(t, owner, path+"/edit")
+		if got := owner.Post(path, fields, 302).Header().Get("Location"); got != "/" {
+			t.Fatalf("stale update redirected to %q", got)
+		}
 	}
-	owner.Get("/rooms/2", 404)
+	staleRoom(t, owner, "/rooms/2")
 	room, err := chat.Rooms.Find(t.Context(), db, 2)
 	if err != nil || room.Name != "Just us" || room.Type != chat.Closed {
 		t.Fatal(room, err)

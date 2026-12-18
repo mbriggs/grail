@@ -133,7 +133,7 @@ func TestMessageDelivery(t *testing.T) {
 	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrReject) {
 		t.Fatal(err)
 	}
-	client.Get("/rooms/1", 404)
+	staleRoom(t, client, "/rooms/1")
 	post(404)
 	if _, err := db.Exec("INSERT INTO memberships(user_id,room_id,involvement) VALUES(1,1,'mentions')"); err != nil {
 		t.Fatal(err)

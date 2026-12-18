@@ -161,7 +161,7 @@ func TestMessageHistory(t *testing.T) {
 	exec("UPDATE users SET name='Changed'")
 	conditional(200)
 	exec("DELETE FROM memberships")
-	client.Get("/rooms/1/@42", 404)
+	staleRoom(t, client, "/rooms/1/@42")
 	client.Get(path+"?around=42", 404)
 	conditional(404)
 }

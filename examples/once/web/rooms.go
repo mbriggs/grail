@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -37,38 +36,47 @@ type Rooms struct {
 	Streams *signed.Verifier[int64]
 }
 
+var roomTimeline = web.Page("rooms/show", (*Rooms).timeline)
+
 func (c Rooms) actions() web.Actions {
 	c.Paths = "/rooms"
-	show := web.Page("rooms/show", (*Rooms).Show)
-	c.Views = loadViews(show, emptyRooms, messageCard)
+	c.Views = loadViews(roomTimeline, emptyRooms, messageCard)
 	return web.BindActions(c, web.Methods[*Rooms]{
-		Index: (*Rooms).Index, Show: show.Run, Destroy: (*Rooms).Destroy,
+		Index: (*Rooms).Index, Show: (*Rooms).Show, Destroy: (*Rooms).Destroy,
 		Custom: web.Custom[*Rooms]{"Welcome": (*Rooms).Welcome},
 	}, web.HTMLOnly)
+}
+
+func (c *ApplicationController) missingRoom() (web.Response, error) {
+	return c.redirectAlert("/", "Room not found or inaccessible")
 }
 
 func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
 	id, err := web.PathID(c.Request, "room")
 	if err != nil {
-		return nil, err
+		return c.missingRoom()
 	}
 	return c.destroyRoom(ctx, id, "")
 }
 
 func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
 	err := chat.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
-	if report.Single(err) {
-		switch {
-		case errors.Is(err, accounts.ErrForbidden):
-			return web.Head(403), nil
-		case errors.Is(err, sql.ErrNoRows):
-			return c.redirectAlert("/", "Room not found or inaccessible")
-		}
+	return c.roomResult(web.RedirectTo("/", 302), err)
+}
+
+// A stale room link takes the reader home. Nested requests for messages
+// and files keep their own error responses.
+func (c *ApplicationController) roomResult(page web.Response, err error) (web.Response, error) {
+	if report.IsOnly(err, sql.ErrNoRows) {
+		return c.missingRoom()
+	}
+	if report.IsOnly(err, accounts.ErrForbidden) {
+		return web.Head(403), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return web.RedirectTo("/", 302), nil
+	return page, nil
 }
 
 // Welcome can render the empty page or redirect to the last room.
@@ -131,7 +139,11 @@ func (c *ApplicationController) rememberRoom(id int64) {
 	c.Header().Add("Set-Cookie", cookie.String())
 }
 
-func (c *Rooms) Show(ctx context.Context) (timeline, error) {
+func (c *Rooms) Show(ctx context.Context) (web.Response, error) {
+	return c.roomResult(roomTimeline.Run(c, ctx))
+}
+
+func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 	id, err := web.PathID(c.Request, "room")
 	if err != nil {
 		return timeline{}, err
@@ -141,7 +153,6 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 		return timeline{}, err
 	}
 	c.Heading = header.Name
-	c.rememberRoom(id)
 	stream, err := c.Streams.SignURL(id, time.Time{})
 	if err != nil {
 		return timeline{}, err
@@ -152,6 +163,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
+	c.rememberRoom(id)
 	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
 	return timeline{feedback: messages, FileLimit: c.FileLimit, Header: header, Stream: stream, ID: id, Anchor: anchor, Action: string(roomMessages(id)), Posts: posts}, nil
 }

@@ -81,7 +81,7 @@ func TestInvitation(t *testing.T) {
 		}
 	}
 	room := guest.Get("/rooms/1", 200)
-	guest.Get("/rooms/2", 404)
+	staleRoom(t, guest, "/rooms/2")
 	guest.Get("/rooms/3", 200)
 	guest.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, room)}}, 403)
 	if link() != path {

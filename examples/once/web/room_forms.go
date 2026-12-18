@@ -2,12 +2,10 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/examples/once/chat"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
@@ -26,7 +24,7 @@ func (c RoomForms) actions() web.Actions {
 	c.Paths = roomPaths(c.Kind)
 	c.Heading = "New chat room"
 	methods := web.Methods[*RoomForms]{
-		New: roomPage.Run, Edit: roomPage.Run,
+		New: roomPage.Run, Edit: (*RoomForms).Edit,
 		Create: (*RoomForms).Save, Destroy: (*RoomForms).Destroy,
 	}
 	if c.Kind != chat.Direct {
@@ -40,8 +38,12 @@ func (c RoomForms) actions() web.Actions {
 func (*RoomForms) Filters() web.Filters[*RoomForms] {
 	return web.Filters[*RoomForms]{
 		{Before: (*RoomForms).allowCreation, Only: []string{"New", "Create"}},
-		{Before: (*RoomForms).RequireID, Except: []string{"New", "Create"}},
+		{Before: (*RoomForms).requireRoomID, Except: []string{"New", "Create"}},
 	}
+}
+
+func (c *RoomForms) requireRoomID(ctx context.Context) (web.Response, error) {
+	return c.roomResult(c.RequireID(ctx))
 }
 
 func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
@@ -112,10 +114,14 @@ func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
 	return c.destroyRoom(ctx, c.ResourceID, c.Kind)
 }
 
+func (c *RoomForms) Edit(ctx context.Context) (web.Response, error) {
+	return c.roomResult(roomPage.Run(c, ctx))
+}
+
 func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.ResourceID)
 	if err != nil {
-		return nil, err
+		return c.roomResult(nil, err)
 	}
 	c.rememberRoom(room.ID)
 	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
@@ -127,20 +133,15 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	room, err := change.Save(ctx, c.DB, c.UserID, c.ResourceID)
-	if report.Single(err) {
-		switch {
-		case errors.Is(err, accounts.ErrForbidden):
-			return web.Head(403), nil
-		case errors.Is(err, chat.ErrRoomInput):
-			return c.rejected(ctx, change)
-		}
+	if report.IsOnly(err, chat.ErrRoomInput) {
+		return c.rejected(ctx, change)
 	}
 	if err != nil {
-		return nil, err
+		return c.roomResult(nil, err)
 	}
 	// Skip the redirect through a room the editor can no longer visit.
 	if change.Type == chat.Closed && !slices.Contains(change.Users, c.UserID) {
-		return c.redirectAlert("/", "Room not found or inaccessible")
+		return c.missingRoom()
 	}
 	return web.RedirectTo(web.Paths("/rooms").Show(room.ID), 302), nil
 }
@@ -148,7 +149,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange) (web.Response, error) {
 	form, err := c.Form(ctx)
 	if err != nil {
-		return nil, err
+		return c.roomResult(nil, err)
 	}
 	if !form.Editable {
 		return web.Head(403), nil
