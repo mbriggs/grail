@@ -1,6 +1,21 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "shortcuts on delete still target the text edit" do
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    within_message messages(:third) do
+      [:escape, [:control, :enter]].each do |keys|
+        reveal_message_actions
+        find(".message__edit-btn").click
+        fill_in_rich_text_area "message_body", with: "Changed by shortcut"
+        find_button("Delete message").send_keys(keys)
+        assert_no_button "Save changes"
+        assert_text(keys == :escape ? "Third time's a charm." : "Changed by shortcut")
+      end
+    end
+  end
+
   test "escape on the save button discards a message edit" do
     sign_in "jz@37signals.com"
     join_room rooms(:designers)
