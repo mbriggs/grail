@@ -23,15 +23,7 @@
 	{% if len(data.Posts) == 0 %}
 		<img src="/assets/search.svg" alt="{% if data.Query != "" %}No messages found{% else %}Search messages{% end %}">
 	{% end %}
-	{% for post in data.Posts %}
-		<article class="message" data-creator="{{ post.CreatorID }}">
-			<div class="message__body">
-				{% render "messages/meta", post %}
-				{% render "messages/presentation", post %}
-			</div>
-			{% render "boosts/list", post %}
-		</article>
-	{% end %}
+	{{ view.SearchCards(data.Posts) }}
 </div>
 {% render "shared/form", view.Submission("/searches", "POST") do %}
 	<a href="{{ data.Exit }}" aria-label="Exit search"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""></a>

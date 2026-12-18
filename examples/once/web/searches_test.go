@@ -26,6 +26,20 @@ func BenchmarkMessagePages(b *testing.B) {
 	benchmarkMessagePages(b, 1, 1)
 }
 
+func BenchmarkFullSearch(b *testing.B) {
+	db, token, _ := twoReaders(b)
+	app, _ := messagePageFixture(b, db, false, 1, 100)
+	client := signedIn(b, app, token)
+	const path = "/searches?q=Grailrender"
+	webtest.Token(b, client.Get(path, 200))
+	b.ReportAllocs()
+	for b.Loop() {
+		if n := bytes.Count(client.Get(path, 200).Body.Bytes(), []byte("Grailrender post ")); n != 100 {
+			b.Fatalf("rendered %d messages", n)
+		}
+	}
+}
+
 // Each iteration is a burst of four requests, as in message_pages.rb.
 // Compare the generated default with the web server's pool on the same WAL file.
 func BenchmarkRichMessagePages(b *testing.B) {
@@ -36,7 +50,7 @@ func BenchmarkRichMessagePages(b *testing.B) {
 	}
 }
 
-func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections int) (*web.Application, string) {
+func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections, count int) (*web.Application, string) {
 	db.SetMaxOpenConns(connections)
 	db.SetMaxIdleConns(connections)
 	ctx := b.Context()
@@ -45,7 +59,7 @@ func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections int) (*
 		b.Fatal(err)
 	}
 	streams := web.LoadMessageStreams()
-	for i := range 40 {
+	for i := range count {
 		draft := chat.Draft{Body: fmt.Sprintf("Grailrender post %d", i)}
 		if rich {
 			draft.Body = richPost(draft.Body)
@@ -67,7 +81,7 @@ func richPost(text string) string {
 
 func benchmarkMessagePages(b *testing.B, readers, connections int) {
 	db, token, _ := twoReaders(b)
-	app, room := messagePageFixture(b, db, readers > 1, connections)
+	app, room := messagePageFixture(b, db, readers > 1, connections, 40)
 	for _, path := range []string{room, "/searches?q=Grailrender"} {
 		b.Run(path, func(b *testing.B) {
 			clients := make([]*webtest.Session, readers)
@@ -105,7 +119,7 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 	for _, connections := range []int{1, 4} {
 		b.Run(fmt.Sprintf("connections=%d", connections), func(b *testing.B) {
 			db, first, second := twoReaders(b)
-			app, room := messagePageFixture(b, db, true, connections)
+			app, room := messagePageFixture(b, db, true, connections, 40)
 			const origin = "http://campfire.example"
 			var cookies [4][]*http.Cookie
 			var csrf [4]string
@@ -207,6 +221,39 @@ func TestRichMessageText(t *testing.T) {
 	if posts, err := chat.SearchMessages(t.Context(), db, 2, "plan ship", ""); err != nil || len(posts) != 0 {
 		t.Fatalf("old words after edit: %+v, %v", posts, err)
 	}
+}
+
+func TestDirectSearchCards(t *testing.T) {
+	db, first, second := twoReaders(t)
+	ctx := t.Context()
+	room, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (chat.Draft{Body: "Shared agenda"}).Publish(ctx, db, room.ID, 1, web.LoadMessageStreams().Append); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author, reader := signedIn(t, app, first), signedIn(t, app, second)
+	check := func(client *webtest.Session, title string) {
+		t.Helper()
+		page := client.Get("/searches?q=agenda", 200).Body.String()
+		if !strings.Contains(page, "Shared agenda") || !strings.Contains(page, "→ <span>"+title+"</span>") || strings.Contains(page, "Message options") {
+			t.Fatalf("expected a read-only result with direct room title %q", title)
+		}
+	}
+	check(author, "&lt;em&gt;Kevin&lt;/em&gt;")
+	check(reader, "Ada")
+	check(author, "&lt;em&gt;Kevin&lt;/em&gt;")
+	// Changing the other participant's name leaves the message untouched.
+	if _, err := db.ExecContext(ctx, "UPDATE users SET name='Pat' WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	check(author, "Pat")
+	check(reader, "Ada")
 }
 
 func TestSearches(t *testing.T) {

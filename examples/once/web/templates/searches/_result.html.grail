@@ -1,0 +1,7 @@
+<article class="message" data-creator="{{ data.CreatorID }}">
+	<div class="message__body">
+		{% render "messages/meta", data %}
+		{% render "messages/presentation", data %}
+	</div>
+	{% render "boosts/list", data %}
+</article>

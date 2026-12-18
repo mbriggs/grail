@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html/template"
 	"net/url"
 	"strings"
 
@@ -12,10 +13,16 @@ import (
 
 type Searches struct{ ApplicationController }
 
+var searchCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
+
+func (c *Searches) SearchCards(posts []chat.Post) (template.HTML, error) {
+	return searchCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
+}
+
 func (c Searches) actions() web.Actions {
 	c.Heading = "Search"
 	index := web.Page("searches/index", (*Searches).Index).WithLayout("layouts/rooms")
-	c.Views = loadViews(index)
+	c.Views = loadViews(index, searchCard)
 	return web.BindActions(c, web.Methods[*Searches]{
 		Index:  index.Run,
 		Create: (*Searches).Create,

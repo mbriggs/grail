@@ -927,6 +927,7 @@ bundle exec ruby -Itest ../grail/examples/once/testdata/mixed_pages.rb
 For the corresponding [room and search measurements](../../COVERAGE.md#campfire-message-page-costs),
 run `go test ./examples/once/web -run '^$' -bench '^BenchmarkMessagePages$' -benchtime=30x -count=5 -benchmem`
 from Grail's root. Adjust the Ruby script path if the checkouts are not siblings.
+Use `-bench '^BenchmarkFullSearch$'` for a warm page of 100 search hits.
 For the four-reader case, use `-cpu=4 -bench '^BenchmarkRichMessagePages$'`
 in place of the single-reader benchmark flag. Each iteration measures
 one burst of four authenticated requests.

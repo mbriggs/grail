@@ -6775,10 +6775,19 @@ differ. These are local observations under concurrent verification.
 | Search | 16.52 | 0.84 | 1.08 | 0.94 | 817,217 → 610,432 |
 
 Once rendered 150 times per cold path and zero on warm requests.
-Clearing also closes its SQLite version observer. Grail keeps rendering
-each request. The small warm gap here doesn't justify maintaining a
-second copy of session, CSRF and membership state. TestSearches exercises
-independent browser secrets and a membership deletion between reads.
+Clearing also closes its SQLite version observer. Grail renders the page
+on each request. TestSearches exercises independent browser secrets and
+a membership deletion between reads.
+
+Once uses Action View collection caching and hides message actions in
+search CSS. Grail omits those controls from the search fragment. Room
+and search fragments share a 32 MiB cache and the complete post key.
+On an M5 Pro, five 500 ms trials with 100 plain hits reduced median warm
+request time from 1.48 to 0.73 ms and allocations from 21,814 to 5,078
+at about 1.71 MB per request in both cases. BenchmarkFullSearch exercises
+that page. TestDirectSearchCards alternates readers and renames a direct
+participant without touching the message. Omitting the room name from
+the key failed on the second reader.
 
 For four simultaneous reads of the same URL and session, each post
 included emphasis, an entity and a list. Median times in ms per burst
