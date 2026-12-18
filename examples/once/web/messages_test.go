@@ -171,7 +171,7 @@ func TestMessageAdministration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var appInvite accounts.InvitationsByMail
+	var appInvite accounts.MailLinks
 	join := func(name string) *webtest.Session {
 		return client(appInvite.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
 	}

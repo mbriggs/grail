@@ -56,7 +56,7 @@ func TestRoomCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var links accounts.InvitationsByMail
+	var links accounts.MailLinks
 	join := func(name string) error {
 		_, err := links.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"})
 		return err

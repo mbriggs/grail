@@ -55,7 +55,7 @@ func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Users) Create(ctx context.Context) (web.Response, error) {
-	token, err := c.Invites.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, c.input)
+	token, err := c.MailLinks.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, c.input)
 	if report.Single(err) && errors.Is(err, accounts.ErrRegistered) {
 		return c.found("/session/new?email_address=" + url.QueryEscape(c.input.Email)), nil
 	}
@@ -67,7 +67,7 @@ func (c *Users) verifyEmail(context.Context) (web.Response, error) {
 		return nil, nil
 	}
 	token := c.Query.Get("verification_token")
-	c.VerifiedEmail = c.Invites.Address(c.Request.PathValue("code"), token)
+	c.VerifiedEmail = c.MailLinks.Address(c.Request.PathValue("code"), token)
 	if c.VerifiedEmail == "" {
 		target := c.FormPath() + "/email_verification"
 		if token != "" {

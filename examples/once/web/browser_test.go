@@ -32,7 +32,7 @@ func TestBrowserCampfire(t *testing.T) {
 	secret := strings.Repeat("de", 32)
 	t.Setenv("RESET_KEY", secret)
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	links, err := accounts.NewInvitationsByMail(secret)
+	links, err := accounts.NewMailLinks(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestBrowserCampfire(t *testing.T) {
 			link, _, _ = strings.Cut(tail, "\n")
 			return nil
 		}}
-		poll, err := sender.VerificationPoll(db, links)
+		poll, err := sender.Poll(db, links)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -105,7 +105,7 @@ func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := (accounts.InvitationsByMail{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
+	second, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,13 +307,13 @@ func TestBrowserLogin(t *testing.T) {
 	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
-	links, err := accounts.NewPasswords(os.Getenv("RESET_KEY"))
+	links, err := accounts.NewMailLinks(os.Getenv("RESET_KEY"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var path string
-		worker := accounts.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error {
+		worker := accounts.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error {
 			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
 			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
 				return fmt.Errorf("wrong reset recipient")
@@ -322,7 +322,7 @@ func TestBrowserLogin(t *testing.T) {
 			path, _, _ = strings.Cut(tail, "\n")
 			return nil
 		}}
-		poll, err := worker.ResetPoll(db)
+		poll, err := worker.Poll(db, links)
 		if err != nil {
 			t.Error(err)
 			w.WriteHeader(500)

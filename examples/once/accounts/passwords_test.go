@@ -19,7 +19,7 @@ func TestResetExpiry(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		db, _ := presenceDB(t)
 		ctx := t.Context()
-		links, err := NewPasswords(strings.Repeat("ab", 32))
+		links, err := NewMailLinks(strings.Repeat("ab", 32))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -27,7 +27,7 @@ func TestResetExpiry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		token, err := links.links.EncryptURL(resetFor(user), time.Now().Add(links.lifetime))
+		token, err := links.resets.EncryptURL(resetFor(user), time.Now().Add(resetLifetime))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +63,7 @@ func TestResetRace(t *testing.T) {
 	ctx := t.Context()
 	db, old := presenceDB(t)
 	db.SetMaxOpenConns(2)
-	links, err := NewPasswords(strings.Repeat("ab", 32))
+	links, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestResetRace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := links.links.EncryptURL(resetFor(user), time.Now().Add(links.lifetime))
+	token, err := links.resets.EncryptURL(resetFor(user), time.Now().Add(resetLifetime))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ func (*EmailVerifications) Filters() web.Filters[*EmailVerifications] {
 }
 
 func (c *Invited) verificationRequired() bool {
-	return c.Invites.Enabled() && c.Brand.VerifyEmailAddresses
+	return c.MailLinks.Enabled() && c.Brand.VerifyEmailAddresses
 }
 
 func (c *EmailVerifications) ensureEnabled(context.Context) (web.Response, error) {

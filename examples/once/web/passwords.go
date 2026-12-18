@@ -13,7 +13,6 @@ import (
 
 type PasswordResets struct {
 	Access
-	Links accounts.Passwords
 }
 
 func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
@@ -94,7 +93,7 @@ func (c *PasswordResets) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *PasswordResets) edit(ctx context.Context, message string, status int) (web.Response, error) {
-	email, err := c.Links.ResetEmail(ctx, c.DB, c.Request.PathValue("token"))
+	email, err := c.MailLinks.ResetEmail(ctx, c.DB, c.Request.PathValue("token"))
 	if err != nil {
 		return c.linkFailure(err)
 	}
@@ -115,7 +114,7 @@ func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)
 	}
-	session, err := c.Links.Reset(ctx, c.DB, c.Request.PathValue("token"), password)
+	session, err := c.MailLinks.Reset(ctx, c.DB, c.Request.PathValue("token"), password)
 	if report.Single(err) && errors.Is(err, accounts.ErrPassword) {
 		return c.edit(ctx, err.Error(), http.StatusUnprocessableEntity)
 	}

@@ -32,7 +32,7 @@ type ApplicationController struct {
 	DB *sql.DB
 	accounts.Viewer
 	Alerts    *web.FlashStore[feedback]
-	Invites   accounts.InvitationsByMail
+	MailLinks accounts.MailLinks
 	Limits    web.Counter
 	FileLimit chat.AttachmentLimit
 	Heading   string

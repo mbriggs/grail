@@ -63,11 +63,11 @@ func run(args []string) error {
 			return err
 		}
 		defer outbox.Close()
-		polls, err := mailQueues(db, key, outbox)
+		poll, err := mailPoll(db, key, outbox)
 		if err != nil {
 			return err
 		}
-		worker.Queues = append(worker.Queues, polls...)
+		worker.Queues = append(worker.Queues, poll)
 	}
 	supervisor := job.Supervisor{}
 	processes := []job.Process{worker.Process("default"), media.Process("transcoding"), bots.Process("webhooks"), imports.Process("imports")}
@@ -91,8 +91,8 @@ func trimCable(db *sql.DB) job.Poll {
 	})
 }
 
-func mailQueues(db *sql.DB, key string, outbox *mailer.Delivery) ([]job.Poll, error) {
-	passwords, err := accounts.NewPasswords(key)
+func mailPoll(db *sql.DB, key string, outbox *mailer.Delivery) (job.Poll, error) {
+	links, err := accounts.NewMailLinks(key)
 	if err != nil {
 		return nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
 	}
@@ -105,18 +105,6 @@ func mailQueues(db *sql.DB, key string, outbox *mailer.Delivery) ([]job.Poll, er
 		host, _, _ := strings.Cut(os.Getenv("TLS_DOMAIN"), ",")
 		origin = "https://" + strings.TrimSpace(host)
 	}
-	delivery := accounts.AccountMailer{Passwords: passwords, Origin: origin, From: *from, Deliver: outbox.Send}
-	poll, err := delivery.ResetPoll(db)
-	if err != nil {
-		return nil, err
-	}
-	invites, err := accounts.NewInvitationsByMail(key)
-	if err != nil {
-		return nil, err
-	}
-	verify, err := delivery.VerificationPoll(db, invites)
-	if err != nil {
-		return nil, err
-	}
-	return []job.Poll{poll, verify}, nil
+	delivery := accounts.AccountMailer{Origin: origin, From: *from, Deliver: outbox.Send}
+	return delivery.Poll(db, links)
 }

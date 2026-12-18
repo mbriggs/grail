@@ -44,7 +44,7 @@ func JoinPage(ctx context.Context, db *sql.DB, code string) (LoginPage, error) {
 	return page, err
 }
 
-func (m InvitationsByMail) Join(ctx context.Context, db *sql.DB, code, token string, input Registration) (string, error) {
+func (m MailLinks) Join(ctx context.Context, db *sql.DB, code, token string, input Registration) (string, error) {
 	address, digest, err := input.credentials()
 	if err != nil {
 		return "", err

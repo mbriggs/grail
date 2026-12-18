@@ -42,13 +42,13 @@ func TestPasswordRecovery(t *testing.T) {
 			t.Fatal("missing notice")
 		}
 	}
-	links, err := accounts.NewPasswords(secret)
+	links, err := accounts.NewMailLinks(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var delivery mailer.Message
-	worker := accounts.AccountMailer{Passwords: links, Origin: "https://campfire.example", From: mail.Address{Name: "Campfire", Address: "noreply@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
-	poll, err := worker.ResetPoll(db)
+	worker := accounts.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Name: "Campfire", Address: "noreply@example.org"}, Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
+	poll, err := worker.Poll(db, links)
 	if err != nil {
 		t.Fatal(err)
 	}

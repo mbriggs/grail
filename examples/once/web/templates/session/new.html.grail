@@ -13,5 +13,5 @@
 			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Go</span>
 		</button>
 	{% end %}
-	{% if view.Invites.Enabled() %}<a class="txt-small txt-subtle" href="/session/password_resets/new">Forgot your password?</a>{% end %}
+	{% if view.MailLinks.Enabled() %}<a class="txt-small txt-subtle" href="/session/password_resets/new">Forgot your password?</a>{% end %}
 {% end %}

@@ -48,7 +48,6 @@ type Application struct {
 
 type routes struct {
 	streams    *signed.Verifier[int64]
-	passwords  accounts.Passwords
 	uploads    *web.UploadLimit
 	pushLookup accounts.LookupIP
 }
@@ -65,8 +64,8 @@ func (r routes) handler(base ApplicationController, public *http.ServeMux) http.
 
 	session := root.Resource("session", Sessions{access}.actions())
 	session.Resources("transfers", "token", Transfers{base}.actions())
-	if base.Invites.Enabled() {
-		session.Resources("password_resets", "token", PasswordResets{access, r.passwords}.actions())
+	if base.MailLinks.Enabled() {
+		session.Resources("password_resets", "token", PasswordResets{access}.actions())
 	}
 
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
@@ -157,8 +156,7 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	secret := boot.MailKey()
-	invites, err := accounts.NewInvitationsByMail(secret)
+	links, err := accounts.NewMailLinks(boot.MailKey())
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +166,7 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	}
 	revision := os.Getenv("GIT_REVISION")
 	base := ApplicationController{
-		DB: db, Alerts: alerts, Invites: invites, FileLimit: limit,
+		DB: db, Alerts: alerts, MailLinks: links, FileLimit: limit,
 		Limits:  cache.NewMemoryCounters(1 << 20),
 		Version: cmp.Or(os.Getenv("APP_VERSION"), revision, "0"), revision: revision,
 		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/panel")),
@@ -179,16 +177,9 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 			return nil, fmt.Errorf("VAPID_PUBLIC_KEY: %w", err)
 		}
 	}
-	var passwords accounts.Passwords
-	if invites.Enabled() {
-		passwords, err = accounts.NewPasswords(secret)
-		if err != nil {
-			return nil, err
-		}
-	}
 	public := http.NewServeMux()
 	uploads := web.NewUploadLimit(2)
-	handler := routes{streams: names, passwords: passwords, uploads: uploads, pushLookup: lookup}.handler(base, public)
+	handler := routes{streams: names, uploads: uploads, pushLookup: lookup}.handler(base, public)
 	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: limit, uploads: uploads}
 	boosts := BotBoosts{BotAccess: bots.BotAccess}
 	dynamic := http.NewServeMux()

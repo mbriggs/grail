@@ -90,11 +90,11 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	var message mailer.Message
 	sender := accounts.AccountMailer{Origin: "https://campfire.example", From: mail.Address{Address: "team@example.org"}, Deliver: func(_ context.Context, m mailer.Message) error { message = m; return nil }}
-	links, err := accounts.NewInvitationsByMail(secret)
+	links, err := accounts.NewMailLinks(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	poll, err := sender.VerificationPoll(db, links)
+	poll, err := sender.Poll(db, links)
 	if err != nil {
 		t.Fatal(err)
 	}

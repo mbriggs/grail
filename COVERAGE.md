@@ -6915,6 +6915,14 @@ TestVerifiedSignup covers retries, forged addresses, replay from a
 second client and rotation before mail delivery. Restoring the error
 flash for a successful request by overlay failed that test.
 
+Once selects the mailer action before enqueue. Rails renders it at
+delivery. Campfire rechecks the recipient on every attempt. In
+`TestAccountMailRecovery`, a failed SQLite acknowledgement after send
+replayed the same message ID, switched a new member to sign-in mail,
+and suppressed stale resets and retired invites. Removing the reset
+revision check sent stale mail and failed the test. Once's two mailer
+and two controller suites passed 23 cases with 100 assertions.
+
 ### Account settings and logo variants
 
 Once's account, logo and account user suites passed 19 tests with 88

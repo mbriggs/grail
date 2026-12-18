@@ -35,7 +35,7 @@ func TestBrowserPushDelivery(t *testing.T) {
 	check(err)
 	invite, err := accounts.Invitations.Find(ctx, db, 1)
 	check(err)
-	pat, err := (accounts.InvitationsByMail{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: "Pat", Email: "pat@example.org", Password: "second secret"})
+	pat, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: "Pat", Email: "pat@example.org", Password: "second secret"})
 	check(err)
 	_, err = (chat.RoomChange{Type: chat.Open, Name: "Designers"}).Save(ctx, db, 1, 0)
 	check(err)

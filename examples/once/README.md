@@ -379,6 +379,13 @@ to validate settings, then restart `bin/grail server --worker ./cmd/worker`
 and request a link at `/session/password_resets/new`. For local delivery
 open the path from the saved email on the loopback server.
 
+The [account mail worker](accounts/account_mailer.go) handles both reset
+and signup requests. A crash after SMTP delivery can cause a duplicate.
+On [retry](accounts/account_mailer_test.go) the worker keeps the message
+ID and checks the current account again. Changing the password or email
+address cancels a pending reset. Rotating the invitation cancels pending
+signup mail.
+
 [Recovery](web/passwords_test.go) exercises the queue, link, password
 replacement, revocation of prior sessions and immediate sign-in.
 The form supplies the verified email to password managers. Only the

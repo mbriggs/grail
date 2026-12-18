@@ -88,7 +88,7 @@ func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *web
 	if err != nil {
 		t.Fatal(err)
 	}
-	var links accounts.InvitationsByMail
+	var links accounts.MailLinks
 	join := func(name string) *webtest.Session {
 		return session(links.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
 	}

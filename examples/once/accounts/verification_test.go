@@ -9,12 +9,12 @@ import (
 )
 
 func TestVerificationExpiry(t *testing.T) {
-	links, err := NewInvitationsByMail(strings.Repeat("da", 32))
+	links, err := NewMailLinks(strings.Repeat("da", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	v := verification{"me@example.org", "code"}
-	token, err := links.links.EncryptURL(v, time.Now().Add(-time.Second))
+	token, err := links.invitations.EncryptURL(v, time.Now().Add(-time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestVerificationExpiry(t *testing.T) {
 func TestInvitationRecheck(t *testing.T) {
 	db, _ := presenceDB(t)
 	ctx := t.Context()
-	invites, err := NewInvitationsByMail(strings.Repeat("ab", 32))
+	invites, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestInvitationRecheck(t *testing.T) {
 	if session, err := invites.Join(ctx, db, invite.Code, "", input); err != ErrRegistration || session != "" {
 		t.Fatal("ignored verification requirement", err)
 	}
-	proof, err := invites.links.EncryptURL(verification{input.Email, invite.Code}, time.Now().Add(time.Hour))
+	proof, err := invites.invitations.EncryptURL(verification{input.Email, invite.Code}, time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

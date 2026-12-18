@@ -76,7 +76,7 @@ func (c *Account) Switches(a accounts.AccountDetails) []accountSwitch {
 		{voiceNotes, "Voice notes", "microphone", a.VoiceNotesEnabled},
 		{customEmoji, "Must be admin to add custom emoji", "boost", a.RestrictEmoji},
 	}
-	if c.Invites.Enabled() {
+	if c.MailLinks.Enabled() {
 		switches = append(switches, accountSwitch{verifyEmail, "Verify email addresses on signup", "email", a.VerifyEmailAddresses})
 	}
 	return switches
@@ -103,7 +103,7 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	if edit.VerifyEmailAddresses != nil && !c.Invites.Enabled() {
+	if edit.VerifyEmailAddresses != nil && !c.MailLinks.Enabled() {
 		return web.Head(404), nil
 	}
 	err = accounts.UpdateSettings(ctx, c.DB, c.UserID, edit)
