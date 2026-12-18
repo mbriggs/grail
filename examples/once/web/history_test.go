@@ -338,6 +338,9 @@ func TestMessageSnapshot(t *testing.T) {
 // A failed render must publish neither the cookie nor the private article.
 func TestRoomPublication(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	if _, err := db.Exec("UPDATE rooms SET name=? WHERE id=1", "R&D </title><em>Planning</em>"); err != nil {
+		t.Fatal(err)
+	}
 	pool, take := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(pool)
 	if err != nil {
@@ -351,6 +354,10 @@ func TestRoomPublication(t *testing.T) {
 		t.Helper()
 		take()
 		response := signedIn(t, app, token).Get("/rooms/1", status)
+		const title = "<title>R&amp;D &lt;/title&gt;&lt;em&gt;Planning&lt;/em&gt;</title>"
+		if strings.Contains(response.Body.String(), title) != want {
+			t.Errorf("status %d, expected escaped room title visible=%t", status, want)
+		}
 		if n := take(); n != 6 {
 			t.Errorf("room (%d) used %d calls, want 6", status, n)
 		}

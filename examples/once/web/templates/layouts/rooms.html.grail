@@ -1,10 +1,8 @@
 <!doctype html>
 <html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
-	<meta charset="utf-8">
+	{% render "shared/appearance", view.Heading %}
 	<meta name="turbo-cache-control" content="no-cache">
-	{% render "shared/appearance" %}
 	<link rel="stylesheet" href="/assets/buttons.css">
-	<title>{{ view.Heading }}</title>
 	<style>
 body { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; color: var(--color-text); background-color: var(--color-bg) }
 a { color: var(--color-link) }
@@ -16,10 +14,7 @@ label, button { display: block; margin-top: 1rem }
 button[hidden] { display: none }
 	</style>
 	{% render "shared/turbo_tracking" %}
-	<main>
-		<h1><a href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
-		{{ data }}
-	</main>
+	<main>{{ data }}</main>
 	{% if view.UserID != 0 %}
 		<script type="module" src="/assets/push.js" data-push-session="{{ view.PushSession() }}" data-token="{{ view.CSRFToken() }}"></script>
 	{% end %}

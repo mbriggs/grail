@@ -13,7 +13,7 @@ import (
 type Searches struct{ ApplicationController }
 
 func (c Searches) actions() web.Actions {
-	c.Heading, c.Paths = "Search", "/searches"
+	c.Heading = "Search"
 	index := web.Page("searches/index", (*Searches).Index).WithLayout("layouts/rooms")
 	c.Views = loadViews(index)
 	return web.BindActions(c, web.Methods[*Searches]{

@@ -5781,6 +5781,16 @@ change. The header query reads the logo version without fetching image
 bytes. Chromium checks long names and custom logos at 320, 390 and
 1280 px. A live Once system test used its moon fixture at the same widths.
 
+Once used the escaped room name or the other participant's name as the
+tab title in live Chromium. TestRoomPublication caught a fixed title and
+still counts six calls including the room header. TestBrowserCampfire
+caught a duplicate heading during navigation and checks a rename in a
+second tab. TestBrowserPresence checks the full direct chat title.
+PostgreSQL's TestDocumentHead compares two template engines. SQLite's
+required counterpart compares the shared title and stylesheet through
+both layout paths before and after reload. Session tracking uses a digest
+and forms carry their own CSRF tokens.
+
 Once passed 33 model/channel cases and six sidebar cases. The presence,
 unread room and notification suites passed 65 assertions across 11
 system tests with no skips. TestSidebarOrder checks direct recency through repeat

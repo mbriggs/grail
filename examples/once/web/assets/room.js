@@ -474,6 +474,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
     }
     document.querySelector("#room-settings").href = active.dataset.settings
     document.getElementById("room-name").textContent = active.dataset.name
+    document.title = active.dataset.name
   }
   async function updateBadge(unread) {
     if (unread) await navigator.setAppBadge?.(unread)

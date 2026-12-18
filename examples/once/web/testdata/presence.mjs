@@ -204,6 +204,7 @@ try {
   await sidebar.locator('#rooms [data-room="3"] a').click()
   await sidebar.waitForURL("**/rooms/3")
   await sidebar.getByRole("heading",{name:"Ping with Pat Jones",exact:true}).waitFor()
+  assert.equal(await sidebar.title(),"Pat Jones")
   await sidebar.waitForFunction(() => window.appBadge === 0)
   await sidebar.waitForFunction(() => window.closedNotifications.length > 0)
   assert.deepEqual(await sidebar.evaluate(() => window.closedNotifications), [[3, 1]])

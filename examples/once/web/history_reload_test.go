@@ -8,11 +8,54 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mbriggs/grail/examples/once/accounts"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
 )
+
+// Rooms load the shared metadata directly. Account and registration
+// layouts reach it through shared/head. Both must use the pinned revision.
+func TestDocumentHead(t *testing.T) {
+	const room web.View[*Rooms, string] = "shared/_appearance.html.grail"
+	const account web.View[*Account, string] = "shared/_head.html.grail"
+	source := fstest.MapFS{}
+	for _, path := range []string{string(room), string(account)} {
+		data, err := files.ReadFile("templates/" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source[path] = &fstest.MapFile{Data: data}
+	}
+	views, err := web.LoadViews(source, room, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := views.Snapshot()
+	styles := source[string(room)]
+	styles.Data = []byte(strings.Replace(string(styles.Data), "colors.css", "next.css", 1))
+	if err := views.Reload(source); err != nil {
+		t.Fatal(err)
+	}
+	const title = "R&D </title><em>Planning</em>"
+	for i, snapshot := range []*web.ViewSnapshot{first, views.Snapshot()} {
+		metadata, err := room.Render(snapshot, new(Rooms), title)
+		if err != nil {
+			t.Fatal(err)
+		}
+		head, err := account.Render(snapshot, new(Account), title)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"colors.css", "next.css"}[i]
+		if !strings.Contains(string(head), string(metadata)) ||
+			!strings.Contains(string(metadata), "<title>R&amp;D &lt;/title&gt;&lt;em&gt;Planning&lt;/em&gt;</title>") ||
+			!strings.Contains(string(metadata), "/assets/"+want) {
+			t.Fatalf("expected shared title and %s in %s", want, head)
+		}
+	}
+}
 
 // Reload after dispatch pins its snapshot, before Index reads the page.
 // The collection, cached card and nested presentation must change together.

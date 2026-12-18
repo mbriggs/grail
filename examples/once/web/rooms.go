@@ -38,7 +38,7 @@ type Rooms struct {
 }
 
 func (c Rooms) actions() web.Actions {
-	c.Heading, c.Paths = "Campfire", "/rooms"
+	c.Paths = "/rooms"
 	show := web.Page("rooms/show", (*Rooms).Show)
 	c.Views = loadViews(show, emptyRooms, messageCard)
 	return web.BindActions(c, web.Methods[*Rooms]{
@@ -137,6 +137,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
+	c.Heading = header.Name
 	c.rememberRoom(id)
 	stream, err := c.Streams.SignURL(id, time.Time{})
 	if err != nil {

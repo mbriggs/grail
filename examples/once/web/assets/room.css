@@ -12,7 +12,6 @@ body {
   color: var(--color-text);
   font: 1rem/1.35 system-ui, sans-serif;
 }
-main > h1 { display: none }
 .skip-navigation {
   position: fixed;
   inset: calc(4rem + env(safe-area-inset-top)) auto auto calc(1rem + env(safe-area-inset-left));

@@ -42,7 +42,7 @@ examples/campfire.TestInvolvementSnapshot examples/once/chat.TestInvolvementSnap
 # Audit the original document matrices and inline references against the new templates
 examples/campfire/web.TestInlineReferences examples/once/web.TestUnverifiedMentions examples/once/chat.TestMovedMention examples/once/chat.TestRoomMentions
 examples/campfire/web.TestEditDocument examples/once/web.TestMessageEditFrame examples/once/web.TestReplaceMessageFile
-examples/campfire/web.TestDocumentHead examples/once/web.TestPagePolicy examples/once/web.TestRegistrationAssets
+examples/campfire/web.TestDocumentHead examples/once/web.TestDocumentHead examples/once/web.TestRoomPublication examples/once/web.TestPagePolicy examples/once/web.TestRegistrationAssets
 examples/campfire/web.TestListDocuments examples/once/web.TestMessageCards examples/once/web.TestSearches
 examples/campfire/web.TestMessageViewParity examples/once/web.TestMessageCards examples/once/web.TestMessageHistory
 examples/campfire/web.TestTimelineTemplateValidators examples/once/web.TestTimelineDuringReload examples/once/web.TestMessageCards
