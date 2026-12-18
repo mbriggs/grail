@@ -78,11 +78,11 @@ func TestSidebarParticipants(t *testing.T) {
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Viewer One", Email: "viewer@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO users(name,password_digest) VALUES('Mary Ann Lee X','x'),('Давид','x'),('John','x'),('Jill','x'),('Bobby','x')"); err != nil {
+	if _, err := db.Exec("INSERT INTO users(name,password_digest) VALUES('Mary Ann Lee X','x'),('Давид','x'),('John','x'),('Jill','x'),('Bobby','x'),('ǆuro ßeta','x')"); err != nil {
 		t.Fatal(err)
 	}
-	ids := []int64{2, 3, 4, 5, 6}
-	labels := []string{"Viewer", "Mary", "MAL+Д", "MAL, Д, and J", "MAL, Д, J, and J", "MAL, Д, J, J, and B"}
+	ids := []int64{2, 3, 4, 5, 6, 7}
+	labels := []string{"Viewer", "Mary", "MAL+Д", "MAL, Д, and J", "MAL, Д, J, and J", "MAL, Д, J, J, and B", "MAL, Д, J, J, B, and ǅSs"}
 	rooms := map[int64]int{}
 	for n := range labels {
 		room, err := (chat.RoomChange{Type: chat.Direct, Users: ids[:n]}).Save(ctx, db, 1, 0)

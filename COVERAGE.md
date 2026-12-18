@@ -6632,7 +6632,7 @@ value went from 112 B/5 to 115 B/4. Build time and size unmeasured.
 
 ### Campfire sidebar and pings
 
-The [sidebar probe](examples/campfire/testdata/sidebar_test.rb) passed 42
+The [sidebar probe](examples/campfire/testdata/sidebar_test.rb) passed 46
 assertions in Once. One settings link follows the current room type.
 Campfire maps its three room types to Grail resource paths in routes.go.
 This removes per-row edit choices and the creator lookup from the list.
@@ -6668,7 +6668,10 @@ A profile edit alone does not broadcast to every account member.
 
 The [sidebar](examples/campfire/chat/shared_rooms.go) uses two reads in one
 snapshot. The second read combines suggestions with direct participants.
-TestSidebarParticipants checks self pings through five other people.
+TestSidebarParticipants checks self pings through six other people.
+The Rails probe caught uppercase initials “Ǆß” for “ǆuro ßeta” in Go.
+Unicode title casing gives “ǅSs”. The link keeps its aria-label.
+Rails’ visually hidden prefix changed innerText in TestBrowserRoomPeople.
 The Chromium check caught group portraits rendered at 48 px instead
 of 20 px when the picker stylesheet was absent. SQLite autoincrement IDs
 stand in for Once's creation timestamps. Rails' SQLite adapter iterates

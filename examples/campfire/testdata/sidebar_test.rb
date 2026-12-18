@@ -41,10 +41,10 @@ class GrailSidebarTest < ActionDispatch::IntegrationTest
   test "ping labels and group portraits" do
     user = User.create!(name: "Viewer One", email_address: "viewer@demo.test", password: "secret123456")
     sign_in user
-    people = ["Mary Ann Lee X", "Давид", "John", "Jill", "Bobby"].map.with_index do |name, i|
+    people = ["Mary Ann Lee X", "Давид", "John", "Jill", "Bobby", "ǆuro ßeta"].map.with_index do |name, i|
       User.create!(name: name, email_address: "member#{i}@demo.test", password: "secret123456")
     end
-    { 0 => "Viewer", 1 => "Mary", 2 => "MAL+Д", 5 => "MAL, Д, J, J, and B" }.each do |count, label|
+    { 0 => "Viewer", 1 => "Mary", 2 => "MAL+Д", 5 => "MAL, Д, J, J, and B", 6 => "MAL, Д, J, J, B, and ǅSs" }.each do |count, label|
       post rooms_directs_url, params: { user_ids: people.first(count).map(&:id) }
       assert_response :redirect
       room = user.rooms.directs.order(id: :desc).first!

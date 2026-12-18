@@ -9,8 +9,10 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
@@ -88,12 +90,13 @@ func (r SidebarRoom) Label() string {
 	case 1:
 		return r.Members[0].FirstName()
 	}
+	title := cases.Title(language.Und)
 	labels := make([]string, len(r.Members))
 	for i, p := range r.Members {
 		words := strings.Fields(p.Name)
 		for _, word := range words[:min(3, len(words))] {
-			first, _ := utf8.DecodeRuneInString(word)
-			labels[i] += string(unicode.ToUpper(first))
+			_, size := utf8.DecodeRuneInString(word)
+			labels[i] += title.String(word[:size])
 		}
 	}
 	if len(labels) == 2 {
