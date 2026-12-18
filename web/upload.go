@@ -173,15 +173,21 @@ func NewUploadLimit(n int) *UploadLimit {
 	return &UploadLimit{make(chan struct{}, n)}
 }
 
-// Try reserves one processing slot without waiting. If it succeeds,
-// defer the returned release function exactly once until processing finishes.
-func (l *UploadLimit) Try() (release func(), ok bool) {
+// Try reserves one processing slot without waiting. Return the busy response
+// (503 with Retry-After) when non-nil. Otherwise defer release exactly once.
+func (l *UploadLimit) Try() (release func(), busy Response) {
 	select {
 	case l.slots <- struct{}{}:
-		return func() { <-l.slots }, true
+		return func() { <-l.slots }, nil
 	default:
-		return nil, false
+		return nil, uploadsBusy
 	}
+}
+
+func uploadsBusy(w http.ResponseWriter) error {
+	w.Header().Set("Retry-After", "1")
+	http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
+	return nil
 }
 
 // Handler admits parsed file uploads. Wrap it inside FormProtection so
@@ -189,10 +195,9 @@ func (l *UploadLimit) Try() (release func(), ok bool) {
 func (l *UploadLimit) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
-			release, ok := l.Try()
-			if !ok {
-				w.Header().Set("Retry-After", "1")
-				http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
+			release, busy := l.Try()
+			if busy != nil {
+				busy(w)
 				return
 			}
 			defer release()

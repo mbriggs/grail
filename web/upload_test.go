@@ -388,7 +388,7 @@ func TestMultipartLimit(t *testing.T) {
 func TestSharedUploadLimit(t *testing.T) {
 	slots := web.NewUploadLimit(1)
 	handler := slots.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if release, ok := slots.Try(); ok {
+		if release, busy := slots.Try(); busy == nil {
 			release()
 			t.Fatal("file processing did not reserve slot")
 		}
@@ -404,8 +404,8 @@ func TestSharedUploadLimit(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		return w.Code
 	}
-	release, ok := slots.Try()
-	if !ok || send() != 503 {
+	release, busy := slots.Try()
+	if busy != nil || send() != 503 {
 		t.Fatal("API upload did not exclude browser upload")
 	}
 	release()

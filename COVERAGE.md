@@ -6835,8 +6835,14 @@ Editing without a webhook clears it, as in Once.
 rotates the key on the first body read. An overlay trusting the original
 identity returned 201 instead of 403. Removing the second administrator
 check independently exposed credentials after demotion in TestBotDirectory.
-A generated shop shared one upload slot between a batch import and browser
-forms. The form received 503 during the import and 201 after release.
+TestOverlappingImports holds two slots and checks that a stream, form and
+bot upload all receive 503 with Retry-After. Giving bots a separate limit
+by overlay returned 201. In a generated shop a browser upload blocked an
+import with 503 and the next import returned 201. UploadLimit.Try returns
+the same busy response as the middleware. Once checks attachment size
+and Rails offers request rate limits. Grail bounds concurrent file work
+after CSRF validation for forms and after authorization for streams and
+bots. This needs no timer, counter store or extra database calls.
 
 [Bot history](examples/once/web/bot_history_test.go) walks 82 messages
 with identical timestamps in both directions. Grail breaks ties by ID.

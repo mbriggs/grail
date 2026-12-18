@@ -177,10 +177,9 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 	if part == nil || len(r.MultipartForm.File) != 1 {
 		return web.Head(422), nil
 	}
-	release, ok := c.uploads.Try()
-	if !ok {
-		c.Header().Set("Retry-After", "1")
-		return web.Head(503), nil
+	release, busy := c.uploads.Try()
+	if busy != nil {
+		return busy, nil
 	}
 	defer release()
 	file, err := storage.OpenUpload(part)

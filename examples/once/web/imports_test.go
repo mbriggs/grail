@@ -170,6 +170,13 @@ func (f duringUpload) Read([]byte) (int, error) {
 
 func TestOverlappingImports(t *testing.T) {
 	db, admin, _ := twoReaders(t)
+	if err := accounts.CreateBot(t.Context(), db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+		t.Fatal(err)
+	}
+	bot, err := accounts.BotCredentials.Find(t.Context(), db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -200,6 +207,17 @@ func TestOverlappingImports(t *testing.T) {
 		unread := strings.NewReader("busy")
 		if h := submit(unread, 503); h.Get("Retry-After") != "1" || unread.Len() != 4 {
 			t.Fatal(h, unread.Len())
+		}
+		// Imports, browser forms and bot messages share both slots.
+		file := webtest.File{Field: "attachment", Name: "note.txt", Data: []byte("hi")}
+		api := webtest.Multipart(t, "/rooms/1/bot/messages", nil, file)
+		api.Header.Set("Authorization", "Bearer "+bot.Key())
+		form := webtest.Multipart(t, importsPath, url.Values{"authenticity_token": {csrf}}, file)
+		for _, r := range []*http.Request{api, form} {
+			w := client.Do(r, 503)
+			if w.Header().Get("Retry-After") != "1" || w.Body.String() != "Uploads busy. Try again.\n" {
+				t.Fatal(w.Header(), w.Body.String())
+			}
 		}
 	})
 	first := body(" slower upload", func() {

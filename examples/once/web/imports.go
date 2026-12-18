@@ -55,10 +55,9 @@ func (c *Imports) Create(ctx context.Context) (web.Response, error) {
 	var file *storage.Upload
 	var err error
 	if importStream(r) {
-		release, ok := c.uploads.Try()
-		if !ok {
-			c.Header().Set("Retry-After", "1")
-			return web.Head(503), nil
+		release, busy := c.uploads.Try()
+		if busy != nil {
+			return busy, nil
 		}
 		defer release()
 		file, err = storage.SpoolUpload(r.Body, "export", "", math.MaxInt64)

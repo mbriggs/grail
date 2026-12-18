@@ -30,15 +30,14 @@ startup. Mount `forms.Handler(uploads.Handler(browser))`. In the API,
 authenticate and validate the file first. Reserve a slot before decoding.
 
 ```go
-release, ok := uploads.Try()
-if !ok {
-    w.Header().Set("Retry-After", "1")
-    http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
-    return
+release, busy := uploads.Try()
+if busy != nil {
+    return busy, nil
 }
 defer release()
 ```
 
+In a plain HTTP handler, call `busy(w)` and return when the limit is reached.
 See [Campfire’s bot endpoint](../examples/once/web/bot_messages.go)
 for a controller sharing the browser’s image processing budget.
 
