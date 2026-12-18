@@ -15,14 +15,15 @@ class GrailSearchTest < ActionDispatch::IntegrationTest
 
   test "direct search links preserve input and show only searchable terms in the heading" do
     sign_in :david
-    { "salt—AND" => "salt AND", "!?" => nil }.each do |raw, heading|
+    { "salt—AND" => "salt AND", "!?" => nil, 'a ?&+#"</h2>' => "a        h2 " }.each do |raw, heading|
       get searches_url, params: { q: raw }
       assert_response :success
+      assert_select "a.searches__reset[href=?]", searches_path
       assert_select "input[role=searchbox]" do |fields|
         assert_equal raw, fields.first["value"]
       end
       if heading
-        assert_select ".searches__query span", text: "“#{heading}”"
+        assert_equal "“#{heading}”", css_select(".searches__query span").first.text
       else
         assert_select ".searches__query", count: 0
       end

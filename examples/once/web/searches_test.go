@@ -286,6 +286,51 @@ func TestSearches(t *testing.T) {
 	}
 }
 
+// Replay the PostgreSQL TestListDocuments cases through the SQLite app.
+// A saved query can contain punctuation even though new submissions normalize it.
+func TestSearchDocuments(t *testing.T) {
+	db, _, token := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := signedIn(t, app, token)
+	empty := reader.Get("/searches", 200).Body.String()
+	if strings.Contains(empty, "<h2>") || strings.Contains(empty, "<article") || strings.Contains(empty, "Clear recent searches") {
+		t.Fatal("unexpected heading, hits or recent searches")
+	}
+	const term = `a ?&+#"</h2>`
+	for _, query := range []string{"tea", term} {
+		if err := accounts.RecordSearch(t.Context(), db, 2, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := "/searches?q=" + url.QueryEscape(term)
+	const escaped = `a ?&amp;&#43;#&#34;&lt;/h2&gt;`
+	published := 0
+	for _, hits := range []int{0, 1, 40} {
+		for ; published < hits; published++ {
+			if _, err := (chat.Draft{Body: "a h2"}).Publish(t.Context(), db, 1, 1, web.RenderRemoval()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		body := reader.Get(path, 200).Body.String()
+		if strings.Count(body, "<article") != hits {
+			t.Fatalf("expected %d search cards", hits)
+		}
+		for _, want := range []string{
+			fmt.Sprintf("<h2><span>“a        h2 ”</span> %d</h2>", hits),
+			`name="q" value="` + escaped + `"`,
+			`href="/searches?q=a%20%3f%26%2b%23%22%3c%2fh2%3e">“` + escaped + `”`,
+			`href="/searches?q=tea"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("%d hits, missing %s", hits, want)
+			}
+		}
+	}
+}
+
 func TestBrowserSearch(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, reader := twoReaders(t)

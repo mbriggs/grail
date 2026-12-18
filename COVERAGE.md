@@ -6680,6 +6680,11 @@ The seven Once SearchesController cases map to TestSearches and
 TestBrowserSearch. The [direct link probe](examples/once/testdata/grail_search_test.rb)
 keeps punctuation in the input and replaces it with spaces in the heading.
 TestSearches caught both the raw heading and an extra punctuation-only heading.
+TestSearchDocuments replays the PostgreSQL search cases with zero, one
+and 40 hits, including escaping a saved term in a link, label and input.
+Without scripts Chromium restored the bookmarked query on reset. The
+Once template links to the empty search, which now clears both the
+field and results in Grail. Escape and Space activate the same link.
 The eight Message::Searchable cases and MessageTest
 line 102 map to [TestMessageSearch and TestSearchPlan](examples/once/chat/search_test.go).
 Grail edits the message directly and tests filename replacement with

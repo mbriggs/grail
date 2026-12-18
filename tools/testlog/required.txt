@@ -922,6 +922,7 @@ github.com/mbriggs/grail/examples/once/chat.TestSearchRooms
 github.com/mbriggs/grail/examples/once/chat.TestReindexBatches
 github.com/mbriggs/grail/examples/once/chat.TestHistoryBoundary
 github.com/mbriggs/grail/examples/once/web.TestSearches
+github.com/mbriggs/grail/examples/once/web.TestSearchDocuments
 github.com/mbriggs/grail/examples/once/web.TestRichMessageText
 github.com/mbriggs/grail/examples/once/web.TestBotAdministration
 github.com/mbriggs/grail/examples/once/web.TestBotPartialEdit

@@ -43,6 +43,15 @@ try {
   await back.click()
   await plain.waitForURL(url+permalink)
   assert.equal(await plain.locator("[data-stream]").getAttribute("data-anchor"),permalink.split("@").at(-1))
+  // A bookmarked query must survive HTML parsing and clear without scripts.
+  const term = 'salt ?&+#"</AND>'
+  await plain.goto(url+"/searches?q="+encodeURIComponent(term))
+  const plainField = plain.getByRole("searchbox")
+  assert.equal(await plainField.inputValue(),term)
+  assert.equal(await plain.locator("#search-results article").count(),12)
+  await plain.getByRole("button",{name:"Clear search field"}).click()
+  assert.equal(await plainField.inputValue(),"")
+  assert.equal(await plain.locator("#search-results article").count(),0)
   await plain.close()
   await page.locator("[data-stream][data-connected]").waitFor()
   const messages = page.locator("[data-stream] article")

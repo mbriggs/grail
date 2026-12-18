@@ -46,8 +46,8 @@ main > form > a { width: 2.65rem; flex: none }
 .search-input { display: flex; align-items: center; flex: 1; min-width: 0; padding: .2rem .2rem .2rem .75rem }
 .search-input:focus-within { outline: 3px solid var(--color-selected-dark) }
 .search-input input { min-width: 0; flex: 1; border: 0; outline: none; background: transparent; color: inherit; padding: 0 .4rem }
-.search-input input:invalid + button { display: none }
-.search-input button { display: grid; place-items: center; padding: 0; margin: 0; width: 2.1rem; height: 2.1rem; background: transparent; border: 0; border-radius: .4rem; cursor: pointer }
+.search-input input:invalid + a { display: none }
+.search-input a, .search-input button { display: grid; place-items: center; padding: 0; margin: 0; width: 2.1rem; height: 2.1rem; background: transparent; border: 0; border-radius: .4rem; cursor: pointer }
 .search-input button[type=submit] { background: var(--color-text) }
 .search-tools img, main > form img { filter: var(--colorize-black) }
 .search-input button[type=submit] img { filter: var(--colorize-white) }
