@@ -32,7 +32,7 @@ customElements.define("ping-people", class extends HTMLElement {
       if (!term) return
       const query = new URLSearchParams({query:input.value})
       const response = await fetch("/autocompletable/users?" + query, {signal, headers:{Accept:"application/json"}})
-      if (!response.ok || response.redirected) return
+      if (!response.ok || response.redirected) throw new Error("People search failed")
       const people = await response.json()
       // Enter picks the first result. Prefer a name prefix, then a later
       // word, while keeping substring matches available for selection.

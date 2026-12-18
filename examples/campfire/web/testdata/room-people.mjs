@@ -151,6 +151,16 @@ try {
   await option("Mary Ann Lee").waitFor()
   assert.equal(await option("Jason").count(),0)
   assert.equal(await option("Ada").count(),0)
+  const unavailable = page.getByRole("status").filter({hasText:"People search unavailable"})
+  for (const fail of [route=>route.abort(), route=>route.fulfill({status:503})]) {
+    await page.route("**/autocompletable/users?*",fail,{times:1})
+    await ping.fill("dav")
+    await unavailable.waitFor()
+    assert.equal(await ping.getAttribute("aria-expanded"),"false")
+    await chip("Jason").waitFor()
+    await ping.clear()
+    await unavailable.waitFor({state:"hidden"})
+  }
   await ping.fill("дав")
   await option("Давид").click()
   await chip("Давид").waitFor()
@@ -241,6 +251,17 @@ try {
     await page.screenshot({path:process.env.ONCE_CAPTURE+"desktop.png"})
     await page.setViewportSize({width:390,height:844})
   }
+  // Full-list submissions resolve the same participants without JavaScript.
+  const plain = await browser.newPage({javaScriptEnabled:false,storageState:await context.storageState()})
+  plain.setDefaultTimeout(5000)
+  await plain.goto(url+"/rooms/directs/new")
+  assert.equal(await plain.getByRole("combobox").count(),0)
+  await plain.getByRole("link",{name:"Choose from all people"}).click()
+  for (const name of ["Давид","Mary Ann Lee"]) await plain.getByLabel(name,{exact:true}).check()
+  await plain.getByRole("button",{name:"Start Ping"}).click()
+  await plain.waitForURL("**/rooms/6")
+  await plain.close()
+
   const strip = page.locator("#pings")
   await strip.evaluate(el=>el.scrollLeft=80)
   const position = await strip.evaluate(el=>el.scrollLeft)

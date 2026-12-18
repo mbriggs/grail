@@ -2,6 +2,7 @@
 // dismissal or new input, even while the response body is being decoded.
 export function combobox(input, suggestions, choose, cancel) {
   const menu = input.form.querySelector("[role=listbox]")
+  const status = input.form.querySelector("[data-lookup-error]")
   const prompt = menu.classList.contains("lexxy-prompt-menu")
   let pending, selected
 
@@ -30,6 +31,7 @@ export function combobox(input, suggestions, choose, cancel) {
 
   input.addEventListener("input", async () => {
     close()
+    if (status) status.textContent = ""
     pending = new AbortController()
     const {signal} = pending
     try {
@@ -58,7 +60,9 @@ export function combobox(input, suggestions, choose, cancel) {
         select(menu.firstElementChild)
       }
     } catch (err) {
-      if (!signal.aborted) console.error("Suggestion lookup failed", err)
+      if (signal.aborted || !input.isConnected) return
+      if (status) status.textContent = status.dataset.lookupError
+      else console.error("Suggestion lookup failed", err)
     } finally {
       if (pending?.signal === signal) pending = null
     }

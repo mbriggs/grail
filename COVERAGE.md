@@ -6624,6 +6624,11 @@ A separate Chromium comparison caught Grail highlighting Alex Jason for
 Campfire’s autocomplete collection by ranking name prefixes ahead of
 later words. It retains interior matches such as Ajas last so people
 remain searchable by fragments, including names containing markup.
+Rails Campfire’s BaseAutocompleteHandler has no request error UI.
+TestBrowserRoomPeople caught a silent network failure. Chromium now
+checks the retry message after both disconnect and HTTP 503, keeps
+the first recipient through recovery and reopens the same group from
+the full list with JavaScript disabled.
 
 Once keeps pings and suggestions in one scrolling row. Campfire replaces
 the contents of that row and the shared rooms separately. The scroll

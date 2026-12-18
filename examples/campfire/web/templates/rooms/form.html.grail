@@ -5,6 +5,7 @@
 			<ping-people hidden data-viewer="{{ view.UserID }}">
 				<div data-selections></div>
 				<label>Type names to ping someone… <input autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="recipients"></label>
+				<output data-lookup-error="People search unavailable. Try again or choose from all people."></output>
 				<ul role="listbox" id="recipients" aria-label="People"></ul>
 				<button disabled>Start Ping</button>
 			</ping-people>
