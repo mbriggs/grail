@@ -555,7 +555,7 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 		if method == "POST" {
 			author.Do(webtest.Multipart(t, messages, fields, photo), 303)
 		} else {
-			if _, err := db.Exec("UPDATE message_files SET preview=x'00' WHERE message_id=1"); err != nil {
+			if _, err := db.Exec("UPDATE message_files SET preview=x'00', preview_width=1200, preview_height=800 WHERE message_id=1"); err != nil {
 				t.Fatal(err)
 			}
 			req := webtest.Multipart(t, messages+"/1", fields, photo)
@@ -565,6 +565,13 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 		cfg, err := png.DecodeConfig(author.Get(download+"?preview", 200).Body)
 		if err != nil || cfg.Width != 533 || cfg.Height != 800 {
 			t.Fatal(method, cfg, err)
+		}
+		for _, path := range []string{"/rooms/1", messages + "/1"} {
+			body := author.Get(path, 200).Body.String()
+			if !strings.Contains(body, `class="message__attachment" width="533" height="800"`) ||
+				!strings.Contains(body, `--preview-width: 533px`) {
+				t.Errorf("%s: %s did not reserve portrait space for the preview", method, path)
+			}
 		}
 		if !bytes.Equal(author.Get(download, 200).Body.Bytes(), raw) {
 			t.Fatal(method, "original changed")

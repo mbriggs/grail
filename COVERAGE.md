@@ -1894,9 +1894,12 @@ when the full decode fails.
 Rails' Active Storage Vips analyzer tests swap axes for orientations
 5–8. At a 1200×800 limit, all four racecar JPEG fixtures used to produce
 1200×800. The rotated and mirrored-rotated files now yield 533×800.
-[Campfire](internal/campfirepg/media_test.go) verifies the download bytes
-and repairs a stale preview on identical re-upload. There is no automatic
-backfill. [SQLite](examples/sqlite/photos_test.go) previously served the
+[Rails Campfire](examples/campfire/testdata/grail_room_routes_test.rb)
+and [Grail](examples/campfire/web/attachments_test.go) preserved the
+rotated original and rendered portrait dimensions matching the preview
+to the nearest pixel. Re-uploading repaired a stale PNG and its dimensions.
+Omitting the dimension update failed both room and message page checks
+even though the PNG was correct. [SQLite](examples/sqlite/photos_test.go) previously served the
 old cached PNG. It now returns 171×256 on the first and subsequent reads
 and sweeps both earlier formats. A manual `vips thumbnail` comparison on
 the mirrored-rotated fixture confirmed 171×256. [Fit tests](storage/file_test.go)

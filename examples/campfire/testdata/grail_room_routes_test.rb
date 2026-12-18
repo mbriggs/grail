@@ -1,6 +1,25 @@
 require "test_helper"
 
 class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
+  test "a rotated phone photo reserves portrait space before the preview loads" do
+    sign_in :david
+    room = rooms(:designers)
+    root = ENV.fetch("GRAIL_RAILS_ROOT", Rails.root.join("../rails"))
+    path = File.join(root, "activestorage/test/fixtures/files/racecar_rotated.jpg")
+    photo = Rack::Test::UploadedFile.new(path, "image/jpeg")
+    post room_messages_url(room, format: :turbo_stream), params: { message: { attachment: photo, client_message_id: 999 } }
+    assert_response :success
+    message = room.messages.find_by!(client_message_id: 999)
+    assert_equal Digest::SHA256.file(path).hexdigest, Digest::SHA256.hexdigest(message.attachment.download)
+    preview = Vips::Image.new_from_buffer(message.attachment.representation(:thumb).download, "")
+    assert_equal [533, 800], [preview.width, preview.height]
+    get room_message_url(room, message)
+    assert_response :success
+    assert_select "img.message__attachment", count: 1 do |images|
+      assert_equal [533, 800], %w[width height].map { |attr| images.first[attr].to_f.round }
+    end
+  end
+
   test "closing a room retains read state and grants each new member once" do
     sign_in :david
     room = rooms(:pets)
