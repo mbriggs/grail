@@ -92,6 +92,26 @@ func passwordRecovery(t *testing.T, target string) {
 	if !strings.Contains(delivery.Body, "This link will work for 15 minutes.") {
 		t.Fatal("missing reset lifetime")
 	}
+	t.Run("mail disabled with outstanding link", func(t *testing.T) {
+		t.Setenv("SMTP_ENABLED", "false")
+		disabled, err := web.Routes(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		guest := webtest.New(t, disabled, "https://campfire.example")
+		login := guest.Get("/session/new", 200)
+		if strings.Contains(login.Body.String(), newPath) {
+			t.Fatal("disabled reset link still visible")
+		}
+		csrf := webtest.Token(t, login)
+		guest.Get(newPath, 404)
+		guest.Get(path, 404)
+		guest.Post("/session/password_resets", url.Values{"authenticity_token": {csrf}, "email_address": {"ada@example.org"}}, 404)
+		guest.Post(path, url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "password": {"unexpected change"}}, 404)
+		if ok, err := poll(ctx); ok || err != nil {
+			t.Fatal("disabled request queued mail", err)
+		}
+	})
 	checkResetRejection(t, client, db, path)
 	edit := client.Get(path, 200)
 	if edit.Header().Get("Referrer-Policy") != "no-referrer" {

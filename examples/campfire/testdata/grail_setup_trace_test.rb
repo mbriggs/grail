@@ -1,6 +1,21 @@
 require "test_helper"
 
 class GrailSetupTraceTest < ActionDispatch::IntegrationTest
+  test "reset links follow the password salt across an email address change" do
+    user = users(:david)
+    link = session_password_reset_url(user.password_reset_token)
+    get link
+    assert_response :ok
+    user.update!(email_address: "new@example.org")
+    get link
+    assert_response :ok
+    patch link, params: { password: "a different password" }
+    assert_redirected_to root_url
+    assert user.reload.authenticate("a different password")
+    get link
+    assert_redirected_to new_session_password_reset_url
+  end
+
   [:reset, :transfer].each do |link|
     test "return after following a #{link} link in the same browser" do
       user = users(:david)

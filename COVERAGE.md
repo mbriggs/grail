@@ -7925,6 +7925,14 @@ checks that status and session survive. Both passed twice under race.
 
 ### Campfire password changes
 
+Rails Campfire’s [live reset probe](examples/campfire/testdata/grail_setup_trace_test.rb)
+accepted an issued link after an email change. Active Model checks the
+password salt. Grail also checks the recipient so the previous mailbox
+cannot read the new address or reset the account. Omitting the email
+from `resetFor` failed TestSessionCredentialFence at address lookup.
+TestPasswordRecovery checks all four routes with mail disabled and a
+valid outstanding link. Ten account and web tests passed under race.
+
 Rails Campfire with a memory cache and TestResetAccess both blocked the
 fourth mail request for one address and the eleventh combined request
 from one IP. Excluding updates from the IP limit failed on attempt 11.

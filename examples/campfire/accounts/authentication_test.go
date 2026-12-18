@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,10 @@ import (
 // Reproduce the interval after bcrypt and before the session write, using
 // the exact user snapshot returned to the credential checker.
 func TestSessionCredentialFence(t *testing.T) {
+	links, err := NewMailLinks(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, change := range []string{"password_digest='changed'", "email_address='changed@example.org'", "status='banned'", "status='deactivated'", "role='bot'"} {
 		t.Run(change, func(t *testing.T) {
 			ctx := t.Context()
@@ -23,8 +28,21 @@ func TestSessionCredentialFence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			link, err := links.resets.EncryptURL(resetFor(checked), time.Now().Add(resetLifetime))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if email, err := links.ResetEmail(ctx, db, link); err != nil || email != checked.Email() {
+				t.Fatal("expected a working reset link before the change", err)
+			}
 			if _, err := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=2"); err != nil {
 				t.Fatal(err)
+			}
+			if email, err := links.ResetEmail(ctx, db, link); email != "" || !errors.Is(err, signed.ErrInvalid) {
+				t.Fatal("stale link still revealed an address", err)
+			}
+			if token, err := links.Reset(ctx, db, link, "new password"); token != "" || !errors.Is(err, signed.ErrInvalid) {
+				t.Fatal("accepted a stale reset link", err)
 			}
 			if token, err := startSession(ctx, db, checked, previous); token != "" || !errors.Is(err, ErrUnauthorized) {
 				t.Fatal("accepted stale credentials", err)
