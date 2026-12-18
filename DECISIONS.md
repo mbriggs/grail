@@ -3460,6 +3460,15 @@ generator should remove those hooks too. Put factories on a separate
 application value to avoid shadowing embedded controller methods.
 Keep content negotiation explicit at the mount or in a filter.
 
+The fourth trial generated a binding method on each controller and
+reused typed pages for layout and frame overrides. It also registered
+an exported helper as a custom action. No route exposed it. Discovery
+could not infer that [Bots](examples/once/web/bots.go) shares one form
+between New and Edit and one Save method between Create and Update.
+Before reconsidering generation, compare the complete handwritten
+setup for views, layouts, paths and action selection in Campfire and
+a nested shop. Keep the stale-output deletion check from D125.
+
 Keep `RequireID` for repeated member checks, `PathID` for named parents
 and `Request.PathValue` for opaque values. The tagged alternative saved
 one small parent filter and exposed a transfer credential as a controller
