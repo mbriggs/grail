@@ -6452,7 +6452,12 @@ still require an indexed lookup and two reads in one snapshot.
 Single-line results measured 87 CSS pixels apart in Once at both
 375 and 1280 pixels. The replay failed at 78 in Grail and now checks
 within four pixels of Once, long query counts and keyboard clearing.
-No generated code or framework API changed.
+At 375×720 dark and 1280×844 light both showed the newest hit above
+the input, with recents above on mobile and beside results on desktop.
+Fixtures differ in authors, timestamps and reactions. Once also displays
+its brand link. Chromium followed a result to the highlighted post,
+returned after removal and exited to the first accessible room. Trusting
+the stale last-room cookie broke that final navigation.
 
 The seven Once SearchesController cases map to TestSearches and
 TestBrowserSearch. The [direct link probe](examples/once/testdata/grail_search_test.rb)

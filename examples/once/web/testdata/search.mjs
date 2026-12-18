@@ -3,7 +3,10 @@ import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,admin,reader,room] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await chromium.launch({
+  channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome",
+  ignoreDefaultArgs:["--disable-back-forward-cache"]
+})
 try {
   const errors = []
   async function visit(token, path) {
@@ -130,10 +133,21 @@ try {
   await recent.click()
   await posts.last().waitFor()
 
+  // Open the actual result, then lose access while away from search.
+  // Back navigation must not restore the previous private results.
+  await link.click()
+  await page.waitForURL(url+"/rooms/"+room+"/@12")
+  await page.locator("[data-stream][data-connected] #message_12.search-highlight")
+    .getByText("Salt and pepper 11",{exact:true}).waitFor()
   const owner = await visit(admin,"/rooms/closeds/"+room+"/edit")
   await owner.locator('input[value="2"][type=checkbox]').uncheck()
   await owner.getByRole("button",{name:"Save room"}).click()
   await owner.waitForURL(url+"/rooms/"+room)
+  await page.goBack()
+  await page.waitForURL(searchURL)
+  await field.waitFor()
+  assert.equal(await field.inputValue(),"salt AND")
+  assert.equal(await posts.count(),0)
   await page.reload()
   assert.equal(await posts.count(),0)
   assert.equal(await recent.count(),1)
@@ -144,6 +158,9 @@ try {
   await clear.click()
   await page.waitForURL(url+"/searches")
   assert.equal(await recent.count(),0)
+  await page.getByRole("link",{name:"Exit search"}).click()
+  await page.waitForURL(url+"/rooms/1")
+  await page.locator("[data-stream][data-connected]").waitFor({state:"attached"})
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()
