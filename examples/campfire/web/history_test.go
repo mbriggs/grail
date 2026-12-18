@@ -180,7 +180,11 @@ func TestMessageHistory(t *testing.T) {
 		{1, 1, 41}, {42, 2, 82}, {84, 44, 84}, {85, 45, 84},
 	} {
 		for _, url := range []string{fmt.Sprintf("/rooms/1/@%d", tc.anchor), fmt.Sprintf("%s?around=%d", path, tc.anchor)} {
-			found := ids.FindAllStringSubmatch(client.Get(url, 200).Body.String(), -1)
+			body := client.Get(url, 200).Body.String()
+			if strings.Contains(url, "/@") && !strings.Contains(body, `data-page-size="40"`) {
+				t.Fatalf("%s: room missing reconnect page size", url)
+			}
+			found := ids.FindAllStringSubmatch(body, -1)
 			if len(found) != tc.end-tc.start+1 {
 				t.Fatalf("%s: got %d posts", url, len(found))
 			}
@@ -198,6 +202,9 @@ func TestMessageHistory(t *testing.T) {
 		t.Fatal("history did not use the first surviving candidate")
 	}
 	check("?around=100,101", 45)
+	if last := client.Get(path+"?around="+strings.Repeat("100,", 39)+"42", 200); last.Body.String() != client.Get(path+"?around=42", 200).Body.String() {
+		t.Fatal("history skipped the last candidate on a full page")
+	}
 	tag := check("", 45)
 	check("?before=44", 4)
 	check("?after=41", 42)

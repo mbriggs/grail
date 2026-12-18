@@ -6400,6 +6400,11 @@ with a single anchor and with a retry at the opposite edge. Chromium
 checks the position within two pixels after one and two deletions.
 SQLite selects the first surviving candidate in the room within the
 existing range query. TestTimelineAccess checks the query budget.
+Like Rails Campfire’s Message::Pagination, chat owns one page size.
+The bot lookahead, permalink ranges, cursor limit and room script use it.
+Advertising 41 for a 40-row page in an overlay lost the anchor and five
+posts in TestBrowserMissedMessages. TestMessageHistory also exercises a
+full list of 40 candidates with only the last one still present.
 
 Rails Campfire refreshes messages in place. Its refresh and pagination
 tests passed 195 assertions. TestBrowserMissedMessages deletes the next

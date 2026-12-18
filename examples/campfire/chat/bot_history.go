@@ -29,7 +29,7 @@ const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''
 
 // BotPage reads posts in the same snapshot as RoomFor.
 func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
-	rows, err := h.window(ctx, db, botHistoryFields, pageSize+1)
+	rows, err := h.window(ctx, db, botHistoryFields, HistoryPageSize+1)
 	if err != nil {
 		return BotPage{}, err
 	}
@@ -51,7 +51,7 @@ func readBotPosts(ctx context.Context, db sqlite.DB, room int64, host string, ro
 	defer rows.Close()
 	var sources []string
 	for rows.Next() {
-		if len(page.Posts) == pageSize {
+		if len(page.Posts) == HistoryPageSize {
 			page.More = true
 			break
 		}

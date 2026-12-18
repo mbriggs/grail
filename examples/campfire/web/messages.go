@@ -323,23 +323,22 @@ func historyCursor(q url.Values, h *chat.History) bool {
 		}
 		for token := range strings.SplitSeq(value, ",") {
 			id, err := strconv.ParseInt(token, 10, 64)
-			if err != nil || id <= 0 || len(h.Around) >= 40 {
+			if err != nil || id <= 0 || len(h.Around) >= chat.HistoryPageSize {
 				return false
 			}
 			h.Around = append(h.Around, id)
 		}
 		return true
 	}
-	selected := false
-	for name, dest := range map[string]*int64{"before": &h.Before, "after": &h.After} {
-		if q.Has(name) {
-			id, err := params.Scalar[int64](q[name])
-			if err != nil || id <= 0 || selected {
-				return false
-			}
-			*dest = id
-			selected = true
-		}
+	if q.Has("before") {
+		id, err := params.Scalar[int64](q["before"])
+		h.Before = id
+		return err == nil && id > 0 && !q.Has("after")
+	}
+	if q.Has("after") {
+		id, err := params.Scalar[int64](q["after"])
+		h.After = id
+		return err == nil && id > 0
 	}
 	return true
 }

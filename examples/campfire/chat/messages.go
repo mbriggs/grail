@@ -244,11 +244,11 @@ const around = `WITH anchor AS (
 ) ` + historyFields + " NOT INDEXED" + historyAccess + ` AND m.id IN (
  SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
  AND (created_at,id)<(SELECT created_at,id FROM anchor)
- ORDER BY created_at DESC,id DESC LIMIT 40)
+ ORDER BY created_at DESC,id DESC LIMIT ?4)
  UNION ALL
  SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
  AND (created_at,id)>=(SELECT created_at,id FROM anchor)
- ORDER BY created_at,id LIMIT 41)
+ ORDER BY created_at,id LIMIT (?4+1))
 ) ORDER BY m.created_at,m.id`
 
 func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
@@ -280,7 +280,7 @@ func (h History) readPage(ctx context.Context, db sqlite.DB, hasHeader bool) ([]
 	return posts, nil
 }
 
-const pageSize = 40
+const HistoryPageSize = 40
 
 // Browser and bot pages share one cursor order. A bot asks for an extra
 // row to determine whether to offer a continuation link.
@@ -316,9 +316,9 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, string(ids))
+		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, string(ids), HistoryPageSize)
 	} else {
-		rows, err = h.window(ctx, db, historyFields+historyAccess, pageSize)
+		rows, err = h.window(ctx, db, historyFields+historyAccess, HistoryPageSize)
 	}
 	if err != nil {
 		return nil, err

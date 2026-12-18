@@ -134,6 +134,8 @@ type timeline struct {
 	Action, Stream string
 }
 
+func (timeline) PageSize() int { return chat.HistoryPageSize }
+
 func (c *ApplicationController) rememberRoom(id int64) {
 	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, Expires: time.Now().UTC().AddDate(20, 0, 0)}
 	c.Header().Add("Set-Cookie", cookie.String())

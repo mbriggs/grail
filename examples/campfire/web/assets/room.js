@@ -47,7 +47,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   const earlier = document.getElementById("earlier")
   const later = document.getElementById("later")
   const latest = document.getElementById("latest")
-  const pageSize = 40
+  const pageSize = Number(timeline.dataset.pageSize)
   const windowSize = 300
 
   // Cable delivers boosts in commit order. Skip the redirect and list
