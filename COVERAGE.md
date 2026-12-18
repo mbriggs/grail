@@ -5721,14 +5721,22 @@ All 11 upstream script policy tests passed. Chromium loaded the composer
 and worker and blocked inline and attachment scripts. Removing the page policy in an overlay failed
 `TestPagePolicy` on sign-in.
 
-Once passed six boot tests (60 assertions). The Linux orphan test
-skipped on macOS. [TestServerGroup](cmd/grail/server_test.go) checks
+### Campfire boot and operator recovery
+
+Once passed six boot tests on macOS. All seven passed on Linux
+(69 assertions) using the pinned boot script and test file with a
+standalone Ruby 3.4.13 Minitest harness supplying Rails.root and the
+test DSL. The [Linux probe](examples/once/README.md#check-container-shutdown)
+confirmed orphan adoption, reaping and clean shutdown with Docker's
+`--init`. Omitting it left the orphan unreaped in the probe container.
+[TestServerGroup](cmd/grail/server_test.go) checks
 both child process groups before sending signals. Removing group
 isolation in an overlay failed the terminal case. Campfire served
 `/up.json` with all four SQLite processes registered and none left
 after Ctrl-C. Both generated shops rejected a worker without an outbox.
 
-The console reset matched Once’s output.
+TestAdminReset runs the console entry point with a 72-byte password
+on stdin and compares stdout with Once's exact success line.
 Aborting push deletion restored the password and sessions. Removing the
 digest comparison in an overlay failed `TestSessionCredentialFence`.
 

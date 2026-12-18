@@ -3,4 +3,4 @@ boot 48,55 | cli.TestServerGroup,framework.TestShutdownDrainsActiveRequest | SIG
 boot 62,69 | cli.TestServerGroup,cli.TestNewApp | Clean web exit drains the worker. Worker failure stops HTTP and makes the CLI fail. The generated shops exercise invalid worker configuration.
 boot 77 | cli.TestServerGroup | Start the CLI with SIGCHLD ignored and let the worker fail.
 boot 85 | cli.TestServerGroup | Ctrl-C reaches the CLI process group. Each child has a separate group.
-boot 92 | cli.TestServerGroup | Partial. Grail waits for the two named children only. An init process owns adopted orphans. The Linux-only adoption test skipped on macOS.
+boot 92 | cli.TestServerGroup | Grail waits for the two named children. Run boot-init.sh separately on Linux to check orphan adoption and reaping by the container init process while both services stay up.

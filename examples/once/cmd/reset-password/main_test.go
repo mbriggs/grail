@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,11 @@ import (
 )
 
 func TestAdminReset(t *testing.T) {
+	if os.Getenv("GRAIL_TEST_RESET_CHILD") == "1" {
+		os.Args = []string{"reset-password", "ADA@example.org"}
+		main()
+		os.Exit(0)
+	}
 	t.Chdir("../..")
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "campfire.db")
@@ -39,13 +45,13 @@ func TestAdminReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec := func(query string) {
+	execute := func(query string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	execute(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'https://push.example.org','key','auth','agent',1,1)`)
 	remote, err := accounts.RemoteUser(1).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: db}}.Shared())
 	if err != nil {
@@ -66,16 +72,21 @@ func TestAdminReset(t *testing.T) {
 	if err := reset("unknown@example.org", "new password"); err == nil {
 		t.Fatal("unknown user")
 	}
-	exec("UPDATE users SET status='banned'")
+	execute("UPDATE users SET status='banned'")
 	if err := reset(email, "new password"); err == nil {
 		t.Fatal("reset banned user")
 	}
-	exec("UPDATE users SET status='active'")
-	exec("CREATE TRIGGER keep_push BEFORE DELETE ON push_subscriptions BEGIN SELECT RAISE(ABORT,'push failure'); END")
+	execute("UPDATE users SET status='active'")
+	execute("UPDATE users SET role='bot'")
+	if err := reset(email, "new password"); err == nil {
+		t.Fatal("reset bot")
+	}
+	execute("UPDATE users SET role='administrator'")
+	execute("CREATE TRIGGER keep_push BEFORE DELETE ON push_subscriptions BEGIN SELECT RAISE(ABORT,'push failure'); END")
 	if err := reset(email, "new password"); err == nil {
 		t.Fatal("accepted a partial reset")
 	}
-	exec("DROP TRIGGER keep_push")
+	execute("DROP TRIGGER keep_push")
 	for _, token := range []string{first, second} {
 		if _, err := accounts.Resume(ctx, db, token); err != nil {
 			t.Fatal("lost session on rollback", err)
@@ -85,8 +96,15 @@ func TestAdminReset(t *testing.T) {
 		t.Fatal("lost password on rollback", err)
 	}
 	password := strings.Repeat("茶", 24)
-	if err := reset("ADA@example.org", password+"\r\n"); err != nil {
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAdminReset$")
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_RESET_CHILD=1")
+	cmd.Stdin = strings.NewReader(password + "\r\n")
+	output, err := cmd.Output()
+	if err != nil {
 		t.Fatal(err)
+	}
+	if string(output) != "Password has been reset\n" {
+		t.Fatal("unexpected password reset output")
 	}
 	if n, err := accounts.Sessions.Count(ctx, db); err != nil || n != 0 {
 		t.Fatalf("remaining sessions %d: %v", n, err)

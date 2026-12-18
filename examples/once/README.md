@@ -18,6 +18,10 @@ Ctrl-C stops both processes. For separate supervision, run the server
 without `--worker` and start `go run ./cmd/worker` in a second terminal
 with the same database and environment.
 
+In a Linux container, use an init process such as Docker's `--init`.
+Grail waits for its web and worker processes. PID 1 must reap any
+children they leave behind.
+
 For a new deployment, generate keys once in a private directory
 outside the checkout. The command refuses to overwrite an existing file.
 
@@ -955,6 +959,18 @@ The tests use a synthetic microphone and the browser's own recorder.
 They play the uploaded audio and the worker's MP4. The default Chromium
 run checks WebM playback and MP4 byte ranges.
 
+## Check container shutdown
+
+From this directory, build the CLI for the Docker host architecture and
+run the [boot probe](testdata/boot-init.sh). It checks that PID 1 reaps
+an orphan while both services keep running, then both drain on shutdown.
+
+```sh
+probe=$(mktemp -d)
+GOOS=linux GOARCH="$(go env GOARCH)" CGO_ENABLED=0 go build -o "$probe/grail" ../../cmd/grail
+docker run --rm --network none --init -i -v "$probe/grail:/grail:ro" golang:1.27 timeout 90 sh < testdata/boot-init.sh
+```
+
 ## Repeat the Rails comparison
 
 Use a disposable checkout of the pinned upstream revision, its locked
@@ -967,6 +983,7 @@ in Bash or zsh. The message line numbers select tests at the pinned revision.
 export RAILS_ENV=test PARALLEL_WORKERS=1
 bin/rails db:test:prepare
 bundle exec ruby -Itest ../grail/examples/once/testdata/inventory.rb > /dev/null
+bin/rails test test/bin/boot_test.rb test/script/admin/reset_password_test.rb
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
 for probe in composer setup_trace room_routes search search_browser moderation moderation_browser attachment_edit sound sound_browser code badge ping visibility scroll upload; do
   bundle exec ruby -Itest "../grail/examples/once/testdata/grail_${probe}_test.rb" || exit 1
