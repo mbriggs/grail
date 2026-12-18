@@ -137,24 +137,44 @@ func addPromptEmojis(t *testing.T, db *sql.DB) {
 	}
 }
 
-func TestBrowserBoostPrompt(t *testing.T) {
-	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db, token, _ := twoReaders(t)
-	addPromptEmojis(t, db)
+func seedRoomPosts(t *testing.T, db *sql.DB, count int) {
+	t.Helper()
 	streams := web.LoadMessageStreams()
-	for i := range 24 {
+	for i := range count {
 		draft := chat.Draft{Body: fmt.Sprintf("Post %d", i)}
 		if _, err := draft.Publish(t.Context(), db, 1, 1, streams.Append); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestBrowserBoostPrompt(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, _ := twoReaders(t)
+	addPromptEmojis(t, db)
+	seedRoomPosts(t, db, 24)
 	runRoomBrowser(t, db, "boost-prompt", token)
 }
 
 func TestBrowserComposer(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db, token, second := twoReaders(t)
-	addPromptEmojis(t, db)
+	t.Run("drafts and replies", func(t *testing.T) {
+		db, token, second := twoReaders(t)
+		addPromptEmojis(t, db)
+		runRoomBrowser(t, db, "composer", token, second)
+	})
+	t.Run("boosts and emoji", func(t *testing.T) {
+		db, token, second := twoReaders(t)
+		addPromptEmojis(t, db)
+		// Keep the boost editor low enough to be obscured by a phone keyboard.
+		seedRoomPosts(t, db, 6)
+		runRoomBrowser(t, db, "boosts", token, second)
+	})
+	t.Run("mentions and rich text", richMessages)
+}
+
+func richMessages(t *testing.T) {
+	db, token, _ := twoReaders(t)
 	ctx := t.Context()
 	// Start with stored Trix markup, bypassing the current editor and write path.
 	archive, err := (chat.RoomChange{Type: chat.Open, Name: "Archive"}).Save(ctx, db, 1, 0)
@@ -171,7 +191,7 @@ func TestBrowserComposer(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES (?,1,?,'trix',?)", archive.ID, body, time.Now().UnixMicro()); err != nil {
 		t.Fatal(err)
 	}
-	runRoomBrowser(t, db, "composer", token, second)
+	runRoomBrowser(t, db, "rich-messages", token)
 }
 
 func TestBrowserMessageIdentity(t *testing.T) {

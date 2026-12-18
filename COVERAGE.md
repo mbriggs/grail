@@ -6002,7 +6002,7 @@ lost both text and selection and failed the browser check. Typing in
 the frame insertion microtask reproduced a lost emoji lookup with
 `turbo:frame-load`. Binding on first focus passed both repeated runs.
 Disconnecting the mobile reader during an edit and a quick reaction
-lost the boost form. [Reconnect](examples/once/web/testdata/composer.mjs)
+lost the boost form. [Reconnect](examples/once/web/testdata/boosts.mjs)
 now checks the missed edit and reaction alongside the draft and selection.
 With touch enabled, live Once focused an invisible input before the
 boost field (9 Chromium assertions). Holding back the frame response
@@ -6023,9 +6023,13 @@ checks both edges and Escape in isolation.
 In a 390 × 430 Chromium viewport with the field at y=30, the old menu
 started at y=−34. It now starts at y=51 and flips above the field near
 the composer. The focused test, RoomPeople and Search passed with
-`-race`. Recheck `go test -race -count=1 -run '^TestBrowserComposer$' ./examples/once/web`
-with Chromium. The 30-second deadline killed the script under load.
-A Playwright trace reached the mention picker after the boost checks.
+`-race`. TestBrowserComposer exceeded the 30-second browser deadline
+under load. Its three isolated SQLite scenarios passed in Chromium
+with the same deadline per script. They retain all 88 assertions and
+72 explicit waits. [Rich messages](examples/once/web/testdata/rich-messages.mjs)
+also checks the signed user reference and Campfire content type in the
+submitted fields after insertion, reload and recovery of a Trix mention.
+Once passed the three mention, edit and reply cases in Chrome (25 assertions).
 
 Once's skip link put the next Tab inside the main area in live Chromium.
 Grail's main element also wraps the sidebar. The room link targets the
