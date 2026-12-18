@@ -24,9 +24,12 @@ export function compose(timeline, beginPost, signal) {
       status.textContent = "Draft storage is unavailable."
     }
   }
+  // Editing and clearing a draft invalidates a pending file quote too.
+  let revision = 0
   let saved = storage(store => store.getItem(key))
   if (saved) editor.setAttribute("value", saved)
   editor.addEventListener("lexxy:change", () => {
+    revision++
     storage(store => {
       // Another tab may have saved a newer draft while this one sent.
       if (editor.isBlank) {
@@ -41,20 +44,19 @@ export function compose(timeline, beginPost, signal) {
   field.replaceWith(editor)
   toggle.hidden = false
   timeline.dataset.replies = ""
-  let reply = 0
   timeline.addEventListener("click", async event => {
     if (!event.target.matches(".reply")) return
     if (!editor.isBlank && !confirm("Replace your unsent draft with this reply?")) return
-    const request = ++reply
+    const request = ++revision
+    const current = () => request === revision && editor.isConnected && !signal.aborted
     const button = event.target
     button.disabled = true
-    const draft = editor.value
     try {
       const content = await quote(button.closest("article"))
-      if (request !== reply || !editor.isConnected || editor.value !== draft) return
+      if (!current()) return
       editor.value = content
     } catch {
-      if (request === reply && editor.isConnected) status.textContent = "Could not quote this file. Try again."
+      if (current()) status.textContent = "Could not quote this file. Try again."
       return
     } finally {
       button.disabled = false

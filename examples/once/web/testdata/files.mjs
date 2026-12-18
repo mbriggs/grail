@@ -169,24 +169,35 @@ try {
   }
   await page.locator("dialog.lightbox").waitFor({state:"detached"})
   const reply = page.getByRole("button",{name:"Reply"})
-  // Hold the lookup while the user starts a different draft.
-  let resume
-  const held = new Promise(resolve => { resume = resolve })
-  await page.route("**/attachment?file=*&quote=*", async route => {
-    await held
-    await route.continue()
-  },{times:1})
-  const lookup = page.waitForRequest(req=>req.url().includes("&quote="))
-  await reply.click()
-  await lookup
-  await editor.pressSequentially("Keep typing")
-  assert.ok(await reply.isDisabled())
-  resume()
-  await page.locator(".reply:enabled").waitFor()
-  assert.equal((await editor.textContent()).trim(),"Keep typing")
-  await editor.press("ControlOrMeta+a")
-  await editor.press("Backspace")
-  await page.waitForFunction(() => document.querySelector("#composer").isBlank)
+  // An old lookup must not restore a quote after editing, even if the
+  // composer has returned to the same empty value.
+  for (const {clear,failed} of [{clear:false},{clear:true},{clear:true,failed:true}]) {
+    const held = Promise.withResolvers()
+    await page.route("**/attachment?file=*&quote=*", async route => {
+      await held.promise
+      if (failed) return route.fulfill({status:404})
+      await route.continue()
+    },{times:1})
+    const lookup = page.waitForRequest(req=>req.url().includes("&quote="))
+    await reply.click()
+    await lookup
+    try {
+      await editor.pressSequentially("Keep typing")
+      assert.ok(await reply.isDisabled())
+      if (clear) await clearDraft()
+    } finally {
+      held.resolve()
+    }
+    await page.locator(".reply:enabled").waitFor()
+    assert.equal((await editor.textContent()).trim(),clear ? "" : "Keep typing")
+    assert.doesNotMatch(await status.textContent(), /Could not quote/)
+    if (!clear) await clearDraft()
+  }
+  async function clearDraft() {
+    await editor.press("ControlOrMeta+a")
+    await editor.press("Backspace")
+    await page.waitForFunction(() => document.querySelector("#composer").isBlank)
+  }
   await reply.click()
   await editor.locator("blockquote").filter({hasText:"picture.png"}).waitFor()
   assert.equal((await editor.locator("blockquote").textContent()).trim(),"picture.png")

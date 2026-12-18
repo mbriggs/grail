@@ -6112,8 +6112,12 @@ one Trix photo inside and outside a link.
 
 [Quoted replies](examples/once/web/testdata/composer.mjs) retain emphasis,
 author and permalink. Without Campfire’s Lexxy citation node, sending
-dropped the cite. Both upstream browser tests passed (15 assertions).
-Grail confirms before replacing a draft. The browser now quotes a real mention as literal text.
+dropped the cite. Once's two reply tests and room draft test passed
+31 assertions. Grail confirms before replacing a draft and quotes
+mentions as literal text. TestBrowserMessageFiles holds a file lookup
+while the reader types and clears the composer. Comparing text alone
+restored the discarded quote. An edit invalidates both late quotes
+and their failure notices.
 
 [Composer](examples/once/web/testdata/composer.mjs) and
 [delivery](examples/once/web/testdata/delivery.mjs) cover per-account
