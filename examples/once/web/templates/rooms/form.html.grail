@@ -1,5 +1,3 @@
-{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
-{% if !data.Ping %}<a href="{{ data.Back }}">Back to room</a>{% end %}
 {% if data.Ping %}
 	<turbo-frame id="ping-picker" target="_top">
 		<link rel="stylesheet" href="/assets/ping.css">
@@ -15,23 +13,53 @@
 			<script type="module" src="/assets/ping.js"></script>
 		{% end %}
 	</turbo-frame>
-{% else if data.Editable %}
-	{% render "shared/form", view.Submission(data.Action, data.Method) do %}
-		{% if data.Direct %}<h2>Direct conversation</h2>{% else %}
-			<label>Room name <input id="room_name" data-turbo-permanent name="room[name]" value="{{ data.Name }}" required></label>
-			<a href="{{ data.SwitchPath }}" data-turbo="true" data-turbo-action="replace">{% if data.Open %}Give only some access to this room{% else %}Give everyone access to this room{% end %}</a>
-			<script type="module" src="/assets/frames.js"></script>
-		{% end %}
-		{% render "rooms/people", data %}
-		<button>Save room</button>
-	{% end %}
 {% else %}
-	<h2>{% if data.Direct %}Direct conversation{% else %}{{ data.Name }}{% end %}</h2>
-	{% render "rooms/people", data %}
-{% end %}
-{% if data.Deletable %}
-	{% render "shared/form", view.Submission(data.DeletePath, "DELETE") do %}
-		<button data-confirm="Delete this room and all its messages? This cannot be undone.">Delete room</button>
+	{% view.Append("head") do %}
+		<meta name="turbo-cache-control" content="no-cache">
+		<link rel="stylesheet" href="/assets/separators.css">
+		<link rel="stylesheet" href="/assets/room-access.css">
 	{% end %}
-	<script type="module" src="/assets/confirm.js"></script>
+	<nav id="nav">{% render "shared/back", data.Back %}</nav>
+	<section class="panel txt-align-center">
+		{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
+		{% if data.Editable %}
+			{% render "shared/form", view.Submission(data.Action, data.Method) do %}
+				{% if data.Direct %}
+					<h2>Direct conversation</h2>
+				{% else %}
+					<div class="flex align-center gap">
+						{% render "shared/translate", view.RoomNameHelp() %}
+						<label class="flex-item-grow txt-large">
+							<input class="input full-width" id="room_name" data-turbo-permanent name="room[name]" value="{{ data.Name }}" required autofocus placeholder="Name the room">
+							<span class="for-screen-reader">Room name</span>
+						</label>
+					</div>
+					<script type="module" src="/assets/frames.js"></script>
+				{% end %}
+				<hr class="margin-block borderless">
+				{% render "rooms/people", data %}
+				<button class="btn btn--reversed txt-large center" type="submit"><img src="/assets/check.svg" alt="" width="20" height="20"><span class="for-screen-reader">Save room</span></button>
+			{% end %}
+		{% else if data.Direct %}
+			<section class="directs--edit margin-block-end">
+				{% for user in data.People %}
+					<div class="member flex flex-column gap fill-shade pad border-radius">
+						<figure class="avatar center" style="--avatar-border-radius: 10ch; --avatar-size: 10ch"><img src="{{ user.AvatarPath }}" alt="" loading="lazy"></figure>
+						<strong>{{ user.Name }}</strong>
+					</div>
+				{% end %}
+			</section>
+		{% else %}
+			<h1 class="txt-x-large">{{ data.Name }}</h1>
+			{% render "rooms/people", data %}
+		{% end %}
+	</section>
+	{% if data.Deletable %}
+		<section class="panel txt-align-center">
+			{% render "shared/form", view.Submission(data.DeletePath, "DELETE") do %}
+				<button class="btn btn--negative max-width" aria-label="Delete room" data-confirm="Delete this room and all its messages? This cannot be undone."><img src="/assets/trash.svg" alt="" width="20" height="20"><span class="overflow-ellipsis">{% if data.Direct %}Ping{% else %}{{ data.Name }}{% end %}</span></button>
+			{% end %}
+			<script type="module" src="/assets/confirm.js"></script>
+		</section>
+	{% end %}
 {% end %}

@@ -13,7 +13,7 @@
       "package": "chat",
       "output": "chat/records.gen.go",
       "tables": [
-        "boosts", "custom_emojis", "import_origins", "import_parts",
+        "boosts", "chat_directory", "custom_emojis", "import_origins", "import_parts",
         "import_runs", "memberships", "message_file_parts", "message_files",
         "message_video_parts", "messages", "room_presences", "rooms", "visits", "webhook_deliveries"
       ]

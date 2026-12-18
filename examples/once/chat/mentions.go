@@ -29,6 +29,7 @@ type Suggestion struct {
 }
 
 type attachmentKeys struct {
+	avatars           accounts.AvatarPaths
 	user, emoji, file *signed.Verifier[string]
 	preview           *signed.Verifier[opengraph.Preview]
 }
@@ -50,8 +51,12 @@ func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error
 	if err != nil {
 		return attachmentKeys{}, err
 	}
+	avatars, err := accounts.NewAvatarPaths(key)
+	if err != nil {
+		return attachmentKeys{}, err
+	}
 	preview, err := signed.New[opengraph.Preview]("campfire/preview", key)
-	return attachmentKeys{user, emoji, file, preview}, err
+	return attachmentKeys{avatars, user, emoji, file, preview}, err
 }
 
 // Quote issues a reference only for the file the reader actually saw.
@@ -85,7 +90,7 @@ type SuggestionPage struct {
 }
 
 func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
-	scope := " WHERE u.status='active'"
+	scope := ""
 	var args []any
 	if s.RoomID != 0 {
 		if _, err := RoomHeader(ctx, db, viewer, s.RoomID); err != nil {
@@ -93,14 +98,14 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		}
 		scope = ` JOIN memberships m ON u.id=m.user_id
  JOIN memberships viewer ON viewer.room_id=m.room_id AND viewer.user_id=?
- WHERE m.room_id=? AND u.status='active'`
+ WHERE m.room_id=?`
 		args = []any{viewer, s.RoomID}
 	}
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,`+accounts.AvatarFields+` FROM users u`+accounts.AvatarJoins+scope+` ORDER BY lower(u.name),u.id`, args...)
+	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,u.avatar_version FROM chat_directory u`+scope+` ORDER BY lower(u.name),u.id`, args...)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
@@ -113,8 +118,8 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 	for (s.Count || len(page.Users) < size) && rows.Next() {
 		var id int64
 		var name string
-		var link accounts.AvatarLink
-		if err := rows.Scan(&id, &name, &link.Secret, &link.Version); err != nil {
+		var version sql.NullInt64
+		if err := rows.Scan(&id, &name, &version); err != nil {
 			return SuggestionPage{}, err
 		}
 		// SQLite TEXT can contain malformed bytes from an imported directory.
@@ -130,7 +135,7 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		if err != nil {
 			return SuggestionPage{}, err
 		}
-		avatar, err := link.Path(id, name)
+		avatar, err := keys.avatars.Path(id, name, version)
 		if err != nil {
 			return SuggestionPage{}, err
 		}

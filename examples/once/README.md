@@ -134,6 +134,12 @@ session. [Banning](accounts/moderation.go) revokes sessions and enqueues
 message cleanup with a cutoff. [Chat](chat/moderation.go) deletes only
 messages through that cutoff and broadcasts the removals.
 
+The room access panel and mention picker share the chat-owned
+[chat_directory view](db/migrate/20261217221500_chat_directory.sql).
+It lists active account IDs, names and avatar versions. Chat joins its
+own memberships when a picker needs a room scope. Accounts signs avatar
+links and serves the images. Neither picker reads photos or credentials.
+
 For notifications, [posting](chat/messages.go) queues work in the same
 transaction as the message. [Recipient selection](chat/notifications.go)
 depends on room membership, mentions and presence. Chat owns the

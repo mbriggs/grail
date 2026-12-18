@@ -20,11 +20,11 @@ type RoomForms struct {
 	Kind string
 }
 
-var roomPage = web.Page("rooms/form", (*RoomForms).Form)
+var roomPage = web.Page("rooms/form", (*RoomForms).Form).WithLayout("layouts/panel")
 
 func (c RoomForms) actions() web.Actions {
 	c.Paths = roomPaths(c.Kind)
-	c.Heading = "Room"
+	c.Heading = "New chat room"
 	methods := web.Methods[*RoomForms]{
 		New: roomPage.Run, Edit: roomPage.Run,
 		Create: (*RoomForms).Save, Destroy: (*RoomForms).Destroy,
@@ -69,6 +69,10 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 	room, allowed, err := chat.RoomForEdit(ctx, c.DB, c.UserID, c.ResourceID, c.Kind)
 	if err != nil {
 		return roomForm{}, err
+	}
+	c.Heading = "Edit settings for " + room.Name
+	if c.Kind == chat.Direct {
+		c.Heading = "Edit settings for Ping"
 	}
 	form, err := c.form(ctx, room)
 	form.Editable = allowed && !form.Direct

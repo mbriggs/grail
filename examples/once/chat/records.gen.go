@@ -202,6 +202,43 @@ func (opsBoost) writePlan(row Boost, collect bool) ([]any, record.Row[Boost], er
 	return []any{before.ID}, fields, nil
 }
 
+type ChatDirectory struct {
+	ID            *int64  `db:"id"`
+	Name          *string `db:"name"`
+	AvatarVersion *int64  `db:"avatar_version"`
+}
+
+type opsChatDirectory struct{}
+
+var batchesChatDirectory = record.BatchSchema[ChatDirectory]{Keys: []record.BatchKey{}, Columns: map[string]func(*ChatDirectory) any{}}
+
+func relationChatDirectory() sqlite.Relation[ChatDirectory] {
+	return sqlite.FromView[ChatDirectory]("", "chat_directory", []string{"id", "name", "avatar_version"}, func(row *ChatDirectory) []any { return []any{&row.ID, &row.Name, &row.AvatarVersion} }).WithBatchSchema(&batchesChatDirectory)
+}
+
+type tableChatDirectory struct {
+	sqlite.Relation[ChatDirectory]
+	opsChatDirectory
+	ID            arel.Number[*ChatDirectory, int64, int64, float64]
+	Name          arel.SQLiteText[*ChatDirectory]
+	AvatarVersion arel.Number[*ChatDirectory, int64, int64, float64]
+}
+
+var ChatDirectoryTable = tableChatDirectory{
+	Relation:      relationChatDirectory(),
+	ID:            arel.NumericColumn[*ChatDirectory, int64, int64, float64]("id"),
+	Name:          arel.SQLiteTextColumn[*ChatDirectory]("name"),
+	AvatarVersion: arel.NumericColumn[*ChatDirectory, int64, int64, float64]("avatar_version"),
+}
+
+func (opsChatDirectory) Diff(before, after *ChatDirectory) record.Diff[ChatDirectory] {
+	var d record.Diff[ChatDirectory]
+	record.CompareNullable(&d, &ChatDirectoryTable.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &ChatDirectoryTable.Name, before.Name, after.Name)
+	record.CompareNullable(&d, &ChatDirectoryTable.AvatarVersion, before.AvatarVersion, after.AvatarVersion)
+	return d
+}
+
 type CustomEmoji struct {
 	revision    *CustomEmoji `db:"-" json:"-"`
 	ID          int64        `db:"id"`

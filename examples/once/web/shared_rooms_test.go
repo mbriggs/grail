@@ -28,10 +28,7 @@ func TestWelcome(t *testing.T) {
 	client := signedIn(t, app, member)
 	backLinks := func(want string) {
 		t.Helper()
-		if !strings.Contains(client.Get("/rooms/directs/new?list=1", 200).Body.String(), `href="`+want+`">Back to room`) {
-			t.Fatalf("room form should return to %q", want)
-		}
-		for _, path := range []string{"/account/edit", "/users/me/push_subscriptions"} {
+		for _, path := range []string{"/rooms/directs/new?list=1", "/account/edit", "/users/me/push_subscriptions"} {
 			if !strings.Contains(client.Get(path, 200).Body.String(), `href="`+want+`"><img src="/assets/arrow-left.svg" alt="Back"`) {
 				t.Fatalf("%s should return to %q", path, want)
 			}

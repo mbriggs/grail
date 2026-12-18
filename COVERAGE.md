@@ -6299,7 +6299,12 @@ find the search box. It now checks the same name fragments, punctuation
 and digits, Cyrillic case matching, and saving two selections across
 filters. TestRoomPeople checks the 20/21 boundary for both access modes
 and the fixed creator. Chromium switches modes twice with an unsaved name.
-Once’s open and closed controller suites passed 18 tests (70 assertions).
+Once’s open, closed and direct controller suites passed 24 tests (98 assertions).
+At 1280×844 and 375×720, both new-room panels keep the access list
+within half the viewport and the save button below it. Chromium checks
+avatar loading, translation and keyboard focus. TestChatDirectory compares
+room and mention results, including photo versions. Dropping the active
+user predicate from the view failed the test.
 TestRoomManagement caught both the original guest edit links and an overlay
 that bypassed the permission recheck at insert. The session read now
 supplies menu and filter permissions, saving two reads on shared room

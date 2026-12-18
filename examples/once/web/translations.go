@@ -159,3 +159,15 @@ func (*Account) AccountNameHelp() translations {
 		Hindi: "इस खाते का नाम दें", German: "Benennen Sie dieses Konto", Portuguese: "Dê um nome a essa conta", Japanese: "アカウントに名前を付ける",
 	}
 }
+
+func (*RoomForms) RoomNameHelp() translations {
+	return translations{
+		English:    "Name the room",
+		Spanish:    "Nombrar la sala",
+		French:     "Nommez la salle",
+		Hindi:      "कमरे का नाम दें",
+		German:     "Geben Sie dem Raum einen Namen",
+		Portuguese: "Dê um nome a essa sala",
+		Japanese:   "ルームに名前を付ける",
+	}
+}

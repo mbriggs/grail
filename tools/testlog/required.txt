@@ -780,6 +780,7 @@ github.com/mbriggs/grail/richtext.TestMissingReferenceText
 github.com/mbriggs/grail/richtext.TestEditorAttachment
 github.com/mbriggs/grail/examples/sqlite.TestGalleryEditorAttachment
 github.com/mbriggs/grail/examples/once/chat.TestRoomMentions
+github.com/mbriggs/grail/examples/once/chat.TestChatDirectory
 github.com/mbriggs/grail/examples/once/chat.TestMovedMention
 github.com/mbriggs/grail/examples/once/chat.TestMessageCreation
 github.com/mbriggs/grail/examples/once/chat.TestMessageFanout

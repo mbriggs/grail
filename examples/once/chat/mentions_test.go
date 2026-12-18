@@ -228,3 +228,34 @@ func TestMovedMention(t *testing.T) {
 	exec("DELETE FROM memberships WHERE room_id=2 AND user_id=2")
 	check(2, "@someone")
 }
+
+func TestChatDirectory(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Zoe", Email: "zoe@example.org", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO users(name,status,password_digest) VALUES
+ ('Ada','active','unused'),('Ben','banned','unused'),('Cal','deactivated','unused');
+ INSERT INTO avatars(user_id,data,version) VALUES(2,zeroblob(128),17);
+ INSERT INTO memberships(room_id,user_id) VALUES(1,2),(1,3),(1,4)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []int64{0, 1} {
+		page, err := (UserSearch{RoomID: room}).Suggestions(ctx, db, 1)
+		if err != nil || len(page.Users) != 2 || page.Users[0].Name != "Ada" || page.Users[1].Name != "Zoe" || !strings.HasSuffix(page.Users[0].Avatar, "?v=p11") {
+			t.Fatalf("room %d expected Ada with photo version 17 and Zoe, got %d suggestions, %v", room, len(page.Users), err)
+		}
+		for _, kind := range []string{Open, Closed} {
+			people, err := RoomPeople(ctx, db, 1, room, kind)
+			if err != nil || len(people) != 2 {
+				t.Fatalf("%s room %d expected two active people, got %d, %v", kind, room, len(people), err)
+			}
+			for i, p := range people {
+				if p.ID != page.Users[i].ID || p.AvatarPath != page.Users[i].Avatar || p.Fixed != (p.ID == 1 && room == 0 && kind == Closed) {
+					t.Fatalf("unexpected %s room %d member %d", kind, room, p.ID)
+				}
+			}
+		}
+	}
+}

@@ -24,16 +24,28 @@ type AvatarLink struct {
 }
 
 func (a AvatarLink) Path(id int64, name string) (string, error) {
-	v, err := signed.New[int64](avatarPurpose, a.Secret)
+	paths, err := NewAvatarPaths(a.Secret)
 	if err != nil {
 		return "", err
 	}
-	token, err := v.SignURL(id, time.Time{})
+	return paths.Path(id, name, a.Version)
+}
+
+// AvatarPaths signs a directory with a single verifier, without reading image bytes.
+type AvatarPaths struct{ verifier *signed.Verifier[int64] }
+
+func NewAvatarPaths(key []byte) (AvatarPaths, error) {
+	v, err := signed.New[int64](avatarPurpose, key)
+	return AvatarPaths{v}, err
+}
+
+func (p AvatarPaths) Path(id int64, name string, version sql.NullInt64) (string, error) {
+	token, err := p.verifier.SignURL(id, time.Time{})
 	if err != nil {
 		return "", err
 	}
-	if a.Version.Valid {
-		return fmt.Sprintf("/users/%s/avatar?v=p%x", token, a.Version.Int64), nil
+	if version.Valid {
+		return fmt.Sprintf("/users/%s/avatar?v=p%x", token, version.Int64), nil
 	}
 	return fmt.Sprintf("/users/%s/avatar?v=i%x", token, crc32.ChecksumIEEE([]byte(name))), nil
 }
