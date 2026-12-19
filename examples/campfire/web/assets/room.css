@@ -3,18 +3,23 @@
 :root {
   --sidebar: max(26vw, 14rem);
   --edge: clamp(.9rem, 2vw, 1.6rem);
-  scroll-padding-block: 4rem 7rem;
+  --room-left: calc(var(--edge) + env(safe-area-inset-left));
+  --sidebar-edge: calc(var(--sidebar) + env(safe-area-inset-right));
+  --room-right: calc(var(--sidebar-edge) + var(--edge));
+  --room-top: calc(4.25rem + env(safe-area-inset-top));
+  --room-bottom: calc(1rem + env(safe-area-inset-bottom));
+  scroll-padding-block: calc(4rem + env(safe-area-inset-top)) calc(6rem + var(--room-bottom));
 }
 body {
   max-width: none;
-  margin: 0 var(--sidebar) 0 0;
-  padding: 4.25rem var(--edge) 7rem;
+  margin: 0;
+  padding: var(--room-top) var(--room-right) calc(6rem + var(--room-bottom)) var(--room-left);
   color: var(--color-text);
   font: 1rem/1.35 system-ui, sans-serif;
 }
 .message-area--empty {
   position: absolute;
-  inset: 0 var(--sidebar) 0 0;
+  inset: env(safe-area-inset-top) var(--room-right) env(safe-area-inset-bottom) var(--room-left);
   display: grid;
   place-items: center;
   pointer-events: none;
@@ -29,7 +34,7 @@ body {
   position: fixed;
   top: calc(.5rem + env(safe-area-inset-top));
   left: calc(.625rem + env(safe-area-inset-left));
-  right: calc(var(--sidebar) + var(--edge) + env(safe-area-inset-right));
+  right: var(--room-right);
   z-index: 1;
   display: flex;
   align-items: center;
@@ -39,8 +44,8 @@ body {
 .room-header::before {
   content: "";
   position: fixed;
-  inset: 0 var(--sidebar) auto 0;
-  height: calc(4.25rem + env(safe-area-inset-top));
+  inset: 0 var(--sidebar-edge) auto 0;
+  height: var(--room-top);
   background: linear-gradient(var(--color-bg) 35%, transparent);
   z-index: -1;
 }
@@ -64,7 +69,7 @@ body {
 main a { color: inherit }
 #room-menu {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) auto;
   box-sizing: border-box;
   width: var(--sidebar);
   padding: 1rem;
@@ -98,12 +103,12 @@ main a { color: inherit }
 }
 @media (width < 40em) {
   :root { --sidebar: 0rem }
-  .room-header { right: calc(var(--edge) + 3rem + env(safe-area-inset-right)) }
+  .room-header { right: calc(var(--room-right) + 3rem) }
   #menu-toggle {
     display: block;
     position: fixed;
     top: calc(.5rem + env(safe-area-inset-top));
-    right: calc(var(--edge) + env(safe-area-inset-right));
+    right: var(--room-right);
     z-index: 3;
     margin: 0;
     padding: .25rem;
@@ -157,7 +162,7 @@ main a { color: inherit }
 .message--me .message__day-separator { left: auto; right: -2rem }
 main > form {
   position: fixed;
-  inset: auto calc(var(--sidebar) + var(--edge)) 1rem var(--edge);
+  inset: auto var(--room-right) var(--room-bottom) var(--room-left);
   display: flex;
   gap: .25rem;
   align-items: end;
@@ -169,13 +174,13 @@ main > form {
 }
 .search-link {
   position: fixed;
-  left: var(--edge);
-  bottom: 1rem;
+  left: var(--room-left);
+  bottom: var(--room-bottom);
   width: 2.65rem;
   height: 2.65rem;
   box-sizing: border-box;
 }
-.search-link + form { --search-space: 3.25rem; left: calc(var(--edge) + var(--search-space)) }
+.search-link + form { --search-space: 3.25rem; left: calc(var(--room-left) + var(--search-space)) }
 .composer-hint { margin: 0 0 .4rem .5rem }
 .search-link img, .composer-hint, main > form > button img { filter: var(--colorize-black) }
 main > form > button:not([hidden]) { display: grid; place-items: center; flex: none }
@@ -231,7 +236,7 @@ main > form > [role=status]:not(:empty) {
 form.formatting #composer { display: flex; flex-direction: column }
 #composer .lexxy-editor__content { order: -1 }
 form:not(.formatting) #composer lexxy-toolbar { display: none }
-#latest:not([hidden]) { right: calc(var(--sidebar) + var(--edge)); bottom: 5rem; background: black }
+#latest:not([hidden]) { right: var(--room-right); bottom: calc(4rem + var(--room-bottom)); background: black }
 
 [data-replies] message-actions:not(:has(a[download])) .reply { display: inline }
 #outbox .message { margin-left: auto; opacity: .65 }
@@ -239,8 +244,8 @@ form:not(.formatting) #composer lexxy-toolbar { display: none }
 #outbox .lexxy-content { white-space: pre-wrap }
 #offline {
   position: fixed;
-  bottom: 5rem;
-  left: var(--edge);
+  bottom: calc(4rem + var(--room-bottom));
+  left: var(--room-left);
   background: #121212;
   color: white;
   padding: .4rem .75rem;

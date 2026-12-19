@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <title>{{ data }}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">
 <link rel="manifest" href="/webmanifest.json">
 <link rel="icon" href="/account/logo?v={{ view.LogoVersion }}" type="image/png">
 <link rel="apple-touch-icon" href="/account/logo?v={{ view.LogoVersion }}">

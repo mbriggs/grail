@@ -2,8 +2,39 @@ import assert from "node:assert/strict"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url,admin,second] = process.argv.slice(2)
+
+async function checkSafeArea(browser) {
+  const page = await browser.newPage({isMobile:true,hasTouch:true})
+  page.setDefaultTimeout(5000)
+  await page.context().addCookies([{url,name:"session_token",value:admin}])
+  const screen = await page.context().newCDPSession(page)
+  for (const [path,controls] of [
+    ["/rooms/1",[".room-header",".search-link"]],
+    ["/searches?q=hello",[".search-tools h2","#search-results"]]
+  ]) {
+    await page.goto(url+path)
+    if (path === "/rooms/1") await page.locator("#composer [contenteditable=true]").waitFor()
+    for (const [width,height,top,right,bottom,left] of [
+      [390,844,48,0,34,0], [844,390,0,48,21,0], [844,390,0,0,21,48]
+    ]) {
+      await page.setViewportSize({width,height})
+      await screen.send("Emulation.setSafeAreaInsetsOverride",{insets:{top,right,bottom,left}})
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const selectors = ["main > form",...controls]
+      if (path === "/rooms/1") selectors.push(width < 640 ? "#menu-toggle" : "#room-menu")
+      for (const selector of selectors) {
+        const box = await page.locator(selector).boundingBox()
+        assert.ok(box && box.x >= left && box.x+box.width <= width-right && box.y >= top && box.y+box.height <= height-bottom,
+          JSON.stringify({path,selector,box,top,right,bottom,left}))
+      }
+    }
+  }
+  await page.close()
+}
+
 const browser = await launch()
 try {
+  await checkSafeArea(browser)
   const context = await browser.newContext({colorScheme:"light"})
   context.setDefaultTimeout(5000)
   await context.addCookies([{url,name:"session_token",value:admin}])

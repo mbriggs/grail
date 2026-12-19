@@ -1,4 +1,10 @@
-.search-tools { position: fixed; inset: 1rem var(--sidebar) auto var(--edge); display: flex; gap: .5rem; align-items: center }
+.search-tools {
+  position: fixed;
+  inset: calc(1rem + env(safe-area-inset-top)) var(--sidebar-edge) auto var(--room-left);
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+}
 .search-tools h2, #recent a, #recent button {
   margin: 0;
   padding: .55rem 1rem;
@@ -14,7 +20,7 @@
 .search-tools h2 { display: flex; gap: .75rem; border-radius: .5rem; background: var(--color-text); color: var(--color-text-reversed); max-width: 50% }
 #recent {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) auto;
   width: var(--sidebar);
   box-sizing: border-box;
   padding: 1rem;
@@ -29,7 +35,7 @@
 #recent button { display: grid; place-items: center; padding: 0; width: 2.5rem; height: 2.5rem; cursor: pointer }
 #recent a:hover, #recent button:hover { background: var(--color-message-bg) }
 main > form {
-  bottom: .5rem;
+  bottom: calc(.5rem + env(safe-area-inset-bottom));
   gap: .6rem;
   padding: 0;
   border: 0;
@@ -53,10 +59,15 @@ main > form > a { width: 2.65rem; flex: none }
 .search-input button[type=submit] img { filter: var(--colorize-white) }
 #search-results .message { margin-bottom: 1.53rem; padding-block: .66rem; line-height: 1.45 }
 #search-results .message__avatar img { outline: 2px solid var(--color-bg) }
-#search-results { position: fixed; inset: 4.25rem var(--sidebar) 4.5rem 0; padding-inline: var(--edge); overflow: auto }
+#search-results {
+  position: fixed;
+  inset: var(--room-top) var(--sidebar-edge) calc(3.5rem + var(--room-bottom)) env(safe-area-inset-left);
+  padding-inline: var(--edge);
+  overflow: auto;
+}
 #search-results > img {
   position: fixed;
-  inset: 0 var(--sidebar) 0 0;
+  inset: env(safe-area-inset-top) var(--sidebar-edge) env(safe-area-inset-bottom) env(safe-area-inset-left);
   margin: auto;
   width: 30dvw;
   max-height: 60dvh;
@@ -81,12 +92,12 @@ main > form > a { width: 2.65rem; flex: none }
 #search-results .permalink:has(span)::before { content: "→"; order: 1 }
 #search-results .message--me .permalink:has(span)::before { content: "←" }
 @media (width >= 40em) {
-  .search-tools { left: .9375rem; top: 1.5rem; z-index: 1 }
+  .search-tools { left: calc(.9375rem + env(safe-area-inset-left)); top: calc(1.5rem + env(safe-area-inset-top)); z-index: 1 }
   #app-logo { --footer-height: 5.6rem; box-sizing: border-box }
-  #search-results > img { left: 5vw }
-  main::before { content: ""; position: fixed; inset: 0 auto 0 5vw; border-left: 1px solid var(--line) }
-  main > form { left: calc(4rem + var(--edge)); bottom: 1.5rem }
-  #search-results { padding-left: calc(3.5rem + var(--edge)); bottom: 5.5rem }
+  #search-results > img { left: calc(5vw + env(safe-area-inset-left)) }
+  main::before { content: ""; position: fixed; inset: 0 auto 0 calc(5vw + env(safe-area-inset-left)); border-left: 1px solid var(--line) }
+  main > form { left: calc(4rem + var(--room-left)); bottom: calc(.5rem + var(--room-bottom)) }
+  #search-results { padding-left: calc(3.5rem + var(--edge)); bottom: calc(4.5rem + var(--room-bottom)) }
 }
 @media (width < 40em) {
   .search-input:focus-within > img { display: none }
