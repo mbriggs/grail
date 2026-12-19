@@ -65,18 +65,11 @@ func run(args []string, out io.Writer) error {
 			return errors.New("usage: store [work|worker|workers|mailbox|preview]")
 		}
 	}
-	addr := os.Getenv("STORE_ADDR")
-	if addr == "" {
-		addr = os.Getenv("GRAIL_ADDR")
-	}
-	if addr == "" {
-		addr = "127.0.0.1:3000"
-	}
 	handler, err := storeHandler(db)
 	if err != nil {
 		return err
 	}
-	server := http.Server{Addr: addr, Handler: observeRequests(handler, slog.Default()), ReadHeaderTimeout: 5 * time.Second}
+	server := http.Server{Addr: os.Getenv("STORE_ADDR"), Handler: observeRequests(handler, slog.Default())}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return platform.Serve(ctx, &server)

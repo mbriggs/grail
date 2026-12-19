@@ -12,6 +12,19 @@ import (
 	"time"
 )
 
+func TestListenAddress(t *testing.T) {
+	for _, tc := range []struct{ addr, env, want string }{
+		{"", "", "127.0.0.1:3000"},
+		{"", ":4000", ":4000"},
+		{"[::1]:0", ":4000", "[::1]:0"},
+	} {
+		t.Setenv("GRAIL_ADDR", tc.env)
+		if got := listenAddress(tc.addr); got != tc.want {
+			t.Fatalf("server %q, GRAIL_ADDR %q: got %q, want %q", tc.addr, tc.env, got, tc.want)
+		}
+	}
+}
+
 func TestShutdownDrainsActiveRequest(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

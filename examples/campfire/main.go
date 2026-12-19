@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -50,7 +49,6 @@ func run() error {
 // Match the transfer budgets in Campfire's container when serving directly.
 func serverConfig() (*http.Server, error) {
 	server := &http.Server{
-		Addr:         cmp.Or(os.Getenv("GRAIL_ADDR"), "127.0.0.1:3000"),
 		ReadTimeout:  5 * time.Minute,
 		WriteTimeout: 5 * time.Minute,
 		IdleTimeout:  time.Minute,

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,11 +9,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
 
-// Serve listens on server.Addr. Cancellation stops accepting requests,
+// Serve listens on server.Addr. An empty address uses GRAIL_ADDR,
+// defaulting to 127.0.0.1:3000. Cancellation stops accepting requests,
 // allows ten seconds for active handlers to finish, then closes connections.
 // With no read timeout, the default header and idle timeouts are five and
 // sixty seconds. Negative values explicitly disable the respective timeout.
@@ -21,10 +24,14 @@ func Serve(ctx context.Context, server *http.Server) error {
 	return ServeWithShutdown(ctx, server, nil)
 }
 
-// ServeWithShutdown drains application-owned connections alongside HTTP
+func listenAddress(addr string) string {
+	return cmp.Or(addr, os.Getenv("GRAIL_ADDR"), "127.0.0.1:3000")
+}
+
+// ServeWithShutdown listens like Serve and drains application-owned connections alongside HTTP
 // requests. Both share the same deadline. The hook must honor cancellation.
 func ServeWithShutdown(ctx context.Context, server *http.Server, shutdown func(context.Context) error) error {
-	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", server.Addr)
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", listenAddress(server.Addr))
 	if err != nil {
 		return err
 	}

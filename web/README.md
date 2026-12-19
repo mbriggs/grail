@@ -70,6 +70,13 @@ files. For a raw stream, use `release, halt := uploads.Try()` and bound
 the body separately. In a plain HTTP handler, call `halt(w)` and return
 when admission fails.
 
+## Listen for requests
+
+Leave `http.Server.Addr` empty to use `GRAIL_ADDR` with `web.Serve` or
+`web.ServeWithShutdown`. Both default to `127.0.0.1:3000`. An explicit
+`Addr` takes precedence, including over the address set by `grail server`.
+Use `127.0.0.1:0` for a free local port in a process test.
+
 ## Restrict page scripts
 
 Wrap the page handler with `web.ScriptPolicy{}.Handler(pages)` to block
