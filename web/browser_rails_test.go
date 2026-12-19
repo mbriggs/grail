@@ -27,6 +27,13 @@ func TestRailsBrowserVersions(t *testing.T) {
 		phone + "Mobile/15E148 Safari/604.1", phone + "CriOS/120.0 Mobile/15E148 Safari/604.1",
 		phone + "Version/16.0 Mobile/15E148 Safari/604.1 facebookexternalhit/1.1 Twitterbot/1.0",
 		chrome, chrome + " (compatible; Googlebot/2.1)", chrome + " Chrome-Lighthouse", chrome + " Edg/119", chrome + " Vivaldi/6",
+		phone + "FxiOS/130.0 Mobile/15E148 Safari/605.1.15",
+		phone + "EdgiOS/130.0 Mobile/15E148 Safari/605.1.15",
+		phone + "Mobile/15E148", phone + "Mobile/15E148 MicroMessenger/8.0",
+		"Mozilla/5.0 (iPad; CPU OS 17_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
+		"Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
+		"Mozilla/5.0 (Android 13; Mobile; rv:119.0) Gecko/119.0 Firefox/119.0",
+		"Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 Version/4.0 Chrome/119.0 Mobile Safari/537.36",
 		chrome + " OPR/103.0", chrome + " OPR/104.0", chrome + " OPR/106.0", firefox + "114.0", firefox + "121.0",
 	} {
 		if err := json.NewEncoder(&input).Encode([]any{agent, campfire.Allows(agent), modern.Allows(agent)}); err != nil {

@@ -79,6 +79,8 @@ func TestUpgradePreview(t *testing.T) {
 	}
 }
 
+const edgePhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) EdgiOS/130.0 Mobile/15E148 Safari/605.1.15"
+
 func TestInstallHelp(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(db)
@@ -89,6 +91,7 @@ func TestInstallHelp(t *testing.T) {
 	const edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.18363"
 	for _, tc := range []struct{ agent, want string }{
 		{edge, "install-edge.svg"},
+		{edgePhone, "Edge for iPhone"},
 		{"Chrome/130 Safari/537.36 Edg/130", "install-edge.svg"},
 		{"Android Firefox/130", "menu-dots-vertical.svg"},
 		{"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/137.0 Safari/537.36 OPR/117.0", "Some platforms require"},
@@ -126,6 +129,7 @@ func TestNotificationHelp(t *testing.T) {
 		{"Windows NT 10.0 Chrome/141.0 Safari/537.36", "Site settings", "Windows"},
 		{"Windows NT 10.0 Chrome/141.0 Safari/537.36 Edg/141", "Permissions for this site", "Windows"},
 		{"Macintosh AppleWebKit/605 Version/18 Safari/605", "Websites", "macOS"},
+		{edgePhone, "Add to Home Screen", "iPhone"},
 		{"iPhone AppleWebKit/605 Version/18 Safari/605", "Add to Home Screen", "iPhone"},
 		{"iPhone AppleWebKit/605 CriOS/140 Mobile Safari/605", "Add to Home Screen", "iPhone"},
 	} {
