@@ -340,7 +340,22 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   // the reader is behind, supersede that window instead of appending across
   // a gap. Keep following the send if Cable reconnects during the read.
   let subscribed = false
-  let followSend = false
+  let followLatest = false
+
+  // Keep the composer, picked files and pending posts alive even when
+  // browser storage is unavailable. Modified clicks still open the link.
+  latest.addEventListener("click", event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    history.replaceState(history.state, "", latest.href)
+    jumpToLatest()
+  }, {signal})
+
+  function jumpToLatest() {
+    followLatest = true
+    if (subscribed) synchronize()
+  }
+
   function beginPost(clientID) {
     const started = generation
     return html => sent(html, clientID, started)
@@ -357,8 +372,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     // A reconnect during the POST may already have observed a deletion.
     // Refresh in that case, even if the new history finished first.
     if (started === generation && later.hidden && !pending) return apply(stream)
-    followSend = true
-    if (subscribed) synchronize()
+    jumpToLatest()
   }
 
   // Buffer live changes until the authorized snapshot arrives.
@@ -369,20 +383,20 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       // Offer one page of candidates in reading order. A moderation
       // pass may have removed several posts while the tab was away.
       const readers = []
-      if (!followSend && current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
+      if (!followLatest && current > 1 && timeline.getBoundingClientRect().bottom > innerHeight + 100 && !timeline.querySelector(draftSelector)) {
         let post = [...timeline.children].find(article => article.getBoundingClientRect().bottom > 0)
         while (post && readers.length < pageSize) {
           readers.push(post)
           post = post.nextElementSibling
         }
       }
-      let history = followSend ? await page() : await historySince(current, readers)
+      let history = followLatest ? await page() : await historySince(current, readers)
       if (generation !== current) return
       if (history) history = await refreshEditors(current, history)
       if (generation !== current) return
       if (!history) return location.reload()
-      if (followSend && !editors().length) timeline.dataset.anchor = "0"
-      followSend = false
+      if (followLatest && !editors().length) timeline.dataset.anchor = "0"
+      followLatest = false
       showHistory(history, readers.find(post => history.some(article => article.id === post.id)))
       pending.forEach(apply)
       pending = null
