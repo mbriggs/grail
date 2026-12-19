@@ -359,3 +359,40 @@ message rendering, uploads or WebSockets?**
   easier to follow. [Repeat the comparison](../CORRECTNESS.md#evaluating-a-lower-crap-ceiling)
   at 15 on the same profile. Keep 30 enforced until the review supports
   a tighter gate.
+
+## Final phase · Grail Guides
+
+Build [examples/guides](../examples/guides) for `go-grail.dev` with public Grail APIs.
+Do not deploy, change DNS or release without explicit authorization.
+
+- [ ] Compare the live Rails Guides and `../rails/guides` from Markdown,
+  navigation and layouts through generation, styling and publication.
+  Trace each workflow into Rails and the relevant Solid implementations.
+- [ ] Serve the home page, guide index, getting started, topics, API and
+  examples on one origin. Keep stable links unversioned. Add blog,
+  releases, `/v0.1/guides/<topic>` and `/edge/guides/<topic>` only for real
+  content. Check search, heading links, metadata, sitemap, code copying,
+  syntax highlighting, keyboard access, dark mode and responsive layouts.
+  Compare static output with rendering and caching in Grail. Test development
+  reload, embedded assets, layouts, partials and deployment.
+- [ ] Build a shop incrementally. Map the public packages and [capability
+  map](parity.md) to task guides through production operation. The site
+  teaches workflows, pkg.go.dev owns API details and the root README points
+  newcomers to the site. Consolidate overlapping guides. Keep decisions,
+  experiments and measurements in the repository. Identify app policy,
+  supported patterns, experiments and shipped APIs explicitly.
+- [ ] For each example, ask how Rails teaches and implements it. Count
+  prerequisites, code, decisions, declarations, files and concepts. What
+  can Grail derive or prevent? Try the next change. Which problems recur?
+  Sketch the ideal Go caller. Improve it until the explanation can shrink.
+  Show before and after, a second app and all eight design measures.
+- [ ] Fail CI for broken links, anchors, navigation, search, snippets,
+  templates and tutorial commands. Run guides in fresh external apps on
+  both engines and through browsers. Prove the checks catch faults.
+  Compare the reading experience with Rails Guides. Follow the milestone
+  gates in the [completion standard](#completion-standard).
+- [ ] Reconsider the design on Grail’s own merits. Have fresh independent
+  reviewers build, test, extend and operate apps from the site and API
+  reference alone. Resolve every missing prerequisite, source lookup,
+  compile error and avoidable workaround, then repeat. Audit coverage,
+  usability, framework improvements and deployment evidence before sign-off.
