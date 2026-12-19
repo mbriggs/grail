@@ -21,6 +21,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/webpush"
@@ -32,14 +33,14 @@ type routes struct {
 	pushLookup accounts.LookupIP
 }
 
-func (r routes) register(base ApplicationController, public *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
+func (r routes) register(base PageController, public *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	roomActions := Rooms{base, r.streams}.actions()
 	mux.HandleFunc("GET /{$}", roomActions.Custom("Welcome"))
 
 	// Sign-in and registration
-	access := Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
+	access := Access{PageController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
 	session := root.Resource(paths.Session, Sessions{access}.actions())
 	session.Resources(paths.Transfers, "token", Transfers{base}.actions())
 	if base.MailLinks.Enabled() {
@@ -56,8 +57,8 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	// Account administration
 	account := Account{base}.actions()
 	root.Resource(paths.Account, web.Actions{Edit: account.Edit, Update: account.Update})
-	root.Resource(joinCodeResource, web.Actions{Create: account.Create})
-	root.Resources(paths.Emojis, "id", CustomEmojis{ApplicationController: base}.actions())
+	root.Resource(paths.JoinCode, web.Actions{Create: account.Create})
+	root.Resources(paths.Emojis, "id", CustomEmojis{PageController: base}.actions())
 
 	botActions := Bots{base}.actions()
 	bot := root.Resources(botsResource, "id", botActions)
@@ -70,7 +71,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	// Cacheable reads bypass browser forms so they never issue a CSRF cookie.
 	styles := CustomStyles{base}.actions()
 	public.HandleFunc("GET "+stylesPath, styles.Show)
-	root.Resource(stylesResource, web.Actions{Edit: styles.Edit, Update: styles.Update})
+	root.Resource(paths.Styles, web.Actions{Edit: styles.Edit, Update: styles.Update})
 
 	logos := Logos{base}.actions()
 	public.HandleFunc("GET "+paths.LogoPath, logos.Show)
@@ -87,9 +88,13 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	env := os.Getenv("GRAIL_ENV")
 	me := root.Scope(paths.Me)
 	me.Resource(sidebarResource, Sidebars{base}.actions())
-	me.Resource(profileResource, ProfilesController{base, env == "" || env == "development"}.actions())
+	profile := users.ProfilesController{
+		ApplicationController: base.ApplicationController,
+		Development:           env == "" || env == "development",
+	}
+	me.Resource(paths.Profile, profile.Actions(files))
 
-	avatars := AvatarsController{base}.actions()
+	avatars := users.AvatarsController{ApplicationController: base.ApplicationController, AssetsFS: assets}.Actions()
 	public.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
 	me.Resource(paths.Avatar, web.Actions{Destroy: avatars.Destroy})
 
@@ -107,14 +112,14 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	suggestions.Resources(suggestEmojis, "id", EmojiSuggestions{base}.actions())
 
 	// Rooms and messages
-	scoped := RoomScoped{ApplicationController: base}
+	scoped := RoomScoped{PageController: base}
 	room := root.Resources(paths.Rooms, "room", roomActions)
 	room.Resource("involvement", Involvements{scoped}.actions())
 	message := room.Resources(paths.Messages, "id", Messages{RoomScoped: scoped}.actions())
 	message.Resource("attachment", Attachments{scoped}.actions())
 
 	post := root.Scope(paths.BoostParent + "/{message}")
-	post.Resources(paths.Boosts, "id", Boosts{ApplicationController: base}.actions())
+	post.Resources(paths.Boosts, "id", Boosts{PageController: base}.actions())
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
 
 	// grail:resources
@@ -124,7 +129,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	anchor := room.PrefixedMember("GET", "@{message}", roomActions.Show)
 	forms := web.NewRoutes(http.NewServeMux()).Scope(paths.Rooms)
 	for _, kind := range []string{chat.Open, chat.Closed, chat.Direct} {
-		forms.Resources(roomSegments[kind], "id", RoomForms{ApplicationController: base, Kind: kind}.actions())
+		forms.Resources(roomSegments[kind], "id", RoomForms{PageController: base, Kind: kind}.actions())
 	}
 	return root, anchor, forms
 }
@@ -172,7 +177,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	if err != nil {
 		return nil, err
 	}
-	alerts, err := web.NewFlashStore[feedback]("alerts", 5*time.Minute, key)
+	alerts, err := web.NewFlashStore[controllers.Feedback]("alerts", 5*time.Minute, key)
 	if err != nil {
 		return nil, err
 	}
@@ -199,12 +204,19 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		return nil, err
 	}
 	revision := os.Getenv("GIT_REVISION")
-	base := ApplicationController{
-		destination: destination,
-		DB:          db, Assets: static, Alerts: alerts, MailLinks: config.MailLinks, FileLimit: config.FileLimit,
-		Limits:  cache.NewMemoryCounters(1 << 20),
-		Version: appVersion(os.Getenv("APP_VERSION"), revision), revision: revision,
-		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/application")),
+	base := PageController{
+		ApplicationController: controllers.ApplicationController{
+			DB:          db,
+			Assets:      static,
+			Alerts:      alerts,
+			Destination: destination,
+			Limits:      cache.NewMemoryCounters(1 << 20),
+			Version:     appVersion(os.Getenv("APP_VERSION"), revision),
+			Revision:    revision,
+			Upgrade:     loadViews(web.WithLayout(controllers.UpgradePage, "layouts/application")),
+		},
+		MailLinks: config.MailLinks,
+		FileLimit: config.FileLimit,
 	}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
 		base.PushKey, err = webpush.ParsePublicKey(key)
@@ -248,7 +260,7 @@ func appVersion(version, revision string) string {
 func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.AttachmentLimit) http.Handler {
 	handler = web.ErrorPages{NotFound: notFound, InternalServerError: serverError}.Handler(handler)
 	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
-	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
+	forms := web.FormProtection{SessionCookie: controllers.SessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
 	forms.MaxMultipartBytes = max(imageFormLimit, controllers.MessageFormLimit(limit, chat.MaxMessageBody))
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
@@ -275,44 +287,36 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	return &Application{root, routes.Sockets}, nil
 }
 
-func (ApplicationHelper) SessionPath() string  { return paths.SessionPath }
-func (ApplicationHelper) SignInPath() string   { return paths.SignIn }
 func (*Sessions) NewPasswordResetPath() string { return paths.NewReset }
 
 const (
-	inviteParam                = "code"
-	editAccountPath            = paths.AccountPath + "/edit"
-	stylesResource             = paths.Account + "/custom_styles"
-	stylesPath                 = "/" + stylesResource
-	botsResource               = paths.Account + "/bots"
-	peopleResource             = paths.Account + "/users"
-	joinCodeResource           = paths.Account + "/join_code"
-	importResource             = paths.Account + "/imports"
-	importPaths      web.Paths = "/" + importResource
+	inviteParam     = "code"
+	editAccountPath = paths.AccountPath + "/edit"
+
+	stylesPath     = "/" + paths.Styles
+	botsResource   = paths.Account + "/bots"
+	peopleResource = paths.Account + "/users"
+
+	importResource           = paths.Account + "/imports"
+	importPaths    web.Paths = "/" + importResource
 )
 
 func (ApplicationHelper) AccountPath() string     { return paths.AccountPath }
 func (ApplicationHelper) EditAccountPath() string { return editAccountPath }
-func (ApplicationHelper) StylesPath() string      { return stylesPath }
 func (ApplicationHelper) EditStylesPath() string  { return stylesPath + "/edit" }
 func (ApplicationHelper) BotsPath() string        { return "/" + botsResource }
 func (ApplicationHelper) EmojisPath() string      { return paths.EmojisPath }
 func (ApplicationHelper) PeoplePath() string      { return "/" + peopleResource }
-func (ApplicationHelper) JoinCodePath() string    { return "/" + joinCodeResource }
 func (ApplicationHelper) NewImportPath() string   { return importPaths.New() }
 func (*Imports) ImportsPath() string              { return string(importPaths) }
 
 const (
-	profileResource   = "profile"
-	profilePath       = "/" + paths.Me + "/" + profileResource
 	sidebarResource   = "sidebar"
 	testNotifications = "test_notifications"
 	banResource       = "ban"
 )
 
-func (ApplicationHelper) ProfilePath() string { return profilePath }
 func (ApplicationHelper) SidebarPath() string { return "/" + paths.Me + "/" + sidebarResource }
-func (ApplicationHelper) PushPath() string    { return paths.SubscriptionsPath }
 
 const (
 	searchResource  = "searches"
@@ -333,8 +337,6 @@ func (ApplicationHelper) EmojiSuggestionsPath() string {
 }
 
 const roomCollection web.Paths = "/" + paths.Rooms
-
-func (ApplicationHelper) RoomPath(id int64) string { return paths.Room(id) }
 
 func (ApplicationHelper) DirectRoomsPath() string   { return string(roomPaths(chat.Direct)) }
 func (ApplicationHelper) NewDirectRoomPath() string { return roomPaths(chat.Direct).New() }

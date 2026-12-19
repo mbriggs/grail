@@ -513,7 +513,7 @@ prototype. Pointers, slices and maps still share their backing data.
 Use `web.BindActions` when the controller declares or inherits filters.
 [Stockroom](../examples/store/web/products.go) uses a filter to select the
 form language and wraps member actions with `web.WithID` to pass a parsed ID.
-[Campfire](../examples/campfire/web/application_controller.go) loads the
+[Campfire](../examples/campfire/web/controllers/application_controller.go) loads the
 viewer in an inherited authentication filter.
 
 Read query parameters from `c.Query`. For example, Stockroom uses
@@ -738,7 +738,7 @@ common crawlers pass. A crawler name in a parenthesized comment can
 identify a bot. A trailing product name such as `Twitterbot/1.0` alone
 doesn't override a browser version. Chromium derivatives can advertise Chrome’s
 version. Treat this as a usability hint. Clients control the header.
-[Campfire](../examples/campfire/web/browser.go) renders a translated upgrade
+[Campfire](../examples/campfire/web/controllers/application_controller.go) renders a translated upgrade
 page and keeps its assets accessible.
 
 For installation help or a saved device list, use

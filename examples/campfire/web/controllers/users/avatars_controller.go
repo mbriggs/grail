@@ -1,28 +1,34 @@
-package web
+package users
 
 import (
 	"context"
 	"fmt"
 	"hash/crc32"
+	"io/fs"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
-type AvatarsController struct{ ApplicationController }
+type AvatarsController struct {
+	controllers.ApplicationController
+	AssetsFS fs.FS
+}
 
-func (c AvatarsController) actions() web.Actions {
+func (c AvatarsController) Actions() web.Actions {
 	return web.BindActions(c, web.Methods[*AvatarsController]{Show: (*AvatarsController).Show, Destroy: (*AvatarsController).Destroy})
 }
 
 func (c *AvatarsController) Destroy(ctx context.Context) (web.Response, error) {
 	_, err := accounts.Avatars.Where(accounts.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
-	return web.RedirectTo(profilePath, 302), err
+	return web.RedirectTo(paths.ProfilePath, 302), err
 }
 
 func (c *AvatarsController) Show(ctx context.Context) (web.Response, error) {
@@ -36,7 +42,7 @@ func (c *AvatarsController) Show(ctx context.Context) (web.Response, error) {
 	}
 	var svg []byte
 	if p.Bot {
-		svg, err = assets.ReadFile("assets/default-bot-avatar.svg")
+		svg, err = fs.ReadFile(c.AssetsFS, "assets/default-bot-avatar.svg")
 		if err != nil {
 			return nil, err
 		}

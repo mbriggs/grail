@@ -6,12 +6,13 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
 type Access struct {
-	ApplicationController
+	PageController
 	Brand        accounts.LoginPage
 	SupportEmail string
 	Joining      bool
@@ -73,7 +74,7 @@ func (c *Sessions) rejectLogin(ctx context.Context, status int, email string) (w
 
 func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	allowed, err := c.allowAttempt(ctx, "session")
+	allowed, err := c.AllowAttempt(ctx, "session")
 	if err != nil {
 		return nil, err
 	}
@@ -85,33 +86,33 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	if emailErr != nil || passwordErr != nil {
 		return c.rejectLogin(ctx, http.StatusBadRequest, email)
 	}
-	token, err := accounts.SignIn(ctx, c.DB, email, password, sessionCookie.Token(r))
+	token, err := accounts.SignIn(ctx, c.DB, email, password, controllers.SessionCookie.Token(r))
 	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return c.rejectLogin(ctx, http.StatusUnauthorized, email)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return c.transition(token, c.ReturnTo("/"))
+	return c.Transition(token, c.ReturnTo("/"))
 }
 
 func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 	endpoint, _ := web.ParamText(c.Request, "push_subscription_endpoint")
-	if err := accounts.SignOut(ctx, c.DB, sessionCookie.Token(c.Request), endpoint); err != nil {
+	if err := accounts.SignOut(ctx, c.DB, controllers.SessionCookie.Token(c.Request), endpoint); err != nil {
 		return nil, err
 	}
-	return c.transition("", "/")
+	return c.Transition("", "/")
 }
 
 const tooManyRequests = "Too many requests. Try again in a few minutes."
 
 type linkForm struct {
 	Action, Message string
-	feedback
+	controllers.Feedback
 }
 
 func (f linkForm) Prompt() string { return cmp.Or(f.Alert, f.Notice, f.Message) }
 
 func (c *Access) linkForm(action, prompt string) (linkForm, error) {
-	return linkForm{action, prompt, c.feedback()}, nil
+	return linkForm{action, prompt, c.Feedback()}, nil
 }

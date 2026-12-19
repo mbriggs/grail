@@ -7,7 +7,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type CustomStyles struct{ ApplicationController }
+type CustomStyles struct{ PageController }
 
 func (c CustomStyles) actions() web.Actions {
 	c.Heading = "Custom CSS"
@@ -38,7 +38,7 @@ func (c *CustomStyles) Edit(ctx context.Context) (stylePage, error) {
 	if err != nil {
 		return stylePage{}, err
 	}
-	return stylePage{css, c.feedback().Notice}, nil
+	return stylePage{css, c.Feedback().Notice}, nil
 }
 
 func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
@@ -49,5 +49,5 @@ func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
 	if err := accounts.SetStyles(ctx, c.DB, c.UserID, css); err != nil {
 		return c.moderated(c.EditStylesPath(), err)
 	}
-	return c.redirectNotice(c.EditStylesPath(), "✓")
+	return c.RedirectNotice(c.EditStylesPath(), "✓")
 }

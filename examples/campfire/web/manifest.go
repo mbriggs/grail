@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -37,7 +38,7 @@ func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
 		"theme_color": "#ffffff", "background_color": "#ffffff",
 		"shortcuts": []map[string]any{
 			{"name": "New chat room", "description": "Open Campfire and start a new chat room", "url": roomPaths(chat.Open).New(), "icons": []fields{{"src": "/assets/add.svg", "sizes": "any"}}},
-			{"name": "My profile", "description": "Open Campfire and view your profile", "url": profilePath, "icons": []fields{{"src": "/assets/person.svg", "sizes": "any"}}},
+			{"name": "My profile", "description": "Open Campfire and view your profile", "url": paths.ProfilePath, "icons": []fields{{"src": "/assets/person.svg", "sizes": "any"}}},
 		},
 		"screenshots": []fields{
 			{"src": "/assets/android-chat.png", "sizes": "1080x2400", "form_factor": "narrow", "label": "Campfire is an installable, self-hosted group chat system."},

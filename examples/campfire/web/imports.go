@@ -12,7 +12,7 @@ import (
 const importProgress web.View[*Imports, chat.ImportRun] = "imports/show.html.grail"
 
 type Imports struct {
-	ApplicationController
+	PageController
 	uploads *web.UploadLimit
 }
 

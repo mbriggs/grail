@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
@@ -24,7 +25,7 @@ func roomRouter(t *testing.T, db *sql.DB) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return web.OrderedRoutes(routes{}.register(ApplicationController{DB: db, destination: destination}, http.NewServeMux()))
+	return web.OrderedRoutes(routes{}.register(PageController{ApplicationController: controllers.ApplicationController{DB: db, Destination: destination}}, http.NewServeMux()))
 }
 
 func TestRoomPrecedence(t *testing.T) {

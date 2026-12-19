@@ -6,11 +6,12 @@ import (
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
-type People struct{ ApplicationController }
+type People struct{ PageController }
 
 func (*People) Filters() web.Filters[*People] {
 	return web.Filters[*People]{
@@ -52,7 +53,7 @@ func pageNumber(q url.Values) (int32, error) {
 
 type personPage struct {
 	accounts.Person
-	Transfer sharedLink
+	Transfer helpers.SharedLink
 }
 
 func (c *People) Show(ctx context.Context, id int64) (personPage, error) {
@@ -60,7 +61,7 @@ func (c *People) Show(ctx context.Context, id int64) (personPage, error) {
 	c.Heading = person.Name
 	page := personPage{Person: person}
 	if err == nil && person.CanTransfer {
-		page.Transfer, err = c.transfer(ctx, id)
+		page.Transfer, err = c.TransferLink(ctx, id)
 	}
 	return page, err
 }
@@ -85,7 +86,7 @@ func (c *People) Destroy(ctx context.Context, id int64) (web.Response, error) {
 
 func (c *People) BanPath(id int64) string { return c.UserPath(id) + "/" + banResource }
 
-type Bans struct{ ApplicationController }
+type Bans struct{ PageController }
 
 func (*Bans) Filters() web.Filters[*Bans] {
 	return web.Filters[*Bans]{
@@ -110,6 +111,6 @@ func (c *Bans) set(ctx context.Context, id int64, ban bool) (web.Response, error
 	return c.moderated(c.UserPath(id), err)
 }
 
-func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
+func (c *PageController) moderated(path string, err error) (web.Response, error) {
 	return permissionResult(web.RedirectTo(path, 302), err)
 }

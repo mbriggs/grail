@@ -12,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Searches struct{ ApplicationController }
+type Searches struct{ PageController }
 
 var searchCard = web.Fragment[helpers.MessageHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
 

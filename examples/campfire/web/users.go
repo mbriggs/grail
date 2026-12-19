@@ -5,6 +5,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -34,8 +35,8 @@ func (*Users) Filters() web.Filters[*Users] {
 	}
 }
 
-func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response, error) {
-	_, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(c.Request))
+func (c *PageController) requireGuest(ctx context.Context) (web.Response, error) {
+	_, err := accounts.CurrentViewer(ctx, c.DB, controllers.SessionCookie.Token(c.Request))
 	if err == nil {
 		return web.RedirectTo("/", 302), nil
 	}
@@ -75,5 +76,5 @@ func (c *Users) verifyEmail(context.Context) (web.Response, error) {
 			return nil, nil
 		}
 	}
-	return c.redirectAlert(target, "That link has expired. Ask for a new one.")
+	return c.RedirectAlert(target, "That link has expired. Ask for a new one.")
 }

@@ -13,7 +13,7 @@ import (
 
 var accountCache = web.PublicCache{MaxAge: 5 * time.Minute, StaleWhileRevalidate: 7 * 24 * time.Hour}
 
-type Logos struct{ ApplicationController }
+type Logos struct{ PageController }
 
 func (c Logos) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*Logos]{Show: (*Logos).Show, Destroy: (*Logos).Destroy})
@@ -57,7 +57,7 @@ func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.R
 	}
 	err = accounts.SetLogo(ctx, c.DB, c.UserID, data)
 	if err == accounts.ErrLogo {
-		return c.redirectAlert(editAccountPath, err.Error())
+		return c.RedirectAlert(editAccountPath, err.Error())
 	}
 	return c.saved(err)
 }

@@ -11,7 +11,7 @@ import (
 )
 
 type Boosts struct {
-	ApplicationController
+	PageController
 	target chat.BoostTarget
 }
 

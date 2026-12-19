@@ -13,7 +13,7 @@ import (
 
 // The route supplies the room type. A form cannot promote a direct room.
 type RoomForms struct {
-	ApplicationController
+	PageController
 	Kind   string
 	roomID int64
 }

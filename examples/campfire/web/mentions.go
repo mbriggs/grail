@@ -12,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type EmojiSuggestions struct{ ApplicationController }
+type EmojiSuggestions struct{ PageController }
 
 func (c EmojiSuggestions) actions() web.Actions {
 	index := web.Page("emojis/suggestions", (*EmojiSuggestions).Index).WithoutLayout()
@@ -25,7 +25,7 @@ func (c *EmojiSuggestions) Index(ctx context.Context) ([]chat.EmojiSuggestion, e
 }
 
 type UserSuggestions struct {
-	ApplicationController
+	PageController
 	format string
 }
 

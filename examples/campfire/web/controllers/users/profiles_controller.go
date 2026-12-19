@@ -1,33 +1,36 @@
-package web
+package users
 
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"mime/multipart"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
 type ProfilesController struct {
-	ApplicationController
+	controllers.ApplicationController
 	Development bool
 }
 
 type profilePage struct {
 	accounts.Profile
 	chat.ProfileRooms
-	feedback
-	Transfer sharedLink
+	controllers.Feedback
+	Transfer helpers.SharedLink
 }
 
-func (c ProfilesController) actions() web.Actions {
+func (c ProfilesController) Actions(files fs.FS) web.Actions {
 	c.Paths = "/"
 	show := web.Page("users/profiles/show", (*ProfilesController).Show)
-	c.Views = loadViews(show)
+	c.Views = web.MustLoadApplicationViews(files, show)
 	return web.BindActions(c, web.Methods[*ProfilesController]{Show: show.Run, Update: (*ProfilesController).Update}, web.HTMLOnly)
 }
 
@@ -41,20 +44,15 @@ func (c *ProfilesController) Show(ctx context.Context) (profilePage, error) {
 	if err != nil {
 		return profilePage{}, err
 	}
-	link, err := c.transfer(ctx, c.UserID)
+	link, err := c.TransferLink(ctx, c.UserID)
 	if err != nil {
 		return profilePage{}, err
 	}
-	return profilePage{Profile: profile, ProfileRooms: rooms, feedback: c.feedback(), Transfer: link}, nil
+	return profilePage{Profile: profile, ProfileRooms: rooms, Feedback: c.Feedback(), Transfer: link}, nil
 }
 
-type photoControl struct {
-	Action, Field, Label, Source, Alt, Delete, Remove string
-	Logo                                              bool
-}
-
-func (p profilePage) AvatarControl() photoControl {
-	control := photoControl{Action: profilePath, Field: "user[avatar]", Label: "Avatar", Source: p.AvatarPath, Alt: "Initials"}
+func (p profilePage) AvatarControl() helpers.PhotoControl {
+	control := helpers.PhotoControl{Action: paths.ProfilePath, Field: "user[avatar]", Label: "Avatar", Source: p.AvatarPath, Alt: "Initials"}
 	if p.Avatar {
 		control.Alt = "Your avatar"
 		control.Delete = paths.AvatarPath("me")
@@ -68,7 +66,7 @@ type profileInput struct {
 	Photo *multipart.FileHeader `db:"avatar"`
 }
 
-var profileFields = userFields[profileInput]("name", "email_address", "bio", "password", "password_challenge")
+var profileFields = controllers.UserFields[profileInput]("name", "email_address", "bio", "password", "password_challenge")
 
 func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, profileFields)
@@ -77,18 +75,18 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	}
 	edit := input.ProfileEdit
 	if edit.Challenge != "" {
-		ok, err := c.allowAttempt(ctx, "profile")
+		ok, err := c.AllowAttempt(ctx, "profile")
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
-			return c.redirectAlert(profilePath, "Too many attempts. Try again in a few minutes.")
+			return c.RedirectAlert(paths.ProfilePath, "Too many attempts. Try again in a few minutes.")
 		}
 	}
-	if response, err := c.avatar(input.Photo, &edit.Avatar, profilePath); response != nil || err != nil {
+	if response, err := c.ReadAvatar(input.Photo, &edit.Avatar, paths.ProfilePath); response != nil || err != nil {
 		return response, err
 	}
-	token, err := accounts.UpdateProfile(ctx, c.DB, c.UserID, sessionCookie.Token(c.Request), edit)
+	token, err := accounts.UpdateProfile(ctx, c.DB, c.UserID, controllers.SessionCookie.Token(c.Request), edit)
 	if err != nil {
 		return c.rejected(edit, err)
 	}
@@ -97,11 +95,11 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 		notice = "It may take up to 30 minutes to change everywhere."
 	}
 	if token != "" {
-		if err := sessionCookie.Set(c, c.Request, token); err != nil {
+		if err := controllers.SessionCookie.Set(c, c.Request, token); err != nil {
 			return nil, err
 		}
 	}
-	return c.redirectNotice(profilePath, notice)
+	return c.RedirectNotice(paths.ProfilePath, notice)
 }
 
 func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
@@ -112,11 +110,11 @@ func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web
 	case errors.Is(err, accounts.ErrUnauthorized):
 		return web.RedirectTo(c.SignInPath(), 302), nil
 	case errors.Is(err, accounts.ErrChallenge) && edit.Challenge == "":
-		return c.redirectAlert(profilePath, "Enter your current password to change your email address or password.")
+		return c.RedirectAlert(paths.ProfilePath, "Enter your current password to change your email address or password.")
 	case errors.Is(err, accounts.ErrRegistered):
-		return c.redirectAlert(profilePath, "That email address is already in use.")
+		return c.RedirectAlert(paths.ProfilePath, "That email address is already in use.")
 	case errors.Is(err, accounts.ErrChallenge), errors.Is(err, accounts.ErrProfile), errors.Is(err, accounts.ErrPassword):
-		return c.redirectAlert(profilePath, err.Error())
+		return c.RedirectAlert(paths.ProfilePath, err.Error())
 	}
 	return nil, err
 }
@@ -134,8 +132,8 @@ func (c *ProfilesController) Schemes() []schemeOption {
 	}
 }
 
-func (*ProfilesController) CurrentPasswordHelp() translations {
-	return translations{
+func (*ProfilesController) CurrentPasswordHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Enter your current password",
 		Spanish:    "Introduce tu contraseña actual",
 		French:     "Saisissez votre mot de passe actuel",
@@ -146,8 +144,8 @@ func (*ProfilesController) CurrentPasswordHelp() translations {
 	}
 }
 
-func (*ProfilesController) BioHelp() translations {
-	return translations{
+func (*ProfilesController) BioHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Enter a few words about yourself.",
 		Spanish:    "Ingresa algunas palabras sobre ti mismo.",
 		French:     "Saisissez quelques mots à propos de vous-même.",

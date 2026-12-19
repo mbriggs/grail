@@ -226,7 +226,7 @@ keys between packages. For example, [room access](chat/rooms.go) joins
 memberships to active users in one query. Banning a user preserves the
 membership and immediately denies access.
 
-The [profile controller](web/profiles_controller.go) combines private details from
+The [profile controller](web/controllers/users/profiles_controller.go) combines private details from
 [Accounts](accounts/profile.go) with memberships from [Chat](chat/shared_rooms.go).
 Chat only needs the viewer's ID. The [query count test](web/session_queries_test.go)
 checks that the page uses four reads for the session, profile, memberships
@@ -438,8 +438,11 @@ Start in [routes.go](web/routes.go). Each controller binds its public
 actions explicitly. [FirstRuns](web/first_run.go) prevents repeat setup.
 [Users](web/users.go) requires a guest and a valid invitation. Both use
 the same [registration form and permitted fields](web/registration.go).
-[ApplicationController](web/application_controller.go) handles sign-in,
-session changes and one-use alerts.
+[ApplicationController](web/controllers/application_controller.go) handles sign-in,
+session changes and one-use alerts. The [users controllers](web/controllers/users/)
+share that filter and the application layout. Their [profile views](web/views/users/profiles/)
+use the same namespace. Run `go test ./web/controllers/users` from this
+directory to test profiles and avatars without starting the rest of Campfire.
 
 For the bot API, follow [bots.Register](web/controllers/bots/routes.go)
 to [MessagesController](web/controllers/bots/messages_controller.go) or
@@ -451,7 +454,7 @@ without starting the browser application.
 
 Controller responses include the badge version in `X-Version` and
 `GIT_REVISION` in `X-Rev` when configured. Protected pages redirect
-guests to sign-in before the [browser check](web/browser.go). Campfire
+guests to sign-in before the [browser check](web/controllers/application_controller.go). Campfire
 shows upgrade guidance below Safari 17.2, Chrome 120, Firefox 121 or
 Opera 104, and for Internet Explorer. Unknown clients can still sign in.
 
@@ -465,7 +468,7 @@ members’ sockets to reconnect in the same transaction. The worker
 removes messages one at a time. With mail configured it also delivers
 password resets and invitations.
 
-Edit your [profile](web/profiles_controller.go) at `/users/me/profile`. Changing
+Edit your [profile](web/controllers/users/profiles_controller.go) at `/users/me/profile`. Changing
 email or password requires the current password. A password change
 replaces all sessions and signals connected clients after commit.
 Choose a photo up to 1 MiB to update your avatar immediately. Uploading

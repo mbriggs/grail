@@ -6,12 +6,14 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
-type Account struct{ ApplicationController }
+type Account struct{ PageController }
 
 func (*Account) Filters() web.Filters[*Account] {
 	return web.Filters[*Account]{{Before: (*Account).requireAdmin, Except: []string{"Edit"}}}
@@ -28,11 +30,11 @@ type accountPage struct {
 	accounts.AccountDetails
 	Back   string
 	People accounts.PeoplePage
-	feedback
+	controllers.Feedback
 }
 
-func (c *Account) LogoControl() photoControl {
-	control := photoControl{Action: c.AccountPath(), Field: "account[logo]", Label: "Account logo", Source: c.SmallLogoPath(), Alt: "Account logo", Logo: true}
+func (c *Account) LogoControl() helpers.PhotoControl {
+	control := helpers.PhotoControl{Action: c.AccountPath(), Field: "account[logo]", Label: "Account logo", Source: c.SmallLogoPath(), Alt: "Account logo", Logo: true}
 	if c.LogoVersion != "" {
 		control.Delete = paths.LogoPath
 		control.Remove = "Delete logo"
@@ -54,7 +56,7 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 		return accountPage{}, err
 	}
 	people, err := c.Viewer.People(ctx, c.DB, page, true)
-	return accountPage{Back: back, AccountDetails: details, feedback: c.feedback(), People: people}, err
+	return accountPage{Back: back, AccountDetails: details, Feedback: c.Feedback(), People: people}, err
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {
@@ -105,7 +107,7 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 		}
 		file, ok := web.SingleFile(r, "account[logo]", accounts.LogoLimit)
 		if !ok {
-			return c.redirectAlert(editAccountPath, accounts.ErrLogo.Error())
+			return c.RedirectAlert(editAccountPath, accounts.ErrLogo.Error())
 		}
 		return c.upload(ctx, file)
 	}
@@ -118,7 +120,7 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	}
 	err = accounts.UpdateSettings(ctx, c.DB, c.UserID, edit)
 	if err == accounts.ErrAccountName {
-		return c.redirectAlert(editAccountPath, err.Error())
+		return c.RedirectAlert(editAccountPath, err.Error())
 	}
 	return c.saved(err)
 }
@@ -127,5 +129,5 @@ func (c *Account) saved(err error) (web.Response, error) {
 	if err != nil {
 		return c.moderated(editAccountPath, err)
 	}
-	return c.redirectNotice(editAccountPath, "✓")
+	return c.RedirectNotice(editAccountPath, "✓")
 }

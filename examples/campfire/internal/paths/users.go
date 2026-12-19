@@ -11,3 +11,6 @@ const (
 
 // AvatarPath accepts a URL-safe signed token, "me" or the route wildcard.
 func AvatarPath(token string) string { return UsersPath + "/" + token + "/" + Avatar }
+
+const Profile = "profile"
+const ProfilePath = "/" + Me + "/" + Profile

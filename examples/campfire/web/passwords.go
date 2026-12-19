@@ -6,6 +6,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
@@ -43,11 +44,11 @@ func (c *PasswordResets) New(context.Context) (linkForm, error) {
 }
 
 func (c *PasswordResets) reject(message string) (web.Response, error) {
-	return c.redirectAlert(paths.NewReset, message)
+	return c.RedirectAlert(paths.NewReset, message)
 }
 
 func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
-	allowed, err := c.allowAttempt(ctx, "passwords")
+	allowed, err := c.AllowAttempt(ctx, "passwords")
 	if err == nil && !allowed {
 		return c.reject(tooManyRequests)
 	}
@@ -57,7 +58,7 @@ func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	email, err := web.ParamText(c.Request, "email_address")
 	if err != nil {
-		form := linkForm{Action: paths.ResetPath, feedback: feedback{Alert: "Check your email address."}}
+		form := linkForm{Action: paths.ResetPath, Feedback: controllers.Feedback{Alert: "Check your email address."}}
 		return requestResetPage.Render(c, form, http.StatusBadRequest), c.loadBrand(ctx)
 	}
 	address, err := accounts.NormalizeEmail(email)
@@ -72,7 +73,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	if err := accounts.RequestReset(ctx, c.DB, email); err != nil {
 		return nil, err
 	}
-	return c.redirectNotice(paths.NewReset, "Check your email for a link to choose a new password.")
+	return c.RedirectNotice(paths.NewReset, "Check your email for a link to choose a new password.")
 }
 
 type resetForm struct{ Action, Email, Error string }
@@ -110,5 +111,5 @@ func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return c.linkFailure(err)
 	}
-	return c.transition(session, "")
+	return c.Transition(session, "")
 }

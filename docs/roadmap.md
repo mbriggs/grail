@@ -251,18 +251,17 @@ the finished application after cutover.
 **Can a developer change password recovery without learning room routing,
 message rendering, uploads or WebSockets?**
 
-- [ ] Compare Rails Campfire’s controller namespaces, helpers, views and
-  channels with the Go import graph. Start with the bot API and repeat
-  with profiles and avatars, which need browser filters and shared layouts.
-  Keep composition in `web/routes.go`. A parent controller package must
-  never import its children. Test each feature independently.
-- [ ] Put `users.AvatarsController` in `web/controllers/users/avatars_controller.go`.
-  Keep its bindings, methods and small private inputs together. Put tests
-  alongside it in `avatars_controller_test.go`. Mirror controller namespaces
-  in `web/views`, with `layouts`, `shared` and underscore-prefixed partials.
-  Use `web/helpers` and `web/channels` for shared helpers and channels.
-  Demonstrate shared templates, development reload and cross-feature links
-  without controller imports or duplicate registrations.
+- [x] Isolate the [bot API](../examples/campfire/web/controllers/bots/)
+  and [profiles and avatars](../examples/campfire/web/controllers/users/).
+  Run their tests independently. Keep route composition in `web/routes.go`
+  and share browser filters, layouts and links without importing sibling controllers.
+- [x] Mirror the profile namespace under `web/views`. Verify embedded and
+  reloaded views, inherited filters and underscore-prefixed partials.
+- [ ] Apply the same layout to the remaining controllers and channels.
+  Move shared view behavior into `web/helpers` and channels into `web/channels`.
+  Retire the root `PageController` as its remaining features move out.
+  Keep each controller’s bindings, actions and small private inputs together
+  and test it alongside its source.
 - [ ] Teach scaffolds and lint the same conventions. Exercise nested packages,
   inherited filters, SQL and view boundaries, channel placement, partials
   and editor buffers. Migrate Campfire and Stockroom and extend a fresh

@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
@@ -23,7 +24,7 @@ type roomStreams struct {
 }
 
 func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
-	token := sessionCookie.Token(r)
+	token := controllers.SessionCookie.Token(r)
 	user, err := accounts.Resume(r.Context(), s.db, token)
 	if errors.Is(err, accounts.ErrUnauthorized) {
 		return actioncable.Connection{}, actioncable.ErrUnauthorized

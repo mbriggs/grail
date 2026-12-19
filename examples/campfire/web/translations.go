@@ -1,36 +1,9 @@
 package web
 
-// The seven languages offered by Campfire's inline translation menus.
-type translations struct {
-	English, Spanish, French, Hindi, German, Portuguese, Japanese string
-}
+import "github.com/mbriggs/grail/examples/campfire/web/helpers"
 
-func (ApplicationHelper) NameHelp() translations {
-	return translations{
-		English:    "Enter your name",
-		Spanish:    "Introduce tu nombre",
-		French:     "Entrez votre nom",
-		Hindi:      "अपना नाम दर्ज करें",
-		German:     "Geben Sie Ihren Namen ein",
-		Portuguese: "Insira seu nome",
-		Japanese:   "お名前を入力してください",
-	}
-}
-
-func (ApplicationHelper) EmailHelp() translations {
-	return translations{
-		English:    "Enter your email address",
-		Spanish:    "Introduce tu correo electrónico",
-		French:     "Entrez votre adresse courriel",
-		Hindi:      "अपना ईमेल पता दर्ज करें",
-		German:     "Geben Sie Ihre E-Mail-Adresse ein",
-		Portuguese: "Insira seu endereço de email",
-		Japanese:   "メールアドレスを入力してください",
-	}
-}
-
-func (ApplicationHelper) PasswordHelp() translations {
-	return translations{
+func (ApplicationHelper) PasswordHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Enter your password",
 		Spanish:    "Introduce tu contraseña",
 		French:     "Saisissez votre mot de passe",
@@ -41,8 +14,8 @@ func (ApplicationHelper) PasswordHelp() translations {
 	}
 }
 
-func (*Imports) ImportHelp() translations {
-	return translations{
+func (*Imports) ImportHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Bring your past conversations. Move your channels, people and messages over from Slack or Discord: drop your export below, or choose a file. From Slack: in Workspace settings, open Import/Export Data and export your workspace. You'll get a .zip. From Discord: export your channels as JSON with DiscordChatExporter, with “Download assets” on so files come along, then upload a file or a .zip of them.",
 		Spanish:    "Trae tus conversaciones anteriores. Pasa tus canales, personas y mensajes desde Slack o Discord: suelta tu exportación abajo o elige un archivo. Desde Slack: en la configuración del espacio de trabajo, abre Importar/Exportar datos y exporta tu espacio de trabajo. Obtendrás un .zip. Desde Discord: exporta tus canales como JSON con DiscordChatExporter, con “Download assets” activado para que se incluyan los archivos, y sube un archivo o un .zip con ellos.",
 		French:     "Importez vos anciennes conversations. Transférez vos canaux, vos membres et vos messages depuis Slack ou Discord : déposez votre export ci-dessous ou choisissez un fichier. Depuis Slack : dans les paramètres de l'espace de travail, ouvrez Importer/Exporter des données et exportez votre espace de travail. Vous obtiendrez un .zip. Depuis Discord : exportez vos canaux en JSON avec DiscordChatExporter, avec « Download assets » activé pour inclure les fichiers, puis importez un fichier ou un .zip de ces fichiers.",
@@ -53,8 +26,8 @@ func (*Imports) ImportHelp() translations {
 	}
 }
 
-func (*Imports) ProgressHelp() translations {
-	return translations{
+func (*Imports) ProgressHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Bringing your conversations over. You'll go to All Talk when it's done.",
 		Spanish:    "Trayendo tus conversaciones. Irás a All Talk cuando termine.",
 		French:     "Import de vos conversations en cours. Vous serez redirigé vers All Talk une fois terminé.",
@@ -65,10 +38,10 @@ func (*Imports) ProgressHelp() translations {
 	}
 }
 
-func (*Imports) Reason(failure string) translations {
+func (*Imports) Reason(failure string) helpers.Translations {
 	switch failure {
 	case "unreadable":
-		return translations{
+		return helpers.Translations{
 			English:    "This isn't a Slack or Discord export",
 			Spanish:    "Esto no es una exportación de Slack o Discord",
 			French:     "Ce n'est pas un export Slack ou Discord",
@@ -78,7 +51,7 @@ func (*Imports) Reason(failure string) translations {
 			Japanese:   "これは Slack や Discord のエクスポートではありません",
 		}
 	case "stalled":
-		return translations{
+		return helpers.Translations{
 			English:    "The import stopped making progress. Try again to pick up where it left off.",
 			Spanish:    "La importación dejó de avanzar. Vuelve a intentarlo para continuar donde se quedó.",
 			French:     "L'import ne progresse plus. Réessayez pour reprendre là où il s'est arrêté.",
@@ -88,7 +61,7 @@ func (*Imports) Reason(failure string) translations {
 			Japanese:   "インポートが進まなくなりました。もう一度試すと、止まったところから再開します。",
 		}
 	case "too_large":
-		return translations{
+		return helpers.Translations{
 			English:    "One of the files in this export is too large to read",
 			Spanish:    "Uno de los archivos de esta exportación es demasiado grande para leerlo",
 			French:     "L'un des fichiers de cet export est trop volumineux pour être lu",
@@ -98,7 +71,7 @@ func (*Imports) Reason(failure string) translations {
 			Japanese:   "このエクスポート内のファイルの一つが大きすぎて読み込めません",
 		}
 	default:
-		return translations{
+		return helpers.Translations{
 			English:    "Something went wrong while importing. Try again to pick up where it left off.",
 			Spanish:    "Algo salió mal durante la importación. Vuelve a intentarlo para continuar donde se quedó.",
 			French:     "Un problème est survenu pendant l'import. Réessayez pour reprendre là où il s'est arrêté.",
@@ -110,34 +83,15 @@ func (*Imports) Reason(failure string) translations {
 	}
 }
 
-func (ApplicationHelper) ChangePasswordHelp() translations {
-	return translations{
-		English: "Change password", Spanish: "Cambiar contraseña", French: "Changer le mot de passe",
-		Hindi: "पासवर्ड बदलें", German: "Passwort ändern", Portuguese: "Alterar senha", Japanese: "パスワードを変更",
-	}
-}
-
-func (ApplicationHelper) BrowserHelp() translations {
-	return translations{
-		English:    "Upgrade to a supported web browser. Campfire requires a modern web browser. Please use one of the browsers listed below and make sure auto-updates are enabled.",
-		Spanish:    "Actualiza a un navegador web compatible. Campfire requiere un navegador web moderno. Utiliza uno de los navegadores listados a continuación y asegúrate de que las actualizaciones automáticas estén habilitadas.",
-		French:     "Mettez à jour vers un navigateur web pris en charge. Campfire nécessite un navigateur web moderne. Veuillez utiliser l'un des navigateurs répertoriés ci-dessous et assurez-vous que les mises à jour automatiques sont activées.",
-		Hindi:      "समर्थित वेब ब्राउज़र में अपग्रेड करें। Campfire को एक आधुनिक वेब ब्राउज़र की आवश्यकता है। कृपया नीचे सूचीबद्ध ब्राउज़रों में से कोई एक का उपयोग करें और सुनिश्चित करें कि स्वचालित अपडेट्स सक्षम हैं।",
-		German:     "Aktualisieren Sie auf einen unterstützten Webbrowser. Campfire erfordert einen modernen Webbrowser. Verwenden Sie bitte einen der unten aufgeführten Browser und stellen Sie sicher, dass automatische Updates aktiviert sind.",
-		Portuguese: "Atualize para um navegador compatível. O Campfire requer um navegador moderno. Por favor, use um dos navegadores listados abaixo e certifique-se de que as atualizações automáticas estão ativadas.",
-		Japanese:   "サポートされたウェブブラウザーにアップグレードしてください。Campfireはモダンなウェブブラウザーが必要です。下記のブラウザーのいずれかを使用し、自動更新が有効になっていることを確認してください。",
-	}
-}
-
-func (*Account) AccountNameHelp() translations {
-	return translations{
+func (*Account) AccountNameHelp() helpers.Translations {
+	return helpers.Translations{
 		English: "Name this account", Spanish: "Nombre de esta cuenta", French: "Nommez ce compte",
 		Hindi: "इस खाते का नाम दें", German: "Benennen Sie dieses Konto", Portuguese: "Dê um nome a essa conta", Japanese: "アカウントに名前を付ける",
 	}
 }
 
-func (*RoomForms) RoomNameHelp() translations {
-	return translations{
+func (*RoomForms) RoomNameHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Name the room",
 		Spanish:    "Nombrar la sala",
 		French:     "Nommez la salle",
@@ -148,8 +102,8 @@ func (*RoomForms) RoomNameHelp() translations {
 	}
 }
 
-func (*CustomStyles) StyleHelp() translations {
-	return translations{
+func (*CustomStyles) StyleHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Add custom CSS styles. Use Caution: you could break things.",
 		Spanish:    "Agrega estilos CSS personalizados. Usa precaución: podrías romper cosas.",
 		French:     "Ajoutez des styles CSS personnalisés. Utilisez avec précaution : vous pourriez casser des choses.",
@@ -160,8 +114,8 @@ func (*CustomStyles) StyleHelp() translations {
 	}
 }
 
-func (*Bots) BotNameHelp() translations {
-	return translations{
+func (*Bots) BotNameHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Name the bot",
 		Spanish:    "Nombrar al bot",
 		French:     "Nommer le bot",
@@ -172,8 +126,8 @@ func (*Bots) BotNameHelp() translations {
 	}
 }
 
-func (*Bots) WebhookHelp() translations {
-	return translations{
+func (*Bots) WebhookHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Webhook URL",
 		Spanish:    "URL del Webhook",
 		French:     "URL du webhook",
@@ -184,8 +138,8 @@ func (*Bots) WebhookHelp() translations {
 	}
 }
 
-func (*Bots) BotsHelp() translations {
-	return translations{
+func (*Bots) BotsHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Chat bots. With Chat bots, other sites and services can post updates directly to Campfire.",
 		Spanish:    "Bots de chat. Con los bots de chat, otros sitios y servicios pueden publicar actualizaciones directamente en Campfire.",
 		French:     "Bots de discussion. Avec les bots de discussion, d'autres sites et services peuvent publier des mises à jour directement sur Campfire.",
@@ -196,8 +150,8 @@ func (*Bots) BotsHelp() translations {
 	}
 }
 
-func (ApplicationHelper) EmojiHelp() translations {
-	return translations{
+func (ApplicationHelper) EmojiHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Custom emoji. Type : and a name to use one.",
 		Spanish:    "Emoji personalizados. Escribe : y un nombre para usar uno.",
 		French:     "Emoji personnalisés. Tapez : suivi d'un nom pour en utiliser un.",
@@ -208,8 +162,8 @@ func (ApplicationHelper) EmojiHelp() translations {
 	}
 }
 
-func (ApplicationHelper) EmojiNameHelp() translations {
-	return translations{
+func (ApplicationHelper) EmojiNameHelp() helpers.Translations {
+	return helpers.Translations{
 		English:    "Name the emoji",
 		Spanish:    "Nombrar el emoji",
 		French:     "Nommez l'emoji",
@@ -220,8 +174,8 @@ func (ApplicationHelper) EmojiNameHelp() translations {
 	}
 }
 
-func (ApplicationHelper) EmojiTypeError() translations {
-	return translations{
+func (ApplicationHelper) EmojiTypeError() helpers.Translations {
+	return helpers.Translations{
 		English:    "Use a PNG, GIF, JPEG or WebP image",
 		Spanish:    "Usa una imagen PNG, GIF, JPEG o WebP",
 		French:     "Utilisez une image PNG, GIF, JPEG ou WebP",
@@ -232,8 +186,8 @@ func (ApplicationHelper) EmojiTypeError() translations {
 	}
 }
 
-func (ApplicationHelper) EmojiSizeError() translations {
-	return translations{
+func (ApplicationHelper) EmojiSizeError() helpers.Translations {
+	return helpers.Translations{
 		English:    "Use an image smaller than 128 KB",
 		Spanish:    "Usa una imagen de menos de 128 KB",
 		French:     "Utilisez une image de moins de 128 Ko",
@@ -244,8 +198,8 @@ func (ApplicationHelper) EmojiSizeError() translations {
 	}
 }
 
-func (ApplicationHelper) EmojiTakenError() translations {
-	return translations{
+func (ApplicationHelper) EmojiTakenError() helpers.Translations {
+	return helpers.Translations{
 		English:    "That name is taken",
 		Spanish:    "Ese nombre ya está en uso",
 		French:     "Ce nom est déjà utilisé",
@@ -256,8 +210,8 @@ func (ApplicationHelper) EmojiTakenError() translations {
 	}
 }
 
-func (ApplicationHelper) EmojiNameError() translations {
-	return translations{
+func (ApplicationHelper) EmojiNameError() helpers.Translations {
+	return helpers.Translations{
 		English:    "Use up to 14 letters, numbers, - + or _",
 		Spanish:    "Usa hasta 14 letras, números, - + o _",
 		French:     "Utilisez jusqu'à 14 lettres, chiffres, - + ou _",

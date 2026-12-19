@@ -6,13 +6,14 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
 type PushSubscriptions struct {
-	ApplicationController
+	PageController
 	lookup accounts.LookupIP
 }
 
@@ -50,7 +51,7 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	sub.UserAgent = r.UserAgent()
-	err = sub.Register(ctx, c.DB, sessionCookie.Token(r), c.lookup)
+	err = sub.Register(ctx, c.DB, controllers.SessionCookie.Token(r), c.lookup)
 	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return web.Head(401), nil
 	}
@@ -69,7 +70,7 @@ func (c *PushSubscriptions) TestPath(id int64) string {
 	return c.Paths.Show(id) + "/" + testNotifications
 }
 
-type TestNotifications struct{ ApplicationController }
+type TestNotifications struct{ PageController }
 
 func (c TestNotifications) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*TestNotifications]{Create: web.WithID((*TestNotifications).Create)})
@@ -77,4 +78,21 @@ func (c TestNotifications) actions() web.Actions {
 
 func (c *TestNotifications) Create(ctx context.Context, id int64) (web.Response, error) {
 	return c.Redirect(c.PushPath()), chat.TestNotification(ctx, c.DB, c.UserID, id)
+}
+
+// DeviceName identifies a saved subscription independently of the browser
+// displaying the list. Never echo arbitrary user-agent comments.
+func (*PushSubscriptions) DeviceName(agent string) string {
+	p := web.ParseBrowser(agent)
+	label := p.Browser
+	if label == "" {
+		label = "Unknown browser"
+	}
+	if p.Version != "" {
+		label += " " + p.Version
+	}
+	if p.System != "" {
+		label += " on " + p.System
+	}
+	return label
 }

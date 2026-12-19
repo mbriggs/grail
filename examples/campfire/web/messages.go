@@ -58,7 +58,7 @@ func readMessage(r *http.Request) (messageInput[*multipart.FileHeader], bool, er
 var messageCard = web.Fragment[helpers.MessageHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
 var messageCards = rendercache.New()
 
-func (c *ApplicationController) MessageCards(posts []chat.Post) (template.HTML, error) {
+func (c *PageController) MessageCards(posts []chat.Post) (template.HTML, error) {
 	return messageCard.Collection(c, messageCards, posts, chat.Post.PresentationKey)
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -17,7 +18,7 @@ import (
 // RoomScoped parses the parent route after authentication. Domain operations
 // check membership when they read or change the room.
 type RoomScoped struct {
-	ApplicationController
+	PageController
 	roomID int64
 }
 
@@ -32,7 +33,7 @@ func (c *RoomScoped) setRoom(context.Context) (web.Response, error) {
 }
 
 type Rooms struct {
-	ApplicationController
+	PageController
 	Streams *signed.Verifier[int64]
 }
 
@@ -46,8 +47,8 @@ func (c Rooms) actions() web.Actions {
 	}, web.HTMLOnly)
 }
 
-func (c *ApplicationController) missingRoom() (web.Response, error) {
-	return c.redirectAlert("/", "Room not found or inaccessible")
+func (c *PageController) missingRoom() (web.Response, error) {
+	return c.RedirectAlert("/", "Room not found or inaccessible")
 }
 
 func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
@@ -58,14 +59,14 @@ func (c *Rooms) Destroy(ctx context.Context) (web.Response, error) {
 	return c.destroyRoom(ctx, id, "")
 }
 
-func (c *ApplicationController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
+func (c *PageController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
 	err := chat.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
 	return c.roomResult(web.RedirectTo("/", 302), err)
 }
 
 // A stale room link takes the reader home. Nested requests for messages
 // and files keep their own error responses.
-func (c *ApplicationController) roomResult(page web.Response, err error) (web.Response, error) {
+func (c *PageController) roomResult(page web.Response, err error) (web.Response, error) {
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.missingRoom()
 	}
@@ -85,7 +86,7 @@ func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 	return c.openRoom(ctx, id, err)
 }
 
-func (c *ApplicationController) lastRoom(ctx context.Context) (int64, error) {
+func (c *PageController) lastRoom(ctx context.Context) (int64, error) {
 	var id int64
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
@@ -93,7 +94,7 @@ func (c *ApplicationController) lastRoom(ctx context.Context) (int64, error) {
 	return chat.LastRoom(ctx, c.DB, c.UserID, id)
 }
 
-func (c *ApplicationController) backToRoom(ctx context.Context) (string, error) {
+func (c *PageController) backToRoom(ctx context.Context) (string, error) {
 	return roomPath(c.lastRoom(ctx))
 }
 
@@ -119,7 +120,7 @@ func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response
 }
 
 type timeline struct {
-	feedback
+	controllers.Feedback
 	FileLimit  chat.AttachmentLimit
 	ID, Anchor int64
 	OpenedAt   int64
@@ -129,7 +130,7 @@ type timeline struct {
 
 func (timeline) PageSize() int { return chat.HistoryPageSize }
 
-func (c *ApplicationController) rememberRoom(id int64) {
+func (c *PageController) rememberRoom(id int64) {
 	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, Expires: time.Now().UTC().AddDate(20, 0, 0)}
 	c.Header().Add("Set-Cookie", cookie.String())
 }
@@ -166,11 +167,11 @@ func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 	return timeline{
 		Timeline: page, ID: id, Anchor: anchor, OpenedAt: openedAt,
 		Stream: stream, Action: string(helpers.RoomMessages(id)),
-		feedback: messages, FileLimit: c.FileLimit,
+		Feedback: messages, FileLimit: c.FileLimit,
 	}, nil
 }
 
-type Sidebars struct{ ApplicationController }
+type Sidebars struct{ PageController }
 
 var sidebar = web.View[*Sidebars, chat.Sidebar]("rooms/sidebar.html.grail")
 

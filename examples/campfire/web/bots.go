@@ -8,11 +8,12 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
-type Bots struct{ ApplicationController }
+type Bots struct{ PageController }
 
 var botPage = web.Page("bots/form", web.WithID((*Bots).Edit))
 
@@ -67,7 +68,7 @@ type botForm struct {
 
 func (c *Bots) New(context.Context) (web.Response, error) {
 	c.Heading = "New chat bot"
-	form := botForm{FormTarget: c.Paths.Form(0), AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}
+	form := botForm{FormTarget: c.Paths.Form(0), AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.Feedback().Alert}
 	return botPage.Render(c, form, http.StatusOK), nil
 }
 
@@ -78,7 +79,7 @@ func (c *Bots) Edit(ctx context.Context, id int64) (botForm, error) {
 		return botForm{}, err
 	}
 	target := c.Paths.Form(id)
-	return botForm{FormTarget: target, BotEdit: edit, KeyPath: target.Action + "/key", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
+	return botForm{FormTarget: target, BotEdit: edit, KeyPath: target.Action + "/key", AvatarPath: avatar, Alert: c.Feedback().Alert}, nil
 }
 
 type botInput struct {
@@ -86,7 +87,7 @@ type botInput struct {
 	Photo *multipart.FileHeader `db:"avatar"`
 }
 
-var botFields = userFields[botInput]("name", "webhook_url")
+var botFields = controllers.UserFields[botInput]("name", "webhook_url")
 
 func (c *Bots) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0)
@@ -103,7 +104,7 @@ func (c *Bots) save(ctx context.Context, id int64) (web.Response, error) {
 		path = c.Paths.Edit(id)
 		edit.KeepName = !botFields.Supplied(c.Request.PostForm, model.Field[botInput, string]("name"))
 	}
-	if response, err := c.avatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
+	if response, err := c.ReadAvatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
 		return response, err
 	}
 	if id == 0 {
@@ -112,7 +113,7 @@ func (c *Bots) save(ctx context.Context, id int64) (web.Response, error) {
 		err = accounts.UpdateBot(ctx, c.DB, c.UserID, id, edit)
 	}
 	if err == accounts.ErrBot {
-		return c.redirectAlert(path, err.Error())
+		return c.RedirectAlert(path, err.Error())
 	}
 	return c.moderated(c.BotsPath(), err)
 }

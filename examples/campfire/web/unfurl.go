@@ -9,7 +9,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type UnfurlLinks struct{ ApplicationController }
+type UnfurlLinks struct{ PageController }
 
 func (c UnfurlLinks) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*UnfurlLinks]{Create: (*UnfurlLinks).Create})

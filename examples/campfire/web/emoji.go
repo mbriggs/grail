@@ -6,12 +6,13 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
 type CustomEmojis struct {
-	ApplicationController
+	PageController
 	canAdd bool
 }
 
@@ -117,7 +118,7 @@ func (c *CustomEmojis) Destroy(ctx context.Context, id int64) (web.Response, err
 
 type emojiProblem struct {
 	Field string
-	Help  translations
+	Help  helpers.Translations
 	Shown bool
 }
 

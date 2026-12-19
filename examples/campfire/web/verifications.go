@@ -43,9 +43,9 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	raw, err := web.ParamText(c.Request, "email_address")
 	address, addressErr := accounts.VerificationAddress(raw)
 	if err != nil || addressErr != nil {
-		return c.redirectAlert(target, "Enter an email address like name@example.com.")
+		return c.RedirectAlert(target, "Enter an email address like name@example.com.")
 	}
-	allowed, err := c.allowAttempt(ctx, "verify")
+	allowed, err := c.AllowAttempt(ctx, "verify")
 	if err == nil && allowed {
 		allowed, err = c.allowMail(ctx, "verify", address)
 	}
@@ -53,10 +53,10 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	if !allowed {
-		return c.redirectAlert(target, tooManyRequests)
+		return c.RedirectAlert(target, tooManyRequests)
 	}
 	if err := accounts.RequestVerification(ctx, c.DB, c.code, address); err != nil {
 		return nil, err
 	}
-	return c.redirectNotice(target, "Check your email for a link to finish signing up.")
+	return c.RedirectNotice(target, "Check your email for a link to finish signing up.")
 }
