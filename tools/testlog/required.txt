@@ -307,6 +307,7 @@ github.com/mbriggs/grail/cmd/grail.TestCommandHelp
 github.com/mbriggs/grail/cmd/grail.TestServerAddress
 github.com/mbriggs/grail/cmd/grail.TestServerGroup
 github.com/mbriggs/grail/cmd/grail.TestSQLiteLauncherEnvironment
+github.com/mbriggs/grail/cmd/grail.TestSQLiteBeforeNew
 github.com/mbriggs/grail/cmd/grail.TestCopyUsage
 github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
@@ -534,6 +535,7 @@ github.com/mbriggs/grail/mailer.TestInvalidInline
 github.com/mbriggs/grail/mailer.TestInlineCapture
 github.com/mbriggs/grail/model.TestValidationResult
 github.com/mbriggs/grail/model.TestBaseMessage
+github.com/mbriggs/grail/model.TestNilFieldsAddBaseIssues
 github.com/mbriggs/grail/model.TestErrorMessages
 github.com/mbriggs/grail/model.TestImportIssues
 github.com/mbriggs/grail/params.TestSelectionBoundary
@@ -627,6 +629,7 @@ github.com/mbriggs/grail/web.TestControllerQuery
 github.com/mbriggs/grail/web.TestInheritedSelector
 github.com/mbriggs/grail/web.TestFilterTraces
 github.com/mbriggs/grail/web.TestHeadResponse
+github.com/mbriggs/grail/web.TestHeadRequest
 github.com/mbriggs/grail/web.TestStreamDispatch
 github.com/mbriggs/grail/web.TestMultipartLimit
 github.com/mbriggs/grail/web.TestStreamLimits

@@ -195,6 +195,32 @@ func TestBufferedStatus(t *testing.T) {
 	}
 }
 
+// HEAD uses the GET handler. The transport suppresses the body after
+// computing the representation length, which a recorder cannot exercise.
+func TestHeadRequest(t *testing.T) {
+	for _, protocol := range []int{1, 2} {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /item", func(w http.ResponseWriter, r *http.Request) {
+			if err := web.Send(r.Context(), w, web.RenderText("stock", http.StatusOK)); err != nil {
+				t.Errorf("HEAD delivery: %v", err)
+			}
+		})
+		server := httptest.NewUnstartedServer(mux)
+		server.EnableHTTP2 = protocol == 2
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		resp, err := server.Client().Head(server.URL + "/item")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.ProtoMajor != protocol || resp.StatusCode != 200 || resp.ContentLength != 5 || len(body) != 0 {
+			t.Errorf("HTTP/%d HEAD: %s %s length=%d body=%q err=%v", protocol, resp.Proto, resp.Status, resp.ContentLength, body, err)
+		}
+	}
+}
+
 func TestHeadResponse(t *testing.T) {
 	for _, code := range []int{0, 103, 199, 200, 201, 204, 205, 304, 403, 422, 503, 599, 600} {
 		w := httptest.NewRecorder()
