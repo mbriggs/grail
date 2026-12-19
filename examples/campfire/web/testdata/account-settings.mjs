@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {signedInPage} from "./actions.mjs"
+import {signedInPage, toggleSetting} from "./actions.mjs"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url, token] = process.argv.slice(2)
@@ -32,14 +32,12 @@ try {
   // Walk all 16 combinations, changing just one setting per submission.
   for (const index of [0,1,0,2,0,1,0,3,0,1,0,2,0,1,0,3,0,1]) {
     const field = fields[index]
-    const previous = await field.elementHandle()
     const key = await field.getAttribute("name")
     const saving = page.waitForRequest(r=>r.method()==="POST" && r.url()===url+"/account")
-    await field.press("Space")
+    await toggleSetting(field)
     expected[index] = !expected[index]
     const values = new URLSearchParams((await saving).postData())
     assert.deepEqual(values.getAll(key),expected[index] ? ["0","1"] : ["0"])
-    await page.waitForFunction(node => !node.isConnected, previous)
     await check()
     seen.add(expected.join())
     if (index===0) {

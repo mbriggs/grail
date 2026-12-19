@@ -137,3 +137,11 @@ export async function readers(browser,url,ada,member) {
   const other = await reader(member,{colorScheme:"dark",reducedMotion:"reduce"})
   return {page,other}
 }
+
+// The native checkbox flips before Campfire has saved the change.
+// Wait for the server-rendered replacement before opening another page.
+export async function toggleSetting(field) {
+  const previous = await field.elementHandle()
+  await field.press("Space")
+  await field.page().waitForFunction(node => !node.isConnected, previous)
+}

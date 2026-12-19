@@ -545,6 +545,12 @@ func TestBrowserRoomCreationPolicy(t *testing.T) {
 	runRoomBrowser(t, db, "room-creation-policy", admin, member)
 }
 
+func TestBrowserEmojiPolicy(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, member := twoReaders(t)
+	runRoomBrowser(t, db, "emoji-policy", admin, member)
+}
+
 func TestBrowserLogoRetry(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)

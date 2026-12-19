@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {launch} from "../../testdata/browser.mjs"
-import {signedInPage} from "./actions.mjs"
+import {signedInPage, toggleSetting} from "./actions.mjs"
 
 const [url, admin, member] = process.argv.slice(2)
 const browser = await launch()
@@ -9,9 +9,7 @@ try {
   await settings.goto(url + "/account/edit")
   const restriction = settings.getByRole("checkbox", {name:"Must be admin to create new rooms"})
   const restrict = async enabled => {
-    const previous = await restriction.elementHandle()
-    await restriction.press("Space")
-    await settings.waitForFunction(node => !node.isConnected, previous)
+    await toggleSetting(restriction)
     assert.equal(await restriction.isChecked(), enabled)
   }
 
