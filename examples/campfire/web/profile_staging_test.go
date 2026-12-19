@@ -45,7 +45,7 @@ func TestProfileStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	show := web.Page("profiles/show", (*ProfilesController).Show)
+	show := web.Page("users/profiles/show", (*ProfilesController).Show)
 	var staged int
 	probe := profileProbe{staged: &staged}
 	probe.Assets, err = staticAssets()

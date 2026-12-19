@@ -141,7 +141,7 @@ uploads at a time after CSRF checks. A third gets 503 with `Retry-After: 1`.
 Choose the slot count for the memory each image decode can use.
 
 Append this to
-`web/templates/session/show.html.grail`.
+`web/views/session/show.html.grail`.
 
 ```html
 {% render "shared/form", view.Submission("/portrait", "POST").WithFiles() do %}

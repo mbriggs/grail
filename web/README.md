@@ -874,14 +874,10 @@ Dispatch pins the current snapshot before the action starts.
 ### Template handlers
 
 To use a trusted source format such as `products/_card.html.card`, add
-its embed pattern to `web/application_controller.go` and append a handler
-at the start of `loadViews`. This covers embedded and development views.
+a handler at the start of `loadViews` in `web/application_controller.go`.
+This covers embedded and development views.
 
 ```go
-//go:embed templates/*/*.html.grail templates/*/*.html.card
-var files embed.FS
-
-// Inside loadViews, before selecting the filesystem
 entries = append(entries, web.ViewHandler{
     Suffix: ".html.card",
     Translate: func(path, source string) (string, error) {
@@ -906,7 +902,7 @@ Changes to Go code require a rebuild.
 
 From the root of a generated app, run `bin/grail server` with `GRAIL_ENV`
 unset or set to `development`. Edit a page, partial or layout under
-`web/templates` and request the page again. The server checks the files
+`web/views` and request the page again. The server checks the files
 read by that view set when it takes a snapshot, including candidates for
 a more specific layout. It recompiles only on change. A broken edit
 logs a diagnostic and leaves the last valid set in service. Fix the file
@@ -915,7 +911,7 @@ and refresh. Each controller's view set reloads independently.
 Generated controllers share this startup helper in `web/application_controller.go`.
 
 ```go
-//go:embed templates/*/*.html.grail
+//go:embed all:views
 var files embed.FS
 
 func loadViews(entries ...web.ViewBinding) *web.ViewSet {
@@ -925,9 +921,10 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 
 The helper panics on invalid startup templates. The CLI sets
 `GRAIL_RELOAD_VIEWS=1` for development and clears it for other environments.
-Leave it unset in deployed binaries to use embedded templates. Include new
-files in the embed patterns and rebuild before deploying. Go helpers,
-routes and mail worker templates still need a rebuild.
+Leave it unset in deployed binaries to use embedded views. The `all:views`
+pattern includes nested directories and underscore-prefixed partials.
+Keep only view sources in this tree, since Go also embeds hidden files.
+Rebuild before deploying or after changing Go helpers, routes or mail templates.
 
 Use `LoadViews` or `LoadDevelopmentViews` directly for a different filesystem,
 custom diagnostics or startup errors returned to the caller.
@@ -979,8 +976,8 @@ body, err := product.Render(views.Snapshot(), &ProductPage{}, item)
 ```
 
 Partials can add styles to the same section as the page. For example,
-[Campfire’s image viewer](../examples/campfire/web/templates/messages/_viewer.html.grail)
-appends its stylesheet to `"head"`. The [room layout](../examples/campfire/web/templates/layouts/rooms.html.grail)
+[Campfire’s image viewer](../examples/campfire/web/views/messages/_viewer.html.grail)
+appends its stylesheet to `"head"`. The [room layout](../examples/campfire/web/views/layouts/rooms.html.grail)
 renders `{{ view.Section("head") }}` before the account stylesheet so
 administrators can override rules of equal specificity. A frame response
 skips the layout, so load the styles it needs on the page that hosts it.

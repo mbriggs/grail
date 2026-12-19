@@ -12,7 +12,7 @@ name that directory at the same revision.
 
 ## Application requirements
 
-[Stockroom's form](../examples/store/web/templates/products/_editor.html.grail)
+[Stockroom's form](../examples/store/web/views/products/_editor.html.grail)
 needs a builder scoped to its children, escaped submitted values and
 errors. Campfire's timeline (`PG/web/templates/_timeline.html.grail`)
 needs cheap repetition, fragment reuse and correct URL construction.
@@ -658,7 +658,7 @@ ID while Campfire wrote overrides by hand.
 
 Sign out (`PG/web/templates/room.html.grail`) uses
 `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`. The
-[Stockroom editor](../examples/store/web/templates/products/_editor.html.grail)
+[Stockroom editor](../examples/store/web/views/products/_editor.html.grail)
 passes the destination and method through the same [submission policy](../web/submission.go)
 and keeps the version and layout in its own partial. The controls
 template renders fields and validation errors. Existing callers of
@@ -925,8 +925,8 @@ Keep this for simpler request handling. These timings establish no speedup.
 ### Stockroom page rendering
 
 Stockroom knows the title and notices before the first byte of HTML.
-Its [detail wrapper](../examples/store/web/templates/products/_detail.html.grail)
-yields inside the [shared page](../examples/store/web/templates/products/_page.html.grail).
+Its [detail wrapper](../examples/store/web/views/products/_detail.html.grail)
+yields inside the [shared page](../examples/store/web/views/products/_page.html.grail).
 The compiler expands both into one template. The index, product, editor
 and unsubscribe entries each take their own data type. The screen switch
 and combined page struct are gone. Campfire still needs a second pass
@@ -1088,8 +1088,8 @@ so the small timing difference is inconclusive.
 
 ### Partial scope
 
-The [Stockroom editor](../examples/store/web/templates/products/_editor.html.grail)
-passes a submission to [its wrapper](../examples/store/web/templates/products/_panel.html.grail).
+The [Stockroom editor](../examples/store/web/views/products/_editor.html.grail)
+passes a submission to [its wrapper](../examples/store/web/views/products/_panel.html.grail).
 The wrapper reads the action, method and hidden inputs from `data`.
 Its yield site sees the caller's form. Both use the original receiver.
 
@@ -1579,8 +1579,8 @@ neither production hit rates nor a precise latency penalty on a miss.
 
 ## Stockroom field rendering
 
-Stockroom's [editor](../examples/store/web/templates/products/_editor.html.grail)
-and subscription form now render [one partial](../examples/store/web/templates/products/_fields.html.grail)
+Stockroom's [editor](../examples/store/web/views/products/_editor.html.grail)
+and subscription form now render [one partial](../examples/store/web/views/products/_fields.html.grail)
 against two concrete form types. The application owns three control
 kinds. The generated shop's editable partial also handles checkboxes,
 dates and multiline text. Both use the request's form helpers and

@@ -30,7 +30,7 @@ func TestServerLifecycle(t *testing.T) {
 		return
 	}
 	dir := t.TempDir()
-	for _, path := range []string{"db/migrate", "web/templates"} {
+	for _, path := range []string{"db/migrate", "web/views"} {
 		if err := os.CopyFS(filepath.Join(dir, path), os.DirFS(path)); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +91,7 @@ func TestServerLifecycle(t *testing.T) {
 		t.Fatal("missing signup")
 	}
 	edit := func(text string) {
-		if err := os.WriteFile(filepath.Join(dir, "web/templates/registration/show.html.grail"), []byte(text), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "web/views/registration/show.html.grail"), []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}

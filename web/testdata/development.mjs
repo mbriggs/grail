@@ -3,7 +3,7 @@ import {readFileSync, writeFileSync} from "node:fs"
 import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const file = "web/templates/catalog/show.html.grail"
+const file = "web/views/catalog/show.html.grail"
 const original = readFileSync(file, "utf8")
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {

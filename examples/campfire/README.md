@@ -75,7 +75,7 @@ Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
 Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
 before startup disables the page policy. Downloads retain their sandbox.
 
-The [registration form](web/templates/registration/show.html.grail) uses a
+The [registration form](web/views/registration/show.html.grail) uses a
 [fingerprinted URL](../../web/README.md#public-assets) for its lanyard illustration.
 When changing that image during a rolling deployment, serve both versions
 until old pages have expired. The avatar script and stylesheet use stable

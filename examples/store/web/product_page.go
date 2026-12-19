@@ -8,7 +8,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-//go:embed store.css templates/products/*.html.grail
+//go:embed store.css all:views
 var files embed.FS
 
 type productSummary struct {
@@ -33,20 +33,16 @@ type productEditor struct {
 }
 
 const (
-	showProduct web.View[*productsController, inventory.Product] = "templates/products/show.html.grail"
-	index       web.View[*productsController, *productIndex]     = "templates/products/index.html.grail"
-	editor      web.View[*productsController, *productEditor]    = "templates/products/form.html.grail"
-	unsubscribe web.View[*productsController, string]            = "templates/products/unsubscribe.html.grail"
+	showProduct web.View[*productsController, inventory.Product] = "products/show.html.grail"
+	index       web.View[*productsController, *productIndex]     = "products/index.html.grail"
+	editor      web.View[*productsController, *productEditor]    = "products/form.html.grail"
+	unsubscribe web.View[*productsController, string]            = "products/unsubscribe.html.grail"
 )
 
 var productViews = loadViews(showProduct, index, editor, unsubscribe)
 
 func loadViews(entries ...web.ViewBinding) *web.ViewSet {
-	views, err := web.LoadViews(files, entries...)
-	if err != nil {
-		panic(err)
-	}
-	return views
+	return web.MustLoadApplicationViews(files, entries...)
 }
 
 func page[D any](c *productsController, entry web.View[*productsController, D], data D, status int) web.Response {

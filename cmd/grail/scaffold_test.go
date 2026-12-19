@@ -117,7 +117,7 @@ func TestScaffoldRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The page doesn't exist at preflight, but its parent cannot be created.
-	blocker := app.path("web/templates/vendors")
+	blocker := app.path("web/views/vendors")
 	if err := os.Symlink("missing", blocker); err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 			if after, err := os.ReadFile(app.path("web/routes.go")); err != nil || string(after) != before {
 				t.Fatal("routes changed", err)
 			}
-			for _, path := range []string{"db", "domain", "web/vendors.go", "web/templates"} {
+			for _, path := range []string{"db", "domain", "web/vendors.go", "web/views"} {
 				if _, err := os.Stat(app.path(path)); !os.IsNotExist(err) {
 					t.Fatalf("unexpected %s: %v", path, err)
 				}

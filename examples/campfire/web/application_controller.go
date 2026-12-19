@@ -59,7 +59,7 @@ func (c *ApplicationController) allowMail(ctx context.Context, scope, address st
 	return limit.Allow(ctx, c.Limits, address)
 }
 
-//go:embed templates/*/*.html.grail
+//go:embed all:views
 var files embed.FS
 
 func loadViews(entries ...web.ViewBinding) *web.ViewSet {

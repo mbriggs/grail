@@ -26,7 +26,7 @@ type profilePage struct {
 
 func (c ProfilesController) actions() web.Actions {
 	c.Paths = "/"
-	show := web.Page("profiles/show", (*ProfilesController).Show)
+	show := web.Page("users/profiles/show", (*ProfilesController).Show)
 	c.Views = loadViews(show)
 	return web.BindActions(c, web.Methods[*ProfilesController]{Show: show.Run, Update: (*ProfilesController).Update}, web.HTMLOnly)
 }

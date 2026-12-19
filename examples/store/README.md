@@ -303,7 +303,7 @@ identifies related work and grants no access.
 | [Browser requests](../../web/README.md) | Cross-origin checks, CSRF cookie and form token, bounded form parsing and PATCH, PUT or DELETE overrides |
 | [web/products.go](web/products.go) | Allowlisted form fields, raw input, integer parsing, redirects and HTTP error handling |
 | [inventory/product.go](inventory/product.go) | Required name, nonnegative inventory and the validated save entry point |
-| [web/templates/products](web/templates/products) | Shared create and edit form, inventory and product detail templates |
+| [web/views/products](web/views/products) | Shared create and edit form, inventory and product detail templates |
 | [inventory/subscriber.go](inventory/subscriber.go) | Email validation, duplicate handling and synchronization with restocks |
 | [inventory/restock.go](inventory/restock.go) | Typed queue, cancellation check and local delivery |
 | [store_test.go](store_test.go) | Request and database assertions, including generated model drift |

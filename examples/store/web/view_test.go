@@ -14,7 +14,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-const editorBody web.View[*productsController, *productEditor] = "templates/products/_editor.html.grail"
+const editorBody web.View[*productsController, *productEditor] = "products/_editor.html.grail"
 
 var editorViews = loadViews(editorBody)
 
@@ -162,7 +162,7 @@ func TestStockStatusAcrossPages(t *testing.T) {
 }
 
 func TestSubscriptionControls(t *testing.T) {
-	const fields web.View[struct{}, web.Form[inventory.Subscriber]] = "templates/products/_fields.html.grail"
+	const fields web.View[struct{}, web.Form[inventory.Subscriber]] = "products/_fields.html.grail"
 	snapshot := loadViews(fields).Snapshot()
 	for _, email := range []string{"a@example.org", `"><script>alert(1)</script>`} {
 		form, _ := subscriptionForm("/products", 7, &http.Request{PostForm: url.Values{"subscriber[email]": {email}}})

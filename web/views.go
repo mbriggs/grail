@@ -29,18 +29,18 @@ type ViewBinding = view.Binding
 // or LoadDevelopmentViews. Native files win, followed by registration order.
 type ViewHandler = view.Handler
 
-// MustLoadApplicationViews loads the embedded templates directory and
+// MustLoadApplicationViews loads the embedded views directory and
 // panics on startup errors. With GRAIL_RELOAD_VIEWS=1, grail server
-// loads web/templates from disk and logs rejected edits instead.
+// loads web/views from disk and logs rejected edits instead.
 func MustLoadApplicationViews(files fs.FS, entries ...ViewBinding) *ViewSet {
 	var views *ViewSet
 	var err error
 	if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
-		views, err = LoadDevelopmentViews(os.DirFS("web/templates"), func(err error) {
+		views, err = LoadDevelopmentViews(os.DirFS("web/views"), func(err error) {
 			log.Printf("view reload: %v", err)
 		}, entries...)
 	} else {
-		files, err = fs.Sub(files, "templates")
+		files, err = fs.Sub(files, "views")
 		if err == nil {
 			views, err = LoadViews(files, entries...)
 		}

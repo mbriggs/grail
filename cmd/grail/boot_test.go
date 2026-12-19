@@ -203,7 +203,7 @@ func runShopProcess(t *testing.T, cmd *exec.Cmd, match string, check func(string
 // and the generated application's template source selection.
 func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app string, development bool) {
 	t.Helper()
-	file := filepath.Join(app, "web/templates/shared/_form.html.grail")
+	file := filepath.Join(app, "web/views/shared/_form.html.grail")
 	original, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)

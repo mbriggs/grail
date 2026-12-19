@@ -86,13 +86,13 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		filepath.Join(r.Domain, "password_mailer/reset.text.grail"): "reset_mail.text",
 		"cmd/passwords/main.go":                                     "password_worker",
 		"web/passwords.go":                                          "password_controller",
-		"web/templates/passwords/new.html.grail":                    "password_new.html",
-		"web/templates/passwords/edit.html.grail":                   "password_edit.html",
+		"web/views/passwords/new.html.grail":                        "password_new.html",
+		"web/views/passwords/edit.html.grail":                       "password_edit.html",
 		"web/sessions_test.go":                                      "sessions_test",
 		filepath.Join(r.Domain, "authentication.go"):                "authentication",
 		"web/sessions.go":                                           "sessions",
-		"web/templates/session/new.html.grail":                      "sign_in.html",
-		"web/templates/session/show.html.grail":                     "account.html",
+		"web/views/session/new.html.grail":                          "sign_in.html",
+		"web/views/session/show.html.grail":                         "account.html",
 	}
 	if err := c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", path, routes); err != nil {
 		return err

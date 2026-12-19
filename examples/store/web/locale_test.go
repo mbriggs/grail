@@ -52,25 +52,25 @@ func (f htmlSource) Open(name string) (fs.File, error) {
 
 func regionalSource() fstest.MapFS {
 	return fstest.MapFS{
-		"templates/products/form.fr.html+phone.grail":      {Data: []byte(`phone{% render "label", data.Version %}`)},
-		"templates/products/form.html+phone.grail":         {Data: []byte(`small{% render "label", data.Version %}`)},
-		"templates/products/_label.fr.html+phone.grail":    {Data: []byte(`mobile:{{ data }}`)},
-		"templates/products/_label.fr.html+tablet.grail":   {Data: []byte(`pad:{{ data }}`)},
-		"templates/products/_label.fr-CA.text+phone.grail": {Data: []byte("wrong format")},
-		"layouts/application.en.html+tablet.grail":         {Data: []byte(`wide[{{ data }}]`)},
-		"templates/products/form.fr-CA.html.grail":         {Data: []byte(`CA{% render "label", data.Version %}`)},
-		"templates/products/form.fr.html.grail":            {Data: []byte(`FR{% render "label", data.Version %}`)},
-		"templates/products/form.html.grail":               {Data: []byte(`base{% render "label", data.Version %}`)},
-		"templates/products/_label.fr-CA.text.grail":       {Data: []byte("wrong format")},
-		"templates/products/_label.fr.html.grail":          {Data: []byte(`fr:{{ data }}`)},
-		"templates/products/_label.en.html.grail":          {Data: []byte(`en:{{ data }}`)},
-		"templates/products/_label.html.grail":             {Data: []byte("wrong default")},
-		"templates/products/_label.de-AT.html.grail":       {Data: []byte(`at:{{ data }}`)},
-		"layouts/application.de-AT.html.grail":             {Data: []byte(`AT[{{ data }}]`)},
-		"layouts/application.de.html.grail":                {Data: []byte(`DE[{{ data }}]`)},
-		"layouts/application.fr-CA.html.jinja":             {Data: []byte("wrong handler")},
-		"layouts/application.en.html.grail":                {Data: []byte(`en[{{ data }}]`)},
-		"layouts/application.html.grail":                   {Data: []byte(`base[{{ data }}]`)},
+		"products/form.fr.html+phone.grail":        {Data: []byte(`phone{% render "label", data.Version %}`)},
+		"products/form.html+phone.grail":           {Data: []byte(`small{% render "label", data.Version %}`)},
+		"products/_label.fr.html+phone.grail":      {Data: []byte(`mobile:{{ data }}`)},
+		"products/_label.fr.html+tablet.grail":     {Data: []byte(`pad:{{ data }}`)},
+		"products/_label.fr-CA.text+phone.grail":   {Data: []byte("wrong format")},
+		"layouts/application.en.html+tablet.grail": {Data: []byte(`wide[{{ data }}]`)},
+		"products/form.fr-CA.html.grail":           {Data: []byte(`CA{% render "label", data.Version %}`)},
+		"products/form.fr.html.grail":              {Data: []byte(`FR{% render "label", data.Version %}`)},
+		"products/form.html.grail":                 {Data: []byte(`base{% render "label", data.Version %}`)},
+		"products/_label.fr-CA.text.grail":         {Data: []byte("wrong format")},
+		"products/_label.fr.html.grail":            {Data: []byte(`fr:{{ data }}`)},
+		"products/_label.en.html.grail":            {Data: []byte(`en:{{ data }}`)},
+		"products/_label.html.grail":               {Data: []byte("wrong default")},
+		"products/_label.de-AT.html.grail":         {Data: []byte(`at:{{ data }}`)},
+		"layouts/application.de-AT.html.grail":     {Data: []byte(`AT[{{ data }}]`)},
+		"layouts/application.de.html.grail":        {Data: []byte(`DE[{{ data }}]`)},
+		"layouts/application.fr-CA.html.jinja":     {Data: []byte("wrong handler")},
+		"layouts/application.en.html.grail":        {Data: []byte(`en[{{ data }}]`)},
+		"layouts/application.html.grail":           {Data: []byte(`base[{{ data }}]`)},
 	}
 }
 
@@ -192,9 +192,9 @@ func TestRegionalReload(t *testing.T) {
 	}
 	before := french.Snapshot()
 	next := regionalSource()
-	delete(next, "templates/products/form.fr-CA.html.grail")
-	delete(next, "templates/products/form.fr.html+phone.grail")
-	next["templates/products/_label.fr.html+phone.grail"].Data = []byte(`new:{{ data }}`)
+	delete(next, "products/form.fr-CA.html.grail")
+	delete(next, "products/form.fr.html+phone.grail")
+	next["products/_label.fr.html+phone.grail"].Data = []byte(`new:{{ data }}`)
 	next["layouts/application.en.html.grail"].Data = []byte(`changed[{{ data }}]`)
 	pause := pausedLayout{next, make(chan struct{}), make(chan struct{})}
 	done := make(chan error, 1)
@@ -215,7 +215,7 @@ func TestRegionalReload(t *testing.T) {
 	current := french.Snapshot()
 	check(current, "changed[FRnew:A&amp;B]")
 	// Only absence allows fallback at either level.
-	for _, name := range []string{"templates/products/form.fr-CA.html.grail", "templates/products/form.fr.html+phone.grail"} {
+	for _, name := range []string{"products/form.fr-CA.html.grail", "products/form.fr.html+phone.grail"} {
 		for _, bad := range []*fstest.MapFile{{Data: []byte("{{ data.Missing }}")}, {Mode: fs.ModeDir}} {
 			next[name] = bad
 			if err := french.Reload(localizedHTML(next, fr, "phone")); err == nil || french.Snapshot() != current {
@@ -227,6 +227,10 @@ func TestRegionalReload(t *testing.T) {
 }
 
 func BenchmarkEditorLookup(b *testing.B) {
+	files, err := fs.Sub(files, "views")
+	if err != nil {
+		b.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name  string
 		files fs.FS

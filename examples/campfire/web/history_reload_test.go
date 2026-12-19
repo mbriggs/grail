@@ -130,7 +130,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 
 func editableTemplates(t *testing.T) (fs.FS, string) {
 	t.Helper()
-	source, err := fs.Sub(files, "templates")
+	source, err := fs.Sub(files, "views")
 	if err != nil {
 		t.Fatal(err)
 	}

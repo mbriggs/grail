@@ -27,7 +27,7 @@ func TestBrowserDevelopmentViews(t *testing.T) {
 	files := catalogFiles("")
 	files["catalog/show.html.grail"].Data = []byte(`<h1>{{ data.Title }}</h1>
 {% for item in data.Items %}<article>{% render "card", item %}</article>{% end %}`)
-	if err := os.CopyFS("web/templates", files); err != nil {
+	if err := os.CopyFS("web/views", files); err != nil {
 		t.Fatal(err)
 	}
 	type listing struct {
@@ -50,14 +50,14 @@ func TestBrowserDevelopmentViews(t *testing.T) {
 
 func TestApplicationViews(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("web/templates/catalog", 0755); err != nil {
+	if err := os.MkdirAll("web/views/catalog", 0755); err != nil {
 		t.Fatal(err)
 	}
-	path := "web/templates/" + string(itemCard)
+	path := "web/views/" + string(itemCard)
 	if err := os.WriteFile(path, []byte("disk"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	files := fstest.MapFS{"templates/" + string(itemCard): {Data: []byte("embedded")}}
+	files := fstest.MapFS{"views/" + string(itemCard): {Data: []byte("embedded")}}
 	for _, tc := range []struct{ flag, want string }{{"", "embedded"}, {"0", "embedded"}, {"1", "disk"}} {
 		t.Setenv("GRAIL_RELOAD_VIEWS", tc.flag)
 		set := web.MustLoadApplicationViews(files, itemCard)

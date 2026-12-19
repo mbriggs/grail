@@ -18,7 +18,7 @@ type ApplicationController struct {
  Heading string
 }
 
-//go:embed templates/*/*.html.grail
+//go:embed all:views
 var files embed.FS
 
 func loadViews(entries ...web.ViewBinding) *web.ViewSet{

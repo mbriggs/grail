@@ -171,8 +171,8 @@ func TestNewApp(t *testing.T) {
 			copySource("preview", "preview_test.go")
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "review_import.go")
-			edit("web/templates/reviews/new.html.grail", "view.FormFor(data)", "view.FormFor(data).WithFiles()")
-			edit("web/templates/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
+			edit("web/views/reviews/new.html.grail", "view.FormFor(data)", "view.FormFor(data).WithFiles()")
+			edit("web/views/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
  <label>Import key <input type="password" name="import_key"></label>
  <button>Save Review</button>`)
 			edit("web/reviews.go", "errs := in.Validate()", `ok,err:=importDraft(c.Request,&in.Body)
@@ -261,7 +261,7 @@ func TestNewApp(t *testing.T) {
 				// The edit link and PATCH must keep working after a wildcard rename.
 				edit("web/passwords.go", `const resetParam = "token"`, `const resetParam = "credential"`)
 			}
-			command(bin, "fmt", "--check", "web/templates/session", "web/templates/passwords", "domain/password_mailer")
+			command(bin, "fmt", "--check", "web/views/session", "web/views/passwords", "domain/password_mailer")
 			if !bytes.Contains(notice, []byte("existing and new controllers embedding ApplicationController")) {
 				t.Fatal("missing access change warning", string(notice))
 			}
@@ -300,7 +300,7 @@ func TestNewApp(t *testing.T) {
 			}
 			// Give only the sign-in action a guest layout. Rejections render
 			// that page from Create, while Show keeps the application layout.
-			if err := os.WriteFile(filepath.Join(app, "web/templates/layouts/guest.html.grail"), []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0644); err != nil {
+			if err := os.WriteFile(filepath.Join(app, "web/views/layouts/guest.html.grail"), []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0644); err != nil {
 				t.Fatal(err)
 			}
 			edit("web/sessions.go", `web.Page("session/new", (*Sessions).New)`, `web.Page("session/new", (*Sessions).New).WithLayout("layouts/guest")`)
@@ -329,7 +329,7 @@ func TestNewApp(t *testing.T) {
 			route := guideBlock(t, guide, "Register the actions and form", "go")
 			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
-			edit("web/templates/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads", "html"))
+			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads", "html"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
 			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
@@ -604,7 +604,6 @@ func addStockCard(t *testing.T, app string, edit func(string, string, string)) {
  "fmt"
  "strings"
  "example.com/shop/domain"`)
-	edit("web/application_controller.go", "//go:embed templates/*/*.html.grail", "//go:embed templates/*/*.html.grail templates/*/*.html.card")
 	const start = "func loadViews(entries ...web.ViewBinding) *web.ViewSet {"
 	edit("web/application_controller.go", start, start+`
  entries = append(entries, web.ViewHandler{Suffix: ".html.card", Translate: func(path,source string)(string,error){
@@ -622,10 +621,10 @@ func StockCard(p domain.Product)(string,error){
  html,err:=card.Render(cards.Snapshot(),ApplicationHelper{},p)
  return string(html),err
 }`)
-	if err := os.WriteFile(filepath.Join(app, "web/templates/products/_card.html.card"), []byte(`<strong>[[stock]]</strong>`), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.card"), []byte(`<strong>[[stock]]</strong>`), 0644); err != nil {
 		t.Fatal(err)
 	}
-	edit("web/templates/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)
+	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)
 	edit("web/products_test.go", `client.Get(path, 200)`, `body := client.Get(path, 200).Body.String()
  row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
  if err!=nil{t.Fatal(err)}

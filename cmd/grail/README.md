@@ -12,8 +12,8 @@ visit its `.grail` files recursively. The directory walk skips hidden
 directories, `vendor`, `node_modules` and symlinks.
 
 ```sh
-bin/grail fmt web/templates/products/index.html.grail
-bin/grail fmt -w web/templates
+bin/grail fmt web/views/products/index.html.grail
+bin/grail fmt -w web/views
 bin/grail fmt --check .
 ```
 
@@ -36,7 +36,7 @@ to narrow the check, or use `-` to read an editor buffer from standard input.
 
 ```sh
 bin/grail lint
-bin/grail lint web/templates
+bin/grail lint web/views
 bin/grail lint --stdin-filename web/products.go - < web/products.go
 bin/grail lint --stdin-filename notice.text.grail - < notice.text.grail
 ```
@@ -114,7 +114,7 @@ submitted version so a retry cannot overwrite someone else's edit.
 
 To associate reviews with products, run `bin/grail g scaffold Review product:references body:text` and `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id` pointing to `products.id` and an integer input labeled Product ID. `:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The controller checks existence and calls `in.SaveTx(ctx, tx, id)` in one transaction. PostgreSQL holds a key-share lock on the product. SQLite uses the generated app's immediate write transaction. Scope that lookup to the current user's permitted products when adding authorization. The generated request test rejects malformed IDs. To test a successful submission, create a product in the test and submit its returned ID as `review[product_id]`.
 
-Edit `web/templates/products/show.html.grail` to change the product page. Shared helpers live in `web/application_controller.go` and the layout in `web/templates/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. Restart after changing Go code. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
+Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. Restart after changing Go code. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
 
 Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. Keep the marker on its own line inside `Routes`. [Nest resources and add endpoints](../../web/README.md#resource-routes) in that file. Grail checks the selected engine against the generated database parameter before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
 
