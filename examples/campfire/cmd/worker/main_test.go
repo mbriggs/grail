@@ -74,6 +74,17 @@ func TestWorkerCheck(t *testing.T) {
 	defer func() { os.Args = args }()
 	os.Args = []string{args[0], "check"}
 	main()
+	t.Run("key before delivery", func(t *testing.T) {
+		t.Setenv("RESET_KEY", "bad key")
+		t.Setenv("RESET_OUTBOX", "")
+		if err := run([]string{"check"}); err == nil || !strings.Contains(err.Error(), "RESET_KEY") {
+			t.Fatalf("want RESET_KEY diagnostic before opening delivery, got %v", err)
+		}
+		t.Setenv("SMTP_ENABLED", "false")
+		if err := run([]string{"check"}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("sender", func(t *testing.T) {
 		for _, from := range []string{"team@équipe.example", strings.Repeat("a", 981) + " <team@example.org>"} {
 			t.Setenv("RESET_FROM", from)

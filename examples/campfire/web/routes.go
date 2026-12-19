@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
+	"github.com/mbriggs/grail/examples/campfire/internal/settings"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/webpush"
@@ -177,18 +178,14 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	}
 	streams := roomStreams{db, names, cable.Stream{Source: cable.SQLite{DB: db}}.Shared()}
 	sockets := &actioncable.Server{Connect: streams.connect}
-	links, err := accounts.NewMailLinks(boot.MailKey())
-	if err != nil {
-		return nil, err
-	}
-	limit, err := chat.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
+	config, err := settings.Load()
 	if err != nil {
 		return nil, err
 	}
 	revision := os.Getenv("GIT_REVISION")
 	base := ApplicationController{
 		destination: destination,
-		DB:          db, Assets: static, Alerts: alerts, MailLinks: links, FileLimit: limit,
+		DB:          db, Assets: static, Alerts: alerts, MailLinks: config.MailLinks, FileLimit: config.FileLimit,
 		Limits:  cache.NewMemoryCounters(1 << 20),
 		Version: cmp.Or(os.Getenv("APP_VERSION"), revision, "0"), revision: revision,
 		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/application")),
@@ -202,7 +199,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	public := http.NewServeMux()
 	uploads := web.NewUploadLimit(2)
 	handler := routes{streams: names, uploads: uploads, pushLookup: lookup}.handler(base, public)
-	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: limit, uploads: uploads}
+	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: config.FileLimit, uploads: uploads}
 	boosts := BotBoosts{BotAccess: bots.BotAccess}
 	dynamic := http.NewServeMux()
 	web.NewRoutes(dynamic).Scope("rooms/{room}/{bot_key}").
@@ -217,7 +214,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	})
 	public.Handle("GET /cable", sockets)
 	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
-	forms.MaxMultipartBytes = max(forms.MaxBytes, messageFormLimit(limit, chat.MaxMessageBody))
+	forms.MaxMultipartBytes = max(forms.MaxBytes, messageFormLimit(config.FileLimit, chat.MaxMessageBody))
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 		handler = policy.Handler(handler)

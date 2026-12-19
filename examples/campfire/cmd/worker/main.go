@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
+	"github.com/mbriggs/grail/examples/campfire/internal/settings"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
@@ -40,13 +41,13 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
-	limit, err := chat.AttachmentSize(os.Getenv("MAX_ATTACHMENT_SIZE"))
+	config, err := settings.Load()
 	if err != nil {
 		return err
 	}
-	imports := job.Worker{Queues: []job.Poll{chat.ImportJobs(db, limit)}}
+	imports := job.Worker{Queues: []job.Poll{chat.ImportJobs(db, config.FileLimit)}}
 	streams := web.LoadMessageStreams()
-	bots := job.Worker{Queues: []job.Poll{chat.Webhooks(db, limit, streams.Append)}}
+	bots := job.Worker{Queues: []job.Poll{chat.Webhooks(db, config.FileLimit, streams.Append)}}
 	worker := job.Worker{Queues: []job.Poll{chat.RoomCleanup(db), chat.BannedContent(db, streams.Remove), trimCable(db)}}
 	media := job.Worker{Queues: []job.Poll{chat.PrepareMedia(db, streams.Replace)}}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
@@ -57,13 +58,13 @@ func run(args []string) error {
 		defer push.sender.CloseIdleConnections()
 		worker.Queues = append(worker.Queues, push.poll(db))
 	}
-	if key := boot.MailKey(); key != "" {
+	if config.MailLinks.Enabled() {
 		outbox, err := mailer.OpenDelivery(os.Getenv, "RESET_OUTBOX")
 		if err != nil {
 			return err
 		}
 		defer outbox.Close()
-		poll, err := mailPoll(db, key, outbox)
+		poll, err := mailPoll(db, config.MailLinks, outbox)
 		if err != nil {
 			return err
 		}
@@ -92,11 +93,7 @@ func trimCable(db *sql.DB) job.Poll {
 	})
 }
 
-func mailPoll(db *sql.DB, key string, outbox *mailer.Delivery) (job.Poll, error) {
-	links, err := accounts.NewMailLinks(key)
-	if err != nil {
-		return nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
-	}
+func mailPoll(db *sql.DB, links accounts.MailLinks, outbox *mailer.Delivery) (job.Poll, error) {
 	origin := os.Getenv("RESET_ORIGIN")
 	if origin == "" {
 		host, _, _ := strings.Cut(os.Getenv("TLS_DOMAIN"), ",")

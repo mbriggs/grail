@@ -7975,6 +7975,12 @@ the verification policy check sent stale mail and failed the test.
 Once's two mailer and two controller suites passed 23 cases with
 100 assertions.
 
+Shared web and worker settings passed ten race-enabled tests including
+Chromium imports. TestWorkerCheck rejects a bad reset key before opening
+delivery and ignores it when mail is off. Rails email and size tests
+passed 12 cases with 50 assertions. `go list -deps` confirmed backup and
+password recovery import neither chat nor the new settings package.
+
 Before the fix, TestWorkerCheck accepted a sender with a non-ASCII Message-ID domain
 and one with an oversized display name. Both fail encoding. Campfire
 and generated password workers now use mailer.ParseSender once at startup.
