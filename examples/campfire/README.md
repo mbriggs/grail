@@ -1033,6 +1033,19 @@ Both links must accept typing during a delayed form request. Check that
 the keyboard stays visible on a physical phone too. Emulation covers
 focus, selection and the reduced viewport.
 
+To test sharing from a touch screen, run
+
+```sh
+ONCE_MEDIA_BROWSER=webkit go test -count=1 ./examples/campfire/web \
+  -run '^TestBrowserMessageFiles$/^touch_sharing$'
+```
+
+The test taps the join and sign-in links, then holds a picture download
+until the browser expires the tap. The second tap must share the original
+bytes without downloading again. The test simulates the share sheet.
+On a phone, also check that the native sheet opens, cancellation leaves
+the viewer usable and a recipient gets the right file.
+
 ## Check media playback
 
 With FFmpeg and ffprobe on PATH, set `GRAIL_PLAYWRIGHT` to the installed

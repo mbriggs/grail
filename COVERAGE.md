@@ -6891,8 +6891,13 @@ blocked the text. With separate queues, [Chromium](examples/campfire/web/testdat
 confirmed the post, recovered a failed follow-up draft and observed
 the pasted and dropped files upload in filename order. TestBrowserDelivery
 held both requests across room deletion and saw both fail. The Rails
-upload and sharing suites passed 11 cases with 59 assertions. The
-native share sheet still needs device verification.
+upload and sharing suites passed 11 cases with 59 assertions.
+
+Rails Campfire simulates a refused share. The [touch test](examples/campfire/web/testdata/touch-sharing.mjs)
+waits for Chromium, Firefox and WebKit to expire the first tap. All three
+shared join and sign-in links immediately and retried the picture on a
+second tap with one download. Substituting an empty file on retry failed
+the byte comparison. The native sheet still needs device verification.
 
 Rails Campfire resets its layout-level share controller on close or file
 change. Grail ties the viewer to the message so a live replacement also

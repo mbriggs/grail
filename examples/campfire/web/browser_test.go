@@ -345,6 +345,10 @@ func TestBrowserMessageFiles(t *testing.T) {
 		db, token, _ := twoReaders(t)
 		runRoomBrowser(t, db, "files", token)
 	})
+	t.Run("touch sharing", func(t *testing.T) {
+		db, token, _ := twoReaders(t)
+		runRoomBrowser(t, db, "touch-sharing", token)
+	})
 	t.Run("existing inline file", inlineFile)
 	t.Run("failed uploads", uploadFailures)
 	t.Run("changes during editing", func(t *testing.T) {

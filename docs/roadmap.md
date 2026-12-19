@@ -152,7 +152,8 @@ the finished application after cutover.
   find `simctl`. `xcrun xctrace list devices` also failed because `xctrace`
   is unavailable. Record the live push provider and OS delivery boundary
   in the final audit.
-- [ ] Verify native share sheets on a phone.
+- [ ] Verify native share sheets on a phone. The [touch test](../examples/campfire/README.md#check-touch-input)
+  checks browser activation and retry with a simulated sheet.
 - [ ] Check real microphone capture on Firefox and Safari, and voice
   and MP4 playback in Safari. `safaridriver` refused a WebDriver session
   because Allow Remote Automation is disabled. [Synthetic capture and
