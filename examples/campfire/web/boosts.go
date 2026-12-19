@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -15,13 +16,11 @@ type Boosts struct {
 }
 
 var boostFields = params.Permit(chat.Boosts.Content).Must()
-var appendBoost = web.View[ApplicationHelper, chat.Reaction]("boosts/create.html.grail")
-var removeBoost = web.View[ApplicationHelper, chat.Reaction]("boosts/destroy.html.grail")
 
 func (c Boosts) actions() web.Actions {
 	index := web.Page("boosts/index", (*Boosts).Index).WithoutLayout()
 	newBoost := web.Page("boosts/new", (*Boosts).New).WithoutLayout()
-	c.Views = loadViews(index, newBoost, appendBoost, removeBoost)
+	c.Views = loadViews(index, newBoost, helpers.AppendBoost, helpers.RemoveBoost)
 	return web.BindActions(c, web.Methods[*Boosts]{
 		Index: index.Run, New: newBoost.Run,
 		Create: (*Boosts).Create, Destroy: web.WithID((*Boosts).Destroy),
@@ -52,7 +51,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	_, err = c.target.Add(ctx, c.DB, input.Content, web.Renderer(c, appendBoost))
+	_, err = c.target.Add(ctx, c.DB, input.Content, web.Renderer(c, helpers.AppendBoost))
 	if report.IsOnly(err, chat.ErrBoost) {
 		return web.Head(422), nil
 	}
@@ -63,7 +62,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Boosts) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	if err := c.target.Remove(ctx, c.DB, id, web.Renderer(c, removeBoost)); err != nil {
+	if err := c.target.Remove(ctx, c.DB, id, web.Renderer(c, helpers.RemoveBoost)); err != nil {
 		return nil, err
 	}
 	return c.saved(), nil

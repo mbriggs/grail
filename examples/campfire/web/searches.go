@@ -8,12 +8,13 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/web"
 )
 
 type Searches struct{ ApplicationController }
 
-var searchCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
+var searchCard = web.Fragment[helpers.MessageHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
 
 func (c *Searches) SearchCards(posts []chat.Post) (template.HTML, error) {
 	return searchCard.Collection(c, messageCards, posts, chat.Post.PresentationKey)

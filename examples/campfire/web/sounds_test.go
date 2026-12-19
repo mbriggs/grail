@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 )
 
 func TestMessageSounds(t *testing.T) {
@@ -16,7 +17,7 @@ func TestMessageSounds(t *testing.T) {
 	if err != nil || len(files) != 56 {
 		t.Fatal("sound catalog", len(files), err)
 	}
-	view := web.ApplicationHelper{}
+	view := helpers.MessageHelper{}
 	render := web.LoadMessageStreams().Append
 	var names []string
 	for _, file := range files {

@@ -828,7 +828,7 @@ automatic checkpoints given the [measured disk cost](../COVERAGE.md#sqlite-check
 
 ## Campfire sounds
 
-Campfire owns the [sound catalog](../examples/campfire/web/sounds.go) and
+Campfire owns the [sound catalog](../examples/campfire/web/helpers/sounds.go) and
 command syntax. A typed partial renders the same control in live posts,
 history and search. The composer gets its pending labels from the same
 catalog. A [live comparison](../COVERAGE.md#campfire-sounds) found two

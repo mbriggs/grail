@@ -441,6 +441,14 @@ the same [registration form and permitted fields](web/registration.go).
 [ApplicationController](web/application_controller.go) handles sign-in,
 session changes and one-use alerts.
 
+For the bot API, follow [bots.Register](web/controllers/bots/routes.go)
+to [MessagesController](web/controllers/bots/messages_controller.go) or
+[BoostsController](web/controllers/bots/boosts_controller.go). Both embed
+[AccessController](web/controllers/bots/access_controller.go), which checks
+bot credentials independently of browser sessions. Run
+`go test ./web/controllers/bots` from this directory to exercise the API
+without starting the browser application.
+
 Controller responses include the badge version in `X-Version` and
 `GIT_REVISION` in `X-Rev` when configured. Protected pages redirect
 guests to sign-in before the [browser check](web/browser.go). Campfire
@@ -809,7 +817,7 @@ indicator disappears after five seconds. Typing events carry the
 author’s ID and name. Draft text stays in the browser.
 
 Send `/play bell` as a message to play a sound in the room. Choose a
-name from the [Once sound catalog](web/sounds.go) ([license](MIT-LICENSE)).
+name from the [Once sound catalog](web/helpers/sounds.go) ([license](MIT-LICENSE)).
 Click the speaker to play it again or if the browser blocked playback.
 Opening history and editing a message stay silent. Unknown commands
 appear as ordinary text.

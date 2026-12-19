@@ -64,7 +64,7 @@ if !ok || photo == nil {
 
 Pass an unparsed request. The limit includes framing and trailing bytes.
 The last argument can replace the default 413 response, as in
-[Campfire’s bot endpoint](../examples/campfire/web/bot_messages.go).
+[Campfire’s bot endpoint](../examples/campfire/web/controllers/bots/messages_controller.go).
 Read the file before returning. Releasing the slot also removes temporary
 files. For a raw stream, use `release, halt := uploads.Try()` and bound
 the body separately. In a plain HTTP handler, call `halt(w)` and return

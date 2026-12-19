@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
 )
@@ -97,14 +98,14 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	w.Header().Set("Vary", "Origin")
 	// Omit the remove entry. Rendering runs after DELETE and before broadcast.
 	err := web.Dispatch(w, r, web.Controller{Views: loadViews(missingRoomStream)}, destroy)
-	if err == nil || !strings.Contains(err.Error(), string(removePost)) {
+	if err == nil || !strings.Contains(err.Error(), string(helpers.RemovePost)) {
 		t.Fatalf("expected missing removal template, got %v", err)
 	}
 	if w.Body.Len() != 0 || strings.Join(w.Header().Values("Vary"), ",") != "Origin" || w.Header().Get("Content-Type") != "" || w.Header().Get("Location") != "" {
 		t.Fatal(w.Header(), w.Body)
 	}
 	web.Failure(w, r, err)
-	if w.Code != 500 || strings.Contains(w.Body.String(), "turbo-stream") || strings.Contains(w.Body.String(), string(removePost)) {
+	if w.Code != 500 || strings.Contains(w.Body.String(), "turbo-stream") || strings.Contains(w.Body.String(), string(helpers.RemovePost)) {
 		t.Fatal(w.Code, w.Body)
 	}
 	if post, err := chat.Messages.Find(ctx, db, 1); err != nil || post.Body != "hello" {
@@ -115,7 +116,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	if err := web.Dispatch(w, r, web.Controller{Views: loadViews(removePost)}, destroy); err != nil || w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
+	if err := web.Dispatch(w, r, web.Controller{Views: loadViews(helpers.RemovePost)}, destroy); err != nil || w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
 		t.Fatal(err, w.Code, w.Body)
 	}
 	if _, err := chat.Messages.Find(ctx, db, 1); !errors.Is(err, sql.ErrNoRows) {
@@ -156,7 +157,7 @@ func TestSharedMessageViews(t *testing.T) {
 	if _, err := web.LoadViews(edited, web.View[*Messages, chat.Post](path)); err != nil {
 		t.Fatal("expected the controller to expose its user ID", err)
 	}
-	for _, entry := range []web.ViewBinding{messageCard, appendPost, replacePost} {
+	for _, entry := range []web.ViewBinding{messageCard, helpers.AppendPost, helpers.ReplacePost} {
 		views := loadViews(entry)
 		before := views.Snapshot()
 		err := views.Reload(edited)

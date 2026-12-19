@@ -5,6 +5,8 @@ import "strconv"
 
 const Rooms = "rooms"
 const Messages = "messages"
+const BoostParent = "messages"
+const Boosts = "boosts"
 
 func Room(id int64) string { return "/" + Rooms + "/" + strconv.FormatInt(id, 10) }
 

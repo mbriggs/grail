@@ -1,4 +1,4 @@
-package web
+package helpers
 
 import (
 	"maps"
@@ -10,7 +10,7 @@ import (
 
 var soundNames = strings.Join(slices.Sorted(maps.Keys(sounds)), " ")
 
-func (ApplicationHelper) SoundNames() string { return soundNames }
+func (MessageHelper) SoundNames() string { return soundNames }
 
 // A sound is the presentation of a built-in /play command. The original
 // message remains the source for editing, search and delivery to bots.
@@ -19,7 +19,7 @@ type sound struct {
 	Width, Height     int
 }
 
-func (ApplicationHelper) Sound(p chat.Post) sound {
+func (MessageHelper) Sound(p chat.Post) sound {
 	if p.Filename != "" {
 		return sound{}
 	}
@@ -34,7 +34,7 @@ func (ApplicationHelper) Sound(p chat.Post) sound {
 	return s
 }
 
-// Once Campfire app/models/sound.rb, 8a58768a38d3. See ../MIT-LICENSE.
+// Once Campfire app/models/sound.rb, 8a58768a38d3. See ../../MIT-LICENSE.
 var sounds = map[string]sound{
 	"56k":           {Image: "56k.webp", Width: 79, Height: 33},
 	"ballmer":       {Text: "developers!"},

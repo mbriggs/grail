@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -28,6 +29,7 @@ type ApplicationController struct {
 	web.Controller
 	web.ViewContent
 	ApplicationHelper
+	helpers.MessageHelper
 	web.Paths
 	DB          *sql.DB
 	destination *web.EncryptedCookie[string]

@@ -19,6 +19,8 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/webpush"
@@ -111,8 +113,8 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	message := room.Resources(paths.Messages, "id", Messages{RoomScoped: scoped}.actions())
 	message.Resource("attachment", Attachments{scoped}.actions())
 
-	post := root.Scope(boostParent + "/{message}")
-	post.Resources(boostResource, "id", Boosts{ApplicationController: base}.actions())
+	post := root.Scope(paths.BoostParent + "/{message}")
+	post.Resources(paths.Boosts, "id", Boosts{ApplicationController: base}.actions())
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
 
 	// grail:resources
@@ -125,16 +127,6 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 		forms.Resources(roomSegments[kind], "id", RoomForms{ApplicationController: base, Kind: kind}.actions())
 	}
 	return root, anchor, forms
-}
-
-func (r routes) botAPI(base ApplicationController) web.Routes {
-	api := web.NewRoutes(http.NewServeMux())
-	bots := BotMessages{BotAccess: BotAccess{DB: base.DB}, limit: base.FileLimit, uploads: r.uploads}
-	boosts := BotBoosts{BotAccess: bots.BotAccess}
-	api.Scope(paths.Rooms+"/{room}/{bot_key}").
-		Resources(paths.Messages, "message", bots.actions()).
-		Resources("boosts", "id", boosts.actions())
-	return api
 }
 
 //go:embed assets/*
@@ -236,7 +228,9 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	protect := func(next http.Handler) http.Handler {
 		return browserForms(next, uploads, config.FileLimit)
 	}
-	dynamic := web.BrowserRoutes(protect, r.botAPI(base), root, anchor, forms)
+	api := web.NewRoutes(http.NewServeMux())
+	bots.Register(api, db, base.FileLimit, uploads, files)
+	dynamic := web.BrowserRoutes(protect, api, root, anchor, forms)
 	public.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
 	return &Application{public, sockets}, nil
 }
@@ -255,7 +249,7 @@ func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.Att
 	handler = web.ErrorPages{NotFound: notFound, InternalServerError: serverError}.Handler(handler)
 	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
 	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
-	forms.MaxMultipartBytes = max(imageFormLimit, messageFormLimit(limit, chat.MaxMessageBody))
+	forms.MaxMultipartBytes = max(imageFormLimit, controllers.MessageFormLimit(limit, chat.MaxMessageBody))
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 		handler = policy.Handler(handler)
@@ -316,10 +310,9 @@ const (
 	banResource       = "ban"
 )
 
-func (ApplicationHelper) UserPath(id int64) string { return web.Paths(paths.UsersPath).Show(id) }
-func (ApplicationHelper) ProfilePath() string      { return profilePath }
-func (ApplicationHelper) SidebarPath() string      { return "/" + paths.Me + "/" + sidebarResource }
-func (ApplicationHelper) PushPath() string         { return paths.SubscriptionsPath }
+func (ApplicationHelper) ProfilePath() string { return profilePath }
+func (ApplicationHelper) SidebarPath() string { return "/" + paths.Me + "/" + sidebarResource }
+func (ApplicationHelper) PushPath() string    { return paths.SubscriptionsPath }
 
 const (
 	searchResource  = "searches"
@@ -339,20 +332,9 @@ func (ApplicationHelper) EmojiSuggestionsPath() string {
 	return "/" + suggestionScope + "/" + suggestEmojis
 }
 
-const boostParent = "messages"
-const boostResource = "boosts"
-
-func (ApplicationHelper) BoostPaths(message int64) web.Paths {
-	return web.Paths("/"+boostParent).Nested(message, boostResource)
-}
-
 const roomCollection web.Paths = "/" + paths.Rooms
 
 func (ApplicationHelper) RoomPath(id int64) string { return paths.Room(id) }
-
-func roomMessages(room int64) web.Paths {
-	return roomCollection.Nested(room, paths.Messages)
-}
 
 func (ApplicationHelper) DirectRoomsPath() string   { return string(roomPaths(chat.Direct)) }
 func (ApplicationHelper) NewDirectRoomPath() string { return roomPaths(chat.Direct).New() }

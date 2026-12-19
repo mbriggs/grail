@@ -16,10 +16,6 @@ func (c Attachments) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*Attachments]{Show: web.WithID((*Attachments).Show)})
 }
 
-func (h ApplicationHelper) AttachmentPath(post chat.Post) string {
-	return h.MessagePath(post) + "/attachment?file=" + post.FileID
-}
-
 func (c *Attachments) Show(ctx context.Context, id int64) (web.Response, error) {
 	query := c.Query
 	file := query.Get("file")

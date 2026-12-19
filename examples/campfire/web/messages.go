@@ -4,20 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"html/template"
-	"math"
 	"mime/multipart"
 	"net/http"
-	"net/url"
-	"strconv"
-	"strings"
 
-	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -35,14 +30,6 @@ type Messages struct {
 	ref       chat.MessageRef
 	format    string
 	EditError string
-}
-
-// Reserve space for multipart framing. Only browser uploads carry a caption.
-func messageFormLimit(limit chat.AttachmentLimit, caption int64) int64 {
-	if limit == 0 {
-		return math.MaxInt64
-	}
-	return int64(limit) + caption + (64 << 10)
 }
 
 type messageInput[F any] struct {
@@ -68,7 +55,7 @@ func readMessage(r *http.Request) (messageInput[*multipart.FileHeader], bool, er
 	return input, false, err
 }
 
-var messageCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
+var messageCard = web.Fragment[helpers.MessageHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
 var messageCards = rendercache.New()
 
 func (c *ApplicationController) MessageCards(posts []chat.Post) (template.HTML, error) {
@@ -80,12 +67,8 @@ var messageList = web.View[*Messages, []chat.Post]("messages/index.html.grail")
 const missingRoom web.View[*Messages, string] = "messages/unavailable.html.grail"
 const missingRoomStream web.View[ApplicationHelper, string] = "messages/unavailable_stream.html.grail"
 
-var appendPost = web.View[ApplicationHelper, chat.Post]("messages/create.html.grail")
-var replacePost = web.View[ApplicationHelper, chat.Post]("messages/update.html.grail")
-var removePost = web.View[ApplicationHelper, int64]("messages/destroy.html.grail")
-
 func messageViews(entries ...web.ViewBinding) *web.ViewSet {
-	return loadViews(append(entries, appendPost, replacePost, removePost)...)
+	return loadViews(append(entries, helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost)...)
 }
 
 // MessageStreams binds the three room events to one template revision.
@@ -99,18 +82,14 @@ type MessageStreams struct {
 func LoadMessageStreams() MessageStreams {
 	snapshot := messageViews().Snapshot()
 	return MessageStreams{
-		Append:  web.Renderer(snapshot, appendPost),
-		Replace: web.Renderer(snapshot, replacePost),
-		Remove:  web.Renderer(snapshot, removePost),
+		Append:  web.Renderer(snapshot, helpers.AppendPost),
+		Replace: web.Renderer(snapshot, helpers.ReplacePost),
+		Remove:  web.Renderer(snapshot, helpers.RemovePost),
 	}
 }
 
-func (ApplicationHelper) EditMessageFrame(id int64) string {
-	return "edit_message_" + strconv.FormatInt(id, 10)
-}
-
 var editMessage = web.Page("messages/edit", (*Messages).editor).InFrame(func(detail chat.MessageDetail) string {
-	return ApplicationHelper{}.EditMessageFrame(detail.Post.ID)
+	return helpers.MessageHelper{}.EditMessageFrame(detail.Post.ID)
 })
 
 func (c Messages) actions() web.Actions {
@@ -163,7 +142,7 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 
 func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	h := chat.History{Host: c.Request.Host, Room: c.roomID, Viewer: c.UserID}
-	if !historyCursor(c.Query, &h) {
+	if !controllers.HistoryCursor(c.Query, &h) {
 		return web.Head(400), nil
 	}
 	posts, err := h.Page(ctx, c.DB)
@@ -192,22 +171,6 @@ func (c *Messages) Edit(ctx context.Context) (web.Response, error) {
 	return permissionResult(editMessage.Run(c, ctx))
 }
 
-func (ApplicationHelper) UserTitle(name, bio string) string {
-	return accounts.UserTitle(name, bio)
-}
-
-func (ApplicationHelper) Permalink(post chat.Post) string {
-	return paths.AtMessage(post.RoomID, post.ID)
-}
-
-func (ApplicationHelper) MessagePath(post chat.Post) string {
-	return roomMessages(post.RoomID).Show(post.ID)
-}
-
-func (ApplicationHelper) EditMessagePath(post chat.Post) string {
-	return roomMessages(post.RoomID).Edit(post.ID)
-}
-
 func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Response, error) {
 	allowed, err := ref.CanEdit(ctx, db)
 	if err != nil {
@@ -219,23 +182,7 @@ func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Re
 	return nil, nil
 }
 
-type saveDraft func(context.Context, chat.Draft) (web.Response, error)
-
-func (save saveDraft) withFile(ctx context.Context, draft chat.Draft, part *multipart.FileHeader, limit chat.AttachmentLimit) (web.Response, error) {
-	if limit > 0 && part.Size > int64(limit) {
-		return attachmentTooLarge(limit), nil
-	}
-	file, err := storage.OpenUpload(part)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	draft.File = file
-	draft.Limit = int64(limit)
-	return save(ctx, draft)
-}
-
-func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response, error) {
+func (c *Messages) withDraft(ctx context.Context, save controllers.SaveDraft) (web.Response, error) {
 	r := c.Request
 	input, detach, err := readMessage(r)
 	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil && !detach {
@@ -265,11 +212,7 @@ func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response,
 			return c.unavailable(), nil
 		}
 	}
-	return save.withFile(ctx, draft, part, c.FileLimit)
-}
-
-func attachmentTooLarge(limit chat.AttachmentLimit) web.Response {
-	return web.RenderText("Attachment is larger than "+limit.Label(), 422)
+	return save.WithFile(ctx, draft, part, c.FileLimit)
 }
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {
@@ -278,7 +221,7 @@ func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 
 func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	draft.Host = c.Request.Host
-	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, web.Renderer(c, appendPost))
+	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, web.Renderer(c, helpers.AppendPost))
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
@@ -301,7 +244,7 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c, replacePost))
+	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c, helpers.ReplacePost))
 	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
 		detail, err := c.editor(ctx)
 		if err != nil {
@@ -311,11 +254,11 @@ func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response,
 		detail.Editor = draft.Body
 		return editMessage.Render(c, detail, http.StatusUnprocessableEntity), nil
 	}
-	return c.respond(payload, err, web.RedirectTo(roomMessages(c.roomID).Show(c.ref.ID), 302))
+	return c.respond(payload, err, web.RedirectTo(helpers.RoomMessages(c.roomID).Show(c.ref.ID), 302))
 }
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
-	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c, removePost))
+	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c, helpers.RemovePost))
 	return c.respond(payload, err, c.Redirect(roomCollection.Show(c.roomID)))
 }
 
@@ -327,32 +270,4 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 		return permissionResult(html, err)
 	}
 	return web.RenderTurboStream(payload, http.StatusOK), nil
-}
-
-func historyCursor(q url.Values, h *chat.History) bool {
-	if q.Has("around") {
-		value, err := params.Scalar[string](q["around"])
-		if err != nil || q.Has("before") || q.Has("after") {
-			return false
-		}
-		for token := range strings.SplitSeq(value, ",") {
-			id, err := strconv.ParseInt(token, 10, 64)
-			if err != nil || id <= 0 || len(h.Around) >= chat.HistoryPageSize {
-				return false
-			}
-			h.Around = append(h.Around, id)
-		}
-		return true
-	}
-	if q.Has("before") {
-		id, err := params.Scalar[int64](q["before"])
-		h.Before = id
-		return err == nil && id > 0 && !q.Has("after")
-	}
-	if q.Has("after") {
-		id, err := params.Scalar[int64](q["after"])
-		h.After = id
-		return err == nil && id > 0
-	}
-	return true
 }

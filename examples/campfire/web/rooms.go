@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
@@ -164,7 +165,7 @@ func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 	messages, _ := c.Alerts.TakeFor(c, c.Request, "/")
 	return timeline{
 		Timeline: page, ID: id, Anchor: anchor, OpenedAt: openedAt,
-		Stream: stream, Action: string(roomMessages(id)),
+		Stream: stream, Action: string(helpers.RoomMessages(id)),
 		feedback: messages, FileLimit: c.FileLimit,
 	}, nil
 }
