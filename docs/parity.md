@@ -769,7 +769,10 @@ blocks the second deletion while the first stays committed. The retry
 finishes after the restriction clears. The [Campfire worker](../examples/campfire/cmd/worker/report_test.go)
 and [generated worker](../cmd/grail/boot_test.go) log job identity without
 the invalid payload. Both generated shops start separate web and worker
-processes and exit cleanly on interrupt. [SQLite inventory](../examples/sqlite/queue_test.go)
+processes and exit cleanly on interrupt. [TestServerGroup](../cmd/grail/server_test.go)
+sends Ctrl-C to the whole process group through Campfire’s copy of the
+generated launcher and checks the exit status after both children drain.
+[SQLite inventory](../examples/sqlite/queue_test.go)
 tests completion, cancellation and a concurrent printer failure during shutdown.
 
 ### Application request tests

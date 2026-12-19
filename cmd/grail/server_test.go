@@ -74,14 +74,25 @@ func TestServerGroup(t *testing.T) {
 		}
 	})
 	for _, mode := range []string{"terminate", "terminal", "app", "worker", "ignored"} {
-		t.Run(mode, func(t *testing.T) { checkServerGroup(t, dir, mode) })
+		t.Run(mode, func(t *testing.T) { checkServerGroup(t, dir, mode, os.Args[0], "-test.run=^TestServerGroup$") })
 	}
+	// Include the Go tool process that receives Ctrl-C with the CLI.
+	t.Run("launcher", func(t *testing.T) {
+		root, err := filepath.Abs("../..")
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeTestModule(t, dir, "example.com/server", root)
+		if err := os.CopyFS(filepath.Join(dir, "bin"), os.DirFS("../../examples/campfire/bin")); err != nil {
+			t.Fatal(err)
+		}
+		checkServerGroup(t, dir, "terminal", "./bin/grail", "server", "--worker", "./jobs")
+	})
 }
 
-func checkServerGroup(t *testing.T, dir, mode string) {
+func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	args := []string{os.Args[0], "-test.run=^TestServerGroup$"}
 	if mode == "ignored" {
 		args = append([]string{"sh", "-c", `trap '' CHLD; exec "$@"`, "sh"}, args...)
 	}

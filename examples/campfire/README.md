@@ -130,7 +130,30 @@ before publishing a contact address.
 
 The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
-verification suite builds and runs it. Its launcher runs the local CLI.
+verification suite builds and runs it. Its generated `bin/grail` runs
+`go tool grail` from the checkout.
+
+## Try Campfire on a phone
+
+Register the administrator on loopback first. For a phone on your private
+network, use an HTTPS proxy that supports WebSocket upgrades. If the proxy
+connects from IPv4 loopback on a dedicated development machine, start
+Campfire with the following command.
+
+```sh
+GRAIL_TRUSTED_PROXIES=127.0.0.1/32 bin/grail server --worker ./cmd/worker
+```
+
+Point the proxy at `http://127.0.0.1:3000`. Preserve the external host and
+port, overwrite `X-Forwarded-Proto` with `https` and append the client IP
+to `X-Forwarded-For`. Use the proxy URL on both devices. Once proxy trust
+is enabled, direct requests from that address without forwarding headers
+receive a 400 except for the health endpoints.
+
+Check that the invitation URL starts with the same HTTPS host and port.
+Open a room on both devices and post from one. The other should receive
+the message without a refresh. See [touch input](#check-touch-input) for
+the keyboard and sharing checks. Stop the proxy when finished.
 
 ## Try a busy room locally
 
