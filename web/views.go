@@ -100,6 +100,19 @@ func (p PageAction[P, D]) WithoutLayout() PageAction[P, D] {
 	return p
 }
 
+// WantsFrame reports whether a single Turbo-Frame header matches id and
+// stages Vary: Turbo-Frame even on a miss. Use it during an action to
+// skip loading data outside the frame. Always authorize the content first.
+func (c *Controller) WantsFrame(id string) bool {
+	return wantsFrame(c, c.Request, id)
+}
+
+func wantsFrame(w HeaderWriter, r *http.Request, id string) bool {
+	vary(w.Header(), "Turbo-Frame")
+	frames := r.Header.Values("Turbo-Frame")
+	return id != "" && len(frames) == 1 && frames[0] == id
+}
+
 // InFrame skips the layout when a single Turbo-Frame header matches the
 // nonempty ID of the frame rendered by this page. The template supplies
 // the frame element. All responses vary on Turbo-Frame.
@@ -202,13 +215,9 @@ func renderHTML(c controller, path string, data any, status int, frameID *string
 			return errors.New("web: no views for this request")
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if frameID != nil {
-			vary(w.Header(), "Turbo-Frame")
-			frames := c.currentRequest().Header.Values("Turbo-Frame")
-			if len(frames) == 1 && *frameID != "" && frames[0] == *frameID {
-				w.WriteHeader(status)
-				return view.ExecuteBody(snapshot, w, path, c, data)
-			}
+		if frameID != nil && wantsFrame(w, c.currentRequest(), *frameID) {
+			w.WriteHeader(status)
+			return view.ExecuteBody(snapshot, w, path, c, data)
 		}
 		w.WriteHeader(status)
 		return snapshot.Execute(w, path, c, data)

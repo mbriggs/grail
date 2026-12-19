@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"html"
 	"log/slog"
+	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -37,6 +40,42 @@ func TestAccountVersion(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestAccountSettingsFrame(t *testing.T) {
+	db, admin, member := twoReaders(t)
+	pool, count := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(token string, partial bool, frames ...string) {
+		t.Helper()
+		client := signedIn(t, app, token)
+		r := httptest.NewRequest("GET", "/account/edit", nil)
+		for _, id := range frames {
+			r.Header.Add("Turbo-Frame", id)
+		}
+		count()
+		w := client.Do(r, 200)
+		queries := count()
+		body := w.Body.String()
+		t.Logf("frames %q, admin %t: %d bytes, %d queries", frames, token == admin, len(body), queries)
+		if !slices.Contains(w.Header().Values("Vary"), "Turbo-Frame") ||
+			strings.Contains(body, `id="settings"`) != (token == admin) ||
+			strings.Contains(body, `id="people_1"`) == partial ||
+			strings.Contains(body, "<!doctype html>") == partial {
+			t.Errorf("wrong settings response for %q", frames)
+		}
+		if partial && queries != 2 {
+			t.Errorf("expected session and settings reads, got %d", queries)
+		}
+	}
+	check(admin, true, "settings")
+	check(admin, false)
+	check(admin, false, "other")
+	check(admin, false, "settings", "settings")
+	check(member, false, "settings")
 }
 
 func TestAccountSwitches(t *testing.T) {

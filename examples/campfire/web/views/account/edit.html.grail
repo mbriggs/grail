@@ -23,25 +23,7 @@
 				<button class="btn btn--reversed center"><img src="/assets/check.svg" alt="" width="20" height="20"><span class="for-screen-reader">Save name</span></button>
 			</div>
 		{% end %}
-		<turbo-frame id="settings">
-			{% render "shared/alert", data.Alert %}
-			{% render "shared/notice", data.Notice %}
-			{% for option in view.Switches(data.AccountDetails) %}
-				<div class="margin-block-start pad-block pad-inline-double fill-shade border-radius">
-					{% render "shared/form", view.Submission(view.AccountPath(), "PATCH") do %}
-						<label class="flex align-center gap center">
-							<span class="flex-item-grow flex align-center gap txt-align-start"><img src="/assets/{{ option.Icon }}.svg" alt="" width="18" height="18" class="colorize--black">{{ option.Label }}</span>
-							<input type="hidden" name="account[{{ option.Field }}]" value="0">
-							<span class="switch">
-								<input class="switch__input" type="checkbox" name="account[{{ option.Field }}]" value="1" {% if option.Checked %}checked{% end %} data-auto-submit>
-								<span class="switch__btn round"></span>
-							</span>
-						</label>
-						<noscript><button>Save settings</button></noscript>
-					{% end %}
-				</div>
-			{% end %}
-		</turbo-frame>
+		{% render "account/settings", data %}
 	{% else %}
 		<figure class="center account-logo avatar txt-xx-large"><img src="{{ view.LogoControl().Source }}" alt="Account logo" width="96" height="96"></figure>
 		<h1 class="txt-x-large">{{ data.Name }}</h1>

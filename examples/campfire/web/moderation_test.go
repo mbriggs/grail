@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -189,6 +190,19 @@ func TestPeopleVisibility(t *testing.T) {
 		}
 		if strings.Contains(body, "Administrators") != (test.page == "") || strings.Count(body, "<li ") != test.count || strings.Contains(body, "@example.org") || strings.Contains(body, "private") {
 			t.Fatalf("unexpected directory on %s: %d", test.page, strings.Count(body, "<li "))
+		}
+	}
+	for _, frame := range []string{"people_2", "people_1", ""} {
+		r := httptest.NewRequest("GET", "/account/users?page=2", nil)
+		if frame != "" {
+			r.Header.Set("Turbo-Frame", frame)
+		}
+		w := admin.Do(r, 200)
+		body := w.Body.String()
+		if strings.Contains(body, "<!doctype html>") == (frame == "people_2") ||
+			!strings.Contains(body, `id="people_2"`) || strings.Count(body, ">Zed</strong>") != 1 ||
+			!slices.Contains(w.Header().Values("Vary"), "Turbo-Frame") {
+			t.Fatalf("directory frame %q: %d bytes, vary %q", frame, len(body), w.Header().Values("Vary"))
 		}
 	}
 	for _, path := range []string{"/account/users", "/account/edit"} {

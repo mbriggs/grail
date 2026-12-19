@@ -460,6 +460,33 @@ func TestPageInFrame(t *testing.T) {
 	check("b", nil, true)
 }
 
+func TestWantsFrame(t *testing.T) {
+	handler := web.HTMLOnly(web.Action(catalogController{}, func(c *catalogController, _ context.Context) (web.Response, error) {
+		if c.WantsFrame("") {
+			t.Error("empty target matched")
+		}
+		if c.WantsFrame("stock") {
+			return web.Head(204), nil
+		}
+		return web.Head(200), nil
+	}))
+	for _, headers := range [][]string{nil, {""}, {"Stock"}, {"stock", "stock"}, {"stock, other"}, {"stock"}} {
+		r := httptest.NewRequest("GET", "/", nil)
+		for _, id := range headers {
+			r.Header.Add("Turbo-Frame", id)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		want := 200
+		if len(headers) == 1 && headers[0] == "stock" {
+			want = 204
+		}
+		if w.Code != want || strings.Join(w.Header().Values("Vary"), ",") != "Accept,Turbo-Frame" {
+			t.Fatal(headers, w.Code, w.Header())
+		}
+	}
+}
+
 func TestTurboResponses(t *testing.T) {
 	const entry web.View[catalogHelper, renderValue] = "error.html.grail"
 	const prefix = `<turbo-stream action="replace" target="errors"><template>`

@@ -24,7 +24,9 @@ func (*PeopleController) Filters() web.Filters[*PeopleController] {
 
 func (c PeopleController) actions() web.Actions {
 	c.Heading = "People"
-	index := web.Page("account/people/index", (*PeopleController).Index)
+	index := web.Page("account/people/index", (*PeopleController).Index).InFrame(func(p accounts.PeoplePage) string {
+		return helpers.AccountHelper{}.PeopleFrame(p.Page)
+	})
 	show := web.Page("account/people/show", web.WithID((*PeopleController).Show))
 	c.LoadViews(index, show)
 	return web.BindActions(c, web.Methods[*PeopleController]{

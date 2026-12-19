@@ -1,4 +1,4 @@
-<turbo-frame id="people_{{ data.Page }}" target="_top">
+<turbo-frame id="{{ view.PeopleFrame(data.Page) }}" target="_top">
 	{% if len(data.Admins) > 0 %}
 		<h2 class="for-screen-reader">Administrators</h2>
 		<ul class="flex flex-column gap margin-none pad" role="list">
@@ -15,7 +15,7 @@
 		</ul>
 	{% end %}
 	{% if data.Next != 0 %}
-		<turbo-frame id="people_{{ data.Next }}" target="_top" class="flex flex-column" loading="lazy" src="{{ view.PeoplePath() }}?page={{ data.Next }}">
+		<turbo-frame id="{{ view.PeopleFrame(data.Next) }}" target="_top" class="flex flex-column" loading="lazy" src="{{ view.PeoplePath() }}?page={{ data.Next }}">
 			<a href="{{ view.PeoplePath() }}?page={{ data.Next }}">Next page</a>
 		</turbo-frame>
 	{% end %}

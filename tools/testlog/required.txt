@@ -16,6 +16,7 @@ github.com/mbriggs/grail/web.TestPageSnapshot
 github.com/mbriggs/grail/web.TestPrivateView
 github.com/mbriggs/grail/web.TestPageWithoutLayout
 github.com/mbriggs/grail/web.TestPageInFrame
+github.com/mbriggs/grail/web.TestWantsFrame
 github.com/mbriggs/grail/web.TestScriptPolicy
 github.com/mbriggs/grail/web.TestAssetSnapshot
 github.com/mbriggs/grail/web.TestAssetVersion
@@ -766,6 +767,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestAccountSelfRemoval
 github.com/mbriggs/grail/examples/campfire/web.TestAccountLogo
 github.com/mbriggs/grail/examples/campfire/web.TestAccountMembers
 github.com/mbriggs/grail/examples/campfire/web.TestAccountSwitches
+github.com/mbriggs/grail/examples/campfire/web.TestAccountSettingsFrame
 github.com/mbriggs/grail/examples/campfire/web.TestAccountVersion
 github.com/mbriggs/grail/examples/campfire/web.TestRequestReport
 github.com/mbriggs/grail/examples/campfire/web.TestModeration

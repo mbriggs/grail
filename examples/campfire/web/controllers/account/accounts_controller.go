@@ -23,11 +23,15 @@ func (*AccountsController) Filters() web.Filters[*AccountsController] {
 	return web.Filters[*AccountsController]{{Before: (*AccountsController).requireAdmin, Only: []string{"Update"}}}
 }
 
+const (
+	accountEdit     web.View[*AccountsController, accountPage] = "account/edit.html.grail"
+	accountSettings web.View[*AccountsController, accountPage] = "account/_settings.html.grail"
+)
+
 func (c AccountsController) actions() web.Actions {
 	c.Heading = "Account settings"
-	edit := web.Page("account/edit", (*AccountsController).Edit)
-	c.LoadViews(edit)
-	return web.BindActions(c, web.Methods[*AccountsController]{Edit: edit.Run, Update: (*AccountsController).Update}, web.HTMLOnly)
+	c.LoadViews(web.WithLayout(accountEdit, "layouts/application"), accountSettings)
+	return web.BindActions(c, web.Methods[*AccountsController]{Edit: (*AccountsController).Edit, Update: (*AccountsController).Update}, web.HTMLOnly)
 }
 
 type accountPage struct {
@@ -46,21 +50,25 @@ func (c *AccountsController) LogoControl() helpers.PhotoControl {
 	return control
 }
 
-func (c *AccountsController) Edit(ctx context.Context) (accountPage, error) {
+func (c *AccountsController) Edit(ctx context.Context) (web.Response, error) {
 	page, err := controllers.PageNumber(c.Query)
 	if err != nil {
-		return accountPage{}, err
+		return nil, err
 	}
 	details, err := c.Viewer.AccountSettings(ctx, c.DB)
 	if err != nil {
-		return accountPage{}, err
+		return nil, err
 	}
-	back, err := c.BackToRoom(ctx)
+	data := accountPage{AccountDetails: details, Feedback: c.Feedback()}
+	if c.WantsFrame("settings") && details.Admin {
+		return web.RenderView(c, accountSettings, data, 200), nil
+	}
+	data.Back, err = c.BackToRoom(ctx)
 	if err != nil {
-		return accountPage{}, err
+		return nil, err
 	}
-	people, err := c.Viewer.People(ctx, c.DB, page, true)
-	return accountPage{Back: back, AccountDetails: details, Feedback: c.Feedback(), People: people}, err
+	data.People, err = c.Viewer.People(ctx, c.DB, page, true)
+	return web.RenderView(c, accountEdit, data, 200), err
 }
 
 type setting = model.Field[accounts.Settings, bool]

@@ -34,7 +34,11 @@ try {
     const field = fields[index]
     const key = await field.getAttribute("name")
     const saving = page.waitForRequest(r=>r.method()==="POST" && r.url()===url+"/account")
+    const updated = page.waitForResponse(r=>r.request().method()==="GET" && r.url()===url+"/account/edit")
     await toggleSetting(field)
+    const html = await (await updated).text()
+    assert.match(html, /<turbo-frame id="settings">/)
+    assert.doesNotMatch(html, /id="people_1"/)
     expected[index] = !expected[index]
     const values = new URLSearchParams((await saving).postData())
     assert.deepEqual(values.getAll(key),expected[index] ? ["0","1"] : ["0"])

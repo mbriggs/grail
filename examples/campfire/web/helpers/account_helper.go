@@ -1,6 +1,8 @@
 package helpers
 
 import (
+	"strconv"
+
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/web"
 )
@@ -12,6 +14,8 @@ func (AccountHelper) AccountPath() string { return paths.AccountPath }
 func (AccountHelper) EditAccountPath() string { return paths.EditAccount }
 
 func (AccountHelper) PeoplePath() string { return "/" + paths.People }
+
+func (AccountHelper) PeopleFrame(page int64) string { return "people_" + strconv.FormatInt(page, 10) }
 
 func (AccountHelper) BotsPath() string { return "/" + paths.Bots }
 

@@ -843,6 +843,22 @@ vary on `Turbo-Frame`. A single header matching the nonempty ID skips
 the layout. Other requests keep the full page. Keep required hidden
 inputs in the form itself, since the layout head is absent in a frame.
 
+When a frame needs only part of the page data, check `c.WantsFrame`
+before loading the rest. [Campfire’s account editor](../examples/campfire/web/controllers/account/accounts_controller.go)
+reads the current permissions and settings first. It can then return the
+same partial the full page uses and skip the directory query.
+
+```go
+if c.WantsFrame("settings") && details.Admin {
+    return web.RenderView(c, accountSettings, data, 200), nil
+}
+```
+
+Register the partial alongside the page in `LoadViews`. Call
+`WantsFrame` on both paths so responses vary on `Turbo-Frame`.
+The caller controls that header. Check permissions independently.
+Use `InFrame` alone when only the layout changes.
+
 In `products/show.html.grail`, `{{ data.Name }}` reads the product.
 Use `view` for the controller and its embedded helpers. Compare a string
 with a literal using `{% if field.Kind == "email" %}` or `!=`. Grail checks

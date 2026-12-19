@@ -184,6 +184,32 @@ from 94,539,778 to 94,646,978 bytes with `-buildvcs=false`. Build time
 remains unmeasured. The extra calls let the browser, server and worker
 follow the same route change.
 
+### Refreshing one account setting
+
+Rails Campfire loads the account and directory in `AccountsController#edit`.
+Turbo Rails selects a minimal layout after reading `Turbo-Frame`. Grail’s
+`InFrame` does enough for [directory pagination](../../examples/campfire/web/controllers/account/people_controller.go).
+For a switch, the costly part was loading and rendering 500 members.
+[Edit](../../examples/campfire/web/controllers/account/accounts_controller.go)
+now checks `c.WantsFrame("settings") && details.Admin` before loading
+either the last room or the directory. The full page and the frame use
+one partial. A generated SQLite shop used the same check to return a
+stock count before listing products.
+
+Against `353aad83`, a settings GET with 500 members dropped from four
+queries to two, 755,328 response bytes to 2,904 and 86,352 allocations
+to 460. A full visit still used four queries and about 86,300 allocations
+(15 iterations each, Go 1.27.5 arm64). One optional method added nine net
+framework lines and 27 test lines. The two Campfire changes added 14 Go
+lines and one partial extracted from the page. Generated code is unchanged.
+The web archive grew 6,272 bytes. The account and application web archives
+combined shrank 31,852 bytes. Build time was unmeasured.
+
+Chromium checked all 16 switch combinations, three directory pages and
+navigation without JavaScript. A member requesting the settings frame
+still receives the ordinary member page. Accepting repeated frame headers
+broke both web tests. The Rails account suites passed 73 tests and 315 assertions.
+
 ### Worker links and route declarations
 
 Rails derives named helpers from `RouteSet`. Journey escapes each segment.
