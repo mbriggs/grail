@@ -36,9 +36,6 @@ type PeoplePage struct {
 	Page, Next      int64
 }
 
-func (p PeoplePage) HasAdmins() bool  { return len(p.Admins) > 0 }
-func (p PeoplePage) HasMembers() bool { return len(p.Members) > 0 }
-
 func (v Viewer) People(ctx context.Context, db *sql.DB, page int64) (PeoplePage, error) {
 	const size = 500
 	// Count only members towards the page size. Read both groups from one

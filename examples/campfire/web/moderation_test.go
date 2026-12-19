@@ -177,6 +177,9 @@ func TestPeopleVisibility(t *testing.T) {
 		{admin, "", 501, true}, {admin, "?page=2", 1, false}, {member, "", 501, false}, {member, "?page=2", 0, false},
 	} {
 		body := test.client.Get("/account/users"+test.page, 200).Body.String()
+		if strings.Contains(body, ">Members</h2>") != (test.page == "") {
+			t.Fatalf("expected a single members heading on the first page, got page %q", test.page)
+		}
 		if strings.Contains(body, `loading="lazy" src="/account/users?page=`) != test.next || strings.Contains(body, "Next page") != test.next {
 			t.Fatalf("unexpected pagination on %s", test.page)
 		}
@@ -353,8 +356,12 @@ func TestAccountSelfRemoval(t *testing.T) {
 		t.Fatal("wrong redirect after self-removal")
 	}
 	admin.Get(edit, 302)
-	if html := otherAdmin.Get(edit, 200).Body.String(); strings.Contains(html, `href="/users/1"`) || !strings.Contains(html, "Account name") {
+	html := otherAdmin.Get(edit, 200).Body.String()
+	if strings.Contains(html, `href="/users/1"`) || !strings.Contains(html, "Account name") {
 		t.Fatal("expected only the surviving administrator")
+	}
+	if !strings.Contains(html, ">Administrators</h2>") || strings.Contains(html, ">Members</h2>") {
+		t.Fatal("expected only the administrators heading after the last member was promoted")
 	}
 }
 

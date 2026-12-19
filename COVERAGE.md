@@ -6268,12 +6268,13 @@ information in an overlay accepted a colliding name and failed the test.
 
 [Account membership](examples/campfire/web/moderation_test.go) checks role
 changes, rollback on losing the last administrator, session revocation,
-direct history and reuse of a removed member’s email. Twelve Once tests
-passed 60 assertions across membership and account settings. Grail also rejects unknown roles and protects the
-last administrator even on direct requests. Chromium checks that one
-administrator and 1,001 distinct members appear across three lazy frames
-and that the next page works without JavaScript. Once replaces a stream
-placeholder. Grail serves the same HTML page to frames and ordinary links.
+direct history and reuse of a removed member’s email. The Rails account
+and membership controllers passed 13 tests with 65 assertions. Grail
+rejects unknown roles and protects the last administrator. The
+[directory](examples/campfire/web/templates/people/_directory.html.grail)
+checks loaded lists with `len` for the divider and headings. Chromium
+checks one administrator and 1,001 distinct members across three lazy
+frames. The same HTML supports ordinary links without JavaScript.
 Counting administrators toward the 500-member limit in a Go overlay made
 the first page lose one member and failed TestPeopleVisibility.
 
