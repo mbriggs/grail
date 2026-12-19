@@ -430,7 +430,7 @@ func TestPushWorkerShutdown(t *testing.T) {
 }
 
 func TestPushDeviceFailures(t *testing.T) {
-	for _, mode := range []string{"same error", "panic"} {
+	for _, mode := range []string{"same error", "panic", "expired"} {
 		t.Run(mode, func(t *testing.T) {
 			db, _ := presenceDB(t)
 			if _, err := db.Exec(`UPDATE memberships SET involvement='everything';
@@ -453,8 +453,11 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 					successful.Add(1)
 					return nil
 				}
-				if mode == "panic" {
+				switch mode {
+				case "panic":
 					panic("private-device")
+				case "expired":
+					return webpush.ErrExpired
 				}
 				return accounts.ErrPushEndpoint
 			})
@@ -463,8 +466,19 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 					t.Fatal(ok, err)
 				}
 			}
-			if successful.Load() != 1 || failures.Load() != 2 {
-				t.Fatalf("successful deliveries %d, failure reports %d", successful.Load(), failures.Load())
+			if successful.Load() != 1 {
+				t.Fatalf("successful deliveries %d", successful.Load())
+			}
+			devices, err := accounts.Devices(1).All(ctx, db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "expired" {
+				if failures.Load() != 0 || len(devices) != 1 || devices[0].Endpoint != "ok" {
+					t.Fatalf("after expiry got %d reports and %d devices, want only the working device", failures.Load(), len(devices))
+				}
+			} else if failures.Load() != 2 || len(devices) != 3 {
+				t.Fatalf("got %d reports and %d devices, want two reports and all three devices", failures.Load(), len(devices))
 			}
 		})
 	}

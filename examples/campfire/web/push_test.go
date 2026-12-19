@@ -1,8 +1,10 @@
 package web_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,6 +15,9 @@ import (
 )
 
 func TestPushSubscriptions(t *testing.T) {
+	t.Run("register", func(t *testing.T) { registerPush(t, false) })
+	t.Run("refresh", func(t *testing.T) { registerPush(t, true) })
+
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(db)
 	if err != nil {
@@ -77,4 +82,55 @@ func TestPushSubscriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	send(`{"push_subscription":{"endpoint":"https://example.org/new"}}`, 303)
+}
+
+// A session can end between the controller filter and the write. Hold
+// registration at the same point as Once's subscription.valid? tests.
+func registerPush(t *testing.T, existing bool) {
+	db, token, _ := twoReaders(t)
+	logout := false
+	app, err := web.RoutesWithPushLookup(db, func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+		if logout {
+			if err := accounts.SignOut(ctx, db, token, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const endpoint = "https://fcm.googleapis.com/fcm/send/device"
+	fields := url.Values{
+		"authenticity_token":            {webtest.Token(t, client.Get("/users/me/profile", 200))},
+		"push_subscription[endpoint]":   {endpoint},
+		"push_subscription[p256dh_key]": {"123"},
+		"push_subscription[auth_key]":   {"456"},
+	}
+	submit := func(agent string, status int) {
+		t.Helper()
+		r := webtest.Form(t, "POST", "/users/me/push_subscriptions", fields)
+		r.Header.Set("User-Agent", agent)
+		client.Do(r, status)
+	}
+	var refreshed int64
+	if existing {
+		submit("first", 200)
+		if _, err := db.Exec("UPDATE push_subscriptions SET updated_at=1"); err != nil {
+			t.Fatal(err)
+		}
+		submit("second", 200)
+		device, err := accounts.PushSubscriptions.Sole(t.Context(), db)
+		if err != nil || device.UserID != 1 || device.Endpoint != endpoint || device.AuthKey != "456" || device.P256dhKey != "123" || device.UserAgent != "first" || device.UpdatedAt <= 1 {
+			t.Fatal("registration or refresh lost device fields", err)
+		}
+		refreshed = device.UpdatedAt
+	}
+	logout = true
+	submit("late", 401)
+	rows, err := accounts.PushSubscriptions.All(t.Context(), db)
+	if err != nil || existing && (len(rows) != 1 || rows[0].UpdatedAt != refreshed) || !existing && len(rows) != 0 {
+		t.Fatal("signed-out request changed subscriptions", err)
+	}
 }

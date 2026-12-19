@@ -331,7 +331,14 @@ func TestWebhookFailureLog(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewJSONHandler(&buf, nil))
 		ctx := report.WithSubscriber(t.Context(), "log", report.Log(logger, "webhook_failure"))
-		_, err := webhookFailure(ctx, &url.Error{Op: "POST", URL: "https://private/path", Err: tc.cause})
+		reply, err := webhookFailure(ctx, &url.Error{Op: "POST", URL: "https://private/path", Err: tc.cause})
+		want := "Failed to respond"
+		if tc.want == "timeout" {
+			want = "Failed to respond within 7 seconds"
+		}
+		if reply.Body != want {
+			t.Errorf("%s reply = %q, want %q", tc.want, reply.Body, want)
+		}
 		var event struct {
 			Reason string `json:"webhook_failure"`
 		}

@@ -6226,8 +6226,11 @@ failed TestPushRegistration. Once passed 147 assertions in 45 subscription
 and session cases. [Chromium](examples/campfire/web/testdata/push.mjs) stubs
 the browser subscription and registration response, then submits a real
 logout. Synchronous resubmission after an immediately resolved unsubscribe
-lost that request. The separate HTTP tests cover rejected registrations,
-account scoping and deletion. At 1280 and 375 pixels, Chromium checks
+lost that request. [HTTP tests](examples/campfire/web/push_test.go) cover device fields,
+account scoping and deletion. Signing out during DNS returns 401 on both
+insert and refresh. Returning 422 or retaining two expired devices in a
+mixed delivery failed the respective tests. Once passed 62 push and bot
+cases with 195 assertions. Grail passed 28 targeted tests under race. At 1280 and 375 pixels, Chromium checks
 keyboard focus and long endpoints. The Once and Grail panels show the
 saved browser and version. Grail labels Macintosh as macOS to match
 installation help. TestWelcome checks return links after access changes.
