@@ -1,12 +1,20 @@
 {% if data.URL == "/" %}
 	<section class="hero">
 		<div>
-			<p class="kicker">Grail for Go</p>
 			<h1>From SQL to a working web app.</h1>
 			<p class="lede">Write your schema in SQL. Grail generates typed Go records and connects them to HTML forms, background jobs and live updates.</p>
-			<a class="button" href="/guides/getting-started">Build your first app →</a>
+			<a class="button" href="/guides/getting-started">Build your first app <svg aria-hidden="true" width="22" height="20" viewBox="0 0 22 20"><path d="M1 10h19m-7-7 7 7-7 7"/></svg></a>
 		</div>
-		<div class="figure">
+		<div class="figure" aria-hidden="true">
+			<svg viewBox="-210 -210 420 420" focusable="false">
+				<circle r="197"/>
+				<circle r="188"/>
+				<circle r="154"/>
+				<path d="M0-208Q1-198 11-197Q1-196 0-186Q-1-196-11-197Q-1-198 0-208Z
+					M0 208Q1 198 11 197Q1 196 0 186Q-1 196-11 197Q-1 198 0 208Z
+					M-208 0Q-198 1-197 11Q-196 1-186 0Q-196-1-197-11Q-198-1-208 0Z
+					M208 0Q198 1 197 11Q196 1 186 0Q196-1 197-11Q198-1 208 0Z"/>
+			</svg>
 			<img class="on-light" src="{{ view.Asset("display-light.svg") }}" alt="" width="188" height="240">
 			<img class="on-dark" src="{{ view.Asset("display-dark.svg") }}" alt="" width="188" height="240">
 		</div>

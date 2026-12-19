@@ -35,6 +35,7 @@ export async function readSite(browser, origin) {
         (block.scrollWidth > block.clientWidth) === (block.tabIndex === 0) &&
         block.previousElementSibling.querySelector("button").getAttribute("aria-pressed") === String(innerWidth <= 760)))
       assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),path+" at "+width)
+      if (path==="/") assert.equal(await page.locator(".figure img:visible").count(),1,"homepage chalice at "+width)
       if (process.env.GRAIL_AXE && width===360) await checkAccessibility(page,path,"dark")
     }
     if (process.env.GRAIL_AXE) {

@@ -38,15 +38,22 @@ h3{font-size:1.35rem}
 .kicker{margin:0 0 1.25rem}
 .lede{font-size:1.26rem;line-height:1.55;color:var(--muted);margin:1.2rem 0 2rem;max-width:58ch}
 .hero,.directory{max-width:1100px;margin:0 auto;padding:5vw 0}
-.hero{display:grid;grid-template-columns:1.4fr 1fr;gap:6%;align-items:center;border-bottom:1px solid var(--rule)}
+body:has(.hero) :is(.bar,footer){max-width:1100px}
+.hero{display:grid;grid-template-columns:1.4fr 1fr;gap:6%;align-items:center;padding:clamp(3rem,5vw,6rem) 0}
 .hero h1{font-size:clamp(2.75rem,6vw,5rem);line-height:1.06;letter-spacing:-.035em}
-.hero .button{display:inline-block;background:var(--accent);color:var(--bg);padding:.8rem 1.3rem;border-radius:.5rem;font-weight:600}
+.hero .lede{max-width:47ch;text-wrap:pretty}
+.hero .button{display:inline-flex;align-items:center;gap:1.2rem;background:var(--accent);color:var(--bg);padding:.8rem 1.3rem;border-radius:.5rem;font-weight:600}
 .hero .button:hover{background:var(--warm)}
-.figure{display:grid;place-items:center;aspect-ratio:1;border:1px solid var(--rule);border-radius:50%}
-.figure::before,.figure img{grid-area:1/1}
-.figure::before{content:"";width:85%;aspect-ratio:1;border:1px solid var(--rule);border-radius:50%}
+.hero .button svg{transition:transform .18s ease-out}
+@media(prefers-reduced-motion:no-preference){.hero .button:hover svg{transform:translateX(4px)}}
+.figure{display:grid;place-items:center;aspect-ratio:1;color:var(--gold)}
+.figure svg,.figure img{grid-area:1/1}
+.figure svg{width:100%;stroke-width:1}
+.figure circle{opacity:.48}
+.figure circle:nth-child(2){opacity:.25}
+.figure path{stroke:none;fill:currentColor}
 /* The cup occupies the first 188 units of the display wordmark. */
-.figure img{width:34%;height:auto;aspect-ratio:188/240;object-fit:cover;object-position:left}
+.figure img{width:36%;height:auto;aspect-ratio:188/240;object-fit:cover;object-position:left}
 .directory h2{margin:0 0 2rem}
 .row{display:grid;grid-template-columns:18% 1fr 24px;align-items:baseline;gap:1rem;border-top:1px solid var(--rule);padding:1.6rem .5rem;color:var(--muted)}
 .row strong{display:block;font:700 1.55rem/1.2 var(--heading);color:var(--ink);letter-spacing:-.02em;margin-bottom:.35rem}
@@ -93,7 +100,7 @@ dialog a:hover{background:var(--tint)}small{display:block;color:var(--muted)}
  kbd{display:none}
 }
 @media(max-width:760px){
- .reader{display:block;padding:2rem 0}.chapters,.figure,kbd{display:none}
+ .reader{display:block;padding:2rem 0}.chapters,kbd{display:none}
  .hero,.directory{display:block;padding:3rem 0}
  .bar{height:auto;min-height:74px;flex-wrap:wrap;gap:.3rem;padding:.65rem 0}
  .bar nav{order:3;width:100%;margin:.7rem 0 0;gap:.5rem 1.35rem}
@@ -113,3 +120,18 @@ dialog a:hover{background:var(--tint)}small{display:block;color:var(--muted)}
 .topic .row:first-child{border-top:0}
 .chapters .kicker{font:700 1.2rem/1.25 var(--heading);letter-spacing:normal;text-transform:none;color:var(--ink);margin:1.3rem .8rem .25rem}
 @media(max-width:760px){.topic{display:block}.topic h2{margin-bottom:0}.topic .row{padding:1.2rem 0}}
+.hero + .directory{padding-top:0}
+.hero + .directory .topics{border-top:1px solid var(--gold);justify-content:space-between;gap:.25rem 1rem;margin:0;padding:1rem 0}
+.hero + .directory .topics a{display:flex;align-items:center;gap:.65rem;padding:.5rem 0;font-weight:500;text-decoration:none}
+.hero + .directory .topics a::after{content:"";width:.38rem;height:.38rem;border:solid var(--warm);border-width:0 1.5px 1.5px 0;transform:translateY(-.1rem) rotate(45deg)}
+.hero + .directory .topics a:hover{text-decoration:underline}
+@media(max-width:960px){
+ .hero + .directory .topics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ .hero{display:flex;flex-direction:column-reverse;gap:1rem;text-align:center;padding:1.75rem 0 2.5rem}
+ .hero .figure{width:clamp(8rem,36vw,11rem)}
+ .hero h1{font-size:clamp(2.25rem,10vw,3.4rem);margin:0}
+ .hero .lede{margin:1rem auto 1.5rem;text-wrap:balance}
+ .hero + .directory .topics{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9rem,30%)),1fr))}
+}
