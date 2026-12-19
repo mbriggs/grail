@@ -66,7 +66,7 @@ func (h Handler) PerformOne(ctx context.Context, db *sql.DB) (bool, error) {
 		return false, ErrSchedule
 	}
 	polled := time.Now()
-	c, err := (Selector{claimSQL, h.Queue}).Take(ctx, db, h.Promote)
+	c, err := single(h.Queue).Take(ctx, db, h.Promote)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

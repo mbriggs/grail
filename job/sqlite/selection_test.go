@@ -8,7 +8,53 @@ import (
 
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
 )
+
+func TestIdleClaimsLeaveWriterFree(t *testing.T) {
+	ctx := t.Context()
+	db, _ := openQueue(t)
+	reader, calls := testdb.SQLiteQueries(t, db)
+	_, err := reader.Exec("PRAGMA busy_timeout=0")
+	mustOK(t, err)
+	const labels Queue[int] = "labels"
+	const mail Queue[int] = "mail"
+	mustOK(t, Queue[int]("unrelated").Enqueue(ctx, db, 1))
+	mustOK(t, mail.Enqueue(ctx, db, 2))
+	mustOK(t, mail.Pause(ctx, db))
+	var delivered []int
+	handle := func(_ context.Context, _ int64, value int) error {
+		delivered = append(delivered, value)
+		return nil
+	}
+	selected, err := Select(reader, nil, Runner[int]{Queue: mail}.Handle(handle), Runner[int]{Queue: labels}.Handle(handle))
+	mustOK(t, err)
+	single := labels.Poll(reader, handle)
+
+	// These jobs belong to the writer until it commits. Unrelated and
+	// paused jobs must not send either poller into a write transaction.
+	tx, err := db.BeginTx(ctx, nil)
+	mustOK(t, err)
+	defer tx.Rollback()
+	mustOK(t, labels.Enqueue(ctx, tx, 3))
+	mustOK(t, labels.Enqueue(ctx, tx, 4))
+	for name, poll := range map[string]job.Poll{"single": single, "selected": selected} {
+		calls()
+		worked, err := poll(ctx)
+		if n := calls(); worked || err != nil || n != 1 {
+			t.Errorf("%s idle poll: worked=%v calls=%d err=%v", name, worked, n, err)
+		}
+	}
+	mustOK(t, tx.Commit())
+	for _, poll := range []job.Poll{selected, single} {
+		if worked, err := poll(ctx); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+	}
+	if len(delivered) != 2 || delivered[0] != 3 || delivered[1] != 4 {
+		t.Fatal(delivered)
+	}
+}
 
 func TestSelectedClaims(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

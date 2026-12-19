@@ -143,9 +143,15 @@ const claimUpdate = `UPDATE grail_jobs_pending
  SET token=?, attempts=attempts+1, available_at=` + deadline + `
  WHERE id=`
 
-const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE queue=?3) AND EXISTS(
-   SELECT 1 FROM grail_jobs_pending INDEXED BY grail_jobs_ready
-   WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `)
+// A ready row may have a live claim. Keep its deadline check in the
+// UPDATE so the writer decides expiry even during a competing acknowledgement.
+const unpaused = `NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE queue=?3)`
+const readyRows = `SELECT 1 FROM grail_jobs_pending INDEXED BY grail_jobs_ready
+   WHERE queue=?3 AND failed_at IS NULL AND admission='ready'`
+
+const readyQueue = unpaused + " AND EXISTS(" + readyRows + ")"
+
+const candidate = `CASE WHEN ` + unpaused + ` AND EXISTS(` + readyRows + ` AND available_at<=` + now + `)
  THEN coalesce(
    (SELECT id FROM (SELECT id,priority,available_at FROM grail_jobs_pending INDEXED BY grail_jobs_priority
      WHERE queue=?3 AND failed_at IS NULL AND admission='ready' ORDER BY priority,id LIMIT 128)
@@ -172,7 +178,7 @@ func (c *Claim) scan(row *sql.Row) error {
 // A due job among the first 128 in priority order beats every later
 // candidate. Otherwise select the best due job from the time index.
 func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
-	return (Selector{claimSQL, queue}).Take(ctx, db, nil)
+	return single(queue).Take(ctx, db, nil)
 }
 
 var ErrLost = jobrun.ErrClaimLost
@@ -215,6 +221,11 @@ func (c Claim) apply(ctx context.Context, tx writer, statement string, args ...a
 type Selector struct {
 	query string
 	names string
+	probe string
+}
+
+func single(queue string) Selector {
+	return Selector{claimSQL, queue, dispatchProbe + "," + readyQueue}
 }
 
 func NewSelector(names []string, global bool) (Selector, error) {
@@ -229,11 +240,13 @@ func NewSelector(names []string, global bool) (Selector, error) {
 	query := claimUpdate + `(SELECT p.id FROM json_each(?3) AS selected
  CROSS JOIN grail_jobs_pending AS p ON p.id=` + strings.ReplaceAll(candidate, "?3", "selected.value") +
 		" ORDER BY " + order + " LIMIT 1)" + returning
-	return Selector{query, string(encoded)}, nil
+	probe := dispatchProbe + ",EXISTS(SELECT 1 FROM json_each(?3) AS selected WHERE " +
+		strings.ReplaceAll(readyQueue, "?3", "selected.value") + ")"
+	return Selector{query, string(encoded), probe}, nil
 }
 
 func (s Selector) Take(ctx context.Context, db *sql.DB, promote func(Promotion)) (Claim, error) {
-	if err := dispatch(ctx, db, promote); err != nil {
+	if err := s.dispatch(ctx, db, promote); err != nil {
 		return Claim{}, err
 	}
 	c := Claim{token: rand.Text()}

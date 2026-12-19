@@ -23,11 +23,11 @@ func TestDispatchSnapshots(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1"); err != nil {
 		t.Fatal(err)
 	}
-	a, err := plan(ctx, db, "", 3, false)
+	a, err := plan(ctx, db, "", 3, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := plan(ctx, other, "print", 3, false)
+	b, err := plan(ctx, other, "print", 3, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestDispatchRenewal(t *testing.T) {
 	if err := c.Renew(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
-	p, err := plan(ctx, other, "", 1, true)
+	p, err := plan(ctx, other, "", 1, true, nil)
 	if err != nil || len(p.holders) != 1 || p.holders[0] != c.ID {
 		t.Fatal(p, err)
 	}

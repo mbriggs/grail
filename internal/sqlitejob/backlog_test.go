@@ -31,12 +31,21 @@ func TestClaimPlan(t *testing.T) {
 			}
 		}
 	}
+	probe := func(s Selector) {
+		t.Helper()
+		plan := testdb.SQLitePlan(t, db, s.probe, "", false, s.names)
+		if !strings.Contains(plan, "SEARCH") || !strings.Contains(plan, "grail_jobs_ready (queue=?") {
+			t.Fatal(plan)
+		}
+	}
+	probe(single("labels"))
 	check(claimSQL, "labels", false)
 	for _, global := range []bool{true, false} {
 		sel, err := NewSelector([]string{"labels", "mail", "reports"}, global)
 		if err != nil {
 			t.Fatal(err)
 		}
+		probe(sel)
 		check(sel.query, sel.names, true)
 	}
 }

@@ -27,15 +27,22 @@ const releasePage = `UPDATE grail_jobs_pending AS h SET admission='blocked',toke
 type page struct {
 	promote            func(Promotion)
 	queue              string
+	ready              bool
 	cutoff             int64
 	scheduled, holders []int64
 }
 
 // Workers drain the schedules due at the initial probe, in bounded writer
 // turns. A standalone dispatcher takes just one page per call.
-func dispatch(ctx context.Context, db *sql.DB, promote func(Promotion)) error {
+func (s Selector) dispatch(ctx context.Context, db *sql.DB, promote func(Promotion)) error {
 	const size = 500
-	p, err := plan(ctx, db, "", size, false)
+	p, err := plan(ctx, db, "", size, false, &s)
+	// An admission or release can make a job eligible during this poll.
+	// Otherwise an empty snapshot needs no writer. The UPDATE still
+	// rechecks eligibility and chooses the winner under the write lock.
+	if err == nil && !p.ready && len(p.scheduled) == 0 && len(p.holders) == 0 {
+		return sql.ErrNoRows
+	}
 	p.promote = promote
 	for err == nil {
 		if _, _, err = p.apply(ctx, db); err != nil || len(p.scheduled) < size {
@@ -49,7 +56,7 @@ func dispatch(ctx context.Context, db *sql.DB, promote func(Promotion)) error {
 
 // Dispatch returns schedules processed and reservations released separately.
 func Dispatch(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool, promote func(Promotion)) (int, int64, error) {
-	p, err := plan(ctx, db, queue, size, onlyBlocked)
+	p, err := plan(ctx, db, queue, size, onlyBlocked, nil)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -57,13 +64,20 @@ func Dispatch(ctx context.Context, db *sql.DB, queue string, size int, onlyBlock
 	return p.apply(ctx, db)
 }
 
-// The idle path uses one read and never reserves the writer. The release
-// trigger picks the best waiter across all queues sharing a selected key.
-func plan(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool) (page, error) {
+const dispatchProbe = "SELECT CASE WHEN NOT ?2 AND EXISTS(SELECT 1" + dueSchedules + " AND (?1='' OR queue=?1)) THEN " + now + " ELSE 0 END," +
+	"EXISTS(SELECT 1 FROM grail_jobs_pending WHERE admission='blocked' AND (?1='' OR queue=?1))"
+
+// A worker checks its selected queues in the same read as global dispatch.
+// The standalone dispatcher only needs the schedule and reservation probes.
+func plan(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool, s *Selector) (page, error) {
 	p := page{queue: queue}
 	var blocked bool
-	err := db.QueryRowContext(ctx, "SELECT CASE WHEN NOT ?2 AND EXISTS(SELECT 1"+dueSchedules+" AND (?1='' OR queue=?1)) THEN "+now+" ELSE 0 END,"+
-		"EXISTS(SELECT 1 FROM grail_jobs_pending WHERE admission='blocked' AND (?1='' OR queue=?1))", queue, onlyBlocked).Scan(&p.cutoff, &blocked)
+	var err error
+	if s == nil {
+		err = db.QueryRowContext(ctx, dispatchProbe, queue, onlyBlocked).Scan(&p.cutoff, &blocked)
+	} else {
+		err = db.QueryRowContext(ctx, s.probe, queue, onlyBlocked, s.names).Scan(&p.cutoff, &blocked, &p.ready)
+	}
 	if err != nil {
 		return p, err
 	}

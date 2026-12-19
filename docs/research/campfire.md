@@ -83,6 +83,28 @@ same workaround.
 | Recover from a missing page or a server error | Action Dispatch’s `PublicExceptions` reads Campfire’s `public/404.html` and `500.html`. Live GETs returned the titles and home links. HEAD returned no body. | [ErrorPages](../../web/README.md#browser-error-pages) owns negotiation, routing misses and fallback. Campfire owns the art and home link. Chromium originally found no title. It now follows Go back to sign-in. A missing boosts table triggers the 500 page without publishing the private room or visit cookie. Explicit 422 forms keep their own responses. The [startup page](../../examples/campfire/public/502.html) runs at the proxy. With simulated 502s, both pages retried the original GET after ten seconds in Chromium. The port also passed with scripts blocked and reduced motion. |
 | Add a script, change proxy trust or report a failed request | `app/controllers/concerns/inline_script_hashes.rb`, `lib/rails_ext/log_scrubbing_formatter.rb` | `web/routes.go` sets the script and proxy policy. Use the shared asset root and route-pattern reporting. Public assets stay outside session handling. Grail derives both the fingerprinted URL and the validator for the logical URL from the bytes. A deployment needs no application version counter. A new token-bearing route should require no new log scrubber. |
 
+### Empty SQLite workers
+
+Increasing worker concurrency multiplied empty claim writes. With an
+uncommitted enqueue and zero busy timeout, both a single queue and
+a selection returned `SQLITE_BUSY` after two calls. Solid Queue skips
+`lock_candidates` work for an empty selection. Grail now checks the
+ready index in the dispatch read. [Both polls](../../job/sqlite/selection_test.go)
+return idle in one call and claim committed work on the next poll.
+A leased row still goes to the writer. Filtering by deadline too early
+broke `TestBusyAcknowledgement`. Skipping schedules or expired holders
+broke `TestConcurrencySchedules` and `TestConcurrencyExpiry`.
+
+No application, public API or generated code changed. The framework
+grew 29 lines plus 55 test lines. On Go 1.27.5 arm64 the two queue
+archives grew 13,584 bytes combined. Build time was unmeasured.
+Median allocations and bytes from three 150-iteration runs of
+`BenchmarkWorkerObservation` with observation off were 75/3,419 to
+30/1,863 idle, 135/6,613 to 139/6,957 for plain delivery and
+166/8,176 to 170/8,535 on handoff. The worker and queue suites passed
+125 race tests including Rails, Solid Queue and Chromium. Inventory
+passed 15 label and stock tests.
+
 ## Accounts and access
 
 | Change | Rails Campfire | Grail cost and decision |

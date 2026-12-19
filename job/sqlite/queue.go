@@ -91,6 +91,8 @@ type Runner[T any] struct {
 
 // Poll runs outside the writer transaction. The handler must tolerate
 // redelivery after process loss. Use the job ID to deduplicate external effects.
+// With no schedules or reservations to dispatch, empty and paused queues
+// need only a read. Work committed after that read waits for the next poll.
 func (q Queue[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error) func(context.Context) (bool, error) {
 	return Runner[T]{Queue: q}.Poll(db, handle)
 }
