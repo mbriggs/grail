@@ -1299,7 +1299,10 @@ in place of the single-reader benchmark flag. Each iteration measures
 one burst of four authenticated requests.
 For two concurrent posts alongside a room read and search, run
 `go test ./examples/campfire/web -run '^$' -cpu=4 -bench '^BenchmarkMixedMessagePages$' -benchtime=500x -count=5`.
-Each run checks that all 1,000 posts committed.
+Each run checks that all 1,000 posts committed. Room and search benchmarks
+check complete HTML and ordered message IDs on every read, including
+warmup. The mixed room read can see zero, one or both writes from its
+round. Search must always return the same seeded messages.
 
 Use `-bench '^BenchmarkMessageDelivery$'` with `-benchmem -count=5` for
 plain posts and mentions. Compare SQL calls for publishing once with the

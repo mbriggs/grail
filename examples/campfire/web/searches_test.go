@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -19,6 +21,62 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+// Both room and search cards carry the presentation ID. The fixture starts
+// at 1, so a repeated card cannot stand in for a missing one. During a mixed
+// burst the room snapshot may include neither, one or both concurrent posts.
+func messageWindow(page *httptest.ResponseRecorder, count, first, latestFirst int) bool {
+	body := bytes.TrimSpace(page.Body.Bytes())
+	kind, _, _ := strings.Cut(page.Header().Get("Content-Type"), ";")
+	if page.Code != 200 || kind != "text/html" ||
+		!utf8.Valid(body) || !bytes.HasPrefix(body, []byte("<!doctype html>")) || !bytes.HasSuffix(body, []byte("</html>")) {
+		return false
+	}
+	const marker = `id="presentation_message_`
+	for range count {
+		_, rest, ok := bytes.Cut(body, []byte(marker))
+		if !ok {
+			return false
+		}
+		raw, tail, ok := bytes.Cut(rest, []byte{'"'})
+		id, err := strconv.Atoi(string(raw))
+		if !ok || err != nil || id < first || id > latestFirst {
+			return false
+		}
+		first, latestFirst = id+1, id+1
+		body = tail
+	}
+	return !bytes.Contains(body, []byte(marker))
+}
+
+func TestBenchmarkMessageWindow(t *testing.T) {
+	const body = `<!doctype html><html><div id="presentation_message_2"></div><div id="presentation_message_3"></div></html>`
+	check := func(input string, want bool) {
+		t.Helper()
+		page := httptest.NewRecorder()
+		page.Header().Set("Content-Type", "text/html; charset=utf-8")
+		page.WriteString(input)
+		if messageWindow(page, 2, 1, 3) != want {
+			t.Errorf("unexpected window in %q", input)
+		}
+	}
+	check(body, true)
+	check(strings.Replace(body, "_3", "_2", 1), false)
+	check(strings.NewReplacer("_2", "_3", "_3", "_2").Replace(body), false)
+	check(strings.Replace(body, "_2", "_1", 1), false)
+	check(strings.Replace(body, "_2", "_4", 1), false)
+	check(strings.TrimSuffix(body, "</html>"), false)
+	check(strings.Replace(body, "</html>", `<div id="presentation_message_4"></div></html>`, 1), false)
+}
+
+func warmMessagePage(b *testing.B, client *webtest.Session, path string, count int) (*httptest.ResponseRecorder, string) {
+	b.Helper()
+	page := client.Get(path, 200)
+	if !messageWindow(page, count, 1, 1) {
+		b.Fatalf("invalid warmup page at %s", path)
+	}
+	return page, webtest.Token(b, page)
+}
 
 // Compare the same full page of plain messages through both authenticated
 // HTTP paths. Keep the session and CSRF cookie between requests.
@@ -31,10 +89,14 @@ func BenchmarkFullSearch(b *testing.B) {
 	app, _ := messagePageFixture(b, db, false, 1, 100)
 	client := signedIn(b, app, token)
 	const path = "/searches?q=Grailrender"
-	client.GetToken(path)
+	warmMessagePage(b, client, path, 100)
 	b.ReportAllocs()
 	for b.Loop() {
-		if n := bytes.Count(client.Get(path, 200).Body.Bytes(), []byte("Grailrender post ")); n != 100 {
+		page := client.Get(path, 200)
+		if !messageWindow(page, 100, 1, 1) {
+			b.Fatal("invalid search window")
+		}
+		if n := bytes.Count(page.Body.Bytes(), []byte("Grailrender post ")); n != 100 {
 			b.Fatalf("rendered %d messages", n)
 		}
 	}
@@ -87,7 +149,7 @@ func benchmarkMessagePages(b *testing.B, readers, connections int) {
 			clients := make([]*webtest.Session, readers)
 			for i := range clients {
 				client := signedIn(b, app, token)
-				client.GetToken(path)
+				warmMessagePage(b, client, path, 40)
 				clients[i] = client
 			}
 			pages := make([]*httptest.ResponseRecorder, readers)
@@ -100,6 +162,9 @@ func benchmarkMessagePages(b *testing.B, readers, connections int) {
 				pages[0] = clients[0].Get(path, 200)
 				group.Wait()
 				for _, page := range pages {
+					if !messageWindow(page, 40, 1, 1) {
+						b.Fatal("invalid message window")
+					}
 					if n := bytes.Count(page.Body.Bytes(), []byte("Grailrender post ")); n != 40 {
 						b.Fatalf("rendered %d messages", n)
 					}
@@ -127,9 +192,9 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 				session := &http.Cookie{Name: "session_token", Value: token}
 				client := webtest.New(b, app, origin)
 				client.SetCookie(session)
-				page := client.Get(room, 200)
+				page, formToken := warmMessagePage(b, client, room, 40)
 				cookies[i] = append(page.Result().Cookies(), session)
-				csrf[i] = webtest.Token(b, page)
+				csrf[i] = formToken
 			}
 			var samples [4][]time.Duration
 			var round int
@@ -160,6 +225,9 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 					})
 				}
 				group.Wait()
+				if !messageWindow(pages[0], 40, 2*round-1, 2*round+1) || !messageWindow(pages[1], 40, 1, 1) {
+					b.Fatalf("invalid room or search window in round %d", round)
+				}
 				for i, page := range pages {
 					want := 40
 					if i >= 2 {

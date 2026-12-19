@@ -792,6 +792,7 @@ github.com/mbriggs/grail/examples/campfire/web/controllers/messages.TestTimeline
 github.com/mbriggs/grail/examples/campfire/web.TestMessageHistory
 github.com/mbriggs/grail/examples/campfire/web.TestTimelineAccess
 github.com/mbriggs/grail/examples/campfire/web.TestRoomQueries
+github.com/mbriggs/grail/examples/campfire/web.TestBenchmarkMessageWindow
 github.com/mbriggs/grail/examples/campfire/web.TestRoomManagement
 github.com/mbriggs/grail/examples/campfire/web.TestStalePingSelection
 github.com/mbriggs/grail/examples/campfire/web.TestStaleRoomLinks
