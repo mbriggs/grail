@@ -23,6 +23,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/authentication"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/webpush"
@@ -121,7 +122,7 @@ func (r routes) register(base PageController, public *http.ServeMux) (web.Routes
 	anchor := room.PrefixedMember("GET", "@{message}", roomActions.Show)
 	forms := web.NewRoutes(http.NewServeMux()).Scope(paths.Rooms)
 	for _, kind := range []string{chat.Open, chat.Closed, chat.Direct} {
-		forms.Resources(roomSegments[kind], "id", RoomForms{PageController: base, Kind: kind}.actions())
+		forms.Resources(helpers.RoomSegment(kind), "id", RoomForms{PageController: base, Kind: kind}.actions())
 	}
 	return root, anchor, forms
 }
@@ -219,7 +220,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	uploads := web.NewUploadLimit(2)
 	r := routes{streams: names, uploads: uploads, pushLookup: lookup}
 	root, anchor, forms := r.register(base, public)
-	public.HandleFunc("GET /webmanifest.json", web.Action(Manifest{DB: base.DB}, (*Manifest).Show))
+	public.HandleFunc("GET /webmanifest.json", web.Action(controllers.ManifestController{DB: base.DB}, (*controllers.ManifestController).Show))
 	public.HandleFunc("GET /qr_code/{id}", qrCode)
 	public.Handle("GET /assets/{name}", static)
 	public.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
@@ -322,18 +323,4 @@ func (ApplicationHelper) UserSuggestionsPath() string {
 }
 func (ApplicationHelper) EmojiSuggestionsPath() string {
 	return "/" + suggestionScope + "/" + suggestEmojis
-}
-
-const roomCollection web.Paths = "/" + paths.Rooms
-
-func (ApplicationHelper) DirectRoomsPath() string   { return string(roomPaths(chat.Direct)) }
-func (ApplicationHelper) NewDirectRoomPath() string { return roomPaths(chat.Direct).New() }
-func (ApplicationHelper) NewOpenRoomPath() string   { return roomPaths(chat.Open).New() }
-
-var roomSegments = map[string]string{chat.Open: "opens", chat.Closed: "closeds", chat.Direct: "directs"}
-
-func roomPaths(kind string) web.Paths { return roomCollection + "/" + web.Paths(roomSegments[kind]) }
-
-func (ApplicationHelper) RoomSettings(kind string, id int64) string {
-	return roomPaths(kind).Edit(id)
 }

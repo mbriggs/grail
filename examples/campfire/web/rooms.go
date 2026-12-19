@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
@@ -105,7 +106,7 @@ func roomPath(id int64, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return roomCollection.Show(id), nil
+	return paths.Room(id), nil
 }
 
 func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
@@ -116,7 +117,7 @@ func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response
 	if err != nil {
 		return nil, err
 	}
-	return c.Redirect(roomCollection.Show(id)), nil
+	return c.Redirect(paths.Room(id)), nil
 }
 
 type timeline struct {

@@ -19,6 +19,7 @@ type PageController struct {
 	controllers.ApplicationController
 	ApplicationHelper
 	helpers.MessageHelper
+	helpers.RoomHelper
 
 	MailLinks accounts.MailLinks
 	FileLimit chat.AttachmentLimit

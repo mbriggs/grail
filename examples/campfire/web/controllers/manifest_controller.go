@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"cmp"
@@ -7,17 +7,17 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/web"
 )
 
-type Manifest struct {
+type ManifestController struct {
 	web.Controller
 	DB *sql.DB
 }
 
-func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
+func (c *ManifestController) Show(ctx context.Context) (web.Response, error) {
 	page, err := accounts.SignInPage(ctx, c.DB)
 	if err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
 		"categories":  []string{"social", "business", "productivity"},
 		"theme_color": "#ffffff", "background_color": "#ffffff",
 		"shortcuts": []map[string]any{
-			{"name": "New chat room", "description": "Open Campfire and start a new chat room", "url": roomPaths(chat.Open).New(), "icons": []fields{{"src": "/assets/add.svg", "sizes": "any"}}},
+			{"name": "New chat room", "description": "Open Campfire and start a new chat room", "url": helpers.RoomHelper{}.NewOpenRoomPath(), "icons": []fields{{"src": "/assets/add.svg", "sizes": "any"}}},
 			{"name": "My profile", "description": "Open Campfire and view your profile", "url": paths.ProfilePath, "icons": []fields{{"src": "/assets/person.svg", "sizes": "any"}}},
 		},
 		"screenshots": []fields{

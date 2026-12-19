@@ -487,7 +487,7 @@ replies := links.Nested(42, "replies") // /rooms/a%2Fb/messages/42/replies
 Embed `web.Controller` and any intermediate application controller by
 value. For a single action without filters, pass the controller and method
 directly to `web.Action`. Here is a shorter version of Campfire’s
-[public app manifest](../examples/campfire/web/manifest.go).
+[public app manifest](../examples/campfire/web/controllers/manifest_controller.go).
 
 ```go
 type Manifest struct {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
@@ -225,7 +226,7 @@ func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response,
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
-	return c.respond(payload, err, c.Redirect(roomCollection.Show(c.roomID)))
+	return c.respond(payload, err, c.Redirect(paths.Room(c.roomID)))
 }
 
 func (c *Messages) unavailable() web.Response {
@@ -259,7 +260,7 @@ func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response,
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c, helpers.RemovePost))
-	return c.respond(payload, err, c.Redirect(roomCollection.Show(c.roomID)))
+	return c.respond(payload, err, c.Redirect(paths.Room(c.roomID)))
 }
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {

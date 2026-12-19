@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -21,7 +23,7 @@ type RoomForms struct {
 var roomPage = web.Page("rooms/form", (*RoomForms).Form)
 
 func (c RoomForms) actions() web.Actions {
-	c.Paths = roomPaths(c.Kind)
+	c.Paths = helpers.RoomForms(c.Kind)
 	c.Heading = "New chat room"
 	methods := web.Methods[*RoomForms]{
 		New: roomPage.Run, Edit: (*RoomForms).Edit,
@@ -92,13 +94,13 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 		form.Name = room.Name
 		form.Editable = room.CanAdminister && !form.Direct
 		if form.Editable {
-			form.DeletePath = roomCollection.Show(id)
+			form.DeletePath = paths.Room(id)
 		}
 	}
 	if !form.Direct {
-		other := roomPaths(chat.Open)
+		other := helpers.RoomForms(chat.Open)
 		if form.Open {
-			other = roomPaths(chat.Closed)
+			other = helpers.RoomForms(chat.Closed)
 		}
 		form.SwitchPath = other.New()
 		if id != 0 {
@@ -122,7 +124,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 		return c.roomResult(nil, err)
 	}
 	c.rememberRoom(room.ID)
-	return web.RedirectTo(roomCollection.Show(room.ID), 302), nil
+	return web.RedirectTo(paths.Room(room.ID), 302), nil
 }
 
 func (c *RoomForms) roomChange() (chat.RoomChange, bool) {
@@ -155,7 +157,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	if change.Type == chat.Closed && !slices.Contains(change.Users, c.UserID) {
 		return c.missingRoom()
 	}
-	return web.RedirectTo(roomCollection.Show(room.ID), 302), nil
+	return web.RedirectTo(paths.Room(room.ID), 302), nil
 }
 
 func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange, cause error) (web.Response, error) {
