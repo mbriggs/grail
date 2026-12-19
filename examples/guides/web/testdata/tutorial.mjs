@@ -45,12 +45,8 @@ async function tutorial(page) {
   // Use the current checkout and isolate only the destination directory.
   run(root,create.replaceAll(" ../shop",' "$SHOP"'))
   run(shop,generate+prepare)
-  const server=spawn("sh",["-ec","exec "+serve],{cwd:shop,stdio:["ignore","inherit","pipe"]})
-  try {
-    const line=await once(createInterface({input:server.stderr}),"line")
-    const address=line[0].match(/127\.0\.0\.1:\d+/)
-    assert.ok(address,line[0])
-    await page.goto("http://"+address[0]+"/products")
+  await withShop(serve,async products => {
+    await page.goto(products)
     await page.getByText("New Product").click()
     await page.getByLabel("Name").fill("Enamel mug")
     await page.getByLabel(/Inventory count/i).fill("3")
@@ -65,13 +61,8 @@ async function tutorial(page) {
     await page.getByText("Save Product").click()
     await page.getByText("5",{exact:true}).waitFor()
     assert.equal(await page.getByText(/Low stock/).count(),0)
-  } finally {
-    if (server.exitCode===null) {
-      const done=once(server,"close")
-      server.kill("SIGINT")
-      await done
-    }
-  }
+  })
+  await checkValidation(page,serve)
   run(shop,verify)
   await page.goto(origin+"/guides/queries")
   const [index, low] = await page.locator("article pre code").allTextContents()
@@ -108,3 +99,46 @@ try {
   process.env.SHOP=shop
   try {await tutorial(page)} finally {rmSync(workspace,{recursive:true})}
 } finally {await browser.close()}
+
+async function withShop(serve,visit) {
+  const server=spawn("sh",["-ec","exec "+serve],{cwd:shop,stdio:["ignore","inherit","pipe"]})
+  try {
+    const lines=createInterface({input:server.stderr})
+    const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
+    const address=line.match(/127\.0\.0\.1:\d+/)
+    assert.ok(address,line)
+    await visit("http://"+address[0]+"/products")
+  } finally {
+    if (server.exitCode===null) {
+      const done=once(server,"close")
+      server.kill("SIGINT")
+      await done
+    }
+  }
+}
+
+async function checkValidation(page,serve) {
+  await page.goto(origin+"/guides/forms")
+  const validate=await page.locator("article pre code").textContent()
+  const file=join(shop,"domain/product.go")
+  const source=readFileSync(file,"utf8")
+  const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)
+  assert.notEqual(updated,source)
+  writeFileSync(file,updated)
+  await withShop(serve,async products => {
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText("Edit Product").click()
+    await page.getByLabel("Name").fill("New name")
+    await page.getByLabel(/Inventory count/i).fill("-1")
+    const response=page.waitForResponse(r=>r.request().method()==="POST")
+    await page.getByText("Save Product").click()
+    assert.equal((await response).status(),422)
+    await page.getByText("Enter zero or more.").waitFor()
+    assert.equal(await page.getByLabel("Name").inputValue(),"New name")
+    assert.equal(await page.getByLabel(/Inventory count/i).inputValue(),"-1")
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText("5",{exact:true}).waitFor()
+  })
+}
