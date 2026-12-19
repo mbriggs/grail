@@ -6385,10 +6385,19 @@ deletion and two offline removals. The Once composer probe also opened
 the last edit from the page. Grail scopes the shortcut to the page and
 composer so other controls keep their arrow keys. The previous handler
 opened an edit on Shift+Up in TestBrowserComposer.
-TestBrowserModeration replays ban
-cleanup while a reader is disconnected.
-Go overlays discarding
-the editor or skipping the second window each lost the textarea.
+TestBrowserModeration replays ban cleanup while a reader is disconnected.
+Go overlays discarding the editor or skipping the second window each lost
+the textarea.
+
+A [delayed Cancel](examples/campfire/testdata/grail_composer_test.rb)
+restored an older message in both applications after a live edit reached
+the open editor. [Two readers](examples/campfire/web/testdata/concurrent-edits.mjs)
+now check that the moderator keeps the draft until Cancel returns. Grail
+compares the frame and Cable markup before local formatting. Chromium,
+Firefox and WebKit each made one extra read for the conflict and none for
+the author's matching save. The room owns this check because it knows
+which presentation a frame temporarily removes and which stream updates it.
+
 The room query also returns the viewer’s role. Shared articles carry the
 author ID and no viewer token. The bundled script grew from 14,813 to
 105,543 bytes before stripping the source map reference. Compile and

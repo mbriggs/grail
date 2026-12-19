@@ -49,10 +49,13 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   const latest = document.getElementById("latest")
   const pageSize = Number(timeline.dataset.pageSize)
   const windowSize = 300
+  const frameUpdates = new WeakMap()
 
   // Cable delivers boosts in commit order. Skip the redirect and list
   // read while subscribed. Other pages and offline rooms use the HTML.
   timeline.addEventListener("turbo:before-fetch-request", ({target, detail}) => {
+    const frame = target.closest("turbo-frame.message__body")
+    if (frame) frameUpdates.set(frame, {})
     if (timeline.dataset.connected && target.matches(".quick-boosts, .boost-delete, .boost-form")) {
       detail.fetchOptions.headers.Prefer = "return=minimal"
     }
@@ -64,6 +67,9 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   }, {signal})
   // A redirect started offline can arrive after the room catches up.
   timeline.addEventListener("turbo:before-frame-render", event => {
+    // Compare server markup before the browser sets up links and players.
+    const update = frameUpdates.get(event.target)
+    if (update) update.response = event.detail.newFrame.querySelector("message-content")?.outerHTML
     if (timeline.dataset.connected && event.target.id.startsWith("boosting_message_")) {
       event.detail.render = () => {}
     }
@@ -107,9 +113,17 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   }
 
   function apply(stream) {
-    const target = document.getElementById(stream.getAttribute("target"))
-    if (!target || !timeline.contains(target)) return
+    const id = stream.getAttribute("target")
+    const target = document.getElementById(id)
     const node = stream.querySelector("template")?.content.firstElementChild
+    // The editor replaces the presentation. Remember changes that race
+    // its return trip, including while a previous response is reloading.
+    if (node?.matches("message-content") && node.id === id) {
+      const frame = document.getElementById(id.replace(/^presentation_/, "edit_"))
+      const update = frameUpdates.get(frame)
+      if (update) update.live = node.outerHTML
+    }
+    if (!target || !timeline.contains(target)) return
     switch (stream.getAttribute("action")) {
       case "append":
         if (!node || document.getElementById(node.id)) return
@@ -287,7 +301,13 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       ? "Enter a message." : `Could not ${operation}. ${reason}`
   })
   timeline.addEventListener("turbo:frame-load", event => {
-    const editor = event.target.querySelector(editing)
+    const frame = event.target
+    const update = frameUpdates.get(frame)
+    frameUpdates.delete(frame)
+    const editor = frame.querySelector(editing)
+    // HTTP and Cable can arrive in either order. Only a fresh read can
+    // settle a disagreement. Never replace an open draft.
+    if (!editor && update?.live && update.live !== update.response) frame.reload()
     if (!editor) return
     const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
     requestAnimationFrame(() => editor.scrollIntoView({block:"center", behavior}))

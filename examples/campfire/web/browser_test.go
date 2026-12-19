@@ -163,6 +163,10 @@ func TestBrowserBoostPrompt(t *testing.T) {
 
 func TestBrowserComposer(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Run("concurrent edits", func(t *testing.T) {
+		db, token, second := twoReaders(t)
+		runRoomBrowser(t, db, "concurrent-edits", token, second)
+	})
 	t.Run("edit near screen edge", func(t *testing.T) {
 		db, token, _ := twoReaders(t)
 		seedRoomPosts(t, db, 24)

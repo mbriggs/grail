@@ -183,7 +183,10 @@ func TestMessageAdministration(t *testing.T) {
 		if method != "POST" {
 			fields.Set("_method", method)
 		}
-		s.Post(target, fields, want)
+		result := s.Post(target, fields, want)
+		if to := result.Header().Get("Location"); want == 302 && to != target {
+			t.Fatalf("%s edit redirected to %q, want %q", method, to, target)
+		}
 	}
 	write(author, "POST", "/rooms/1/messages", "original", 303)
 	reader.Get(path, 200)

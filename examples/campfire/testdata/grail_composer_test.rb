@@ -1,6 +1,43 @@
 require "application_system_test_case"
 
 class GrailComposerTest < ApplicationSystemTestCase
+  test "a delayed cancel can miss a newer presentation" do
+    sign_in "jz@37signals.com"
+    room = rooms(:designers)
+    message = room.messages.create!(creator: users(:jz), body: "First version")
+    join_room room
+    within_message message do
+      reveal_message_actions
+      find(".message__edit-btn").click
+      assert_selector "lexxy-editor", text: "First version"
+      execute_script <<~JS, room_message_path(room, message), dom_id(message, :presentation)
+        const [path, target] = arguments
+        const original = window.fetch
+        window.fetch = async (url, options) => {
+          const response = await original(url, options)
+          if (new URL(response.url).pathname === path && options.method.toUpperCase() === "GET") {
+            window.fetch = original
+            document.body.dataset.cancelHeld = "true"
+            await new Promise(resolve => window.resumeCancel = resolve)
+          }
+          return response
+        }
+        document.addEventListener("turbo:before-stream-render", event => {
+          if (event.detail.newStream.target === target) document.body.dataset.editDelivered = "true"
+        })
+      JS
+      find(".message__edit-close-btn").click
+    end
+    assert_selector "body[data-cancel-held]"
+    message.update!(body: "Latest version")
+    message.broadcast_replace_to room, :messages, target: [ message, :presentation ], partial: "messages/presentation", attributes: { maintain_scroll: true }
+    assert_selector "body[data-edit-delivered]"
+    execute_script "window.resumeCancel()"
+    assert_selector "##{dom_id(message, :presentation)}", text: "First version"
+    visit room_path(room)
+    assert_selector "##{dom_id(message, :presentation)}", text: "Latest version"
+  end
+
   test "Backspace removes one selected mention and undo restores both" do
     sign_in "jz@37signals.com"
     room = rooms(:designers)
