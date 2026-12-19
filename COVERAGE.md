@@ -5879,6 +5879,9 @@ and 158 Rails comparisons, including PostgreSQL stream revocation and
 SQLite room resubscription. Replaying the same log through `testlog -no-skips`
 with the union of both comparison lists’ targets required all 251 distinct
 tests to pass. Removing the stream revocation pass failed that replay.
+Without Playwright the same rehearsal passed all 1,043 required checks
+and 152 Rails comparisons, including separate passes for `TestUserAgentInfo`
+and `TestRouteGroupProtection` in the Go suite.
 
 Use `inventory.rb all GO_TEST_JSON` to check all eleven maps. A truncated
 log, a simulated skip and removal of the TestAdminReset pass each failed

@@ -224,7 +224,7 @@ the finished application after cutover.
 - [x] Rehearse [external verification with Chromium](../COVERAGE.md#campfire-case-inventory)
   without the PostgreSQL fixture. Check all eleven maps, both comparison
   lists and the [live reference minimums](../tools/testlog/reference.go).
-- [ ] Repeat without Playwright. Require the standalone Rails comparisons
+- [x] Repeat without Playwright. Require the standalone Rails comparisons
   and all remaining required tests, including user agent and route checks.
 - [ ] Retire the [68 required fixture checks](../tools/testlog/testdata/campfire.txt)
   only after the upstream and application comparisons pass.

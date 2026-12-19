@@ -1141,12 +1141,25 @@ RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb
 ```
 
-To check results against a case map, set `GRAIL_RAILS_ROOT` to the absolute
-path of the Rails framework checkout and `GRAIL_PLAYWRIGHT` to the installed
-Playwright module. Save the output of a successful `go test -race -count=1 -json`
-run covering the mapped packages. From the Rails Campfire checkout,
-check the combined log with
-`bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb all /tmp/campfire.jsonl > /dev/null`.
+To check all eleven maps from Grail’s root, configure the
+[external checks](../../CORRECTNESS.md#running-the-checks), including
+`GRAIL_PLAYWRIGHT`. A direct Go run needs `GRAIL_TEST_URL` for a disposable
+PostgreSQL cluster and the reference paths that `bin/verify` normally sets.
+For sibling checkouts, run the following in Bash or zsh. Select packages
+with tests because Go reports a skip for packages without any tests.
+
+```sh
+export GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
+export GRAIL_ACTIVE_SUPPORT_LIB="$GRAIL_RAILS_ROOT/activesupport/lib"
+export GRAIL_SOLID_QUEUE_ROOT="$(cd ../solid_queue && pwd)"
+export GRAIL_SOLID_CACHE_ROOT="$(cd ../solid_cache && pwd)"
+export GRAIL_SOLID_CABLE_ROOT="$(cd ../solid_cable && pwd)"
+events=$(mktemp /tmp/campfire.XXXXXXXX)
+go test -race -count=1 -json -parallel=6 $(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...) > "$events" &&
+  (cd ../once-campfire && RAILS_ENV=test bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb all "$events" > /dev/null)
+```
+
+Inspect `"$events"` for individual results.
 For a focused run, replace `all` with a suite such as `models` or `controllers` and supply its log.
 It requires every mapped test and package to pass and rejects failures
 and skips anywhere in the log. Review the assertions in both applications
@@ -1163,10 +1176,16 @@ For two concurrent posts alongside a room read and search, run
 `go test ./examples/campfire/web -run '^$' -cpu=4 -bench '^BenchmarkMixedMessagePages$' -benchtime=500x -count=5`.
 Each run checks that all 1,000 posts committed.
 
+Use `-bench '^BenchmarkMessageDelivery$'` with `-benchmem -count=5` for
+plain posts and mentions. Compare SQL calls for publishing once with the
+calls for delivering the same rendered post to 1, 32 and 128 readers.
+Each reader uses a separate session. The benchmark ends at the channel
+callback, before the WebSocket write.
+
 The [channel case map](testdata/channel-cases.txt) pairs Once channel tests
 with Grail tests by package. Run `bin/rails test test/channels` in the
-pinned Once checkout. Both Grail ports check idle sessions once a minute.
-The SQLite port checks the session and room membership in one query on
+pinned Once checkout. Campfire checks idle sessions once a minute.
+It checks the session and room membership in one query on
 subscription and before each message or typing notification. Losing the
 session closes the socket. Losing membership revokes the room channel.
 The sidebar receives private refreshes in place of Once's unread payloads.
