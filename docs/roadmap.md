@@ -204,12 +204,19 @@ any independent Grail guarantees as framework tests.
   scripts and generated wiring. Check both Git file lists against the
   reviewed workflows so code without a direct counterpart gets a review too.
 
-  For every significant difference, ask **Why does a Grail developer have
-  to write this much code?** Trace what Rails or Solid supplies behind the
-  shorter call. Compare what the author has to learn, choose, repeat and
-  maintain, including conventions hidden by generation. For each significant
-  difference, cite the paired code and record what we removed, moved into
-  Grail or kept in Campfire and why.
+  Ask both questions, even when each file looks simple.
+
+  1. For every significant difference, **why does a Grail developer have
+     to write this much code?**
+  2. For every feature, **why does building this entire feature require
+     this many decisions, declarations, files and concepts?**
+
+  Walk through adding the feature and then changing it. Identify which
+  decisions belong to the application, where an author must repeat a
+  choice and which files must change together. Include conventions hidden
+  by generation. Trace what Rails and Solid supply behind each call.
+  Cite the paired code and record what we removed, moved into Grail or
+  kept in Campfire and why.
 
 - [ ] Delete redundant code, move reusable work into Grail and verify the
   simpler workflow in Campfire and a second application. For code that stays,
