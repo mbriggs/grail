@@ -18,8 +18,10 @@ func TestMessageSounds(t *testing.T) {
 	}
 	view := web.ApplicationHelper{}
 	render := web.LoadMessageStreams().Append
+	var names []string
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".mp3")
+		names = append(names, name)
 		var post chat.Post
 		post.Body.Text = "/play " + name
 		sound := view.Sound(post)
@@ -41,6 +43,10 @@ func TestMessageSounds(t *testing.T) {
 		if view.Sound(post).Name != "" {
 			t.Fatal("caption played a sound", name)
 		}
+	}
+
+	if view.SoundNames() != strings.Join(names, " ") {
+		t.Fatal("composer catalog differs from the playable sounds")
 	}
 
 	db, _, _ := twoReaders(t)
