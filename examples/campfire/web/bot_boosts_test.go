@@ -64,6 +64,7 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 		Booster   struct {
 			ID         int64
 			Name, Role string
+			Avatar     string `json:"avatar_url"`
 		}
 		Message struct {
 			ID  int64
@@ -73,6 +74,18 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	if err := json.Unmarshal(result.Body.Bytes(), &boost); err != nil || boost.ID != 2 || boost.CreatedAt.IsZero() || boost.Content != "👀" || boost.Booster.ID != 3 || boost.Booster.Name != "Bender" || boost.Booster.Role != "bot" || boost.Message.ID != 1 || boost.Message.URL != origin+"/rooms/1/messages/1" {
 		t.Fatal(boost, err)
 	}
+	if !strings.HasPrefix(boost.Booster.Avatar, origin+"/users/") || !strings.Contains(boost.Booster.Avatar, "/avatar?v=i") {
+		t.Fatalf("unexpected booster avatar %q", boost.Booster.Avatar)
+	}
+	checkStored := func() {
+		t.Helper()
+		saved, err := chat.Boosts.Find(ctx, db, boost.ID)
+		if err != nil || saved.Content != boost.Content || saved.MessageID != 1 || saved.BoosterID != 3 ||
+			!boost.CreatedAt.Equal(time.UnixMicro(saved.CreatedAt).Truncate(time.Millisecond)) {
+			t.Fatalf("boost reply %+v differs from stored row %+v: %v", boost, saved, err)
+		}
+	}
+	checkStored()
 	send("DELETE", "/rooms/2/bot/messages/1/boosts/2", "", 404)
 	send("DELETE", api+"/2", "", 204)
 	send("DELETE", api+"/2", "", 404)
@@ -80,6 +93,7 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	if err := json.Unmarshal(text.Body.Bytes(), &boost); err != nil || boost.Content != "Looks good" {
 		t.Fatal(boost, err)
 	}
+	checkStored()
 	send("DELETE", fmt.Sprintf("%s/%d", api, boost.ID), "", 204)
 	body := &onRead{strings.NewReader("stale"), func() {
 		if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {

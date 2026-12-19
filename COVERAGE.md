@@ -5746,6 +5746,13 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Bot messages and boosts passed 49 Rails cases (235 assertions) and 11 Go
+tests under race. Compare both text and emoji replies with the stored
+booster, message, content and millisecond timestamp. Attachments and video
+passed 18 Rails cases (49 assertions) and 17 Go tests under race. Chromium
+covered the composer and playback. Campfire prepares PNG posters in a
+worker where Once builds WebP posters during posting.
+
 `webtest.Session.GetToken` replaces 93 repeated form fetches in Campfire.
 Both generated shops passed the login and stale-token checks on PostgreSQL
 and SQLite. Tests still choose when to fetch or reuse a token.

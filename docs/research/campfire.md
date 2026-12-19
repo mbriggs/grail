@@ -21,6 +21,7 @@ own them. Recheck these boundaries as the comparisons below change.
 | Live delivery | Subscription order, session rechecks and transactional batch publication | Room access, presence lifetime and who needs a sidebar refresh |
 | Browser tests | Request and form helpers that work across test runners | Browser launch options, device requirements and which worker delivers a test message |
 | Search, mentions and media | Binding queries, verifying references, parsing markup and decoding files | Searchable text, visible identities, retention and attachment limits |
+| Bot commands | Run access filters, build absolute URLs and encode JSON responses | Which credentials to accept, who may post, how to interpret the body and which fields a bot sees |
 
 Use a second application to check a proposed simplification. If it still
 has to know the same ordering rule or repeat the same declarations, the
@@ -59,6 +60,8 @@ for that check across routes, workers and imports.
 
 | Change | Rails Campfire | Grail cost and decision |
 | --- | --- | --- |
+| Add a bot command that takes text | `RawRequestBody` checks UTF-8 after rewinding the request. Action Dispatch exposes the raw bytes through `Request#body`. The message and boost controllers share the concern. | Both controllers use `BotAccess` and `botText`. Campfire treats even form-encoded text as literal bytes, caps it at the message limit and distinguishes blank from malformed content. Keep that rule in one place in Campfire. A Grail form decoder would change the meaning of a literal plus sign. |
+| Change video playback support | `Message::Attachment` asks Active Storage for a poster. `Message::PlayableVideo` also probes codecs and runs ffmpeg. | Apps accepting video face the same probe, deadline, remux and conversion choices. Grail handles those in `storage/media.Prepare`. Campfire's `chat/media.go` checks that the original still belongs to the post, publishes the copy with the room update and keeps the original available for download. |
 | Filter people while creating a room | `rooms/{opens,closeds}_controller.rb` select active users. Both forms show search above 20. | `chat_directory` supplies active people. Both forms use `roomForm.FilterPeople` and `room-people.js`. Filtering hides rows without dropping checked names. Grail handles the repeated IDs with `web.FormIDs`. Campfire decides who belongs in the list and when to offer search. |
 | Change the room URL | `config/routes.rb` supplies helpers to the sidebar, import quotes, `Webhook` and `Room::MessagePusher` | `internal/paths` shares the room and message segments with the router, push, webhooks and imports. One bot path builder serves commands, pagination and delivery. The extra file keeps background jobs independent of the web package. Templates call named helpers for the room and creation forms. A path change still needs a plan for links already sent or stored. |
 | Import a direct conversation | `Import::Slack#create_room` filters private channels to active users and passes the complete list to `Rooms::Direct.find_or_create_for`. `User#deactivate` retains direct memberships. | `chat/import_rooms.go` identifies archival directs. `RoomChange.memberSource` gives lookup and creation the same participants. Campfire owns this distinction because account status affects access and historical identity differently. |
