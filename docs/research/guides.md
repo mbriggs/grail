@@ -10,7 +10,7 @@ the API page does not count as a guide.
 | Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
 | Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Extend to partial updates, JSON, uploads and translated messages. |
 | Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Add rollback, restore, pending versions, views, generated types and package boundaries on both engines. |
-| Find and update stock | arel, record, record/sqlite | Compile the low-stock query. Add filters, preloads, joins, through reads, window reports, batching, conflicts, transaction hooks and concurrent edits. |
+| Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Add preloads, joins, through reads, window reports, conflicts, transaction hooks and concurrent edits. |
 | Serve a browser and an API | web, web/webtest | Change a nested route, run inherited filters, negotiate a response, handle errors and preserve headers. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Add key rotation and time expiry. |
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Render both formats, preview, capture in a transaction, exercise SMTP errors and route, bounce and purge a receipt. |

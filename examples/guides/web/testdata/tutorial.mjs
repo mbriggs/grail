@@ -68,15 +68,12 @@ async function tutorial(page) {
   await checkValidation(page,serve)
   run(shop,verify)
   await page.goto(origin+"/guides/queries")
-  const [index, low] = await page.locator("article pre code").allTextContents()
+  const [index, low, lowTest, runLow] = await page.locator("article pre code").allTextContents()
   const controller = readFileSync(join(shop,"web/controllers/products_controller.go"),"utf8")
   assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
-  writeFileSync(join(shop,"domain/low.go"), `package domain
-import ("context"; "database/sql")
-func Low(ctx context.Context, db *sql.DB) ([]Product,error) {
-${low}
-}
-`)
+  writeFileSync(join(shop,"domain/low.go"),low)
+  writeFileSync(join(shop,"domain/low_test.go"),lowTest)
+  run(shop,runLow)
   await page.goto(origin+"/guides/migrations")
   const [migration, apply, postgres] = await page.locator("article pre code").allTextContents()
   run(shop,migration+apply)
