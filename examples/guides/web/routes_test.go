@@ -49,6 +49,9 @@ func TestPublishedPages(t *testing.T) {
 			t.Fatalf("invalid sitemap entry %q", loc)
 		}
 		res := client.Get(base.Path, 200)
+		if policy := res.Header().Get("Cache-Control"); policy != "public, max-age=60" {
+			t.Errorf("production cache policy for %s: %q", loc, policy)
+		}
 		if !strings.Contains(res.Body.String(), `rel="canonical" href="`+loc+`"`) {
 			t.Errorf("canonical URL missing for %s", loc)
 		}
@@ -192,6 +195,11 @@ func TestAuthorReload(t *testing.T) {
 	client := webtest.New(t, handler, origin)
 	const page = "/guides/getting-started"
 	before := client.Get(page, 200)
+	for _, path := range []string{page, "/search.json", "/sitemap.xml"} {
+		if policy := client.Get(path, 200).Header().Get("Cache-Control"); !strings.Contains(policy, "no-cache") {
+			t.Errorf("browser can reuse stale %s during reload: %s", path, policy)
+		}
+	}
 	write := func(path, body string) {
 		t.Helper()
 		if err := os.WriteFile("web/"+path, []byte(body), 0600); err != nil {

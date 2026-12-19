@@ -32,11 +32,11 @@ func (l *layout) Asset(name string) (string, error) { return l.Assets.Path(name)
 
 func Routes() (http.Handler, error) {
 	if os.Getenv("GRAIL_RELOAD_VIEWS") != "1" {
-		return build(source)
+		return build(source, published)
 	}
 	// Rebuild the small site from disk only during local editing.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		pages, err := build(os.DirFS("web"))
+		pages, err := build(os.DirFS("web"), preview)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -45,7 +45,7 @@ func Routes() (http.Handler, error) {
 	}), nil
 }
 
-func build(files fs.FS) (http.Handler, error) {
+func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handler, error) {
 	docs, groups, err := catalog(files)
 	if err != nil {
 		return nil, err
@@ -114,7 +114,13 @@ func build(files fs.FS) (http.Handler, error) {
 	return mux, nil
 }
 
-func serve(media string, body []byte) http.HandlerFunc {
+func preview(media string, body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		web.ServePrivate(w, r, media, body)
+	}
+}
+
+func published(media string, body []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cache := web.PublicCache{MaxAge: time.Minute}
 		if err := web.Send(r.Context(), w, cache.Bytes(r, media, body)); err != nil {
