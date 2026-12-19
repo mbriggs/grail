@@ -59,6 +59,12 @@ func TestRoomPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := signedIn(t, app, token)
+	// Rails counts User.active for both forms. Inactive accounts must
+	// neither appear in the picker nor push it past the search threshold.
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO users(name,email_address,password_digest,status)
+ VALUES('Inactive','inactive@example.org','unused','deactivated')`); err != nil {
+		t.Fatal(err)
+	}
 	for i := range 17 {
 		addPerson(t, db, "Person", i)
 	}

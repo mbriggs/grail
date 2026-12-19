@@ -29,33 +29,46 @@ func TestBrowserCampfire(t *testing.T) {
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
 	t.Setenv("APP_VERSION", "0")
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	secret := strings.Repeat("de", 32)
-	t.Setenv("RESET_KEY", secret)
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	links, err := accounts.NewMailLinks(secret)
+	runRoomBrowser(t, db, "room", browserInbox(t, db, "grace@example.org", "/join/"))
+}
+
+// Each request delivers the next queued account email and returns its link.
+func browserInbox(t *testing.T, db *sql.DB, recipient, prefix string) string {
+	t.Helper()
+	const origin = "https://campfire.example"
+	key := strings.Repeat("de", 32)
+	t.Setenv("RESET_KEY", key)
+	links, err := accounts.NewMailLinks(key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var link string
-		sender := accounts.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
-			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
-			link, _, _ = strings.Cut(tail, "\n")
+		var path string
+		worker := accounts.AccountMailer{Origin: origin, From: "team@example.org", Deliver: func(ctx context.Context, m mailer.Message) error {
+			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
+			if len(m.To) != 1 || m.To[0].Address != recipient {
+				return fmt.Errorf("wrong account mail recipient")
+			}
+			_, tail, _ := strings.Cut(m.Body, origin)
+			path, _, _ = strings.Cut(tail, "\n")
 			return nil
 		}}
-		poll, err := sender.Poll(db, links)
+		poll, err := worker.Poll(db, links)
 		if err != nil {
-			http.Error(w, err.Error(), 500)
+			t.Error(err)
+			w.WriteHeader(500)
 			return
 		}
-		if ok, err := poll(r.Context()); !ok || err != nil {
-			http.Error(w, "missing mail", 500)
+		if ok, err := poll(r.Context()); !ok || err != nil || !strings.HasPrefix(path, prefix) {
+			t.Errorf("missing mail for %s: %v", prefix, err)
+			w.WriteHeader(500)
 			return
 		}
-		_, _ = w.Write([]byte(link))
+		_, _ = w.Write([]byte(path))
 	}))
-	defer inbox.Close()
-	runRoomBrowser(t, db, "room", inbox.URL)
+	t.Cleanup(inbox.Close)
+	return inbox.URL
 }
 
 func TestBrowserModeration(t *testing.T) {
@@ -407,7 +420,6 @@ func TestBrowserVoiceNotes(t *testing.T) {
 
 func TestBrowserLogin(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	t.Setenv("RESET_KEY", strings.Repeat("de", 32))
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
 	t.Setenv("APP_VERSION", "0")
 	db, _, _ := twoReaders(t)
@@ -415,36 +427,7 @@ func TestBrowserLogin(t *testing.T) {
 	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
-	links, err := accounts.NewMailLinks(os.Getenv("RESET_KEY"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	inbox := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var path string
-		worker := accounts.AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(ctx context.Context, m mailer.Message) error {
-			w.Header().Set("X-Job-Request-ID", job.CurrentEnvironment(ctx).RequestID)
-			if len(m.To) != 1 || m.To[0].Address != "ada@example.org" {
-				return fmt.Errorf("wrong reset recipient")
-			}
-			_, tail, _ := strings.Cut(m.Body, "https://campfire.example")
-			path, _, _ = strings.Cut(tail, "\n")
-			return nil
-		}}
-		poll, err := worker.Poll(db, links)
-		if err != nil {
-			t.Error(err)
-			w.WriteHeader(500)
-			return
-		}
-		if ok, err := poll(r.Context()); !ok || err != nil || !strings.HasPrefix(path, "/session/password_resets/") {
-			t.Errorf("missing reset mail: %v", err)
-			w.WriteHeader(500)
-			return
-		}
-		_, _ = w.Write([]byte(path))
-	}))
-	defer inbox.Close()
-	runRoomBrowser(t, db, "login", inbox.URL)
+	runRoomBrowser(t, db, "login", browserInbox(t, db, "ada@example.org", "/session/password_resets/"))
 	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), db); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}

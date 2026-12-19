@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import {engine,launch} from "./media-browser.mjs"
+import {mediaEngine as engine, launchMedia} from "../../testdata/browser.mjs"
 
 const [url,token] = process.argv.slice(2)
-const browser = await launch()
+const browser = await launchMedia()
 const filename = engine === "webkit" ? "Voice note.m4a" : "Voice note.webm"
 try {
   const context = await browser.newContext({viewport:{width:390,height:844}})

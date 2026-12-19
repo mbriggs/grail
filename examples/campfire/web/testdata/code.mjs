@@ -1,9 +1,9 @@
 import {messageAction, post, readers} from "./actions.mjs"
 import {cableConnection} from "./connection.mjs"
-import {launch} from "./media-browser.mjs"
+import {launchMedia} from "../../testdata/browser.mjs"
 import assert from "node:assert/strict"
 
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const [url,ada,member] = process.argv.slice(2)
   const {page,other} = await readers(browser,url,ada,member)

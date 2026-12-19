@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 import {post} from "./actions.mjs"
 
 async function watchRoom(page, stream) {
@@ -31,8 +31,7 @@ async function watchRoom(page, stream) {
   }
 }
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const context = await browser.newContext()
   context.setDefaultTimeout(5000)

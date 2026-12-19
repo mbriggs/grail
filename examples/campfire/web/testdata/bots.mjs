@@ -2,11 +2,10 @@ import {delayedFrame} from "./actions.mjs"
 import {cableConnection} from "./connection.mjs"
 import {execFileSync} from "node:child_process"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,admin,worker] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const context = await browser.newContext({permissions:["clipboard-write","clipboard-read"]})
   await context.addCookies([{url,name:"session_token",value:admin}])

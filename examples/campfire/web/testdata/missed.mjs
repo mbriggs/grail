@@ -1,10 +1,9 @@
 import {cableConnection} from "./connection.mjs"
 import {deleteFrom, messageAction, post, readers, replace} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const [url, ada, member] = process.argv.slice(2)
   const {page,other} = await readers(browser,url,ada,member)

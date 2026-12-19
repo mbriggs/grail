@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
-import {launch} from "./media-browser.mjs"
+import {launchMedia} from "../../testdata/browser.mjs"
 
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const page = await browser.newPage()
   await page.goto(process.argv[2]+"/session/new")

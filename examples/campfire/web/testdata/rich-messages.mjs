@@ -1,11 +1,10 @@
 import {openEditor} from "./editor.mjs"
 import {messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 
 async function mentionToken(input) {
   const token = await input.evaluate(node => {

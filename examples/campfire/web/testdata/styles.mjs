@@ -1,10 +1,9 @@
 import assert from "node:assert/strict"
 import {unintendedSaves} from "./actions.mjs"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,admin] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const context = await browser.newContext()
   await context.addCookies([{url,name:"session_token",value:admin}])

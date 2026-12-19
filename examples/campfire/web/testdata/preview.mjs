@@ -1,11 +1,10 @@
 import {messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, token, fixture] = process.argv.slice(2)
 const card = JSON.parse(fixture)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const context = await browser.newContext({viewport:{width:1280,height:844}})
   await context.addCookies([{url, name:"session_token", value:token}])

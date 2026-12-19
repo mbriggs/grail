@@ -1,11 +1,10 @@
 import {messageAction} from "./actions.mjs"
 import {openEditor} from "./editor.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, token] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const {tab,room,field} = await openEditor(browser,url,token)
   for (const [width,height,block] of [[1280,720,"start"],[390,430,"end"]]) {

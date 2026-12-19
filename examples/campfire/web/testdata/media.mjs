@@ -1,10 +1,10 @@
 import {cableConnection} from "./connection.mjs"
 import assert from "node:assert/strict"
 import {execFileSync} from "node:child_process"
-import {engine,launch} from "./media-browser.mjs"
+import {mediaEngine as engine, launchMedia} from "../../testdata/browser.mjs"
 
 const [url, token, worker] = process.argv.slice(2)
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const context = await browser.newContext()
   await context.addCookies([{url, name:"session_token", value:token}])

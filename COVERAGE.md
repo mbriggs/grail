@@ -5790,10 +5790,21 @@ The [fixture comparison list](tools/testlog/testdata/campfire-reference.txt)
 covers all 137 tests outside the required set. The 104 additional fixture
 tests and their 129 candidate counterparts passed under race without skips.
 The inventory rejected a missing password reset test and a nonexistent
-cookie test. These pairings still need an assertion review against Rails.
+cookie test. All 137 pairings have had an assertion review against Rails.
 
-The 24 browser tests still need assertion review. TestVerificationInventory
-caught a missing sharing case and a nonexistent replacement in a modified list.
+The 24 browser comparisons passed under race with Chromium alongside all
+34 Campfire web browser tests, worker push delivery and the related HTTP
+and framework checks. After command and package timeouts under load, the
+rerun used groups of six with unchanged deadlines. Rails passed 28 focused
+tests (124 assertions). A deliberately unfiltered directory failed at the
+20-person picker boundary. The boost test checks that Turbo sends the CSRF
+token only in the header and keeps it out of the other viewer’s markup.
+
+Keep the framework checks for mid-render revocation and recovery after a
+bad template edit. The development server keeps the last valid page. The
+prototype’s 422 response and its file reply action are specific to that
+implementation. Rails offers download and share for files. Native share
+sheet behavior still needs a device check.
 
 The nine Rails comparisons cover setup, session lookup, room subscriptions,
 membership changes, photo orientation, inline references, routes, appearance

@@ -1,8 +1,8 @@
 import {delayedFrame, messageAction, post, readers, replace} from "./actions.mjs"
-import {launch} from "./media-browser.mjs"
+import {launchMedia} from "../../testdata/browser.mjs"
 import assert from "node:assert/strict"
 
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const {page,other} = await readers(browser,...process.argv.slice(2))
   await post(other,"First version")

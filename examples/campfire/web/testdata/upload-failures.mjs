@@ -1,10 +1,9 @@
 import {deleteFrom, nextPost} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch, request as api} from "../../testdata/browser.mjs"
 
-const {chromium, request:api} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token,privateRoom] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const context = await browser.newContext()
   await context.addCookies([{url,name:"session_token",value:token}])

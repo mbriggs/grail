@@ -2,11 +2,10 @@ import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
 import {delayedFrame, deleteFrom, messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch, request} from "../../testdata/browser.mjs"
 
-const {chromium, request} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada, pat] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const {context,tab,field,room,empty} = await openEditor(browser,url,ada)
   const edit = tab.locator("article lexxy-editor [contenteditable=true]")
@@ -140,9 +139,20 @@ try {
   await boost.fill("   ")
   assert.equal(await boost.evaluate(input => input.checkValidity()),false)
   await boost.fill(":campfire:")
-  await post.getByRole("button",{name:"Submit"}).click()
+  const token = await tab.locator('meta[name="csrf-token"]').getAttribute("content")
+  assert.ok(token)
+  const action = await boost.evaluate(input => input.form.action)
+  const [submission] = await Promise.all([
+    tab.waitForRequest(r => r.url() === action && r.method() === "POST"),
+    post.getByRole("button",{name:"Submit"}).click()
+  ])
+  assert.equal(await submission.headerValue("x-csrf-token"),token)
+  const payload = new URLSearchParams(submission.postData())
+  assert.equal(payload.get("boost[content]"),":campfire:")
+  assert.equal(payload.has("authenticity_token"),false)
   await post.locator(".boost " + image).waitFor()
   await observed.locator(".boost " + image).waitFor()
+  assert.equal(await observed.locator('.boost [name="authenticity_token"], .boost meta').count(),0)
   assert.equal(await observed.getByRole("button",{name:"Delete this boost"}).count(),0)
   await checkDraft()
   const portrait = observed.getByRole("link",{name:"Ada boosted :campfire:"})

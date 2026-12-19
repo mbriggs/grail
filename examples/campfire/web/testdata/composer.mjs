@@ -1,9 +1,8 @@
 import {openEditor} from "./editor.mjs"
 import {messageAction, unintendedSaves} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "../../testdata/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada, pat] = process.argv.slice(2)
 async function checkTools(toolbar) {
   const hidden = await toolbar.locator("button:visible").evaluateAll(buttons => buttons.filter(button => {
@@ -13,7 +12,7 @@ async function checkTools(toolbar) {
   assert.deepEqual(hidden, [], "Formatting controls obscured by the sidebar or composer")
 }
 
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const {context,login,tab,field,room,restored,empty} = await openEditor(browser,url,ada)
   // Try to focus the editable node in the microtask before Lexxy's

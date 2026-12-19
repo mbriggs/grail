@@ -2,11 +2,10 @@ import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
 import {deleteFrom, nextPost, post} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch, request} from "../../testdata/browser.mjs"
 
-const {chromium, request} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, ada, pat] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const {context,tab,field,room,restored,empty} = await openEditor(browser,url,ada)
   await room(2)

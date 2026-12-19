@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
-import {engine, launch} from "./media-browser.mjs"
+import {mediaEngine as engine, launchMedia} from "../../testdata/browser.mjs"
 import {nextPost, transferFiles} from "./actions.mjs"
 
 const [url,token] = process.argv.slice(2)
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const context = await browser.newContext()
   await context.addCookies([{url,name:"session_token",value:token}])

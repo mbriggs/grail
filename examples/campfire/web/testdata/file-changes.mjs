@@ -1,9 +1,9 @@
 import {deleteFrom, messageAction, post, readers, replace} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {launch} from "./media-browser.mjs"
+import {launchMedia} from "../../testdata/browser.mjs"
 
 const [url,token,second] = process.argv.slice(2)
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const {page,other} = await readers(browser,url,token,second)
   const errors = []
