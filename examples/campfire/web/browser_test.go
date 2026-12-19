@@ -523,6 +523,12 @@ func TestBrowserRoomCreationPolicy(t *testing.T) {
 	runRoomBrowser(t, db, "room-creation-policy", admin, member)
 }
 
+func TestBrowserLogoRetry(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, _ := twoReaders(t)
+	runRoomBrowser(t, db, "logo-retry", admin)
+}
+
 func TestBrowserAccountSettings(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("RESET_KEY", strings.Repeat("da", 32))
