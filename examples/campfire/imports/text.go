@@ -168,7 +168,7 @@ func (f *formatter) inline(line string) string {
 	text.WriteString(f.escape(line))
 	result := text.String()
 	for _, style := range styles {
-		result = style.apply(result)
+		result = style.apply(result, f.plan.Source == "slack")
 	}
 	var out strings.Builder
 	for _, part := range fragments {
@@ -259,9 +259,8 @@ func alnum(s string) bool {
 	return unicode.IsLetter(r) || unicode.IsNumber(r)
 }
 
-func (st style) apply(s string) string {
+func (st style) apply(s string, slack bool) string {
 	var out strings.Builder
-	open := -1
 	start := 0
 	for i := 0; i < len(s); {
 		n := strings.Index(s[i:], st.marker)
@@ -272,24 +271,53 @@ func (st style) apply(s string) string {
 		i = pos + len(st.marker)
 		prev, _ := utf8.DecodeLastRuneInString(s[:pos])
 		next, _ := utf8.DecodeRuneInString(s[i:])
-		if open < 0 {
-			if !unicode.IsLetter(prev) && !unicode.IsNumber(prev) && !unicode.IsSpace(next) {
-				open = pos
-			}
-		} else if pos > open+len(st.marker) && !unicode.IsSpace(prev) && !alnum(s[i:]) {
-			out.WriteString(s[start:open])
-			body := s[open+len(st.marker) : pos]
-			if st.tag != "" {
-				body = "<" + st.tag + ">" + body + "</" + st.tag + ">"
-			}
-			out.WriteString(body)
-			start = i
-			open = -1
+		if unicode.IsLetter(prev) || unicode.IsNumber(prev) || unicode.IsSpace(next) || slack && prev == rune(st.marker[0]) {
+			continue
 		}
+		end := st.close(s[i:], slack)
+		if end < 0 {
+			if !slack {
+				break
+			}
+			continue
+		}
+		out.WriteString(s[start:pos])
+		body := s[i : i+end]
+		if st.tag != "" {
+			body = "<" + st.tag + ">" + body + "</" + st.tag + ">"
+		}
+		out.WriteString(body)
+		i += end + len(st.marker)
+		start = i
 	}
 	if start == 0 {
 		return s
 	}
 	out.WriteString(s[start:])
 	return out.String()
+}
+
+// Slack stops at the first marker, which may itself be the last
+// character of the span. Discord keeps looking for a closing boundary.
+func (st style) close(s string, slack bool) int {
+	for i := 0; i < len(s); {
+		n := strings.Index(s[i:], st.marker)
+		if n < 0 {
+			break
+		}
+		end := i + n
+		i = end + len(st.marker)
+		if slack && strings.HasPrefix(s[i:], st.marker) {
+			end++
+			i++
+		}
+		prev, _ := utf8.DecodeLastRuneInString(s[:end])
+		if end > 0 && !unicode.IsSpace(prev) && !alnum(s[i:]) && !(slack && strings.HasPrefix(s[i:], st.marker)) {
+			return end
+		}
+		if slack {
+			break
+		}
+	}
+	return -1
 }

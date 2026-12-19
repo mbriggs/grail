@@ -19,6 +19,10 @@ func TestImportMarkup(t *testing.T) {
 	for _, tc := range []struct{ source, input, want string }{
 		{"slack", "*bold* _italic_ ~struck~ `a &lt; b` :tada: :partyparrot:", "<p><strong>bold</strong> <em>italic</em> <s>struck</s> <code>a &lt; b</code> 🎉 :partyparrot:</p>"},
 		{"slack", "snake_case_names and 2*3*4", "<p>snake_case_names and 2*3*4</p>"},
+		{"slack", "**bold** __dunder__ ~~strike~~", "<p>**bold** __dunder__ ~~strike~~</p>"},
+		{"slack", "2 *3*4 and *five*", "<p>2 *3*4 and <strong>five</strong></p>"},
+		{"slack", "*a *b*", "<p>*a <strong>b</strong></p>"},
+		{"slack", "*wow**", "<p><strong>wow*</strong></p>"},
 		{"slack", "one\ntwo\n\nthree", "<p>one<br>two<br><br>three</p>"},
 		{"slack", "<@U01> in <#C02>, <#C02|> and <#C03|general> for <!here>", "<p>" + one + " in #design, #design and #general for @here</p>"},
 		{"slack", "<https://example.com/?a=1&amp;b=2|the plan> and <mailto:jz@example.com|jz@example.com>", `<p><a href="https://example.com/?a=1&amp;b=2">the plan</a> and <a href="mailto:jz@example.com">jz@example.com</a></p>`},
