@@ -26,7 +26,7 @@ configure({
   default: {toolbar:{attachments:false}, headings:["h1"]}
 })
 
-export function editorFor(field, stream) {
+export function editorFor(field) {
   const editor = document.createElement("lexxy-editor")
   editor.className = "lexxy-content"
   // Lexxy mounts its editable element before the first animation frame.
@@ -41,17 +41,7 @@ export function editorFor(field, stream) {
   editor.setAttribute("aria-label", field.labels[0].textContent)
   editor.setAttribute("rows", "1")
   editor.setAttribute("remote-images", "false")
-  const prompts = [["@", "mention", "/autocompletable/users?room_id=" + encodeURIComponent(stream.room)]]
-  if (stream.emoji === "true") prompts.push([":", "custom-emoji", "/autocompletable/custom_emojis"])
-  for (const [trigger, name, src] of prompts) {
-    const prompt = document.createElement("lexxy-prompt")
-    prompt.setAttribute("trigger", trigger)
-    prompt.setAttribute("name", name)
-    prompt.setAttribute("src", src)
-    prompt.setAttribute("remote-filtering", "true")
-    prompt.setAttribute("empty-results", "No matches")
-    editor.append(prompt)
-  }
+  editor.append(field.form.querySelector("template[data-prompts]").content.cloneNode(true))
   editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji application/vnd.campfire.file " + previewType)
   if (field.value) editor.setAttribute("value", field.value)
   return editor
@@ -61,7 +51,7 @@ export function edit(frame) {
   const field = frame.querySelector(".message__body-content--editing textarea")
   // Rejected source is plain text and must never become editor HTML.
   if (!field || field.hasAttribute("aria-invalid") || field.value !== field.defaultValue) return
-  const editor = editorFor(field, field.closest("[data-room]").dataset)
+  const editor = editorFor(field)
   editor.addEventListener("lexxy:initialize", () => {
     const input = editor.querySelector("[contenteditable=true]")
     input.setAttribute("aria-describedby", field.getAttribute("aria-describedby"))

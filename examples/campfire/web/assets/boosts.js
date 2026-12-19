@@ -100,7 +100,7 @@ document.addEventListener("focusin", event => {
     const match = prefix.match(/(?:^|\s):([^:\s]*)$/)
     if (!match) return
     start = prefix.lastIndexOf(":")
-    const response = await fetch("/autocompletable/custom_emojis?" + new URLSearchParams({filter:match[1]}), {signal})
+    const response = await fetch(input.dataset.src + "?" + new URLSearchParams({filter:match[1]}), {signal})
     if (!response.ok || response.redirected) return
     const doc = new DOMParser().parseFromString(await response.text(), "text/html")
     return Array.from(doc.querySelectorAll("lexxy-prompt-item"), prompt => ({

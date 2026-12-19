@@ -15,7 +15,7 @@ export function compose(timeline, beginPost, signal) {
   const status = form.querySelector("[role=status]")
   const key = `composer-draft-${timeline.dataset.viewer}-${timeline.dataset.room}`
   const touch = navigator.maxTouchPoints > 0 || "ontouchstart" in window
-  const editor = editorFor(field, timeline.dataset)
+  const editor = editorFor(field)
   previews(editor)
 
   const draft = composerDraft(key, editor, status)

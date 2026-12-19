@@ -1,0 +1,6 @@
+<template data-prompts>
+	<lexxy-prompt trigger="@" name="mention" src="{{ view.UserSuggestionsPath() }}?room_id={{ data.RoomID }}" remote-filtering="true" empty-results="No matches"></lexxy-prompt>
+	{% if data.HasEmoji %}
+		<lexxy-prompt trigger=":" name="custom-emoji" src="{{ view.EmojiSuggestionsPath() }}" remote-filtering="true" empty-results="No matches"></lexxy-prompt>
+	{% end %}
+</template>

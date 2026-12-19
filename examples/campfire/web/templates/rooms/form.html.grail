@@ -2,7 +2,7 @@
 	{% view.Append("head") do %}<link rel="stylesheet" href="/assets/ping.css">{% end %}
 	<turbo-frame id="ping-picker" target="_top">
 		{% render "shared/form", view.Submission(data.Action, data.Method) do %}
-			<ping-people hidden data-viewer="{{ view.UserID }}">
+			<ping-people hidden data-src="{{ view.UserSuggestionsPath() }}" data-viewer="{{ view.UserID }}">
 				<div data-selections></div>
 				<label>Type names to ping someone… <input autocomplete="off" autocorrect="off" data-1p-ignore="true" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="recipients"></label>
 				<output data-lookup-error="People search unavailable. Try again or choose from all people."></output>

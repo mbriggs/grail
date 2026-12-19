@@ -64,6 +64,24 @@ func (ApplicationHelper) ProfilePath() string      { return profilePath }
 func (ApplicationHelper) SidebarPath() string      { return "/" + paths.Me + "/" + sidebarResource }
 func (ApplicationHelper) PushPath() string         { return paths.SubscriptionsPath }
 
+const (
+	searchResource  = "searches"
+	searchPath      = "/" + searchResource
+	clearSearches   = "clear"
+	suggestionScope = "autocompletable"
+	suggestUsers    = "users"
+	suggestEmojis   = "custom_emojis"
+)
+
+func (ApplicationHelper) SearchesPath() string { return searchPath }
+func (*Searches) ClearSearchesPath() string    { return searchPath + "/" + clearSearches }
+func (ApplicationHelper) UserSuggestionsPath() string {
+	return "/" + suggestionScope + "/" + suggestUsers
+}
+func (ApplicationHelper) EmojiSuggestionsPath() string {
+	return "/" + suggestionScope + "/" + suggestEmojis
+}
+
 const boostParent = "messages"
 const boostResource = "boosts"
 
@@ -169,7 +187,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	users.Resource(banResource, Bans{base}.actions())
 
 	searches := Searches{base}.actions()
-	root.Resources("searches", "id", searches).Collection("DELETE", "clear", searches.Custom("Clear"))
+	root.Resources(searchResource, "id", searches).Collection("DELETE", clearSearches, searches.Custom("Clear"))
 
 	rooms := Rooms{base, r.streams}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Custom("Welcome"))
@@ -179,10 +197,10 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	root.Scope(boostParent+"/{message}").Resources(boostResource, "id", Boosts{ApplicationController: base}.actions())
 	messages := room.Resources(paths.Messages, "id", Messages{RoomScoped: scoped}.actions())
 	messages.Resource("attachment", web.BindActions(Attachments{scoped}, web.Methods[*Attachments]{Show: (*Attachments).Show}))
-	suggestions := root.Scope("autocompletable")
-	suggestions.Collection("GET", "users", UserSuggestions{base, ""}.actions().Index)
-	suggestions.Collection("GET", "users.json", UserSuggestions{base, web.JSON}.actions().Index)
-	suggestions.Resources("custom_emojis", "id", EmojiSuggestions{base}.actions())
+	suggestions := root.Scope(suggestionScope)
+	suggestions.Collection("GET", suggestUsers, UserSuggestions{base, ""}.actions().Index)
+	suggestions.Collection("GET", suggestUsers+".json", UserSuggestions{base, web.JSON}.actions().Index)
+	suggestions.Resources(suggestEmojis, "id", EmojiSuggestions{base}.actions())
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
 	shared := web.NewRoutes(http.NewServeMux()).Scope(paths.Rooms)

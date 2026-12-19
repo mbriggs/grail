@@ -37,7 +37,7 @@ func TestBoostFrames(t *testing.T) {
 	client := signedIn(t, app, token)
 	room := client.Get("/rooms/1", 200)
 	csrf := webtest.Token(t, room)
-	if !strings.Contains(room.Body.String(), `data-emoji="false"`) {
+	if !strings.Contains(room.Body.String(), `<lexxy-prompt trigger="@"`) || strings.Contains(room.Body.String(), `<lexxy-prompt trigger=":"`) {
 		t.Fatal("offered an empty emoji picker")
 	}
 	if !strings.Contains(room.Body.String(), `id="quick-boosts"`) || strings.Count(room.Body.String(), `name="boost[content]"`) != 8 {
@@ -88,7 +88,7 @@ func TestBoostFrames(t *testing.T) {
 	fields.Set("boost[content]", ":campfire:")
 	client.Post(path, fields, 303)
 	page := client.Get("/rooms/1", 200).Body.String()
-	if !strings.Contains(page, `data-emoji="true"`) || strings.Count(page, `class="custom-emoji"`) != 2 {
+	if strings.Count(page, `<lexxy-prompt trigger=":"`) != 1 || strings.Count(page, `class="custom-emoji"`) != 2 {
 		t.Fatal("missing prompt, message emoji or boost emoji")
 	}
 	if strings.Count(page, `class="message__actions-menu"`) != 1 || strings.Count(page, `class="message__options-btn"`) != 2 {

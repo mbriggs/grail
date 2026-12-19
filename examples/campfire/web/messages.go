@@ -21,6 +21,15 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+type editorPrompts struct {
+	RoomID   int64
+	HasEmoji bool
+}
+
+func (ApplicationHelper) Prompts(roomID int64, hasEmoji bool) editorPrompts {
+	return editorPrompts{roomID, hasEmoji}
+}
+
 type Messages struct {
 	RoomScoped
 	ref       chat.MessageRef
