@@ -6292,6 +6292,13 @@ Chromium could reach column 16 after reload only once the enclosing
 figure allowed horizontal scrolling.
 
 Once passed 17 reconnect, presence and channel tests (48 assertions).
+The [membership](examples/campfire/chat/presence_test.go) and
+[presence channel](examples/campfire/web/messages_test.go) comparison
+passed 22 Rails cases (44 assertions) and nine Grail tests under race.
+Extending presence to 61 seconds failed the unread check one microsecond
+after expiry. Routing refresh to present cleared an unread post and
+failed the channel test.
+
 TestBrowserDelivery reproduced a tab waking just before a terminal
 disconnect. Action Cable’s queued 200 ms visibility check restarted the
 stopped monitor. [Room and import pages](examples/campfire/web/assets/connection.js)

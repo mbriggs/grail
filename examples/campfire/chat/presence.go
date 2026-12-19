@@ -11,6 +11,8 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
+const presenceLifetime = time.Minute
+
 // Each subscription owns its row. A late close cannot disconnect another
 // tab, and a removed membership cannot be renewed after the user rejoins.
 func Enter(ctx context.Context, db *sql.DB, token string, room int64) (Visit, error) {
@@ -21,7 +23,7 @@ func Enter(ctx context.Context, db *sql.DB, token string, room int64) (Visit, er
  SELECT m.room_id,m.user_id,s.id,?,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id
  JOIN memberships m ON m.user_id=u.id WHERE m.room_id=? AND s.token_digest=?
  AND s.expires_at>? AND u.status='active' AND u.role<>'bot'
- RETURNING id,user_id`, now.Add(time.Minute).UnixMicro(), room, accounts.TokenDigest(token), now.Unix()).Scan(&v.ID, &v.UserID)
+ RETURNING id,user_id`, now.Add(presenceLifetime).UnixMicro(), room, accounts.TokenDigest(token), now.Unix()).Scan(&v.ID, &v.UserID)
 		if err != nil {
 			return Visit{}, err
 		}
@@ -70,7 +72,7 @@ func (v Visit) renew(ctx context.Context, db sqlite.DB, present bool) error {
  AND (? OR present_until IS NOT NULL) AND EXISTS (
  SELECT 1 FROM sessions s JOIN users u ON s.user_id=u.id
  WHERE s.id=visits.session_id AND s.expires_at>? AND u.status='active')
- RETURNING id`, []any{now.Add(time.Minute).UnixMicro(), v.ID, v.UserID, v.RoomID, present, now.Unix()}, &id)
+ RETURNING id`, []any{now.Add(presenceLifetime).UnixMicro(), v.ID, v.UserID, v.RoomID, present, now.Unix()}, &id)
 }
 
 func (v Visit) Absent(ctx context.Context, db *sql.DB) error {

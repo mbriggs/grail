@@ -393,15 +393,13 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		ctx := t.Context()
 		db, token := presenceDB(t)
-		if _, err := Enter(ctx, db, token, 1); err != nil {
+		visit, err := Enter(ctx, db, token, 1)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'one','key','auth','agent',1,1);
  UPDATE memberships SET involvement='everything' WHERE user_id=1`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.Exec("UPDATE sessions SET expires_at=?", time.Now().Unix()+1); err != nil {
 			t.Fatal(err)
 		}
 		check := func(unread bool, devicesWanted int) {
@@ -419,7 +417,29 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 				t.Fatalf("at %v got %d devices, want %d (%v)", time.Now(), len(devices), devicesWanted, err)
 			}
 		}
-		time.Sleep(time.Second - time.Microsecond)
+		// A heartbeat extends presence without acknowledging an unread post.
+		// Only an explicit return to the room acknowledges it.
+		time.Sleep(60 * time.Second)
+		check(false, 0)
+		time.Sleep(time.Microsecond)
+		check(true, 1)
+		if err := visit.Refresh(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(60 * time.Second)
+		check(true, 0)
+		time.Sleep(time.Microsecond)
+		check(true, 1)
+		if err := visit.Present(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+
+		// Session expiry overrides a still-live visit.
+		expires := time.Now().Truncate(time.Second).Add(time.Second)
+		if _, err := db.Exec("UPDATE sessions SET expires_at=?", expires.Unix()); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Until(expires) - time.Microsecond)
 		check(false, 0)
 		time.Sleep(time.Microsecond)
 		check(true, 1)

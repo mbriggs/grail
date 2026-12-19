@@ -556,6 +556,21 @@ func TestPresenceIdentity(t *testing.T) {
 	if err := db.QueryRow("SELECT id,user_id,room_id FROM visits WHERE present_until IS NOT NULL").Scan(&id, &user, &room); err != nil || id != 2 || user != 1 || room != 1 {
 		t.Fatalf("remaining visit %d user %d room %d: %v", id, user, room, err)
 	}
+	// A heartbeat renews this tab without acknowledging a new unread post.
+	if _, err := db.Exec("UPDATE visits SET present_until=0 WHERE present_until IS NOT NULL; UPDATE memberships SET unread_at=1 WHERE user_id=1 AND room_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Actions["refresh"](ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	visit, err := chat.Visits.Find(ctx, db, id)
+	if err != nil || visit.PresentUntil == nil || *visit.PresentUntil <= time.Now().UnixMicro() {
+		t.Fatalf("heartbeat failed to renew the second tab: %v", err)
+	}
+	member, err := chat.Memberships.Find(ctx, db, room, user)
+	if err != nil || member.UnreadAt == nil {
+		t.Fatalf("heartbeat lost unread state: %v", err)
+	}
 	tab.Close()
 	if n, err := chat.Visits.Count(ctx, db); err != nil || n != 1 {
 		t.Fatalf("visits after closing absent tab: %d, %v", n, err)
