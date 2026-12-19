@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -228,5 +229,45 @@ func TestSQLitePlan(t *testing.T) {
 	plan := testdb.SQLitePlan(t, tx, "DELETE FROM items WHERE id=? OR id>?", 1, 4)
 	if !strings.Contains(plan, "MULTI-INDEX OR") || strings.Count(plan, "SEARCH items USING INTEGER PRIMARY KEY") != 2 {
 		t.Fatal(plan)
+	}
+}
+
+func TestSQLiteFixture(t *testing.T) {
+	var calls atomic.Int32
+	fixture := testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) int {
+		calls.Add(1)
+		if _, err := db.Exec("INSERT INTO items VALUES (41)"); err != nil {
+			t.Fatal(err)
+		}
+		return 41
+	}, migrations)
+
+	check := func(t *testing.T) {
+		db, id := fixture(t)
+		if id != 41 {
+			t.Fatal(id)
+		}
+		if _, err := db.Exec("INSERT INTO orders VALUES (42)"); err == nil {
+			t.Fatal("foreign keys disabled")
+		}
+		if _, err := db.Exec("INSERT INTO orders VALUES (?)", id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO items VALUES (42)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("concurrent", func(t *testing.T) {
+		for range 6 {
+			t.Run("copy", func(t *testing.T) {
+				t.Parallel()
+				check(t)
+			})
+		}
+	})
+	// The test that built the fixture and its temporary directory are gone.
+	t.Run("later", check)
+	if calls.Load() != 1 {
+		t.Fatal("seed calls", calls.Load())
 	}
 }

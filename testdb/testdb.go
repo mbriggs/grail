@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,6 +29,69 @@ func Postgres(t testing.TB, adminURL string, sources ...fs.FS) *pgxpool.Pool {
 // the test program. Cleanup closes the pool and removes the directory.
 func SQLite(t testing.TB, sources ...fs.FS) *sql.DB {
 	t.Helper()
+	path := sqliteFile(t)
+	runner := migrate.Runner{SQLitePath: path, Environment: "test", Sources: sources}
+	if err := runner.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return openSQLite(t, path)
+}
+
+// SQLiteFixture returns a test helper that migrates and seeds once, then
+// opens a private copy per call. Use it for small, stable fixtures. The
+// helper keeps the database image in memory and copies T by value, so
+// return immutable data such as IDs. Finish all writes and release all
+// connections before seed returns. Use SQLite for time-sensitive setup.
+func SQLiteFixture[T any](seed func(testing.TB, *sql.DB) T, sources ...fs.FS) func(testing.TB) (*sql.DB, T) {
+	var mu sync.Mutex
+	var image []byte
+	var value T
+	load := func(t testing.TB) ([]byte, T) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if image == nil {
+			db := SQLite(t, sources...)
+			v := seed(t, db)
+			image = sqliteImage(t, db)
+			value = v
+		}
+		return image, value
+	}
+	return func(t testing.TB) (*sql.DB, T) {
+		t.Helper()
+		data, v := load(t)
+		path := sqliteFile(t)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return openSQLite(t, path), v
+	}
+}
+
+func sqliteImage(t testing.TB, db *sql.DB) []byte {
+	t.Helper()
+	path := SQLitePath(t, db)
+	// A copy of the main file alone must include every committed WAL page.
+	var busy, pages, written int
+	if err := db.QueryRowContext(t.Context(), "PRAGMA main.wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, &written); err != nil {
+		t.Fatal(err)
+	}
+	if busy != 0 || pages != written {
+		t.Fatal("testdb: SQLite fixture checkpoint incomplete")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func sqliteFile(t testing.TB) string {
+	t.Helper()
 	file, err := os.CreateTemp(t.TempDir(), "test-*.sqlite3")
 	if err != nil {
 		t.Fatal(err)
@@ -39,10 +103,11 @@ func SQLite(t testing.TB, sources ...fs.FS) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner := migrate.Runner{SQLitePath: path, Environment: "test", Sources: sources}
-	if err := runner.Migrate(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	return path
+}
+
+func openSQLite(t testing.TB, path string) *sql.DB {
+	t.Helper()
 	db, err := sqlite.Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)

@@ -108,18 +108,29 @@ func TestBrowserModeration(t *testing.T) {
 	runRoomBrowser(t, db, "moderation", token, second, jobs.URL)
 }
 
-func twoReaders(t testing.TB) (*sql.DB, string, string) {
-	t.Helper()
-	db, token, second := roomMembers(t, "<em>Kevin</em>")
+var readers = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) [2]string {
+	token, second := addMembers(t, db, "<em>Kevin</em>")
 	if _, err := (chat.RoomChange{Type: chat.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
 		t.Fatal(err)
 	}
-	return db, token, second
+	return [2]string{token, second}
+}, os.DirFS("../db/migrate"))
+
+func twoReaders(t testing.TB) (*sql.DB, string, string) {
+	t.Helper()
+	db, tokens := readers(t)
+	return db, tokens[0], tokens[1]
 }
 
 func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	t.Helper()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	token, second := addMembers(t, db, name)
+	return db, token, second
+}
+
+func addMembers(t testing.TB, db *sql.DB, name string) (string, string) {
+	t.Helper()
 	ctx := t.Context()
 	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
@@ -133,7 +144,7 @@ func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return db, token, second
+	return token, second
 }
 
 func TestBrowserRoomSelfRemoval(t *testing.T) {

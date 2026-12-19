@@ -3812,6 +3812,25 @@ No new dependencies, generated types or database work. Build and
 allocation changes are unmeasured. Disabling the file check failed
 both TestMultipartControls and TestMultipartEdit.
 
+### D141. Let SQLite tests opt into a shared starting state
+
+Once seeds users once and Rails reuses fixtures with transactional tests.
+Campfire needs real commits across requests and workers. Keep `testdb.SQLite`
+fresh by default. [SQLiteFixture](testdb/README.md#reuse-a-sqlite-starting-state)
+lets a suite choose which setup can run once. The app supplies domain data
+and returns immutable handles. Grail owns checkpointing and private copies.
+No global migration cache, fixture format or reduced password cost.
+
+The helper adds 65 net Go lines and 41 test lines. Campfire adds 11 lines
+at one setup site for 134 calls. Generated code and production builds are
+unchanged. Each helper retains one database image and writes one file per
+call. Only the first call runs migrations, seed SQL and a checkpoint.
+[Isolation tests](testdb/testdb_test.go) and a separate generated SQLite
+shop verified independent commits. With Go 1.27.5 and `-race -count=1`,
+PresenceIdentity, SocketSession and PrivateRoomStreams together took
+7.14s before and 2.98s after including setup. This measures test execution.
+Test binary size, compile cost and allocation counts remain unmeasured.
+
 ## Pending
 
 None.

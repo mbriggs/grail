@@ -3627,6 +3627,10 @@ Chromium independently submits [real forms](cmd/grail/testdata/scaffold.mjs).
 
 ## Committed application tests
 
+[TestSQLiteFixture](testdb/testdb_test.go) seeds once. Six parallel copies
+each enforce the same foreign key and accept the same unique insert.
+A seventh opens after the first six temporary directories are gone.
+
 [Two private databases](testdb/testdb_test.go) migrate the same tables,
 commit a row in one, check both contents and the test environment marker,
 then verify file or database removal after cleanup. PostgreSQL exercises

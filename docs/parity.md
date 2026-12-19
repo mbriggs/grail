@@ -792,6 +792,11 @@ injects a local capture function into the generated mailer and calls its
 poll function explicitly. This covers delivery through the real queue
 on both engines. Provider acceptance remains outside that check.
 
+Active Record reuses loaded fixtures inside transactional tests. For tests
+that commit, [SQLiteFixture](../testdb/README.md#reuse-a-sqlite-starting-state)
+copies a small seeded database per call. Apps choose the seed and keep
+time-sensitive setup per test.
+
 Rails counts SQL events inside an assertion block. Grail's
 [SQLite query counter](../testdb/README.md#count-sqlite-calls) counts
 driver calls on one test pool across request handlers and transactions.

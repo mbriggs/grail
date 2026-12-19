@@ -276,3 +276,38 @@ func TestProductPagePlan(t *testing.T) {
     }
 }
 ```
+
+## Reuse a SQLite starting state
+
+When setup dominates the suite, declare a fixture once in a test file.
+Each call opens a private database. The test can commit changes, open
+another connection or run a worker without changing the next test's data.
+
+```go
+var catalog = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) string {
+    if _, err := db.Exec("CREATE TABLE products(name TEXT PRIMARY KEY); INSERT INTO products VALUES ('Hat')"); err != nil {
+        t.Fatal(err)
+    }
+    return "Hat"
+})
+
+func TestRemoveProduct(t *testing.T) {
+    db, name := catalog(t)
+    var removed string
+    err := db.QueryRow("DELETE FROM products WHERE name=? RETURNING name", name).Scan(&removed)
+    if err != nil || removed != name {
+        t.Fatal(removed, err)
+    }
+}
+```
+
+Import `database/sql`, `testing`, `github.com/mbriggs/grail/testdb` and
+the SQLite driver as above. For an existing schema, pass migration sources
+after the function and seed through your domain code, as in
+[Campfire](../examples/campfire/web/browser_test.go).
+
+The first call migrates and seeds. Release connections and finish writes
+before returning. Grail keeps a copy of the database in memory for as long
+as the helper lives. Return immutable values such as IDs. Pointers, maps
+and slices would share state across tests. Keep clock-sensitive setup and
+changes to the schema under test outside the fixture.
