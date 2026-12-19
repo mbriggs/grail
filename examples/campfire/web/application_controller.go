@@ -81,16 +81,16 @@ func permissionResult(response web.Response, err error) (web.Response, error) {
 type feedback struct{ Alert, Notice string }
 
 func (c *ApplicationController) feedback() feedback {
-	messages, _ := c.Alerts.TakeFor(c, c.Request, c.Request.URL.EscapedPath())
+	messages, _ := c.Alerts.Take(c, c.Request)
 	return messages
 }
 
 func (c *ApplicationController) redirectAlert(target, message string) (web.Response, error) {
-	return web.RedirectTo(target, 302), c.Alerts.PutFor(c, c.Request, target, feedback{Alert: message})
+	return c.Alerts.Redirect(c.Request, target, 302, feedback{Alert: message}), nil
 }
 
 func (c *ApplicationController) redirectNotice(target, message string) (web.Response, error) {
-	return web.RedirectTo(target, 302), c.Alerts.PutFor(c, c.Request, target, feedback{Notice: message})
+	return c.Alerts.Redirect(c.Request, target, 302, feedback{Notice: message}), nil
 }
 
 func (c *ApplicationController) alert(context.Context) (string, error) {

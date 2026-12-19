@@ -110,37 +110,45 @@ func (c *Controller) Redirect(target string) Response {
 // RedirectTo stages a local redirect with an explicit 301, 302, 303,
 // 307 or 308 status. Use Controller.Redirect for method-based defaults.
 func RedirectTo(target string, status int) Response {
-	return func(w http.ResponseWriter) error { return writeRedirect(w, target, status) }
+	return func(w http.ResponseWriter) error { return Redirect(w, nil, target, status) }
 }
 
 // Redirect writes a local redirect. Status zero selects 302 for GET and HEAD
 // and 303 for other methods. An application may explicitly request
 // another redirect status. External links require a separate caller policy.
 func Redirect(w http.ResponseWriter, r *http.Request, target string, status int) error {
+	status, err := redirectStatus(r, target, status)
+	if err != nil {
+		return err
+	}
+	writeRedirect(w, target, status)
+	return nil
+}
+
+func redirectStatus(r *http.Request, target string, status int) (int, error) {
 	if status == 0 {
 		if r == nil {
-			return errors.New("web: default redirect status requires a request")
+			return 0, errors.New("web: default redirect status requires a request")
 		}
 		status = http.StatusSeeOther
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			status = http.StatusFound
 		}
 	}
-	return writeRedirect(w, target, status)
-}
-
-func writeRedirect(w http.ResponseWriter, target string, status int) error {
 	if !LocalPath(target) {
-		return errors.New("web: invalid local redirect")
+		return 0, errors.New("web: invalid local redirect")
 	}
 	switch status {
 	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
 	default:
-		return errors.New("web: invalid redirect status")
+		return 0, errors.New("web: invalid redirect status")
 	}
+	return status, nil
+}
+
+func writeRedirect(w http.ResponseWriter, target string, status int) {
 	// http.Redirect cleans fragment segments as if they belonged to the
 	// path. Preserve the validated path, query and fragment exactly.
 	w.Header().Set("Location", target)
 	w.WriteHeader(status)
-	return nil
 }

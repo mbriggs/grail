@@ -253,8 +253,12 @@ func TestFlashDestination(t *testing.T) {
 	}
 	seed := httptest.NewRecorder()
 	const path = "/join/a%2Fb"
-	if err := s.PutFor(seed, httptest.NewRequest("POST", "/", nil), path+"?token=secret#form", 0); err != nil {
+	const target = path + "?token=secret#form"
+	if err := s.Redirect(httptest.NewRequest("POST", "/", nil), target, 0, 0)(seed); err != nil {
 		t.Fatal(err)
+	}
+	if seed.Code != http.StatusSeeOther || seed.Header().Get("Location") != target {
+		t.Fatal(seed.Code, seed.Header())
 	}
 	cookie := seed.Result().Cookies()[0]
 	for _, tc := range []struct {
@@ -272,7 +276,7 @@ func TestFlashDestination(t *testing.T) {
 			t.Fatal(got)
 		}
 		w := httptest.NewRecorder()
-		value, ok := s.TakeFor(w, r, r.URL.EscapedPath())
+		value, ok := s.Take(w, r)
 		if value != 0 || ok != tc.match {
 			t.Errorf("%s %s returned %d, %t", tc.method, tc.target, value, ok)
 		}
@@ -283,6 +287,29 @@ func TestFlashDestination(t *testing.T) {
 			}
 		} else if len(cookies) != 0 {
 			t.Errorf("%s %s changed the cookie", tc.method, tc.target)
+		}
+	}
+}
+
+func TestFlashRedirectFailure(t *testing.T) {
+	s, err := NewFlashStore[string]("alerts", time.Minute, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/", nil)
+	for _, tc := range []struct {
+		path   string
+		status int
+		value  string
+	}{
+		{"//outside.example", 302, "saved"},
+		{"/profile", 200, "saved"},
+		{"/profile", 302, strings.Repeat("x", 4096)},
+	} {
+		w := httptest.NewRecorder()
+		err := s.Redirect(r, tc.path, tc.status, tc.value)(w)
+		if err == nil || len(w.Header()) != 0 || w.Code != 200 {
+			t.Errorf("%s %d: %v, status %d, headers %v", tc.path, tc.status, err, w.Code, w.Header())
 		}
 	}
 }

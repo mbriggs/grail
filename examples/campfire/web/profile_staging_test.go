@@ -62,7 +62,7 @@ func TestProfileStaging(t *testing.T) {
 	// Establish the middleware's CSRF cookie before staging a rotation.
 	client.Get(profilePath, 200)
 	seed := httptest.NewRecorder()
-	if err := alerts.PutFor(seed, httptest.NewRequest("GET", profilePath, nil), profilePath, feedback{Notice: "Saved profile"}); err != nil {
+	if err := alerts.Redirect(httptest.NewRequest("GET", profilePath, nil), profilePath, 302, feedback{Notice: "Saved profile"})(seed); err != nil {
 		t.Fatal(err)
 	}
 	for _, cookie := range seed.Result().Cookies() {

@@ -540,16 +540,18 @@ Remove `web.Flash` and accept the source break. Keep `web.FlashStore[T]`
 for encrypted, typed messages. Campfire can keep its screen-specific
 display codes in application code.
 
-[Campfire](internal/campfirepg/profile_test.go) reproduced a profile notice
-appearing in an account tab when both screens consumed the same cookie.
-The SQLite port reproduced the same failure in `TestProfileCredentials`.
-Rails sweeps messages on the next participating request. Keep that
-lifecycle in Load and Commit. Share Stockroom's narrower redirect
-convention through PutFor and TakeFor. The escaped path replaces the
-custom notice struct and staged deletion replaces a render wrapper.
-Campfire chooses which room screens finish a redirect through `/`.
-Both apps still share a cookie across tabs, so delivery to two tabs
-viewing the same screen can repeat. Build and runtime costs are unmeasured.
+[Campfire](examples/campfire/web/profiles_test.go) reproduced a profile
+notice appearing in an account tab when both screens consumed the same
+cookie. Rails sweeps messages on the next participating request. Keep
+that lifecycle in Load and Commit. For a destination message, FlashStore.Redirect
+validates one target for both Location and the cookie. Take matches the
+escaped path. Campfire uses TakeFor when a room finishes a redirect
+through `/`. Two tabs visiting the same screen can still read the message.
+
+Stockroom drops a four-line helper. Campfire keeps its alert and notice
+constructors. Both drop a second declaration of the destination. Web adds
+25 production lines and one net public method. Generated code and SQL
+are unchanged. Build and allocation costs are unmeasured.
 
 ### D27. Keep encrypted column migrations application-owned
 

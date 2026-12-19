@@ -20,7 +20,7 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 	const path = "/products/new"
 	r := httptest.NewRequest(http.MethodGet, path, nil)
 	seed := httptest.NewRecorder()
-	if err := notices.PutFor(seed, r, path, "Try again"); err != nil {
+	if err := notices.Redirect(r, path, 0, "Try again")(seed); err != nil {
 		t.Fatal(err)
 	}
 	for _, cookie := range seed.Result().Cookies() {

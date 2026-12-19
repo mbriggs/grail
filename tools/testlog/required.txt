@@ -6,6 +6,7 @@ github.com/mbriggs/grail/internal/view.TestPartialHelperDiagnostics
 github.com/mbriggs/grail/internal/view.TestPartialWithoutInput
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
 github.com/mbriggs/grail/web.TestFlashDestination
+github.com/mbriggs/grail/web.TestFlashRedirectFailure
 github.com/mbriggs/grail/web.TestRedirect
 github.com/mbriggs/grail/web.TestRedirectTo
 github.com/mbriggs/grail/web.TestControllerSubmissions

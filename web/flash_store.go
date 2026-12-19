@@ -128,18 +128,35 @@ func (s *FlashStore[T]) Commit(w HeaderWriter, r *http.Request, f *FlashMessages
 	return s.cookie.Set(w, r, flashValue[T]{Discard: []string{}, Flashes: f.next}, time.Now().Add(s.ttl))
 }
 
-// PutFor replaces the flash with one message for a redirect destination.
-// Use an escaped local path. The query and fragment stay out of the cookie.
-func (s *FlashStore[T]) PutFor(w HeaderWriter, r *http.Request, target string, value T) error {
-	if i := strings.IndexAny(target, "?#"); i >= 0 {
-		target = target[:i]
+// Redirect sends a local redirect with one message for the destination.
+// Status zero uses Redirect's method defaults. Only the escaped path goes
+// into the cookie, even if target includes a query or fragment.
+func (s *FlashStore[T]) Redirect(r *http.Request, target string, status int, value T) Response {
+	return func(w http.ResponseWriter) error {
+		code, err := redirectStatus(r, target, status)
+		if err != nil {
+			return err
+		}
+		path := target
+		if i := strings.IndexAny(path, "?#"); i >= 0 {
+			path = path[:i]
+		}
+		if err := s.Commit(w, r, &FlashMessages[T]{next: map[string]T{path: value}}); err != nil {
+			return err
+		}
+		writeRedirect(w, target, code)
+		return nil
 	}
-	return s.Commit(w, r, &FlashMessages[T]{next: map[string]T{target: value}})
 }
 
-// TakeFor reads a PutFor message on a matching GET and stages deletion of
-// the whole cookie. Pass r.URL.EscapedPath() or the original path after a
-// redirect chain. Other requests leave the cookie untouched.
+// Take reads a redirect message on a matching GET and stages deletion of
+// the whole cookie. Other requests leave the cookie untouched.
+func (s *FlashStore[T]) Take(w HeaderWriter, r *http.Request) (T, bool) {
+	return s.TakeFor(w, r, r.URL.EscapedPath())
+}
+
+// TakeFor is Take for a redirect chain. Pass the original escaped path
+// when the final page differs from the original destination.
 func (s *FlashStore[T]) TakeFor(w HeaderWriter, r *http.Request, path string) (T, bool) {
 	if r.Method != http.MethodGet {
 		var zero T

@@ -28,10 +28,6 @@ type productsController struct {
 	Subscription                       web.Form[inventory.Subscriber]
 }
 
-func (c *productsController) redirectTo(path, text string) (web.Response, error) {
-	return c.Redirect(path), c.notices.PutFor(c, c.Request, path, text)
-}
-
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.
 func productNotice(verb string, product inventory.Product) string {
 	if len(product.Name) > 96 {
@@ -207,13 +203,13 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 		return nil, err
 	}
 	if c.Copy.French() {
-		return c.redirectTo(c.Paths.Show(product.ID), "Produit enregistré.")
+		return c.notices.Redirect(c.Request, c.Paths.Show(product.ID), 0, "Produit enregistré."), nil
 	}
 	verb := "Updated"
 	if c.ResourceID == 0 {
 		verb = "Created"
 	}
-	return c.redirectTo(c.Paths.Show(product.ID), productNotice(verb, product))
+	return c.notices.Redirect(c.Request, c.Paths.Show(product.ID), 0, productNotice(verb, product)), nil
 }
 
 func (c *productsController) Destroy(ctx context.Context) (web.Response, error) {
@@ -228,5 +224,5 @@ func (c *productsController) Destroy(ctx context.Context) (web.Response, error) 
 	if err != nil {
 		return nil, err
 	}
-	return c.redirectTo(string(c.Paths), productNotice("Deleted", product))
+	return c.notices.Redirect(c.Request, string(c.Paths), 0, productNotice("Deleted", product)), nil
 }

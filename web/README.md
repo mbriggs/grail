@@ -1304,35 +1304,32 @@ if err != nil {
 }
 ```
 
-After saving a record, call `PutFor` before sending the redirect. It
-replaces any previous message and keeps the query and fragment out of
-the cookie. Limit dynamic text so a long name cannot cause
-`ErrCookieOverflow` after the save.
+Return a redirect with the notice after saving a record. Status zero
+uses the usual redirect defaults, including 303 after a POST. Pass 302
+for a client that expects it. The response replaces the previous message
+and keeps the query and fragment out of the cookie. Limit dynamic text
+so a long name cannot cause `ErrCookieOverflow` after the save.
 
 ```go
-if err := notices.PutFor(w, r, path, "Saved "+product.Name+"."); err != nil {
-    web.Failure(w, r, err)
-    return
-}
-http.Redirect(w, r, path, http.StatusSeeOther)
+return notices.Redirect(c.Request, path, 0, "Saved product."), nil
 ```
 
-Read the notice before writing headers. Only a matching GET clears the
-cookie. An unrelated tab or HEAD request leaves it alone.
+Read the notice before rendering. Only a GET matching the escaped
+destination path clears the cookie. An unrelated tab or HEAD request
+leaves it alone.
 
 ```go
-page.Notice, _ = notices.TakeFor(w, r, r.URL.EscapedPath())
+page.Notice, _ = notices.Take(c, c.Request)
 ```
 
-Use the same escaped path at both ends. When a redirect leads through
-another page, pass the original destination to `TakeFor` at the final
-page. [Campfire](../examples/campfire/web/rooms.go) uses `/` when the welcome
-page redirects to the last room.
+When a redirect leads through another page, pass the original escaped
+path to `TakeFor` at the final page. [Campfire](../examples/campfire/web/rooms.go)
+uses `/` when the welcome page redirects to the last room.
 
 For multiple keys or messages that need to survive another request,
 use `flash := notices.Load(r)` once per handler and call
 `notices.Commit(w, r, flash)` before writing headers. Keep this lifecycle
-in a separate store from destination messages, since `TakeFor` deletes
+in a separate store from destination messages, since `Take` deletes
 the whole cookie on a match.
 
 | Operation | Visible now | Included at the next commit |

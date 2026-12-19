@@ -51,7 +51,7 @@ func loadViews(entries ...web.ViewBinding) *web.ViewSet {
 
 func page[D any](c *productsController, entry web.View[*productsController, D], data D, status int) web.Response {
 	if status == http.StatusOK {
-		c.Notice, _ = c.notices.TakeFor(c, c.Request, c.Request.URL.EscapedPath())
+		c.Notice, _ = c.notices.Take(c, c.Request)
 	}
 	return web.RenderView(c, entry, data, status)
 }
