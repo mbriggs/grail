@@ -132,6 +132,32 @@ The starting point was `grail new --sqlite`, `generate authentication` and
 `generate install job`. The example joins Grail's Go module so the root
 verification suite builds and runs it. Its launcher runs the local CLI.
 
+## Try a busy room locally
+
+From this directory, create a disposable database. The command refuses
+existing files. Keep the server local. All demo users share the password
+printed by the command.
+
+```sh
+export GRAIL_ENV=development GRAIL_SQLITE_PATH="$(mktemp -d)/campfire.sqlite3"
+go run ./cmd/demo populate -users 10 -rooms 5 -messages 100
+echo "$GRAIL_SQLITE_PATH"
+bin/grail server --worker ./cmd/worker
+```
+
+Sign in as `admin@example.test` or `reader1@example.test` and open All Talk.
+The totals include the administrator and All Talk. Each room starts with
+searchable history. To watch new messages arrive, use the printed path
+in a second terminal in this directory.
+
+```sh
+export GRAIL_ENV=development GRAIL_SQLITE_PATH=/path/to/campfire.sqlite3
+go run ./cmd/demo post -room 1 -count 20 -interval 250ms
+```
+
+Only use the demo database with local services. Live posts run normal
+delivery code, including any integrations you configure.
+
 ## Back up and restore a running installation
 
 From the Campfire directory, use the server's `GRAIL_SQLITE_PATH` and
