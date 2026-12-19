@@ -1,10 +1,10 @@
 {% if view.Joining %}{% render "shared/sign_in" %}{% end %}
 {% if data.Notice != "" %}{% render "shared/flash", "check" %}{% end %}
 {% if data.Alert != "" %}{% render "shared/flash", "alert" %}{% end %}
-{% render "session/panel", data.Alert do %}
-	{% render "session/form", view.Submission(data.Action, "POST") do %}
+{% render "authentication/panel", data.Alert do %}
+	{% render "authentication/form", view.Submission(data.Action, "POST") do %}
 		<p class="margin-none" role="status">{{ data.Prompt() }}</p>
-		{% render "session/email", "" %}
+		{% render "authentication/email", "" %}
 		<button class="btn btn--reversed center txt-large" type="submit">
 			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Email me a link</span>
 		</button>

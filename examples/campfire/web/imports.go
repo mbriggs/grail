@@ -18,7 +18,7 @@ type Imports struct {
 
 func (c Imports) actions() web.Actions {
 	c.Paths, c.Heading = editAccountPath, "Bring your past conversations"
-	newPage := web.Page("imports/new", (*Imports).alert)
+	newPage := web.Page("imports/new", (*Imports).Alert)
 	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
 	return web.BindActions(c, web.Methods[*Imports]{
 		New: newPage.Run, Create: (*Imports).Create, Show: web.WithID((*Imports).Show),

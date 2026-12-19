@@ -11,12 +11,12 @@ const (
 	VerificationToken = "verification_token"
 
 	Session        = "session"
-	PasswordResets = Session + "/password_resets"
+	PasswordResets = "password_resets"
 	Transfers      = "transfers"
 
 	SessionPath = "/" + Session
 	SignIn      = SessionPath + "/new"
-	ResetPath   = "/" + PasswordResets
+	ResetPath   = SessionPath + "/" + PasswordResets
 	NewReset    = ResetPath + "/new"
 )
 

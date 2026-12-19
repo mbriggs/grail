@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"encoding/base64"
+	"net/url"
 	"strconv"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
@@ -78,3 +79,8 @@ func (UserHelper) SessionPath() string      { return paths.SessionPath }
 func (UserHelper) RoomPath(id int64) string { return paths.Room(id) }
 func (UserHelper) JoinCodePath() string     { return "/" + paths.JoinCode }
 func (UserHelper) ProfilePath() string      { return paths.ProfilePath }
+
+// A question mark in an address must not start a mail header list.
+func (UserHelper) MailTo(address string) string {
+	return "mailto:" + url.PathEscape(address)
+}

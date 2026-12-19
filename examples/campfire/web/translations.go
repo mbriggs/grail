@@ -2,18 +2,6 @@ package web
 
 import "github.com/mbriggs/grail/examples/campfire/web/helpers"
 
-func (ApplicationHelper) PasswordHelp() helpers.Translations {
-	return helpers.Translations{
-		English:    "Enter your password",
-		Spanish:    "Introduce tu contraseña",
-		French:     "Saisissez votre mot de passe",
-		Hindi:      "अपना पासवर्ड दर्ज करें",
-		German:     "Geben Sie Ihr Passwort ein",
-		Portuguese: "Insira sua senha",
-		Japanese:   "パスワードを入力してください",
-	}
-}
-
 func (*Imports) ImportHelp() helpers.Translations {
 	return helpers.Translations{
 		English:    "Bring your past conversations. Move your channels, people and messages over from Slack or Discord: drop your export below, or choose a file. From Slack: in Workspace settings, open Import/Export Data and export your workspace. You'll get a .zip. From Discord: export your channels as JSON with DiscordChatExporter, with “Download assets” on so files come along, then upload a file or a .zip of them.",

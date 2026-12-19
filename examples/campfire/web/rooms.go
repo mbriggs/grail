@@ -74,7 +74,7 @@ func (c *PageController) roomResult(page web.Response, err error) (web.Response,
 }
 
 // Welcome can render the empty page or redirect to the last room.
-var emptyRooms = web.Page("rooms/empty", (*Rooms).alert)
+var emptyRooms = web.Page("rooms/empty", (*Rooms).Alert)
 
 func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
 	id, err := chat.NewestRoom(ctx, c.DB, c.UserID)

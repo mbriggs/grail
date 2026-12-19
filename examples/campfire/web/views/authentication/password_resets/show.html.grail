@@ -1,5 +1,5 @@
-{% render "session/panel", data.Error do %}
-	{% render "session/form", view.Submission(data.Action, "PATCH") do %}
+{% render "authentication/panel", data.Error do %}
+	{% render "authentication/form", view.Submission(data.Action, "PATCH") do %}
 		{% render "shared/alert", data.Error %}
 		<input type="email" name="email_address" value="{{ data.Email }}" autocomplete="username" hidden>
 		<div class="flex align-center gap">

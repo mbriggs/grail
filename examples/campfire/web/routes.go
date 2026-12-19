@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
 	"github.com/mbriggs/grail/examples/campfire/web/channels"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/authentication"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
 	"github.com/mbriggs/grail/signed"
@@ -39,20 +40,11 @@ func (r routes) register(base PageController, public *http.ServeMux) (web.Routes
 	roomActions := Rooms{base, r.streams}.actions()
 	mux.HandleFunc("GET /{$}", roomActions.Custom("Welcome"))
 
-	// Sign-in and registration
-	access := Access{PageController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
-	session := root.Resource(paths.Session, Sessions{access}.actions())
-	session.Resources(paths.Transfers, "token", Transfers{base}.actions())
-	if base.MailLinks.Enabled() {
-		root.Resources(paths.PasswordResets, "token", PasswordResets{access}.actions())
-	}
-
-	registration := Registration{Access: access}
-	root.Resource("first_run", FirstRuns{registration}.actions())
-
-	invited := Invited{registration}
-	join := root.Resource(paths.Invitations+"/{"+inviteParam+"}", Users{invited}.actions())
-	join.Resource(paths.EmailVerification, EmailVerifications{invited}.actions())
+	authentication.Register(root, files, authentication.AccessController{
+		ApplicationController: base.ApplicationController,
+		MailLinks:             base.MailLinks,
+		SupportEmail:          os.Getenv("SUPPORT_EMAIL"),
+	})
 
 	// Account administration
 	account := Account{base}.actions()
@@ -286,10 +278,7 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	return &Application{root, routes.Sockets}, nil
 }
 
-func (*Sessions) NewPasswordResetPath() string { return paths.NewReset }
-
 const (
-	inviteParam     = "code"
 	editAccountPath = paths.AccountPath + "/edit"
 
 	stylesPath     = "/" + paths.Styles

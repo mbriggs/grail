@@ -1,7 +1,7 @@
-{% render "session/panel", data.Error do %}
-	{% render "session/form", view.LoginSubmission(view.SessionPath(), "/") do %}
+{% render "authentication/panel", data.Error do %}
+	{% render "authentication/form", view.LoginSubmission(view.SessionPath(), "/") do %}
 		{% render "shared/alert", data.Error %}
-		{% render "session/email", data.Email %}
+		{% render "authentication/email", data.Email %}
 		<div class="flex align-center gap">
 			{% render "shared/translate", view.PasswordHelp() %}
 			<label class="flex align-center gap input input--actor txt-large">

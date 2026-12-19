@@ -75,7 +75,7 @@ Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
 Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
 before startup disables the page policy. Downloads retain their sandbox.
 
-The [registration form](web/views/registration/show.html.grail) uses a
+The [registration form](web/views/authentication/registration/show.html.grail) uses a
 [fingerprinted URL](../../web/README.md#public-assets) for its lanyard illustration.
 When changing that image during a rolling deployment, serve both versions
 until old pages have expired. The avatar script and stylesheet use stable
@@ -435,14 +435,19 @@ five-second wait, inspect the queue again before retrying.
 ## Follow a request
 
 Start in [routes.go](web/routes.go). Each controller binds its public
-actions explicitly. [FirstRuns](web/first_run.go) prevents repeat setup.
-[Users](web/users.go) requires a guest and a valid invitation. Both use
-the same [registration form and permitted fields](web/registration.go).
+actions explicitly. [FirstRunsController](web/controllers/authentication/first_runs_controller.go) prevents repeat setup.
+[UsersController](web/controllers/authentication/users_controller.go) requires a guest and a valid invitation. Both use
+the same [registration form and permitted fields](web/controllers/authentication/registration_controller.go).
 [ApplicationController](web/controllers/application_controller.go) handles sign-in,
 session changes and one-use alerts. The [users controllers](web/controllers/users/)
 share that filter and the application layout. Their [profile views](web/views/users/profiles/)
 use the same namespace. Run `go test ./web/controllers/users` from this
 directory to test profiles and avatars without starting the rest of Campfire.
+
+For password recovery, start with [authentication.Register](web/controllers/authentication/routes.go).
+It mounts [PasswordResetsController](web/controllers/authentication/password_resets_controller.go)
+only when mail links are enabled. Run `go test ./web/controllers/authentication`
+to exercise sign-in and recovery with the real forms and filters.
 
 For the bot API, follow [bots.Register](web/controllers/bots/routes.go)
 to [MessagesController](web/controllers/bots/messages_controller.go) or
@@ -458,7 +463,7 @@ guests to sign-in before the [browser check](web/controllers/application_control
 shows upgrade guidance below Safari 17.2, Chrome 120, Firefox 121 or
 Opera 104, and for Internet Explorer. Unknown clients can still sign in.
 
-[Invited](web/users.go) shares the guest and invitation checks between
+[InvitedController](web/controllers/authentication/invited_controller.go) shares the guest and invitation checks between
 signup and verification. The worker checks the cable
 log every minute and removes events older than 24 hours in pages of 500.
 That includes typing events and message broadcasts. Room history lives

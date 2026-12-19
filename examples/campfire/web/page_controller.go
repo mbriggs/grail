@@ -4,8 +4,6 @@ import (
 	"context"
 	"embed"
 	"net/http"
-	"net/url"
-	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -17,11 +15,6 @@ import (
 
 type ApplicationHelper struct{}
 
-// A question mark in an address must not start a mail header list.
-func (ApplicationHelper) MailTo(address string) string {
-	return "mailto:" + url.PathEscape(address)
-}
-
 type PageController struct {
 	controllers.ApplicationController
 	ApplicationHelper
@@ -30,11 +23,6 @@ type PageController struct {
 	MailLinks accounts.MailLinks
 	FileLimit chat.AttachmentLimit
 	PushKey   string
-}
-
-func (c *PageController) allowMail(ctx context.Context, scope, address string) (bool, error) {
-	limit := web.RateLimit{Scope: scope + "/address", Max: 3, Within: 15 * time.Minute}
-	return limit.Allow(ctx, c.Limits, address)
 }
 
 //go:embed all:views
@@ -54,10 +42,6 @@ func permissionResult(response web.Response, err error) (web.Response, error) {
 		return nil, err
 	}
 	return response, nil
-}
-
-func (c *PageController) alert(context.Context) (string, error) {
-	return c.Feedback().Alert, nil
 }
 
 func (c *PageController) requireAdmin(context.Context) (web.Response, error) {

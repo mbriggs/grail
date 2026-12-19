@@ -1,7 +1,8 @@
-package web
+package authentication
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -12,42 +13,42 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type PasswordResets struct {
-	Access
+type PasswordResetsController struct {
+	AccessController
 }
 
-func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
-	return web.Filters[*PasswordResets]{
+func (*PasswordResetsController) Filters() web.Filters[*PasswordResetsController] {
+	return web.Filters[*PasswordResetsController]{
 		{Skip: "session"},
-		{Before: (*PasswordResets).loginPage, Only: []string{"New"}},
-		{Before: (*PasswordResets).throttle, Only: []string{"Create", "Update"}},
+		{Before: (*PasswordResetsController).loginPage, Only: []string{"New"}},
+		{Before: (*PasswordResetsController).throttle, Only: []string{"Create", "Update"}},
 	}
 }
 
-const resetPage web.View[*PasswordResets, resetForm] = "passwords/show.html.grail"
+const resetPage web.View[*PasswordResetsController, resetForm] = "authentication/password_resets/show.html.grail"
 
-var requestResetPage = web.Page("session/link", (*PasswordResets).New)
+var requestResetPage = web.Page("authentication/link", (*PasswordResetsController).New)
 
-func (c PasswordResets) actions() web.Actions {
+func (c PasswordResetsController) actions(files fs.FS) web.Actions {
 	c.Heading = "Reset your password"
-	c.Views = loadViews(requestResetPage, web.WithLayout(resetPage, "layouts/application"))
-	return web.BindActions(c, web.Methods[*PasswordResets]{
+	c.Views = web.MustLoadApplicationViews(files, requestResetPage, web.WithLayout(resetPage, "layouts/application"))
+	return web.BindActions(c, web.Methods[*PasswordResetsController]{
 		New:    requestResetPage.Run,
-		Create: (*PasswordResets).Create,
-		Show:   (*PasswordResets).Show,
-		Update: (*PasswordResets).Update,
+		Create: (*PasswordResetsController).Create,
+		Show:   (*PasswordResetsController).Show,
+		Update: (*PasswordResetsController).Update,
 	}, web.SensitiveHTML)
 }
 
-func (c *PasswordResets) New(context.Context) (linkForm, error) {
+func (c *PasswordResetsController) New(context.Context) (linkForm, error) {
 	return c.linkForm(paths.ResetPath, "We'll email you a link to choose a new password.")
 }
 
-func (c *PasswordResets) reject(message string) (web.Response, error) {
+func (c *PasswordResetsController) reject(message string) (web.Response, error) {
 	return c.RedirectAlert(paths.NewReset, message)
 }
 
-func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
+func (c *PasswordResetsController) throttle(ctx context.Context) (web.Response, error) {
 	allowed, err := c.AllowAttempt(ctx, "passwords")
 	if err == nil && !allowed {
 		return c.reject(tooManyRequests)
@@ -55,7 +56,7 @@ func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 	return nil, err
 }
 
-func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
+func (c *PasswordResetsController) Create(ctx context.Context) (web.Response, error) {
 	email, err := web.ParamText(c.Request, "email_address")
 	if err != nil {
 		form := linkForm{Action: paths.ResetPath, Feedback: controllers.Feedback{Alert: "Check your email address."}}
@@ -78,11 +79,11 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 
 type resetForm struct{ Action, Email, Error string }
 
-func (c *PasswordResets) Show(ctx context.Context) (web.Response, error) {
+func (c *PasswordResetsController) Show(ctx context.Context) (web.Response, error) {
 	return c.edit(ctx, "", http.StatusOK)
 }
 
-func (c *PasswordResets) edit(ctx context.Context, message string, status int) (web.Response, error) {
+func (c *PasswordResetsController) edit(ctx context.Context, message string, status int) (web.Response, error) {
 	email, err := c.MailLinks.ResetEmail(ctx, c.DB, c.Request.PathValue("token"))
 	if err != nil {
 		return c.linkFailure(err)
@@ -92,14 +93,14 @@ func (c *PasswordResets) edit(ctx context.Context, message string, status int) (
 	return web.RenderView(c, resetPage, form, status), c.loadBrand(ctx)
 }
 
-func (c *PasswordResets) linkFailure(err error) (web.Response, error) {
+func (c *PasswordResetsController) linkFailure(err error) (web.Response, error) {
 	if report.IsOnly(err, signed.ErrInvalid) {
 		return c.reject("That link has expired. Ask for a new one.")
 	}
 	return nil, err
 }
 
-func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
+func (c *PasswordResetsController) Update(ctx context.Context) (web.Response, error) {
 	password, err := web.ParamText(c.Request, "password")
 	if err != nil {
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)

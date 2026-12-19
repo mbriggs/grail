@@ -259,6 +259,8 @@ message rendering, uploads or WebSockets?**
   reloaded views, inherited filters and underscore-prefixed partials.
 - [x] Move [channels](../examples/campfire/web/channels/) out of the router
   package. Check handler placement and test reconnects independently.
+- [x] Isolate [authentication](../examples/campfire/web/controllers/authentication/).
+  Test password recovery with mail enabled and disabled without mounting chat.
 - [ ] Apply the same layout to the remaining controllers.
   Move shared view behavior into `web/helpers`.
   Retire the root `PageController` as its remaining features move out.

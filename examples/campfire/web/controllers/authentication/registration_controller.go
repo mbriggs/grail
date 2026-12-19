@@ -1,4 +1,4 @@
-package web
+package authentication
 
 import (
 	"mime/multipart"
@@ -11,8 +11,8 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Registration struct {
-	Access
+type RegistrationController struct {
+	AccessController
 	VerifiedEmail string
 	code, token   string
 }
@@ -30,14 +30,14 @@ func signupFields(extra ...string) params.Selection[registrationInput] {
 	return controllers.UserFields[registrationInput](names...)
 }
 
-func (c *Registration) FormPath() string {
+func (c *RegistrationController) FormPath() string {
 	if c.token != "" {
 		return paths.VerifiedJoin(c.code, c.token)
 	}
 	return c.Request.URL.EscapedPath()
 }
 
-func (c *Registration) register(create func(accounts.Registration) (string, error)) (web.Response, error) {
+func (c *RegistrationController) register(create func(accounts.Registration) (string, error)) (web.Response, error) {
 	fields := registrationFields
 	if c.VerifiedEmail != "" {
 		fields = verifiedFields

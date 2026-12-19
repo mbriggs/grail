@@ -140,7 +140,7 @@ var supported = web.BrowserVersions{Safari: "17.2", Chrome: "120", Firefox: "121
 
 type browserChoice struct{ Name, Icon, Minimum string }
 
-const UpgradePage web.View[*ApplicationController, []browserChoice] = "session/upgrade.html.grail"
+const UpgradePage web.View[*ApplicationController, []browserChoice] = "shared/upgrade.html.grail"
 
 func (c *ApplicationController) checkBrowser(context.Context) (web.Response, error) {
 	agent := c.Request.UserAgent()
@@ -266,4 +266,8 @@ func (c *ApplicationController) TransferLink(ctx context.Context, target int64) 
 		URL: c.AbsoluteURL(paths.Transfer(token)), Label: "auto-login link",
 		Title: "Your sign-in link", Text: "This private link signs you in to Campfire. Do not share it with anyone else.",
 	}, nil
+}
+
+func (c *ApplicationController) Alert(context.Context) (string, error) {
+	return c.Feedback().Alert, nil
 }
