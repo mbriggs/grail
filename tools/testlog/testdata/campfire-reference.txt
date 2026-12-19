@@ -94,7 +94,7 @@ internal/campfirepg.TestPublicOrigin mailer.TestHTTPSOrigin examples/campfire/cm
 internal/campfirepg.TestRoomDirectoryPages examples/campfire/web.TestRoomSuggestionPages examples/campfire/web.TestPingSuggestions examples/campfire/web.TestRoomPeople examples/campfire/web.TestBrowserRoomPeople
 internal/campfirepg.TestPeopleDirectory examples/campfire/web.TestMentionPicker examples/campfire/chat.TestDirectoryFilter examples/campfire/chat.TestSuggestionCasefold examples/campfire/web.TestPingSuggestions examples/campfire/web.TestPeopleVisibility examples/campfire/chat.TestChatDirectory
 internal/campfirepg.TestRoomTrace examples/campfire/web.TestRoomManagement examples/campfire/chat.TestRoomMatrix
-internal/campfirepg.TestSidebarOrdering examples/campfire/chat.TestSidebarOrder
+internal/campfirepg.TestSidebarOrdering examples/campfire/chat.TestSidebarOrder examples/campfire/web.TestBrowserRoomPeople examples/campfire/web.TestBrowserPresence examples/campfire/web.TestSidebarRevalidation
 internal/campfirepg.TestCustomEmoji examples/campfire/web.TestCustomEmoji examples/campfire/web.TestEmojiNameRace examples/campfire/chat.TestEmojiCatalog
 internal/campfirepg.TestCustomEmojiRendering examples/campfire/chat.TestLiteralEmoji examples/campfire/web.TestCachedShortcode examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg.TestCustomEmojiSuggestions examples/campfire/web.TestCustomEmoji examples/campfire/chat.TestEmojiAttachments

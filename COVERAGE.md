@@ -5874,6 +5874,13 @@ LIKE on 968 pairs. Campfire folds names in Go to avoid registering a global
 SQLite function. Equal names sort by ID across pages. Emoji searches keep
 punctuation literal, as in Rails CustomEmoji.
 
+The room trace and sidebar fixtures and six Go counterparts passed under
+race, including 504 membership transitions and two Chromium tests.
+Rails passed 74 room and sidebar cases and two [browser probes](examples/campfire/testdata/grail_people_test.rb).
+The prototype puts shared rooms first. Rails puts recent pings first and
+sorts shared rooms in the browser. Before the fix Grail showed HQ before
+Édition club in English. Both apps now show Édition club first in Chromium.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

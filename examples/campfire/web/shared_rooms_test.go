@@ -381,6 +381,10 @@ func TestRoomManagement(t *testing.T) {
 	if err != nil || room.Type != chat.Direct {
 		t.Fatal(room, err)
 	}
+	members, err := chat.Memberships.Where(chat.Memberships.RoomID.Eq(room.ID)).All(ctx, db)
+	if err != nil || len(members) != 2 || members[0].Involvement != "everything" || members[1].Involvement != "everything" {
+		t.Fatalf("direct membership after attempted conversion: %v, %v", members, err)
+	}
 	if member, err := chat.Member(ctx, db, 3, 3); err != nil || member {
 		t.Fatal("direct conversion exposed the conversation", member, err)
 	}

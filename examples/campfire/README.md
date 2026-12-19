@@ -589,8 +589,9 @@ the next worker reads the current recipients and starts the job again.
 Devices that already received the notification may receive it twice.
 
 The sidebar lists direct conversations by recent activity, followed by
-shared rooms in alphabetical order. A dot marks each unread room. On a
-phone the closed room menu also shows a dot. Browsers that support app
+shared rooms sorted by name in your browser’s locale. A dot marks each
+unread room. On a phone the closed room menu also shows a dot.
+Browsers that support app
 badges can show the number of unread rooms on the app icon. Opening a
 room dismisses its notifications on this device even while Cable connects.
 Notifications for messages posted after the page snapshot stay visible.
@@ -1039,7 +1040,7 @@ bin/rails test test/bin/boot_test.rb test/script/admin/reset_password_test.rb
 bin/rails test test/mailers test/integration/content_security_policy_test.rb test/middleware/uploaded_script_guard_test.rb
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/grail_account_mail_test.rb
 bin/rails test test/system/composer_test.rb:92:110:135 test/system/{session_reset,push_subscription_resync}_test.rb
-for probe in composer setup_trace room_routes search search_browser moderation moderation_browser attachment_edit presentation bot_upload sound sound_browser code badge ping visibility notification scroll upload; do
+for probe in composer setup_trace room_routes people directory search search_browser moderation moderation_browser attachment_edit presentation bot_upload sound sound_browser code badge ping visibility notification scroll upload; do
   bundle exec ruby -Itest "../grail/examples/campfire/testdata/grail_${probe}_test.rb" || exit 1
 done
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/sidebar_test.rb

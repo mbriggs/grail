@@ -504,6 +504,10 @@ function sidebar(rooms, timeline, subscribe, signal) {
       const body = parser.parseFromString(await response.text(), "text/html")
       list = ["ping-list", "shared-rooms"].map(id => body.getElementById(id))
       if (list.includes(null)) throw new Error("Incomplete sidebar")
+      // Apply the browser's locale before mounting the shared rooms.
+      const shared = body.getElementById("shared-rooms")
+      const byName = (a, b) => a.dataset.name.toLowerCase().localeCompare(b.dataset.name.toLowerCase())
+      for (const room of Array.from(shared.children).sort(byName)) shared.append(room)
     } catch {
       if (current === revision) consumer.connection.reopen()
       return

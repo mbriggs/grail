@@ -1,6 +1,13 @@
 require "application_system_test_case"
 
 class GrailPeopleTest < ApplicationSystemTestCase
+  test "shared rooms follow the browser locale after a sidebar reload" do
+    sign_in "jz@37signals.com"
+    rooms(:designers).update!(name: "Édition club")
+    join_room rooms(:hq)
+    assert_selector '#shared_rooms a[data-sorted-list-name="Édition club"] ~ a[data-sorted-list-name="HQ"]'
+  end
+
   test "closed room edit separates members and keeps selections while filtering" do
     18.times do |i|
       User.create!(name: "Person #{i}", email_address: "person#{i}@example.com", password: "secret123456")

@@ -5,7 +5,7 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url, token] = process.argv.slice(2)
 const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
-  const context = await browser.newContext({viewport:{width:390,height:844}})
+  const context = await browser.newContext({locale:"en-US",viewport:{width:390,height:844}})
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
   await page.context().addCookies([{url,name:"session_token",value:token}])
@@ -69,9 +69,13 @@ try {
   for (const name of ["Давид","Mary Brown"]) assert.ok(await page.getByLabel(name).isChecked())
   assert.equal(await page.getByRole("checkbox",{checked:true}).count(),2)
   assert.equal(await page.locator('input[type=hidden][name="user_ids[]"]').inputValue(),"1")
-  await page.getByLabel("Room name").fill("Book club for people who prefer very long room names")
+  const club = "Édition club for people who prefer very long room names"
+  await page.getByLabel("Room name").fill(club)
   await page.getByRole("button",{name:"Save room"}).click()
   await page.waitForURL("**/rooms/3")
+  // Rails sorts the rendered links in the browser's locale after each refresh.
+  await page.locator('#shared-rooms a[href="/rooms/3"]').waitFor({state:"attached"})
+  assert.deepEqual((await page.locator("#shared-rooms a").allTextContents()).map(name=>name.trim()), ["All Talk", club, "HQ"])
   const settings = page.getByRole("link",{name:"Settings for this room"})
   await page.locator(".involvement button").waitFor()
   for (const width of [1280, 640, 639, 390, 320]) {
