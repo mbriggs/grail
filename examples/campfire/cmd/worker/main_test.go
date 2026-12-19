@@ -44,6 +44,21 @@ func TestCableRetention(t *testing.T) {
 	}
 }
 
+func TestMailOrigin(t *testing.T) {
+	t.Setenv("TLS_DOMAIN", " first.example ,second.example")
+	for base, want := range map[string]string{
+		"https://chat.example:8443": "https://chat.example:8443",
+		" ":                         "https://first.example",
+		"":                          "https://first.example",
+		"bad":                       "bad", // Let the mailer reject an explicit invalid address.
+	} {
+		t.Setenv("BASE_URL", base)
+		if got := mailOrigin(); got != want {
+			t.Errorf("BASE_URL=%q: got %q, want %q", base, got, want)
+		}
+	}
+}
+
 func TestWorkerCheck(t *testing.T) {
 	t.Chdir("../..")
 	path := filepath.Join(t.TempDir(), "campfire.db")
@@ -68,8 +83,8 @@ func TestWorkerCheck(t *testing.T) {
 	t.Setenv("VAPID_CONTACT", "mailto:ops@example.org")
 	t.Setenv("RESET_KEY", strings.Repeat("ad", 32))
 	t.Setenv("RESET_OUTBOX", t.TempDir())
-	t.Setenv("RESET_FROM", "campfire@example.org")
-	t.Setenv("RESET_ORIGIN", "https://campfire.example")
+	t.Setenv("MAILER_FROM_ADDRESS", "campfire@example.org")
+	t.Setenv("BASE_URL", "https://campfire.example")
 	args := os.Args
 	defer func() { os.Args = args }()
 	os.Args = []string{args[0], "check"}
@@ -87,7 +102,7 @@ func TestWorkerCheck(t *testing.T) {
 	})
 	t.Run("sender", func(t *testing.T) {
 		for _, from := range []string{"team@équipe.example", strings.Repeat("a", 981) + " <team@example.org>"} {
-			t.Setenv("RESET_FROM", from)
+			t.Setenv("MAILER_FROM_ADDRESS", from)
 			if err := run([]string{"check"}); err == nil {
 				t.Error("accepted a sender that cannot produce account mail")
 			}
@@ -109,22 +124,22 @@ func TestWorkerCheck(t *testing.T) {
 		t.Setenv("SMTP_USERNAME", "campfire")
 		t.Setenv("SMTP_PASSWORD", "secret")
 		t.Setenv("SMTP_TLS", "false")
-		t.Setenv("RESET_FROM", "Campfire <campfire@example.org>")
-		t.Setenv("RESET_ORIGIN", "")
+		t.Setenv("MAILER_FROM_ADDRESS", "Campfire <campfire@example.org>")
+		t.Setenv("BASE_URL", "")
 		t.Setenv("TLS_DOMAIN", "campfire.example, other.example")
 		if err := run([]string{"check"}); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("RESET_ORIGIN", "invalid")
+		t.Setenv("BASE_URL", "invalid")
 		if err := run([]string{"check"}); err == nil {
 			t.Fatal("ignored an invalid explicit public origin")
 		}
-		t.Setenv("RESET_ORIGIN", "https://campfire.example:8443")
+		t.Setenv("BASE_URL", "https://campfire.example:8443")
 		if err := run([]string{"check"}); err != nil {
 			t.Fatal(err)
 		}
 	})
-	for _, name := range []string{"MAX_ATTACHMENT_SIZE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "RESET_FROM", "RESET_ORIGIN", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
+	for _, name := range []string{"MAX_ATTACHMENT_SIZE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "MAILER_FROM_ADDRESS", "BASE_URL", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, "invalid")
 			if err := run([]string{"check"}); err == nil {

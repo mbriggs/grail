@@ -47,7 +47,7 @@ Behind a [reverse proxy](../../web/README.md#reverse-proxies), set
 `GRAIL_TRUSTED_PROXIES` to the proxy CIDRs. Preserve the public `Host`
 including any nonstandard port. Campfire uses the request host and scheme
 for invitation and transfer links. The worker uses
-[`RESET_ORIGIN` or `TLS_DOMAIN`](#through-email) for account mail.
+[`BASE_URL` or `TLS_DOMAIN`](#through-email) for account mail.
 Use `/up` or `/up.json` for process health checks. Both work without
 forwarding headers and leave the database untouched.
 
@@ -494,8 +494,8 @@ password or email change cancels the reset.
 
 Set the same random 32-byte hex `RESET_KEY` for the server and worker.
 Leave the key unset or set `SMTP_ENABLED=false` on both to disable
-account mail. Configure the worker with `RESET_FROM` (for example,
-`Campfire <team@example.org>`) and `RESET_ORIGIN` (for example,
+account mail. Configure the worker with `MAILER_FROM_ADDRESS` (for example,
+`Campfire <team@example.org>`) and `BASE_URL` (for example,
 `https://chat.example.org:8443`). Without an explicit origin the first
 host in `TLS_DOMAIN` supplies the public HTTPS address. The sender’s
 domain must be ASCII because it also supplies the Message-ID domain.

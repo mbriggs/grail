@@ -63,7 +63,8 @@ func run(args []string) error {
 			return err
 		}
 		defer outbox.Close()
-		poll, err := mailPoll(db, config.MailLinks, outbox)
+		delivery := accounts.AccountMailer{Origin: mailOrigin(), From: os.Getenv("MAILER_FROM_ADDRESS"), Deliver: outbox.Send}
+		poll, err := delivery.Poll(db, config.MailLinks)
 		if err != nil {
 			return err
 		}
@@ -91,12 +92,10 @@ func trimCable(db *sql.DB) job.Poll {
 	})
 }
 
-func mailPoll(db *sql.DB, links accounts.MailLinks, outbox *mailer.Delivery) (job.Poll, error) {
-	origin := os.Getenv("RESET_ORIGIN")
-	if origin == "" {
-		host, _, _ := strings.Cut(os.Getenv("TLS_DOMAIN"), ",")
-		origin = "https://" + strings.TrimSpace(host)
+func mailOrigin() string {
+	if origin := os.Getenv("BASE_URL"); strings.TrimSpace(origin) != "" {
+		return origin
 	}
-	delivery := accounts.AccountMailer{Origin: origin, From: os.Getenv("RESET_FROM"), Deliver: outbox.Send}
-	return delivery.Poll(db, links)
+	host, _, _ := strings.Cut(os.Getenv("TLS_DOMAIN"), ",")
+	return "https://" + strings.TrimSpace(host)
 }

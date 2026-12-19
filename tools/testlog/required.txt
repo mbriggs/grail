@@ -758,6 +758,7 @@ github.com/mbriggs/grail/examples/campfire/cmd/backup.TestBackupRecovery
 github.com/mbriggs/grail/examples/campfire/cmd/backup.TestRestoredMailIdentity
 github.com/mbriggs/grail/examples/campfire/cmd/generate-secrets.TestDeploymentKeys
 github.com/mbriggs/grail/examples/campfire/cmd/reset-password.TestAdminReset
+github.com/mbriggs/grail/examples/campfire/cmd/worker.TestMailOrigin
 github.com/mbriggs/grail/examples/campfire/cmd/worker.TestWorkerCheck
 github.com/mbriggs/grail/examples/campfire/cmd/worker.TestWorkerReport
 github.com/mbriggs/grail/examples/campfire/cmd/worker.TestCableRetention
