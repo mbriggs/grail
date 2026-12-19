@@ -33,6 +33,24 @@ func checkCounts(t *testing.T, db *sql.DB) {
 	}
 }
 
+func TestEmbeddedMigrationsAtBoot(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GRAIL_SQLITE_PATH", "empty ?#.sqlite3")
+	if err := os.MkdirAll("db/migrate", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(DatabasePath(), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Database(t.Context())
+	if db != nil {
+		db.Close()
+	}
+	if !errors.Is(err, migrate.ErrPending) {
+		t.Fatalf("empty checkout hid embedded migrations: %v", err)
+	}
+}
+
 func TestCountRecovery(t *testing.T) {
 	t.Chdir("../..")
 	path := filepath.Join(t.TempDir(), "chat.db")

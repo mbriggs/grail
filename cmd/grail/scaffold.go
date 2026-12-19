@@ -185,6 +185,9 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 			return err
 		}
 	}
+	if r.SQLite && plans["internal/boot/database.go"] != "" {
+		plans["db/migrations.go"] = "migrations"
+	}
 	files := map[string][]byte{}
 	for rel, key := range plans {
 		path := c.path(rel)

@@ -3619,6 +3619,33 @@ arm64. Both called the check once. Two runs of 50 socket handshakes used
 901,908 to 902,452 bytes. Campfire stayed at 94,434,914 linked bytes.
 Build time was not measured.
 
+### D134. Check SQLite migrations before opening the application pool
+
+Rails checks pending files in a checkout. A standalone Go binary must
+also know which migrations it needs. An empty checkout hid Campfire’s
+embedded migrations and sent startup into room repair without a rooms
+table. TestEmbeddedMigrationsAtBoot reproduced that failure. A generated
+worker previously required the checkout even with an absolute DB path.
+
+Use `migrate.CheckedSQLitePath` in both apps. Check both sources against
+one read-only snapshot of applied versions. The same version can occur
+in both. Checksums and concurrent file replacement remain outside this
+contract. Keep checkpoint choice and counter repair in the app (D118).
+Backup can open a database independently of the application schema.
+
+Campfire drops 14 lines. The generated SQLite shop goes from 40 lines
+and 919 bytes to 37 and 746 across two files, including the embed
+declaration. Each SQL file adds its contents to the binary. The framework
+adds one public function, 57 net production lines including templates
+and 69 test lines. The migration history read and transaction count
+stay the same. Against `0f30549e` on Go 1.27.5 arm64 the combined boot
+and migrate archives went from 2,186,736 to 2,164,782 bytes and Campfire
+from 94,434,914 to 94,262,162 linked bytes. Two 30-boot checkout runs
+used 1,271–1,276 allocations before and 1,550–1,555 after (97–98 KB
+and 143–145 KB). The second catalog walk only occurs at startup in a
+checkout. Build time remains unmeasured. TestNewApp exercised both
+engines and checked the SQLite worker outside the app directory.
+
 ## Pending
 
 None.

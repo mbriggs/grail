@@ -71,10 +71,16 @@ domain dependencies. Go test files get syntax checks only.
 
 ## Scaffold fields and routes
 
-Run the server and password worker from the application root. Both call
-`internal/boot/database.go` to check connectivity and pending migrations
-before serving work. Edit that file to change pool settings. Run
-`bin/grail db:prepare` to create a missing SQLite database.
+The server and password worker call `internal/boot/database.go` to check
+connectivity and pending migrations before serving work. Edit that file
+to change pool settings. Run PostgreSQL apps from the application root.
+
+For SQLite, run `bin/grail db:prepare` before starting either process.
+The generated `db/migrations.go` embeds the contents of `db/migrate` in
+each binary. Keep only migrations and the initial `.keep` file there.
+To run outside the checkout, set `GRAIL_SQLITE_PATH` to the absolute
+database path. If the working directory contains `db/migrate`, startup
+also checks those files for migrations added since the build.
 
 The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 

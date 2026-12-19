@@ -28,6 +28,49 @@ func sqliteInt(t *testing.T, r migrate.Runner, query string) int {
 	return n
 }
 
+func TestCheckedSQLitePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	ctx := t.Context()
+	const path = "app ?#.sqlite3"
+	src := fstest.MapFS{"migrate/1_setup.sql": {Data: []byte("CREATE TABLE items(id INTEGER);")}}
+	check := func(want error, detail string) {
+		t.Helper()
+		got, err := migrate.CheckedSQLitePath(ctx, path, src)
+		if !errors.Is(err, want) || (err != nil && !strings.Contains(err.Error(), detail)) {
+			t.Fatalf("path %q, error %v, want %v with %q", got, err, want, detail)
+		}
+		if err != nil {
+			if got != "" {
+				t.Fatal("returned unchecked path", got)
+			}
+			return
+		}
+		abs, err := filepath.Abs(path)
+		must(t, err)
+		if got != abs {
+			t.Fatal(got, abs)
+		}
+	}
+	check(fs.ErrNotExist, "db:prepare")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("created missing database", err)
+	}
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{src}}
+	must(t, r.Migrate(ctx))
+	check(nil, "")
+	must(t, os.MkdirAll("db/migrate", 0755))
+	must(t, os.WriteFile("db/migrate/1_setup.sql", src["migrate/1_setup.sql"].Data, 0600))
+	check(nil, "")
+	src["migrate/2_binary.sql"] = &fstest.MapFile{}
+	check(migrate.ErrPending, "2_binary.sql")
+	delete(src, "migrate/2_binary.sql")
+	must(t, os.WriteFile("db/migrate/3_checkout.sql", nil, 0600))
+	check(migrate.ErrPending, "3_checkout.sql")
+	if _, err := migrate.CheckedSQLitePath(ctx, path, nil); err == nil {
+		t.Fatal("accepted nil migration source")
+	}
+}
+
 func TestSQLiteHistory(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
@@ -74,21 +76,66 @@ func (r Runner) sqliteReadIfPresent(ctx context.Context, fn func(*sql.Conn) erro
 	return r.sqliteRead(ctx, fn)
 }
 
+// CheckedSQLitePath returns the absolute path of an existing application
+// database after checking the binary's embedded migrations and any migrations
+// in db/migrate under the current directory. It never opens a writer.
+// Pass the result to sqlite.Open or sqlite.OpenWithBackgroundCheckpoints.
+func CheckedSQLitePath(ctx context.Context, path string, embedded fs.FS) (string, error) {
+	file, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(file); err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("check GRAIL_SQLITE_PATH or run bin/grail db:prepare: %w", err)
+		}
+		return "", err
+	}
+	if embedded == nil {
+		return "", errors.New("missing embedded migrations")
+	}
+	r := Runner{SQLitePath: file, Sources: []fs.FS{embedded}}
+	versions, err := r.sqliteHistory(ctx)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat("db/migrate"); !os.IsNotExist(err) {
+		r.Sources = append(r.Sources, os.DirFS("db/migrate"))
+	}
+	// Both sources normally contain the same versions. Check them separately
+	// against one snapshot so neither can hide a requirement of the other.
+	for _, source := range r.Sources {
+		files, err := discover([]fs.FS{source})
+		if err != nil {
+			return "", err
+		}
+		if err := checkPending(r.merge(files, maps.Clone(versions)), nil); err != nil {
+			return "", err
+		}
+	}
+	return file, nil
+}
+
 func (r Runner) sqliteStatus(ctx context.Context) ([]Status, error) {
 	files, err := discover(r.Sources)
 	if err != nil {
 		return nil, err
 	}
-	var versions map[Version]bool
-	err = r.sqliteRead(ctx, func(c *sql.Conn) error {
-		var err error
-		versions, err = sqliteVersions(ctx, c)
-		return err
-	})
+	versions, err := r.sqliteHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return r.merge(files, versions), nil
+}
+
+func (r Runner) sqliteHistory(ctx context.Context) (map[Version]bool, error) {
+	var versions map[Version]bool
+	err := r.sqliteRead(ctx, func(c *sql.Conn) error {
+		var err error
+		versions, err = sqliteVersions(ctx, c)
+		return err
+	})
+	return versions, err
 }
 
 func (r Runner) sqliteEnvironment(ctx context.Context, c *sql.Conn) error {

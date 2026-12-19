@@ -848,6 +848,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestRoomSettingsSnapshot
 github.com/mbriggs/grail/examples/campfire/chat.TestPermalinkPlan
 github.com/mbriggs/grail/examples/campfire/chat.TestRoomMessageCounts
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestCountRecovery
+github.com/mbriggs/grail/examples/campfire/internal/boot.TestEmbeddedMigrationsAtBoot
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestCountRepairTransaction
 github.com/mbriggs/grail/examples/campfire/chat.TestBotHistorySnapshot
 github.com/mbriggs/grail/richtext.TestReplaceText
@@ -968,6 +969,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestLargeMessageFile
 github.com/mbriggs/grail/examples/campfire/web.TestStalledTransfers
 github.com/mbriggs/grail/web.TestSingleFile
 github.com/mbriggs/grail/web.TestReadUpload
+github.com/mbriggs/grail/migrate.TestCheckedSQLitePath
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
 github.com/mbriggs/grail/params.TestEmbeddedEdit

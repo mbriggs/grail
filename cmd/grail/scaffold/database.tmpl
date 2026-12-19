@@ -2,17 +2,17 @@ package boot
 
 import (
  "context"
- "errors"
- "io/fs"
  "os"
  "time"
 
  <%if .SQLite%>
  "database/sql"
- "path/filepath"
+ database "<%.Module%>/db"
  "github.com/mbriggs/grail/record/sqlite"
  _ "modernc.org/sqlite"
  <%else%>
+ "errors"
+ "io/fs"
  "github.com/jackc/pgx/v5/pgxpool"
  <%end%>
  "github.com/mbriggs/grail/migrate"
@@ -25,11 +25,8 @@ func Database(ctx context.Context)(<%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%e
  <%if .SQLite%>
  file:=os.Getenv("GRAIL_SQLITE_PATH")
  if file==""{file="db/development.sqlite3"}
- dbPath,err:=filepath.Abs(file)
+ dbPath,err:=migrate.CheckedSQLitePath(startup,file,database.Migrations)
  if err!=nil{return nil,err}
- if _,err:=os.Stat(dbPath);os.IsNotExist(err){return nil,errors.New("check GRAIL_SQLITE_PATH or run bin/grail db:prepare")}
- runner:=migrate.Runner{SQLitePath:dbPath,Sources:[]fs.FS{os.DirFS("db/migrate")}}
- if err:=runner.Check(startup);err!=nil{return nil,err}
  return sqlite.Open(startup,dbPath)
  <%else%>
  dsn:=os.Getenv("DATABASE_URL")
