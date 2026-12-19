@@ -30,7 +30,7 @@ sessions_controller 78,89 | web.TestResetAccess,web.TestSocketSession | The same
 sessions_controller 120,144 | web.TestMessageDelivery,accounts.TestPushRevocation | Sign out, read the reconnect command and check the device subscription is removed.
 sessions/transfers_controller 4,14,23 | web.TestSessionTransfer,web.TestTransferReports,web.TestBrowserTransfers | Open and redeem a transfer as a guest. On failure report the route pattern and suppress referrers.
 sessions/transfers_controller 29,40,55 | accounts.TestTransfer,accounts.TestTransferRecheck | Reject old links and recheck status and credentials before replacing a session.
-sessions/password_resets_controller 4,35,46,54,77,85,95 | web.TestPasswordRecovery | Use the configured origin, hide account existence and reject malformed, deactivated and spent links. Check token disclosure on failed session writes.
+sessions/password_resets_controller 4,35,46,54,77,85,95 | web.TestPasswordRecovery,web.TestBrowserResetRetry | Use the configured origin, hide account existence and reject malformed, deactivated and spent links. Check token disclosure on failed session writes.
 sessions/password_resets_controller 65 | accounts.TestResetExpiry | Check both username lookup and reset at the exact 15-minute expiry boundary.
 sessions/password_resets_controller 105,120,128 | web.TestResetAccess | Check recipient eligibility, first run and disabled reset routes.
 first_runs_controller 10,15,22,34 | web.TestFirstRun,web.TestBrowserSetupRetry | Only an empty installation offers setup. Reject an over-budget PNG before creating the account, administrator, first room or session.

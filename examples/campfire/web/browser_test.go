@@ -485,6 +485,12 @@ func TestBrowserLoginTabs(t *testing.T) {
 	runRoomBrowser(t, db, "login-tabs")
 }
 
+func TestBrowserResetRetry(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, _, _ := twoReaders(t)
+	runRoomBrowser(t, db, "reset-retry", browserInbox(t, db, "ada@example.org", "/session/password_resets/"))
+}
+
 func TestBrowserLogin(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")

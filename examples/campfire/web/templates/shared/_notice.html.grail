@@ -1,4 +1,4 @@
 {% if data != "" %}
-	{% render "shared/check" %}
+	{% render "shared/flash", "check" %}
 	<span class="for-screen-reader" role="status" aria-atomic="true">{{ data }}</span>
 {% end %}

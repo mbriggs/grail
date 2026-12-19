@@ -74,7 +74,9 @@ try {
   const submit = page.getByRole("button",{name:"Go",exact:true})
   await submit.click()
   await page.locator(".panel.shake").waitFor()
-  assert.match(await page.getByRole("alert").textContent(),/password/)
+  const loginError = page.getByRole("alert")
+  assert.match(await loginError.innerText(),/password/)
+  assert.ok((await loginError.boundingBox()).height > 10)
   assert.equal(await password.inputValue(),"")
   assert.equal(await email.inputValue(),"ada@example.org")
   // Another request in the same session must not change this form's destination.
