@@ -218,11 +218,11 @@ The schedule is serial. It makes no claim about overlapping SQL execution.
 ### Revision allocation experiment
 
 The Campfire measurements in this section and the later compiler trials
-used the PostgreSQL prototype. For its files and benchmark commands,
-use the Grail tree at `516acf76`. The [current comparison](research/builds.md#campfire-cutover)
+used the PostgreSQL prototype. Paths marked `PG/` refer to
+`internal/campfirepg/` in Grail at `516acf76`. Run those benchmarks there. The [current comparison](research/builds.md#campfire-cutover)
 measures both versions of the application.
 
-Campfire's [timeline benchmark](../internal/campfirepg/chat/handles_test.go)
+Campfire's timeline benchmark (`PG/chat/handles_test.go`)
 isolates snapshotting 50 already decoded messages. A temporary Go overlay
 replaced the SearchDocument clone in snapshotMessage with
 `original.SearchDocument = nil`. Go 1.27.3, GOMAXPROCS=3, two runs of
@@ -248,7 +248,7 @@ must own independent copies of both.
 
 ### Cost of tracked reads
 
-[Full reads](../internal/campfirepg/chat/reads_test.go) compare
+Full reads (`PG/chat/reads_test.go`) compare
 `q.All(ctx, db)` with `record.Scan[Message](ctx, db, q.Query())`
 on the same PostgreSQL projection. Both use one SELECT and pgx name-based
 decoding. The timeline uses the application's ascending order and 40-row
@@ -277,9 +277,9 @@ file detects an in-place byte edit. The scan has no revision and Save
 rejects it. The raw scan also bypasses association loading. Keep tracked
 full reads for editable records and use projections for read-only data.
 
-Campfire's [attachment query](../internal/campfirepg/chat/attachment.go)
+Campfire's attachment query (`PG/chat/attachment.go`)
 already selects the requested payload within its membership check.
-The [avatar handler](../internal/campfirepg/web/rooms.go) now picks only
+The avatar handler (`PG/web/rooms.go`) now picks only
 Data using the existing user key. For 256 KiB of stored bytes, Find took
 583,558 B and 35 allocations against Pick's 294,658 B and 34 allocations.
 Median time fell from 301 to 279 µs. Both use one SELECT. This added two
@@ -288,7 +288,7 @@ were unchanged. Build cost for this handler was unmeasured.
 
 Rails' Active Record calculations use a one-row pluck for an unloaded
 pick. Grail reports pgx.ErrNoRows for absence, which preserves Campfire's
-[default avatar redirect](../internal/campfirepg/directory_test.go).
+default avatar redirect (`PG/directory_test.go`).
 Upstream Campfire serves a WebP variant or a generated fallback. The
 Grail port retains its own PNG and static fallback behavior.
 
@@ -1117,7 +1117,7 @@ Grail's shipped pgx reader also honors names. Scan silently read key 0
 and version 1 in place of key 1 and version 0. Clearing the positional
 reader when `ProjectRecord` replaces the projection passed the regression.
 
-Across three 250 ms runs of [full reads](../internal/campfirepg/chat/reads_test.go),
+Across three 250 ms runs of full reads (`PG/chat/reads_test.go`),
 Scan reduced tracked timeline allocations from 1,063 to 1,023 and
 median bytes from 89,516 to 84,397 per page. Plan retained 1,063.
 Stockroom plain and preloaded finds still issued one and two statements.
@@ -1243,7 +1243,7 @@ with concurrent work give a direction, not a reliable speedup estimate.
 
 Across three 250 ms runs, [plain and preloaded finds](../examples/store/finder_test.go)
 kept one and two statements and 34 and 87 allocations respectively.
-[Tracked timelines](../internal/campfirepg/chat/reads_test.go) kept 1,063
+Tracked timelines (`PG/chat/reads_test.go`) kept 1,063
 allocations per 50 rows. Indirect added one allocation and 48 bytes to
 each [subscriber scope](../examples/store/inventory/product_test.go).
 
@@ -1293,16 +1293,16 @@ aliases and 14 table variables in 30 lines. Generated volume stayed at
 one net line before template integration. For example,
 `u.AccessibleRooms()` became `UserAccessibleRooms(u)`. A domain edit reused
 the tables archive but still compiled chat, web and main. Both layouts
-used 1,063 allocations per [tracked timeline](../internal/campfirepg/chat/reads_test.go)
+used 1,063 allocations per tracked timeline (`PG/chat/reads_test.go`)
 in three 250 ms runs.
 
 The build measurements preceded a runtime failure in
-[room notification settings](../internal/campfirepg/web/templates/involvement.html.grail).
+room notification settings (`PG/web/templates/involvement.html.grail`).
 The template still invoked `.Room.Involvements`. The split required a
 helper there and in the legacy editor comparison. Private revision tests
 needed accessors in the generated package for the trial. The adapted
 Campfire suite passed under the race detector with browsers enabled,
-including [timeline statement counts](../internal/campfirepg/timeline_queries_test.go).
+including timeline statement counts (`PG/timeline_queries_test.go`).
 
 Prefer colocating behavior with rows. Split independent groups at
 existing application boundaries. A two-package probe with a room holding
@@ -1592,7 +1592,7 @@ Keep the shipped generator. A 3–4% archive saving leaves most of the
 cost in place and more than doubles generated volume.
 
 **Checked SQL.** Replace the candidate query in
-[SuggestPeople](../internal/campfirepg/chat/directory.go) with one static
+SuggestPeople (`PG/chat/directory.go`) with one static
 PostgreSQL statement. Require active users and, for a room, use EXISTS
 over both memberships. Keep the typed Go input and Person result, the
 empty-page authorization check and the Unicode folding loop. Bind the
@@ -1604,7 +1604,7 @@ database. It checked the parameter OIDs, result types, table and source
 column numbers. It rejected a missing column, reordered output, changed
 types and email aliased to name. Replacing the viewer check with a
 second check of the candidate's membership still passed preparation.
-The [HTTP and paging tests](../internal/campfirepg/directory_test.go)
+The HTTP and paging tests (`PG/directory_test.go`)
 both caught the revoked viewer receiving results.
 
 For page two of 100 equal names, all versions issued one statement and
@@ -1844,7 +1844,7 @@ values. A draft yields its defaults and an untracked input returns false.
 | Clear preview with 5 MiB original | 5,243,094 / 8 | 64 / 3 | 212 → 88 µs |
 
 Medians of three 500 ms runs, Go 1.27.3 darwin/arm64, six processors.
-[Campfire](../internal/campfirepg/chat/reads_test.go) and
+Campfire (`PG/chat/reads_test.go`) and
 [Stockroom](../examples/store/inventory/product_test.go) exclude the
 initial scan. These checks execute no SQL. Comparing equal file bytes
 still reads the whole file. Explicitly copying a baseline also copies
@@ -1873,7 +1873,7 @@ retains only names. In Campfire, the `original` column remains
 `file.Original` on a row and becomes `MessageFiles.OriginalColumn` on
 the table to leave room for `MessageFiles.Original(file)`.
 
-The [pending edit benchmark](../internal/campfirepg/chat/reads_test.go)
+The pending edit benchmark (`PG/chat/reads_test.go`)
 used 64 bytes and three allocations per operation in both cases.
 Medians over three 500 ms runs with six processors were 3.16 µs for
 the emoji and 170 µs for the file during concurrent verification.

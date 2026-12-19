@@ -83,7 +83,6 @@ the 8.2 profile. Record intentional differences in the ledger.
 ```sh
 go test ./examples/store/web -run '^$' -bench '^BenchmarkEditorBlock$' -benchmem -count=5
 go test ./examples/campfire/web -run '^$' -bench '^Benchmark(MessagePages|MessageDelivery)$' -benchmem -count=5
-go test ./internal/campfirepg/web -run '^$' -bench '^Benchmark(RoomHistory|MessageDelivery)$' -benchmem -count=5
 ```
 
 Campfire measures a plain post and a signed mention with 1, 32 and 128
@@ -93,7 +92,6 @@ delivery separately. Readers can share a log read when they overlap.
 Each reader still needs an access check. Timings end at the channel
 callback and exclude socket writes and browser rendering.
 
-The last command uses the PostgreSQL fixture. Set GRAIL_TEST_URL to a disposable cluster.
 Check that each benchmark ran. Compare identical pages and audience
 sizes, count queries and allocations, and report cold validation and
 warm rendering separately. Measure edit-to-browser latency, concurrent

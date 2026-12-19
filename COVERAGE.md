@@ -6,14 +6,19 @@ The goal is behavioral coverage in idiomatic Go. Use the sibling source and test
 
 [Correctness in Grail](CORRECTNESS.md) describes how to specify invariants, test failure histories and run the verification suite.
 
+Paths marked `PG/` refer to the historical PostgreSQL Campfire prototype
+under `internal/campfirepg/` at `516acf76`. For example, read `PG/PORT.md`
+with `git show 516acf76:internal/campfirepg/PORT.md`. Run commands that
+name that directory at the same revision.
+
 [Campfire PostgreSQL reads](docs/record.md#cost-of-tracked-reads) measure
 the extra storage for revisions. [Pending edit benchmarks](docs/record.md#keeping-only-changed-names)
 measure the separate cost of copying a revision during comparison.
 [SQLite parent changes](examples/sqlite/associations_test.go) cover all
 nine transitions among NULL, zero and one. The avatar projection preserves the
-[profile image](internal/campfirepg/profile_test.go) and [fallback](internal/campfirepg/directory_test.go).
+profile image (`PG/profile_test.go`) and fallback (`PG/directory_test.go`).
 
-[Campfire room cleanup](internal/campfirepg/rooms_test.go) runs a queued
+Campfire room cleanup (`PG/rooms_test.go`) runs a queued
 delete while a second PostgreSQL transaction restores membership. The
 test observes the lock wait before committing or rolling back the insert.
 Only rollback permits deletion of the room and its message. This covers
@@ -26,7 +31,7 @@ the retry timestamp to check the successful cascade without waiting.
 [Live Rails room scopes](record/scope_rails_test.go) check alternatives,
 intersection, replacement, removal and ordering against fixed membership
 IDs. Five controls show how Rails can drop or replace a room constraint.
-[Campfire's unread worker](internal/campfirepg/notices_test.go) delivers to a
+Campfire's unread worker (`PG/notices_test.go`) delivers to a
 connected sender while a user connected only in another room receives no
 entry in the retained log.
 
@@ -36,12 +41,12 @@ limits before and after a join, appended and replaced order, fallback
 order and regrouping with a retained aggregate filter. The Go matrix
 runs without Ruby.
 
-[Campfire sidebar ordering](internal/campfirepg/rooms_test.go) keeps shared
+Campfire sidebar ordering (`PG/rooms_test.go`) keeps shared
 rooms alphabetical and direct conversations in activity order on each
 render. A new message in an unread direct changes its position without
 changing the unread count. A more recent private room stays out of view.
 
-[Room directory pages](internal/campfirepg/directory_test.go) compare
+Room directory pages (`PG/directory_test.go`) compare
 equal-name ordering and active membership across SQL pagination and Go
 Unicode filtering. A revoked viewer must get no rows. The
 [checked SQL trial](docs/record.md#concrete-columns-and-checked-sql)
@@ -427,7 +432,7 @@ standalone card still render the previous revision. This checks the
 declared receiver contracts. Dynamic targets need their own registrations.
 See [the rendering comparison](docs/view-study.md#stockroom-field-rendering).
 
-[Campfire's head](internal/campfirepg/web/document_test.go) matches
+Campfire's head (`PG/web/document_test.go`) matches
 html/template for a title containing a closing tag, with an empty or
 hostile token. After reloading changed stylesheet markup, both the pinned
 and current snapshots must reference their own stylesheet. Static tags
@@ -437,9 +442,9 @@ comparisons cover 64 and 16 documents respectively, including frames.
 the previous templates, allowing layout newlines and the search token
 metadata. Cases cover an empty query, no matches, one and 40 cards,
 recent links and escaping in text, form values and URL parameters.
-[Search requests](internal/campfirepg/searches_test.go) exercise the database
+Search requests (`PG/searches_test.go`) exercise the database
 and history. See [rendering costs](docs/view-study.md#campfire-search-and-single-messages).
-[Chromium](internal/campfirepg/testdata/appearance.mjs) checks the profile
+Chromium (`PG/testdata/appearance.mjs`) checks the profile
 title, both forms' token values against the head and theme changes across
 tabs. [Action View](web/meta_test.go) supplies the token emission matrix.
 The app embeds files at build time. The reload test uses an in-memory
@@ -515,7 +520,7 @@ unchanged and a pinned French snapshot keeps the old tree. Broken
 regional and phone files retain the last good snapshot. Each view set
 reloads independently.
 
-[Campfire](internal/campfirepg/messages_test.go) chooses between two typed
+Campfire (`PG/messages_test.go`) chooses between two typed
 entries in one snapshot. Only an exact frame ID omits the layout. A
 different ID, a leading zero or a path-like value yields the full GET
 document, identical after normalizing the masked token. Both 200 and
@@ -1809,25 +1814,25 @@ The two functions add 85 framework lines and remove 15 net application
 lines. Generated code and SQL are unchanged. Compile costs, binary size
 and serving allocations were unmeasured.
 
-[Avatar replacement](internal/campfirepg/profile_test.go) checks the staged
+Avatar replacement (`PG/profile_test.go`) checks the staged
 PNG inside a savepoint and the previous image over HTTP on a separate
 connection before and after outer rollback. A malformed upload leaves
 the old image intact. A revoked session cannot remove it. A successful
 replacement survives an attempt to delete by another URL. Removing twice
 returns to the profile and restores the default image.
-[Chromium](internal/campfirepg/testdata/password_reset.mjs) submits the
+Chromium (`PG/testdata/password_reset.mjs`) submits the
 multipart form, decodes the PNG and removes it without saving an unrelated
 bio edit. Each user owns one PostgreSQL row. This does not exercise
 shared blobs or asynchronous purge.
 
-[Campfire PostgreSQL and HTTP tests](internal/campfirepg/media_test.go)
+Campfire PostgreSQL and HTTP tests (`PG/media_test.go`)
 verify full and partial reads, revocation, replacement and deletion.
 A response writer commits a change after receiving the first 512 bytes.
 The following read stops even if the user rejoined the same room.
 An upload rolled back after file insertion leaves no message, file or
 pending job. Campfire accepts uploads inside the application, so there
 is no separate direct-upload staging area to sweep.
-[Transfer costs and limits](internal/campfirepg/PORT.md#download-cost-and-revocation)
+Transfer costs and limits (`PG/PORT.md#download-cost-and-revocation`)
 cover buffered and chunked reads.
 
 [SQLite product photos](examples/sqlite/README.md#shared-product-photos)
@@ -1976,15 +1981,15 @@ for informational responses and trailers.
 
 [Revalidation](web/response_test.go) covers a changed
 template, an encrypted notice appearing and disappearing, and deleting
-the notice cookie even on 304. [Message edits](internal/campfirepg/messages_test.go)
+the notice cookie even on 304. Message edits (`PG/messages_test.go`)
 exercise layout-free frames, 422 redisplay and preserving an existing
 Accept variation. The same suite covers empty timelines (204) and
-viewer-specific validators. [Sign-in](internal/campfirepg/campfire_test.go),
+viewer-specific validators. Sign-in (`PG/campfire_test.go`),
 [stale edits](examples/store/store_test.go) and
-[invitation limits](internal/campfirepg/limit_test.go) exercise 401, 409
-and 429. [Turbo Streams](internal/campfirepg/notices_test.go),
-[SSE](internal/campfirepg/events_test.go) and
-[audio ranges](internal/campfirepg/media_test.go) still use direct handlers.
+invitation limits (`PG/limit_test.go`) exercise 401, 409
+and 429. Turbo Streams (`PG/notices_test.go`),
+SSE (`PG/events_test.go`) and
+audio ranges (`PG/media_test.go`) still use direct handlers.
 
 ## Controller filters
 
@@ -2027,7 +2032,7 @@ exact matches, lists, wildcard and a new revision agree. Go also accepts
 a weak match for If-None-Match where Rails uses literal equality.
 Native tests cover HEAD, ranges, a failing If-Match taking priority and
 discarding partial output when the deferred renderer fails.
-[Timeline cases](internal/campfirepg/web/message_view_test.go) compare
+Timeline cases (`PG/web/message_view_test.go`) compare
 the bytes against the original HTML template across 288 combinations.
 No validator can name two different outputs in that set. Independent
 edits to the timeline, article and nested file partial invalidate an old
@@ -2036,20 +2041,20 @@ application neglects to change its revision.
 
 [Campfire message dispatch](docs/view-study.md#campfire-message-dispatch)
 compares the controller with the shared HTTP guards. The required
-[reload regression](internal/campfirepg/web/reload_test.go) pins one
+reload regression (`PG/web/reload_test.go`) pins one
 template tree before authentication and checks 200, 200, 304 with
-one private cache policy. [Message tests](internal/campfirepg/messages_test.go)
+one private cache policy. Message tests (`PG/messages_test.go`)
 cover ownership, revocation while waiting to write, validator reuse
-across viewers and Turbo frame rejection. [A missing Turbo entry](internal/campfirepg/web/failure_test.go)
+across viewers and Turbo frame rejection. A missing Turbo entry (`PG/web/failure_test.go`)
 leaves the body, content type and middleware variation untouched.
-[Broadcast failures](internal/campfirepg/web/message_stream_test.go)
+Broadcast failures (`PG/web/message_stream_test.go`)
 have a separate publication boundary.
 
-[Campfire documents](internal/campfirepg/web/document.go) register an
+Campfire documents (`PG/web/document.go`) register an
 explicit messages layout. The edit frame uses a bare entry.
 [Layout tests](web/views_test.go) check escaped titles, ordered body and
 footer, invalid paths and retention after a failed reload.
-[Article tests](internal/campfirepg/web/fragments_test.go) cover shared
+Article tests (`PG/web/fragments_test.go`) cover shared
 HTML, including bypass for viewer controls. [Both fresh shops](cmd/grail/testdata/preview.go)
 exercise the same layout and fragment API outside Grail's module. The
 [import check](tools/testlog/inventory_test.go) has no exceptions for
@@ -2063,10 +2068,10 @@ with 40 messages on Go 1.27.3 darwin/arm64 measured 7,480 allocations
 before and 7,479–7,480 after. Campfire web archives were 133,713,368 and
 133,709,260 bytes respectively. Concurrent suites preclude a timing claim.
 
-[Campfire profiles](internal/campfirepg/web/profile.go) bind a typed
+Campfire profiles (`PG/web/profile.go`) bind a typed
 `web.Page` under the templates root. The response consumes the alert
-inside the buffered write. [Profile tests](internal/campfirepg/profile_test.go),
-the [Action View radio comparison](internal/campfirepg/web/profile_test.go)
+inside the buffered write. Profile tests (`PG/profile_test.go`),
+the Action View radio comparison (`PG/web/profile_test.go`)
 and Chromium appearance flow passed. Layout selection still follows
 the controller name. The old internal dispatch adapter now builds only
 as a test fixture. No shipped example imports it. The change adds no
@@ -2118,7 +2123,7 @@ rejected creates without an insert, escaped redisplay, 303 redirects and
 destination notices across replicas. Deleting through the same
 [member handler](examples/store/web/routes.go) rejects missing or repeated
 versions (400) and stale versions (409) before a current delete succeeds (303).
-[Campfire profiles](internal/campfirepg/profile_test.go)
+Campfire profiles (`PG/profile_test.go`)
 load the authenticated viewer and their rooms. Both use the [public dispatcher](web/controller.go).
 The [fresh shops](cmd/grail/new_test.go) on PostgreSQL and SQLite call a
 typed Show through `web.Page`. Create renders New on rejection.
@@ -2166,11 +2171,11 @@ three overlays. The generator now emits shared helpers and HTML pages.
 conditional helpers with a Go traversal. They cover array and slice
 inputs, empty branches, lexical scope across callbacks, URL filtering
 and rejection of block calls in attribute and script contexts.
-[Campfire requests](internal/campfirepg/rooms_test.go) check both sides
-of a direct conversation in the [profile](internal/campfirepg/web/templates/profile.html.grail).
+Campfire requests (`PG/rooms_test.go`) check both sides
+of a direct conversation in the profile (`PG/web/templates/profile.html.grail`).
 [Layout selection](web/layout_test.go) compares controller
 ancestry, explicit choices and suppression with Rails. Campfire now binds
-its [profile layout](internal/campfirepg/web/templates/layouts/profile.html.grail)
+its profile layout (`PG/web/templates/layouts/profile.html.grail`)
 and page together. [Named content tests](web/dispatch_content_test.go)
 check nested capture against Action View, compare four-write histories
 with a backwards scan, and pause a render after it captures its head slot.
@@ -2189,7 +2194,7 @@ The example embeds files. Reload tests use a mutable fixture filesystem.
 branch and exact helper call order over four boolean inputs. Invalid
 conditions in alternate branches fail reload before publication.
 The tests distinguish nil, empty and populated slices and a non-nil
-pointer to false. [Campfire profiles](internal/campfirepg/web/profile_test.go)
+pointer to false. Campfire profiles (`PG/web/profile_test.go`)
 show a separator only when both room groups are present. The supported
 [condition grammar](docs/view-study.md#checked-conditions) is deliberately small.
 
@@ -2249,15 +2254,15 @@ The change removes one interface, a function and a method. It changes
 no generated files or database work. Build and allocation costs were
 unmeasured.
 
-[Room recognition](internal/campfirepg/web/room_routes_test.go) sends the
+Room recognition (`PG/web/room_routes_test.go`) sends the
 same paths and verbs to Campfire's production muxes and a live Journey
 route set limited to the relevant resources. Each case names the expected
 Go pattern and Rails action. Previously the administration mux won GET
 and HEAD for `/rooms/opens/@43` and `/rooms/closeds/@43`. It also accepted
 an empty anchor and treated an encoded slash as a path separator.
-[HTTP checks](internal/campfirepg/web/routes_test.go) distinguish missing
+HTTP checks (`PG/web/routes_test.go`) distinguish missing
 paths from 405 responses with Allow across both muxes. Journey reports
-no action for either. [Authenticated requests](internal/campfirepg/messages_test.go)
+no action for either. Authenticated requests (`PG/messages_test.go`)
 check actual timeline and edit behavior. Route recognition alone says
 nothing about membership or whether an ID is valid.
 
@@ -2270,17 +2275,17 @@ not measured for this routing change.
 JSON on `/up.json` even when the client requests HTML. Both keep dotted
 parameters intact with the Rails suffix disabled. Without Accept, Rails
 still infers JSON from a filename ending in .json. Grail takes the first
-offer on a negotiated route. [Campfire](internal/campfirepg/directory_test.go)
+offer on a negotiated route. Campfire (`PG/directory_test.go`)
 registers its JSON endpoint explicitly.
 
-[Message edits](internal/campfirepg/web/preparation_test.go) exercise the
+Message edits (`PG/web/preparation_test.go`) exercise the
 public router with two users on PostgreSQL and observe entry into the
 typed handler separately. Missing and invalid sessions redirect before
 parsing IDs. Only an invalid session clears both cookies. Bad IDs halt
 before lookup. A mismatched room or missing message returns 404 after
 entry. A reader without edit rights gets 403 and never receives the body.
 A signed-in guest request redirects home before invitation lookup.
-[Upload slots](internal/campfirepg/web/uploads_test.go) reject excess files
+Upload slots (`PG/web/uploads_test.go`) reject excess files
 with 503 and Retry-After before the handler runs.
 
 Rails stops before callbacks when the controller has performed a response
@@ -2349,8 +2354,8 @@ output under concurrent hits and misses. The editable fixture exercises
 literal, field, invalid and corrected headings. The application still
 embeds templates. No timing threshold runs in CI.
 
-[Health](web/server_test.go), [autocomplete](internal/campfirepg/directory_test.go)
-and [message streams](internal/campfirepg/notices_test.go) use the same
+[Health](web/server_test.go), autocomplete (`PG/directory_test.go`)
+and message streams (`PG/notices_test.go`) use the same
 [selector](web/README.md#response-formats). Existing explicit JSON paths
 ignore Accept and omit its Vary entry. The [live Rails comparison](web/negotiate_rails_test.go)
 pins both strict and legacy Action Dispatch behavior. Grail honors
@@ -2377,7 +2382,7 @@ four. The weighted pair rose from 268 to 282 ns at four allocations.
 These are selector costs only. The change adds no queries or generated
 code. The private two-format helper is gone.
 
-[Campfire message rendering](internal/campfirepg/web/message_view_test.go)
+Campfire message rendering (`PG/web/message_view_test.go`)
 compares timeline markup and append, replace and remove streams with the
 previous Go templates. Concurrent owner, member and administrator renders
 check edit controls on pages and their absence from shared streams.
@@ -2387,7 +2392,7 @@ Nested viewer references fail at load time for the standalone receiver.
 The [cost comparison](docs/view-study.md#request-free-message-rendering)
 excludes database and socket I/O.
 
-[Room request counts](internal/campfirepg/timeline_queries_test.go) check
+Room request counts (`PG/timeline_queries_test.go`) check
 the purpose of upstream Campfire’s `Message.with_presentation` preloads.
 For the latest room page with two alternating authors, a boost and a
 distinct shortcode per message, pgx traced five queries when empty and
@@ -2403,11 +2408,11 @@ with Action View for direct, nested and unrelated dependencies. Grail also
 tracks an untaken branch. Bindings whose pointer types have identical
 display names in different packages keep separate entries in the same LRU.
 [Two processes](internal/view/replica_test.go) reuse the same SQLite text
-keys for binary inputs. [Membership revocation](internal/campfirepg/messages_test.go)
+keys for binary inputs. Membership revocation (`PG/messages_test.go`)
 blocks cached articles with and without a validator. Campfire still uses
 an in-memory store per process.
 Two viewers alternate through one cached fragment while the layout emits
-their own controls, tokens and title. [Campfire tests](internal/campfirepg/web/fragments_test.go)
+their own controls, tokens and title. Campfire tests (`PG/web/fragments_test.go`)
 change display values without bumping the message timestamp and compare
 each result to uncached HTML. [Warm and cold measurements](docs/view-study.md#shared-message-fragments)
 cover the process-local LRU. Applications still own helper revisions
@@ -2415,7 +2420,7 @@ and the choice of data safe to share.
 
 Upstream Campfire caches `app/views/messages/_message.html.erb` and
 uses collection caching in `messages/index.html.erb`. Grail shares
-cards without viewer controls. [Two Chrome sessions](internal/campfirepg/testdata/message_escaping.mjs)
+cards without viewer controls. Two Chrome sessions (`PG/testdata/message_escaping.mjs`)
 exercise an append and replacement over Action Cable. The second
 member applies the captured stream through the real timeline patcher
 and compares the DOM with two full room responses. A quoted client
@@ -2424,10 +2429,10 @@ and edited rich text retains only the expected elements. This checks
 the cacheable path without counting cache hits. Run
 `TestBrowserMessageEscaping` with the same environment as `bin/verify external`.
 
-[Room and edit documents](internal/campfirepg/web/document_test.go)
+Room and edit documents (`PG/web/document_test.go`)
 compare the former templates across 64 room and 16 edit cases, allowing
 for footer script placement, layout whitespace and the textarea newline. The two paths share
-the timeline and head. [Chromium](internal/campfirepg/testdata/composer.mjs)
+the timeline and head. Chromium (`PG/testdata/composer.mjs`)
 checks script order and the browser's association of the message body,
 token and method with the submitting form. It also requests the edit
 frame by header, submits its native FormData with conflicting attachment
@@ -2435,13 +2440,13 @@ instructions, and checks the layout-free 422, escaped draft and unchanged
 stored message. This exercises the frame protocol without a Turbo client.
 Run `TestBrowserComposer` with the external suite.
 
-[Campfire edit requests](internal/campfirepg/messages_test.go) compare the
+Campfire edit requests (`PG/messages_test.go`) compare the
 standalone page and the matching Turbo Frame after masking only CSRF
 tokens. An invalid file replacement returns 422 with escaped submitted
 text, leaves the stored message intact and allows a corrected submission.
-[Two live sockets](internal/campfirepg/notices_test.go) receive the same
+Two live sockets (`PG/notices_test.go`) receive the same
 viewer-independent replacement after an ordinary HTML edit redirects.
-[Chromium](internal/campfirepg/testdata/composer.mjs) exercises editing and
+Chromium (`PG/testdata/composer.mjs`) exercises editing and
 cancellation on the full page. After Escape, subscription confirmation
 can precede the first room refresh. Hold the fetch open, check that
 ArrowUp leaves the room visible, then release it and verify that ArrowUp
@@ -2450,20 +2455,20 @@ idle timeline previously timed out on the second edit.
 The frame check uses the HTTP protocol
 directly. Campfire does not ship a Turbo client.
 
-[Campfire message writes](internal/campfirepg/messages_test.go) wait for a
+Campfire message writes (`PG/messages_test.go`) wait for a
 room lock during author removal. Commit rejects both creation and edit.
 Rollback allows both. The test checks stored content, message count,
 unread state and queued broadcasts. Moving the membership read ahead
-of the lock in an overlay failed both commit cases. [Inline write
-timing](internal/campfirepg/PORT.md#inline-write-timing) separately tests
+of the lock in an overlay failed both commit cases. Inline write
+timing (`PG/PORT.md#inline-write-timing`) separately tests
 a mentioned member leaving in a temporary overlay.
 
 [Preformatted text](richtext/content_test.go) survives a second parse
 with zero through three initial line feeds, including after a discarded
 image or comment. Chromium checks a leading blank line through
-[send and reload](internal/campfirepg/testdata/composer.mjs) and
-[paste, edit and save again](internal/campfirepg/testdata/paste.mjs).
-[Campfire search](internal/campfirepg/searches_test.go) checks that a word
+send and reload (`PG/testdata/composer.mjs`) and
+paste, edit and save again (`PG/testdata/paste.mjs`).
+Campfire search (`PG/searches_test.go`) checks that a word
 between a discarded comment and an unverified attachment matches in
 PostgreSQL both on first save and after resubmitting the stored markup.
 
@@ -2479,14 +2484,14 @@ reparse. [Signed references](richtext/slot_test.go) trim trailing label
 newlines. Trusted application fragments and arbitrary labels have their
 own presentation contract and never go through the repair loop.
 
-[Asset revalidation](internal/campfirepg/web/assets_test.go) serves two
+Asset revalidation (`PG/web/assets_test.go`) serves two
 equal-length stylesheets at one URL in successive deployments. A current
 validator yields 304. The previous validator retrieves the changed bytes.
-[Proxied requests](internal/campfirepg/proxy_test.go) fetch embedded CSS
+Proxied requests (`PG/proxy_test.go`) fetch embedded CSS
 without creating a session or CSRF cookie.
 
 Chromium keeps two tabs in one cache on a single origin in both
-[PostgreSQL](internal/campfirepg/web/testdata/assets.mjs) and
+PostgreSQL (`PG/web/testdata/assets.mjs`) and
 [SQLite](examples/campfire/web/testdata/assets.mjs) ports. Test-only markers on the real avatar script
 and CSS identify execution and computed style across both mixed pairs
 and the fully updated page. The server observes conditional requests for
@@ -2530,26 +2535,26 @@ with 422. [Form tests](web/form_test.go) exercise the standalone template
 and denied fields. The parser matches Rails' hidden-first markup and rejects
 additional pairs even when the final value looks valid.
 
-[Campfire settings](internal/campfirepg/invitation_test.go) check malformed
+Campfire settings (`PG/invitation_test.go`) check malformed
 checkbox pairs over URL-encoded and multipart requests. A bad pair or a file under a
 setting key leaves the whole PostgreSQL account unchanged, even alongside
 a valid change. The file cases include absent, unchecked and checked text
 controls under the same key.
-[Chromium](internal/campfirepg/testdata/settings.mjs) checks the ordered
+Chromium (`PG/testdata/settings.mjs`) checks the ordered
 form entries and saves all eight combinations of three settings. This
 covers scalar checkboxes with a hidden fallback. Lists use separate names.
 
 ## Sessions across tabs
 
-[Campfire lookup](internal/campfirepg/PORT.md#session-activity) reads the
-session and owner together. The [two-connection regression](internal/campfirepg/session_snapshot_test.go)
+Campfire lookup (`PG/PORT.md#session-activity`) reads the
+session and owner together. The two-connection regression (`PG/session_snapshot_test.go`)
 revokes the session while promoting its user. The old preload showed
 administrator controls to a member. Starting with a deactivated user and
 reactivating during revocation also returned 200 even though the session
 was never valid during the request. The account page now takes two queries
 for the member and one for the rejected session, down from three in each
 case. Both tests add an unknown column to each table before the request.
-[Live Active Record](internal/campfirepg/testdata/session.rb) uses a single
+Live Active Record (`PG/testdata/session.rb`) uses a single
 `eager_load` query for the singular association and agrees on acceptance
 for active, banned and deactivated users. This checks Rails' joined read,
 not the consistency of upstream Campfire's record cache.
@@ -2568,7 +2573,7 @@ inverse. Skipping the manager ID copy in a generator overlay failed both.
 
 The PostgreSQL change adds 31 application Go lines, no framework or generated lines
 and no public API. The cost is coupling to the generated projection order
-and package-local revision functions. The [benchmark](internal/campfirepg/chat/reads_test.go)
+and package-local revision functions. The benchmark (`PG/chat/reads_test.go`)
 resumes a fresh session through a local PostgreSQL pool. Across three
 2,000-iteration runs on Go 1.27.3 darwin/arm64, median time went from
 41.8 to 19.3 µs, bytes per lookup from 9,168 to 4,311 and allocations
@@ -2577,7 +2582,7 @@ from 110 to 36. Three `bin/bench-compile chat` runs each gave medians of
 206,984,884 to 207,665,718 bytes (0.33%). These measurements exclude
 activity refresh, remote latency and cache hits in the upstream app.
 
-[Concurrent activity refresh](internal/campfirepg/session_activity_test.go)
+Concurrent activity refresh (`PG/session_activity_test.go`)
 blocks a second Campfire request behind an uncommitted session update.
 At PostgreSQL Read Committed the first committed refresh keeps its timestamp
 and device. Rollback lets the waiter refresh. Sign-out or a ban committed
@@ -2585,42 +2590,42 @@ while it waits makes the waiter return unauthorized. The test observes
 the lock through `pg_blocking_pids`. It does not cover revocation after
 the request's final read.
 
-[Campfire credential forms](internal/campfirepg/campfire_test.go) reject
+Campfire credential forms (`PG/campfire_test.go`) reject
 repeated registration fields, sign-in credentials, verification addresses
 and tokens with HTTP 400. Before this check, conflicting names could
 complete first-run setup using the first value. This follows Grail's
 [scalar input rules](web/README.md). A failed sign-in retains the escaped
 email and leaves the password blank, as in Campfire's Rails sign-in view.
 
-[Campfire profile requests](internal/campfirepg/profile_test.go) exercised
+Campfire profile requests (`PG/profile_test.go`) exercised
 sign-in, credential rotation and logout with a shared cookie jar. A
 profile notice previously appeared on account settings when another tab
 opened it first. Each screen now consumes its own fixed code on GET.
-[Chromium](internal/campfirepg/testdata/password_reset.mjs) returned to
+Chromium (`PG/testdata/password_reset.mjs`) returned to
 the requested profile after password reset, checked that the browser
 discarded the return cookie, then submitted an
 open editor after logout in another tab, received 403 and followed a fresh
 GET to sign-in. Replaying a complete revoked cookie and token pair through
 the HTTP handler also left the user unchanged.
 
-[Reset requests](internal/campfirepg/password_reset_test.go) reject a file
+Reset requests (`PG/password_reset_test.go`) reject a file
 and text under the same email or password field with HTTP 400. No mail
 job is queued for the mixed address. The mixed password leaves the old
 session and the reset link usable.
 
-[Reset delivery](internal/campfirepg/password_reset_test.go) forces PostgreSQL
+Reset delivery (`PG/password_reset_test.go`) forces PostgreSQL
 to reject the local mail insert after token creation. No digest or message
 survives. Retrying the same job commits one usable link and removes the job.
-[Competing changes](internal/campfirepg/PORT.md#reset-delivery-order) to
+Competing changes (`PG/PORT.md#reset-delivery-order`) to
 the address or account status leave no usable link in either lock order.
 This covers transactional capture only. External mail delivery can still
 succeed before a worker loses its acknowledgement.
 
-[Reset redemption](internal/campfirepg/PORT.md#password-resets) checks
+Reset redemption (`PG/PORT.md#password-resets`) checks
 expiry after waiting on an unchanged token row. An expired link leaves
 credentials and sessions intact even if the initial lookup succeeded.
 
-[Room methods](internal/campfirepg/web/routes_test.go) check authenticated
+Room methods (`PG/web/routes_test.go`) check authenticated
 route selection, 404, 405 and Allow across overlapping room paths.
 [Stockroom](examples/store/store_test.go) separately checks encrypted
 notices across replicas. Campfire's codes are editable presentation hints.
@@ -2793,7 +2798,7 @@ missing and repaired references. Its ProductInput.Create rejects a blank
 name before SQL and preserves an identical CHECK failure from an audit
 trigger on valid input. Message inheritance remains a private trial.
 
-[Campfire room responses](internal/campfirepg/web/failure_test.go)
+Campfire room responses (`PG/web/failure_test.go`)
 show only the known validation message on a wrapped failure. Joining a
 rollback diagnostic changes a 422 or 403 into a generic 500.
 
@@ -2803,22 +2808,22 @@ pgx.BeginFunc returned the operation error alone. A failed rollback looked
 like an ordinary stale subscription (303), denied account change (403),
 missing direct room (302), or missing room on message deletion or read
 (404). The operations now use record.TransactionFunc. [Stockroom routes](examples/store/web/rollback_test.go)
-also check the stale edit (409). [Campfire](internal/campfirepg/web/failure_test.go)
+also check the stale edit (409). Campfire (`PG/web/failure_test.go`)
 passes each operation error to its HTTP response function. Clean rollbacks
 keep those statuses. Failed rollbacks return 500 and report both causes
 once. The tracer cancels before sending the statement. [Lost server replies](docs/formal.md#interrupted-postgresql-commits)
 are a separate check.
 
-[Campfire message edits](internal/campfirepg/messages_test.go) reject a blank
+Campfire message edits (`PG/messages_test.go`) reject a blank
 body after locking a message without an attachment. The Turbo Frame
 formerly rendered the entire error as an alert even when rollback failed.
 Only a clean rejection redisplays the editor with the application's own
 message and a 422. Cancelling ROLLBACK yields a generic 500 and one
 report with both causes. The original message survives both requests.
-[Unique conflicts](internal/campfirepg/chat/constraint_test.go) also use
+Unique conflicts (`PG/chat/constraint_test.go`) also use
 the single-cause check, including a join with only one non-nil error.
 
-[Campfire credential races](internal/campfirepg/credential_rollback_test.go)
+Campfire credential races (`PG/credential_rollback_test.go`)
 hold an email change open until PostgreSQL confirms that sign-in or reset
 is waiting on the user row. After the change commits, a clean rejection
 returns 401 or redirects to request a fresh link. Cancelling ROLLBACK
@@ -2854,16 +2859,16 @@ a particular application. Removing the trial changed only tests and docs,
 with no additional public API, generated code, SQL or runtime allocations.
 Build time and test archive deltas were unmeasured.
 
-[Campfire signup](internal/campfirepg/registration_transaction_test.go)
+Campfire signup (`PG/registration_transaction_test.go`)
 hits the same unique constraint name on public.users and audit.users.
 Only a direct conflict on public.users signals an existing account. A trigger failure preserves
-the native error and both verification tokens. [The application matcher](internal/campfirepg/chat/constraint_test.go)
+the native error and both verification tokens. The application matcher (`PG/chat/constraint_test.go`)
 also rejects wrong tables and joined cleanup failures. A PL/pgSQL trigger
 that updates public.users hits the very same rule. Campfire leaves failures
 with server context native without parsing the context text. This cannot
 identify an indirect write that supplies no context.
 
-[Campfire profile edits](internal/campfirepg/profile_test.go) previously
+Campfire profile edits (`PG/profile_test.go`) previously
 reported a duplicate address when a BEFORE trigger rewrote an omitted
 or unchanged email during a name update. Both edits now return 500,
 report the native uniqueness failure once and leave the profile unchanged.
@@ -2936,7 +2941,7 @@ explains this difference and the transaction boundary. The trial assumes
 positive, stable line IDs. Ownership changes occur between enqueue and
 execution. It does not cover concurrent owner recreation during a batch,
 composite keys, through associations or generated lifecycle callbacks.
-[Campfire room tests](internal/campfirepg/rooms_test.go) separately race
+Campfire room tests (`PG/rooms_test.go`) separately race
 a rejoin against the cleanup lock and inject dependent failure.
 
 ## Delayed singular deletion
@@ -3072,9 +3077,9 @@ Its draft check relies on private generated fields within the inventory package.
 [Eight parallel Stockroom requests](examples/store/product_input_test.go)
 check escaped redisplay, protected fields and unchanged rows. Stale edits
 return 409 even for unchanged values. A refreshed restock followed by
-a replay produces one delivery. [Campfire profile edits](internal/campfirepg/profile_test.go)
+a replay produces one delivery. Campfire profile edits (`PG/profile_test.go`)
 preserve omitted fields during concurrent updates.
-[Room requests](internal/campfirepg/room_form_test.go) distinguish repeated
+Room requests (`PG/room_form_test.go`) distinguish repeated
 scalars from member lists and check redisplay after validation.
 
 ## Document metadata
@@ -3088,8 +3093,8 @@ submits the masked header, checks rejection without it and exercises a
 response-specific script policy over two navigations. Only the current
 nonce authorizes the test script. This fixture supplies the policy.
 
-Campfire's [full documents and frames](internal/campfirepg/web/document_test.go)
-check placement. The [live boost request](internal/campfirepg/testdata/boosts.mjs)
+Campfire's full documents and frames (`PG/web/document_test.go`)
+check placement. The live boost request (`PG/testdata/boosts.mjs`)
 sends the document token in the header and leaves it out of the body
 and shared card. Run `bin/verify full` for the local cases and
 `bin/verify external` with Playwright for the Rails and Chromium tests.
@@ -3108,8 +3113,8 @@ destination restriction goes beyond that comparison.
 
 [Stockroom](examples/store/store_test.go) submits the override from the
 edit form. [Redisplay](examples/store/product_input_test.go) checks a
-single token, version and override after invalid edits. The [room
-comparison](internal/campfirepg/web/document_test.go) preserves sign-out
+single token, version and override after invalid edits. The room
+comparison (`PG/web/document_test.go`) preserves sign-out
 markup. [URL-encoded](web/csrf_test.go) and [multipart](web/upload_test.go)
 POSTs used to dispatch the first override even when a second was present.
 After CSRF verification repeated overrides and file parts named
@@ -3120,15 +3125,15 @@ with Playwright for Rails and browser flows.
 failure after a valid row and fuzz button output against a contextual
 html/template reference. [Chromium](web/testdata/button.mjs)
 submits the labeled button behind a trusted proxy, checks the destination
-and rejects ambiguous actions before rendering. The [live boost
-flow](internal/campfirepg/testdata/boosts.mjs) checks the same POST and
+and rejects ambiguous actions before rendering. The live boost
+flow (`PG/testdata/boosts.mjs`) checks the same POST and
 DELETE override, owner-only controls and removal in a second viewer.
 The comparison uses a separate server-rendered fixture because shared
 message cards must remain token-free.
 
 ## Radio groups
 
-[PostgreSQL](internal/campfirepg/web/profile_test.go) and
+PostgreSQL (`PG/web/profile_test.go`) and
 [SQLite](examples/campfire/web/profile_sections_test.go) pin radio names,
 order, values and initial checked state across all four combinations of
 shared and direct rooms. `TestRailsAppearance` compares the rendered DOM
@@ -3139,7 +3144,7 @@ selects by label, checks that a detached form containing the group
 submits exactly the checked value or nothing, and verifies the real
 profile POST fields exclude this browser preference. Run `bin/verify full`
 for the local fixture and `bin/verify external` with Playwright for the
-live comparisons. [Port limits](internal/campfirepg/PORT.md) include
+live comparisons. Port limits (`PG/PORT.md`) include
 full page navigation and the JavaScript requirement for overriding
 the device scheme.
 
@@ -3172,21 +3177,21 @@ See the [shop edit measurements](docs/view-study.md#shop-edit-latency).
 
 Rails Action View's `FormHelperTest#test_text_field` omits a password
 value by default. Campfire's profile controller permits an avatar and
-checks a separate current password. [Chromium](internal/campfirepg/testdata/password_reset.mjs)
+checks a separate current password. Chromium (`PG/testdata/password_reset.mjs`)
 submits an invalid image and credentials together, follows the redirect
 and checks that neither password, the filename nor the proposed bio
 survives. The next edit succeeds with no file selected. This checks
 application redisplay in a fresh browser context, excluding autofill.
 
-[Single uploads](internal/campfirepg/web/uploads_test.go) cover empty
+Single uploads (`PG/web/uploads_test.go`) cover empty
 controls, named empty files, exact and excessive sizes, repeated parts
-and collisions between text and file parts. [TestFileLimitAndRollback](internal/campfirepg/media_test.go)
+and collisions between text and file parts. TestFileLimitAndRollback (`PG/media_test.go`)
 reproduced a mixed submission saving with 302. It now requires 422 and
 checks PostgreSQL for both message and attachment rows. Run
 `bin/verify full` for these cases and `bin/verify external` with
 Playwright for the browser flow.
 
-[Message fields](internal/campfirepg/media_test.go) exercise create and edit
+Message fields (`PG/media_test.go`) exercise create and edit
 with repeated text, a file alongside text and a file alone under each
 scalar name. The first two cases previously redirected and wrote messages.
 Campfire rejects these shapes with 400 before selecting a body or format.
@@ -3257,8 +3262,8 @@ filters, invalid nesting, materialization hints and SQLite rejection.
 [Active Record](record/window_test.go) and Grail compare IDs returned
 and retained through two deletion cutoffs and a replay.
 
-[Campfire](internal/campfirepg/chat/administration.go) counts selected
-users while inserting missing memberships. [Room tests](internal/campfirepg/membership_test.go)
+Campfire (`PG/chat/administration.go`) counts selected
+users while inserting missing memberships. Room tests (`PG/membership_test.go`)
 check rejection, conflict handling and preservation of the caller's
 unsorted slice. The compacted list also drives removal.
 
@@ -3292,7 +3297,7 @@ under negation, input mutation, alias qualification, placeholder reuse,
 missing columns and SQLite rejection.
 
 [SQLite](examples/campfire/chat/membership_test.go) and the
-[PostgreSQL fixture](internal/campfirepg/membership_test.go) save a closed
+PostgreSQL fixture (`PG/membership_test.go`) save a closed
 room with 65,536 distinct members, check every ID and reduce it to two
 using 65,536 entries. The second user keeps a membership in another room.
 Removing the PostgreSQL room condition with a Go overlay lost that membership.
@@ -3308,7 +3313,7 @@ both memberships and preferences survive a rejected change.
 EqAny and its negation with Active Record on PostgreSQL for empty lists,
 duplicates, bigint IDs and 65,536 distinct IDs. Binding SQL NULL for
 an empty array lost all four rows under negation and failed the test.
-The [association writer](internal/campfirepg/testdata/membership.rb)
+The association writer (`PG/testdata/membership.rb`)
 rejects missing IDs and can violate a unique index on duplicates.
 The large write uses the domain operation outside the HTTP form limits.
 
@@ -3343,7 +3348,7 @@ strengths, quoted targets, alias scope, immutable branches, batch
 reuse and SQLite rejection. PostgreSQL permits the preserved side of
 a left join and rejects a lock on its nullable side.
 
-[Campfire](internal/campfirepg/rooms_test.go) races twelve creators,
+Campfire (`PG/rooms_test.go`) races twelve creators,
 distinguishes a group from a pair and checks repeated participant IDs.
 A second session updates the membership while the original transaction
 holds its room, skips that room and acquires it after rollback.
@@ -3355,12 +3360,12 @@ It does not cover lock escalation or mixed strengths.
 
 ## Room selections
 
-[Notification requests](internal/campfirepg/involvement_test.go) cover
+Notification requests (`PG/involvement_test.go`) cover
 all 20 shared and direct transitions. Repeating a scalar previously
 accepted the first choice and redirected. Missing, repeated, invalid
 UTF-8 and NUL inputs now return 400 for both form encodings. PostgreSQL
 checks the original membership and a notification barrier detects
-unexpected sidebar changes. [Chromium](internal/campfirepg/testdata/directs.mjs)
+unexpected sidebar changes. Chromium (`PG/testdata/directs.mjs`)
 checks the two option orders from Campfire's `Rooms::InvolvementsHelper`
 and submits each choice without JavaScript. Upstream uses a cycling bell.
 
@@ -3371,7 +3376,7 @@ returns one coherent form in two statements including authentication,
 down from three. A subsequent GET and stale PUT both return 404 without
 another sidebar event. Access can still change after the read.
 
-[BenchmarkRoomInvolvement](internal/campfirepg/chat/reads_test.go) measured
+BenchmarkRoomInvolvement (`PG/chat/reads_test.go`) measured
 40.1 → 20.5 µs, 8,011 → 5,015 bytes and 107 → 65 allocations per lookup
 (local PostgreSQL, median of three 2,000-iteration runs). The projection
 adds nine net application Go lines and leaves framework code, generated
@@ -3379,13 +3384,13 @@ code and public framework concepts unchanged. On Go 1.27.3, Campfire chat
 grew from 207,665,718 to 207,891,394 archive bytes. Median compilation
 moved from 4.64 to 4.73 seconds over three runs each.
 
-[Member lists](internal/campfirepg/testdata/filter_people.mjs) compare
+Member lists (`PG/testdata/filter_people.mjs`) compare
 browser form entries with a separate marker and with the hidden blank
 from Rails' `test_select_with_multiple_to_add_hidden_input`. Only the
-actual Campfire checkbox form is submitted. [HTTP tests](internal/campfirepg/room_form_test.go)
+actual Campfire checkbox form is submitted. HTTP tests (`PG/room_form_test.go`)
 reject blank IDs even alongside valid IDs. A multipart file mixed into
 the name or member list used to save the room. Both now return 400
-and leave the PostgreSQL room and memberships unchanged. See [the port](internal/campfirepg/PORT.md#filtering-closed-room-members)
+and leave the PostgreSQL room and memberships unchanged. See the port (`PG/PORT.md#filtering-closed-room-members`)
 for the empty-list policy. Run `bin/verify external` with `GRAIL_PLAYWRIGHT`.
 
 ## Multiline text
@@ -3404,8 +3409,8 @@ in the editor, then corrects a 422 and receives 204. Run
 `bin/verify external` with `GRAIL_PLAYWRIGHT` set. The server fixture echoes errors
 without persisting. [Generated apps](cmd/grail/new_test.go) save and
 reopen a multiline bio on PostgreSQL and SQLite. Campfire's handwritten
-[profile](internal/campfirepg/web/templates/profile.html.grail) and
-[message editor](internal/campfirepg/web/templates/_editor.html.grail) use
+profile (`PG/web/templates/profile.html.grail`) and
+message editor (`PG/web/templates/_editor.html.grail`) use
 the same protective newline.
 
 The SQLite port lost one of two leading line breaks in the
@@ -4200,11 +4205,11 @@ their initial miss in [typed repairs](cache/values_test.go) and
 
 ## Permalink snapshots
 
-[Campfire history](internal/campfirepg/web/history_test.go) compares cursor
-windows with an independent sequence of tied IDs and [Rails strict loading](internal/campfirepg/testdata/permalink.rb).
+Campfire history (`PG/web/history_test.go`) compares cursor
+windows with an independent sequence of tied IDs and Rails strict loading (`PG/testdata/permalink.rb`).
 A separate writer deletes the anchor before the second SELECT. The
 returned graph includes its original boosts and a later call sees no
-anchor. The [snapshot and statement counts](internal/campfirepg/PORT.md#permalink-snapshots)
+anchor. The snapshot and statement counts (`PG/PORT.md#permalink-snapshots`)
 cover this graph only. Ordinary preloads on a pool can see later commits.
 
 ## Queued report windows
@@ -4319,14 +4324,14 @@ historical local date forms one continuous interval.
 
 ## Application Cable
 
-[Campfire](internal/campfirepg/web/cable.go) keeps session identity on one
+Campfire (`PG/web/cable.go`) keeps session identity on one
 connection and the original membership on each room channel. The
-[two-room test](internal/campfirepg/application_cable_test.go) accepts either
+two-room test (`PG/application_cable_test.go`) accepts either
 order for the surviving refresh and the rejection. It checks continued
 delivery, reconnect, refusal of a previously signed stream and refusal
-of a logged-out session cookie. The [Rails consumer](internal/campfirepg/testdata/rooms_client.mjs)
+of a logged-out session cookie. The Rails consumer (`PG/testdata/rooms_client.mjs`)
 uses the same server, forgets the rejected subscription, reconnects the
-survivor and stops reconnecting after logout. A [virtual clock](internal/campfirepg/web/cable_test.go)
+survivor and stops reconnecting after logout. A virtual clock (`PG/web/cable_test.go`)
 checks silent intervals and typing expiry. A separate PostgreSQL check
 ages the heartbeat after a missed session or account revocation.
 
@@ -4336,7 +4341,7 @@ read after trim removes an unread position. The fixture maps the gap to
 one rejection. The sibling still delivers and a fresh cursor can resume.
 This tests a known recovery position. It does not reconstruct application
 state, run the Solid Cable adapter or prove that an in-flight frame can
-be recalled. The Campfire timeline uses its own [HTTP reconciliation](internal/campfirepg/PORT.md#signed-streams-and-unread-events).
+be recalled. The Campfire timeline uses its own HTTP reconciliation (`PG/PORT.md#signed-streams-and-unread-events`).
 
 Compared with the closures at ca6150b, the three Campfire files grew from
 559 to 574 lines. One membership loop now serves all room channels.
@@ -4344,7 +4349,7 @@ Framework production code, public concepts, generated code and SQL are
 unchanged. Three alternating warm-dependency compiles per version on
 Go 1.27.3, M5 Pro, six Go processors gave median web compile times of
 3.172 and 3.197 seconds and archives of 132.15 and 133.06 MB.
-[BenchmarkCableSetup](internal/campfirepg/web/cable_test.go) measured
+BenchmarkCableSetup (`PG/web/cable_test.go`) measured
 authentication, two RoomChannel subscriptions and teardown with real
 PostgreSQL. Three runs of 200 iterations gave medians of 201 and 199 µs,
 44,266 and 42,981 bytes, 545 and 540 allocations. Timing ranges overlap.
@@ -4354,32 +4359,32 @@ The benchmark excludes network framing and live delivery.
 
 Solid Cable retains the payload supplied by the broadcaster. Campfire
 on Grail stores an action and message ID, so replay reads the current
-record. [TestMessageReplay](internal/campfirepg/web/message_stream_test.go)
+record. TestMessageReplay (`PG/web/message_stream_test.go`)
 compares warm and cold renderers in one process with the PostgreSQL
 timeline after an edit and deletion. Removing membership denies both
 replay and a fresh download. This cannot retract a download in progress
 or prevent revocation between the final check and a socket write.
-[Fan-out measurements](internal/campfirepg/PORT.md#replaying-a-changed-message)
+Fan-out measurements (`PG/PORT.md#replaying-a-changed-message`)
 separate overlapping work from later replays.
 
 ### Revocation during a broadcast
 
-[Two Chromium sessions](internal/campfirepg/testdata/revocation.mjs)
+Two Chromium sessions (`PG/testdata/revocation.mjs`)
 sign up through Campfire and subscribe with their cookies, signed
 room names and the Rails Action Cable client. The test opens a separate
 same-origin page for each client to exclude the application's HTTP
-refresh and EventSource fallback. [A PostgreSQL lock](internal/campfirepg/application_cable_test.go)
+refresh and EventSource fallback. A PostgreSQL lock (`PG/application_cable_test.go`)
 blocks the boost preload. Once PostgreSQL confirms a blocked reader, the
 test deletes and recreates the second viewer's membership with the roster
 notification disabled for that change. The first client receives the
 article. The second receives only its initial refresh and a rejection.
 Ignoring the delivery check via Go overlay sent the article to both.
 
-[A second barrier](internal/campfirepg/web/message_stream_test.go) holds
+A second barrier (`PG/web/message_stream_test.go`) holds
 the mention visibility query after PostgreSQL has selected its result.
 After removing the mentioned member, a concurrent replay must show the
 fallback while the original completes with the previous label. An overlay
-omitting Forget failed with the stale label. [Measurements](internal/campfirepg/PORT.md#concurrent-mention-delivery)
+omitting Forget failed with the stale label. Measurements (`PG/PORT.md#concurrent-mention-delivery`)
 count every visit across up to 128 viewers. The browser test establishes
 ordering around a blocked load, without assuming how many sockets joined
 one load. Neither test retracts frames already authorized for transmission.
@@ -4493,66 +4498,66 @@ a peer received after a partial network write.
 | Empty write pages | [Empty scopes](AREL.md#empty-scopes) | [Both adapters](record/empty_scope_test.go) reject invalid and cross-dialect filters without a driver. [Stockroom](examples/store/none_test.go) observes zero trigger calls for None and grouped LIMIT 0, then four for a live page matching no rows. |
 | Encrypted attributes | rails/activerecord encryption/encrypted_attribute_type.rb and encryptable_record_test.rb, Ecto.Type URI example | [Custom URL edits, NULL, no-op ciphertext preservation and optimistic versions](record/encrypted_attribute_test.go). Live Rails comparison and [offline PostgreSQL cutover](record/encrypted_cutover_test.go) with stale export rejection. Separate ciphertext formats. |
 | Multiple databases | rails/activerecord transactions_test.rb and after_all_transactions_commit | [All four commit outcomes with two PostgreSQL databases](record/multidb_test.go), [mixed-engine callbacks](record/commit_group_test.go) |
-| Active Record empty scopes | rails/activerecord relation/query_methods.rb, relation/calculations.rb and null_relation_test.rb | [Live Rails results and SQL notifications](record/none_rails_test.go), [PostgreSQL stock scopes](examples/store/none_test.go), [SQLite inventory](examples/sqlite/none_test.go) and [Campfire blank searches](internal/campfirepg/searches_test.go) |
+| Active Record empty scopes | rails/activerecord relation/query_methods.rb, relation/calculations.rb and null_relation_test.rb | [Live Rails results and SQL notifications](record/none_rails_test.go), [PostgreSQL stock scopes](examples/store/none_test.go), [SQLite inventory](examples/sqlite/none_test.go) and Campfire blank searches (`PG/searches_test.go`) |
 | Active Record exclusion | rails/activerecord relation/query_methods.rb and excluding_test.rb | [Live Rails comparison](record/excluding_rails_test.go), [SQLite composite keys](examples/sqlite/excluding_test.go) and [generated type checks](recordgen/source_test.go) |
-| Campfire cross-room search | once-campfire searches_controller.rb, search.rb and message/searchable.rb | [Reference trace](internal/campfirepg/testdata/searches_test.rb) and [PostgreSQL request and concurrency tests](internal/campfirepg/searches_test.go) |
-| Ordering by listed values | rails/activerecord relation/query_methods.rb and field_ordered_values_test.rb, once-campfire tracked_room_visit.rb | [Live Rails comparison](record/value_order_rails_test.go), [parameter reuse](arel/value_order_test.go), [SQLite inventory](examples/sqlite/value_order_test.go) and [Campfire landing room](internal/campfirepg/campfire_test.go) |
+| Campfire cross-room search | once-campfire searches_controller.rb, search.rb and message/searchable.rb | Reference trace (`PG/testdata/searches_test.rb`) and PostgreSQL request and concurrency tests (`PG/searches_test.go`) |
+| Ordering by listed values | rails/activerecord relation/query_methods.rb and field_ordered_values_test.rb, once-campfire tracked_room_visit.rb | [Live Rails comparison](record/value_order_rails_test.go), [parameter reuse](arel/value_order_test.go), [SQLite inventory](examples/sqlite/value_order_test.go) and Campfire landing room (`PG/campfire_test.go`) |
 | Multi-record find | rails/activerecord relation/finder_methods.rb and test/cases/finder_test.rb | [Rails duplicate matches masking missing keys](record/membership_rails_test.go), [SQLite label requests](examples/sqlite/sheet_test.go), [composite key lookups](examples/sqlite/finder_test.go) and [PostgreSQL product lookups](examples/store/finder_test.go) |
 | Active Record membership and cardinality | rails/activerecord relation/finder_methods.rb, relation.rb, finder_test.rb and relations_test.rb | Live Rails comparisons for [membership](record/membership_rails_test.go) and [bounded counts](record/calculation_rails_test.go), [PostgreSQL DISTINCT ON](examples/store/finder_test.go), [SQLite composite keys](examples/sqlite/finder_test.go) and [SQLite inventory counts](examples/sqlite/calculation_test.go) |
 | Active Record calculations | rails/activerecord relation/calculations.rb and calculations_test.rb | [Live Rails comparison](record/calculation_rails_test.go) of grouped and scalar calculations, [Stockroom numerical widening](examples/store/calculation_test.go), [SQLite inventory and date expressions](examples/sqlite/calculation_test.go) and [query validation](arel/calculation_test.go) |
-| Filtered association pages | Rails QueryMethods includes and Ecto.Query preloading | [Live Rails](record/association_join_rails_test.go) compares joined preloads, includes, references and eager loading. [SQLite](examples/sqlite/associations_test.go) checks both child sets in two statements. [Campfire](internal/campfirepg/rooms_test.go) selects rooms by viewer and labels them by peer. | Equal page contents on stable data. Grail issues separate preload queries. |
+| Filtered association pages | Rails QueryMethods includes and Ecto.Query preloading | [Live Rails](record/association_join_rails_test.go) compares joined preloads, includes, references and eager loading. [SQLite](examples/sqlite/associations_test.go) checks both child sets in two statements. Campfire (`PG/rooms_test.go`) selects rooms by viewer and labels them by peer. | Equal page contents on stable data. Grail issues separate preload queries. |
 | Native selection and edits | Rails querying.rb find_by_sql and Ecto.Repo.load | [Rails](record/dirty_rails_test.go) and [Stockroom](examples/store/finder_test.go) edit a JSON-selected row and reject a stale edit. [SQLite inventory](examples/sqlite/finder_test.go) broadcasts only the successful edit. [Generated PostgreSQL](recordgen/source_test.go) saves a SETOF result after a column addition. | Grail custom scans have no revision. Rails tracks selected attributes and raises on a missing column read through brackets. |
 | Read-only catalog | Rails readonly_test.rb and Ecto.Repo read_only | [Rails](record/readonly_rails_test.go) blocks instance saves and destruction but permits bulk updates. [Stockroom](examples/store/readonly_test.go) and [SQLite labels](examples/sqlite/sheet_test.go) render with readers that reject all three writes to products. | The restriction belongs to the handle. A record passed to a writer remains editable. |
 | Stockroom subscriber counts | Rails Active Record Query Interface guide, left_outer_joins | [Rendered counts](examples/store/index_test.go) include products without subscribers and check one query across searches. [Measurements](docs/record.md#stockroom-subscriber-counts) cover 100 products. |
 | Active Record projections | rails/activerecord relation/calculations.rb and calculations_test.rb | [Live Rails comparison](record/projection_rails_test.go), [SQLite inventory](examples/sqlite/projection_test.go), [nullable dynamic fields through Find, PickNull and Save across all five SQLite storage classes](recordgen/testdata/sqlite_test.go), [SQL limits and locks](arel/projection_test.go) and [compile-time scope and type checks](recordgen/source_test.go) |
 | Application creation and serving | rails/railties app_generator.rb, bin/rails.tt, server_command.rb and rails/health_controller.rb | [Generate and exercise PostgreSQL and SQLite apps](cmd/grail/new_test.go), including a hand-edited validation and a second resource, [health checks and request draining](web/server_test.go) |
-| Service lifecycle | solid_queue lifecycle_hooks.rb, app_executor.rb, supervisor.rb, worker.rb, scheduler.rb and integration/lifecycle_hooks_test.rb | [Live start, stop and exit failures emit instrumentation before notification. Later cleanup runs and repeated errors reach separate reports.](job/lifecycle_test.go), [Campfire scheduler readiness](internal/campfirepg/maintenance_test.go) |
-| Job infrastructure failures | solid_queue app_executor.rb, processes/registrable.rb, scheduler/recurring_schedule.rb and supervisor/maintenance.rb | [Live AppExecutor ordering, startup rollback, scheduler reads and cancellation](job/report_test.go), [poll panic and registration loss](job/supervisor_test.go), [Campfire cleanup failure and recovery](internal/campfirepg/maintenance_test.go) |
-| Error reporting | rails/activesupport error_reporter.rb, action_dispatch executor.rb, active_job exceptions.rb, solid_queue app_executor.rb | [Live Active Support comparison and scoped subscribers](report/report_test.go), [failed field filters](report/report_test.go), [request cancellation and body limits](web/report_test.go), [live retry and discard comparison](job/terminal_test.go), [worker polls](job/report_test.go), [Stockroom request and retry reports](examples/store/store_test.go). [Campfire](internal/campfirepg/invitation_test.go) and [fresh shops on both engines](cmd/grail/new_test.go) force a session lookup error and malformed job. Check for reports without the query token or job contents. The harness interrupts the unmodified worker after observing its first job report. |
+| Service lifecycle | solid_queue lifecycle_hooks.rb, app_executor.rb, supervisor.rb, worker.rb, scheduler.rb and integration/lifecycle_hooks_test.rb | [Live start, stop and exit failures emit instrumentation before notification. Later cleanup runs and repeated errors reach separate reports.](job/lifecycle_test.go), Campfire scheduler readiness (`PG/maintenance_test.go`) |
+| Job infrastructure failures | solid_queue app_executor.rb, processes/registrable.rb, scheduler/recurring_schedule.rb and supervisor/maintenance.rb | [Live AppExecutor ordering, startup rollback, scheduler reads and cancellation](job/report_test.go), [poll panic and registration loss](job/supervisor_test.go), Campfire cleanup failure and recovery (`PG/maintenance_test.go`) |
+| Error reporting | rails/activesupport error_reporter.rb, action_dispatch executor.rb, active_job exceptions.rb, solid_queue app_executor.rb | [Live Active Support comparison and scoped subscribers](report/report_test.go), [failed field filters](report/report_test.go), [request cancellation and body limits](web/report_test.go), [live retry and discard comparison](job/terminal_test.go), [worker polls](job/report_test.go), [Stockroom request and retry reports](examples/store/store_test.go). Campfire (`PG/invitation_test.go`) and [fresh shops on both engines](cmd/grail/new_test.go) force a session lookup error and malformed job. Check for reports without the query token or job contents. The harness interrupts the unmodified worker after observing its first job report. |
 | Model validation and forms | rails/activemodel errors.rb and error.rb | [Ordered errors and codes](model/model_test.go), [escaped form summaries and parsing precedence](web/form_test.go), [Stockroom request tests](examples/store/store_test.go) |
-| Browser requests | rails/actionpack request_forgery_protection.rb, remote_ip.rb and routing/mapper.rb | [Masked tokens and method overrides](web/csrf_test.go), [cross-site navigation and form submission](web/browser_test.go), [flash clock skew](web/flash_store_test.go), [forwarding boundaries](web/proxy_test.go), [Campfire proxied sessions](internal/campfirepg/proxy_test.go) |
+| Browser requests | rails/actionpack request_forgery_protection.rb, remote_ip.rb and routing/mapper.rb | [Masked tokens and method overrides](web/csrf_test.go), [cross-site navigation and form submission](web/browser_test.go), [flash clock skew](web/flash_store_test.go), [forwarding boundaries](web/proxy_test.go), Campfire proxied sessions (`PG/proxy_test.go`) |
 | Cross-tab forms and clock skew | Rails request_forgery_protection.rb CookieStore and Action Dispatch flash | [Chromium](web/testdata/forms.mjs) rejected a cross-site POST and submitted an earlier form after an external link. A [cookie jar two minutes ahead](web/flash_store_test.go) kept a new one-minute flash and the server rejected replay after expiry. |
 | Flash messages | rails/actionpack action_dispatch/middleware/flash.rb, action_controller/metal/flash.rb and flash_hash_test.rb | [Seven-request Rails comparison, rotation, expiry and discard rules](web/flash_store_test.go), [Stockroom redirects and replica handoff](examples/store/store_test.go), [cookie and lifecycle limits](web/README.md#flash-messages) |
 | Key derivation and rotation | rails/activesupport key_generator.rb and key_generator_test.rb, railties application.rb and application/configuration.rb | [Rails and OpenSSL vectors, concurrent cache and live digest rotation](signed/key_generator_test.go), [Stockroom replica handoff](examples/store/store_test.go), [settings](signed/README.md#key-derivation-and-rotation) |
 | Encrypted messages and cookies | rails/activesupport message_encryptor.rb, key_generator.rb, railties application.rb and actionpack cookies.rb | [Rails JSON fixtures, Ruby reader, rotation, mutation and fuzz tests](signed/encryptor_test.go), [cookie purpose, expiry, size and Rails serializer](web/encrypted_cookie_test.go), [Stockroom subscription confirmation](examples/store/store_test.go) |
-| Message rotation | rails/activesupport message_verifier.rb, messages/rotator.rb and actionpack middleware/cookies.rb | [Digest pairs, invalid fallback handling and live Rails rotation](signed/rotation_test.go), [encrypted cookies](web/encrypted_cookie_test.go), [Campfire WebSocket subscriptions](internal/campfirepg/notices_test.go) |
+| Message rotation | rails/activesupport message_verifier.rb, messages/rotator.rb and actionpack middleware/cookies.rb | [Digest pairs, invalid fallback handling and live Rails rotation](signed/rotation_test.go), [encrypted cookies](web/encrypted_cookie_test.go), Campfire WebSocket subscriptions (`PG/notices_test.go`) |
 | Signed messages | rails/activesupport message_verifier.rb, messages/metadata.rb and Turbo signed_stream_verifier | [JSON, purpose, expiry, rotation and Rails fixtures](signed/verifier_test.go), [wire format](signed/README.md) |
-| Campfire notification delivery | once-campfire message/broadcasts.rb, unread_rooms_channel.rb, room_messages_channel.rb and system/unread_rooms_test.rb | [Worker pagination, signed streams, membership checks and rollback](internal/campfirepg/notices_test.go), [delayed notices between tabs](internal/campfirepg/testdata/live.mjs) and [live alerts](internal/campfirepg/PORT.md#live-alerts) after worker retry, edits and removal. Offline device push remains open. |
-| Campfire collaboration | once-campfire presence_channel.rb, typing_notifications_channel.rb, membership/connectable.rb, room.rb and typing_tracker.js | [Presence leases](internal/campfirepg/chat/presence.go), [socket and expiry tests](internal/campfirepg/socket_test.go), [two Chrome sessions and reconnect](internal/campfirepg/testdata/live.mjs) |
-| Remote disconnects | rails/actioncable remote_connections.rb, connection/internal_channel.rb, client_test.rb and solid_cable trim_job.rb | [Cross-server targeting, reconnect policy, rollback and cancellation](actioncable/remote_test.go), [Campfire logout and scheduled expiry](internal/campfirepg/socket_test.go) |
-| Action Cable JSON sockets | rails/actioncable server/socket.rb, connection/subscriptions.rb, channel/base.rb, JavaScript consumer and once-campfire room_channel.rb | [Handshake, lifecycle, actions, shutdown](actioncable/server_test.go), [Rails client](actioncable/client_test.go), [subscription reuse](actioncable/lifetime_test.go), [bounded socket model and Rails calibration](docs/formal.md#one-grail-socket), [Campfire authorization and revocation](internal/campfirepg/socket_test.go), [scope](actioncable/README.md) |
+| Campfire notification delivery | once-campfire message/broadcasts.rb, unread_rooms_channel.rb, room_messages_channel.rb and system/unread_rooms_test.rb | Worker pagination, signed streams, membership checks and rollback (`PG/notices_test.go`), delayed notices between tabs (`PG/testdata/live.mjs`) and live alerts (`PG/PORT.md#live-alerts`) after worker retry, edits and removal. Offline device push remains open. |
+| Campfire collaboration | once-campfire presence_channel.rb, typing_notifications_channel.rb, membership/connectable.rb, room.rb and typing_tracker.js | Presence leases (`PG/chat/presence.go`), socket and expiry tests (`PG/socket_test.go`), two Chrome sessions and reconnect (`PG/testdata/live.mjs`) |
+| Remote disconnects | rails/actioncable remote_connections.rb, connection/internal_channel.rb, client_test.rb and solid_cable trim_job.rb | [Cross-server targeting, reconnect policy, rollback and cancellation](actioncable/remote_test.go), Campfire logout and scheduled expiry (`PG/socket_test.go`) |
+| Action Cable JSON sockets | rails/actioncable server/socket.rb, connection/subscriptions.rb, channel/base.rb, JavaScript consumer and once-campfire room_channel.rb | [Handshake, lifecycle, actions, shutdown](actioncable/server_test.go), [Rails client](actioncable/client_test.go), [subscription reuse](actioncable/lifetime_test.go), [bounded socket model and Rails calibration](docs/formal.md#one-grail-socket), Campfire authorization and revocation (`PG/socket_test.go`), [scope](actioncable/README.md) |
 | Encrypted retained messages | solid_cable message/encryption.rb and configuration.rb, rails/activerecord encryption/key_provider.rb and encryptor.rb | [Rotation, historical plaintext, isolated cursor failures and OpenSSL fixture](cable/encryption_test.go), [Stockroom replay and rollback](examples/sqlite/stock_test.go), [format and limits](cable/README.md#encrypted-retained-messages) |
 | Shared cable polling | solid_cable subscription adapter Listener and message.rb, rails/actioncable SubscriberMap | [Fan-out, cancellation, bounded queries and independent gaps](cable/shared_test.go), [PostgreSQL wakeups](cable/messages_test.go), [SQLite stock displays](examples/sqlite/stock_test.go), [operational semantics](cable/README.md#shared-polling) |
-| Incremental room messages | once-campfire messages_controller.rb, message/broadcasts.rb and messages Turbo templates | [Transactional changes, authorization and HTTP responses](internal/campfirepg/notices_test.go), [shared rendering and revocation during delivery](internal/campfirepg/web/message_stream_test.go), [two browsers and pagination](internal/campfirepg/testdata/live.mjs) |
-| Inline references | rails/actiontext attachable.rb and once-campfire message/mentionee.rb, room/message_pusher.rb and message/searchable.rb | [Signed slots, per-room visibility, mentions, push eligibility and lookup counts](internal/campfirepg/web/inline_test.go) with [Action Text lookup, minification and plain text](internal/campfirepg/testdata/inline.rb). [PostgreSQL and Chromium trial](internal/campfirepg/PORT.md#inline-reference-trial) checks whole-mention deletion, undo and standalone submission, checks adjacent search terms and standalone mentions with an empty search vector, and checks real event replay after revocation. [Chromium](internal/campfirepg/testdata/emoji.mjs) selects a member and custom emoji, checks both signatures in the editor and verifies live and reloaded display in another session. [HTTP coverage](internal/campfirepg/messages_test.go) follows a signed directory token through posting, display, search and stale editing. TestInlineWriteLocks checks commit and rollback of a competing membership removal and the lifetime of the emoji lock. [Mixed-room results](internal/campfirepg/web/inline_test.go) verify separate visibility in one query. [Broadcast replay](internal/campfirepg/PORT.md#replaying-a-mention) compares four event cache strategies across removal and rejoining. [Writer overlay](internal/campfirepg/PORT.md#concurrent-emoji-removal) checks concurrent emoji deletion during post and edit. [Reader overlay](internal/campfirepg/PORT.md#inline-readers) compares display and signature reuse on one message and a page. [Document tests](richtext/document_test.go) check batch-local verification, immutable slot order, rejection, revocation, separate storage, editor and display markup, and [word boundaries after filtering](internal/campfirepg/PORT.md#search-text-after-filtering). |
-| Uploads | once-campfire user/avatar.rb, message/attachment.rb and pixel_limit.rb | [Image limits](storage/file_test.go), [avatar dimensions](internal/campfirepg/profile_test.go), [concurrent file admission](internal/campfirepg/web/uploads_test.go), [media rollback](internal/campfirepg/media_test.go) |
-| Live delivery | rails/actioncable PostgreSQL adapter and subscriber map, solid_cable message model, batched broadcaster and trim job | [Listener recovery and transport cleanup](cable/listener_test.go), [PostgreSQL and SQLite streams, large batches, exclusive cutoffs and sub-tick retention](cable/messages_test.go), [direct and shared reads across retention gaps](cable/retention_test.go), [encrypted inventory batches](examples/sqlite/stock_test.go), [writer lifecycle](cable/writer_test.go), [Campfire revocation](internal/campfirepg/events_test.go) |
+| Incremental room messages | once-campfire messages_controller.rb, message/broadcasts.rb and messages Turbo templates | Transactional changes, authorization and HTTP responses (`PG/notices_test.go`), shared rendering and revocation during delivery (`PG/web/message_stream_test.go`), two browsers and pagination (`PG/testdata/live.mjs`) |
+| Inline references | rails/actiontext attachable.rb and once-campfire message/mentionee.rb, room/message_pusher.rb and message/searchable.rb | Signed slots, per-room visibility, mentions, push eligibility and lookup counts (`PG/web/inline_test.go`) with Action Text lookup, minification and plain text (`PG/testdata/inline.rb`). PostgreSQL and Chromium trial (`PG/PORT.md#inline-reference-trial`) checks whole-mention deletion, undo and standalone submission, checks adjacent search terms and standalone mentions with an empty search vector, and checks real event replay after revocation. Chromium (`PG/testdata/emoji.mjs`) selects a member and custom emoji, checks both signatures in the editor and verifies live and reloaded display in another session. HTTP coverage (`PG/messages_test.go`) follows a signed directory token through posting, display, search and stale editing. TestInlineWriteLocks checks commit and rollback of a competing membership removal and the lifetime of the emoji lock. Mixed-room results (`PG/web/inline_test.go`) verify separate visibility in one query. Broadcast replay (`PG/PORT.md#replaying-a-mention`) compares four event cache strategies across removal and rejoining. Writer overlay (`PG/PORT.md#concurrent-emoji-removal`) checks concurrent emoji deletion during post and edit. Reader overlay (`PG/PORT.md#inline-readers`) compares display and signature reuse on one message and a page. [Document tests](richtext/document_test.go) check batch-local verification, immutable slot order, rejection, revocation, separate storage, editor and display markup, and word boundaries after filtering (`PG/PORT.md#search-text-after-filtering`). |
+| Uploads | once-campfire user/avatar.rb, message/attachment.rb and pixel_limit.rb | [Image limits](storage/file_test.go), avatar dimensions (`PG/profile_test.go`), concurrent file admission (`PG/web/uploads_test.go`), media rollback (`PG/media_test.go`) |
+| Live delivery | rails/actioncable PostgreSQL adapter and subscriber map, solid_cable message model, batched broadcaster and trim job | [Listener recovery and transport cleanup](cable/listener_test.go), [PostgreSQL and SQLite streams, large batches, exclusive cutoffs and sub-tick retention](cable/messages_test.go), [direct and shared reads across retention gaps](cable/retention_test.go), [encrypted inventory batches](examples/sqlite/stock_test.go), [writer lifecycle](cable/writer_test.go), Campfire revocation (`PG/events_test.go`) |
 | Unix process supervision | solid_queue fork_supervisor.rb, processes/runnable.rb, processes/supervised.rb, supervisor/signals.rb, forked_processes_lifecycle_test.rb and supervisor_boot_signal_test.rb | [Real subprocesses](job/exec_unix_test.go) test sibling isolation, crash replacement, startup timeouts, TERM during hooks, INT, repeated TERM, parent loss, foreground group QUIT, worker group isolation and forced shutdown. [Stockroom](examples/store/README.md) runs delivery and maintenance separately. External job recovery follows the job lease. |
 | Process supervision | solid_queue async_supervisor.rb, processes/registrable.rb, process/prunable.rb and supervisor/maintenance.rb | [Registration, heartbeat deadlines, restarts, draining and independent leases](job/supervisor_test.go), [process CLI](cmd/grail/jobs_test.go), [operating differences](job/README.md#supervising-workers-and-schedulers) |
 | Job claims and polling | solid_queue ready_execution.rb, claimed_execution.rb, scheduled_execution.rb, processes/poller.rb and instrumentation_test.rb | [Claim timing, deferred commit failure, read-only transaction and selection](job/events_test.go), [admission pages, deferred dispatch failures and canceled idle polls](job/dispatch_test.go), [worker identity](job/supervisor_test.go), [Stockroom retries](examples/store/store_test.go) |
-| Job continuations | rails/activejob continuable.rb, continuation.rb, continuation/step.rb, continuation/validation.rb and continuation_test.rb, solid_queue_adapter.rb, once-campfire message/broadcasts.rb | [Live Rails step sequence, shutdown, atomic pauses, limits and lease fencing](job/continuation_test.go), [Campfire page rollback](internal/campfirepg/notices_test.go), [transaction and rollout semantics](job/README.md#resumable-jobs) |
-| Continuation instrumentation | rails/activejob continuation.rb, continuable.rb and structured_event_subscriber_test.rb | [Live notification order](job/continuation_test.go), [observer isolation, logging and panic recovery](job/continuation_events_test.go), [Campfire checkpoint failure and resume](internal/campfirepg/notices_test.go) |
+| Job continuations | rails/activejob continuable.rb, continuation.rb, continuation/step.rb, continuation/validation.rb and continuation_test.rb, solid_queue_adapter.rb, once-campfire message/broadcasts.rb | [Live Rails step sequence, shutdown, atomic pauses, limits and lease fencing](job/continuation_test.go), Campfire page rollback (`PG/notices_test.go`), [transaction and rollout semantics](job/README.md#resumable-jobs) |
+| Continuation instrumentation | rails/activejob continuation.rb, continuable.rb and structured_event_subscriber_test.rb | [Live notification order](job/continuation_test.go), [observer isolation, logging and panic recovery](job/continuation_events_test.go), Campfire checkpoint failure and resume (`PG/notices_test.go`) |
 | Job submission times and priority | rails/activejob core.rb, exceptions.rb and exceptions_test.rb, solid_queue job.rb and failed_execution.rb | [Rails retry comparison, lease recovery and upgrade](job/timestamps_test.go), [Stockroom retries and operator replay](examples/store/store_test.go), [failure inspection](cmd/grail/jobs_test.go), [execution metadata](job/README.md#submission-times-and-priority) |
 | Job locale and time zone | rails/activejob core.rb, execution_state.rb, solid_queue batch/callbacks.rb and recurring_task.rb | [Live Rails execution, durable retries, callbacks and schedules](job/environment_test.go), [Stockroom COPY](examples/store/batches_test.go), [rollout and defaults](job/README.md#locale-and-time-zone) |
 | ISO 8601 durations | rails/activesupport duration/iso8601_parser.rb, duration/iso8601_serializer.rb, core_ext/duration_test.rb and rails/activejob duration_serializer.rb | [Live decimal and clock comparisons](calendar/rails_test.go), [precision, signs, overflow and fuzzing](calendar/iso8601_test.go), [fractional reporting window](examples/store/report_test.go), [format and limits](calendar/README.md#iso-8601-durations) |
 | Calendar durations | rails/activesupport duration.rb, time_with_zone.rb and core_ext/date/calculations.rb, rails/activejob serializers/duration_serializer.rb | [Live ordered duration and wall-clock arithmetic](calendar/rails_test.go), [month ends, gaps, repeated hours, overflow and fuzzing](calendar/duration_test.go), [Stockroom COPY and reporting](examples/store/report_test.go), [report windows on both queues](examples/store/report_window_test.go), [semantics](calendar/README.md) |
 | Calendar and range arguments | rails/activejob serializers/time_with_zone_serializer.rb, range_serializer.rb, date_serializer.rb and big_decimal_serializer.rb | [Bidirectional Rails values across a repeated hour and shared date and decimal cases](job/arguments_rails_test.go), [open bounds, nanoseconds, PostgreSQL dates and decimals](job/value_arguments_test.go), [Stockroom reporting day](examples/store/report_test.go), [format](job/README.md#dates-named-zones-and-ranges) |
-| Job argument serialization | rails/activejob arguments.rb, execution.rb and argument_serialization_test.rb, solid_queue job.rb and claimed_execution.rb | [Live GlobalID batch behavior](job/arguments_rails_test.go), [replacement after single-member serialization failure with exact completion counts](job/batch_test.go), [COPY errors, transactional retries and external batch resolution](job/arguments_test.go), [typed references](job/README.md#job-arguments-and-record-references) and [Campfire pagination](internal/campfirepg/notices_test.go) |
+| Job argument serialization | rails/activejob arguments.rb, execution.rb and argument_serialization_test.rb, solid_queue job.rb and claimed_execution.rb | [Live GlobalID batch behavior](job/arguments_rails_test.go), [replacement after single-member serialization failure with exact completion counts](job/batch_test.go), [COPY errors, transactional retries and external batch resolution](job/arguments_test.go), [typed references](job/README.md#job-arguments-and-record-references) and Campfire pagination (`PG/notices_test.go`) |
 | Job events | rails/activejob instrumentation.rb, exceptions.rb and log_subscriber.rb, solid_queue recurring_task.rb, failed_execution.rb and execution.rb | [Producer, scheduler, retry, discard, lost claim, nested transaction, commit and logging tests](job/events_test.go), [Stockroom recovery trace](examples/store/store_test.go), [event boundaries](job/README.md#job-events) |
 | Batch callback producers | solid_queue batch/callbacks.rb, batch_test.rb and rails/activejob callbacks.rb | [Atomic callback pairs, vetoes, worker races, admission, rollback and upgrades](job/callback_producer_test.go), [ordered recovery under contention and index plans](job/callback_order_test.go), [dispatch migration](job/migrations/001_job_baseline.sql), [Stockroom alerts](examples/store/store_test.go), [worker configuration](job/README.md#callback-enqueue-hooks) |
 | Job batches | solid_queue batch.rb, batch_execution.rb, batch/status.rb, batch/sweepable.rb and batch_test.rb | [Concurrent additions and completion, retry counts, discards, callback rollback, worker rotation past 500 failures and recovery](job/batch_test.go), [maintenance retry timing](job/heartbeat_test.go), [independent acknowledgements, migration round trip, typed callbacks, status, member progress, callback errors, database enqueue hooks, sweep events and deadlock recovery](job/batch_progress_test.go), [Stockroom restocks](examples/store/store_test.go), [membership and locking](job/README.md#job-batches) |
-| Recurring scheduler scale | solid_queue recurring_task.rb, scheduler/recurring_schedule.rb, recurring_execution.rb and integration/recurring_tasks_test.rb | [Paged reads, concurrent schedulers, isolated errors, stale selections and cancellation](job/tick_test.go), [atomic enqueue](job/migrations/001_job_baseline.sql), [Campfire maintenance](internal/campfirepg/socket_test.go), [operating limits](job/README.md#scheduling-a-backlog) |
-| Recurring calendars | solid_queue recurring_task.rb and recurring_task_test.rb, Rails ActiveSupport::TimeZone::MAPPING, Fugit 1.14.0 and EtOrbi 1.4.2 | [1,008 reference instants including weekday windows and all eight recurring aliases](job/testdata/calendar.json), [1,152 Sunday runs with selected seconds across both Toronto clock changes](job/testdata/calendar.rb), [1,250 hourly and quarter-hourly windows including 25 rejected midnight endpoints, all 1,440 named clock minutes, 511 clock lists checked for extra runs, 3,600 minute offsets and steps through hour rollover, 49 daily from/to ranges checked against explicit weekday schedules, 343 weekday transitions at opening and after the final quarter-hour in both clause orders, 3,584 stepped weekday comparisons, 19,248 wrapping clock and calendar field cases, 1,225 stepped ranges starting or ending at hour 24, 961 inclusive date windows in leap and common years, 744 month-end ranges across 28–31 day months, all 48 month and date combinations for days 28–31 with Monday, all forward and backward monthly dates in 2024 and 2100, day unions and intersections, 5,250 week-cycle transitions, weekday positions from either end of each month in 2024–2026, clock changes, all signed quarter-hour offsets through 14 hours, zone precedence, replica handoff and parser fuzzing](job/calendar_test.go), [Stockroom recurring inventory](examples/store/report_test.go), [stored next dates across February](job/recurring_test.go), [Rails name generation](calendar/testdata/zones.rb), [Campfire schedule upgrade](internal/campfirepg/maintenance_test.go) |
-| Recurring jobs | solid_queue recurring_task.rb, recurring_execution.rb, scheduler/recurring_schedule.rb and recurring_tasks_test.rb | [Schedules, concurrent claims, isolation, dynamic tasks and rollback](job/recurring_test.go), [typed producer hooks, replay, veto and commit failures](job/scheduled_producer_test.go), [idle trim suppression](internal/campfirepg/maintenance_test.go), [Campfire expiry across transactions](internal/campfirepg/invitation_test.go) checks 501 rows in each backlog separately, one job ID, live links and the current schedule marker, [operating differences](job/README.md#recurring-tasks) |
-| Typed multi-queue workers | solid_queue queue_selector.rb, ready_execution.rb and ready_execution_test.rb | [Global and ordered claims, literal prefixes, pause, locks and retry boundaries](job/selection_test.go), [SQLite typed handlers](#sqlite-queue-selection), [Campfire disabled mail](internal/campfirepg/invitation_test.go), [selection differences](job/README.md#selecting-queues) |
-| Immediate job admission | solid_queue semaphore.rb and integration/concurrency_controls_test.rb | [Atomic bulk admission and release, contended callbacks, expired capacity transfer across migrations and last-holder races](job/admission_test.go), [Campfire recipient cleanup](internal/campfirepg/invitation_test.go) |
+| Recurring scheduler scale | solid_queue recurring_task.rb, scheduler/recurring_schedule.rb, recurring_execution.rb and integration/recurring_tasks_test.rb | [Paged reads, concurrent schedulers, isolated errors, stale selections and cancellation](job/tick_test.go), [atomic enqueue](job/migrations/001_job_baseline.sql), Campfire maintenance (`PG/socket_test.go`), [operating limits](job/README.md#scheduling-a-backlog) |
+| Recurring calendars | solid_queue recurring_task.rb and recurring_task_test.rb, Rails ActiveSupport::TimeZone::MAPPING, Fugit 1.14.0 and EtOrbi 1.4.2 | [1,008 reference instants including weekday windows and all eight recurring aliases](job/testdata/calendar.json), [1,152 Sunday runs with selected seconds across both Toronto clock changes](job/testdata/calendar.rb), [1,250 hourly and quarter-hourly windows including 25 rejected midnight endpoints, all 1,440 named clock minutes, 511 clock lists checked for extra runs, 3,600 minute offsets and steps through hour rollover, 49 daily from/to ranges checked against explicit weekday schedules, 343 weekday transitions at opening and after the final quarter-hour in both clause orders, 3,584 stepped weekday comparisons, 19,248 wrapping clock and calendar field cases, 1,225 stepped ranges starting or ending at hour 24, 961 inclusive date windows in leap and common years, 744 month-end ranges across 28–31 day months, all 48 month and date combinations for days 28–31 with Monday, all forward and backward monthly dates in 2024 and 2100, day unions and intersections, 5,250 week-cycle transitions, weekday positions from either end of each month in 2024–2026, clock changes, all signed quarter-hour offsets through 14 hours, zone precedence, replica handoff and parser fuzzing](job/calendar_test.go), [Stockroom recurring inventory](examples/store/report_test.go), [stored next dates across February](job/recurring_test.go), [Rails name generation](calendar/testdata/zones.rb), Campfire schedule upgrade (`PG/maintenance_test.go`) |
+| Recurring jobs | solid_queue recurring_task.rb, recurring_execution.rb, scheduler/recurring_schedule.rb and recurring_tasks_test.rb | [Schedules, concurrent claims, isolation, dynamic tasks and rollback](job/recurring_test.go), [typed producer hooks, replay, veto and commit failures](job/scheduled_producer_test.go), idle trim suppression (`PG/maintenance_test.go`), Campfire expiry across transactions (`PG/invitation_test.go`) checks 501 rows in each backlog separately, one job ID, live links and the current schedule marker, [operating differences](job/README.md#recurring-tasks) |
+| Typed multi-queue workers | solid_queue queue_selector.rb, ready_execution.rb and ready_execution_test.rb | [Global and ordered claims, literal prefixes, pause, locks and retry boundaries](job/selection_test.go), [SQLite typed handlers](#sqlite-queue-selection), Campfire disabled mail (`PG/invitation_test.go`), [selection differences](job/README.md#selecting-queues) |
+| Immediate job admission | solid_queue semaphore.rb and integration/concurrency_controls_test.rb | [Atomic bulk admission and release, contended callbacks, expired capacity transfer across migrations and last-holder races](job/admission_test.go), Campfire recipient cleanup (`PG/invitation_test.go`) |
 | Scheduled job limits | solid_queue scheduled_execution.rb and concurrency controls, PostgreSQL admission | [Future batch advisory lock count, shared limits under concurrent writes, key cleanup, migration and rollback](job/scheduled_limits_test.go) |
-| Dedicated dispatchers | solid_queue dispatcher.rb, dispatcher/maintenance.rb, batch/sweepable.rb, configuration.rb, scheduled_execution.rb and unit/dispatcher_test.rb | [Live defaults, global ordering, competing instances, failed callback pages, cancellation, restart, process metadata, hooks and downgrade](job/dispatcher_test.go), [CLI admission](cmd/grail/jobs_test.go), [Campfire verification recovery](internal/campfirepg/invitation_test.go) |
+| Dedicated dispatchers | solid_queue dispatcher.rb, dispatcher/maintenance.rb, batch/sweepable.rb, configuration.rb, scheduled_execution.rb and unit/dispatcher_test.rb | [Live defaults, global ordering, competing instances, failed callback pages, cancellation, restart, process metadata, hooks and downgrade](job/dispatcher_test.go), [CLI admission](cmd/grail/jobs_test.go), Campfire verification recovery (`PG/invitation_test.go`) |
 | Bounded dispatch and clearing | solid_queue dispatcher.rb, scheduled_execution.rb, execution.rb and ready_execution_test.rb | [Batch bounds, concurrent locks, clearing cutoffs and migration tests](job/dispatch_test.go), [CLI](cmd/grail/jobs_test.go), [operating semantics](job/README.md#bounded-dispatch) |
-| Automatic job releases | solid_queue blocked_execution.rb, job/concurrency_controls.rb and integration/instrumentation_test.rb | [Worker, dispatch, savepoint and commit tests](job/promotions_test.go), [Campfire verification emails](internal/campfirepg/invitation_test.go), [observation boundaries](job/README.md#automatic-releases) |
-| Blocked job recovery | solid_queue blocked_execution.rb, dispatcher/maintenance.rb, integration/instrumentation_test.rb and integration/concurrency_controls_test.rb | [Page cost](#blocked-recovery-page-cost), [slow maintenance across a timer boundary](job/heartbeat_test.go), [locked owners, waiters and shared capacity](job/expiry_history_test.go), [competing sweepers, transaction rollback, priority and live leases](job/release_test.go), [CLI](cmd/grail/jobs_test.go), [missed verification delivery promotion](internal/campfirepg/invitation_test.go), [recovery and event boundaries](job/README.md#recovering-blocked-jobs) |
-| Cross-worker concurrency | solid_queue concurrency_controls.rb, semaphore.rb, blocked_execution.rb, concurrency_lock_test.rb and concurrency_controls_test.rb | [PostgreSQL reservation, expiry, COPY and retry tests](job/concurrency_test.go), [Campfire verification mail](internal/campfirepg/invitation_test.go), [operating semantics](job/README.md#concurrency-across-workers) |
-| Job lifecycle hooks | rails/activejob callbacks.rb, enqueuing.rb, execution.rb, callbacks_test.rb and active_job_basics.md | [Typed hooks, aborts, rollback, panic and retry behavior](job/hooks_test.go), [Campfire verification policy](internal/campfirepg/invitation_test.go), [execution boundaries](job/README.md#enqueue-and-perform-hooks) |
+| Automatic job releases | solid_queue blocked_execution.rb, job/concurrency_controls.rb and integration/instrumentation_test.rb | [Worker, dispatch, savepoint and commit tests](job/promotions_test.go), Campfire verification emails (`PG/invitation_test.go`), [observation boundaries](job/README.md#automatic-releases) |
+| Blocked job recovery | solid_queue blocked_execution.rb, dispatcher/maintenance.rb, integration/instrumentation_test.rb and integration/concurrency_controls_test.rb | [Page cost](#blocked-recovery-page-cost), [slow maintenance across a timer boundary](job/heartbeat_test.go), [locked owners, waiters and shared capacity](job/expiry_history_test.go), [competing sweepers, transaction rollback, priority and live leases](job/release_test.go), [CLI](cmd/grail/jobs_test.go), missed verification delivery promotion (`PG/invitation_test.go`), [recovery and event boundaries](job/README.md#recovering-blocked-jobs) |
+| Cross-worker concurrency | solid_queue concurrency_controls.rb, semaphore.rb, blocked_execution.rb, concurrency_lock_test.rb and concurrency_controls_test.rb | [PostgreSQL reservation, expiry, COPY and retry tests](job/concurrency_test.go), Campfire verification mail (`PG/invitation_test.go`), [operating semantics](job/README.md#concurrency-across-workers) |
+| Job lifecycle hooks | rails/activejob callbacks.rb, enqueuing.rb, execution.rb, callbacks_test.rb and active_job_basics.md | [Typed hooks, aborts, rollback, panic and retry behavior](job/hooks_test.go), Campfire verification policy (`PG/invitation_test.go`), [execution boundaries](job/README.md#enqueue-and-perform-hooks) |
 | Job retry and discard policies | rails/activejob exceptions.rb and exceptions_test.rb, solid_queue job/retryable.rb | [Live Rails polynomial delays through saturation, independent budgets, routing, jitter and lease expiry](job/policy_test.go), [PostgreSQL retry and continuation precision](job/timestamps_test.go), [live Rails callback order, rollback and fencing](job/terminal_test.go), [Stockroom serialization recovery](examples/store/store_test.go), [policy differences](job/README.md#retry-and-discard-rules) |
 | Administrative batch progress | solid_queue batch_execution.rb, failed_execution/batchable.rb, batch/sweepable.rb and batch_test.rb | [Grouped clears, concurrent completion, deferred commit errors, retry and discard invariants](job/clear_test.go), [1,003 Stockroom deliveries](examples/store/batches_test.go), [event ordering](job/README.md#job-events) |
 | SQLite claims | solid_queue ready_execution.rb, claimed_execution.rb and fork_supervisor_test.rb | [Stock update and label job on WAL](examples/sqlite/queue_test.go). Grail retries expired claims where Solid Queue can fail orphaned work. [Exits around commit](docs/formal.md#sqlite-lease-ownership) check atomic acknowledgement with a local label row. [Renewal, completion and interrupted release](internal/sqlitejob/queue_test.go) replay [TLC histories](docs/formal.md#sqlite-lease-ownership) after writer contention. [Backlog checks](examples/sqlite/README.md#claiming-from-a-backlog) preserve priority and ID order across the 128-row probe boundary and measure competing writer wait. The fallback can scan all due jobs. |
@@ -4562,7 +4567,7 @@ a peer received after a partial network write.
 | Queue latency and elapsed durations | solid_queue queue.rb and unit/queue_test.rb, rails/activesupport duration.rb and core_ext/duration_test.rb | [Live Solid Queue labels](job/latency_test.go), [conversion bounds and JSON fuzzing](calendar/conversion_test.go), [PostgreSQL timestamp extremes](job/admin_test.go), [CLI](cmd/grail/jobs_test.go), [paused restock and drain](examples/store/store_test.go) |
 | Queue administration | solid_queue queue.rb, execution.rb, failed_execution.rb and ready_execution.rb | [Pauses, priority, latency, failure selection, recovery and upgrades](job/admin_test.go), [CLI](cmd/grail/jobs_test.go), [Stockroom mail](examples/store/store_test.go) |
 | PostgreSQL queue | solid_queue ready, claimed and failed execution models, process and worker, Rails activejob exceptions | [Lease, retry and recovery tests](job/execution_test.go), [worker tests](job/worker_test.go), [execution boundaries](job/README.md) |
-| Cache counters | rails/activesupport cache.rb and cache/memory_store.rb, solid_cache store/api.rb and cache_increment_decrement_behavior.rb | [Live Ruby comparisons, concurrency, overflow and expiry](cache/counter_test.go), [shared Campfire limits](internal/campfirepg/limit_test.go), [local limits](web/limit_test.go), [counter semantics](cache/README.md#counters) |
+| Cache counters | rails/activesupport cache.rb and cache/memory_store.rb, solid_cache store/api.rb and cache_increment_decrement_behavior.rb | [Live Ruby comparisons, concurrency, overflow and expiry](cache/counter_test.go), shared Campfire limits (`PG/limit_test.go`), [local limits](web/limit_test.go), [counter semantics](cache/README.md#counters) |
 | Cache imports | rails/activesupport cache/{entry,serializer_with_fallback,coder}.rb and solid_cache store/api.rb | [88 live Rails 7.0 to 7.1 string rewrites, shared strings, framing errors, revision limits, unframed bytes, lease conflicts and expiry](cache/import_test.go), [inventory label edits](examples/sqlite/labels_test.go), [supported formats](cache/README.md#importing-older-entries) |
 | Cache format upgrades | rails/activesupport cache/serializer_with_fallback.rb, serializer_with_fallback_test.rb and cache_coder_test.rb | [Mixed formats, compression and key rotation](cache/formats_test.go), [legacy frames and fuzz tests](cache/codec_test.go), [inventory rollout and rollback](examples/sqlite/labels_test.go), [deployment order](cache/README.md#rolling-format-upgrades) |
 | Cache events and statistics | rails/activesupport cache_instrumentation_behavior.rb, solid_cache store/stats.rb and stats_test.rb | [Operation ordering, failures and redaction](cache/events_test.go), [lease takeover and cancellation](cache/wait_test.go), [namespace and shard snapshots](cache/stats_test.go), [label request counts](examples/sqlite/sheet_test.go), [semantics and limits](cache/README.md#events-and-statistics) |
@@ -4572,14 +4577,14 @@ a peer received after a partial network write.
 | Capacity costs | solid_cache entry/size/estimate.rb and entry/expiration.rb | [Exact sweep and sampled SQL trial](cache/capacity_bench_test.go), including errors near the target on a fixed population |
 | Retained fan-out | solid_cable subscription_adapter/solid_cable.rb listener | [32 readers at aligned and lagging positions](cable/fanout_test.go), ordered delivery, isolated payloads and query counts |
 | Cache outages | solid_cache store/failsafe.rb, entries.rb, connections.rb and unit/solid_cache_test.rb | [Live Ruby fallback and warning matrix](cache/testdata/failsafe.rb), [PostgreSQL disconnect, lost increment reply, timeouts and cancellation](cache/failure_test.go), [SQLite simultaneous misses, cancellation, WAL busy fallback and recovery](examples/sqlite/labels_test.go) |
-| Cache versions and bulk fetch | rails/activesupport cache/entry.rb, cache_store_version_behavior.rb and solid_cache store/api.rb | [Matching, bulk revisions, stale readers, loader fencing and upgrade tests](cache/version_test.go), [concurrent Campfire edits](internal/campfirepg/web/fragments_test.go), [version rules](cache/README.md#entry-versions) |
+| Cache versions and bulk fetch | rails/activesupport cache/entry.rb, cache_store_version_behavior.rb and solid_cache store/api.rb | [Matching, bulk revisions, stale readers, loader fencing and upgrade tests](cache/version_test.go), concurrent Campfire edits (`PG/web/fragments_test.go`), [version rules](cache/README.md#entry-versions) |
 | Request-local caches | rails/activesupport cache/strategy/local_cache.rb and local_cache_behavior.rb, solid_cache store/api.rb | [Database calls, copies, concurrent writes, misses, lease loss and expiry](cache/local_test.go), [SQLite label requests](examples/sqlite/sheet_test.go), [scope and invalidation](cache/README.md#request-local-caching) |
 | Shared and local caches | solid_cache store API, entry/expiration.rb and expiry_test.rb, Rails Active Support cache and MemoryStore | [FIFO eviction histories](cache/lifetime_test.go), [PostgreSQL tests](cache/entries_test.go), [SQLite concurrency, batches and eviction](cache/sqlite_test.go), [pool and writer delays](cache/lease_delay_test.go), [inventory labels](examples/sqlite/labels_test.go), [memory eviction](cache/memory_test.go), [store semantics](cache/README.md) |
-| Message revalidation | once-campfire messages_controller.rb and fragment_cache.rb, Rails conditional_get.rb | [Validator tests](web/content_test.go) and [Campfire membership and viewer tests](internal/campfirepg/messages_test.go) |
-| Campfire recipients | once-campfire users/email_verifications_controller.rb and users_mailer.rb | [Registration and verification lifetime](internal/campfirepg/invitation_test.go), [profile changes](internal/campfirepg/profile_test.go), [recovery links after MIME decoding](internal/campfirepg/password_reset_test.go) and [recipient encoding limits and clock skew](internal/campfirepg/PORT.md#invitation-recipients) |
+| Message revalidation | once-campfire messages_controller.rb and fragment_cache.rb, Rails conditional_get.rb | [Validator tests](web/content_test.go) and Campfire membership and viewer tests (`PG/messages_test.go`) |
+| Campfire recipients | once-campfire users/email_verifications_controller.rb and users_mailer.rb | Registration and verification lifetime (`PG/invitation_test.go`), profile changes (`PG/profile_test.go`), recovery links after MIME decoding (`PG/password_reset_test.go`) and recipient encoding limits and clock skew (`PG/PORT.md#invitation-recipients`) |
 | Stockroom mail | rails/actionmailer MailDeliveryJob, actionmailbox Router::Route and InboundEmail::MessageId | [UTF-8 MIME, stable retry IDs, HTTP 503, subscription recheck, concurrent duplicate routing and rollback](examples/store/inventory/mail_test.go). TestUnsubscribeCommitReply drops the worker's COMMIT response after success or deferred constraint failure. A separate connection checks the subscription, routing job, receipt and eligibility for purge. [Live Action Mailer preview](examples/store/inventory/testdata/preview.rb) compares sender, recipient, Reply-To, display names, decoded alternatives, attachment order, Unicode names and bytes including an empty file. [Reader limits](examples/store/README.md#preview-and-delivery) cover literal MIME syntax in filenames. [Subject fuzzing](mailer/message_test.go) checks text survives Go decoding. Ruby Mail also reads a literal encoded word. Local capture and MIME delivery agree on fallback subjects for multiline and long Unicode names. A recording transport accepts a message before the worker deletes the job. A lost DELETE reply leaves the queue empty. Cancellation before DELETE leads to a second send with the same ID after forced lease expiry, unless the subscriber was replaced. Provider deduplication remains unverified. Stockroom enables the relay when configured. |
 | Inbound mail | rails/actionmailbox relay, InboundEmail::MessageId, Router and Incineration | [Authenticated bounded POST, atomic receipt and enqueue, handler rollback, mixed failures, operator retry and strict purge cutoff](mailbox/inbound_test.go). [Reporting tests](mailbox/report_test.go) cover rejected relay inserts, quiet bounces, exhaustion after errors and panics, rollback, retry, redaction and raw transaction attempts. A CHECK fault blocks both bounce and exhaustion bookkeeping. The receipt survives purge and suppresses repeats until the operator retries the parked job. The HTTP relay owns the transaction. Dropping the COMMIT reply yields 500 for both success and deferred constraint failure. Retrying after repair leaves one receipt and its routing job. A duplicate blocked behind deletion of a delivered receipt routes again only if deletion commits. [Stockroom replay](examples/store/inventory/mail_test.go) checks rollback during an hour-long retry delay by advancing the routing deadline, then checks that two copies after purge produce one bounce against a replaced subscription. [Live Action Mailbox comparison](mailbox/relay_rails_test.go) checks relay statuses, exact source bytes and routing job targets for repeated deliveries, invalid UTF-8, missing IDs and changed bodies sharing an ID. Rails uses a fixed password, PostgreSQL byte storage and the test queue. Credential lookup, Active Storage, routing execution in Rails, SMTP bounce and physical attachment removal remain outside the comparison. |
-| Local delivery and counters | rails/actionmailer test helper and solid_cache store/api.rb | [Plain-row migration, rich rollback refusal and first committed parts on retry](mailer/capture_test.go), ordered text output across plain and rich test rows and closed pipes in [Stockroom](examples/store/store_test.go) and [Campfire](internal/campfirepg/invitation_test.go), [counter concurrency and expiry](cache/postgres_test.go) |
+| Local delivery and counters | rails/actionmailer test helper and solid_cache store/api.rb | [Plain-row migration, rich rollback refusal and first committed parts on retry](mailer/capture_test.go), ordered text output across plain and rich test rows and closed pipes in [Stockroom](examples/store/store_test.go) and Campfire (`PG/invitation_test.go`), [counter concurrency and expiry](cache/postgres_test.go) |
 | Submitted defaults | [Rails and Ecto observations](PERSISTENCE.md#defaults-and-explicit-null) | [Generated restock rules](recordgen/testdata/rules_test.go) combine 12 JSON submissions at insert and edit on each engine. Omitting explicit null on insert in an overlay failed all 36 affected histories per engine. | Empty patches are permitted by this operation. The framework cannot infer presence from a draft. |
 | PostgreSQL integer defaults | rails/activerecord/test/cases/defaults_test.rb and [live draft comparison](ACTIVE_RECORD.md) | [Drafts versus stored defaults on all three integer widths, zero and NULL edits](recordgen/testdata/native_upsert_test.go), [rounding, overflow and unsupported casts](recordgen/defaults_test.go) |
 | PostgreSQL character defaults | rails/activerecord connection_adapters/postgresql_adapter.rb and test/cases/adapters/postgresql/schema_test.rb | [Fixed-width, varying and unbounded defaults, blank edits and explicit NULL](recordgen/testdata/native_upsert_test.go), [wide columns and rejected truncation](recordgen/defaults_test.go) |
@@ -4587,27 +4592,27 @@ a peer received after a partial network write.
 | SQLite BLOB defaults | rails/activerecord test/cases/defaults_test.rb, sqlite3_adapter.rb and activemodel type/binary.rb | [Drafts against SQLite inserts](recordgen/testdata/index_test.go), [explicit NULL and empty bytes over text, integer and real defaults](recordgen/testdata/sqlite_test.go) |
 | SQLite numeric and boolean defaults | rails/activerecord connection_adapters/sqlite3_adapter.rb and activemodel type/{integer,boolean}.rb | [Drafts against actual inserts](recordgen/testdata/index_test.go), [zero, false and NULL overrides](recordgen/testdata/sqlite_test.go), [20 boolean scans, 256 signed mask expressions against SQLite, integer limits and rejected expressions](recordgen/defaults_test.go) |
 | Find or create | rails/activerecord relation.rb and test/cases/relations_test.rb | [Statement sequence and validation](record/lookup_test.go), [PostgreSQL lock contention, unrelated conflicts and rollback](examples/store/lookup_test.go), [SQLite concurrent connections and composite associations](examples/sqlite/lookup_test.go), [lookup rules](AREL.md#find-or-create) |
-| Positional and sole finders | rails/activerecord relation/finder_methods.rb, relation/query_methods.rb and test/cases/finder_test.rb | [Bounded suffix selection and reversed SQL](record/internal/finder/finder_test.go), [PostgreSQL locked page tails, DISTINCT ON and inverse identity](examples/store/finder_test.go), [SQLite composite keys and NULL placement](examples/sqlite/finder_test.go), [Campfire account checks](internal/campfirepg/chat/administration.go), [finder rules](AREL.md#finding-records) |
+| Positional and sole finders | rails/activerecord relation/finder_methods.rb, relation/query_methods.rb and test/cases/finder_test.rb | [Bounded suffix selection and reversed SQL](record/internal/finder/finder_test.go), [PostgreSQL locked page tails, DISTINCT ON and inverse identity](examples/store/finder_test.go), [SQLite composite keys and NULL placement](examples/sqlite/finder_test.go), Campfire account checks (`PG/chat/administration.go`), [finder rules](AREL.md#finding-records) |
 | Cursor batching | rails/activerecord relation/batches.rb and test/cases/batches_test.rb | [Keyset planning and bind counts](record/internal/batch/batch_test.go), [PostgreSQL numeric key](recordgen/source_test.go), [Stockroom rollback](examples/store/batches_test.go), [SQLite composite keys and preloads](examples/sqlite/batches_test.go), [mixed storage classes](recordgen/testdata/sqlite_test.go) |
 | Generated bulk inserts and upserts | rails/activerecord insert_all.rb, connection_adapters/{postgresql,sqlite3}_adapter.rb and test/cases/insert_all_test.rb | [Validation and defaults](record/bulk_test.go), [timestamp overrides on both engines](recordgen/testdata/index_test.go), [cross-model diagnostics](recordgen/association_test.go), [Custom projections and counts](AREL.md#choosing-bulk-results), [PostgreSQL conflicts and atomicity](examples/store/bulk_test.go), [SQLite aisle imports and stale edits](examples/sqlite/bulk_test.go) |
 | Grouped writes | rails/activerecord/test/cases/relation/{update,delete}_all_test.rb | [Live Rails comparison](record/membership_rails_test.go), [Stockroom joined update](examples/store/finder_test.go), [SQLite composite delete](examples/sqlite/finder_test.go), [ambiguous key groups](record/sqlite/key_test.go), [scope rules](AREL.md#grouped-writes) |
 | Relation batch writes | rails/activerecord relation/batches.rb and test/cases/batches_test.rb | [Range probes and exact keys](record/internal/batch/batch_test.go), [PostgreSQL concurrent inserts and SKIP LOCKED](examples/store/batches_test.go), [SQLite composite deletes and deferred preloads](examples/sqlite/batches_test.go), [tuple SQL](arel/persistence_test.go) |
-| Campfire room counts | once-campfire room/messages_count.rb, initializer and room_messages_count.rake | [SQLite repair, concurrency and schema restore](examples/campfire/internal/boot/counts_test.go), [message counts and bot snapshots](examples/campfire/chat/history_test.go). The [prototype’s single-room command](internal/campfirepg/message_counts_test.go) has no Once counterpart. |
+| Campfire room counts | once-campfire room/messages_count.rb, initializer and room_messages_count.rake | [SQLite repair, concurrency and schema restore](examples/campfire/internal/boot/counts_test.go), [message counts and bot snapshots](examples/campfire/chat/history_test.go). The prototype’s single-room command (`PG/message_counts_test.go`) has no Once counterpart. |
 | Association counter reconstruction | rails/activerecord counter_cache.rb reset_counters and test/cases/counter_cache_test.rb | [Live scoped and empty resets](record/counters_rails_test.go), [generated composite, through and self associations on both engines](recordgen/testdata/index_test.go), [coordination and comparison rules](AREL.md#reconstructing-counters) |
 | SQLite temporal touch keys | UTC timestamp bindings and local calendar dates | [Generated composite-key regression](recordgen/testdata/sqlite_test.go) reproduced a stale commit before normalization. It checks merged touches, one keyed update, retained nanoseconds and cancellation by a savepoint destroy. |
 | Deferred touches | rails/activerecord touch_later.rb, locking/optimistic.rb and test/cases/touch_later_test.rb | [Live Rails comparison](record/touch_later_test.go), [savepoint ordering](record/internal/txhooks/pending_test.go), [PostgreSQL and SQLite application cases](ACTIVE_RECORD.md#deferred-touches). Parent traversal stays explicit. |
 | Timestamp touches | rails/activerecord timestamp.rb, persistence.rb, locking/optimistic.rb, test/cases/timestamp_test.rb and relation/update_all_test.rb | [Live Rails stale and preserved versions](record/touch_test.go), [composite keys, custom times, calendar dates and bulk defaults](recordgen/testdata/index_test.go), [484 scalar and array comparisons against PostgreSQL](internal/keycmp/hash_test.go), [generated composite NaN keys across savepoints, paginated lookups and preloads](recordgen/testdata/association_test.go), [examples and API](AREL.md#touching-timestamps). |
 | Atomic counters | rails/activerecord counter_cache.rb, relation.rb, locking/optimistic.rb and locking_test.rb | [Live Rails comparison](record/counters_rails_test.go), [multiple counters and composite keys](recordgen/testdata/index_test.go), [concurrent Stockroom reservations](examples/store/counters_test.go), [SQLite display and rollback](examples/sqlite/counters_test.go), [write rules](AREL.md#atomic-counters) |
-| Pending and saved changes | rails/activemodel dirty.rb, activerecord attribute_methods/dirty.rb and dirty_test.rb | [Live Active Model comparison](record/dirty_rails_test.go), [draft defaults and computed fields](recordgen/testdata/index_test.go), [PostgreSQL arrays](recordgen/testdata/native_upsert_test.go), [Campfire file isolation](internal/campfirepg/chat/reads_test.go), [SQLite nullable parent edits](examples/sqlite/associations_test.go), [PostgreSQL trigger-adjusted restocks](examples/store/store_test.go), [SQLite stock events](examples/sqlite/stock_test.go), [SQLite text and dynamic defaults, STRICT storage classes and explicit blank or NULL overrides](recordgen/testdata/sqlite_test.go), [semantics](ACTIVE_RECORD.md#pending-and-saved-changes) |
+| Pending and saved changes | rails/activemodel dirty.rb, activerecord attribute_methods/dirty.rb and dirty_test.rb | [Live Active Model comparison](record/dirty_rails_test.go), [draft defaults and computed fields](recordgen/testdata/index_test.go), [PostgreSQL arrays](recordgen/testdata/native_upsert_test.go), Campfire file isolation (`PG/chat/reads_test.go`), [SQLite nullable parent edits](examples/sqlite/associations_test.go), [PostgreSQL trigger-adjusted restocks](examples/store/store_test.go), [SQLite stock events](examples/sqlite/stock_test.go), [SQLite text and dynamic defaults, STRICT storage classes and explicit blank or NULL overrides](recordgen/testdata/sqlite_test.go), [semantics](ACTIVE_RECORD.md#pending-and-saved-changes) |
 | Multiple transactions | rails/activerecord/lib/active_record.rb and test/cases/transactions_test.rb | [Mixed PostgreSQL and SQLite, concurrent commits and savepoint rollback](record/commit_group_test.go), [two independent Stockroom files](examples/sqlite/stock_test.go), [delivery limits](ACTIVE_RECORD.md#waiting-for-several-commits) |
 | Transaction lifecycle | rails/activerecord transaction.rb, connection_adapters/abstract/transaction.rb and transactions_test.rb | [PostgreSQL](record/transaction_test.go), [lost commit and rollback replies](docs/formal.md#interrupted-postgresql-commits), [SQLite](record/sqlite/transaction_test.go), [Stockroom restocks](examples/store/batches_test.go), [local stock displays](examples/sqlite/stock_test.go), [job acknowledgement, rollback, callback panics and supervisor accounting](job/selection_test.go), [semantics and limits](ACTIVE_RECORD.md#transaction-callbacks) |
-| Conditional upserts | rails/activerecord insert_all.rb, PostgreSQL and SQLite adapter build_insert_sql, test/cases/insert_all_test.rb | [Option validation](record/bulk_test.go), [PostgreSQL partial-index updates](examples/store/bulk_test.go), [SQLite version checks](examples/sqlite/bulk_test.go), [Campfire file reuse](internal/campfirepg/media_test.go), [timestamp rules](AREL.md#conditional-conflict-updates) |
+| Conditional upserts | rails/activerecord insert_all.rb, PostgreSQL and SQLite adapter build_insert_sql, test/cases/insert_all_test.rb | [Option validation](record/bulk_test.go), [PostgreSQL partial-index updates](examples/store/bulk_test.go), [SQLite version checks](examples/sqlite/bulk_test.go), Campfire file reuse (`PG/media_test.go`), [timestamp rules](AREL.md#conditional-conflict-updates) |
 | Scoped bulk creation | rails/activerecord relation.rb scope_for_create, relation/where_clause.rb, insert_all.rb and test/cases/insert_all_test.rb | [Predicate extraction](arel/creation_test.go), [merge validation](record/bulk_test.go), [Stockroom association precedence](examples/store/bulk_test.go), [SQLite composite keys](examples/sqlite/bulk_test.go), [generated name checks](recordgen/reserved_test.go), [scope limits](AREL.md#creation-attributes-from-a-scope) |
 | Named bulk conflict targets | rails/activerecord insert_all.rb and test/cases/insert_all_test.rb | [Shared generated-model tests](recordgen/testdata/index_test.go), [SQLite catalog parser](schema/sqlite/index_test.go), [executed conflict targets](schema/sqlite/inspect_test.go), [option validation](record/bulk_test.go), [subscriber upserts](examples/store/bulk_test.go), [aisle import](examples/sqlite/aisles.go) |
 | Direct association writes | rails/activerecord associations/association_scope.rb, relation.rb and test/cases/associations/has_many_associations_test.rb | [Both engines and live Rails](record/association_writes_test.go), [PostgreSQL ownership transfer through columns and expressions](examples/store/lookup_test.go), [grouped bind reuse](arel/slots_test.go), [SQLite composite keys](examples/sqlite/bulk_test.go) and [limits of ID subqueries](AREL.md#scoped-execution) |
 | Generated persistence | rails/activerecord/lib/active_record/persistence.rb and associations/preloader/association.rb | [SQLite parent keys](recordgen/testdata/sqlite_test.go), [PostgreSQL projections](recordgen/testdata/association_test.go), [reordered ID and lock version through Save](examples/store/finder_test.go), [dynamic blobs](record/changes_test.go), [dialect checks](arel/sqlite_test.go), [version ownership](examples/sqlite/README.md) |
 | Migration tasks | rails/activerecord and rails/railties | [Task coverage and gaps](MIGRATIONS.md) |
-| Request and application flows | rails/guides and once-campfire | [Stockroom](examples/store/README.md) and [Campfire port ledger](internal/campfirepg/PORT.md) |
+| Request and application flows | rails/guides and once-campfire | [Stockroom](examples/store/README.md) and Campfire port ledger (`PG/PORT.md`) |
 
 ## Trix figure import
 
@@ -4628,7 +4633,7 @@ figure with a forged native slot and changes permissions twice.
 
 A PostgreSQL post containing just a custom emoji figure stores one
 canonical tag and a search placeholder. A mixed post goes through
-[Chromium](internal/campfirepg/testdata/inline.mjs), edit, save, search
+Chromium (`PG/testdata/inline.mjs`), edit, save, search
 and socket replay across membership removal and image deletion.
 The same standalone post renders with a nil fragment store both before
 and after deletion, requiring shared-cache bypass on both paths.
@@ -4860,15 +4865,15 @@ deletion of the original. All five attachment scenarios passed in
 Chromium. At 390 and 1280 pixels the image occupied 142 × 156 pixels
 without an extra button. The surrounding room and composer still differ.
 
-[Campfire replies](internal/campfirepg/media_test.go) originally returned
-404 for a file reference request. The [editor](internal/campfirepg/web/assets/editor.js)
+Campfire replies (`PG/media_test.go`) originally returned
+404 for a file reference request. The editor (`PG/web/assets/editor.js`)
 now requests a signed identity for the displayed revision on demand.
 A Trix figure with forged URL, children and caption saves just a signed
 tag and a search placeholder. A member of two rooms cannot reuse the
 reference in the other room. A removed member loses the reference
-endpoint and file access. [Chromium](internal/campfirepg/testdata/reply.mjs)
+endpoint and file access. Chromium (`PG/testdata/reply.mjs`)
 quotes a text file across two sessions and checks that the reader gets
-no signature. [Image replies](internal/campfirepg/testdata/sharing.mjs)
+no signature. Image replies (`PG/testdata/sharing.mjs`)
 decode the 64-pixel preview both live and after reload.
 
 An identical reupload preserves the preview. On a timeline containing
@@ -4885,7 +4890,7 @@ called `Attachment#to_plain_text` with and without a caption. It returned
 authorized filename. Editable captions, galleries and independent blob
 retention remain open. The initializer probe was manual.
 
-[The migration](internal/campfirepg/db/migrate/20261215160000_file_references.sql)
+The migration (`PG/db/migrate/20261215160000_file_references.sql`)
 assigned separate UUIDs to two existing files and a third new upload.
 A local rollback preserved all three byte strings. Reapplying and
 checking generated records succeeded. Reapplying assigns fresh identities
@@ -5117,8 +5122,8 @@ Build time and allocation costs were unmeasured.
 
 ### Single-format mail
 
-[Campfire invitations](internal/campfirepg/invitation_test.go) now render
-the [text template](internal/campfirepg/chat/invitation_mailer/verification.text.grail)
+Campfire invitations (`PG/invitation_test.go`) now render
+the text template (`PG/chat/invitation_mailer/verification.text.grail`)
 for existing members and new registrations. The worker captures only
 plain text in both cases. [Reload tests](mailer/views_test.go) introduce
 broken actions, partials and layouts in each format. Each failure keeps
@@ -5663,11 +5668,11 @@ orders the next acceptance tests.
 | --- | --- |
 | solid_queue and rails/activejob | Process administration and non-Unix service integration, remaining Fugit expressions and zone formats, remaining Active Job serialization semantics, remaining lifecycle semantics |
 | solid_cache and rails/activesupport | Additional message serializers, date and time helpers, remaining duration arithmetic and other support facilities |
-| solid_cable and rails/actioncable | [Per-viewer checks](#revocation-during-a-broadcast) now cover shared rendering. Outstanding work includes delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](internal/campfirepg/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
+| solid_cable and rails/actioncable | [Per-viewer checks](#revocation-during-a-broadcast) now cover shared rendering. Outstanding work includes delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/web/testdata/missed.mjs) catches up across 45 posts and preserves a draft when a moderator deletes a page boundary. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
 | rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, other charsets, more inline file formats and lock fairness across repeated sweeps |
-| rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](internal/campfirepg/media_test.go) |
+| rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire attachments](examples/campfire/web/attachments_test.go) and [media jobs](examples/campfire/chat/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 
 Run the root suite with GRAIL_TEST_URL pointing to a disposable PostgreSQL cluster. The root suite includes the SQLite example. Include vet, race checks, regenerated-source checks and adversarial integration cases for changed boundaries.
@@ -5686,6 +5691,8 @@ bundle exec bin/verify external
 See [browser setup](CORRECTNESS.md) for the Playwright environment.
 
 For live counter comparisons, set `GRAIL_ACTIVE_SUPPORT_LIB="$PWD/../rails/activesupport/lib"` and `GRAIL_SOLID_CACHE_ROOT="$PWD/../solid_cache"` in the test environment. The Solid Cache comparison exercises its entry adjustment code with the Active Support coder.
+
+## Campfire port verification
 
 The locked Once run including verification, profiles, avatars and Cable
 connections passed 118 tests (418 assertions). [Profile credentials](examples/campfire/web/profiles_test.go)
@@ -5746,8 +5753,9 @@ for setup at 235–236 then 237–238, room at 413–417 then 420–421 and
 missing room at 154–155 then 158. The room name remains one query.
 The sidebar adds a request on subscription and refresh, with one list
 query after authentication. The write reads memberships before and
-after and broadcasts in one statement. End-to-end SQL counts and
-large-room fanout costs remain unmeasured.
+after and broadcasts in one statement. Later measurements cover
+[SQL per room visit](docs/research/builds.md#campfire-cutover) and
+[delivery to up to 128 readers](docs/research/campfire.md#conversations).
 
 [The room matrix](examples/campfire/chat/room_matrix_test.go) compares
 504 writes with a three-bit membership model. It crosses three room

@@ -4,6 +4,11 @@ Use the [design principles](DESIGN.md#governing-principles) to evaluate alternat
 
 Record consequential changes to application code or compatibility here with a proposal, an example, a recommendation and the tradeoff. Routine extensions of existing behavior can proceed with regression tests.
 
+Paths marked `PG/` refer to the historical PostgreSQL Campfire prototype
+under `internal/campfirepg/` at `516acf76`. For example, read `PG/PORT.md`
+with `git show 516acf76:internal/campfirepg/PORT.md`. Run commands that
+name that directory at the same revision.
+
 ## Resolved
 
 D1. Grouped updates and deletes can use the existing relation methods when a filter and the complete primary key are present. See [grouped writes](AREL.md#grouped-writes) and the [Rails comparison](record/membership_rails_test.go).
@@ -213,8 +218,8 @@ message, look them up together and intersect mentions with room membership
 before notifying anyone. Repeated mentions keep their positions in the
 message while the recipient list contains each eligible user once.
 
-The [two-type trial](internal/campfirepg/web/inline_test.go) used one query
-and [Rails accepted the Go-signed GlobalIDs](internal/campfirepg/testdata/inline.rb).
+The two-type trial (`PG/web/inline_test.go`) used one query
+and Rails accepted the Go-signed GlobalIDs (`PG/testdata/inline.rb`).
 It compared labels and recipients only. Keep `richtext.Parse` unchanged
 while testing the full Campfire edit and render cycle. Choose the public
 API once the trial shows where the sanitizer and application need to
@@ -278,11 +283,11 @@ if changes.Changed(Users.PasswordDigest) {
 
 Save returns a fresh record with a clean revision. Keeping previous
 revisions on every saved record would impose a cost even when unused.
-The [Campfire regression](internal/campfirepg/profile_test.go) shows that
+The Campfire regression (`PG/profile_test.go`) shows that
 a refreshed row can include a concurrent password reset. Changes attributes
 only the caller's edits. For actual transitions, compare a locked original
 with the returned row using Diff. Keep authorization checks under lock,
-as in [Campfire profiles](internal/campfirepg/chat/profile.go).
+as in Campfire profiles (`PG/chat/profile.go`).
 
 ### D12. Declare permitted fields in the controller
 
@@ -384,7 +389,7 @@ saved, err := messages.Save(ctx, db, edited)
 
 A caller cannot invoke Save on recent. This avoids guessing how an
 inequality should affect creation. Pass `messages.Relation` to helpers
-requiring a concrete relation, as [Campfire search](internal/campfirepg/chat/search.go)
+requiring a concrete relation, as Campfire search (`PG/chat/search.go`)
 does. The [compiler tests](recordgen/association_test.go) check both adapters.
 
 ### D20. Grail owns conventions and lifecycle
@@ -1046,7 +1051,7 @@ The form preserves submitted text and can still validate the other
 fields. Apply returns the original on failure. Keep passwords outside
 echoing fields. A new column cannot expand a selection.
 
-[Invitation checkboxes](internal/campfirepg/PORT.md#account-settings)
+Invitation checkboxes (`PG/PORT.md#account-settings`)
 accept the hidden fallback alone or followed by the checked value.
 Reject extra values, reversed pairs and repeated ordinary scalars.
 For a partial edit, `Apply` also accepts a single boolean scalar. Only
@@ -1065,7 +1070,7 @@ remain unmeasured.
 reads both maps of a parsed body because text values alone cannot expose
 file collisions. A collision rejects the entire edit. Keep JSON null
 distinct from omission for nullable fields.
-[Campfire member lists](internal/campfirepg/PORT.md#filtering-closed-room-members)
+Campfire member lists (`PG/PORT.md#filtering-closed-room-members`)
 accept repeated IDs and require at least one member. Rails' hidden blank
 adds an invalid ID. A separate presence marker avoids that extra element
 but serves no purpose when both absence and an empty list fail.
@@ -1227,15 +1232,15 @@ HTML keeps the escaped label. A helper error
 discards the whole render. Editor includes authorized tokens. Stored returns
 canonical markup and search text derived from that markup, using a caller
 supplied placeholder to separate words. Keep errors on all three outputs
-because the [reader](internal/campfirepg/PORT.md#inline-readers) reparses
-the source. Retaining parsed nodes [cost more memory](internal/campfirepg/PORT.md#inline-lookup-memory).
+because the reader (`PG/PORT.md#inline-readers`) reparses
+the source. Retaining parsed nodes cost more memory (`PG/PORT.md#inline-lookup-memory`).
 
-[Campfire](internal/campfirepg/PORT.md#signed-message-workflow) authorizes
+Campfire (`PG/PORT.md#signed-message-workflow`) authorizes
 again inside the write transaction. Its index uses # because a space
 fails the standalone message constraint and U+FFFC joined adjacent words
 under PostgreSQL's C locale. This sacrifices name searches to avoid
-stale labels in snippets. [Replay](internal/campfirepg/PORT.md#replaying-a-mention)
-shares the raw message load. [Concurrent delivery](internal/campfirepg/PORT.md#concurrent-mention-delivery)
+stale labels in snippets. Replay (`PG/PORT.md#replaying-a-mention`)
+shares the raw message load. Concurrent delivery (`PG/PORT.md#concurrent-mention-delivery`)
 closes the group before reading room visibility. Already waiting callers
 share that lookup. A replay during lookup starts again, so a revoked
 mention cannot inherit the earlier snapshot. Each recipient still needs
@@ -1256,7 +1261,7 @@ no HTTP request. [Stockroom](examples/store/inventory/mailer.go) uses
 once for capture, preview and delivery. The action supplies the receiver,
 data and envelope to `views.Render`. Both formats must compile for an
 action name. For a single format, pass the complete template filename,
-as in [Campfire](internal/campfirepg/chat/verification.go) with
+as in Campfire (`PG/chat/verification.go`) with
 `invitation_mailer/verification.text.grail`. A filename selects exactly
 one binding even when its sibling exists. Rails discovers the available
 templates. Grail keeps the selected formats fixed across reloads so a
@@ -1329,7 +1334,7 @@ identical parts picked new MIME boundaries. Three shuffled race runs read
 the mixed rows through a typed projection with `coalesce(html, '')` and
 nullable attachments. The old All projection returned only plain text in
 both layouts. The [Stockroom](examples/store/store_test.go) and
-[Campfire](internal/campfirepg/invitation_test.go) commands now share a
+Campfire (`PG/invitation_test.go`) commands now share a
 [text reader](mailer/deliveries/mailbox.go) that streams plain alternatives without loading
 attachment data. The [installed migration](job/migrations/002_delivery_parts.sql)
 adds nullable fields. [Upgrade tests](mailer/capture_test.go) keep old and new
@@ -1504,7 +1509,7 @@ reconnect. A signed stream name identifies the room but grants no access.
 Rejecting a room leaves other subscriptions live. Revoking the session
 ends the socket.
 
-[Campfire](internal/campfirepg/web/cable.go) implements both lifetimes with
+Campfire (`PG/web/cable.go`) implements both lifetimes with
 private structs and ordinary [connection](actioncable/server.go) and
 [channel](actioncable/channel.go) callbacks. Keep the [connection and
 channel lifetimes](COVERAGE.md#application-cable) explicit. For a retained
@@ -1678,7 +1683,7 @@ database diagnostics in the rendered message.
 
 Preserve the native failure when ownership is uncertain. Neither the
 form allowlist nor a revision diff establishes causality. A normalized
-[Campfire address](internal/campfirepg/profile_test.go) can stay unchanged.
+Campfire address (`PG/profile_test.go`) can stay unchanged.
 Even a submitted, changed value can be rewritten by a BEFORE trigger
 that leaves no statement context. A matching schema, table, SQLSTATE
 and rule name still cannot distinguish that case from invalid input.
@@ -1794,7 +1799,7 @@ publish cached content or leak a staged response.
 
 [Stockroom](examples/store/web/products.go) passes its controller to
 `notices.Commit(c, c.Request, &flash)` before returning a redirect.
-[Campfire](internal/campfirepg/web/profile.go) expires an alert in the page
+Campfire (`PG/web/profile.go`) expires an alert in the page
 action. Both use `Header() http.Header`, the part of http.ResponseWriter
 needed to stage cookies. This also lets after filters edit the rendered
 headers without giving a filter a second way to send a body. Fetch the
@@ -1909,7 +1914,7 @@ version can identify every input to expensive rendering. Both allow
 private storage with mandatory revalidation. Keep no-store for pages
 that must never be retained.
 
-For example, [Campfire](internal/campfirepg/web/messages.go) checks room
+For example, Campfire (`PG/web/messages.go`) checks room
 access and builds the visible message cards before checking the ETag.
 Include paging controls, edit permissions, resolved mentions and the
 digests of the pinned timeline and article templates. Changing an author
@@ -2315,7 +2320,7 @@ The UUID selects the file and grants no permission.
 Campfire keeps one file per message. Its ordinary download URL follows
 edits, so storing that URL could show replacement bytes. A message
 timestamp changes on unrelated edits. A sequence can reuse identifiers
-after a migration rollback. The [upsert](internal/campfirepg/chat/attachment.go)
+after a migration rollback. The upsert (`PG/chat/attachment.go`)
 takes the database's fresh UUID only when the original or preview changes.
 A rename keeps the reference and updates its label. This costs one UUID
 and unique index per file and an extra request when quoting a file.
@@ -2361,7 +2366,7 @@ with the worker when they can overlap. A hard delete cannot leave rows
 behind an immediate foreign key. Keep database cascades where the
 application needs immediate cleanup.
 
-[Campfire](internal/campfirepg/chat/administration.go) instead revokes
+Campfire (`PG/chat/administration.go`) instead revokes
 memberships immediately and queues the room ID. The worker locks the
 room and checks for new members before deleting it. A generated callback
 could not infer whether to preserve a rejoined room or remove a fixed
@@ -2517,7 +2522,7 @@ depends on other parameters in the statement and whether pgx can encode
 the array. The caller chooses explicitly. A package function avoids
 adding a method to every generated column.
 
-[Campfire](internal/campfirepg/chat/administration.go) uses the predicate
+Campfire (`PG/chat/administration.go`) uses the predicate
 for a room-scoped delete and the [grant](#d80-how-should-a-query-expose-a-write).
 Empty input is a domain error before deletion. See the
 [measurements and limits](COVERAGE.md#large-room-memberships).
