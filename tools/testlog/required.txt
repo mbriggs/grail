@@ -713,6 +713,7 @@ github.com/mbriggs/grail/web/webtest.TestCookieScope
 github.com/mbriggs/grail/web/webtest.TestFormToken
 github.com/mbriggs/grail/testdb.TestSQLite
 github.com/mbriggs/grail/testdb.TestSQLiteQueries
+github.com/mbriggs/grail/testdb.TestSQLiteQueryLimit
 github.com/mbriggs/grail/testdb.TestSQLitePlan
 github.com/mbriggs/grail/testdb.TestPostgres
 github.com/mbriggs/grail/web.TestDevelopmentViews

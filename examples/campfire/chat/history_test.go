@@ -24,26 +24,37 @@ func TestPermalinkPlan(t *testing.T) {
 	}
 }
 
-// Count page reads and optionally commit a deletion on a second WAL connection.
-type historyProbe struct {
+// Interleave a write or inspect the plan for a particular read.
+type readProbe struct {
 	sqlite.DB
-	writer  *sql.DB
 	reads   int
-	match   string
 	observe func(string, ...any)
 }
 
-func (d *historyProbe) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+func (d *readProbe) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
 	d.reads++
-	if d.observe != nil {
-		d.observe(q, args...)
-	}
-	if d.writer != nil && strings.Contains(q, d.match) {
-		if _, err := d.writer.ExecContext(ctx, "DELETE FROM messages WHERE id=1"); err != nil {
-			return nil, err
+	d.observe(q, args...)
+	return d.DB.QueryContext(ctx, q, args...)
+}
+
+func deleteMessageBefore(t *testing.T, db *sql.DB, match string) *readProbe {
+	return &readProbe{observe: func(query string, _ ...any) {
+		if strings.Contains(query, match) {
+			if _, err := db.ExecContext(t.Context(), "DELETE FROM messages WHERE id=1"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}}
+}
+
+func beforeSecondRead(write func()) *readProbe {
+	probe := &readProbe{}
+	probe.observe = func(_ string, _ ...any) {
+		if probe.reads == 2 {
+			write()
 		}
 	}
-	return d.DB.QueryContext(ctx, q, args...)
+	return probe
 }
 
 func TestPermalinkSnapshot(t *testing.T) {
@@ -58,7 +69,7 @@ func TestPermalinkSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := History{Viewer: 1, Room: 1, Around: []int64{1}}
-	probe := &historyProbe{writer: db, match: "FROM boosts b"}
+	probe := deleteMessageBefore(t, db, "FROM boosts b")
 	posts, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) ([]Post, error) {
 		probe.DB = reader
 		return h.page(ctx, probe)
@@ -115,7 +126,7 @@ func TestBotHistorySnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := History{Viewer: 1, Room: 1}
-	probe := &historyProbe{writer: db, match: "FROM messages m"}
+	probe := deleteMessageBefore(t, db, "FROM messages m")
 	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (countedPage, error) {
 		probe.DB = reader
 		return countAndRead(ctx, probe, h)
@@ -140,10 +151,10 @@ func TestHistoryPreviews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := &historyProbe{DB: db}
-	posts, err := (History{Viewer: 1, Room: 1}).page(ctx, probe)
-	if err != nil || len(posts) != 40 || probe.reads != 2 {
-		t.Fatalf("%d posts, %d reads: %v", len(posts), probe.reads, err)
+	reader, take := testdb.SQLiteQueries(t, db)
+	posts, err := (History{Viewer: 1, Room: 1}).page(ctx, reader)
+	if reads := take(); err != nil || len(posts) != 40 || reads != 2 {
+		t.Fatalf("%d posts, %d reads: %v", len(posts), reads, err)
 	}
 	// A damaged file caption must not displace neighboring messages,
 	// suppress emoji styling, or cause the rest of the page to be retried.
@@ -158,11 +169,11 @@ func TestHistoryPreviews(t *testing.T) {
 		}
 		reports++
 	})
-	probe.reads = 0
-	posts, err = (History{Viewer: 1, Room: 1}).page(ctx, probe)
-	if err != nil || len(posts) != 40 || probe.reads != 2 || reports != 1 ||
+
+	posts, err = (History{Viewer: 1, Room: 1}).page(ctx, reader)
+	if reads := take(); err != nil || len(posts) != 40 || reads != 2 || reports != 1 ||
 		!posts[18].Body.OnlyEmoji || posts[19].Body.Text != "" || !posts[20].Body.OnlyEmoji {
-		t.Fatalf("mixed captions: %d posts, %d reads, %d reports: %v", len(posts), probe.reads, reports, err)
+		t.Fatalf("mixed captions: %d posts, %d reads, %d reports: %v", len(posts), reads, reports, err)
 	}
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
@@ -181,10 +192,9 @@ func TestHistoryPreviews(t *testing.T) {
 	}
 	// The same files embedded in rich text render by name, even when a
 	// preview already exists. Resolve all labels with one shared query.
-	probe.reads = 0
-	bodies, err := messageBodies(ctx, probe, 1, inline, "")
-	if err != nil || len(bodies) != len(posts) || probe.reads != 2 {
-		t.Fatalf("%d inline files, %d reads: %v", len(bodies), probe.reads, err)
+	bodies, err := messageBodies(ctx, reader, 1, inline, "")
+	if reads := take(); err != nil || len(bodies) != len(posts) || reads != 2 {
+		t.Fatalf("%d inline files, %d reads: %v", len(bodies), reads, err)
 	}
 	for i, b := range bodies {
 		if got := string(b.content.HTML); got != `<div>Here: <span class="attachment__name">`+posts[i].Filename+`</span> <span class="attachment__size">0 Bytes</span></div>` {
@@ -206,17 +216,17 @@ func TestHistoryBoundary(t *testing.T) {
 	exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<40)
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT i,1,1,'<p>First</p>','page-'||i,1 FROM n ORDER BY i DESC`)
+	reader, take := testdb.SQLiteQueries(t, db)
 	check := func(first int64, more bool) {
 		t.Helper()
-		probe := &historyProbe{DB: db}
-		page, err := countAndRead(ctx, probe, h)
-		if err != nil || page.More != more || len(page.Posts) != 40 || probe.reads != 2 {
-			t.Fatalf("bot page: %d posts, more=%v, reads=%d: %v", len(page.Posts), page.More, probe.reads, err)
+		page, err := countAndRead(ctx, reader, h)
+		if reads := take(); err != nil || page.More != more || len(page.Posts) != 40 || reads != 2 {
+			t.Fatalf("bot page: %d posts, more=%v, reads=%d: %v", len(page.Posts), page.More, reads, err)
 		}
-		probe.reads = 0
-		posts, err := h.page(ctx, probe)
-		if err != nil || len(posts) != 40 || probe.reads != 2 {
-			t.Fatalf("web page: %d posts, reads=%d: %v", len(posts), probe.reads, err)
+
+		posts, err := h.page(ctx, reader)
+		if reads := take(); err != nil || len(posts) != 40 || reads != 2 {
+			t.Fatalf("web page: %d posts, reads=%d: %v", len(posts), reads, err)
 		}
 		for i, post := range posts {
 			if post.ID != first+int64(i) || post.ID != page.Posts[i].ID || post.Body.Text != "First" || page.Posts[i].Body.Text != "First" {
@@ -293,12 +303,7 @@ func TestRoomTimelineSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	probe := &historyProbe{}
-	probe.observe = func(_ string, _ ...any) {
-		if probe.reads == 2 {
-			publish()
-		}
-	}
+	probe := beforeSecondRead(publish)
 	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Timeline, error) {
 		probe.DB = reader
 		return h.timeline(ctx, probe)

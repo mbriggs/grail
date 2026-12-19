@@ -12,8 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
+	modernc "modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var migrations = fstest.MapFS{
@@ -186,6 +188,34 @@ func TestSQLiteQueries(t *testing.T) {
 	group.Wait()
 	check(32)
 	check(0)
+}
+
+func TestSQLiteQueryLimit(t *testing.T) {
+	setup := testdb.SQLite(t)
+	db, take := testdb.SQLiteQueries(t, setup)
+	if db.Driver() != setup.Driver() {
+		t.Fatal("measured pool changed drivers")
+	}
+	ctx := t.Context()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	// Keep the native limit effective through the counting wrapper.
+	if _, err := modernc.Limit(conn, sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 1); err != nil {
+		t.Fatal(err)
+	}
+	var sum int
+	if err := conn.QueryRowContext(ctx, "SELECT ? + ?", 1, 2).Scan(&sum); err == nil {
+		t.Fatal("accepted two parameters")
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT sum(value) FROM json_each(?)", sqlite.JSON([]int{1, 2})).Scan(&sum); err != nil || sum != 3 {
+		t.Fatal(sum, err)
+	}
+	if n := take(); n != 2 {
+		t.Fatalf("got %d calls, want one rejected and one successful query", n)
+	}
 }
 
 func TestSQLitePlan(t *testing.T) {

@@ -129,7 +129,7 @@ func TestHistoryCursorReads(t *testing.T) {
 	}
 	for _, h := range []History{{Viewer: 1, Room: 1, Before: 2}, {Viewer: 1, Room: 1, After: 2}} {
 		ranges := 0
-		probe := &historyProbe{DB: db, observe: func(query string, args ...any) {
+		probe := &readProbe{DB: db, observe: func(query string, args ...any) {
 			if strings.Contains(query, "FROM messages m") {
 				plan := testdb.SQLitePlan(t, db, query, args...)
 				if !strings.Contains(plan, "messages_room (room_id=? AND created_at") || strings.Contains(plan, "TEMP B-TREE") {

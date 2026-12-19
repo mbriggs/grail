@@ -297,8 +297,8 @@ func TestSearchRooms(t *testing.T) {
 	if err := ReindexMessages(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	probe := &historyProbe{DB: db}
-	posts, err := searchPosts(ctx, probe, 1, "lunch", "")
+	reader, take := testdb.SQLiteQueries(t, db)
+	posts, err := searchPosts(ctx, reader, 1, "lunch", "")
 	if err != nil || len(posts) != 20 {
 		t.Fatal(len(posts), err)
 	}
@@ -309,8 +309,8 @@ func TestSearchRooms(t *testing.T) {
 		}
 	}
 	// One read each for matches, signing key, scoped labels, shortcodes and boosts.
-	if probe.reads != 5 {
-		t.Fatalf("20 rooms needed %d reads, want 5", probe.reads)
+	if reads := take(); reads != 5 {
+		t.Fatalf("20 rooms needed %d reads, want 5", reads)
 	}
 }
 

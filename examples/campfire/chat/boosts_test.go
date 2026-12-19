@@ -156,14 +156,14 @@ func TestBoostTransaction(t *testing.T) {
 
 func checkBoostAuthors(t *testing.T, db *sql.DB, names ...string) {
 	t.Helper()
-	probe := &historyProbe{DB: db}
+	reader, take := testdb.SQLiteQueries(t, db)
 	posts := []Post{{ID: 1, RoomID: 1}}
-	if err := loadBoostsAndEmoji(t.Context(), probe, 2, posts); err != nil {
+	if err := loadBoostsAndEmoji(t.Context(), reader, 2, posts); err != nil {
 		t.Fatal(err)
 	}
 	boosts := posts[0].Boosts
-	if probe.reads != 1 || len(boosts) != len(names) {
-		t.Fatalf("got %d reads and %d boosts, want one read and %d boosts", probe.reads, len(boosts), len(names))
+	if reads := take(); reads != 1 || len(boosts) != len(names) {
+		t.Fatalf("got %d reads and %d boosts, want one read and %d boosts", reads, len(boosts), len(names))
 	}
 	for i, name := range names {
 		if boosts[i].Name != name || boosts[i].Avatar == "" {

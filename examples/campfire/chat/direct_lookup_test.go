@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
 )
 
 func TestDirectLookup(t *testing.T) {
@@ -41,13 +42,13 @@ func TestDirectLookup(t *testing.T) {
 	if _, err := SharedRoom(ctx, db, 2, room.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("shared room lookup for direct room: %v", err)
 	}
+	reader, take := testdb.SQLiteQueries(t, db)
 	check := func() {
 		t.Helper()
-		probe := &historyProbe{DB: db}
 		pair := RoomChange{Type: Direct, Users: []int64{2, 1, 1}}
-		got, err := pair.directFor(ctx, probe, 2)
-		if err != nil || got.ID != room.ID || probe.reads != 1 {
-			t.Fatal(got.ID, probe.reads, err)
+		got, err := pair.directFor(ctx, reader, 2)
+		if reads := take(); err != nil || got.ID != room.ID || reads != 1 {
+			t.Fatal(got.ID, reads, err)
 		}
 	}
 	check()

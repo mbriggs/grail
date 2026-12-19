@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"testing"
@@ -10,26 +9,6 @@ import (
 	"github.com/mbriggs/grail/testdb"
 )
 
-// Between reads, remove the viewer and give the room a new name.
-type roomEditProbe struct {
-	sqlite.DB
-	writer *sql.DB
-	reads  int
-}
-
-func (p *roomEditProbe) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	p.reads++
-	if p.reads == 2 {
-		if _, err := p.writer.ExecContext(ctx, `BEGIN IMMEDIATE;
- DELETE FROM memberships WHERE room_id=1 AND user_id=2;
- UPDATE rooms SET name='After removal' WHERE id=1;
- COMMIT`); err != nil {
-			return nil, err
-		}
-	}
-	return p.DB.QueryContext(ctx, query, args...)
-}
-
 func TestRoomSettingsSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
@@ -37,7 +16,15 @@ func TestRoomSettingsSnapshot(t *testing.T) {
 	if _, err := db.Exec("UPDATE rooms SET name='Before removal' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	probe := &roomEditProbe{writer: db}
+	// Between reads, remove the viewer and give the room a new name.
+	probe := beforeSecondRead(func() {
+		if _, err := db.ExecContext(ctx, `BEGIN IMMEDIATE;
+ DELETE FROM memberships WHERE room_id=1 AND user_id=2;
+ UPDATE rooms SET name='After removal' WHERE id=1;
+ COMMIT`); err != nil {
+			t.Fatal(err)
+		}
+	})
 	room, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (RoomSettings, error) {
 		probe.DB = reader
 		return roomSettings(ctx, probe, 2, 1, Closed)

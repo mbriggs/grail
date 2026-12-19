@@ -234,10 +234,10 @@ func TestEmojiAttachments(t *testing.T) {
 func TestMovedMention(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	probe := &historyProbe{DB: db}
-	bodies, err := messageBodies(ctx, probe, 1, []string{"<p>Fish &amp; chips 🌍</p>"}, "")
-	if err != nil || probe.reads != 0 || len(bodies) != 1 || len(bodies[0].labels) != 0 {
-		t.Fatal("ordinary body", probe.reads, err)
+	reader, take := testdb.SQLiteQueries(t, db)
+	bodies, err := messageBodies(ctx, reader, 1, []string{"<p>Fish &amp; chips 🌍</p>"}, "")
+	if reads := take(); err != nil || reads != 0 || len(bodies) != 1 || len(bodies[0].labels) != 0 {
+		t.Fatal("ordinary body", reads, err)
 	}
 	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
 	if err != nil || len(list.Users) != 1 {
@@ -331,15 +331,15 @@ func TestMentionPortraits(t *testing.T) {
 	exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
  INSERT INTO memberships(room_id,user_id) VALUES(2,1)`)
 	// Resolve one signed reference in two rooms, then scale to a full page.
+	reader, take := testdb.SQLiteQueries(t, db)
 	for _, size := range []int{2, 100} {
-		probe := &historyProbe{DB: db}
 		sources := make([]string, size)
 		for i := range sources {
 			sources[i] = tag
 		}
-		bodies, err := attachments{}.pageBodies(ctx, probe, func(i int) int64 { return 1 + int64(i%2) }, sources)
-		if err != nil || probe.reads != 2 {
-			t.Fatalf("%d cards: reads=%d err=%v", size, probe.reads, err)
+		bodies, err := attachments{}.pageBodies(ctx, reader, func(i int) int64 { return 1 + int64(i%2) }, sources)
+		if reads := take(); err != nil || reads != 2 {
+			t.Fatalf("%d cards: reads=%d err=%v", size, reads, err)
 		}
 		for i, b := range bodies {
 			html := string(b.content.HTML)
