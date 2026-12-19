@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
-	"net/mail"
 	"time"
 
 	"github.com/mbriggs/grail/calendar"
@@ -42,7 +41,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	if m.Deliver == nil {
 		return nil, errors.New("missing account mail delivery")
 	}
-	from, host, err := mailer.ParseSender(m.From)
+	sender, err := mailer.ParseSender(m.From)
 	if err != nil {
 		return nil, err
 	}
@@ -61,9 +60,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	}
 	send := func(ctx context.Context, views *mailer.Views[mailBrand, accountMail], page accountMail, id, to, subject string) error {
 		brand := mailBrand{Name: page.Account, Logo: origin + page.SmallLogoPath()}
-		message, err := views.Render(brand, page, mailer.Message{
-			ID: id + "@" + host, From: from, To: []mail.Address{{Address: to}}, Subject: subject,
-		})
+		message, err := views.Render(brand, page, sender.Message(id, to, subject))
 		if err != nil {
 			return err
 		}

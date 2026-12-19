@@ -396,20 +396,24 @@ func TestParseSender(t *testing.T) {
 		"Équipe <team@example.org>":          "Équipe",
 		`"Support, Team" <team@example.org>`: "Support, Team",
 	} {
-		from, domain, err := ParseSender(raw)
+		sender, err := ParseSender(raw)
+		from, domain := sender.from, sender.Domain()
 		if err != nil || from.Name != name || from.Address != "team@example.org" || domain != "example.org" {
 			t.Fatalf("%q: %v, %q, %v", raw, from, domain, err)
 		}
-		msg := example()
-		msg.From, msg.ID = from, "reset-42@"+domain
+		msg := sender.Message("reset-42", "ada@example.org", "Reset password")
+		if msg.From != from || msg.ID != "reset-42@example.org" || msg.Subject != "Reset password" || len(msg.To) != 1 || msg.To[0] != (mail.Address{Address: "ada@example.org"}) {
+			t.Fatal(msg)
+		}
+		msg.Body = "Hello"
 		if _, err := msg.Encode(time.Unix(0, 0)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, raw := range []string{"", "invalid", "a@example.org,b@example.org", "team@équipe.example",
 		"Team\r\n <team@example.org>", strings.Repeat("a", 981) + " <team@example.org>"} {
-		from, domain, err := ParseSender(raw)
-		if err == nil || from != (mail.Address{}) || domain != "" {
+		sender, err := ParseSender(raw)
+		if err == nil || sender != (Sender{}) {
 			t.Errorf("accepted invalid sender %q", raw)
 		}
 	}

@@ -59,22 +59,39 @@ func HTTPSOrigin(raw string) (string, error) {
 	return "https://" + u.Host, nil
 }
 
+// Sender supplies the From header and Message-ID domain for outgoing mail.
+type Sender struct {
+	from   mail.Address
+	domain string
+}
+
 // ParseSender reads a configured From address with an optional display name.
-// It returns the mailbox and its ASCII domain for constructing stable Message-IDs.
 // Use an ASCII domain label (punycode) for internationalized domains.
-func ParseSender(raw string) (mail.Address, string, error) {
+func ParseSender(raw string) (Sender, error) {
 	from, err := mail.ParseAddress(raw)
 	if err != nil || !printable(raw) {
-		return mail.Address{}, "", errors.New("mailer: invalid sender")
+		return Sender{}, errors.New("mailer: invalid sender")
 	}
 	if _, err := address(from.Address, from.Name); err != nil {
-		return mail.Address{}, "", err
+		return Sender{}, err
 	}
 	_, domain, _ := strings.Cut(from.Address, "@")
 	if nonASCII(domain) {
-		return mail.Address{}, "", errors.New("mailer: sender domain must be ASCII for Message-IDs")
+		return Sender{}, errors.New("mailer: sender domain must be ASCII for Message-IDs")
 	}
-	return *from, domain, nil
+	return Sender{*from, domain}, nil
+}
+
+// Domain returns the configured ASCII domain, for example for reply addresses.
+func (s Sender) Domain() string { return s.domain }
+
+// Message starts a message to one recipient. Use the same local ID on every
+// attempt to deliver it. Encode validates the completed message.
+func (s Sender) Message(id, to, subject string) Message {
+	return Message{
+		ID: id + "@" + s.domain, From: s.from,
+		To: []mail.Address{{Address: to}}, Subject: subject,
+	}
 }
 
 // ValidAddress checks whether Encode can write a single bare address.

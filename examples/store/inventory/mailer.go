@@ -45,12 +45,11 @@ func subjectName(id int64, name string) string {
 	return name
 }
 
-func (m RestockMailer) domain() string {
-	if m.From == "" {
-		return "example.org"
+func (m RestockMailer) sender() (mailer.Sender, error) {
+	if m.From == "" && m.Origin == "" {
+		return mailer.ParseSender("alerts@example.org")
 	}
-	_, domain, _ := strings.Cut(m.From, "@")
-	return domain
+	return mailer.ParseSender(m.From)
 }
 
 // Local capture keeps the example's paths. Mail clients need absolute links.
@@ -65,11 +64,13 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 		Product: fmt.Sprintf("%s/products/%d", base, e.ProductID),
 		Stop:    base + "/unsubscribe/" + url.PathEscape(s.Token),
 	}
-	return views.Render(m, page, mailer.Message{
-		To:      []mail.Address{{Address: s.Email}},
-		ReplyTo: mail.Address{Address: "stop+" + s.Token + "@" + m.domain()},
-		Subject: subjectName(e.ProductID, e.Name) + " is back in stock",
-	})
+	sender, err := m.sender()
+	if err != nil {
+		return mailer.Message{}, err
+	}
+	msg := sender.Message(e.MessageID, s.Email, subjectName(e.ProductID, e.Name)+" is back in stock")
+	msg.ReplyTo = mail.Address{Address: "stop+" + s.Token + "@" + sender.Domain()}
+	return views.Render(m, page, msg)
 }
 
 func (m RestockMailer) compose(event restock) (mailer.Message, error) {
@@ -77,13 +78,7 @@ func (m RestockMailer) compose(event restock) (mailer.Message, error) {
 	if err != nil {
 		return mailer.Message{}, err
 	}
-	msg, err := m.message(event, origin)
-	if err != nil {
-		return mailer.Message{}, err
-	}
-	msg.From.Address = m.From
-	msg.ID = event.MessageID + "@" + m.domain()
-	return msg, nil
+	return m.message(event, origin)
 }
 
 // Preview uses synthetic subscription data and never calls the provider.

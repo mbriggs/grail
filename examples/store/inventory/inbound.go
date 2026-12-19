@@ -27,7 +27,11 @@ func (m RestockMailer) routeStop(ctx context.Context, tx pgx.Tx, msg *mail.Messa
 	}
 	local, domain, _ := strings.Cut(to[0].Address, "@")
 	token, ok := strings.CutPrefix(local, "stop+")
-	if !ok || !strings.EqualFold(domain, m.domain()) || token == "" {
+	sender, err := m.sender()
+	if err != nil {
+		return err
+	}
+	if !ok || !strings.EqualFold(domain, sender.Domain()) || token == "" {
 		return mailbox.ErrBounce
 	}
 	_, err = Unsubscribe(ctx, tx, token)

@@ -594,6 +594,17 @@ func TestRestockSubjectFallback(t *testing.T) {
 	}
 }
 
+func TestRestockDisplaySender(t *testing.T) {
+	m := RestockMailer{Origin: "https://store.example.org", From: "Stockroom <alerts@shop.example>"}
+	msg, err := m.preview()
+	if err != nil || msg.From.Name != "Stockroom" || msg.ID != "preview@shop.example" || msg.ReplyTo.Address != "stop+preview@shop.example" {
+		t.Fatal(msg, err)
+	}
+	if _, err := msg.Encode(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMailConfiguration(t *testing.T) {
 	var m RestockMailer
 	if worked, err := m.DeliverOne(t.Context(), nil); worked || err == nil {

@@ -31,13 +31,13 @@ It accepts a bare mailbox or a display name and mailbox. The display name
 can contain Unicode. Supply an ASCII domain so the ID can use it too.
 
 ```go
-from, domain, err := mailer.ParseSender("Stockroom <support@example.org>")
+sender, err := mailer.ParseSender("Stockroom <support@example.org>")
 if err != nil {
     return err
 }
-msg.From = from
+msg := sender.Message(delivery.MessageID, "ada@example.org", "Back in stock")
+msg.Body = "Tea is available again."
 msg.ReplyTo = mail.Address{Address: "help@example.org"}
-msg.ID = delivery.MessageID + "@" + domain
 wire, err := msg.Encode(time.Now())
 if err != nil {
     return err
@@ -48,6 +48,11 @@ if err != nil {
 }
 return send(ctx, msg.From.Address, recipients, wire)
 ```
+
+Pass the stored local ID to `Sender.Message`. It fills in the sender,
+Message-ID domain and single recipient. Use `Sender.Domain()` when a reply
+address needs the same domain. For a sender with a different Message-ID
+domain, construct a `Message` directly.
 
 For personalized mail use one job per recipient. Resolve the current subscription or permission
 each time the worker runs. Call the transport outside the transaction.
