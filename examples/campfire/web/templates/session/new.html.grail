@@ -1,5 +1,5 @@
 {% render "session/panel", data.Error do %}
-	{% render "session/form", view.LoginSubmission(view.SessionPath()) do %}
+	{% render "session/form", view.LoginSubmission(view.SessionPath(), "/") do %}
 		{% render "shared/alert", data.Error %}
 		{% render "session/email", data.Email %}
 		<div class="flex align-center gap">

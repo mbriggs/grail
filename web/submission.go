@@ -13,6 +13,17 @@ type FormHelpers struct{ Token string }
 type Submission struct {
 	Action, Method string
 	Hidden         template.HTML
+	Multipart      bool
+}
+
+// WithFiles asks the shared form partial to encode the entire submission
+// as multipart/form-data, including when no submit button was clicked.
+func (s Submission) WithFiles() (Submission, error) {
+	if s.Method != "post" {
+		return Submission{}, errors.New("web: a file upload requires a write method")
+	}
+	s.Multipart = true
+	return s, nil
 }
 
 func (f FormHelpers) Submission(action, method string) (Submission, error) {
@@ -69,13 +80,14 @@ func (c *Controller) Submission(action, method string) (Submission, error) {
 }
 
 // LoginSubmission prepares a POST form that carries the local destination
-// from RedirectToLogin across retries. ReturnTo chooses the fallback after login.
-func (c *Controller) LoginSubmission(action string) (Submission, error) {
+// from RedirectToLogin across retries. An invalid destination is replaced
+// with the same local fallback used by ReturnTo. Direct visits omit the field.
+func (c *Controller) LoginSubmission(action, fallback string) (Submission, error) {
 	form, err := c.Submission(action, "POST")
 	if err != nil {
 		return Submission{}, err
 	}
-	if path := c.returnPath(); path != "" {
+	if path, supplied := c.returnPath(fallback); supplied {
 		form.Hidden += template.HTML(`<input type="hidden" name="return_to" value="` + hiddenValue(path) + `">`)
 	}
 	return form, nil

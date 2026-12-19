@@ -165,6 +165,19 @@ try {
   const draft = page.getByLabel("Review file")
   const key = page.getByLabel("Import key")
   const file = {name: "private-notes.txt", mimeType: "text/plain", buffer: Buffer.from("Excellent")}
+  // No submit button participates in requestSubmit(). The form itself must carry the file.
+  await parent.fill(productID)
+  await draft.setInputFiles(file)
+  await key.fill("demo-import-key")
+  const [scripted] = await Promise.all([
+    page.waitForResponse(r => r.request().isNavigationRequest() && r.request().method() === "POST"),
+    draft.evaluate(input => input.form.requestSubmit())
+  ])
+  assert.equal(scripted.status(), 303)
+  assert.match(scripted.request().headers()["content-type"], /^multipart\/form-data;/)
+  await page.getByRole("link", {name: "Edit Review"}).waitFor()
+  assert.deepEqual(await page.locator("dd").allTextContents(), [productID, "Excellent"])
+  await page.goto(base + "/reviews/new")
   for (const [id, credential] of [[productID, "wrong-import-key"], ["9223372036854775807", "demo-import-key"]]) {
     await parent.fill(id)
     await draft.setInputFiles(file)

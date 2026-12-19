@@ -268,10 +268,21 @@ func TestControllerSubmissions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			upload, err := submission.WithFiles()
+			if err != nil || !upload.Multipart || submission.Multipart || upload.Action != submission.Action || upload.Hidden != submission.Hidden || upload.Method != submission.Method {
+				t.Fatal("upload changed the action, method or hidden fields", err)
+			}
 			hidden := string(submission.Hidden)
 			if submission.Method != "post" || !strings.Contains(hidden, "authenticity_token") || strings.Contains(hidden, `name="_method"`) != (id != 0) || strings.Contains(hidden, `value="PATCH"`) != (id != 0) {
 				t.Fatal(submission)
 			}
+		}
+		read, err := c.Submission("/items", "GET")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := read.WithFiles(); err == nil {
+			t.Fatal("accepted a GET upload")
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))

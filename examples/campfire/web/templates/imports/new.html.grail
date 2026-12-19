@@ -8,7 +8,7 @@
 		<h1 class="margin-none"><a class="import__title" href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
 		<p class="margin-none txt-subtle">Move your channels, people and messages over from Slack or Discord.</p>
 	</header>
-	{% render "shared/upload", view.Submission(view.ImportsPath(), "POST") do %}
+	{% render "shared/form", view.Submission(view.ImportsPath(), "POST").WithFiles() do %}
 		<label class="import__drop">
 			<input type="file" name="import[export]" accept=".zip,.json" required>
 			{% render "imports/hearth" %}

@@ -187,7 +187,7 @@ func TestLoginSubmission(t *testing.T) {
 		render := func() url.Values {
 			t.Helper()
 			c := web.Controller{Request: r}
-			form, err := c.LoginSubmission("/session")
+			form, err := c.LoginSubmission("/session", "/home")
 			if err != nil || form.Action != "/session" || form.Method != "post" {
 				t.Fatal(form.Action, form.Method, err)
 			}
@@ -210,13 +210,17 @@ func TestLoginSubmission(t *testing.T) {
 		if retry.Get("return_to") != first || len(retry["return_to"]) != 1 {
 			t.Fatal("retry lost the original tab's destination")
 		}
+		delete(r.PostForm, "return_to")
+		if render().Has("return_to") {
+			t.Fatal("missing body destination picked up another tab's query")
+		}
 		for _, values := range [][]string{nil, {first, second}, {"//other.example"}} {
 			r.PostForm["return_to"] = values
-			if render().Has("return_to") {
-				t.Fatal("login form supplied a fallback or carried an invalid destination")
+			if fields := render()["return_to"]; len(fields) != 1 || fields[0] != "/home" {
+				t.Fatal("login form did not replace an invalid destination with the local fallback")
 			}
 		}
-		if form, err := (&web.Controller{Request: r}).LoginSubmission("//other.example"); err == nil || form.Hidden != "" {
+		if form, err := (&web.Controller{Request: r}).LoginSubmission("//other.example", "/home"); err == nil || form.Hidden != "" {
 			t.Fatal("accepted a non-local login action")
 		}
 	}))

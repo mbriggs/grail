@@ -1,4 +1,4 @@
-<form method="{{ data.Method }}" action="{{ data.Action }}">
+<form method="{{ data.Method }}" action="{{ data.Action }}"{% if data.Multipart %} enctype="multipart/form-data"{% end %}>
 	{{ data.Hidden }}
 	{% yield %}
 </form>

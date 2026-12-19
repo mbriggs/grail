@@ -264,15 +264,21 @@ caller may use and whether an empty selection is valid.
 
 ### Files and secrets
 
-For a form that can post files, use `enctype="multipart/form-data"` on
-the form or `formenctype="multipart/form-data"` on the submit button.
-Use plain controls for a password and an optional file. Omit their
+Use `WithFiles()` with the generated form partial when the form includes
+a file input. It sets multipart encoding for the whole form, including
+submissions from JavaScript. Omit the password and file controls’
 `value` attributes on every render, including a 422.
 
 ```html
-<label>Import key <input type="password" name="import_key"></label>
-<label>Review file <input type="file" name="draft"></label>
+{% render "shared/form", view.Submission("/reviews", "POST").WithFiles() do %}
+  <label>Import key <input type="password" name="import_key"></label>
+  <label>Review file <input type="file" name="draft"></label>
+  <button>Save review</button>
+{% end %}
 ```
+
+For custom markup, put `enctype="multipart/form-data"` on the form.
+A button’s `formenctype` applies only when that button submits the form.
 
 `web.Bind` checks text and files together. A file under a bound scalar
 name invalidates the form even when the request also contains valid text
@@ -539,15 +545,17 @@ with the CSRF token and carries the destination across failed attempts.
 The shared form partial renders both through `data.Hidden`.
 
 ```html
-{% render "shared/form", view.LoginSubmission("/session") do %}
+{% render "shared/form", view.LoginSubmission("/session", "/") do %}
   <label>Email <input type="email" name="email_address" autocomplete="username" required></label>
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <button>Sign in</button>
 {% end %}
 ```
 
-After authentication, use `c.Redirect(c.ReturnTo("/"))`. Match the fallback
-you passed to `RedirectToLogin`. GET and HEAD read the query. Submissions
+After authentication, use `c.Redirect(c.ReturnTo("/"))`. Use the same
+fallback in `RedirectToLogin`, `LoginSubmission` and `ReturnTo`. The form
+omits the destination on a direct visit and replaces an invalid one
+with the fallback. GET and HEAD read the query. Submissions
 read only the parsed form body. A missing, repeated or unsafe destination
 uses the fallback. The destination still needs its own authorization check.
 
@@ -1292,8 +1300,8 @@ For custom markup, pass the destination and verb once to the generated
 ```
 
 Both helpers require a local action. GET omits the token. Writes fail
-without one. For file inputs, use a [multipart partial](../examples/campfire/web/templates/shared/_upload.html.grail)
-with the same submission.
+without one. For [file inputs](#files-and-secrets), call `WithFiles()`
+on the submission.
 
 On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. In a controller view, use `{{ view.CSRFToken() }}` for the hidden field value. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
 

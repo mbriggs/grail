@@ -1,6 +1,6 @@
 {% if view.Joining %}{% render "shared/sign_in" %}{% end %}
 <section class="nametag u-relative center max-width">
-	{% render "shared/upload", view.Submission(view.FormPath(), "POST") do %}
+	{% render "shared/form", view.Submission(view.FormPath(), "POST").WithFiles() do %}
 		<div class="flex justify-center align-center pad-block">
 			<img src="{{ view.Assets.Path("lanyard.svg") }}" class="nametag__lanyard" alt="">
 		</div>

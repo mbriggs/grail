@@ -144,11 +144,10 @@ Append this to
 `web/templates/session/show.html.grail`.
 
 ```html
-<form action="/portrait" method="post" enctype="multipart/form-data">
-<input type="hidden" name="authenticity_token" value="{{ view.CSRFToken() }}">
-<input type="file" name="portrait">
-<button>Upload</button>
-</form>
+{% render "shared/form", view.Submission("/portrait", "POST").WithFiles() do %}
+  <input type="file" name="portrait">
+  <button>Upload</button>
+{% end %}
 <a href="/portrait">Download</a>
 ```
 

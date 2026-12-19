@@ -3460,12 +3460,15 @@ suite). Campfire's TestSessions caught a missing destination on HTTP 429.
 [LoginSubmission](web/submission.go) carries a valid local destination
 through retries. ReturnTo rechecks it after sign-in. Removing the hidden
 field in an overlay failed [TestLoginSubmission](web/redirect_test.go)
-on two distinct destinations. Campfire and a fresh SQLite shop passed
-TestSessions under race. Each template loses one line (84 bytes in the
-scaffold). One controller method replaces knowledge of the field name
-and fallback in both templates. The change adds 22 production lines in
-web and 47 test lines across web and the scaffold, with no new database
-calls or cookie state. Build, archive and allocation deltas unmeasured.
+on two distinct destinations. The generated browser case caught an
+invalid incoming URL losing the safe fallback. Direct visits omit the
+field. Explicit invalid destinations render the app's fallback.
+TestBrowserLoginTabs and both engines’ generated sign-in flows passed.
+Each template loses one line (72 bytes in the scaffold). LoginSubmission
+owns the hidden field and POST method. The app still chooses the fallback.
+The change adds 25 production lines in web and 51 test lines across web
+and the scaffold, with no new database calls or cookie state. Build,
+archive and allocation deltas unmeasured.
 
 Login reads the user before bcrypt. One INSERT SELECT rechecks ID,
 email and digest under PostgreSQL FOR SHARE or the SQLite writer.
@@ -8386,6 +8389,20 @@ Disabling the in-transaction check by overlay sent the slower tab to
 `/account/imports/2` and failed the test.
 
 ### Controller form helpers
+
+In six live Action View cases, a file field in the current or nested
+builder set multipart encoding on the outer POST or PATCH form. Text
+alone left it off. Chromium sent the file on click but dropped it on
+`requestSubmit()` with a button-only override. The [generated shop](cmd/grail/testdata/scaffold.mjs)
+now saves the uploaded review body both ways on SQLite and PostgreSQL.
+Both also exercised the [portrait guide](docs/guides/portrait.md).
+Campfire’s signup, logo, bot and import browser tests passed under race.
+
+`Submission.WithFiles()` and the `Multipart` flag let one form partial
+serve both cases. Campfire deletes one four-line partial. The scaffold
+adds 62 bytes on one existing line. Web gains 11 lines, the web and
+browser tests gain 24, and no SQL changes. Build time, binary size
+and allocation deltas remain unmeasured.
 
 TestRailsButtonTo compares all five verbs with Action View.
 TestControllerSubmissions checks local actions, rejection and the current

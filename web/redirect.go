@@ -59,27 +59,29 @@ func (c *Controller) RedirectToLogin(login, fallback string) Response {
 // or the parsed form body on submission. Missing, ambiguous and unsafe
 // paths use fallback. An invalid fallback defaults to the site root.
 func (c *Controller) ReturnTo(fallback string) string {
-	if target := c.returnPath(); target != "" {
-		return target
-	}
-	return localFallback(fallback)
+	target, _ := c.returnPath(fallback)
+	return target
 }
 
-func (c *Controller) returnPath() string {
+func (c *Controller) returnPath(fallback string) (string, bool) {
 	r := c.Request
 	var target string
+	var supplied bool
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		if query, err := url.ParseQuery(r.URL.RawQuery); err == nil && len(query["return_to"]) == 1 {
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		supplied = query.Has("return_to")
+		if err == nil && len(query["return_to"]) == 1 {
 			target = query.Get("return_to")
 		}
 	default:
+		supplied = r.PostForm.Has("return_to")
 		target, _ = ParamText(r, "return_to")
 	}
-	if LocalPath(target) {
-		return target
+	if !LocalPath(target) {
+		target = localFallback(fallback)
 	}
-	return ""
+	return target, supplied
 }
 
 // BackPath returns the previous local path and query for a Back link.
