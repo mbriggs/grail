@@ -12,6 +12,21 @@ import (
 
 type item struct{}
 
+func TestNilFieldsAddBaseIssues(t *testing.T) {
+	var errs model.Errors[item]
+	errs.Add(nil, "invalid item")
+	errs.AddCode(nil, "closed", "closed item")
+	errs.Require(nil, " ", "missing value")
+	errs.Require(nil, "present", "unexpected")
+	var want model.Errors[item]
+	want.AddBase("invalid", "invalid item")
+	want.AddBase("closed", "closed item")
+	want.AddBase("blank", "missing value")
+	if !slices.Equal(slices.Collect(errs.All()), slices.Collect(want.All())) || !errs.HasCode(nil, "closed") || errs.Message(nil) != "invalid item" {
+		t.Fatal(errs)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	stock := model.Field[item, int32]("stock")
 	name := model.Field[item, string]("name")

@@ -145,12 +145,14 @@ func attributeName[T any](field Attribute[T]) string {
 	return field.FieldName(nil)
 }
 
+// Add records an invalid field. Pass nil for an issue with the whole object.
 func (e *Errors[T]) Add(field Attribute[T], message string) {
 	e.AddCode(field, "invalid", message)
 }
 
+// AddCode records a field issue or, for a nil field, a base issue.
 func (e *Errors[T]) AddCode(field Attribute[T], code, message string) {
-	e.add(Issue{Field: field.FieldName(nil), Code: code, Message: message})
+	e.add(Issue{Field: attributeName(field), Code: code, Message: message})
 }
 
 // Import copies issues under an application-supplied path such as
@@ -169,7 +171,7 @@ func (e *Errors[T]) Import(path string, issues ...Issue) {
 }
 
 func (e *Errors[T]) AddBase(code, message string) {
-	e.add(Issue{Code: code, Message: message})
+	e.AddCode(nil, code, message)
 }
 
 func (e *Errors[T]) Require(field TypedField[T, string], value, message string) {
