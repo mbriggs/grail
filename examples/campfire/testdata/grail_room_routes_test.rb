@@ -7,7 +7,8 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
     room = rooms(:designers)
     post room_messages_url(room, format: :turbo_stream), params: {message: {body: "Shared card", client_message_id: 123}}
     assert_response :success
-    selector = "#message_#{room.messages.maximum(:id)}"
+    message_id = room.messages.maximum(:id)
+    selector = "#message_#{message_id}"
     live = css_select(selector).sole
     assert_includes live.text, "Shared card"
     assert_not_includes live.to_html, "authenticity_token"
@@ -19,6 +20,9 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
     get room_messages_url(room)
     assert_response :success
     assert_equal live.to_html, css_select(selector).sole.to_html
+    get room_message_url(room, message_id)
+    assert_response :success
+    assert_equal live.to_html, css_select(".message").sole.to_html
     get room_messages_url(room), headers: { "If-None-Match" => tag }
     assert_response :not_modified
     assert_empty response.body

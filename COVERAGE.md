@@ -5881,6 +5881,16 @@ The prototype puts shared rooms first. Rails puts recent pings first and
 sorts shared rooms in the browser. Before the fix Grail showed HQ before
 Édition club in English. Both apps now show Édition club first in Chromium.
 
+Four required search checks, TestListDocuments, two supplementary search
+fixtures and 14 counterparts passed under race. Rails ran 36 cases with
+346 assertions, including [browser history](examples/campfire/testdata/grail_search_browser_test.rb).
+Keep the ten-term history, literal operators, membership checks and Unicode
+reindex cases. Retire the prototype’s room filtering by `q`, 1,024-byte
+cap, rejection of blank submissions and old template byte comparisons.
+The [Rails probe](examples/campfire/testdata/grail_room_routes_test.rb)
+matched the standalone card to live delivery and history. Dropping boosts
+only on the standalone page failed TestMessageCards.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

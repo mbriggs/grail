@@ -24,7 +24,7 @@ internal/campfirepg.TestInvolvementCommit examples/campfire/chat.TestInvolvement
 internal/campfirepg.TestRichMessageText examples/campfire/web.TestRichMessageText
 internal/campfirepg.TestMessageReachability examples/campfire/chat.TestMessageReachability examples/campfire/chat.TestHistoryCursorReads
 # Once accepts long Unicode terms. TestSearchLength rejects the prototype-only cap.
-internal/campfirepg.TestSearches examples/campfire/web.TestSearches examples/campfire/chat.TestMessageSearch examples/campfire/web.TestSearchLength
+internal/campfirepg.TestSearches examples/campfire/web.TestSearches examples/campfire/chat.TestMessageSearch examples/campfire/web.TestSearchLength examples/campfire/web.TestBlankSearchHistory examples/campfire/chat.TestRecentSearches
 internal/campfirepg.TestSearchFilteredMarkup examples/campfire/chat.TestSearchFilteredMarkup examples/campfire/chat.TestRoomMentions
 internal/campfirepg.TestSearchHistory examples/campfire/chat.TestSearchHistory examples/campfire/chat.TestRecentSearches
 internal/campfirepg.TestBlankSearchSkipsDatabase examples/campfire/chat.TestBlankSearchSkipsDatabase

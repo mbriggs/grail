@@ -325,7 +325,13 @@ func TestMessageCards(t *testing.T) {
 		t.Fatal("wrong viewer or missing boost")
 	}
 	const path = "/rooms/1/messages"
-	tag := author.Get(path, 200).Header().Get("ETag")
+	history := author.Get(path, 200)
+	card := strings.TrimSpace(history.Body.String())
+	single := reader.Get(path+"/1", 200).Body.String()
+	if !strings.Contains(card, "Cached") || strings.Count(single, "<article") != 1 || !strings.Contains(single, card) {
+		t.Fatal("standalone message did not reuse the history card")
+	}
+	tag := history.Header().Get("ETag")
 	if tag == "" {
 		t.Fatal("missing timeline validator")
 	}
