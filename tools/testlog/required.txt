@@ -1006,6 +1006,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestBotMessages
 github.com/mbriggs/grail/examples/campfire/web/controllers/bots.TestBotConversation
 github.com/mbriggs/grail/examples/campfire/web/controllers/users.TestProfilePortrait
 github.com/mbriggs/grail/examples/campfire/web/controllers/users.TestProfileInheritsSession
+github.com/mbriggs/grail/examples/campfire/web/controllers/users.TestPersonalPages
 github.com/mbriggs/grail/examples/campfire/web.TestBotHistory
 github.com/mbriggs/grail/examples/campfire/web.TestBotEdits
 github.com/mbriggs/grail/examples/campfire/web.TestBotEditPresentation

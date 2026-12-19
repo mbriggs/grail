@@ -2,7 +2,6 @@ package authentication
 
 import (
 	"context"
-	"io/fs"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -15,9 +14,9 @@ type TransfersController struct {
 	controllers.ApplicationController
 }
 
-func (c TransfersController) actions(files fs.FS) web.Actions {
+func (c TransfersController) actions() web.Actions {
 	show := web.Page("authentication/transfers/show", (*TransfersController).Show).WithoutLayout()
-	c.Views = web.MustLoadApplicationViews(files, show)
+	c.LoadViews(show)
 	return web.BindActions(c, web.Methods[*TransfersController]{Show: show.Run, Update: (*TransfersController).Update}, web.SensitiveHTML)
 }
 

@@ -2,7 +2,6 @@ package authentication
 
 import (
 	"context"
-	"io/fs"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/web"
@@ -10,10 +9,10 @@ import (
 
 type FirstRunsController struct{ RegistrationController }
 
-func (c FirstRunsController) actions(files fs.FS) web.Actions {
+func (c FirstRunsController) actions() web.Actions {
 	c.Heading = "Set up Campfire"
 	show := web.Page("authentication/registration/show", (*FirstRunsController).Alert)
-	c.Views = web.MustLoadApplicationViews(files, show)
+	c.LoadViews(show)
 	return web.BindActions(c, web.Methods[*FirstRunsController]{Show: show.Run, Create: (*FirstRunsController).Create}, web.HTMLOnly)
 }
 

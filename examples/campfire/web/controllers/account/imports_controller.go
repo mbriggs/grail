@@ -22,7 +22,7 @@ type ImportsController struct {
 func (c ImportsController) actions() web.Actions {
 	c.Paths, c.Heading = paths.EditAccount, "Bring your past conversations"
 	newPage := web.Page("account/imports/new", (*ImportsController).Alert)
-	c.loadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
+	c.LoadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
 	return web.BindActions(c, web.Methods[*ImportsController]{
 		New: newPage.Run, Create: (*ImportsController).Create, Show: web.WithID((*ImportsController).Show),
 		Custom: web.Custom[*ImportsController]{"Retry": web.WithID((*ImportsController).Retry)},

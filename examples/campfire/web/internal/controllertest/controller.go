@@ -2,7 +2,6 @@
 package controllertest
 
 import (
-	"io/fs"
 	"os"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ import (
 )
 
 // New runs from a feature package under web/controllers.
-func New(t testing.TB) (controllers.ApplicationController, fs.FS) {
+func New(t testing.TB) controllers.ApplicationController {
 	t.Helper()
 	db := testdb.SQLite(t, os.DirFS("../../../db/migrate"))
 	files := os.DirFS("../..")
@@ -32,6 +31,9 @@ func New(t testing.TB) (controllers.ApplicationController, fs.FS) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := controllers.ApplicationController{DB: db, Assets: static, Alerts: alerts, Destination: destination, Limits: cache.NewMemoryCounters(1 << 20)}
-	return base, files
+	return controllers.ApplicationController{
+		DB: db, Files: files, Assets: static,
+		Alerts: alerts, Destination: destination,
+		Limits: cache.NewMemoryCounters(1 << 20),
+	}
 }

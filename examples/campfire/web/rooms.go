@@ -149,20 +149,3 @@ func (c *Rooms) timeline(ctx context.Context) (timeline, error) {
 		Feedback: messages, FileLimit: c.FileLimit,
 	}, nil
 }
-
-type Sidebars struct{ PageController }
-
-var sidebar = web.View[*Sidebars, chat.Sidebar]("rooms/sidebar.html.grail")
-
-func (c Sidebars) actions() web.Actions {
-	c.Views = loadViews(sidebar)
-	return web.BindActions(c, web.Methods[*Sidebars]{Show: (*Sidebars).Show}, web.HTMLOnly)
-}
-
-func (c *Sidebars) Show(ctx context.Context) (web.Response, error) {
-	data, err := chat.SidebarFor(ctx, c.DB, c.UserID)
-	if err != nil {
-		return nil, err
-	}
-	return web.RenderPrivate(c, sidebar, data), nil
-}

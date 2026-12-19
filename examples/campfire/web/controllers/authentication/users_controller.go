@@ -2,7 +2,6 @@ package authentication
 
 import (
 	"context"
-	"io/fs"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
@@ -11,10 +10,10 @@ import (
 
 type UsersController struct{ InvitedController }
 
-func (c UsersController) actions(files fs.FS) web.Actions {
+func (c UsersController) actions() web.Actions {
 	c.Heading = "Sign up"
 	show := web.Page("authentication/registration/show", (*UsersController).Alert)
-	c.Views = web.MustLoadApplicationViews(files, show)
+	c.LoadViews(show)
 	return web.BindActions(c, web.Methods[*UsersController]{Show: show.Run, Create: (*UsersController).Create}, web.SensitiveHTML)
 }
 

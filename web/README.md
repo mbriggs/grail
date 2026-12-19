@@ -312,7 +312,7 @@ query parameters, and reject files under permitted scalar names. See
 ### Accept JSON and forms on the same write
 
 Inside `web.Forms`, opt into JSON once and pass the result to the same
-helpers you use for browser forms. [Campfire](../examples/campfire/web/push.go)
+helpers you use for browser forms. [Campfire](../examples/campfire/web/controllers/users/push_subscriptions_controller.go)
 accepts either `push_subscription[endpoint]` in a form or `endpoint` inside
 a JSON object named `push_subscription`.
 

@@ -24,7 +24,7 @@ var emojiIndex = web.Page("account/custom_emojis/index", (*CustomEmojisControlle
 
 func (c CustomEmojisController) actions() web.Actions {
 	c.Heading, c.Paths = "Custom emoji", web.Paths(c.EmojisPath())
-	c.loadViews(emojiIndex, emojiFailure)
+	c.LoadViews(emojiIndex, emojiFailure)
 	return web.BindActions(c, web.Methods[*CustomEmojisController]{Index: emojiIndex.Run, Show: web.WithID((*CustomEmojisController).Show), Create: (*CustomEmojisController).Create, Destroy: web.WithID((*CustomEmojisController).Destroy)})
 }
 

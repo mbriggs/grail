@@ -26,7 +26,7 @@ func (*AccountsController) Filters() web.Filters[*AccountsController] {
 func (c AccountsController) actions() web.Actions {
 	c.Heading = "Account settings"
 	edit := web.Page("account/edit", (*AccountsController).Edit)
-	c.loadViews(edit)
+	c.LoadViews(edit)
 	return web.BindActions(c, web.Methods[*AccountsController]{Edit: edit.Run, Update: (*AccountsController).Update}, web.HTMLOnly)
 }
 

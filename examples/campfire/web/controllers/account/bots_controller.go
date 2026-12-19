@@ -21,7 +21,7 @@ var botPage = web.Page("account/bots/form", web.WithID((*BotsController).Edit))
 func (c BotsController) actions() web.Actions {
 	c.Heading, c.Paths = "Chat bots", web.Paths(c.BotsPath())
 	index := web.Page("account/bots/index", (*BotsController).Index)
-	c.loadViews(index, botPage)
+	c.LoadViews(index, botPage)
 	return web.BindActions(c, web.Methods[*BotsController]{
 		Index: index.Run, New: (*BotsController).New, Edit: botPage.Run,
 		Create: (*BotsController).Create, Update: web.WithID((*BotsController).save),

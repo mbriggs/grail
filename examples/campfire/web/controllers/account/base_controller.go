@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"io/fs"
 
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
@@ -12,11 +11,6 @@ import (
 type BaseController struct {
 	controllers.ApplicationController
 	helpers.AccountHelper
-	Files fs.FS
-}
-
-func (c *BaseController) loadViews(entries ...web.ViewBinding) {
-	c.Views = web.MustLoadApplicationViews(c.Files, entries...)
 }
 
 func (c *BaseController) requireAdmin(context.Context) (web.Response, error) {

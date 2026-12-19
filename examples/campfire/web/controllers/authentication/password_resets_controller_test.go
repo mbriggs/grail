@@ -16,13 +16,13 @@ import (
 )
 
 func TestPasswordResetRoutes(t *testing.T) {
-	base, files := controllertest.New(t)
+	base := controllertest.New(t)
 	if _, err := accounts.SetUp(t.Context(), base.DB, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	client := func(links accounts.MailLinks) *webtest.Session {
 		mux := http.NewServeMux()
-		authentication.Register(web.NewRoutes(mux), files, authentication.AccessController{ApplicationController: base, MailLinks: links})
+		authentication.Register(web.NewRoutes(mux), authentication.AccessController{ApplicationController: base, MailLinks: links})
 		forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
 		return webtest.New(t, forms.Handler(mux), "https://campfire.example")
 	}

@@ -2,7 +2,6 @@ package authentication
 
 import (
 	"context"
-	"io/fs"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -29,9 +28,9 @@ const resetPage web.View[*PasswordResetsController, resetForm] = "authentication
 
 var requestResetPage = web.Page("authentication/link", (*PasswordResetsController).New)
 
-func (c PasswordResetsController) actions(files fs.FS) web.Actions {
+func (c PasswordResetsController) actions() web.Actions {
 	c.Heading = "Reset your password"
-	c.Views = web.MustLoadApplicationViews(files, requestResetPage, web.WithLayout(resetPage, "layouts/application"))
+	c.LoadViews(requestResetPage, web.WithLayout(resetPage, "layouts/application"))
 	return web.BindActions(c, web.Methods[*PasswordResetsController]{
 		New:    requestResetPage.Run,
 		Create: (*PasswordResetsController).Create,

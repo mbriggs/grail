@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"fmt"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"strconv"
@@ -27,6 +28,7 @@ type ApplicationController struct {
 	helpers.UserHelper
 	accounts.Viewer
 	DB          *sql.DB
+	Files       fs.FS
 	Assets      *web.Assets
 	Alerts      *web.FlashStore[Feedback]
 	Destination *web.EncryptedCookie[string]
@@ -36,6 +38,10 @@ type ApplicationController struct {
 	Scheme      string
 	Version     string
 	Revision    string
+}
+
+func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
+	c.Views = web.MustLoadApplicationViews(c.Files, entries...)
 }
 
 const SessionCookie web.SessionCookie = "session_token"

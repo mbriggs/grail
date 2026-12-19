@@ -13,7 +13,7 @@ type CustomStylesController struct{ BaseController }
 func (c CustomStylesController) actions() web.Actions {
 	c.Heading = "Custom CSS"
 	edit := web.Page("account/custom_styles/edit", (*CustomStylesController).Edit)
-	c.loadViews(edit)
+	c.LoadViews(edit)
 	return web.BindActions(c, web.Methods[*CustomStylesController]{Show: (*CustomStylesController).Show, Edit: edit.Run, Update: (*CustomStylesController).Update})
 }
 

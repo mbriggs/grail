@@ -87,3 +87,5 @@ func (UserHelper) UserPath(id int64) string { return web.Paths(paths.UsersPath).
 func (UserHelper) MailTo(address string) string {
 	return "mailto:" + url.PathEscape(address)
 }
+
+func (UserHelper) SidebarPath() string { return "/" + paths.Me + "/" + paths.Sidebar }

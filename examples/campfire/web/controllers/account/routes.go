@@ -5,13 +5,15 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/web"
 )
 
 const banResource = "ban"
 const importPaths web.Paths = paths.ImportsPath
 
-func Register(root web.Routes, public *http.ServeMux, base BaseController, uploads *web.UploadLimit, mailEnabled bool) {
+func Register(root web.Routes, public *http.ServeMux, app controllers.ApplicationController, uploads *web.UploadLimit, mailEnabled bool) {
+	base := BaseController{ApplicationController: app}
 	root.Resource(paths.Account, AccountsController{base, mailEnabled}.actions())
 	root.Resource(paths.JoinCode, JoinCodesController{base}.actions())
 	root.Resources(paths.Emojis, "id", CustomEmojisController{BaseController: base}.actions())

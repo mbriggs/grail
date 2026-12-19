@@ -439,10 +439,11 @@ actions explicitly. [FirstRunsController](web/controllers/authentication/first_r
 [UsersController](web/controllers/authentication/users_controller.go) requires a guest and a valid invitation. Both use
 the same [registration form and permitted fields](web/controllers/authentication/registration_controller.go).
 [ApplicationController](web/controllers/application_controller.go) handles sign-in,
-session changes and one-use alerts. The [users controllers](web/controllers/users/)
-share that filter and the application layout. Their [profile views](web/views/users/profiles/)
-use the same namespace. Run `go test ./web/controllers/users` from this
-directory to test profiles and avatars without starting the rest of Campfire.
+session changes and one-use alerts. The [user routes](web/controllers/users/routes.go)
+mount profiles, avatars, the sidebar and push subscriptions. Look under
+[web/views/users](web/views/users/) for their templates. The sidebar renders
+a fragment and the devices page uses the application layout. Run
+`go test ./web/controllers/users` here to exercise these routes independently.
 
 For password recovery, start with [authentication.Register](web/controllers/authentication/routes.go).
 It mounts [PasswordResetsController](web/controllers/authentication/password_resets_controller.go)

@@ -26,7 +26,7 @@ func (c PeopleController) actions() web.Actions {
 	c.Heading = "People"
 	index := web.Page("account/people/index", (*PeopleController).Index)
 	show := web.Page("account/people/show", web.WithID((*PeopleController).Show))
-	c.loadViews(index, show)
+	c.LoadViews(index, show)
 	return web.BindActions(c, web.Methods[*PeopleController]{
 		Index:   index.Run,
 		Show:    show.Run,

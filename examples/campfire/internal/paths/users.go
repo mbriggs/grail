@@ -4,6 +4,7 @@ const (
 	Users             = "users"
 	UsersPath         = "/" + Users
 	Me                = Users + "/me"
+	Sidebar           = "sidebar"
 	Subscriptions     = "push_subscriptions"
 	SubscriptionsPath = "/" + Me + "/" + Subscriptions
 	Avatar            = "avatar"

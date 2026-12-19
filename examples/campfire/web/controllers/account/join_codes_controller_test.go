@@ -16,7 +16,7 @@ import (
 
 func TestJoinCodeRotation(t *testing.T) {
 	ctx := t.Context()
-	base, files := controllertest.New(t)
+	base := controllertest.New(t)
 	admin, err := accounts.SetUp(ctx, base.DB, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestJoinCodeRotation(t *testing.T) {
 	}
 
 	private, public := http.NewServeMux(), http.NewServeMux()
-	account.Register(web.NewRoutes(private), public, account.BaseController{ApplicationController: base, Files: files}, web.NewUploadLimit(1), false)
+	account.Register(web.NewRoutes(private), public, base, web.NewUploadLimit(1), false)
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
 	public.Handle("/", forms.Handler(private))
 	client := webtest.New(t, public, "https://campfire.example")

@@ -14,22 +14,18 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
-// Mount just the two controllers. Exercise the application's real filters
-// and layout without importing its router, rooms or socket server.
 func profileClient(t *testing.T) (*webtest.Session, string) {
 	t.Helper()
-	base, files := controllertest.New(t)
+	base := controllertest.New(t)
 	token, err := accounts.SetUp(t.Context(), base.DB, accounts.Registration{Name: "Ada Lovelace", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	profiles := users.ProfilesController{ApplicationController: base}.Actions(files)
-	avatars := users.AvatarsController{ApplicationController: base, AssetsFS: files}.Actions()
-	mux := http.NewServeMux()
+	private, public := http.NewServeMux(), http.NewServeMux()
+	users.Register(web.NewRoutes(private), public, base, nil, false)
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
-	mux.Handle("GET "+paths.ProfilePath, forms.Handler(profiles.Show))
-	mux.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
-	return webtest.New(t, mux, "http://campfire.example"), token
+	public.Handle("/", forms.Handler(private))
+	return webtest.New(t, public, "http://campfire.example"), token
 }
 
 func TestProfileInheritsSession(t *testing.T) {

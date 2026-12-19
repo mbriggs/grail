@@ -2,7 +2,6 @@ package authentication
 
 import (
 	"context"
-	"io/fs"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -16,9 +15,9 @@ type SessionsController struct{ AccessController }
 
 var signInPage = web.Page("authentication/sessions/new", (*SessionsController).New)
 
-func (c SessionsController) actions(files fs.FS) web.Actions {
+func (c SessionsController) actions() web.Actions {
 	c.Heading = "Sign in"
-	c.Views = web.MustLoadApplicationViews(files, signInPage)
+	c.LoadViews(signInPage)
 	return web.BindActions(c, web.Methods[*SessionsController]{
 		New:     signInPage.Run,
 		Create:  (*SessionsController).Create,

@@ -42,32 +42,17 @@ func (r routes) register(base PageController, public *http.ServeMux) (web.Routes
 	roomActions := Rooms{base, r.streams}.actions()
 	mux.HandleFunc("GET /{$}", roomActions.Custom("Welcome"))
 
-	authentication.Register(root, files, authentication.AccessController{
-		ApplicationController: base.ApplicationController,
+	env := os.Getenv("GRAIL_ENV")
+	development := env == "" || env == "development"
+	app := base.ApplicationController
+	authentication.Register(root, authentication.AccessController{
+		ApplicationController: app,
 		MailLinks:             base.MailLinks,
 		SupportEmail:          os.Getenv("SUPPORT_EMAIL"),
 	})
 
-	account.Register(root, public, account.BaseController{
-		ApplicationController: base.ApplicationController,
-		Files:                 files,
-	}, r.uploads, base.MailLinks.Enabled())
-
-	env := os.Getenv("GRAIL_ENV")
-	me := root.Scope(paths.Me)
-	me.Resource(sidebarResource, Sidebars{base}.actions())
-	profile := users.ProfilesController{
-		ApplicationController: base.ApplicationController,
-		Development:           env == "" || env == "development",
-	}
-	me.Resource(paths.Profile, profile.Actions(files))
-
-	avatars := users.AvatarsController{ApplicationController: base.ApplicationController, AssetsFS: files}.Actions()
-	public.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
-	me.Resource(paths.Avatar, web.Actions{Destroy: avatars.Destroy})
-
-	device := me.Resources(paths.Subscriptions, "id", PushSubscriptions{base, r.pushLookup}.actions())
-	device.Resource(testNotifications, TestNotifications{base}.actions())
+	account.Register(root, public, app, r.uploads, base.MailLinks.Enabled())
+	users.Register(root, public, app, r.pushLookup, development)
 
 	// Search and autocomplete
 	searchActions := Searches{base}.actions()
@@ -171,6 +156,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	base := PageController{
 		ApplicationController: controllers.ApplicationController{
 			DB:          db,
+			Files:       files,
 			Assets:      static,
 			Alerts:      alerts,
 			Destination: destination,
@@ -250,13 +236,6 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	root.Handle("/", handler)
 	return &Application{root, routes.Sockets}, nil
 }
-
-const (
-	sidebarResource   = "sidebar"
-	testNotifications = "test_notifications"
-)
-
-func (ApplicationHelper) SidebarPath() string { return "/" + paths.Me + "/" + sidebarResource }
 
 const (
 	searchResource  = "searches"

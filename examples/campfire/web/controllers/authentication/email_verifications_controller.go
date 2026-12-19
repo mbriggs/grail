@@ -2,7 +2,6 @@ package authentication
 
 import (
 	"context"
-	"io/fs"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
@@ -11,10 +10,10 @@ import (
 
 type EmailVerificationsController struct{ InvitedController }
 
-func (c EmailVerificationsController) actions(files fs.FS) web.Actions {
+func (c EmailVerificationsController) actions() web.Actions {
 	c.Heading = "Sign up"
 	show := web.Page("authentication/link", (*EmailVerificationsController).Show)
-	c.Views = web.MustLoadApplicationViews(files, show)
+	c.LoadViews(show)
 	return web.BindActions(c, web.Methods[*EmailVerificationsController]{Show: show.Run, Create: (*EmailVerificationsController).Create}, web.SensitiveHTML)
 }
 

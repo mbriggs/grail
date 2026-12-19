@@ -19,10 +19,9 @@ import (
 
 type AvatarsController struct {
 	controllers.ApplicationController
-	AssetsFS fs.FS
 }
 
-func (c AvatarsController) Actions() web.Actions {
+func (c AvatarsController) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*AvatarsController]{Show: (*AvatarsController).Show, Destroy: (*AvatarsController).Destroy})
 }
 
@@ -42,7 +41,7 @@ func (c *AvatarsController) Show(ctx context.Context) (web.Response, error) {
 	}
 	var svg []byte
 	if p.Bot {
-		svg, err = fs.ReadFile(c.AssetsFS, "assets/default-bot-avatar.svg")
+		svg, err = fs.ReadFile(c.Files, "assets/default-bot-avatar.svg")
 		if err != nil {
 			return nil, err
 		}

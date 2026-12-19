@@ -264,6 +264,9 @@ message rendering, uploads or WebSockets?**
 - [x] Group [account administration](../examples/campfire/web/controllers/account/)
   and its views. Test invitation rotation independently and keep the public
   logo and stylesheet reads outside browser form protection.
+- [x] Mount [personal pages](../examples/campfire/web/controllers/users/routes.go)
+  in both the application and the isolated tests. Share the browser view
+  source and verify the sidebar fragment and device page independently.
 - [ ] Apply the same layout to the remaining controllers.
   Move shared view behavior into `web/helpers`.
   Retire the root `PageController` as its remaining features move out.
