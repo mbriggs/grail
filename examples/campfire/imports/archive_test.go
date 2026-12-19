@@ -46,15 +46,20 @@ func TestExports(t *testing.T) {
 		t.Fatal(d.Rooms)
 	}
 	for _, ref := range []string{"general.json_Files/notes-1A2B.txt", `general.json_Files\notes%2D1A2B.txt`} {
-		b, err := d.Asset("general.json", ref, 7)
+		r, err := d.openAsset("general.json", ref, 7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(r)
+		r.Close()
 		if err != nil || string(b) != "Ship it" {
 			t.Fatal(string(b), err)
 		}
-		if _, err = d.Asset("general.json", ref, 6); !errors.Is(err, ErrTooLarge) {
+		if _, err = d.openAsset("general.json", ref, 6); !errors.Is(err, ErrTooLarge) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := d.Asset("dir/channel.json", "%2e%2e/general.json", maxFileSize); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := d.openAsset("dir/channel.json", "%2e%2e/general.json", maxFileSize); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
 }

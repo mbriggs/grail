@@ -2,6 +2,7 @@ package imports
 
 import (
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +53,12 @@ func TestDiscordMessages(t *testing.T) {
 		t.Fatal("author, mention or reaction")
 	}
 	file := ms[1].Files[0]
-	b, err := p.Asset(ms[1].Path, file.URL, 7)
+	upload, err := p.Download(t.Context(), ms[1].Path, file, 7)
+	if err != nil || upload == nil || upload.Filename != file.Name {
+		t.Fatal("missing attachment", err)
+	}
+	defer upload.Close()
+	b, err := io.ReadAll(upload)
 	if err != nil || file.Name != "notes.txt" || string(b) != "Ship it" {
 		t.Fatal(err)
 	}

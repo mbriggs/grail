@@ -135,8 +135,8 @@ func (a archive) decode(name string, dest any) error {
 	return nil
 }
 
-// Asset reads a bundled Discord file. DiscordChatExporter can write Windows separators.
-func (p Plan) Asset(channel, ref string, limit int64) ([]byte, error) {
+// openAsset opens a bundled Discord file. DiscordChatExporter can write Windows separators.
+func (p Plan) openAsset(channel, ref string, limit int64) (io.ReadCloser, error) {
 	name, err := url.PathUnescape(ref)
 	name = strings.ReplaceAll(name, "\\", "/")
 	if err != nil || !fs.ValidPath(name) || limit < 0 {
@@ -146,5 +146,8 @@ func (p Plan) Asset(channel, ref string, limit int64) ([]byte, error) {
 	if !ok {
 		return nil, fs.ErrNotExist
 	}
-	return f.read(min(limit, maxFileSize), false)
+	if f.size > uint64(limit) {
+		return nil, ErrTooLarge
+	}
+	return f.open()
 }

@@ -1,9 +1,9 @@
 package imports
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"math"
 	"mime"
 	"net/http"
@@ -22,17 +22,40 @@ func (p Plan) Download(ctx context.Context, channel string, file File, limit int
 		limit = math.MaxInt64
 	}
 	if p.Source == "discord" && !remote(file.URL) {
-		data, err := p.Asset(channel, file.URL, limit)
+		limit = min(limit, maxFileSize)
+		r, err := p.openAsset(channel, file.URL, limit)
 		if err != nil {
 			return nil, ctx.Err()
 		}
-		return storage.SpoolUpload(bytes.NewReader(data), file.Name, "", limit)
+		defer r.Close()
+		upload, err := storage.SpoolUpload(assetReader{ctx, r}, file.Name, "", limit)
+		if errors.Is(err, ErrUnreadable) || errors.Is(err, storage.ErrUploadTooLarge) {
+			return nil, ctx.Err()
+		}
+		return upload, err
 	}
 	upload := download(ctx, publichttp.Transport{Timeout: 30 * time.Second}, file, limit)
 	if upload == nil {
 		return nil, ctx.Err()
 	}
 	return upload, nil
+}
+
+// A damaged entry skips one attachment. A local spool failure stops the job.
+type assetReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r assetReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	n, err := r.src.Read(p)
+	if err != nil && err != io.EOF {
+		return n, ErrUnreadable
+	}
+	return n, err
 }
 
 func remote(raw string) bool {

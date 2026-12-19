@@ -83,3 +83,50 @@ func TestDroppedDownload(t *testing.T) {
 		t.Fatal("kept incomplete file")
 	}
 }
+
+func BenchmarkBundledAttachment(b *testing.B) {
+	data := strings.Repeat("x", 8<<20)
+	plan := Plan{Source: "discord", files: archive{"photo": {uint64(len(data)), func() (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(data)), nil
+	}}}}
+	b.ReportAllocs()
+	for b.Loop() {
+		f, err := plan.Download(b.Context(), "channel.json", File{"photo", "photo"}, 0)
+		if err != nil || f == nil || f.Size != int64(len(data)) {
+			b.Fatal("missing upload", err)
+		}
+		f.Close()
+	}
+}
+
+func TestBundledAttachment(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	rest := strings.NewReader("second")
+	plan := Plan{Source: "discord", files: archive{
+		"cancel": {11, func() (io.ReadCloser, error) {
+			return io.NopCloser(io.MultiReader(io.TeeReader(strings.NewReader("first"), cancelWriter(cancel)), rest)), nil
+		}},
+		"damaged": {7, func() (io.ReadCloser, error) {
+			return io.NopCloser(io.MultiReader(strings.NewReader("Ship"), iotest.ErrReader(io.ErrUnexpectedEOF))), nil
+		}},
+		"understated": {1, func() (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader("Ship it!")), nil
+		}},
+	}}
+	for _, ref := range []string{"damaged", "understated"} {
+		if f, err := plan.Download(ctx, "channel.json", File{"notes", ref}, 7); f != nil || err != nil {
+			t.Fatalf("%s: %v, %v", ref, f, err)
+		}
+	}
+	if f, err := plan.Download(ctx, "channel.json", File{"notes", "cancel"}, 0); f != nil || err != context.Canceled || rest.Len() != 6 {
+		t.Fatalf("canceled copy: %v, %v, %d bytes left", f, err, rest.Len())
+	}
+}
+
+type cancelWriter func()
+
+func (cancel cancelWriter) Write(p []byte) (int, error) {
+	cancel()
+	return len(p), nil
+}

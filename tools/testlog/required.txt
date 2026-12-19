@@ -1047,6 +1047,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestImportBoundaries
 github.com/mbriggs/grail/examples/campfire/chat.TestResumeHistory
 github.com/mbriggs/grail/examples/campfire/imports.TestDownload
 github.com/mbriggs/grail/examples/campfire/imports.TestDroppedDownload
+github.com/mbriggs/grail/examples/campfire/imports.TestBundledAttachment
 github.com/mbriggs/grail/examples/campfire/chat.TestQueuedImport
 github.com/mbriggs/grail/examples/campfire/chat.TestImportRedelivery
 github.com/mbriggs/grail/examples/campfire/chat.TestImportStorageFailure
