@@ -6,7 +6,10 @@
 			<p class="lede">Write your schema in SQL. Grail generates typed Go records and connects them to HTML forms, background jobs and live updates.</p>
 			<a class="button" href="/guides/getting-started">Build your first app →</a>
 		</div>
-		<div class="figure"><img src="{{ view.Asset("cup.svg") }}" alt=""></div>
+		<div class="figure">
+			<img class="on-light" src="{{ view.Asset("mark-light.svg") }}" alt="" width="188" height="226">
+			<img class="on-dark" src="{{ view.Asset("mark-dark.svg") }}" alt="" width="188" height="226">
+		</div>
 	</section>
 	<section class="directory">{% render "shared/chapters" %}</section>
 {% else if data.Section != "" %}

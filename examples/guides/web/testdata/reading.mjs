@@ -43,6 +43,27 @@ export async function readSite(browser, origin) {
   }
   assert.deepEqual(errors,[])
 
+  await page.goto(origin)
+  await page.setViewportSize({width:761,height:800})
+  assert.ok(await page.evaluate(()=>{
+    const root=document.documentElement
+    root.style.fontSize="125%"
+    const bottom=document.querySelector("header").getBoundingClientRect().bottom
+    const fits=Array.from(document.querySelectorAll("header a,header button")).every(el=>el.getBoundingClientRect().bottom<=bottom)
+    root.style.removeProperty("font-size")
+    return fits
+  }),"enlarged navigation stays in the header")
+  await page.setViewportSize({width:1280,height:800})
+  const brand=page.getByRole("link",{name:"Grail",exact:true})
+  for(const theme of ["dark","light","dark"]) {
+    if(await page.locator("html").getAttribute("data-theme")!==theme) await page.locator("#theme").click()
+    for(const [container,art] of [[brand,"compact"],[page.locator(".figure"),"mark"]]) {
+      const logo=container.locator("img:visible")
+      assert.equal(await logo.count(),1)
+      assert.ok((await logo.getAttribute("src")).startsWith("/assets/"+art+"-"+theme+"-"))
+      assert.ok(await logo.evaluate(img=>img.complete && img.naturalWidth>0))
+    }
+  }
   await page.goto(origin+"/api")
   const arel=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^arel /})})
   assert.equal(await arel.locator("h2 a").getAttribute("href"),"https://pkg.go.dev/github.com/mbriggs/grail/arel")
