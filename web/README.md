@@ -484,39 +484,37 @@ replies := links.Nested(42, "replies") // /rooms/a%2Fb/messages/42/replies
 
 ## Controller actions
 
-Use a method expression to bind a route. Embed `web.Controller` by value,
-including any intermediate application controller.
+Embed `web.Controller` and any intermediate application controller by
+value. For a single action without filters, pass the controller and method
+directly to `web.Action`. Here is a shorter version of Campfire’s
+[public app manifest](../examples/campfire/web/manifest.go).
 
 ```go
-type Products struct {
+type Manifest struct {
     web.Controller
-    DB record.DB
+    DB *sql.DB
 }
 
-func (c *Products) Show(ctx context.Context) (web.Response, error) {
-    id, err := web.ID(c.Request)
+func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
+    page, err := accounts.SignInPage(ctx, c.DB)
     if err != nil {
         return nil, err
     }
-    product, err := inventory.Products.Find(ctx, c.DB, id)
-    if err != nil {
-        return nil, err
-    }
-    return func(w http.ResponseWriter) error {
-        w.Header().Set("Content-Type", "application/json")
-        return json.NewEncoder(w).Encode(product)
-    }, nil
+    return web.RenderJSON(map[string]string{"name": page.Name}, http.StatusOK), nil
 }
 
 // Inside Routes
-mux.HandleFunc("GET /products/{id}", web.Action(Products{DB: db}, (*Products).Show))
+mux.HandleFunc("GET /webmanifest.json", web.Action(Manifest{DB: db}, (*Manifest).Show))
 ```
 
 Each request gets a shallow copy. Keep mutable request state off the
 prototype. Pointers, slices and maps still share their backing data.
-[Stockroom](../examples/store/web/products.go) prepares member IDs before
-calling an action. [Campfire](../examples/campfire/web/application_controller.go) loads the
-viewer in an inherited authentication filter. Either guard can return early.
+
+Use `web.BindActions` when the controller declares or inherits filters.
+[Stockroom](../examples/store/web/products.go) uses a filter to select the
+form language and wraps member actions with `web.WithID` to pass a parsed ID.
+[Campfire](../examples/campfire/web/application_controller.go) loads the
+viewer in an inherited authentication filter.
 
 Read query parameters from `c.Query`. For example, Stockroom uses
 `c.Query.Get("q")` for the search box. Use `c.Query["id"]` to see all
@@ -715,9 +713,8 @@ For a custom action, name the method in `Methods.Custom`. Filters can
 select that name. For example, [Campfire](../examples/campfire/web/searches.go)
 registers `Custom: web.Custom[*Searches]{"Clear": (*Searches).Clear}` and
 routes `searches.Custom("Clear")` on the collection. See
-[Stockroom](../examples/store/web/products.go) for multiple custom actions. Controllers declaring
-or inheriting filters must use `BindActions`. Standalone HTTP handlers
-keep their own access policy.
+[Stockroom](../examples/store/web/products.go) for multiple custom actions.
+Standalone HTTP handlers keep their own access policy.
 
 ### Browser compatibility
 

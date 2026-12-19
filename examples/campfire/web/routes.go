@@ -179,8 +179,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	logos := Logos{base}.actions()
 	root.Resource(paths.Logo, web.Actions{Destroy: logos.Destroy})
 	// Cacheable public reads must not issue a CSRF cookie.
-	manifest := web.BindActions(Manifest{DB: base.DB}, web.Methods[*Manifest]{Show: (*Manifest).Show})
-	public.HandleFunc("GET /webmanifest.json", manifest.Show)
+	public.HandleFunc("GET /webmanifest.json", web.Action(Manifest{DB: base.DB}, (*Manifest).Show))
 	public.HandleFunc("GET "+paths.LogoPath, logos.Show)
 	people := People{ApplicationController: base}.actions()
 	root.Resources(peopleResource, "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})
