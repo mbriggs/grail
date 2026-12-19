@@ -147,7 +147,14 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/sale.go"),sale)
   writeFileSync(join(shop,"domain/sale_test.go"),saleTest)
   run(shop,runSale)
-  const [retry,runRetry]=chapter("recovery",2)
+  const [batchTest,verifyBatch]=chapter("batches",2)
+  writeFileSync(join(shop,"domain/batch_test.go"),batchTest)
+  run(shop,verifyBatch)
+  const [retry,runRetry,dispatch,runDispatch]=chapter("recovery",4)
+  if (process.env.GRAIL_TEST_URL) {
+    writeFileSync(join(pgshop,"domain/dispatch_test.go"),dispatch)
+    run(pgshop,runDispatch,shopEnv(pgshop))
+  }
   writeFileSync(join(shop,"domain/retry_test.go"),retry)
   run(shop,runRetry)
   const [installCable,packing,packingTest,runPacking]=chapter("live-stock",4)

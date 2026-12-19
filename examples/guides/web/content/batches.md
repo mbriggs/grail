@@ -1,0 +1,104 @@
+# Track a warehouse review
+
+Review two products and notify the warehouse once the group finishes. One product is urgent. A third review belongs to tomorrow’s shift.
+
+## Separate the queues {#queues}
+
+Use the SQLite [restock queue](/guides/restocks#sale). Each review carries a product ID. A separate queue receives the final counts. The batch groups work for reporting. It cannot roll back one completed review if another fails.
+
+Add `domain/batch_test.go`. The test supplies product IDs directly because the handler only records the order in which it sees them.
+
+```go
+package domain
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"example.com/shop/db"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+)
+
+func TestWarehouseReview(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, database.Migrations)
+	const summaries sqlitejob.Queue[job.BatchResult] = "stock.summary"
+	opts := sqlitejob.BatchOptions{
+		Description: "Evening stock check",
+		OnFinish: sqlitejob.BatchCallback{Queue: summaries},
+	}
+	id, err := sqlitejob.StartBatch(ctx, db, opts, func(tx *sqlite.Tx, id job.BatchID) error {
+		normal := sqlitejob.Options{Batch: id, Priority: 10}
+		if err := Restocks.EnqueueWith(ctx, tx, Restock{ProductID: 7}, normal); err != nil {
+			return err
+		}
+		urgent := sqlitejob.Options{Batch: id, Priority: 1}
+		return Restocks.EnqueueWith(ctx, tx, Restock{ProductID: 8}, urgent)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := sqlitejob.Options{At: time.Now().Add(24 * time.Hour)}
+	if err := Restocks.EnqueueWith(ctx, db, Restock{ProductID: 9}, later); err != nil {
+		t.Fatal(err)
+	}
+
+	var seen []int64
+	review := Restocks.Poll(db, func(_ context.Context, _ int64, item Restock) error {
+		seen = append(seen, item.ProductID)
+		return nil
+	})
+	for _, want := range []bool{true, true, false} {
+		if worked, err := review(ctx); err != nil || worked != want {
+			t.Fatal(worked, err)
+		}
+	}
+	if !slices.Equal(seen, []int64{8, 7}) {
+		t.Fatal(seen)
+	}
+	stats, err := Restocks.Stats(ctx, db)
+	if err != nil || stats.Scheduled != 1 {
+		t.Fatal(stats, err)
+	}
+
+	if _, err := sqlitejob.BatchMaintenance(db)(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var summary job.BatchResult
+	notify := summaries.Poll(db, func(_ context.Context, _ int64, result job.BatchResult) error {
+		summary = result
+		return nil
+	})
+	if worked, err := notify(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	if summary.ID != id || summary.Completed != 2 || summary.Total != 2 || summary.Failed != 0 {
+		t.Fatal(summary)
+	}
+	if worked, err := notify(ctx); worked || err != nil {
+		t.Fatal("unexpected second summary", worked, err)
+	}
+}
+```
+
+```bash
+go test -count=1 -v ./domain -run '^TestWarehouseReview$'
+```
+
+## Read the timeline {#timeline}
+
+Both batch members become visible together. Within the ready queue the smaller priority number wins, so one worker sees product 8 first. With multiple workers, priority cannot guarantee the order in which they finish. Product 9 has a future time and no batch ID. The summary can arrive while that review is still scheduled.
+
+The test uses 24 elapsed hours. To schedule the same local time tomorrow, follow the [calendar guide](/guides/calendar). Do not wait for tomorrow in the test. The scheduled count tells you the job is still waiting.
+
+## Keep the group moving {#operations}
+
+Poll the work queue and the summary queue. Run batch maintenance too, either through the dispatcher’s default maintenance or a shared maintenance poller. Choose `OnSuccess` instead of `OnFinish` if a failure should prevent the notification. Check [BatchStatus](https://pkg.go.dev/github.com/mbriggs/grail/job/sqlite#BatchStatus) when a summary is late and investigate [parked failures](/guides/recovery).
+
+The summary is itself a job. A retry can repeat its external effect. Use the batch ID to deduplicate the warehouse notification.
