@@ -30,20 +30,78 @@ func (v BrowserVersions) Allows(agent string) bool {
 	if strings.Contains(agent, "MSIE ") || strings.Contains(agent, "Trident/") && strings.Contains(agent, "rv:") {
 		return !v.BlockIE
 	}
-	got, minimum := v.version(agent)
-	return atLeastVersion(got, minimum)
+	name, version := browserProduct(agent, false)
+	switch name {
+	case "Chrome":
+		return atLeastVersion(version, v.Chrome)
+	case "Opera":
+		return atLeastVersion(version, v.Opera)
+	case "Firefox":
+		return atLeastVersion(version, v.Firefox)
+	case "Safari":
+		return atLeastVersion(version, v.Safari)
+	}
+	return true
 }
 
-func (v BrowserVersions) version(agent string) (string, string) {
+// BrowserInfo describes a self-reported client for display. Unknown fields
+// are empty. System names omit OS versions and hardware identifiers.
+type BrowserInfo struct{ Browser, Version, System string }
+
+// ParseBrowser extracts a known browser name, dotted version and system
+// for help text or saved device labels. Use BrowserVersions.Allows for
+// compatibility checks. A browser can advertise another engine's version.
+func ParseBrowser(agent string) BrowserInfo {
+	name, version := browserProduct(agent, true)
+	if len(version) > 32 || !dottedVersion.MatchString(version) {
+		version = ""
+	}
+	return BrowserInfo{name, version, browserSystem(agent)}
+}
+
+var dottedVersion = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)*$`)
+
+func browserSystem(agent string) string {
+	// Android also advertises Linux. Prefer the more specific label.
+	for _, system := range []string{"iPhone", "iPad", "Android", "Macintosh", "Windows", "CrOS", "Linux"} {
+		if !strings.Contains(agent, system) {
+			continue
+		}
+		switch system {
+		case "Macintosh":
+			return "macOS"
+		case "CrOS":
+			return "ChromeOS"
+		}
+		return system
+	}
+	return ""
+}
+
+func browserProduct(agent string, display bool) (string, string) {
 	var chrome, firefox, opera, version string
-	var webkit bool
+	var webkit, safari bool
 	for field := range strings.FieldsSeq(agent) {
 		name, number, ok := strings.Cut(field, "/")
 		if !ok {
 			continue
 		}
 		switch name {
-		case "Edge", "Vivaldi", "MicroMessenger":
+		case "Edge", "Edg", "EdgA", "EdgiOS":
+			if display {
+				return "Edge", number
+			}
+			if name == "Edge" {
+				return "", ""
+			}
+		case "FxiOS":
+			if display {
+				return "Firefox", number
+			}
+		case "Vivaldi", "MicroMessenger":
+			if display && name == "Vivaldi" {
+				return "Vivaldi", number
+			}
 			return "", ""
 		case "Chrome", "CriOS":
 			chrome = number
@@ -53,26 +111,28 @@ func (v BrowserVersions) version(agent string) (string, string) {
 			opera = number
 		case "AppleWebKit":
 			webkit = true
+		case "Safari":
+			safari = true
 		case "Version":
 			version = number
 		}
 	}
 	switch {
 	case opera != "":
-		return opera, v.Opera
+		return "Opera", opera
 	case strings.HasPrefix(agent, "Opera/"):
-		return version, v.Opera
+		return "Opera", version
 	case chrome != "":
-		return chrome, v.Chrome
-	case webkit && !strings.Contains(agent, "Android"):
+		return "Chrome", chrome
+	case (webkit || display && safari) && !strings.Contains(agent, "Android"):
 		if version == "" {
 			if ios := iosVersion.FindStringSubmatch(agent); ios != nil {
 				version = strings.ReplaceAll(ios[1], "_", ".")
 			}
 		}
-		return version, v.Safari
+		return "Safari", version
 	case firefox != "":
-		return firefox, v.Firefox
+		return "Firefox", firefox
 	}
 	return "", ""
 }

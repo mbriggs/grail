@@ -676,6 +676,14 @@ version. Treat this as a usability hint. Clients control the header.
 [Campfire](../examples/campfire/web/browser.go) renders a translated upgrade
 page and keeps its assets accessible.
 
+For installation help or a saved device list, use
+`info := web.ParseBrowser(agent)`. It returns known names in
+`info.Browser` and `info.System` and a dotted numeric `info.Version`.
+Unknown fields are empty. Choose fallback text in the application.
+Pass the saved user agent to label a subscription, even when the
+visitor is using a different browser. A device can display Edge
+while `BrowserVersions.Allows` checks its advertised Chrome version.
+
 ## HTML pages
 
 For an HTML Show action, return a concrete value such as

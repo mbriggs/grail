@@ -91,6 +91,7 @@ func TestInstallHelp(t *testing.T) {
 		{edge, "install-edge.svg"},
 		{"Chrome/130 Safari/537.36 Edg/130", "install-edge.svg"},
 		{"Android Firefox/130", "menu-dots-vertical.svg"},
+		{"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/137.0 Safari/537.36 OPR/117.0", "Some platforms require"},
 		{"Macintosh AppleWebKit/605 Version/18 Safari/605", "Add to Dock"},
 		{"iPhone AppleWebKit/605 Version/18 Safari/605", "Safari for iPhone"},
 		{"iPhone AppleWebKit/605 CriOS/140 Mobile Safari/605", "Chrome for iPhone"},
@@ -118,6 +119,8 @@ func TestNotificationHelp(t *testing.T) {
 	client := signedIn(t, app, token)
 	for _, tc := range []struct{ agent, site, system string }{
 		{"Android 14 Mobile Firefox/131.0", "site information", "Android"},
+		{"Mozilla/5.0 (X11; Linux x86_64; rv:137.0) Gecko/20100101 Firefox/137.0", "Permissions", "Linux"},
+		{"Mozilla/5.0 (X11; CrOS x86_64 16093.74.0) AppleWebKit/537.36 Chrome/137.0 Safari/537.36", "Site settings", "ChromeOS"},
 		{"Linux Android 14 Chrome/141.0 Mobile Safari/537.36", "Web apps", "Android"},
 		{"Windows NT 10.0 Firefox/131.0", "Permissions", "Windows"},
 		{"Windows NT 10.0 Chrome/141.0 Safari/537.36", "Site settings", "Windows"},

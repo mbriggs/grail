@@ -47,6 +47,13 @@ func TestPushSubscriptions(t *testing.T) {
 	if !strings.Contains(body, "Safari 18.0 on iPhone") || strings.Contains(body, "private comment") {
 		t.Fatal("expected the saved device label without user-agent comments")
 	}
+	const opera = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/137.0 Safari/537.36 OPR/117.0"
+	if _, err := db.Exec("UPDATE push_subscriptions SET user_agent=? WHERE user_id=1", opera); err != nil {
+		t.Fatal(err)
+	}
+	if body := client.Get(path, 200).Body.String(); !strings.Contains(body, "Opera 117.0 on Linux") {
+		t.Error("missing saved Opera version and system")
+	}
 	send := func(body string, status int) {
 		t.Helper()
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))

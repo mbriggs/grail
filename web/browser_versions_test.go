@@ -42,3 +42,29 @@ func TestMinimumVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserInfo(t *testing.T) {
+	const chrome = "AppleWebKit/537.36 Chrome/137.0 Safari/537.36"
+	for agent, want := range map[string]BrowserInfo{
+		"unknown": {},
+		"Macintosh AppleWebKit/605 Version/18.1 Safari/605":    {"Safari", "18.1", "macOS"},
+		"iPad AppleWebKit/605 FxiOS/135.0 Mobile Safari/605":   {"Firefox", "135.0", "iPad"},
+		"iPhone AppleWebKit/605 CriOS/135.1 Mobile Safari/605": {"Chrome", "135.1", "iPhone"},
+		"Linux Android 15 " + chrome:                           {"Chrome", "137.0", "Android"},
+		"X11 Linux " + chrome + " OPR/117.0":                   {"Opera", "117.0", "Linux"},
+		"X11 CrOS " + chrome:                                   {"Chrome", "137.0", "ChromeOS"},
+		"Windows " + chrome + " Edg/136":                       {"Edge", "136", "Windows"},
+		chrome + " Vivaldi/6":                                  {"Vivaldi", "6", ""},
+		"Firefox/private":                                      {Browser: "Firefox"},
+		"Firefox/1.2.":                                         {Browser: "Firefox"},
+		"Firefox/123456789012345678901234567890123":            {Browser: "Firefox"},
+	} {
+		if got := ParseBrowser(agent); got != want {
+			t.Errorf("%q: got %+v, want %+v", agent, got, want)
+		}
+	}
+	// The label uses Edge's version. The gate checks Chromium support.
+	if (BrowserVersions{Chrome: "138"}).Allows(chrome + " Edg/140") {
+		t.Error("Edge version replaced the advertised Chrome version")
+	}
+}

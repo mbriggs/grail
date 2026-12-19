@@ -8125,6 +8125,14 @@ responses. The Once session and setup suites plus the version trace passed
 the dark upgrade page pixel for pixel at 390 and 1280 × 844. This tests
 the response, not rendering in Firefox 114.
 
+[TestInstallHelp and TestNotificationHelp](examples/campfire/web/browser_gate_test.go)
+and [TestPushSubscriptions](examples/campfire/web/push_test.go) caught
+Opera labeled Chrome and missing Linux and ChromeOS names. Once identified
+Opera via OPR and Linux via X11. Two external shop tests encoded a saved
+Opera label as JSON without the private comment. Campfire drops 34 lines, web adds
+60 and exposes ParseBrowser and BrowserInfo. No SQL or generated code
+changes. Build and allocation costs are unmeasured.
+
 TestSessionCredentialFence changes the password, email, status or role
 after fetching the candidate. No stale candidate replaced an existing
 session. Removing the digest condition by overlay admitted the stale
