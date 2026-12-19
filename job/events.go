@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -142,6 +144,33 @@ func (o Observer) notify(ctx context.Context, e Event) {
 		ctx = context.WithValue(ctx, continuationKey{}, (*continuation)(nil))
 	}
 	o(ctx, e)
+}
+
+// WithLogging sends job events and error reports to logger (defaulting to
+// slog.Default). It replaces the observer and the "log" report subscriber.
+// Extra fields extend the report allowlist for all reports on this context.
+func WithLogging(ctx context.Context, logger *slog.Logger, extraFields ...string) context.Context {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	// Match the numeric fields in LogEvents even though report.Fields is text.
+	numeric := []string{"attempt", "job_id", "process_id"}
+	fields := []string{"queue", "operation", "request_id"}
+	for _, key := range extraFields {
+		if !slices.Contains(fields, key) && !slices.Contains(numeric, key) {
+			fields = append(fields, key)
+		}
+	}
+	ctx = report.WithSubscriber(ctx, "log", func(ctx context.Context, e report.Event) {
+		var attrs []any
+		for _, key := range numeric {
+			if n, err := strconv.ParseInt(e.Fields[key], 10, 64); err == nil {
+				attrs = append(attrs, slog.Int64(key, n))
+			}
+		}
+		report.Log(logger.With(attrs...), fields...)(ctx, e)
+	})
+	return WithObserver(ctx, LogEvents(logger))
 }
 
 // LogEvents writes structured events without formatting error messages,

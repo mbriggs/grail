@@ -391,3 +391,32 @@ func TestNestedRequestIDs(t *testing.T) {
 		t.Fatal("outer request ID was lost")
 	}
 }
+
+func TestWithLogging(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	var reports int
+	ctx := report.WithSubscriber(t.Context(), "metrics", func(context.Context, report.Event) { reports++ })
+	ctx = WithLogging(ctx, logger, "receipt_id", "queue", "job_id")
+	ctx = WithLogging(ctx, logger, "receipt_id", "queue", "job_id")
+	observer(ctx).emit(ctx, Event{Kind: ThreadError, Err: errors.New("private event")})
+	report.Send(ctx, errors.New("private error"), report.Options{Fields: report.Fields{
+		"queue": "mail", "attempt": "1", "job_id": "2", "operation": "send", "process_id": "3",
+		"request_id": "4", "receipt_id": "5", "payload": "private payload",
+	}})
+	got := logs.String()
+	for _, key := range []string{"event", "queue", "attempt", "job_id", "operation", "process_id", "request_id", "receipt_id"} {
+		if strings.Count(got, `"`+key+`":`) != 1 {
+			t.Errorf("expected one %s in %s", key, got)
+		}
+	}
+	for _, field := range []string{`"attempt":1`, `"job_id":2`, `"process_id":3`, `"request_id":"4"`, `"receipt_id":"5"`} {
+		if !strings.Contains(got, field) {
+			t.Errorf("missing typed field %s in %s", field, got)
+		}
+	}
+	if reports != 1 || strings.Contains(got, "private") {
+		t.Fatalf("reports %d, logs %s", reports, got)
+	}
+}

@@ -20,7 +20,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/report"
 )
 
 func main() {
@@ -79,8 +78,7 @@ func run(args []string) error {
 		fmt.Println("Campfire worker configuration is valid.")
 		return nil
 	}
-	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "request_id", "webhook_failure"))
-	return supervisor.RunSQLite(job.WithObserver(ctx, job.LogEvents(nil)), db, processes...)
+	return supervisor.RunSQLite(job.WithLogging(ctx, nil, "webhook_failure"), db, processes...)
 }
 
 func trimCable(db *sql.DB) job.Poll {

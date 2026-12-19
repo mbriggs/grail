@@ -147,6 +147,7 @@ github.com/mbriggs/grail/migrate.TestRepeatedRevert
 github.com/mbriggs/grail/migrate.TestSQLiteTextVersion
 github.com/mbriggs/grail/migrate.TestRestoreLocation
 github.com/mbriggs/grail/migrate.TestToolDiagnostics
+github.com/mbriggs/grail/job.TestWithLogging
 github.com/mbriggs/grail/job.TestNestedRequestIDs
 github.com/mbriggs/grail/job.TestStoredValueArguments
 github.com/mbriggs/grail/job.TestZonedTime

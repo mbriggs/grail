@@ -3646,6 +3646,26 @@ and 143–145 KB). The second catalog walk only occurs at startup in a
 checkout. Build time remains unmeasured. TestNewApp exercised both
 engines and checked the SQLite worker outside the app directory.
 
+### D135. Configure worker logging once
+
+Active Job and Solid Queue install log subscribers at boot. Grail workers
+opt in with `job.WithLogging(ctx, logger)`. The same context carries job
+events and error reports. Campfire adds one field for webhook failures
+and Stockroom adds a receipt ID. Keep separate hooks for custom sinks.
+Preserve the report allowlist and keep job IDs, process IDs and attempts
+numeric in both streams. Stockroom’s JSON reader caught the previous type
+mismatch on a failed delivery. The logging test rejects the same mutation.
+
+The two applications drop three production lines including two imports. The password worker template drops two lines and
+166 bytes. Grail adds one function, 29 production lines and 29 unit test
+lines. There are no database calls. Two Go 1.27.5 arm64 JSON benchmark
+runs with a discard sink measured 560 bytes and three allocations per
+started event either way. A failure report went from 11 to 21 allocations
+at 3,593 bytes and from 3.4–3.5 to 3.9–4.6 μs. Preallocating attributes
+saved one allocation. Keep the conversion local to the failure path so
+general report fields retain their string types. Build time and artifact
+size changes remain unmeasured.
+
 ## Pending
 
 None.

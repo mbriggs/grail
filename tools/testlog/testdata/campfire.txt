@@ -3,7 +3,7 @@
 # Keep the original checks until the cutover audit resolves every difference.
 
 # Application behavior to compare on both engines
-internal/campfirepg.TestDirectConcurrency examples/campfire/chat.TestDirectRoomRace examples/campfire/chat.TestDirectLookup
+internal/campfirepg.TestDirectConcurrency examples/campfire/chat.TestDirectRoomRace examples/campfire/chat.TestDirectLookup examples/campfire/chat.TestDirectRoomOwner examples/campfire/web.TestStalePingSelection
 internal/campfirepg.TestAudioRanges examples/campfire/web.TestAttachmentAccess examples/campfire/chat.TestAudioPublication
 internal/campfirepg.TestWideImageDownload examples/campfire/web.TestMessageFiles
 internal/campfirepg.TestMessageScalarFields examples/campfire/web.TestMessageParameterShapes examples/campfire/web.TestOptionalAttachment
@@ -20,7 +20,7 @@ internal/campfirepg.TestTimelineRevalidation examples/campfire/web.TestMessageHi
 internal/campfirepg.TestMessageEditFrame examples/campfire/web.TestMessageEditFrame
 internal/campfirepg.TestMessageEditRollback examples/campfire/web.TestMessageEditRollback
 internal/campfirepg.TestRequestReport examples/campfire/web.TestRequestReport
-internal/campfirepg.TestInvolvementCommit examples/campfire/chat.TestInvolvementCommit
+internal/campfirepg.TestInvolvementCommit examples/campfire/chat.TestInvolvementCommit examples/campfire/web.TestInvolvementRace
 internal/campfirepg.TestRichMessageText examples/campfire/web.TestRichMessageText
 internal/campfirepg.TestMessageReachability examples/campfire/chat.TestMessageReachability examples/campfire/chat.TestHistoryCursorReads
 # Once accepts long Unicode terms. TestSearchLength rejects the prototype-only cap.

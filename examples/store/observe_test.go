@@ -17,7 +17,6 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -51,8 +50,7 @@ func TestRestockTrace(t *testing.T) {
 	if id == "" || id == page.Header().Get("X-Request-ID") || strings.Contains(id, "private") {
 		t.Fatal("missing, reused or client-supplied request ID")
 	}
-	worker := job.WithObserver(ctx, job.LogEvents(logger))
-	worker = report.WithSubscriber(worker, "trace", report.Log(logger, "request_id"))
+	worker := job.WithLogging(ctx, logger)
 	var jobID int64
 	deliveries := 0
 	m := inventory.RestockMailer{Origin: "https://shop.test", From: "alerts@example.org", Send: func(ctx context.Context, _ []byte) error {
@@ -91,6 +89,9 @@ func TestRestockTrace(t *testing.T) {
 			Attempt    int
 		}
 		check(t, json.Unmarshal(line, &event))
+		if event.Msg == "application error" && event.Job != jobID {
+			t.Fatalf("failure lost job ID %d: %s", jobID, line)
+		}
 		if event.Event == "claim" {
 			continue // The worker has not decoded the job yet.
 		}
@@ -103,7 +104,7 @@ func TestRestockTrace(t *testing.T) {
 		}
 		seen[fmt.Sprintf("%s/%d", key, event.Attempt)]++
 	}
-	for _, key := range []string{"request/0", "sql/0", "enqueue_all/0", "started/1", "sql/1", "application error/0", "retry_scheduled/1", "started/2", "sql/2", "completed/2"} {
+	for _, key := range []string{"request/0", "sql/0", "enqueue_all/0", "started/1", "sql/1", "application error/1", "retry_scheduled/1", "started/2", "sql/2", "completed/2"} {
 		if seen[key] == 0 {
 			t.Fatalf("missing %s in %v", key, seen)
 		}

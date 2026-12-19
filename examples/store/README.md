@@ -144,8 +144,8 @@ Edit and delete forms submit the integer lock_version. A stale version returns 4
 ### Failure reports
 
 A failed unsubscribe request logs the route pattern, keeping the token out
-of the request report. Worker reports select queue, attempt, job ID and
-operation. The optional external transport can return a provider diagnostic
+of the request report. The worker uses `job.WithLogging` for events and reports. It adds
+`receipt_id` to the standard job fields. The optional external transport can return a provider diagnostic
 containing the full message. Stockroom reduces it to a known error class
 before job handling, including when the transport panics. Wrap
 `inventory.ErrMailUnavailable` to request the provider retry policy.

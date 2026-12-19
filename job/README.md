@@ -1146,12 +1146,18 @@ Worker.Drain processes ready jobs serially and returns on the first error or a f
 
 ## Error reporting
 
-Attach a [subscriber](../report/README.md) to the worker context.
+Use one logger for job events and [error reports](../report/README.md).
+Pass nil for the default logger.
 
 ```go
-ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "job_id", "attempt", "operation", "process_id"))
-return worker.Run(ctx)
+return worker.Run(job.WithLogging(ctx, nil))
 ```
+
+Reports include queue, attempt, job ID, operation, process ID and request ID
+when present. Pass additional safe field names such as `"receipt_id"` after
+the logger to include them on any report in this context. This replaces the
+observer and the subscriber named `"log"`. For separate destinations use
+`job.WithObserver` and `report.WithSubscriber` directly.
 
 Set `Report: true` on a rule for handled warnings before a retry or explicit
 discard. An exhausted retry resolved by a terminal handler remains quiet.

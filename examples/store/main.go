@@ -19,7 +19,6 @@ import (
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	platform "github.com/mbriggs/grail/web"
 )
@@ -56,7 +55,7 @@ func run(args []string, out io.Writer) error {
 	}
 	defer db.Close()
 	if len(args) > 0 {
-		ctx := job.WithObserver(context.Background(), job.LogEvents(nil))
+		ctx := context.Background()
 		switch args[0] {
 		case "work", "worker", "workers":
 			return runWorker(ctx, db, args[0], nil)
@@ -116,7 +115,7 @@ func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 }
 
 func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport http.RoundTripper) error {
-	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "receipt_id", "request_id"))
+	ctx = job.WithLogging(ctx, nil, "receipt_id")
 	m, err := restockMailer(transport)
 	if err != nil {
 		return err

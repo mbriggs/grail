@@ -5902,6 +5902,15 @@ The [Rails probe](examples/campfire/testdata/grail_room_routes_test.rb)
 matched the standalone card to live delivery and history. Dropping boosts
 only on the standalone page failed TestMessageCards.
 
+Eleven required room, message, settings and reporting checks and 18
+counterparts passed under race. Rails passed 45 focused cases with 261
+assertions. TestDirectRoomOwner guards missing members. TestInvolvementRace
+checks that two tabs hiding a room publish one refresh. Keep both alongside
+the concurrent lookup and rollback checks. Preserve access checks before
+304, edit frame selection, error attribution and indexing after edits.
+Rails shares rendered cards. Retire the prototype’s viewer-specific validator
+and room-scoped search expectations.
+
 Seven required attachment checks and 12 counterparts passed under race.
 Rails passed 41 tests with 224 assertions covering messages, attachments,
 ranges and video. Keep exact byte ranges, original downloads when previews
