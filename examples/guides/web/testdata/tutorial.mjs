@@ -359,7 +359,7 @@ function checkStockView() {
 }
 
 async function checkValidation(page,serve) {
-  const [validate]=chapter("forms",1)
+  const [validate,model,translate]=chapter("forms",3)
   const file=join(shop,"domain/product.go")
   const source=readFileSync(file,"utf8")
   const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)
@@ -380,6 +380,24 @@ async function checkValidation(page,serve) {
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("5",{exact:true}).waitFor()
+  })
+  const controller=join(shop,"web/controllers/products_controller.go")
+  const original=readFileSync(controller,"utf8")
+  const localized=original.replace("import (","import (\n"+model)
+    .replace("if !f.Valid(in.Validate()) {",line=>line+"\n"+translate)
+  assert.ok(localized.includes(translate))
+  writeFileSync(controller,localized)
+  await withShop(serve,async products=>{
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText("Edit Product").click()
+    await page.getByLabel(/Inventory count/i).fill("-1")
+    await page.getByText("Save Product").click()
+    await page.getByText("Saisissez zéro ou plus.").waitFor()
+    await page.getByLabel("Name").fill("")
+    await page.getByText("Save Product").click()
+    await page.getByText("Name is required.").waitFor()
+    await page.getByText("Saisissez zéro ou plus.").waitFor()
   })
 }
 

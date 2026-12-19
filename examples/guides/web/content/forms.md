@@ -36,3 +36,28 @@ The form method binds the request and converts the count with `web.Integer`. A s
 ## Choose a different input shape {#input}
 
 For a form that edits generated columns, keep the scaffold’s typed column list. For a request with its own Go struct, use [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) to select explicitly tagged fields and [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
+
+## Translate one error {#translate}
+
+A seller asks for French instructions. Start with the negative count. Leave the rule in the domain and translate its code where the controller prepares the response.
+
+In `web/controllers/products_controller.go`, add this import.
+
+```go
+"github.com/mbriggs/grail/model"
+```
+
+Find `if !f.Valid(in.Validate()) {`. Insert the following as the first statement inside that block. Calling [Localize](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Localize) after validation lets the form rebuild its messages from the issues it just collected.
+
+```go
+f.Localize(func(issue model.Issue) string {
+	if issue.Field == domain.Products.InventoryCount.FieldName(nil) && issue.Code == "negative" {
+		return "Saisissez zéro ou plus."
+	}
+	return ""
+})
+```
+
+Restart the server and submit the invalid count again. Look for **Saisissez zéro ou plus.** Then clear the product name and resubmit. The name still gets its original English message. An empty translation falls back to the issue’s message.
+
+This exercise changes the copy for everyone. In a multilingual application, choose a supported language once per request. Give the form a translator for that language, translate labels and set the layout’s `lang` attribute too. Include the chosen language in [shared card keys](/guides/cards#sharing). Stockroom keeps its word choices in [a small locale package](https://github.com/mbriggs/grail/tree/main/examples/store/locale).
