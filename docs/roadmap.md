@@ -207,11 +207,9 @@ the finished application after cutover.
 - [x] Move password recovery under another parent with one declaration
   in [Campfire and a generated shop](research/campfire.md). Check forms,
   redirects and mailed links without constructing a router in the worker.
-- [ ] Compare the shared path declarations for Campfire invitations and
-  generated shop resets with Rails named helpers. Try changing a wildcard
-  and a parent path. Can Grail derive the worker link and HTTP pattern
-  from one declaration without importing controllers into jobs? Count what
-  authors still have to declare and test stale route removal (D126).
+- [x] Change the parent and wildcard for invitations and shop resets.
+  Compare [worker links and route declarations](research/campfire.md#worker-links-and-route-declarations)
+  and check that deleting a route takes effect with existing bindings.
 - [x] Compare assertions across the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb).
   The [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and

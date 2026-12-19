@@ -50,8 +50,8 @@ func (c cli) authentication(dir string, args []string) error {
 	if resets != nil {
 		mux.HandleFunc("GET "+newResetPath, resets.New)
 		mux.HandleFunc("POST "+resetPath, resets.Create)
-		mux.HandleFunc("GET "+resetPath+"/{token}/edit", resets.Edit)
-		mux.HandleFunc("PATCH "+resetPath+"/{token}", resets.Update)
+		mux.HandleFunc("GET "+resetMember+"/edit", resets.Edit)
+		mux.HandleFunc("PATCH "+resetMember, resets.Update)
 	}`)
 	if err != nil {
 		return err

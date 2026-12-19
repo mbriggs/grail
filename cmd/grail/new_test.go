@@ -252,6 +252,10 @@ func TestNewApp(t *testing.T) {
 				}
 			}
 			notice := command(bin, "g", "authentication")
+			if backend == "sqlite" {
+				// The edit link and PATCH must keep working after a wildcard rename.
+				edit("web/passwords.go", `const resetParam = "token"`, `const resetParam = "credential"`)
+			}
 			command(bin, "fmt", "--check", "web/templates/session", "web/templates/passwords", "domain/password_mailer")
 			if !bytes.Contains(notice, []byte("existing and new controllers embedding ApplicationController")) {
 				t.Fatal("missing access change warning", string(notice))

@@ -29,6 +29,7 @@ func (ApplicationHelper) SignInPath() string   { return paths.SignIn }
 func (*Sessions) NewPasswordResetPath() string { return paths.NewReset }
 
 const (
+	inviteParam                = "code"
 	editAccountPath            = paths.AccountPath + "/edit"
 	stylesResource             = paths.Account + "/custom_styles"
 	stylesPath                 = "/" + stylesResource
@@ -125,7 +126,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	registration := Registration{Access: access}
 	root.Resource("first_run", FirstRuns{registration}.actions())
 	invited := Invited{registration}
-	join := root.Resource(paths.Invitations+"/{code}", Users{invited}.actions())
+	join := root.Resource(paths.Invitations+"/{"+inviteParam+"}", Users{invited}.actions())
 	join.Resource(paths.EmailVerification, EmailVerifications{invited}.actions())
 
 	session := root.Resource(paths.Session, Sessions{access}.actions())

@@ -94,6 +94,29 @@ from 94,539,778 to 94,646,978 bytes with `-buildvcs=false`. Build time
 remains unmeasured. The extra calls let the browser, server and worker
 follow the same route change.
 
+### Worker links and route declarations
+
+Rails derives named helpers from `RouteSet`. Journey escapes each segment.
+The public path belongs to both processes. Only the server needs the
+wildcard name and the list of allowed methods.
+
+Renaming `code` to `invite` broke two Campfire tests with 404s. Renaming
+`token` to `credential` redirected the shop’s valid emailed link. Campfire
+now reads the code once in the invitation filter. Grail generates one
+wildcard name for the shop’s edit and update actions. The two changes
+cost two lines each. Both flows passed under race after moving to
+`/team/invitations` and `/identity/reset`. Removing only the shop’s PATCH
+registration changed the same form request from 303 to 404 without
+regenerating bindings. See [D125](../../DECISIONS.md#d125-keep-route-exposure-in-executable-application-code).
+
+A Go overlay tried a shared `route.Member` with a collection, parameter
+name and methods for the pattern, path and edit link. Both flows passed.
+It saved zero lines in Campfire and added one in the shop, plus 12 lines
+in a new package. The shop still needed absolute patterns for ServeMux
+and Campfire needed relative patterns for nested resources. Keep the
+shared path constants and explicit method selection. Revisit if more
+complex worker URLs require repeating segment order or escaping rules.
+
 ## Conversations
 
 | Change | Rails Campfire | Grail cost and decision |

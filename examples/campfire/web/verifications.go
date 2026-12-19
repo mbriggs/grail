@@ -29,7 +29,7 @@ func (c *Invited) verificationRequired() bool {
 
 func (c *EmailVerifications) ensureEnabled(context.Context) (web.Response, error) {
 	if !c.verificationRequired() {
-		return web.RedirectTo(paths.Join(c.Request.PathValue("code")), 302), nil
+		return web.RedirectTo(paths.Join(c.code), 302), nil
 	}
 	return nil, nil
 }
@@ -56,7 +56,7 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 	if !allowed {
 		return c.redirectAlert(target, "Too many requests. Try again in a few minutes.")
 	}
-	if err := accounts.RequestVerification(ctx, c.DB, r.PathValue("code"), address); err != nil {
+	if err := accounts.RequestVerification(ctx, c.DB, c.code, address); err != nil {
 		return nil, err
 	}
 	return c.redirectNotice(target, "Check your email for a link to finish signing up.")

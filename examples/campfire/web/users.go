@@ -47,14 +47,15 @@ func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response,
 
 func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 	c.Joining = true
-	page, err := accounts.JoinPage(ctx, c.DB, c.Request.PathValue("code"))
+	c.code = c.Request.PathValue(inviteParam)
+	page, err := accounts.JoinPage(ctx, c.DB, c.code)
 	c.Brand, c.Branding = page, page.Branding
 	return nil, err
 }
 
 func (c *Users) Create(ctx context.Context) (web.Response, error) {
 	return c.register(func(input accounts.Registration) (string, error) {
-		return c.MailLinks.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, input)
+		return c.MailLinks.Join(ctx, c.DB, c.code, c.token, input)
 	})
 }
 
@@ -68,7 +69,7 @@ func (c *Users) verifyEmail(context.Context) (web.Response, error) {
 		return web.RedirectTo(target, 302), nil
 	}
 	if len(tokens) == 1 {
-		c.VerifiedEmail = c.MailLinks.Address(c.Request.PathValue("code"), tokens[0])
+		c.VerifiedEmail = c.MailLinks.Address(c.code, tokens[0])
 		if c.VerifiedEmail != "" {
 			c.token = tokens[0]
 			return nil, nil

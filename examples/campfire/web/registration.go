@@ -14,7 +14,7 @@ import (
 type Registration struct {
 	Access
 	VerifiedEmail string
-	token         string
+	code, token   string
 }
 
 type registrationInput struct {
@@ -40,7 +40,7 @@ func userFields[T any](names ...string) params.Selection[T] {
 
 func (c *Registration) FormPath() string {
 	if c.token != "" {
-		return paths.VerifiedJoin(c.Request.PathValue("code"), c.token)
+		return paths.VerifiedJoin(c.code, c.token)
 	}
 	return c.Request.URL.EscapedPath()
 }
