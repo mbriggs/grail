@@ -70,6 +70,10 @@ func TestProductFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { db.Close() })
+		var limit int
+		if err := db.QueryRowContext(ctx, "PRAGMA journal_size_limit").Scan(&limit); err != nil || limit != 64<<20 {
+			t.Fatalf("retained journal limit = %d, %v", limit, err)
+		}
 		return db
 	}
 	a := open()

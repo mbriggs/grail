@@ -6,10 +6,10 @@ import (
 	"database/sql"
 	"embed"
 	"io/fs"
-	"net/url"
 	"path/filepath"
 
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 
@@ -29,17 +29,5 @@ func openFile(ctx context.Context, path string, scripts fs.FS) (*sql.DB, error) 
 	if err := runner.Migrate(ctx); err != nil {
 		return nil, err
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
-	opts := url.Values{"_pragma": {"busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)"}, "_txlock": {"immediate"}}
-	u.RawQuery = opts.Encode()
-	db, err := sql.Open("sqlite", u.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if err = db.PingContext(ctx); err != nil {
-		db.Close()
-		return nil, err
-	}
-	return db, nil
+	return sqlite.Open(ctx, path)
 }

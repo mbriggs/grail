@@ -25,7 +25,7 @@ p := inventory.Products
 mugs, err := p.Where(p.Name.Glob("Mug*")).Order(p.Name.Asc()).All(ctx, db)
 ```
 
-The generated finders, writes and relations accept a *sql.DB, *sql.Conn or *sql.Tx. Pass the transaction to every participating operation. The example limits each handle to one connection and configures foreign keys, WAL, a busy timeout and immediate writes.
+The generated finders, writes and relations accept a *sql.DB, *sql.Conn or *sql.Tx. Pass the transaction to every participating operation. After migrating each file, [Inventory and its label cache](products.go) call [sqlite.Open](../../record/sqlite/open.go). Grail configures foreign keys, WAL, a five-second busy timeout and immediate writes on each connection. Each pool starts with a one-connection limit.
 
 Pass [ProductInput.Update](inventory/product.go) a clean product loaded from
 the database. Put the proposed name and count in ProductInput. This keeps
