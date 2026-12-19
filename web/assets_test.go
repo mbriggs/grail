@@ -87,6 +87,26 @@ func TestAssetSnapshot(t *testing.T) {
 			t.Fatalf("%s: %d %q %v", test.target, w.Code, w.Body, w.Header())
 		}
 	}
+	// A browser may reach a different instance on each revalidation.
+	logical := "/assets/" + url.PathEscape(name)
+	var tag string
+	for _, tc := range []struct {
+		server http.Handler
+		status int
+		body   string
+	}{{old, 200, "a{}"}, {old, 304, ""}, {next, 200, "b{}"}, {next, 304, ""}} {
+		req := httptest.NewRequest("GET", logical, nil)
+		if tag != "" {
+			req.Header.Set("If-None-Match", tag)
+		}
+		w := httptest.NewRecorder()
+		tc.server.ServeHTTP(w, req)
+		got := w.Header().Get("ETag")
+		if w.Code != tc.status || w.Body.String() != tc.body || got == "" || (got == tag) != (tc.status == 304) {
+			t.Fatalf("revalidating %q: %d %q %q", tag, w.Code, got, w.Body)
+		}
+		tag = got
+	}
 	for _, target := range []string{first, "/assets/.env"} {
 		w := httptest.NewRecorder()
 		next.ServeHTTP(w, httptest.NewRequest("GET", target, nil))

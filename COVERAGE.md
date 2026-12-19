@@ -8756,6 +8756,13 @@ and passed alone with the same binary and timeout.
 
 ### Campfire history access and revalidation
 
+Eight required web checks and 15 counterparts passed under race. Rails
+passed 41 route, profile and sidebar tests with 276 assertions. Keep the
+page and cookie staging failure, snapshot and route precedence cases.
+TestAssetSnapshot now sends a real validator between two builds at one
+logical URL. Forcing a constant tag returned 304 for changed CSS and
+failed the test. This guarantee lives in `web` after fixture removal.
+
 TestHistoryAccess checks active membership in all five history snapshots.
 [Rails Campfire](examples/campfire/testdata/grail_room_routes_test.rb) and
 TestMessageCards reuse the author's ETag for a second member, refresh

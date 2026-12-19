@@ -192,14 +192,15 @@ application after cutover.
   attachment checks with Rails. Review direct room creation, settings,
   worker and HTTP reports, history, edits, visibility changes, rich text
   and message access. Verify room administration, cleanup, retention,
-  rejoining, navigation and visibility. Keep all 37 checks running
-  through cutover.
+  rejoining, navigation and visibility. Compare asset deployment, profile
+  rendering, history reloads, permalinks and route selection. Keep all
+  45 checks running through cutover.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
   [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
-  Review the remaining 31 of the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt).
+  Review the remaining 23 of the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt).
   Compare their assertions with Rails Campfire
   before deletion. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.
