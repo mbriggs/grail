@@ -102,7 +102,7 @@ func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
 	}
 	part, ok := web.SingleFile(c.Request, "portrait", photos.MaxBytes)
 	if !ok || part == nil {
-		return web.Head(400), nil
+		return web.RenderText("Choose one image up to 1 MiB.", 400), nil
 	}
 	f, err := part.Open()
 	if err != nil {
@@ -116,7 +116,7 @@ func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
 	defer root.Close()
 	key, err := photos.Store(storage.Disk{Root: root}, f)
 	if errors.Is(err, storage.ErrInvalidUpload) {
-		return web.Head(422), nil
+		return web.RenderText("Choose a readable image. Your portrait is unchanged.", 422), nil
 	}
 	if err != nil {
 		return nil, err
@@ -214,6 +214,10 @@ file to get 422 and verify that the first image is intact. A request
 over the multipart limit returns 413 before the controller runs. A file
 over 1 MiB that fits inside that request limit gets 400 from the action.
 
+## Resume a download {#ranges}
+
+From the signed-in browser, request `/portrait` with `Range: bytes=0-7`. The server returns 206 and the eight bytes of the PNG signature. The `Content-Range` header gives the total size. An original downloads as an attachment even if its filename suggests an image. Request two ranges together and the server returns 416. Grail accepts one range per request.
+
 ## Plan cleanup {#cleanup}
 
-Publishing the files and committing the user row are separate operations. A failed save or a replacement can leave an unused directory. The sample leaves those directories in place. Before deploying, decide how long an upload may be in flight and how to exclude concurrent attachments. Only remove a key after checking every reference under that exclusion. See [Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) for the callback contract.
+Publishing the files and committing the user row are separate operations. A failed save or a replacement can leave an unused directory. Try [reclaiming unused portraits](/guides/portrait-cleanup) in a temporary directory. Before deploying, decide how long an upload may be in flight and how to exclude concurrent attachments. Only remove a key after checking every reference under that exclusion. See [Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) for the callback contract.
