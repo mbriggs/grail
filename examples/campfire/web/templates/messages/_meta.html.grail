@@ -1,5 +1,5 @@
 <message-meta>
-	<a class="message__avatar" href="/users/{{ data.CreatorID }}" data-turbo-frame="_top" title="{{ view.UserTitle(data.Author, data.AuthorBio) }}" aria-label="Profile of {{ data.Author }}">
+	<a class="message__avatar" href="{{ view.UserPath(data.CreatorID) }}" data-turbo-frame="_top" title="{{ view.UserTitle(data.Author, data.AuthorBio) }}" aria-label="Profile of {{ data.Author }}">
 		<img width="36" height="36" loading="lazy" src="{{ data.Avatar }}" alt="">
 	</a>
 	<strong class="message__author" title="{{ view.UserTitle(data.Author, data.AuthorBio) }}">{{ data.Author }}</strong>

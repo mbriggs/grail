@@ -497,7 +497,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
   async function renderRooms(current) {
     let list
     try {
-      const response = await fetch("/users/me/sidebar", {signal:connection.signal, cache:"no-cache"})
+      const response = await fetch(rooms.dataset.sidebar, {signal:connection.signal, cache:"no-cache"})
       if (current !== revision || signal.aborted) return
       if (response.redirected) return location.reload()
       if (!response.ok) throw new Error("Sidebar unavailable")

@@ -50,6 +50,19 @@ func (ApplicationHelper) JoinCodePath() string    { return "/" + joinCodeResourc
 func (ApplicationHelper) NewImportPath() string   { return importPaths.New() }
 func (*Imports) ImportsPath() string              { return string(importPaths) }
 
+const (
+	profileResource   = "profile"
+	profilePath       = "/" + paths.Me + "/" + profileResource
+	sidebarResource   = "sidebar"
+	testNotifications = "test_notifications"
+	banResource       = "ban"
+)
+
+func (ApplicationHelper) UserPath(id int64) string { return web.Paths(paths.UsersPath).Show(id) }
+func (ApplicationHelper) ProfilePath() string      { return profilePath }
+func (ApplicationHelper) SidebarPath() string      { return "/" + paths.Me + "/" + sidebarResource }
+func (ApplicationHelper) PushPath() string         { return paths.SubscriptionsPath }
+
 const boostParent = "messages"
 const boostResource = "boosts"
 
@@ -123,14 +136,14 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
 
-	me := root.Scope("users/me")
-	me.Resource("sidebar", Sidebars{base}.actions())
-	me.Resource("profile", Profiles{base}.actions())
-	devices := me.Resources("push_subscriptions", "id", PushSubscriptions{base, r.pushLookup}.actions())
-	devices.Resource("test_notifications", TestNotifications{base}.actions())
+	me := root.Scope(paths.Me)
+	me.Resource(sidebarResource, Sidebars{base}.actions())
+	me.Resource(profileResource, Profiles{base}.actions())
+	devices := me.Resources(paths.Subscriptions, "id", PushSubscriptions{base, r.pushLookup}.actions())
+	devices.Resource(testNotifications, TestNotifications{base}.actions())
 	avatars := Avatars{base}.actions()
-	me.Resource("avatar", web.Actions{Destroy: avatars.Destroy})
-	public.HandleFunc("GET /users/{token}/avatar", avatars.Show)
+	me.Resource(paths.Avatar, web.Actions{Destroy: avatars.Destroy})
+	public.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
 
 	account := Account{base}.actions()
 	root.Resource(paths.Account, web.Actions{Edit: account.Edit, Update: account.Update})
@@ -151,8 +164,8 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	public.HandleFunc("GET "+paths.LogoPath, logos.Show)
 	people := People{ApplicationController: base}.actions()
 	root.Resources(peopleResource, "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})
-	users := root.Resources("users", "id", web.Actions{Show: people.Show})
-	users.Resource("ban", Bans{base}.actions())
+	users := root.Resources(paths.Users, "id", web.Actions{Show: people.Show})
+	users.Resource(banResource, Bans{base}.actions())
 
 	searches := Searches{base}.actions()
 	root.Resources("searches", "id", searches).Collection("DELETE", "clear", searches.Custom("Clear"))

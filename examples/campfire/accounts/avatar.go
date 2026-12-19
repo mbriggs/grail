@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"time"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage/webp"
@@ -57,9 +58,9 @@ func (p AvatarPaths) Path(id int64, name string, version sql.NullInt64) (string,
 		return "", err
 	}
 	if version.Valid {
-		return fmt.Sprintf("/users/%s/avatar?v=p%x", token, version.Int64), nil
+		return fmt.Sprintf("%s?v=p%x", paths.AvatarPath(token), version.Int64), nil
 	}
-	return fmt.Sprintf("/users/%s/avatar?v=i%x", token, crc32.ChecksumIEEE([]byte(name))), nil
+	return fmt.Sprintf("%s?v=i%x", paths.AvatarPath(token), crc32.ChecksumIEEE([]byte(name))), nil
 }
 
 type Portrait struct {

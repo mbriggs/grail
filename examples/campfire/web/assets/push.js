@@ -5,7 +5,7 @@ connect()
 function connect() {
   const script = document.querySelector("[data-push-session]")
   if (!script) return
-  const {pushSession, token} = script.dataset
+  const {pushSession, subscriptions, token} = script.dataset
   const bell = document.getElementById("subscribe")
   const seen = matchMedia("(display-mode: standalone)").matches ?
     "notifications-pwa-first-run-seen" : "notifications-first-run-seen"
@@ -20,7 +20,7 @@ function connect() {
 
   async function register(subscription) {
     const {endpoint, keys} = subscription.toJSON()
-    const response = await fetch("/users/me/push_subscriptions", {
+    const response = await fetch(subscriptions, {
       method: "POST", redirect: "error",
       headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
       body: JSON.stringify({push_subscription: {endpoint, p256dh_key: keys.p256dh, auth_key: keys.auth}})

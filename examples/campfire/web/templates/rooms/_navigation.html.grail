@@ -6,7 +6,7 @@
 <aside id="room-menu">
 	<turbo-frame id="ping-picker" target="_top"></turbo-frame>
 	{% render "shared/form", view.Submission(view.DirectRoomsPath(), "POST") do %}
-		<nav aria-label="Rooms" id="rooms">
+		<nav aria-label="Rooms" id="rooms" data-sidebar="{{ view.SidebarPath() }}">
 			<section id="pings" aria-label="Pings">
 				<a id="new-ping" href="{{ view.NewDirectRoomPath() }}" data-turbo="true" data-turbo-frame="ping-picker" data-turbo-prefetch="false" aria-label="New Ping">
 					<img src="/assets/messages-add.svg" width="20" height="20" alt="">
@@ -22,7 +22,7 @@
 	{% end %}
 	<footer>
 		<a href="{{ view.PeoplePath() }}">People</a>
-		<a href="/users/me/profile">Edit profile</a>
+		<a href="{{ view.ProfilePath() }}">Edit profile</a>
 		<a href="{{ view.EditAccountPath() }}">Invite people</a>
 	</footer>
 </aside>

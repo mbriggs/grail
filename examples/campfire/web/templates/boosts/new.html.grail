@@ -1,6 +1,6 @@
 <turbo-frame id="new_boost_message_{{ data.MessageID }}">
 	<form action="{{ view.Paths }}" method="post" class="boost-form" data-turbo-frame="boosting_message_{{ data.MessageID }}">
-		<a href="/users/{{ data.BoosterID }}" data-turbo-frame="_top" title="{{ view.UserTitle(data.Name, data.Bio) }}">
+		<a href="{{ view.UserPath(data.BoosterID) }}" data-turbo-frame="_top" title="{{ view.UserTitle(data.Name, data.Bio) }}">
 			<img width="20" height="20" src="{{ data.Avatar }}" alt="{{ data.Name }}">
 		</a>
 		<input aria-label="Add a boost" name="boost[content]" autofocus required maxlength="16" pattern="\S.{0,15}" title="Start with a non-space character and use up to 16 characters." autocomplete="off" autocorrect="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="boost_prompt_menu_{{ data.MessageID }}">

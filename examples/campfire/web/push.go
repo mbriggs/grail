@@ -16,12 +16,10 @@ type PushSubscriptions struct {
 	lookup accounts.LookupIP
 }
 
-const pushPath = "/users/me/push_subscriptions"
-
 var pushFields = params.Permit(accounts.PushSubscriptions.Endpoint, accounts.PushSubscriptions.P256dhKey, accounts.PushSubscriptions.AuthKey).Must()
 
 func (c PushSubscriptions) actions() web.Actions {
-	c.Paths, c.Heading = pushPath, "Push Notification Subscriptions"
+	c.Paths, c.Heading = web.Paths(c.PushPath()), "Push Notification Subscriptions"
 	index := web.Page("push_subscriptions/index", (*PushSubscriptions).Index)
 	c.Views = loadViews(index)
 	return web.BindActions(c, web.Methods[*PushSubscriptions]{Index: index.Run, Create: (*PushSubscriptions).Create, Destroy: (*PushSubscriptions).Destroy})
@@ -68,11 +66,11 @@ func (c *PushSubscriptions) Destroy(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	_, err = accounts.Devices(c.UserID).Where(accounts.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
-	return c.Redirect(pushPath), err
+	return c.Redirect(c.PushPath()), err
 }
 
 func (c *PushSubscriptions) TestPath(id int64) string {
-	return c.Paths.Show(id) + "/test_notifications"
+	return c.Paths.Show(id) + "/" + testNotifications
 }
 
 type TestNotifications struct{ ApplicationController }
@@ -86,5 +84,5 @@ func (c *TestNotifications) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.Redirect(pushPath), chat.TestNotification(ctx, c.DB, c.UserID, id)
+	return c.Redirect(c.PushPath()), chat.TestNotification(ctx, c.DB, c.UserID, id)
 }

@@ -21,7 +21,7 @@
 		{% render "shared/notice", data.Notice %}
 		{% render "shared/photo", data.AvatarControl() %}
 	</turbo-frame>
-	{% render "shared/form", view.Submission("/users/me/profile", "PATCH") do %}
+	{% render "shared/form", view.Submission(view.ProfilePath(), "PATCH") do %}
 		<div class="flex flex-column gap">
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.NameHelp() %}
@@ -62,7 +62,7 @@
 			{% render "shared/save", "Save profile" %}
 		</div>
 	{% end %}
-	<a href="/users/me/push_subscriptions">Push notification subscriptions</a>
+	<a href="{{ view.PushPath() }}">Push notification subscriptions</a>
 	<div class="margin-block pad-inline pad-block fill-shade border-radius">
 		<menu role="list" aria-label="Room notifications" class="flex flex-column gap margin-none pad">
 			{% for room in data.Shared %}{% render "membership", room %}{% end %}

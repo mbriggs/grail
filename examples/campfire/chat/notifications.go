@@ -221,6 +221,6 @@ func (j pushJob) test(ctx context.Context, db sqlite.DB) (pushBatch, error) {
 	b.notice.Title = "Campfire Test"
 	b.notice.Options.Body = rand.Text()
 	b.notice.Options.Icon = paths.LogoPath
-	b.notice.Options.Data.Path = "/users/me/push_subscriptions"
+	b.notice.Options.Data.Path = paths.SubscriptionsPath
 	return b, nil
 }

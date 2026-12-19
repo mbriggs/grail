@@ -7,11 +7,10 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
-
-const profilePath = "/users/me/profile"
 
 type Profiles struct{ ApplicationController }
 type profilePage struct {
@@ -54,7 +53,7 @@ func (p profilePage) AvatarControl() photoControl {
 	control := photoControl{Action: profilePath, Field: "user[avatar]", Label: "Avatar", Source: p.AvatarPath, Alt: "Initials"}
 	if p.Avatar {
 		control.Alt = "Your avatar"
-		control.Delete = "/users/me/avatar"
+		control.Delete = paths.AvatarPath("me")
 		control.Remove = "Remove avatar"
 	}
 	return control

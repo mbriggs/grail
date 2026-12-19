@@ -403,7 +403,7 @@ func mention(id, label string, avatar inlineImage, link bool) template.HTML {
 	id, label = template.HTMLEscapeString(id), template.HTMLEscapeString(label)
 	image := `<img src="` + template.HTMLEscapeString(avatar.src) + `" alt="" width="18" height="18">`
 	if link {
-		image = `<a href="/users/` + id + `" title="` + template.HTMLEscapeString(avatar.title) + `" aria-label="Profile of ` + label + `">` + image + `</a>`
+		image = `<a href="` + paths.UsersPath + "/" + id + `" title="` + template.HTMLEscapeString(avatar.title) + `" aria-label="Profile of ` + label + `">` + image + `</a>`
 	}
 	return template.HTML(`<span class="mention" data-mention="` + id + `">` + image + label + `</span>`)
 }

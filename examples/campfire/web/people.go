@@ -79,7 +79,7 @@ func (c *People) Destroy(ctx context.Context) (web.Response, error) {
 	return c.moderated(editAccountPath, accounts.Deactivate(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
-func (c *People) BanPath(id int64) string { return web.Paths("/users").Show(id) + "/ban" }
+func (c *People) BanPath(id int64) string { return c.UserPath(id) + "/" + banResource }
 
 type Bans struct{ ApplicationController }
 
@@ -100,7 +100,7 @@ func (c *Bans) Destroy(ctx context.Context) (web.Response, error) { return c.set
 
 func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
 	err := accounts.SetBan(ctx, c.DB, c.UserID, c.ResourceID, ban)
-	return c.moderated(web.Paths("/users").Show(c.ResourceID), err)
+	return c.moderated(c.UserPath(c.ResourceID), err)
 }
 
 func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {

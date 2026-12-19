@@ -1,6 +1,6 @@
 {% render "shared/back", view.BackPath("/") %}
 {% view.Append("nav") do %}
-	{% if data.Self %}<a class="btn" href="/users/me/profile" referrerpolicy="same-origin"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">Edit my profile</span></a>{% end %}
+	{% if data.Self %}<a class="btn" href="{{ view.ProfilePath() }}" referrerpolicy="same-origin"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">Edit my profile</span></a>{% end %}
 {% end %}
 <section class="panel txt-align-center">
 	<div class="flex flex-column gap{% if data.Banned %} banned{% end %}">
