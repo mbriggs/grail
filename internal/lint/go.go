@@ -48,6 +48,7 @@ func (src Source) Check(domain bool) error {
 	}
 	c := checker{file: src.File, files: src.Files, info: src.Info, path: src.Path}
 	pkg := src.File.Name.Name
+	c.controllers(src.Filename)
 	if matchesRole(src.Path, pkg, webRole) {
 		checkSQL(c.file, c.info, c.report)
 	}

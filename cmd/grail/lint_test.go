@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/lint"
 )
 
 func TestLint(t *testing.T) {
@@ -177,5 +179,46 @@ func notify(client *h.Client) {}`,
 	err := c.run(t.Context(), []string{"lint", "billing/pay.go"})
 	if err == nil || strings.Count(err.Error(), "[domain-dependency]") != 2 {
 		t.Fatalf("want controller import and request parameter diagnostics, got %v", err)
+	}
+}
+
+func TestLintControllerLayout(t *testing.T) {
+	// Overlay a small application in this module so controller identity
+	// comes from the real web package, including across package boundaries.
+	base, err := filepath.Abs("testdata/layout/web/controllers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources []lint.Source
+	overlay := map[string][]byte{}
+	for name, code := range map[string]string{
+		"application_controller.go": `package controllers
+import framework "github.com/mbriggs/grail/web"
+type ApplicationController struct { framework.Controller }`,
+		"users/avatars_controller.go": `package users
+import "github.com/mbriggs/grail/cmd/grail/testdata/layout/web/controllers"
+type BansController struct { controllers.ApplicationController }
+type AvatarsController struct { controllers.ApplicationController }
+func (*AvatarsController) Show() {}
+type avatarInput struct{}
+type NetworkController struct{}
+type Profiles struct { controllers.ApplicationController }`,
+		"users/helpers.go": `package users
+func (AvatarsController) Destroy() {}
+func (*avatarInput) Name() {}
+func (*NetworkController) Reset() {}`,
+	} {
+		path := filepath.Join(base, name)
+		overlay[path] = []byte(code)
+		sources = append(sources, lint.Source{Path: name, Filename: path, Data: overlay[path]})
+	}
+	err = lintGo(sources, overlay)
+	if err == nil || strings.Count(err.Error(), "[controller-layout]") != 3 {
+		t.Fatalf("expected three controller layout errors, got %v", err)
+	}
+	for _, want := range []string{"bans_controller.go", "ProfilesController", "AvatarsController.Destroy"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %s in %v", want, err)
+		}
 	}
 }

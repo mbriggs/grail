@@ -1,0 +1,73 @@
+package lint
+
+import (
+	"go/ast"
+	"go/types"
+	"path/filepath"
+	"strings"
+
+	"github.com/mbriggs/grail/internal/naming"
+)
+
+// Check the same promoted method required by web.controller. A helper or
+// unrelated type can have a Controller suffix without being a Grail controller.
+func isController(t types.Type) bool {
+	if _, ok := t.(*types.Named); !ok {
+		return false
+	}
+	for method := range types.NewMethodSet(types.NewPointer(t)).Methods() {
+		fn := method.Obj()
+		if fn.Name() == "setRequest" && fn.Pkg() != nil && fn.Pkg().Path() == "github.com/mbriggs/grail/web" {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *checker) controllers(filename string) {
+	if c.info == nil || !strings.Contains("/"+filepath.ToSlash(filepath.Clean(filename)), "/web/controllers/") {
+		return
+	}
+	claimed := false
+	for _, decl := range c.file.Decls {
+		switch d := decl.(type) {
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				ts, ok := spec.(*ast.TypeSpec)
+				if !ok || ts.Assign.IsValid() || !isController(c.info.TypeOf(ts.Name)) {
+					continue
+				}
+				name := ts.Name.Name
+				want := name
+				if !strings.HasSuffix(name, "Controller") {
+					want += "Controller"
+				}
+				file := naming.Snake(want) + ".go"
+				if want != name || filepath.Base(filename) != file || claimed {
+					c.report(ts.Pos(), "[controller-layout] declare "+want+" in its own file "+file)
+				} else {
+					claimed = true
+				}
+			}
+		case *ast.FuncDecl:
+			c.controllerMethod(d)
+		}
+	}
+}
+
+func (c *checker) controllerMethod(d *ast.FuncDecl) {
+	if d.Recv == nil || len(d.Recv.List) == 0 {
+		return
+	}
+	t := c.info.TypeOf(d.Recv.List[0].Type)
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	named, ok := t.(*types.Named)
+	if !ok || c.files.File(named.Obj().Pos()) == c.files.File(d.Pos()) || !isController(named) {
+		return
+	}
+	obj := named.Obj()
+	file := filepath.Base(c.files.PositionFor(obj.Pos(), false).Filename)
+	c.report(d.Name.Pos(), "[controller-layout] move "+obj.Name()+"."+d.Name.Name+" to "+file)
+}
