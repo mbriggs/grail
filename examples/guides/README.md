@@ -12,7 +12,10 @@ editing Markdown, templates or assets. Restart after changing Go.
    when editing the heading. Link to other guides with root-relative URLs.
 3. Add the slug and section to [chapters](web/catalog.go). The list controls
    navigation, search results, the sitemap and reading order.
-4. Run `go test ./...`. For the browser walkthrough, set `GRAIL_PLAYWRIGHT`
+4. Give each fenced example a check in [the walkthrough](web/testdata/tutorial.mjs).
+   Use `chapter(slug, count)` to read the rendered blocks in order.
+   The walkthrough rejects an untested chapter or a changed block count.
+5. Run `go test ./...`. For the browser walkthrough, set `GRAIL_PLAYWRIGHT`
    to the installed Playwright module path and run
    `go test -count=1 -v ./web -run '^TestBrowserTutorial$'`. Supply
    `GRAIL_TEST_URL` for a dedicated PostgreSQL test server with database

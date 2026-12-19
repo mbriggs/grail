@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 export async function readSite(browser, origin) {
   const page = await browser.newPage({colorScheme:"dark"})
   page.setDefaultTimeout(6000)
+  const examples = new Map()
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
   assert.equal((await page.request.get(origin+"/up")).status(),200)
@@ -15,6 +16,8 @@ export async function readSite(browser, origin) {
     assert.equal(await page.locator("h1").count(),1,path)
     assert.equal(await page.locator("html").getAttribute("data-theme"),"dark",path)
     assert.equal(await page.locator("pre code:not(.hljs)").count(),0,path)
+    const blocks = await page.locator("article pre code").allTextContents()
+    if (blocks.length) examples.set(path,blocks)
     for (const width of [320,360,768,1280]) {
       await page.setViewportSize({width,height:800})
       assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),path+" at "+width)
@@ -45,4 +48,5 @@ export async function readSite(browser, origin) {
   await page.locator('details a[href="#low-stock"]').click()
   await page.waitForURL("**#low-stock")
   await page.close()
+  return examples
 }

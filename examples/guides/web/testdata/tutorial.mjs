@@ -12,7 +12,17 @@ import {createInterface} from "node:readline"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
-let origin
+let origin, examples
+
+// Adding a fenced example also requires adding a check for it.
+function chapter(slug,count) {
+  const path="/guides/"+slug
+  const blocks=examples.get(path)
+  assert.equal(blocks?.length,count,path+" code blocks")
+  examples.delete(path)
+  return blocks
+}
+
 const root = resolve("../../..")
 const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(root).digest("hex").slice(0,16))
 const shop = join(workspace,"shop")
@@ -41,9 +51,9 @@ async function tutorial(page) {
   const copy=page.getByRole("button",{name:"Copy",exact:true}).first()
   await copy.click()
   await page.getByRole("button",{name:"Copied"}).waitFor()
-  const blocks=await page.locator("article pre code").allTextContents()
+  const blocks=chapter("getting-started",7)
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),blocks[0])
-  assert.equal(blocks.length,7)
+  assert.equal(blocks[0].trim(),"git clone https://github.com/mbriggs/grail.git\ncd grail")
   const [,create,generate,prepare,serve,edit,verify]=blocks
   // Use the current checkout and isolate only the destination directory.
   run(root,create.replaceAll(" ../shop",' "$SHOP"'))
@@ -67,15 +77,13 @@ async function tutorial(page) {
   })
   await checkValidation(page,serve)
   run(shop,verify)
-  await page.goto(origin+"/guides/queries")
-  const [index, low, lowTest, runLow] = await page.locator("article pre code").allTextContents()
+  const [index, low, lowTest, runLow] = chapter("queries",4)
   const controller = readFileSync(join(shop,"web/controllers/products_controller.go"),"utf8")
   assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
   writeFileSync(join(shop,"domain/low.go"),low)
   writeFileSync(join(shop,"domain/low_test.go"),lowTest)
   run(shop,runLow)
-  await page.goto(origin+"/guides/migrations")
-  const [migration, apply, postgres] = await page.locator("article pre code").allTextContents()
+  const [migration, apply, postgres] = chapter("migrations",3)
   run(shop,migration+apply)
   assert.match(readFileSync(join(shop,"domain/records.gen.go"),"utf8"),/Shelf\s+\*string/)
   if (process.env.GRAIL_TEST_URL) {
@@ -87,17 +95,18 @@ async function tutorial(page) {
     assert.ok(!script.includes("postgres:///"))
     run(root,script)
   }
-  await page.goto(origin+"/guides/templates")
-  const partial = await page.locator("article pre code").last().textContent()
+  const [name,partial]=chapter("templates",2)
+  assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
   await checkSessions(page,serve)
   const password=await checkPasswordMail(page)
   await checkPortrait(page,serve,password)
-  await page.goto(origin+"/guides/restocks")
-  const [sale,saleTest,runSale]=await page.locator("article pre code").allTextContents()
+  const [sale,saleTest,runSale]=chapter("restocks",3)
   writeFileSync(join(shop,"domain/sale.go"),sale)
   writeFileSync(join(shop,"domain/sale_test.go"),saleTest)
   run(shop,runSale)
   assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
+  const [single,all]=chapter("testing",2)
+  run(shop,single+all)
 }
 
 try {
@@ -106,11 +115,12 @@ try {
     execFileSync("go",["build","-o",join(workspace,"guides"),".."],{stdio:"inherit"})
     await withServer("exec ./guides",async address=>{
       origin=address
-      await readSite(browser,origin)
+      examples=await readSite(browser,origin)
       const page=await browser.newPage({colorScheme:"light",permissions:["clipboard-write","clipboard-read"]})
       page.setDefaultTimeout(6000)
       process.env.SHOP=shop
       await tutorial(page)
+      assert.deepEqual([...examples.keys()],[],"untested guide examples")
     },workspace,{...process.env,GRAIL_RELOAD_VIEWS:"0",GRAIL_ENV:"production"})
   } finally {rmSync(workspace,{recursive:true})}
 } finally {await browser.close()}
@@ -137,8 +147,7 @@ async function withServer(script,visit,cwd,env) {
 }
 
 async function checkValidation(page,serve) {
-  await page.goto(origin+"/guides/forms")
-  const validate=await page.locator("article pre code").textContent()
+  const [validate]=chapter("forms",1)
   const file=join(shop,"domain/product.go")
   const source=readFileSync(file,"utf8")
   const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)
@@ -163,8 +172,7 @@ async function checkValidation(page,serve) {
 }
 
 async function checkSessions(page,serve) {
-  await page.goto(origin+"/guides/authentication")
-  const [install,preparePG,tests,createUser,filters]=await page.locator("article pre code").allTextContents()
+  const [install,preparePG,tests,createUser,filters]=chapter("authentication",5)
   const password="shop test passphrase"
   async function signIn() {
     await page.getByLabel("Email address").fill("seller@example.org")
@@ -215,8 +223,7 @@ async function checkSessions(page,serve) {
 }
 
 async function checkPasswordMail(page) {
-  await page.goto(origin+"/guides/password-reset")
-  const [settings,server]=await page.locator("article pre code").allTextContents()
+  const [settings,server]=chapter("password-reset",2)
   const updated="updated shop passphrase"
   const outbox=join(workspace,"mail")
   mkdirSync(outbox,{mode:0o700})
@@ -253,8 +260,7 @@ async function checkPasswordMail(page) {
 }
 
 async function checkPortrait(page,serve,password) {
-  await page.goto(origin+"/guides/portrait")
-  const [migrate,store,controller,route,limits,form,check]=await page.locator("article pre code").allTextContents()
+  const [migrate,store,controller,route,limits,form,check]=chapter("portrait",7)
   run(shop,migrate)
   for (const [dir,name,body] of [["photos","store.go",store],["web/controllers/users","portrait_controller.go",controller]]) {
     mkdirSync(join(shop,dir))
