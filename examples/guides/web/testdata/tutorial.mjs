@@ -133,6 +133,7 @@ async function tutorial(page) {
   run(shop,verifyCard)
   assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
   await checkSessions(page,serve)
+  await checkDeployment(page)
   checkNestedRoutes()
   const password=await checkPasswordMail(page)
   await checkPortrait(page,serve,password)
@@ -423,6 +424,40 @@ async function checkSessions(page,serve) {
     await page.getByText("Edit Product").click()
     await page.getByLabel("Email address").waitFor()
   })
+}
+
+async function checkDeployment(page) {
+  const [build,sqlite,worker,conflict,server]=chapter("deployment",5)
+  for (const app of shops) {
+    const env=shopEnv(app)
+    const target=app===shop?"shop-build":"pgshop-build"
+    run(app,build.replaceAll("../shop-build","../"+target),env)
+    const settings=(app===shop?sqlite:"")+worker.replace("../shop-build","../"+target)
+    const bad=spawnSync("sh",["-ec",settings+conflict],{cwd:app,env,encoding:"utf8"})
+    assert.equal(bad.status,1,bad.stderr)
+    assert.match(bad.stdout,/Password worker configuration is valid/)
+    assert.match(bad.stderr,/choose either RESET_OUTBOX or SMTP_ADDRESS/)
+    const start=server.replace("127.0.0.1:3000","127.0.0.1:0").replace("./server","exec ./server")
+    await withServer(settings+start,async origin=>{
+      assert.equal((await page.request.get(origin+"/up")).status(),200)
+      await page.goto(origin+"/session/new")
+      await page.getByLabel("Email address").fill("seller@example.org")
+      await page.getByLabel("Password").fill("shop test passphrase")
+      await page.getByRole("button",{name:"Sign in"}).click()
+      await page.goto(origin+"/products")
+      await page.getByText("Enamel mug").waitFor()
+      await page.goto(origin+"/session")
+      await page.getByRole("button",{name:"Sign out"}).click()
+      await page.getByLabel("Email address").waitFor()
+    },app,env)
+    const proxy=start.replace("unset GRAIL_TRUSTED_PROXIES","export GRAIL_TRUSTED_PROXIES=127.0.0.1/32")
+    await withServer(settings+proxy,async origin=>{
+      assert.equal((await page.request.get(origin+"/up")).status(),200)
+      assert.equal((await page.request.get(origin+"/session/new")).status(),400)
+      const headers={"X-Forwarded-Proto":"https","X-Forwarded-For":"192.0.2.12"}
+      assert.equal((await page.request.get(origin+"/session/new",{headers})).status(),200)
+    },app,env)
+  }
 }
 
 async function checkPasswordMail(page) {

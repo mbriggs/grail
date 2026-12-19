@@ -263,8 +263,9 @@ To trace a reset, match the POST response's `X-Request-ID` to
 In `web/routes.go`, keep `web.RequestIDs`
 outside `web.ReportErrors` so error reports include the ID.
 
-For production replace the [local file callback](../../mailer/README.md#local-file-delivery) in `cmd/passwords/main.go`
-with your mail provider. Use `message.ID` for retry deduplication. Keep
+For SMTP, unset `RESET_OUTBOX`, set `SMTP_ADDRESS` to the relay host and
+[check the compiled worker](../../examples/guides/web/content/deployment.md).
+The generated worker already supports STARTTLS and implicit TLS. Use `message.ID` for retry deduplication. Keep
 reset URLs out of access logs. Edit the two templates in
 `domain/password_mailer/` for the default domain package. Links expire
 15 minutes after the delivery attempt. A successful password change

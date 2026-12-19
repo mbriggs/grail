@@ -18,7 +18,7 @@ the API page does not count as a guide.
 | Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a WebP poster. |
 | Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Verify fragment invalidation. Coordinate a cold miss, exercise TTL, capacity, counters, sharding, encryption and database failure. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
-| Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, configure proxies, deploy web and workers, restore SQLite and PostgreSQL stock (verified) and rehearse an upgrade. |
+| Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, check trusted proxy responses and compiled web and worker configuration on both engines, restore SQLite and PostgreSQL stock (verified) and rehearse an upgrade. |
 
 ## First reading path
 
