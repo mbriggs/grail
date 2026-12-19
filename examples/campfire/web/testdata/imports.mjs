@@ -110,6 +110,7 @@ try {
   assert.equal(await guest.getByLabel("Email address").inputValue(),"")
   await guest.getByLabel("Bio").fill("\nFrom Discord")
   await guest.getByRole("button",{name:"Save profile"}).click()
+  await guest.getByRole("status").filter({hasText:"✓"}).waitFor()
   await guest.reload()
   assert.equal(await guest.getByLabel("Bio").inputValue(),"\nFrom Discord")
   await page.goto(path + "/new")
