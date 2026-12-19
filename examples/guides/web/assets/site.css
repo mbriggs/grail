@@ -49,9 +49,8 @@ body:has(.hero) :is(.bar,footer){max-width:1100px}
 .figure{display:grid;place-items:center;aspect-ratio:1;color:var(--gold)}
 .figure svg,.figure img{grid-area:1/1}
 .figure svg{width:100%;stroke-width:1}
-.figure circle{opacity:.48}
-.figure circle:nth-child(2){opacity:.25}
-.figure path{stroke:none;fill:currentColor}
+.figure svg>circle{opacity:.48}
+.figure svg>circle:nth-child(2){opacity:.25}
 /* The cup occupies the first 188 units of the display wordmark. */
 .figure img{width:36%;height:auto;aspect-ratio:188/240;object-fit:cover;object-position:left}
 .directory h2{margin:0 0 2rem}
