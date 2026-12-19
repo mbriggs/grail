@@ -4,7 +4,9 @@ Build a server-rendered Go application on PostgreSQL or SQLite. Grail
 generates typed records from SQL, checks templates at startup and lets
 you enqueue work in the same transaction as a record change.
 
-Grail is pre-release. The quickstart uses a local checkout.
+Grail is pre-release. Use a local checkout for the quickstart below or
+[run Grail Guides](examples/guides) to build a shop step by step, from
+the first migration through account recovery and private uploads.
 
 ## Scaffold a web app
 

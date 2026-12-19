@@ -12,7 +12,7 @@ import {createInterface} from "node:readline"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
-const origin = process.argv[2]
+let origin
 const root = resolve("../../..")
 const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(root).digest("hex").slice(0,16))
 const shop = join(workspace,"shop")
@@ -99,22 +99,32 @@ ${low}
 }
 
 try {
-  await readSite(browser,origin)
-  const page=await browser.newPage({colorScheme:"light",permissions:["clipboard-write","clipboard-read"]})
-  page.setDefaultTimeout(6000)
   mkdirSync(workspace,{mode:0o700})
-  process.env.SHOP=shop
-  try {await tutorial(page)} finally {rmSync(workspace,{recursive:true})}
+  try {
+    execFileSync("go",["build","-o",join(workspace,"guides"),".."],{stdio:"inherit"})
+    await withServer("exec ./guides",async address=>{
+      origin=address
+      await readSite(browser,origin)
+      const page=await browser.newPage({colorScheme:"light",permissions:["clipboard-write","clipboard-read"]})
+      page.setDefaultTimeout(6000)
+      process.env.SHOP=shop
+      await tutorial(page)
+    },workspace,{...process.env,GRAIL_RELOAD_VIEWS:"0",GRAIL_ENV:"production"})
+  } finally {rmSync(workspace,{recursive:true})}
 } finally {await browser.close()}
 
-async function withShop(serve,visit,cwd=shop,env=process.env,setup="") {
-  const server=spawn("sh",["-ec",setup+"exec "+serve],{cwd,env,stdio:["ignore","inherit","pipe"]})
+function withShop(serve,visit,cwd=shop,env=process.env,setup="") {
+  return withServer(setup+"exec "+serve,address=>visit(address+"/products"),cwd,env)
+}
+
+async function withServer(script,visit,cwd,env) {
+  const server=spawn("sh",["-ec",script],{cwd,env,stdio:["ignore","inherit","pipe"]})
   try {
     const lines=createInterface({input:server.stderr})
     const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
     const address=line.match(/127\.0\.0\.1:\d+/)
     assert.ok(address,line)
-    await visit("http://"+address[0]+"/products")
+    await visit("http://"+address[0])
   } finally {
     if (server.exitCode===null) {
       const done=once(server,"close")

@@ -185,8 +185,9 @@ Weigh the cost against simpler application code and stronger guarantees.
 Choose one home for new material. Update that page when the behavior
 changes and link to it from the other relevant documents.
 
-- **Public instructions** belong in the root quickstart, a package
-  `README.md` or `docs/guides/<workflow>.md` for a task spanning packages.
+- **Public instructions** start in the root quickstart. Teach application
+  workflows in [Grail Guides](examples/guides). Keep package contracts and
+  API details in Go documentation and the relevant package README.
   Show public imports, a runnable example, expected results and recovery.
   A reader should be able to finish without opening a study or test file.
 - **Verification** belongs beside the implementation in executable tests.

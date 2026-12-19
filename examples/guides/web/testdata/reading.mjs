@@ -6,6 +6,7 @@ export async function readSite(browser, origin) {
   page.setDefaultTimeout(6000)
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
+  assert.equal((await page.request.get(origin+"/up")).status(),200)
   const xml = await (await page.request.get(origin+"/sitemap.xml")).text()
   const pages = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), m=>new URL(m[1]).pathname)
   assert.ok(pages.includes("/guides/getting-started"))

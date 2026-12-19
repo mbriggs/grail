@@ -62,3 +62,22 @@ check and performs a single insert. Generated tests check normalization
 and rejection. The walkthrough supplies a line on stdin, leaving terminal
 echo behavior outside browser coverage. Build time, artifact size and
 allocation deltas remain unmeasured.
+
+## Publication checks
+
+Rails selects the checked-out commit for edge or a supplied tag for
+versioned guides. Its version selector keeps the reader on the same topic.
+Until Grail has a release, only the current catalog exists. At release,
+pin a tested catalog per version. Keep the stable catalog at the root,
+use the same slugs under the version prefix and keep chapter links,
+search and canonical URLs within the selected edition. Check removed
+topics before offering a version switch. Publish blog entries and release
+notes only when there is material to read.
+
+The browser suite builds the site in place, starts the binary in an
+empty directory with disk reload off and checks health before reading
+the sitemap. Chromium visits every listed page at four widths. The
+first keyboard run failed on the second Down key in search. It now
+checks both directions, Escape, focus return, a mobile heading link and
+the actual copied text. This covers specific interactions. A screen
+reader review and the TLS proxy remain separate checks.

@@ -110,13 +110,7 @@ func TestAnchors(t *testing.T) {
 
 func TestBrowserTutorial(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	site, err := build(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(site)
-	defer server.Close()
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/tutorial.mjs", server.URL)
+	cmd := exec.CommandContext(t.Context(), "node", "testdata/tutorial.mjs")
 	cmd.Env = append(os.Environ(), "GRAIL_ENV=development", "GRAIL_SQLITE_PATH=", "GRAIL_APP_TEST_URL=", "GRAIL_ADDR=127.0.0.1:0", "GOWORK=off")
 	if raw := os.Getenv("GRAIL_TEST_URL"); raw != "" {
 		cmd.Env = append(cmd.Env, "GUIDE_DEV_URL="+testdb.Postgres(t, raw).Config().ConnString(), "GUIDE_TEST_URL="+testdb.Postgres(t, raw).Config().ConnString())
