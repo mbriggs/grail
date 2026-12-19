@@ -96,7 +96,7 @@ func (h history) destination(ctx context.Context, tx *sqlite.Tx, r imports.Room)
 		}
 	}
 	if change.Type == Direct {
-		existing, err := directFor(ctx, tx, change.Users[0], change.Users)
+		existing, err := change.directFor(ctx, tx, change.Users[0])
 		if !errors.Is(err, sql.ErrNoRows) {
 			return existing.ID, err
 		}
@@ -117,6 +117,7 @@ func (h history) slackRoom(ctx context.Context, tx *sqlite.Tx, r imports.Room, c
 			return imports.ErrUnreadable
 		}
 		change.Type, change.Name = Direct, "Direct conversation"
+		change.archivedDirect = true
 	}
 	for _, key := range r.Members {
 		p, ok := h.plan.Members[key]

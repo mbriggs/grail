@@ -7813,8 +7813,15 @@ attachments, boosts and search rows. Removing the locked lookup by overlay
 made TestImportAtomicity fail with a duplicate key after two downloads
 crossed the same barrier. TestResumeHistory interrupts between commits,
 replays and recreates a deleted room. Source keys cascade on deletion.
-Quotes only copy same-room text. Accounts without an address currently
-use a random imports.invalid address and no password.
+Quotes only copy same-room text. Accounts without an address keep a NULL email.
+
+The [Slack probe](examples/campfire/testdata/grail_slack_direct_test.rb)
+ran with the upstream import suite (7 tests, 59 assertions). Before the
+fix, TestSlackDirectMembers lost Otto from a direct room, created another
+room for the reversed pair and reused the first room for Jason alone.
+Lookup and creation now preserve the pair without admitting Otto to a
+private channel or allowing his deactivated account to open the room.
+Existing import origins are unchanged.
 
 TestQueuedImport races two submissions by one admin and forces enqueue
 failure to check rollback of the receipt and archive. TestStalledImport
@@ -8759,6 +8766,13 @@ cursor pages. TestTimelineDuringReload caught one that changed templates
 mid-request. SQLite and PostgreSQL timeline tests passed under race.
 
 ### Room grants and cleanup
+
+Fourteen required room checks and 18 counterparts passed under race.
+Rails passed 63 focused cases with 308 assertions. Keep room type and
+grant checks, rejoin and rollback schedules, and staging of the visit
+cookie until the page succeeds. SQLite serves an empty index directly
+when no rooms remain. Keep bounded retention and idle read checks.
+The PostgreSQL fixture’s recurring trim job is specific to its scheduler.
 
 When closing an open room, [Rails Campfire](examples/campfire/testdata/grail_room_routes_test.rb)
 and [Grail](examples/campfire/chat/membership_test.go) preserve unread

@@ -44,7 +44,8 @@ func TestDirectLookup(t *testing.T) {
 	check := func() {
 		t.Helper()
 		probe := &historyProbe{DB: db}
-		got, err := directFor(ctx, probe, 2, []int64{2, 1, 1})
+		pair := RoomChange{Type: Direct, Users: []int64{2, 1, 1}}
+		got, err := pair.directFor(ctx, probe, 2)
 		if err != nil || got.ID != room.ID || probe.reads != 1 {
 			t.Fatal(got.ID, probe.reads, err)
 		}

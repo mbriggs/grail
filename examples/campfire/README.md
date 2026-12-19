@@ -228,6 +228,11 @@ Failed imports keep the archive in the database for retry, including when
 you choose another file. If a stored chunk goes missing, the worker stops
 and marks the import as crashed. Restore the chunk before retrying.
 
+Slack private channels include active members. Direct conversations keep
+their original participants, including former members. This keeps separate
+conversations distinct even if only one participant is still active.
+Deactivated accounts cannot open the room.
+
 Discord channels become closed rooms for the importer and authors.
 Public threads join their parent room if it has already been imported.
 Private threads and threads without a known parent get separate rooms.

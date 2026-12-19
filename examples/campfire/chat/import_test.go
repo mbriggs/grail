@@ -428,3 +428,45 @@ func TestSlackDestination(t *testing.T) {
 		"messages WHERE body LIKE '%xoxe-123%'":                     0,
 	})
 }
+
+func TestSlackDirectMembers(t *testing.T) {
+	h := exportHistory(t, "slack")
+	for i, room := range h.plan.Rooms {
+		if room.ID == "D01" {
+			h.plan.Rooms[i].Members = []string{"U01", "U03"}
+		}
+	}
+	h.plan.Rooms = append(h.plan.Rooms,
+		imports.Room{ID: "D02", Kind: "dms", Members: []string{"U03", "U01"}},
+		imports.Room{ID: "D03", Kind: "dms", Members: []string{"U01"}})
+	if err := h.run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	room := func(id string) int64 {
+		t.Helper()
+		origin, err := ImportOrigins.Find(t.Context(), h.db, "slack/room/"+id)
+		if err != nil || origin.RoomID == nil {
+			t.Fatal(id, err)
+		}
+		return *origin.RoomID
+	}
+	pair := room("D01")
+	if pair != room("D02") || pair == room("D03") {
+		t.Error("direct room identity lost a former participant")
+	}
+	ctx := t.Context()
+	otto, err := accounts.Users.Where(accounts.Users.Name.Eq("Otto Berg")).Sole(ctx, h.db)
+	if err != nil || otto.Status != "deactivated" {
+		t.Fatal(otto.Status, err)
+	}
+	member, err := Memberships.Find(ctx, h.db, pair, otto.ID)
+	if err != nil || member.Involvement != "everything" {
+		t.Fatal(member.Involvement, err)
+	}
+	if _, err := Memberships.Find(ctx, h.db, room("G01"), otto.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("former member in private channel", err)
+	}
+	if _, err := RoomFor(ctx, h.db, otto.ID, pair); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("deactivated account could read the room", err)
+	}
+}

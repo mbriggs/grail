@@ -220,8 +220,18 @@ func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error)
 }
 
 type RoomChange struct {
-	Type, Name string
-	Users      []int64
+	Type, Name     string
+	Users          []int64
+	archivedDirect bool
+}
+
+// A Slack direct conversation is identified by everyone in its history.
+// Live selections and imported private channels require active accounts.
+func (change RoomChange) memberSource() string {
+	if change.Type == Direct && change.archivedDirect {
+		return "users"
+	}
+	return "chat_directory"
 }
 
 func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
@@ -238,7 +248,7 @@ func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64)
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Room, error) {
 		if change.Type == Direct {
-			existing, err := directFor(ctx, tx, user, change.Users)
+			existing, err := change.directFor(ctx, tx, user)
 			if !errors.Is(err, sql.ErrNoRows) {
 				return existing, err
 			}
@@ -252,17 +262,17 @@ func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64)
 }
 
 // The immediate transaction serializes simultaneous requests for the same set.
-func directFor(ctx context.Context, db sqlite.DB, user int64, ids []int64) (Room, error) {
+func (change RoomChange) directFor(ctx context.Context, db sqlite.DB, user int64) (Room, error) {
 	// Retain inactive IDs in the requested size. Dropping them could open
 	// a smaller conversation with a different audience.
 	id := arel.Raw[*Room, int64]([]string{
 		`WITH wanted AS (SELECT DISTINCT value FROM json_each(`, `)),
- active AS (SELECT id FROM chat_directory WHERE id IN (SELECT value FROM wanted))
+ eligible AS (SELECT id FROM ` + change.memberSource() + ` WHERE id IN (SELECT value FROM wanted))
  SELECT r.id FROM rooms r JOIN memberships m ON m.room_id=r.id
  WHERE r.type='Rooms::Direct' AND r.id IN (SELECT room_id FROM memberships WHERE user_id=`, `)
  GROUP BY r.id HAVING count(*)=(SELECT count(*) FROM wanted)
- AND count(*) FILTER (WHERE m.user_id IN (SELECT id FROM active))=count(*) ORDER BY r.id LIMIT 1`,
-	}, sqlite.JSON(ids), user)
+ AND count(*) FILTER (WHERE m.user_id IN (SELECT id FROM eligible))=count(*) ORDER BY r.id LIMIT 1`,
+	}, sqlite.JSON(change.Users), user)
 	return Rooms.Where(Rooms.ID.Expr().EqExpr(id)).Take(ctx, db)
 }
 
@@ -339,8 +349,8 @@ func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []int6
 func (r Room) Shared() bool { return r.Type == Open || r.Type == Closed }
 
 func (change RoomChange) applyMembers(ctx context.Context, tx *sqlite.Tx, id int64) error {
-	const grant = `INSERT INTO memberships(room_id,user_id,involvement)
- SELECT ?,id,? FROM chat_directory WHERE `
+	grant := `INSERT INTO memberships(room_id,user_id,involvement)
+ SELECT ?,id,? FROM ` + change.memberSource() + ` WHERE `
 	const keep = " ON CONFLICT(room_id,user_id) DO NOTHING"
 	if change.Type == Open {
 		_, err := tx.ExecContext(ctx, grant+"true"+keep, id, "mentions")
