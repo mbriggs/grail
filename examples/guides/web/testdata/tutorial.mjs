@@ -14,6 +14,7 @@ const origin = process.argv[2]
 const root = resolve("../../..")
 const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(root).digest("hex").slice(0,16))
 const shop = join(workspace,"shop")
+const pgshop = join(workspace,"pgshop")
 function run(cwd,script) {
   execFileSync("sh", ["-ec",script], {cwd,stdio:"inherit"})
 }
@@ -83,7 +84,7 @@ ${low}
   assert.match(readFileSync(join(shop,"domain/records.gen.go"),"utf8"),/Shelf\s+\*string/)
   if (process.env.GRAIL_TEST_URL) {
     assert.ok(process.env.GUIDE_DEV_URL && process.env.GUIDE_TEST_URL)
-    process.env.PGSHOP=join(workspace,"pgshop")
+    process.env.PGSHOP=pgshop
     const script=postgres.replaceAll(" ../pgshop",' "$PGSHOP"')
       .replace("postgres:///pgshop_development",'"$GUIDE_DEV_URL"')
       .replace("postgres:///pgshop_test",'"$GUIDE_TEST_URL"')
@@ -104,8 +105,8 @@ try {
   try {await tutorial(page)} finally {rmSync(workspace,{recursive:true})}
 } finally {await browser.close()}
 
-async function withShop(serve,visit) {
-  const server=spawn("sh",["-ec","exec "+serve],{cwd:shop,stdio:["ignore","inherit","pipe"]})
+async function withShop(serve,visit,cwd=shop,env=process.env) {
+  const server=spawn("sh",["-ec","exec "+serve],{cwd,env,stdio:["ignore","inherit","pipe"]})
   try {
     const lines=createInterface({input:server.stderr})
     const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
@@ -149,8 +150,28 @@ async function checkValidation(page,serve) {
 
 async function checkSessions(page,serve) {
   await page.goto(origin+"/guides/authentication")
-  const [install,filters]=await page.locator("article pre code").allTextContents()
-  run(shop,install)
+  const [install,preparePG,tests,createUser,filters]=await page.locator("article pre code").allTextContents()
+  const password="shop test passphrase"
+  async function signIn() {
+    await page.getByLabel("Email address").fill("seller@example.org")
+    await page.getByLabel("Password").fill(password)
+    await page.getByRole("button",{name:"Sign in"}).click()
+  }
+  function prepare(cwd,env) {
+    execFileSync("sh",["-ec",install+(env.GRAIL_APP_TEST_URL ? preparePG : "")+tests],{cwd,env,stdio:"inherit"})
+    execFileSync("sh",["-ec",createUser],{cwd,env,input:password+"\n"})
+  }
+  prepare(shop,process.env)
+  if (process.env.GRAIL_TEST_URL) {
+    const env={...process.env,DATABASE_URL:process.env.GUIDE_DEV_URL,
+      GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL}
+    prepare(pgshop,env)
+    await withShop(serve,async products=>{
+      await page.goto(products)
+      await signIn()
+      await page.getByText("New Product").waitFor()
+    },pgshop,env)
+  }
   await withShop(serve,async products=>{
     await page.goto(products)
     await page.getByLabel("Email address").waitFor()
@@ -164,5 +185,17 @@ async function checkSessions(page,serve) {
     await page.getByText("Edit Product").click()
     await page.getByLabel("Email address").waitFor()
     assert.equal(new URL(page.url()).pathname,"/session/new")
+    await signIn()
+    await page.getByLabel(/Inventory count/i).fill("8")
+    await page.getByText("Save Product").click()
+    await page.getByText("8",{exact:true}).waitFor()
+    await page.goto(new URL("/session",products).href)
+    await page.getByText("Signed in as seller@example.org").waitFor()
+    await page.getByRole("button",{name:"Sign out"}).click()
+    await page.getByLabel("Email address").waitFor()
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText("Edit Product").click()
+    await page.getByLabel("Email address").waitFor()
   })
 }

@@ -81,6 +81,7 @@ CREATE TABLE sessions (
 );
 CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference)
 	plans := map[string]string{
+		"cmd/create-user/main.go":                                   "create_user",
 		filepath.Join(r.Domain, "passwords.go"):                     "passwords",
 		filepath.Join(r.Domain, "password_mailer.go"):               "password_mailer",
 		filepath.Join(r.Domain, "password_mailer/reset.html.grail"): "reset_mail.html",

@@ -185,25 +185,16 @@ binds form tokens to the session cookie and adds the sign-in filter to
 `domain/authentication.go` directly. Record regeneration leaves them alone.
 Run `go mod tidy` to include bcrypt in the app's module.
 
-For a first account, create a user from an application setup command
-with a privately supplied password. This example uses the default domain
-package, `github.com/mbriggs/grail/mailer` and `golang.org/x/crypto/bcrypt`.
+From the application directory, create the first account with a password
+entered at the hidden prompt. Automation can supply one line on standard input.
 
-```go
-address, err := domain.NormalizeEmail(input)
-if err != nil || !mailer.ValidAddress(address) {
-    return errors.New("invalid email address")
-}
-digest, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-if err != nil {
-    return err
-}
-_, err = domain.Users.Create(ctx, db,
-    domain.Users.EmailAddress.Set(address),
-    domain.Users.PasswordDigest.Set(string(digest)),
-)
-return err
+```bash
+go run ./cmd/create-user seller@example.org
 ```
+
+The editable command calls `domain.CreateUser(ctx, db, email, password)`.
+It checks the normalized address, hashes the password and inserts a user.
+An existing address fails the unique constraint.
 
 Use `domain.NormalizeEmail` for edits and lookups too. Sign-in and password
 resets already use it. It rejects malformed UTF-8 and NUL, trims whitespace

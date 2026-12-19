@@ -44,3 +44,21 @@ domain method edit to handle a negative count. A second application may
 allow backorders. Keep that rule local. The shelf walkthrough originally
 asked the reader to replace generated SQL. The generator already emitted
 the desired nullable column, so the guide now asks the reader to inspect it.
+
+## First account
+
+Rails Guides uses `User.create!` in a console. The authentication
+generator supplies normalization and `has_secure_password`. Our CLI
+guide left readers to write a setup command, including 13 lines for
+validation, hashing and insertion. The generated shop now runs
+`go run ./cmd/create-user seller@example.org` with no handwritten Go.
+The editable domain function exposes the same operation to an invitation
+flow. No registration endpoint or general console is required.
+
+The generator adds one file mapping and about 50 lines of template
+source across the command and domain. Only the command needs
+`golang.org/x/term` for hidden input. It shares the application database
+check and performs a single insert. Generated tests check normalization
+and rejection. The walkthrough supplies a line on stdin, leaving terminal
+echo behavior outside browser coverage. Build time, artifact size and
+allocation deltas remain unmeasured.

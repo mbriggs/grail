@@ -14,6 +14,7 @@ import (
  <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/record"<%end%>
  "golang.org/x/crypto/bcrypt"
+ "github.com/mbriggs/grail/mailer"
  "github.com/mbriggs/grail/report"
 )
 
@@ -28,6 +29,19 @@ func tokenDigest(token string)string{
 func NormalizeEmail(raw string)(string,error){
  if !utf8.ValidString(raw)||strings.ContainsRune(raw,0){return "",errors.New("invalid email address")}
  return strings.ToLower(strings.TrimSpace(raw)),nil
+}
+
+func validPassword(password string)bool{
+ return strings.TrimSpace(password)!=""&&len(password)<=72
+}
+
+func CreateUser(ctx context.Context,db <%template "authDB" .%>,email,password string)(User,error){
+ address,err:=NormalizeEmail(email)
+ if err!=nil||!mailer.ValidAddress(address){return User{},errors.New("invalid email address")}
+ if !validPassword(password){return User{},ErrPassword}
+ hash,err:=bcrypt.GenerateFromPassword([]byte(password),bcrypt.DefaultCost)
+ if err!=nil{return User{},err}
+ return Users.Create(ctx,db,Users.EmailAddress.Set(address),Users.PasswordDigest.Set(string(hash)))
 }
 
 func SignIn(ctx context.Context, db <%template "authDB" .%>, email,password,previous string)(string,error){

@@ -1,0 +1,43 @@
+package main
+
+import (
+ "bufio"
+ "context"
+ "errors"
+ "fmt"
+ "log"
+ "os"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "<%.Module%>/internal/boot"
+ "golang.org/x/term"
+)
+
+func main(){
+ if err:=run();err!=nil{log.Fatal(err)}
+}
+
+func run()error{
+ if len(os.Args)!=2{return errors.New("usage: create-user email")}
+ password,err:=readPassword()
+ if err!=nil{return err}
+ ctx:=context.Background()
+ db,err:=boot.Database(ctx)
+ if err!=nil{return err}
+ defer db.Close()
+ _,err=domain.CreateUser(ctx,db,os.Args[1],password)
+ return err
+}
+
+func readPassword()(string,error){
+ fd:=int(os.Stdin.Fd())
+ if term.IsTerminal(fd){
+ fmt.Fprint(os.Stderr,"Password: ")
+ b,err:=term.ReadPassword(fd)
+ fmt.Fprintln(os.Stderr)
+ return string(b),err
+ }
+ s:=bufio.NewScanner(os.Stdin)
+ if !s.Scan()||s.Err()!=nil{return "",errors.New("expected a password on standard input")}
+ return s.Text(),nil
+}

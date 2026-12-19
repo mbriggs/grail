@@ -4,17 +4,38 @@ Make the stock list public while keeping the create, edit and delete actions beh
 
 ## Install the session flow {#install}
 
-Stop the [shop](/guides/getting-started) server. Run this once from the SQLite shop directory. Start with a shop that has no users, sessions or job tables.
+Stop the [shop](/guides/getting-started) server. Run this once from your shop directory. Start with a shop that has no users, sessions or job tables.
 
 ```bash
 bin/grail generate authentication
 bin/grail generate install job
 bin/grail db:prepare
 go mod tidy
+```
+
+If you chose [PostgreSQL](/guides/migrations#postgresql), update the separate test database as well. SQLite tests prepare a temporary database each time, so skip this command for SQLite.
+
+```bash
+DATABASE_URL="${GRAIL_APP_TEST_URL:?Set the test database URL}" bin/grail db:prepare
+```
+
+Run the new session tests alongside the product tests.
+
+```bash
 go test ./...
 ```
 
 The authentication generator adds session and password reset handlers. Reset delivery uses the job queue, so install its schema too. Reset links stay disabled until you configure a reset key. The generated tests create their own users. They never add a user to your development database.
+
+## Create your first seller {#seller}
+
+Run the generated command in the shop directory. At the hidden prompt, enter a new password for this local account. Use a single line with at most 72 bytes.
+
+```bash
+go run ./cmd/create-user seller@example.org
+```
+
+The command opens the same database as the server. In `domain/authentication.go`, `CreateUser` trims and lowercases the address, checks its syntax and stores a bcrypt digest. Running the command again with the same address fails. It cannot change an existing password.
 
 ## Check the default {#default}
 
@@ -38,8 +59,12 @@ Restart the server. Now open `/products` and select the mug. Both pages load. Ch
 
 Skipping the session filter also skips the current user lookup. A public action cannot assume that the user ID is set, even when the browser has a session cookie.
 
+## Edit and sign out {#sign-out}
+
+Sign in with `seller@example.org` and the password you chose. The browser returns to the edit form. Change the count to **8** and save. Open `/session`, check the address and choose **Sign out**. Return to the product and try editing again. You should see the sign-in form.
+
 ## Decide who can write {#authorization}
 
 The generated shop lets every signed-in user edit every product. If sellers should edit only their own products, scope each lookup and write to the current seller. Hiding an edit link alone leaves the route accessible.
 
-Registration belongs to the application. Decide how you invite the first seller before sharing this shop. The generated session pages do not provide a registration form.
+Registration belongs to the application. Decide who may invite more sellers before sharing this shop. The generated session pages do not provide a registration form.
