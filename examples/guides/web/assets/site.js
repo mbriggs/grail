@@ -1,0 +1,80 @@
+import highlight from "./highlight.min.js"
+
+const theme = document.querySelector("#theme")
+const system = matchMedia("(prefers-color-scheme: dark)")
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light"
+  theme.setAttribute("aria-pressed", String(dark))
+}
+theme.hidden = false
+let preference
+try { preference = localStorage.getItem("grail-theme") } catch {}
+setTheme(preference ? preference === "dark" : system.matches)
+theme.onclick = () => {
+  setTheme(theme.getAttribute("aria-pressed") !== "true")
+  preference = document.documentElement.dataset.theme
+  try { localStorage.setItem("grail-theme", preference) } catch {}
+}
+system.onchange = () => { if (!preference) setTheme(system.matches) }
+
+const search = document.querySelector("#search")
+const dialog = document.querySelector("dialog")
+const query = dialog.querySelector("input")
+const results = [...dialog.querySelectorAll("a")]
+search.hidden = false
+search.onclick = () => {
+  dialog.showModal()
+  query.select()
+}
+document.addEventListener("keydown", event => {
+  if (event.key === "/" && !dialog.open && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault()
+    search.click()
+  }
+})
+query.oninput = () => {
+  const terms = query.value.toLowerCase().trim().split(/\s+/)
+  for (const link of results) {
+    link.hidden = !terms.every(term => link.textContent.toLowerCase().includes(term))
+  }
+  const count = results.filter(link => !link.hidden).length
+  dialog.querySelector("[role=status]").textContent = count ? count + " matches" : "No matches. Try a shorter phrase."
+}
+query.onkeydown = event => {
+  const first = results.find(link => !link.hidden)
+  if (event.key === "Enter") first?.click()
+  if (event.key === "ArrowDown") {
+    event.preventDefault()
+    first?.focus()
+  }
+}
+dialog.addEventListener("click", event => {
+  if (event.target.closest("a")) dialog.close()
+})
+for (const heading of document.querySelectorAll("article :is(h2,h3)[id]")) {
+  const anchor = document.createElement("a")
+  anchor.href = "#" + heading.id
+  anchor.textContent = "#"
+  anchor.setAttribute("aria-label", "Link to " + heading.textContent)
+  heading.append(anchor)
+}
+for (const code of document.querySelectorAll("pre code")) {
+  const language = code.className.replace("language-", "")
+  if (highlight.getLanguage(language)) highlight.highlightElement(code)
+  const bar = document.createElement("div")
+  bar.className = "codebar"
+  bar.textContent = language || "Text"
+  code.parentNode.before(bar)
+  if (!navigator.clipboard) continue
+  const button = document.createElement("button")
+  button.textContent = "Copy"
+  button.setAttribute("aria-live", "polite")
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent)
+      button.textContent = "Copied"
+    } catch { button.textContent = "Select text to copy" }
+    setTimeout(() => button.textContent = "Copy", 2300)
+  }
+  bar.append(button)
+}

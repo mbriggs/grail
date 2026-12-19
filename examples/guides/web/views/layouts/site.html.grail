@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>{{ view.Heading() }} · Grail for Go</title>
+		<meta name="description" content="{{ view.Summary }}">
+		<link rel="canonical" href="https://go-grail.dev{{ view.URL }}">
+		<link rel="icon" href="{{ view.Asset("cup.svg") }}">
+		<link rel="stylesheet" href="{{ view.Asset("site.css") }}">
+		<script type="module" src="{{ view.Asset("site.js") }}"></script>
+	</head>
+	<body>
+		<a class="skip" href="#main">Skip to content</a>
+		<header>
+			<div class="bar">
+				<a class="brand" href="/"><img src="{{ view.Asset("cup.svg") }}" alt="" width="35" height="39">Grail</a>
+				<nav aria-label="Main"><a href="/guides">Guides</a><a href="/api">API</a><a href="/examples">Examples</a></nav>
+				<button id="search" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Search <kbd>/</kbd></button>
+				<button id="theme" hidden aria-label="Dark mode" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18Z"/></svg></button>
+			</div>
+		</header>
+		<main id="main">{{ data }}</main>
+		<footer><a href="/">Grail for Go</a><span>Pre-release</span><a href="https://github.com/mbriggs/grail">GitHub ↗</a></footer>
+		<dialog aria-label="Search the guides">
+			<div class="query"><input type="search" placeholder="Search the guides" aria-label="Search the guides" autofocus><form method="dialog"><button>Close</button></form></div>
+			<p role="status"></p>
+			<nav aria-label="Search results">
+				{% for chapter in view.Chapters %}
+					<a href="{{ chapter.URL }}">{{ chapter.Title }}<small>{{ chapter.Summary }}</small></a>
+					{% for heading in chapter.Headings %}
+						<a href="{{ chapter.URL }}{{ heading.URL }}">{{ chapter.Title }} / {{ heading.Title }}</a>
+					{% end %}
+				{% end %}
+			</nav>
+		</dialog>
+	</body>
+</html>

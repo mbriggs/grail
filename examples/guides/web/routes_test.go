@@ -1,0 +1,136 @@
+package web
+
+import (
+	"encoding/xml"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+	"golang.org/x/net/html"
+)
+
+func TestPublishedPages(t *testing.T) {
+	t.Setenv("GRAIL_RELOAD_VIEWS", "0")
+	site, err := Routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, site, origin)
+	var sitemap struct {
+		URLs []string `xml:"url>loc"`
+	}
+	if err := xml.Unmarshal(client.Get("/sitemap.xml", 200).Body.Bytes(), &sitemap); err != nil {
+		t.Fatal(err)
+	}
+	if len(sitemap.URLs) != len(chapters)+4 {
+		t.Fatal(sitemap.URLs)
+	}
+	pages := map[string]map[string]bool{}
+	var links []*url.URL
+	for _, loc := range sitemap.URLs {
+		base, err := url.Parse(loc)
+		if err != nil || !strings.HasPrefix(loc, origin+"/") || pages[base.Path] != nil {
+			t.Fatalf("invalid sitemap entry %q", loc)
+		}
+		res := client.Get(base.Path, 200)
+		if !strings.Contains(res.Body.String(), `rel="canonical" href="`+loc+`"`) {
+			t.Errorf("canonical URL missing for %s", loc)
+		}
+		req := httptest.NewRequest(http.MethodGet, base.Path, nil)
+		req.Header.Set("If-None-Match", res.Header().Get("ETag"))
+		if client.Do(req, 304).Body.Len() != 0 {
+			t.Error("conditional GET returned body")
+		}
+		doc, err := html.Parse(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages[base.Path] = map[string]bool{}
+		for n := range doc.Descendants() {
+			for _, a := range n.Attr {
+				switch a.Key {
+				case "id":
+					if pages[base.Path][a.Val] {
+						t.Errorf("duplicate ID on %s: %s", loc, a.Val)
+					}
+					pages[base.Path][a.Val] = true
+				case "href", "src":
+					dest, err := base.Parse(a.Val)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if dest.Host == base.Host {
+						links = append(links, dest)
+					}
+				}
+			}
+		}
+	}
+	for _, dest := range links {
+		if strings.HasPrefix(dest.Path, "/assets/") {
+			client.Get(dest.Path, 200)
+			continue
+		}
+		if pages[dest.Path] == nil || dest.Fragment != "" && !pages[dest.Path][dest.Fragment] {
+			t.Errorf("broken link %s", dest)
+		}
+	}
+	for _, p := range []string{"/v0.1/guides/getting-started", "/blog", "/releases", "/guides/missing"} {
+		client.Get(p, 404)
+	}
+}
+
+func TestAnchors(t *testing.T) {
+	for _, s := range []string{"# Page\n\nSummary\n\n## Missing", "no title", "# Title\n\nSummary\n\n## First {#x}\n\n## Second {#x}"} {
+		if _, err := readGuide([]byte(s)); err == nil {
+			t.Errorf("accepted %q", s)
+		}
+	}
+}
+
+func TestBrowserTutorial(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	site, err := build(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(site)
+	defer server.Close()
+	cmd := exec.CommandContext(t.Context(), "node", "testdata/tutorial.mjs", server.URL)
+	cmd.Env = append(os.Environ(), "GRAIL_ENV=development", "GRAIL_SQLITE_PATH=", "GRAIL_APP_TEST_URL=", "GRAIL_ADDR=127.0.0.1:0", "GOWORK=off")
+	if raw := os.Getenv("GRAIL_TEST_URL"); raw != "" {
+		cmd.Env = append(cmd.Env, "GUIDE_DEV_URL="+testdb.Postgres(t, raw).Config().ConnString(), "GUIDE_TEST_URL="+testdb.Postgres(t, raw).Config().ConnString())
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestPackageDirectory(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "go", "list", "./...")
+	cmd.Dir = "../../.."
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, path := range strings.Fields(string(out)) {
+		name := strings.TrimPrefix(path, "github.com/mbriggs/grail/")
+		top, _, _ := strings.Cut(name, "/")
+		if slices.Contains([]string{"examples", "tools", "cmd", "internal"}, top) || strings.Contains(name, "/internal/") {
+			continue
+		}
+		want = append(want, name)
+	}
+	if got := new(layout).Packages(); !slices.Equal(got, want) {
+		t.Fatalf("API directory %v, want %v", got, want)
+	}
+}

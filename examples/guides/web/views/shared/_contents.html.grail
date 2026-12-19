@@ -1,0 +1,5 @@
+<nav aria-label="Sections">
+	{% for heading in data.Headings %}
+		<a href="{{ heading.URL }}">{{ heading.Title }}</a>
+	{% end %}
+</nav>

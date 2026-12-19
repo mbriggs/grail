@@ -1,0 +1,45 @@
+{% if data.URL == "/" %}
+	<section class="hero">
+		<div>
+			<p class="kicker">Grail for Go</p>
+			<h1>From SQL to a working web app.</h1>
+			<p class="lede">Write your schema in SQL. Grail generates typed Go records and connects them to HTML forms, background jobs and live updates.</p>
+			<a class="button" href="/guides/getting-started">Build your first app →</a>
+		</div>
+		<div class="figure"><img src="{{ view.Asset("cup.svg") }}" alt=""></div>
+	</section>
+	<section class="directory"><h2>Explore the guides</h2>{% render "shared/chapters" %}</section>
+{% else if data.Section != "" %}
+	<div class="reader">
+		<nav class="chapters" aria-label="Guide chapters">
+			<a class="label" href="/guides">All guides</a>
+			{% for chapter in view.Chapters %}
+				<a href="{{ chapter.URL }}" {% if view.Current(chapter.URL) %}aria-current="page"{% end %}>{{ chapter.Title }}</a>
+			{% end %}
+		</nav>
+		<article>
+			<p class="kicker"><a href="/guides">Guides</a> / {{ data.Section }}</p>
+			<h1>{{ data.Title }}</h1>
+			<p class="lede">{{ data.Summary }}</p>
+			<details><summary>On this page</summary>{% render "shared/contents", data %}</details>
+			{{ data.HTML }}
+			<nav class="pager" aria-label="More guides">
+				{% if view.Prev.URL != "" %}<a href="{{ view.Prev.URL }}">← {{ view.Prev.Title }}</a>{% end %}
+				{% if view.Next.URL != "" %}<a rel="next" href="{{ view.Next.URL }}">{{ view.Next.Title }} →</a>{% end %}
+			</nav>
+		</article>
+		<aside><div class="label">On this page</div>{% render "shared/contents", data %}</aside>
+	</div>
+{% else %}
+	<section class="directory">
+		<h1>{{ data.Title }}</h1>
+		<p class="lede">{{ data.Summary }}</p>
+		{% if data.URL == "/guides" %}
+			{% render "shared/chapters" %}
+		{% else if data.URL == "/api" %}
+			{% render "shared/api" %}
+		{% else %}
+			{% render "shared/examples" %}
+		{% end %}
+	</section>
+{% end %}

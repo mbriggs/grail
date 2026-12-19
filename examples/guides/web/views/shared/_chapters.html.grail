@@ -1,0 +1,3 @@
+{% for chapter in view.Chapters %}
+	<a class="row" href="{{ chapter.URL }}"><span>{{ chapter.Section }}</span><div><strong>{{ chapter.Title }}</strong>{{ chapter.Summary }}</div><b aria-hidden="true">↗</b></a>
+{% end %}

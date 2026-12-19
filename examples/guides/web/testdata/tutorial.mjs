@@ -1,0 +1,110 @@
+import assert from "node:assert/strict"
+import {createRequire} from "node:module"
+import {createHash} from "node:crypto"
+import {spawn, execFileSync} from "node:child_process"
+import {mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
+import {tmpdir} from "node:os"
+import {join, resolve} from "node:path"
+import {once} from "node:events"
+import {createInterface} from "node:readline"
+
+const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
+const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const origin = process.argv[2]
+const root = resolve("../../..")
+const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(root).digest("hex").slice(0,16))
+const shop = join(workspace,"shop")
+function run(cwd,script) {
+  execFileSync("sh", ["-ec",script], {cwd,stdio:"inherit"})
+}
+
+async function tutorial(page) {
+  await page.goto(origin)
+  await page.getByRole("link",{name:/Build your first app/}).click()
+  await page.waitForURL("**/guides/getting-started")
+  await page.locator("#search").waitFor()
+  await page.keyboard.press("/")
+  const search = page.getByRole("searchbox")
+  await search.fill("flag low")
+  await search.press("Enter")
+  await page.waitForURL("**/getting-started#low-stock")
+  assert.equal(await page.locator("dialog").isVisible(),false)
+  for (const width of [360,768,1280]) {
+    await page.setViewportSize({width,height:800})
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth))
+  }
+  await page.getByRole("button",{name:"Dark mode"}).click()
+  await page.reload()
+  assert.equal(await page.locator("html").getAttribute("data-theme"),"dark")
+  const copy=page.getByRole("button",{name:"Copy",exact:true}).first()
+  await copy.click()
+  await page.getByRole("button",{name:"Copied"}).waitFor()
+  const blocks=await page.locator("article pre code").allTextContents()
+  assert.equal(blocks.length,7)
+  const [,create,generate,prepare,serve,edit,verify]=blocks
+  // Use the current checkout and isolate only the destination directory.
+  run(root,create.replaceAll(" ../shop",' "$SHOP"'))
+  run(shop,generate+prepare)
+  const server=spawn("sh",["-ec","exec "+serve],{cwd:shop,stdio:["ignore","inherit","pipe"]})
+  try {
+    const line=await once(createInterface({input:server.stderr}),"line")
+    const address=line[0].match(/127\.0\.0\.1:\d+/)
+    assert.ok(address,line[0])
+    await page.goto("http://"+address[0]+"/products")
+    await page.getByText("New Product").click()
+    await page.getByLabel("Name").fill("Enamel mug")
+    await page.getByLabel(/Inventory count/i).fill("3")
+    await page.getByText("Save Product").click()
+    await page.getByText("Enamel mug").waitFor()
+    const path=join(shop,"web/views/products/show.html.grail")
+    writeFileSync(path,readFileSync(path,"utf8").replace("</dl>","</dl>\n"+edit))
+    await page.reload()
+    await page.getByText(/Low stock/).waitFor()
+    await page.getByText("Edit Product").click()
+    await page.getByLabel(/Inventory count/i).fill("5")
+    await page.getByText("Save Product").click()
+    await page.getByText("5",{exact:true}).waitFor()
+    assert.equal(await page.getByText(/Low stock/).count(),0)
+  } finally {
+    if (server.exitCode===null) {
+      const done=once(server,"close")
+      server.kill("SIGINT")
+      await done
+    }
+  }
+  run(shop,verify)
+  await page.goto(origin+"/guides/queries")
+  const [index, low] = await page.locator("article pre code").allTextContents()
+  const controller = readFileSync(join(shop,"web/controllers/products_controller.go"),"utf8")
+  assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
+  writeFileSync(join(shop,"domain/low.go"), `package domain
+import ("context"; "database/sql")
+func Low(ctx context.Context, db *sql.DB) ([]Product,error) {
+${low}
+}
+`)
+  await page.goto(origin+"/guides/migrations")
+  const [migration, apply, postgres] = await page.locator("article pre code").allTextContents()
+  run(shop,migration+apply)
+  assert.match(readFileSync(join(shop,"domain/records.gen.go"),"utf8"),/Shelf\s+\*string/)
+  if (process.env.GRAIL_TEST_URL) {
+    assert.ok(process.env.GUIDE_DEV_URL && process.env.GUIDE_TEST_URL)
+    process.env.PGSHOP=join(workspace,"pgshop")
+    const script=postgres.replaceAll(" ../pgshop",' "$PGSHOP"')
+      .replace("postgres:///pgshop_development",'"$GUIDE_DEV_URL"')
+      .replace("postgres:///pgshop_test",'"$GUIDE_TEST_URL"')
+    assert.ok(!script.includes("postgres:///"))
+    run(root,script)
+  }
+  await page.goto(origin+"/guides/templates")
+  const partial = await page.locator("article pre code").last().textContent()
+  assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
+}
+
+try {
+  const page=await browser.newPage({permissions:["clipboard-write","clipboard-read"]})
+  page.setDefaultTimeout(6000)
+  mkdirSync(workspace,{mode:0o700})
+  process.env.SHOP=shop
+  try {await tutorial(page)} finally {rmSync(workspace,{recursive:true})}
+} finally {await browser.close()}

@@ -1,0 +1,5 @@
+<div class="packages">
+	{% for name in view.Packages() %}
+		<a href="https://pkg.go.dev/github.com/mbriggs/grail/{{ name }}">{{ name }} ↗</a>
+	{% end %}
+</div>

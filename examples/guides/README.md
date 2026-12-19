@@ -1,0 +1,32 @@
+# Grail Guides
+
+Run `go run .` from this directory and open [the local site](http://127.0.0.1:3000).
+For live edits, run `GRAIL_RELOAD_VIEWS=1 go run .`. Reload the browser after
+editing Markdown, templates or assets. Restart after changing Go.
+
+## Add a chapter
+
+1. Write a Markdown file in [web/content](web/content). Start with a title,
+   a blank line, a short plain-text summary and another blank line.
+2. Add each section as `## A useful heading {#durable-id}`. Keep the ID
+   when editing the heading. Link to other guides with root-relative URLs.
+3. Add the slug and section to [chapters](web/catalog.go). The list controls
+   navigation, search results, the sitemap and reading order.
+4. Run `go test ./...`. For the browser walkthrough, set `GRAIL_PLAYWRIGHT`
+   to the installed Playwright module path and run
+   `go test -count=1 -v ./web -run '^TestBrowserTutorial$'`. Supply
+   `GRAIL_TEST_URL` for a dedicated PostgreSQL test server with database
+   creation rights to exercise the second backend. The test runs the
+   tutorial's shell blocks. Review changes to them like any executable code.
+
+## Run a build
+
+Build with `go build -o guides .`. The binary embeds the content, views
+and assets. Launch it with `GRAIL_ADDR=127.0.0.1:3000 ./guides` behind
+a TLS proxy. Leave development reload disabled. Check `/up` for health and
+`/sitemap.xml` for the canonical page list. The binary needs no database.
+It renders the catalog once at startup. Pages can be cached for a minute.
+The authoring directory is trusted source.
+
+The bundled highlight.js module shares the [license](HIGHLIGHT-LICENSE)
+and build used in Campfire.

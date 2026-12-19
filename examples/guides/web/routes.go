@@ -1,0 +1,117 @@
+package web
+
+import (
+	"embed"
+	"encoding/xml"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/mbriggs/grail/web"
+)
+
+//go:embed all:views assets content
+var source embed.FS
+
+const origin = "https://go-grail.dev"
+const entry web.View[*layout, document] = "page.html.grail"
+
+type layout struct {
+	web.ViewContent
+	document
+	Chapters   []document
+	Prev, Next link
+	Assets     *web.Assets
+}
+
+func (l *layout) Asset(name string) (string, error) { return l.Assets.Path(name) }
+
+func Routes() (http.Handler, error) {
+	if os.Getenv("GRAIL_RELOAD_VIEWS") != "1" {
+		return build(source)
+	}
+	// Rebuild the small site from disk only during local editing.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pages, err := build(os.DirFS("web"))
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		pages.ServeHTTP(w, r)
+	}), nil
+}
+
+func build(files fs.FS) (http.Handler, error) {
+	docs, err := catalog(files)
+	if err != nil {
+		return nil, err
+	}
+	assets, err := web.LoadAssets(files, "assets")
+	if err != nil {
+		return nil, err
+	}
+	views, err := fs.Sub(files, "views")
+	if err != nil {
+		return nil, err
+	}
+	set, err := web.LoadViews(views, web.WithLayout(entry, "layouts/site"))
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /assets/{name}", assets)
+	pages := append([]document{
+		{link: link{"Grail", "/"}, Summary: "A Go web framework for building database-backed applications with PostgreSQL or SQLite."},
+		{link: link{"Guides", "/guides"}, Summary: "Build your first application, then follow a request from the browser to the database."},
+		{link: link{"API reference", "/api"}, Summary: "Find signatures, types and package documentation on pkg.go.dev."},
+		{link: link{"Examples", "/examples"}, Summary: "Follow a feature through a working application, from its routes to its tests."},
+	}, docs...)
+	var sitemap struct {
+		XMLName xml.Name `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 urlset"`
+		URLs    []string `xml:"url>loc"`
+	}
+	for i, page := range pages {
+		l := layout{document: page, Chapters: docs, Assets: assets}
+		if page.Section != "" {
+			if i > len(pages)-len(docs) {
+				l.Prev = pages[i-1].link
+			}
+			if i+1 < len(pages) {
+				l.Next = pages[i+1].link
+			}
+		}
+		html, err := entry.Render(set.Snapshot(), &l, page)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", page.URL, err)
+		}
+		pattern := page.URL
+		if pattern == "/" {
+			pattern = "/{$}"
+		}
+		mux.Handle("GET "+pattern, serve("text/html; charset=utf-8", []byte(html)))
+		sitemap.URLs = append(sitemap.URLs, origin+page.URL)
+	}
+	body, err := xml.Marshal(sitemap)
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle("GET /sitemap.xml", serve("application/xml", body))
+	return mux, nil
+}
+
+func serve(media string, body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cache := web.PublicCache{MaxAge: time.Minute}
+		if err := web.Send(r.Context(), w, cache.Bytes(r, media, body)); err != nil {
+			web.Failure(w, r, err)
+		}
+	}
+}
+
+func (l *layout) Current(path string) bool { return path == l.URL }
+func (*layout) Packages() []string {
+	return []string{"actioncable", "arel", "cable", "cache", "calendar", "job", "job/sqlite", "mailbox", "mailer", "mailer/deliveries", "mailer/preview", "migrate", "model", "params", "publichttp", "record", "record/sqlite", "recordgen", "report", "richtext", "schema", "schema/sqlite", "signed", "storage", "storage/media", "storage/webp", "testdb", "web", "web/webtest", "webpush"}
+}
+func (l *layout) Heading() string { return l.document.Title }
