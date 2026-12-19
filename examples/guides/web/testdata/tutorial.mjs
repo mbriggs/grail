@@ -134,6 +134,13 @@ async function tutorial(page) {
     run(root,script)
   }
   await checkPostgresRestore(page)
+  const [version,upgrade]=chapter("upgrades",2)
+  for (const app of shops) {
+    const env=shopEnv(app)
+    const module=execFileSync("sh",["-ec",version],{cwd:app,env,encoding:"utf8"})
+    assert.ok(module.trim().endsWith("=> "+root),module)
+    run(app,upgrade,env)
+  }
   checkReviews()
   checkStockView()
   const [batch,runBatch,imports,open]=chapter("transactions",4)

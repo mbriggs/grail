@@ -281,20 +281,9 @@ processes.
 
 ## What to keep when upgrading
 
-Use the same Grail version for the CLI and the application. The public
-packages and the signatures generated for your schema form the interface
-to check. Pre-release versions can change it. Keep custom methods outside
-`records.gen.go`. Commit migrations and generated records. Review changes
-to column types, keys, associations and view projections before deployment.
-Controllers, tests, routes, boot code and job payloads belong to the shop.
-Keep local edits when applying changes from newer scaffolds.
-
-The PostgreSQL path uses pgx/v5. SQLite uses modernc.org/sqlite. Generated
-`Products.Save(ctx, db, row)` returns `(Product, error)` on both. The handle
-is a `record.DB` on PostgreSQL or a `sqlite.DB` from `record/sqlite` on SQLite. Check both
-the web application and worker against a restored copy of your data.
-Exercise old queued arguments, existing mail and any migration rollback
-guards. Keep the prior binary and a tested recovery plan until checks pass.
+[Rehearse the upgrade](../../examples/guides/web/content/upgrades.md) against
+a restored database. Keep the CLI and library on the same revision and
+review changes to generated records separately from editable scaffolds.
 
 ## Use a module proxy
 
@@ -303,13 +292,4 @@ Once your Go proxy serves Grail, you can create a shop without a checkout. Set `
 ```sh
 go run github.com/mbriggs/grail/cmd/grail@"$VERSION" new --module example.com/shop shop
 cd shop
-```
-
-To upgrade a versioned shop, set `NEXT_VERSION` to the desired version. Review its release notes for any required migrations. With the app's database configured, run
-
-```sh
-go get github.com/mbriggs/grail@"$NEXT_VERSION"
-bin/grail db:migrate
-bin/grail db:generate --check
-go test ./...
 ```

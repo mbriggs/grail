@@ -37,7 +37,7 @@ var chapters = []struct {
 	{"web", "Build pages", []string{"routing", "templates", "assets", "cards", "forms", "partial-updates", "nested-routes", "notes", "product-video"}},
 	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "portrait", "portrait-cleanup", "packing-links"}},
 	{"services", "Connect services", []string{"restocks", "batches", "live-stock", "stock-channel", "push", "calendar", "cache", "cache-operations", "inbound", "supplier"}},
-	{"operations", "Run the shop", []string{"testing", "reporting", "recovery", "backup", "postgres-restore", "deployment"}},
+	{"operations", "Run the shop", []string{"testing", "reporting", "recovery", "backup", "postgres-restore", "deployment", "upgrades"}},
 }
 
 type section struct {
