@@ -5746,6 +5746,14 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Previews and imports passed 104 Rails cases (336 assertions). Go race
+runs passed 19 preview and transport tests, TestUnfurlLink and 28 import
+tests including Chromium. Replacing the preview transport with a fixture
+in a Go overlay verified the authenticated JSON response, including
+stripped text, canonical URL, image, signed ID and rendered card.
+TestImportHistory passed after two uploads of each export. Assigning every
+boost to the post author in an overlay failed both Slack and Discord checks.
+
 Room counts passed 17 Rails cases (84 assertions) and four Go tests
 under race. They cover bulk writes, moves, rollback, snapshot reads,
 concurrent repair and failure during recount. D118 explains the different

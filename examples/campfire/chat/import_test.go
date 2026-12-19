@@ -89,7 +89,10 @@ func TestImportHistory(t *testing.T) {
 				"messages WHERE body LIKE '%<blockquote><div>Morning%'": map[string]int{"slack": 1, "discord": 2}[source],
 			})
 			if source == "slack" {
+				checkAttribution(t, h.db, 1, "Jason,Mira Lund,Deploybot,Mira Lund,Mira Lund,Pia Guest,CI",
+					"👍🏼 Mira Lund,:partyparrot: Jason,:partyparrot: Mira Lund")
 				checkHistory(t, h.db, map[string]int{
+					"users WHERE name='Deploybot' AND role='bot'": 1,
 					"messages WHERE body LIKE '%<blockquote><div>Morning team, the plan is here. @Mira Lund can you look? 🎉</div></blockquote>%'": 1,
 					"users WHERE name='Mira Lund' AND email_address='mira@example.com'":                                                           1,
 					"users WHERE name='Pia Guest' AND email_address IS NULL":                                                                      1,
@@ -101,7 +104,9 @@ func TestImportHistory(t *testing.T) {
 					"boosts WHERE content='👍🏼' AND created_at=1709280000000100":                                                1,
 				})
 			} else {
+				checkAttribution(t, h.db, 2, "Mira Lund,Otto,Otto,CI,Otto", "👍 Otto,:partyparrot: Mira Lund")
 				checkHistory(t, h.db, map[string]int{
+					"users WHERE name='CI' AND role='bot'": 1,
 					"messages WHERE body LIKE '%<blockquote><div>Morning team, @Otto can you look at snake_case_names? spoiler</div></blockquote>%'": 2,
 					"users WHERE name IN ('Mira Lund','Otto','CI') AND email_address IS NULL":                                                        3,
 					"messages": 5, "rooms": 2, "users": 4, "boosts": 2, "rooms WHERE name='general' AND type='Rooms::Closed' AND messages_count=5": 1,
@@ -111,6 +116,22 @@ func TestImportHistory(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// Check identities after origin matching and replay, including the file
+// posted immediately after its caption and boosts on the original post.
+func checkAttribution(t *testing.T, db *sql.DB, room int, authors, boosts string) {
+	t.Helper()
+	var gotAuthors, gotBoosts string
+	err := db.QueryRow(`WITH history AS (SELECT * FROM messages WHERE room_id=?)
+SELECT (SELECT group_concat(u.name ORDER BY m.created_at,m.id)
+        FROM history m JOIN users u ON u.id=m.creator_id),
+       (SELECT group_concat(b.content||' '||u.name ORDER BY b.id)
+        FROM boosts b JOIN users u ON u.id=b.booster_id
+        WHERE b.message_id=(SELECT id FROM history ORDER BY created_at,id LIMIT 1))`, room).Scan(&gotAuthors, &gotBoosts)
+	if err != nil || gotAuthors != authors || gotBoosts != boosts {
+		t.Errorf("authors %q, boosts %q, error %v; want %q and %q", gotAuthors, gotBoosts, err, authors, boosts)
 	}
 }
 
