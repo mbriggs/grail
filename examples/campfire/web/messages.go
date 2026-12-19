@@ -191,6 +191,10 @@ func (ApplicationHelper) MessagePath(post chat.Post) string {
 	return roomMessages(post.RoomID).Show(post.ID)
 }
 
+func (ApplicationHelper) EditMessagePath(post chat.Post) string {
+	return roomMessages(post.RoomID).Edit(post.ID)
+}
+
 func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Response, error) {
 	allowed, err := ref.CanEdit(ctx, db)
 	if err != nil {

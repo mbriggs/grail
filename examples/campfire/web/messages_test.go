@@ -24,6 +24,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
+	grail "github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -750,7 +751,12 @@ func TestMessageLinks(t *testing.T) {
 	if !strings.Contains(shown, `href="https://example.org"`) || !strings.Contains(shown, `href="mailto:me@example.org"`) {
 		t.Fatal(shown)
 	}
-	edit := client.Get(path+"/edit", 200).Body.String()
+	editor := grail.Paths("/rooms/1/messages").Edit(1)
+	// The standalone page carries the shared card and a separate navigation link.
+	if strings.Count(shown, `href="`+editor+`"`) != 2 {
+		t.Fatalf("expected card and page links to %s", editor)
+	}
+	edit := client.Get(editor, 200).Body.String()
 	if !strings.Contains(edit, body) {
 		t.Fatal(edit)
 	}

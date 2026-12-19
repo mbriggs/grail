@@ -7,7 +7,7 @@
 		</header>
 		<message-actions popover id="actions_{{ data.ID }}">
 			<a data-turbo="false" href="{{ view.MessagePath(data) }}">View message</a>
-			<a class="edit-message" hidden href="{{ view.MessagePath(data) }}/edit">Edit message</a>
+			<a class="edit-message" hidden href="{{ view.EditMessagePath(data) }}">Edit message</a>
 		</message-actions>
 		{% render "messages/presentation", data %}
 	</turbo-frame>

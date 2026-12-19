@@ -14,7 +14,7 @@
 	<nav class="flex align-center gap">
 		<a class="btn" href="{{ view.Permalink(data.Post) }}">Back to room</a>
 		{% if data.CanAdminister %}
-			<a class="btn btn--icon flex-item-justify-end" aria-label="Edit message" href="{{ view.MessagePath(data.Post) }}/edit"><img src="/assets/pencil.svg" alt="" width="20" height="20"></a>
+			<a class="btn btn--icon flex-item-justify-end" aria-label="Edit message" href="{{ view.EditMessagePath(data.Post) }}"><img src="/assets/pencil.svg" alt="" width="20" height="20"></a>
 			{% render "messages/delete", data.Post %}
 		{% end %}
 	</nav>
