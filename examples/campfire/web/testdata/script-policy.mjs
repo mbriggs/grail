@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
+import {signedInPage} from "./actions.mjs"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url, token] = process.argv.slice(2)
 const browser = await launch()
 try {
-  const page = await browser.newPage()
-  page.setDefaultTimeout(5000)
-  await page.context().addCookies([{url, name:"session_token", value:token}])
+  const page = await signedInPage(browser, url, token)
   await page.addInitScript(() => {
     window.blocked = []
     document.addEventListener("securitypolicyviolation", event => window.blocked.push(event.blockedURI))

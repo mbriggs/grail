@@ -397,3 +397,51 @@ end`
 		}
 	}
 }
+
+// Campfire's room editor uses hidden and checked user_ids[] controls.
+// Compare the request body with Action Dispatch before the app decides
+// whether to allow an empty room or collapse duplicate memberships.
+func TestRailsFormIDs(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	const ruby = `
+require "active_support"
+require "action_dispatch"
+require "json"
+puts JSON.generate(STDIN.each_line.map do |line|
+  env = Rack::MockRequest.env_for("/?user_ids%5B%5D=42", method: "POST",
+    input: line.chomp, "CONTENT_TYPE" => "application/x-www-form-urlencoded")
+  ActionDispatch::Request.new(env).POST.fetch(:user_ids, []).map { |id| Integer(id, 10) }
+end)
+`
+	var bodies []string
+	controls := []string{"8", "2", "8", "9223372036854775807"}
+	for mask := 0; mask < 1<<len(controls); mask++ {
+		form := url.Values{"room[name]": {"Design & research"}}
+		for i, id := range controls {
+			if mask&(1<<i) != 0 {
+				form.Add("user_ids[]", id)
+			}
+		}
+		bodies = append(bodies, form.Encode())
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
+	cmd.Stdin = strings.NewReader(strings.Join(bodies, "\n"))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	var want [][]int64
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != len(bodies) || len(want[len(want)-1]) != len(controls) {
+		t.Fatal(err, string(out))
+	}
+	for i, body := range bodies {
+		r := httptest.NewRequest("POST", "/?user_ids%5B%5D=42", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := web.FormIDs(r, "user_ids[]"); err != nil || !slices.Equal(got, want[i]) {
+			t.Errorf("body %q returned %v, %v, Rails returned %v", body, got, err, want[i])
+		}
+	}
+}

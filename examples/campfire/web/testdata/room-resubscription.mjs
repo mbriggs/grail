@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
+import {signedInPage} from "./actions.mjs"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url, reader] = process.argv.slice(2)
 const browser = await launch()
 try {
-  const page = await browser.newPage()
-  page.setDefaultTimeout(5000)
-  await page.context().addCookies([{url, name:"session_token", value:reader}])
+  const page = await signedInPage(browser, url, reader)
   // Only the Rails consumer should open a socket. Fetch the two actual
   // room pages for their signed names without starting Campfire's JS.
   const frames = []

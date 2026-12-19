@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
+import {signedInPage} from "./actions.mjs"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url, token] = process.argv.slice(2)
 const browser = await launch()
 try {
-  const page = await browser.newPage({viewport:{width:390,height:844}})
-  page.setDefaultTimeout(5000)
-  await page.context().addCookies([{url,name:"session_token",value:token}])
+  const page = await signedInPage(browser, url, token, {viewport:{width:390,height:844}})
   await page.goto(url+"/account/edit")
   const name = page.getByLabel("Account name", {exact:true})
   const setting = label => page.getByRole("checkbox", {name:label})

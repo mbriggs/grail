@@ -6991,6 +6991,11 @@ prototype did not reduce peak size. This measures one synthetic workload.
 
 ### Repeated form IDs
 
+TestRailsFormIDs matched Action Dispatch on 16 checkbox combinations,
+including omissions, duplicates, a maximum int64 and a query parameter
+with the same name. TestBrowserRoomCreationPolicy caught a missing
+New filter and checked that a stale draft failed while pings still worked.
+
 Both Campfires replaced their membership loops with [FormIDs](web/upload.go).
 The apps shed 13 lines for one optional helper (24 framework lines, 35 test
 lines). The SQLite app now rejects padded IDs like the PostgreSQL app.

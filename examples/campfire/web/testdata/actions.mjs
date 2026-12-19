@@ -108,12 +108,16 @@ export async function replace(field, text) {
   await field.pressSequentially(text)
 }
 
+export async function signedInPage(browser, url, value, options) {
+  const context = await browser.newContext(options)
+  context.setDefaultTimeout(5000)
+  await context.addCookies([{url, name:"session_token", value}])
+  return context.newPage()
+}
+
 export async function readers(browser,url,ada,member) {
   const reader = async (value, options) => {
-    const context = await browser.newContext({viewport:{width:1280,height:844},...options})
-    context.setDefaultTimeout(5000)
-    const tab = await context.newPage()
-    await tab.context().addCookies([{url,name:"session_token",value}])
+    const tab = await signedInPage(browser, url, value, {viewport:{width:1280,height:844},...options})
     await tab.goto(url+"/rooms/1")
     await tab.waitForSelector("[data-connected]",{state:"attached"})
     return tab

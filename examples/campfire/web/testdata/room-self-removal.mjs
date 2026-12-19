@@ -1,14 +1,12 @@
 import assert from "node:assert/strict"
+import {signedInPage} from "./actions.mjs"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url, owner, member] = process.argv.slice(2)
 const browser = await launch()
 try {
   const visit = async (value, path) => {
-    const context = await browser.newContext()
-    const page = await context.newPage()
-    context.setDefaultTimeout(5000)
-    await context.addCookies([{url, name:"session_token", value}])
+    const page = await signedInPage(browser, url, value)
     await page.goto(url + path)
     return page
   }

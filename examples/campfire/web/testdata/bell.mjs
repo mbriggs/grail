@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
+import {signedInPage} from "./actions.mjs"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url, token, key] = process.argv.slice(2)
 const browser = await launch()
 try {
-  const page = await browser.newPage({permissions:["notifications"]})
-  page.setDefaultTimeout(5000)
-  await page.context().addCookies([{url, name:"session_token", value:token}])
+  const page = await signedInPage(browser, url, token, {permissions:["notifications"]})
   await page.addInitScript(() => {
     PushManager.prototype.subscribe = async options => {
       window.options = options
