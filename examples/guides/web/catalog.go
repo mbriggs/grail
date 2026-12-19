@@ -40,6 +40,7 @@ var chapters = []struct{ section, name string }{
 	{"Operations", "restocks"},
 	{"Operations", "cache"},
 	{"Operations", "testing"},
+	{"Operations", "backup"},
 }
 
 func catalog(files fs.FS) ([]document, error) {

@@ -118,6 +118,7 @@ async function tutorial(page) {
   }
   const [single,all]=chapter("testing",2)
   run(shop,single+all)
+  await checkRecovery(page,serve,password)
 }
 
 try {
@@ -303,4 +304,30 @@ async function checkPortrait(page,serve,password) {
     assert.equal(preview.headers()["content-type"],"image/png")
     assert.ok(await page.locator("img").evaluate(img=>img.naturalWidth>0 && img.naturalWidth<=256))
   })
+}
+
+async function checkRecovery(page,serve,password) {
+  const [backup,restore,resume]=chapter("backup",3)
+  async function checkCount(products,count) {
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText(String(count),{exact:true}).waitFor()
+  }
+  await withShop(serve,async products=>{
+    await checkCount(products,8)
+    run(shop,backup)
+    await page.getByText("Edit Product").click()
+    if (new URL(page.url()).pathname==="/session/new") {
+      await page.getByLabel("Email address").fill("seller@example.org")
+      await page.getByLabel("Password").fill(password)
+      await page.getByRole("button",{name:"Sign in"}).click()
+    }
+    await page.getByLabel(/Inventory count/i).fill("9")
+    await page.getByText("Save Product").click()
+    await page.getByText("9",{exact:true}).waitFor()
+  })
+  for (const [script,count] of [[restore,8],[resume,9]]) {
+    assert.ok(script.endsWith(serve))
+    await withShop(serve,products=>checkCount(products,count),shop,process.env,script.slice(0,-serve.length))
+  }
 }
