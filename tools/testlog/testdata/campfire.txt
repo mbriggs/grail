@@ -67,7 +67,7 @@ internal/campfirepg/web.TestTimelineTemplateValidators examples/campfire/web.Tes
 internal/campfirepg/web.TestRoomDocument examples/campfire/web.TestRoomPublication examples/campfire/web.TestWelcome
 
 # Different mechanisms. Preserve PostgreSQL-specific guarantees separately.
-internal/campfirepg.TestDirectRoomLock examples/campfire/chat.TestDirectRoomOwner
+internal/campfirepg.TestDirectRoomLock arel.TestJoinedLockScope examples/campfire/chat.TestDirectRoomOwner
 internal/campfirepg.TestAttachmentStream examples/campfire/web.TestLargeMessageFile examples/campfire/web.TestStalledTransfers
 # TestMessageCreation checks transaction visibility and rollback across two connections.
 internal/campfirepg.TestAttachmentAbandonedUpload examples/campfire/chat.TestMessageCreation examples/campfire/web.TestStalledTransfers storage.TestSpoolUpload

@@ -5746,6 +5746,35 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+All [68 required fixture comparisons](tools/testlog/testdata/campfire.txt)
+have had an assertion review. The last 23 and their 41 distinct counterparts
+passed under race. Rails passed 85 focused session, user, verification and
+message tests with 412 assertions. The inventory still resolves 994 cases.
+
+- Keep the verified address through form errors, check the invitation at
+  delivery, refresh activity only after an hour and load the session and
+  viewer together. TestSessionHandoff commits revocation and promotion
+  between stepping the query and reading its result.
+- Retire byte comparisons between the prototype’s two renderers at cutover.
+  Keep room-scoped mentions, editor frames, head assets, failed Turbo
+  renders and validators across nested partial reloads.
+- Rails serializes direct lookup with SQLite’s writer reservation.
+  TestDirectRoomOwner checks that boundary. TestJoinedLockScope separately
+  proves PostgreSQL leaves the joined row unlocked. TestRecordScan checks
+  generated vectors stay out of revisions. Keep stream shutdown, upload
+  rollback, range reads and stalled transfers independent of storage layout.
+- SQLite publishes rendered cards. Keep the PostgreSQL replay and lookup
+  schedules in Action Cable. TestBrowserStreamRevocation also passed with
+  Chromium while a render was in flight.
+
+A generated shop returned to its filtered product list and fell back to
+`/products`. Campfire’s profile returned to the directory or room and
+fell back to `/`. Removing the origin check failed four TestBackPath
+cases. The change removed 15 application lines and added 24 framework
+lines and 24 test lines. One optional controller method replaces the
+local helper. No generated code or queries changed. Build, binary and
+allocation deltas were unmeasured.
+
 [Room rendering](examples/campfire/web/history_test.go) took seven SQLite
 statements on both reads at 1, 20, 40 and 41 messages with distinct emoji
 shared by each message and its boost. Separate catalog lookups took eight

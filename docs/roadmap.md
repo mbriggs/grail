@@ -195,15 +195,16 @@ application after cutover.
   rejoining, navigation and visibility. Compare asset deployment, profile
   rendering, history reloads, permalinks and route selection. Keep all
   45 checks running through cutover.
+- [x] Review the remaining 23 checks for signup, session activity, rendering,
+  transfers, locking, snapshots and replay. Keep the [independent framework
+  checks](../COVERAGE.md#campfire-case-inventory) through cutover.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
-  and all existing required regressions. Resolve the differences in the
+  against Rails assertions. Resolve the differences in the
   [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
-  Review the remaining 23 of the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt).
-  Compare their assertions with Rails Campfire
-  before deletion. Keep useful framework checks separately from
-  application expectations. Document prototype-only cases for retirement.
+- [ ] Retire the [68 required fixture checks](../tools/testlog/testdata/campfire.txt)
+  only after the upstream and application comparisons pass.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and
   [mid-render revocation](../actioncable/revocation_test.go) checks at
   cutover. They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
