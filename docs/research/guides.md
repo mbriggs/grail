@@ -104,3 +104,8 @@ read-only opener with the same timeout for startup and inspection.
 TestSQLiteStartupLockPolicy failed twice on fresh reads before the
 change and passed afterward. A competing migration writer still
 fails immediately. No application configuration or new API is needed.
+
+A local Go overlay launched 12 concurrent schema checks and pool opens
+on the same cold WAL database in each of 40 rounds. Four of 480 opens
+failed with the old reader. All 480 passed with the new reader. The
+required PRAGMA check keeps the regression independent of scheduling.
