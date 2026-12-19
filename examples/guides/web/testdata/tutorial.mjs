@@ -127,7 +127,10 @@ async function tutorial(page) {
     writeFileSync(join(pgshop,"domain/import_test.go"),source)
     run(pgshop,runBatch,shopEnv(pgshop))
   }
-  const [name,partial]=chapter("templates",2)
+  const [name,partial]=await checkFrames(page,serve)
+  const [card,verifyCard]=chapter("cards",2)
+  writeFileSync(join(shop,"web/card_test.go"),card)
+  run(shop,verifyCard)
   assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
   await checkSessions(page,serve)
   checkNestedRoutes()
@@ -237,6 +240,34 @@ async function withServer(script,visit,cwd,env,detached=false) {
       await done
     }
   }
+}
+
+async function checkFrames(page,serve) {
+  const [name,partial,binding,wrapper,request]=chapter("templates",5)
+  const controller=join(shop,"web/controllers/products_controller.go")
+  const before=readFileSync(controller,"utf8")
+  const after=before.replace(/show := web.Page\("products\/show".*/,binding.trim())
+  assert.notEqual(before,after)
+  writeFileSync(controller,after)
+  const view=join(shop,"web/views/products/show.html.grail")
+  const body=readFileSync(view,"utf8")
+  writeFileSync(view,wrapper.replace("<!-- Existing product markup -->",()=>body))
+  await withShop(serve,async products=>{
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.locator("main h1").waitFor()
+    for (const target of ["product_panel","another_panel"]) {
+      const message=page.waitForEvent("console",m=>m.type()==="log" && m.text().includes("turbo-frame"))
+      const script=request.replace("product_panel",target)
+      await page.evaluate("(async()=>{"+script+"})()")
+      const [vary,html]=await Promise.all((await message).args().map(a=>a.jsonValue()))
+      assert.match(vary,/\bTurbo-Frame\b/i)
+      assert.match(html,/<turbo-frame id="product_panel">/)
+      assert.ok(html.includes("Enamel mug"))
+      assert.equal(html.includes("<main>"),target==="another_panel")
+    }
+  })
+  return [name,partial]
 }
 
 function checkNestedRoutes() {
