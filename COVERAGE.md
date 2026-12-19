@@ -8302,6 +8302,11 @@ credentials inside the same SQLite transaction. Removing the address
 comparison failed TestProfilePartialUpdate. TestProfileEmailConflict
 distinguishes a submitted duplicate from a trigger hitting the same index.
 
+TestBrowserProfileEmail and a two-session Rails probe kept both devices
+signed in across an email change. A stale bio form would restore the
+old address, so both applications rejected the whole edit. Requiring a
+password whenever the form included an address broke the fresh retry.
+
 Once permits uploaded files and multi-parameter attributes through strong
 parameters. Grail accepts flat form keys. Before `TestProfileParameterShapes`,
 a name paired with `user[password(1)]` could redirect as a successful edit.

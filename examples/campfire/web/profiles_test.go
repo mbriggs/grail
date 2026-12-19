@@ -20,9 +20,16 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+func TestBrowserProfileEmail(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, ada, _ := twoReaders(t)
+	runRoomBrowser(t, db, "profile-email", ada)
+}
 
 func TestProfileBackPath(t *testing.T) {
 	db, _, member := twoReaders(t)
