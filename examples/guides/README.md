@@ -1,7 +1,7 @@
 # Grail Guides
 
-Run `go run .` from this directory and open [the local site](http://127.0.0.1:3000).
-For live edits, run `GRAIL_RELOAD_VIEWS=1 go run .`. Reload the browser after
+Run `go run .` from this directory and open [the local site](http://127.0.0.1:4000).
+The tutorial shop uses port 3000. For live edits, run `GRAIL_RELOAD_VIEWS=1 go run .`. Reload the browser after
 editing Markdown, templates or assets. Restart after changing Go.
 
 ## Add a chapter

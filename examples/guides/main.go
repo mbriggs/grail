@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"net/http"
@@ -19,7 +20,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := web.Serve(ctx, &http.Server{Handler: web.WithHealth(handler)}); err != nil {
+	// Keep the shop's default port available while reading the tutorial.
+	addr := cmp.Or(os.Getenv("GRAIL_ADDR"), "127.0.0.1:4000")
+	if err := web.Serve(ctx, &http.Server{Addr: addr, Handler: web.WithHealth(handler)}); err != nil {
 		log.Fatal(err)
 	}
 }
