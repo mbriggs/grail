@@ -1,6 +1,5 @@
-# Rails Campfire defines application behavior. The Go prototype supplies test ideas.
-# Each line links required checks for review. Paths are relative to the module.
-# Keep the original checks until the cutover audit resolves every difference.
+# The first column names a PostgreSQL prototype test at 516acf76.
+# The remaining columns name live checks. Rails Campfire defines behavior.
 
 # Application behavior to compare on both engines
 internal/campfirepg.TestDirectConcurrency examples/campfire/chat.TestDirectRoomRace examples/campfire/chat.TestDirectLookup examples/campfire/chat.TestDirectRoomOwner examples/campfire/web.TestStalePingSelection

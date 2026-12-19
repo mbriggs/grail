@@ -1,1 +1,0 @@
-<turbo-stream action="{{ data.Action }}" target="{{ data.Target }}">{% if data.Article != "" %}<template>{{ data.Article }}</template>{% end %}</turbo-stream>

@@ -1,3 +1,0 @@
-{% render "head", "" %}
-<body class="login"><main>
-		{{ data }}</main></body></html>

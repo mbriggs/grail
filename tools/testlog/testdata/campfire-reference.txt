@@ -1,5 +1,5 @@
-# Test leads for cutover. Rails Campfire defines the behavior. A match here
-# verifies names only. Check results and differences before retiring a test.
+# The first column names a PostgreSQL prototype test at 516acf76.
+# The remaining columns name live checks. Rails Campfire defines behavior.
 
 # Browser workflows
 # Rails cycles notification bells. Native submissions cover both cycles.

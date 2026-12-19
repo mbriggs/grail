@@ -1,3 +1,0 @@
-{% for item in data %}
-	<li id="person-option-{{ item.Value }}" role="option" data-user-id="{{ item.Value }}" data-mention="{{ item.Token }}"><img src="{{ item.Avatar }}" alt="">{{ item.Name }}</li>
-{% end %}

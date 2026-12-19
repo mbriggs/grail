@@ -1,3 +1,0 @@
-{{ view.Title("Edit message") }}<main>
-	{% render "edit_frame", data %}
-</main>

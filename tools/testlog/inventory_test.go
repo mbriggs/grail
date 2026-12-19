@@ -39,7 +39,7 @@ func TestVerificationInventory(t *testing.T) {
 		covered[key.Package] = true
 		required[localName(key)] = true
 	}
-	checkCampfireCutover(t, "campfire.txt", required)
+	checkCampfireCutover(t, "campfire.txt", 68, required)
 	references := make(map[string]bool)
 
 	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,Deps,TestGoFiles,XTestGoFiles", "./...")
@@ -67,7 +67,7 @@ func TestVerificationInventory(t *testing.T) {
 			checkHistories(t, req, pkg.ImportPath, filepath.Join(pkg.Dir, file), references)
 		}
 	}
-	checkCampfireCutover(t, "campfire-reference.txt", references)
+	checkCampfireCutover(t, "campfire-reference.txt", 137, references)
 }
 
 func localName(key testKey) string {
@@ -78,9 +78,9 @@ func campfireFixture(name string) bool {
 	return strings.HasPrefix(name, "internal/campfirepg.") || strings.HasPrefix(name, "internal/campfirepg/")
 }
 
-// Check required regressions separately from the remaining fixture tests.
-// Only behavioral review can establish equivalent guarantees.
-func checkCampfireCutover(t *testing.T, file string, tests map[string]bool) {
+// Preserve the reviewed comparisons from the PostgreSQL prototype at
+// 516acf76. Only the first column names a historical test.
+func checkCampfireCutover(t *testing.T, file string, cases int, tests map[string]bool) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
@@ -96,16 +96,17 @@ func checkCampfireCutover(t *testing.T, file string, tests map[string]bool) {
 			t.Errorf("%s line %d needs a unique source and at least one comparison", file, i+1)
 		}
 		seen[names[0]] = true
-		for j, name := range names {
-			if !tests[name] || campfireFixture(name) != (j == 0) {
+		if !campfireFixture(names[0]) {
+			t.Errorf("%s line %d needs a historical case", file, i+1)
+		}
+		for _, name := range names[1:] {
+			if !tests[name] || campfireFixture(name) {
 				t.Errorf("%s line %d has an unexpected test %q", file, i+1, name)
 			}
 		}
 	}
-	for name := range tests {
-		if campfireFixture(name) && !seen[name] {
-			t.Errorf("%s omits %s", file, name)
-		}
+	if len(seen) != cases {
+		t.Errorf("%s covers %d historical cases, want %d", file, len(seen), cases)
 	}
 }
 
@@ -121,7 +122,7 @@ func checkHistories(t *testing.T, req requirements, pkg, path string, references
 			continue
 		}
 		key := testKey{pkg, fn.Name.Name}
-		if fn.Recv == nil && key.Test != "TestMain" && (!req.required[key] || !campfireFixture(localName(key))) {
+		if fn.Recv == nil && key.Test != "TestMain" {
 			references[localName(key)] = true
 		}
 		if req.required[key] {
@@ -140,13 +141,11 @@ func checkHistories(t *testing.T, req requirements, pkg, path string, references
 
 func checkExampleImports(t *testing.T, pkg listedPackage) {
 	t.Helper()
-	const fixture = "github.com/mbriggs/grail/internal/campfirepg/"
-	inFixture := strings.HasPrefix(pkg.ImportPath+"/", fixture)
-	if !inFixture && !strings.HasPrefix(pkg.ImportPath, "github.com/mbriggs/grail/examples/") {
+	if !strings.HasPrefix(pkg.ImportPath, "github.com/mbriggs/grail/examples/") {
 		return
 	}
 	for _, dep := range pkg.Imports {
-		if !strings.HasPrefix(dep, "github.com/mbriggs/grail/internal/") || (inFixture && strings.HasPrefix(dep, fixture)) {
+		if !strings.HasPrefix(dep, "github.com/mbriggs/grail/internal/") {
 			continue
 		}
 		t.Errorf("%s imports %s directly, which external applications cannot use", pkg.ImportPath, dep)

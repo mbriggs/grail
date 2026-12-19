@@ -49,7 +49,6 @@ cmd/grail/main.go:main
 cmd/grail/records.go:outputSchema
 cmd/grail/records.go:printSchema
 cmd/grail/server.go:(cli).runServer.func1@c1a8c885a72ab0c2
-internal/campfirepg/main.go:main
 examples/store/main.go:main
 job/callback_producer.go:BatchCallbacks.func1@455510059ecf8de1
 job/hooks.go:(Producer).EnqueueAt

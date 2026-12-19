@@ -1,1 +1,0 @@
-<a href="/rooms/{{ data.ID }}" {% if data.Current %}aria-current="page"{% end %}>{% if data.Unread %}<span class="unread" aria-label="Unread">●</span> {% end %}{{ data.Name }}{% if data.Closed %} <small>Closed</small>{% end %}</a>

@@ -1,5 +1,0 @@
-{% if data.Existing %}Sign in: {{ data.Link }}
-
-Forgot your password? {{ data.Reset }}{% else %}{{ data.Link }}
-
-This link will work for 1 day.{% end %}

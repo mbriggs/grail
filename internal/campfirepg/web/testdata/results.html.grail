@@ -1,1 +1,0 @@
-{% for message in data.Articles %}{{ message }}{{ "\n\t\t\t" }}{% else %}<p>No matching messages.</p>{% end %}
