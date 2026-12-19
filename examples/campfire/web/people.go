@@ -19,11 +19,16 @@ func (*People) Filters() web.Filters[*People] {
 }
 
 func (c People) actions() web.Actions {
-	c.Heading, c.Paths = "People", "/"
+	c.Heading = "People"
 	index := web.Page("people/index", (*People).Index)
 	show := web.Page("people/show", web.WithID((*People).Show))
 	c.Views = loadViews(index, show)
-	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run, Update: web.WithID((*People).Update), Destroy: web.WithID((*People).Destroy)}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*People]{
+		Index:   index.Run,
+		Show:    show.Run,
+		Update:  web.WithID((*People).Update),
+		Destroy: web.WithID((*People).Destroy),
+	}, web.HTMLOnly)
 }
 
 func (c *People) Index(ctx context.Context) (accounts.PeoplePage, error) {
@@ -31,7 +36,7 @@ func (c *People) Index(ctx context.Context) (accounts.PeoplePage, error) {
 	if err != nil {
 		return accounts.PeoplePage{}, err
 	}
-	return c.Viewer.People(ctx, c.DB, int64(page))
+	return c.Viewer.People(ctx, c.DB, page, page == 1)
 }
 
 func pageNumber(q url.Values) (int32, error) {

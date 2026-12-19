@@ -18,7 +18,7 @@ func (*Account) Filters() web.Filters[*Account] {
 }
 
 func (c Account) actions() web.Actions {
-	c.Heading, c.Paths = "Account settings", "/"
+	c.Heading = "Account settings"
 	edit := web.Page("account/edit", (*Account).Edit)
 	c.Views = loadViews(edit)
 	return web.BindActions(c, web.Methods[*Account]{Edit: edit.Run, Create: (*Account).Reset, Update: (*Account).Update}, web.HTMLOnly)
@@ -41,6 +41,10 @@ func (c *Account) LogoControl() photoControl {
 }
 
 func (c *Account) Edit(ctx context.Context) (accountPage, error) {
+	page, err := pageNumber(c.Query)
+	if err != nil {
+		return accountPage{}, err
+	}
 	details, err := c.Viewer.AccountSettings(ctx, c.DB)
 	if err != nil {
 		return accountPage{}, err
@@ -49,7 +53,7 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 	if err != nil {
 		return accountPage{}, err
 	}
-	people, err := c.Viewer.People(ctx, c.DB, 1)
+	people, err := c.Viewer.People(ctx, c.DB, page, true)
 	return accountPage{Back: back, AccountDetails: details, feedback: c.feedback(), People: people}, err
 }
 

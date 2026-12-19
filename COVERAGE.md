@@ -7852,6 +7852,11 @@ conversation from a profile. TestPortrait compares signed URLs across
 the directory, profile and boosts after each photo change. Directory
 pages join version metadata after pagination and load portraits lazily.
 TestBrowserModeration promotes and demotes a member without JavaScript.
+The [Rails directory probes](examples/campfire/testdata/grail_directory_test.rb)
+passed 28 assertions across three tests. Opening settings on page two
+initially returned page one in Grail. TestBrowserModeration now checks
+that page two includes administrators once across the next lazy load.
+TestPeopleVisibility checks both roles at the same offset.
 An overlay exposing profile email to members failed TestPeopleVisibility.
 
 ### Campfire account settings

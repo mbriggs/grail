@@ -213,6 +213,16 @@ try {
   await page.waitForURL(history)
   await retained.waitFor()
   assert.ok((await context.request.post(jobs+"/directory")).ok())
+  // Settings includes the administrators even when opened on a later
+  // member page. The lazy continuation must not append them again.
+  await admin.goto(new URL("/account/edit?page=2",page.url()).href)
+  const secondPage = admin.locator("#people_2")
+  assert.equal(await secondPage.getByRole("link",{name:"My settings"}).count(),1)
+  assert.equal(await secondPage.getByRole("link",{name:"Visitor 0500"}).count(),0)
+  assert.equal(await secondPage.getByRole("link",{name:"Visitor 0501"}).count(),1)
+  await secondPage.getByRole("link",{name:"Visitor 1000"}).scrollIntoViewIfNeeded()
+  await admin.locator("#people_3").getByRole("link",{name:"Visitor 1001"}).waitFor()
+  assert.equal(await admin.getByRole("link",{name:"My settings"}).count(),1)
   await admin.goto(new URL("/account/edit",page.url()).href)
   for (const [last,next] of [["0500","0501"],["1000","1001"]]) {
     const link = name => admin.getByRole("link",{name:"Visitor "+name})

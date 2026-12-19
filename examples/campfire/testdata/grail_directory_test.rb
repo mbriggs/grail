@@ -5,6 +5,21 @@ class GrailDirectoryTest < ActionDispatch::IntegrationTest
     sign_in :david
   end
 
+  test "settings keeps administrators on a deep link but a continuation omits them" do
+    User.insert_all 501.times.map { |i| { name: "Visitor %04d" % i, email_address: "visitor#{i}@example.org" } }
+    get edit_account_url(page: 2)
+    assert_response :ok
+    names = css_select("turbo-frame#account_users strong").map(&:text)
+    assert_includes names, "David"
+    assert_includes names, "Visitor 0500"
+    refute_includes names, "Visitor 0000"
+
+    get account_users_url(page: 2, format: :turbo_stream)
+    assert_response :ok
+    assert_includes response.body, "<strong>Visitor 0500</strong>"
+    refute_includes response.body, "<strong>David</strong>"
+  end
+
   test "percent and underscore are wildcards in the user directory" do
     users(:david).update!(name: "Ada_100%")
     users(:jason).update!(name: "AdaX100Y")

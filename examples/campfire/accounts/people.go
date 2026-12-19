@@ -36,7 +36,7 @@ type PeoplePage struct {
 	Page, Next      int64
 }
 
-func (v Viewer) People(ctx context.Context, db *sql.DB, page int64) (PeoplePage, error) {
+func (v Viewer) People(ctx context.Context, db *sql.DB, page int32, includeAdmins bool) (PeoplePage, error) {
 	const size = 500
 	// Count only members towards the page size. Read both groups from one
 	// snapshot so a concurrent role change cannot duplicate or hide a user.
@@ -47,17 +47,17 @@ func (v Viewer) People(ctx context.Context, db *sql.DB, page int64) (PeoplePage,
  SELECT * FROM visible WHERE role='member' ORDER BY lower(name),id LIMIT ? OFFSET ?
 )
 SELECT u.id,u.name,banned,role='administrator',manage,`+AvatarFields+` FROM (
- SELECT * FROM visible WHERE role='administrator' AND ?=1
+ SELECT * FROM visible WHERE role='administrator' AND ?
  UNION ALL SELECT * FROM members
-) u`+AvatarJoins+` ORDER BY role,lower(name),u.id`, v.Administrator, v.UserID, size+1, (page-1)*size, page)
+) u`+AvatarJoins+` ORDER BY role,lower(name),u.id`, v.Administrator, v.UserID, size+1, int64(page-1)*size, includeAdmins)
 	if err != nil {
 		return PeoplePage{}, err
 	}
 	defer rows.Close()
-	result := PeoplePage{Page: page}
+	result := PeoplePage{Page: int64(page)}
 	for rows.Next() {
 		if len(result.Members) == size {
-			result.Next = page + 1
+			result.Next = result.Page + 1
 			break
 		}
 		var person Person

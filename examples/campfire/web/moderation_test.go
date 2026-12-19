@@ -191,8 +191,16 @@ func TestPeopleVisibility(t *testing.T) {
 			t.Fatalf("unexpected directory on %s: %d", test.page, strings.Count(body, "<li "))
 		}
 	}
-	member.Get("/account/users?page=0", 404)
-	member.Get("/account/users?page=1&page=2", 404)
+	for _, path := range []string{"/account/users", "/account/edit"} {
+		member.Get(path+"?page=0", 404)
+		member.Get(path+"?page=1&page=2", 404)
+	}
+	for client, members := range map[*webtest.Session]int{admin: 1, member: 0} {
+		body := client.Get("/account/edit?page=2", 200).Body.String()
+		if !strings.Contains(body, `id="people_2"`) || !strings.Contains(body, ">Administrators</h2>") || strings.Count(body, ">Zed</strong>") != members {
+			t.Errorf("expected administrators and %d remaining members on settings page two", members)
+		}
+	}
 	member.Get("/users/501", 404)
 	for _, client := range []*webtest.Session{member, admin} {
 		checkDepartedProfile(t, client, "/users/503", "Departed")

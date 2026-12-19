@@ -299,7 +299,7 @@ func TestSessionSnapshot(t *testing.T) {
 		if err != nil || person.Email != "" || person.CanBan || person.CanTransfer {
 			t.Error("privileged profile", person.Email != "", person.CanBan, person.CanTransfer, err)
 		}
-		page, err := viewer.People(ctx, db, 1)
+		page, err := viewer.People(ctx, db, 1, true)
 		if err != nil || len(page.Members) == 0 {
 			t.Fatal(err)
 		}
