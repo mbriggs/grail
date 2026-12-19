@@ -45,7 +45,7 @@ membership 116 | chat.TestMembershipRevocation,chat.TestRoomCleanup,web.TestPres
 room 6,11,16,22,42,103 | chat.TestRoomMatrix,chat.TestDirectLookup,web.TestRoomManagement | Exercise room types, creators and administrators across 504 membership revisions. New shared memberships start with mentions.
 room 28 | chat.TestUnreadTransitions | Preserve the oldest unread timestamp in a shared room and exclude the author.
 room 49,60,73,92 | chat.TestRoomCleanup | Close access before enqueue. Commit the disconnect with removal. Interrupt the second message deletion and resume from the first committed deletion, including files and search rows.
-rooms/direct_concurrency 16 | chat.TestDirectRoomRace | Twelve competing writers reuse the same pair in either order.
+rooms/direct_concurrency 16 | chat.TestDirectRoomRace,chat.TestDirectRoomOwner | Twelve competing writers create one room in either order. A separate connection checks the writer reservation during lookup.
 rooms/direct 4,11,17,22,32 | chat.TestDirectLookup,chat.TestDirectRoomRace,web.TestRoomManagement | Match the entire participant set in one query before and after adding unrelated rooms. Direct memberships start with everything.
 rooms/open 4,9 | web.TestRoomBroadcasts,chat.TestRoomMatrix | Include all active users on creation and reopening.
 custom_emoji 4,11,19,32 | web.TestCustomEmoji,web.TestEmojiNameRace | Normalize names, enforce uniqueness under contention, reject oversized or invalid images, resize stills and keep GIF animation.

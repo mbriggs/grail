@@ -167,7 +167,7 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if err != nil {
 		return nil, err
 	}
-	if err := m.markUnread(ctx, tx); err != nil {
+	if err := m.markUnread(ctx, tx, direct); err != nil {
 		return nil, err
 	}
 	if err := m.enqueuePush(ctx, tx); err != nil {

@@ -215,7 +215,7 @@ func TestHeartbeat(t *testing.T) {
 	if ts, ok := c.expect("ping", "").Message.(float64); !ok || ts <= 0 {
 		t.Fatal(ts)
 	}
-	if f := c.expect("disconnect", ""); f.Reason != "unauthorized" {
+	if f := c.expect("disconnect", ""); f.Reason != "unauthorized" || f.Reconnect == nil || *f.Reconnect {
 		t.Fatal(f)
 	}
 }

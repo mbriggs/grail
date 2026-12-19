@@ -1,6 +1,6 @@
 # Once channel test and lines | Grail package.Test | comparison and limits
 application_cable/connection 4,12,16,22,30 | web.TestSocketSession | Valid, missing and invalid cookies, retained sessions for banned and deactivated users.
-application_cable/connection 38,51,63,77 | web.TestSocketSession,actioncable.TestSessionCheckInterval,actioncable.TestHeartbeat | Simulate silent revocation in SQLite. Test the minute boundary under virtual time and disconnect frames separately.
+application_cable/connection 38,51,63,77 | web.TestSocketSession,actioncable.TestSessionCheckInterval,actioncable.TestHeartbeat,actioncable.TestRemoteCheckBeforeWelcome | Simulate silent revocation in SQLite. Rails checks after a minute and allows reconnect. Grail checks at the minute and before welcome with a remote subscription. A failed session check stops retries with the same invalid login.
 application_cable/connection 88 | web.TestSocketSession | Rejection returns no heartbeat callback or remote subscription. No rejected connection stays registered.
 presence_channel 8,17,23,29 | web.TestPresenceIdentity,web.TestPrivateRoomStreams | Authorize by session and room. Distinguish missing parameters, missing rooms and an existing room the subscriber never joined.
 presence_channel 35,53 | chat.TestPresence,web.TestPresenceIdentity | Track each tab's visit independently.
@@ -12,4 +12,4 @@ room_messages_channel 28 | web.TestBrowserCampfire | Replay a formerly valid str
 room_messages_channel 71 | web.TestSocketSession | No generic Turbo channel is registered.
 room_messages_channel 79 | web.TestSidebarIdentity | Room lists use a private sidebar channel instead of a generic Turbo stream.
 unread_rooms_channel 4 | web.TestSidebarIdentity | The session selects the stream even if the client supplies another user.
-unread_rooms_channel 14,27 | web.TestPrivateRoomStreams,chat.TestUnreadTransitions | A direct post refreshes the recipient’s sidebar and leaves the outsider’s stream untouched. Grail sends a refresh instead of the room ID and timestamp.
+unread_rooms_channel 14,27 | web.TestPrivateRoomStreams,chat.TestUnreadTransitions,web.TestBrowserPresence | A direct post refreshes unread recipients and live readers, including a present author. Outsiders see no event. Grail sends a refresh and reloads the current order and badges without exposing a room ID or timestamp.

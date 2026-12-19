@@ -17,7 +17,7 @@ try {
       navigator.clearAppBadge = async () => { window.appBadge = 0 }
     })
     await page.clock.install()
-    await page.goto(url + "/rooms/" + room)
+    await Promise.all([presenceConfirmed(page), page.goto(url + "/rooms/" + room)])
     await page.locator("[data-connected]").waitFor({state:"attached"})
     return page
   }
@@ -78,17 +78,19 @@ try {
       document.dispatchEvent(new Event("visibilitychange"))
     },state)
   }
-  async function reconnect() {
-    await cableConnection(tab,"disconnect")
-    await count(0)
-    // A connected timeline doesn't mean the presence timer has started.
-    const confirmed = tab.waitForEvent("websocket").then(socket => socket.waitForEvent("framereceived", {
+  // A connected timeline doesn't mean the presence timer has started.
+  function presenceConfirmed(page) {
+    return page.waitForEvent("websocket").then(socket => socket.waitForEvent("framereceived", {
       predicate({payload}) {
         const frame = JSON.parse(payload)
         return frame.type === "confirm_subscription" && JSON.parse(frame.identifier).channel === "PresenceChannel"
       }
     }))
-    await Promise.all([cableConnection(tab,"connect"), confirmed])
+  }
+  async function reconnect() {
+    await cableConnection(tab,"disconnect")
+    await count(0)
+    await Promise.all([presenceConfirmed(tab), cableConnection(tab,"connect")])
     await count(1)
   }
   await count(1)
@@ -272,6 +274,24 @@ try {
   assert.deepEqual(await sidebar.evaluate(() => window.closedNotifications), [[3, 1]])
   await sidebar.locator('#rooms [data-room="3"] a').waitFor()
   await newest.waitFor({state:"detached"})
+
+  // Both conversations are open. Posting in either moves it to the
+  // top in both tabs without giving Ada an unread badge.
+  const self = await visit(ada,4)
+  const first = (page, room) => page.locator(`#ping-list > [data-room="${room}"]:first-child`).waitFor()
+  await first(self,3)
+  await first(sidebar,3)
+  await sender.goto(url + "/rooms/3")
+  await sender.locator("[data-connected]").waitFor({state:"attached"})
+  for (const [page, room] of [[self,4], [sender,3]]) {
+    const input = page.locator("#composer [contenteditable=true]")
+    await input.pressSequentially("Move room " + room)
+    await input.press("Enter")
+    for (const reader of [self, sidebar]) {
+      await first(reader,room)
+      assert.equal(await reader.locator("#ping-list .unread").count(), 0)
+    }
+  }
 } finally {
   await browser.close()
 }

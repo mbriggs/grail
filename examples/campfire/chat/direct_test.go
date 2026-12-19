@@ -42,6 +42,9 @@ func TestDirectRoomRace(t *testing.T) {
 	}
 	close(start)
 	wg.Wait()
+	if n, err := chat.Rooms.Where(chat.Rooms.Type.Eq(chat.Direct)).Count(ctx, db); err != nil || n != 1 {
+		t.Fatalf("concurrent opens created %d direct rooms, want one: %v", n, err)
+	}
 	for i, participants := range [][]int64{{2, 3}, {3}, {2, 2, 1}} {
 		change := chat.RoomChange{Type: chat.Direct, Users: participants}
 		room, err := change.Save(ctx, db, 1, 0)

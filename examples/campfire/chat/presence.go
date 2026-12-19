@@ -99,20 +99,29 @@ func TrimVisits(ctx context.Context, db *sql.DB, limit int) (int64, error) {
 }
 
 // Shared rooms preserve the first unread timestamp. Direct conversations
-// refresh the sidebar on every unread post. Notify only changed memberships.
-func (m Message) markUnread(ctx context.Context, tx *sqlite.Tx) error {
-	batch, err := sqlite.Collect(ctx, tx, `UPDATE memberships SET unread_at=?1
- WHERE room_id=?2 AND user_id<>?3 AND involvement<>'invisible'
- AND (unread_at IS NULL OR (SELECT type FROM rooms WHERE id=?2)='Rooms::Direct')
- AND NOT EXISTS (SELECT 1 FROM room_presences v
- WHERE v.room_id=?2 AND v.user_id=memberships.user_id AND v.present_until>=?1 AND v.expires_at>?4)
- RETURNING user_id`, []any{m.CreatedAt, m.RoomID, m.CreatorID, m.CreatedAt / 1_000_000}, func(row sqlite.Row) (cable.Broadcast, error) {
+// also move up the sidebar for live readers, including the sender.
+func (m Message) markUnread(ctx context.Context, tx *sqlite.Tx, direct bool) error {
+	const visible = ` WHERE room_id=?2 AND involvement<>'invisible'`
+	const present = ` EXISTS (SELECT 1 FROM room_presences v
+ WHERE v.room_id=?2 AND v.user_id=memberships.user_id AND v.present_until>=?1 AND v.expires_at>?3)`
+	args := []any{m.CreatedAt, m.RoomID, m.CreatedAt / 1_000_000}
+	refresh := func(row sqlite.Row) (cable.Broadcast, error) {
 		var user int64
 		err := row.Scan(&user)
 		return directoryRefresh(user), err
-	})
+	}
+	batch, err := sqlite.Collect(ctx, tx, `UPDATE memberships SET unread_at=?1`+visible+
+		` AND user_id<>?4 AND (unread_at IS NULL OR ?5) AND NOT`+present+` RETURNING user_id`,
+		append(args, m.CreatorID, direct), refresh)
 	if err != nil {
 		return err
+	}
+	if direct {
+		live, err := sqlite.Collect(ctx, tx, `SELECT user_id FROM memberships`+visible+` AND`+present, args, refresh)
+		if err != nil {
+			return err
+		}
+		batch = append(batch, live...)
 	}
 	return (cable.SQLite{DB: tx}).BroadcastBatch(ctx, batch)
 }

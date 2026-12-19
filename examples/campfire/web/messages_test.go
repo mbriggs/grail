@@ -76,7 +76,7 @@ func TestMessageDelivery(t *testing.T) {
 	ident := streamID(name)
 	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["RoomMessagesChannel"]
-	for _, raw := range []string{`{}`, `{"signed_stream_name":1}`, string(streamID(name + "x"))} {
+	for _, raw := range []string{`{}`, `{"signed_stream_name":1}`, string(streamID(chat.Topic(1))), string(streamID(name + "x"))} {
 		if _, err := subscribe(t.Context(), json.RawMessage(raw)); !errors.Is(err, actioncable.ErrReject) {
 			t.Fatalf("invalid stream: %v", err)
 		}
@@ -672,12 +672,20 @@ func TestPrivateRoomStreams(t *testing.T) {
 		}
 		return n
 	}
-	before, other := head(1), head(2)
-	if _, err := (chat.Draft{Body: "Private"}).Publish(ctx, db, room.ID, 3, web.LoadMessageStreams().Append); err != nil {
-		t.Fatal(err)
-	}
-	if head(1) != before+1 || head(2) != other {
-		t.Fatal("expected one private sidebar refresh for the recipient alone")
+	// Direct conversations move up the sidebar even when already unread.
+	render := web.LoadMessageStreams().Append
+	for _, body := range []string{"Private", "Follow-up"} {
+		before, other, author := head(1), head(2), head(3)
+		if _, err := (chat.Draft{Body: body}).Publish(ctx, db, room.ID, 3, render); err != nil {
+			t.Fatal(err)
+		}
+		events, err := log.Read(ctx, chat.DirectoryTopic(1), before, 2)
+		if err != nil || len(events) != 1 || string(events[0].Payload) != "refresh" {
+			t.Fatalf("%s: expected one sidebar refresh, got %v (%v)", body, events, err)
+		}
+		if head(2) != other || head(3) != author {
+			t.Fatalf("%s: unexpected refresh for outsider or author", body)
+		}
 	}
 }
 

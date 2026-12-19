@@ -204,9 +204,9 @@ application after cutover.
   [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
-  The assertion pass covers push, bots and membership (62 model cases),
-  subscription registration (12 controller cases) and presence (10 channel
-  cases). Continue with room access and message delivery.
+  The assertion pass covers all 31 channel cases, push, bots, membership
+  and rooms (81 model cases), and subscription registration (12 controller
+  cases). Continue with message creation, editing and delivery.
 - [ ] Retire the [68 required fixture checks](../tools/testlog/testdata/campfire.txt)
   only after the upstream and application comparisons pass.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and

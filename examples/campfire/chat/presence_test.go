@@ -51,7 +51,7 @@ func TestUnreadTransitions(t *testing.T) {
 							}
 							before := head()
 							m := Message{CreatorID: sender, RoomID: 1, CreatedAt: until + offset}
-							if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx) }); err != nil {
+							if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx, kind == Direct) }); err != nil {
 								t.Fatal(err)
 							}
 							want := sql.NullInt64{Valid: behind}
@@ -60,6 +60,8 @@ func TestUnreadTransitions(t *testing.T) {
 							}
 							if sender == 2 && offset > 0 && mode != "invisible" && (!behind || kind == Direct) {
 								want = sql.NullInt64{Int64: m.CreatedAt, Valid: true}
+								before++
+							} else if kind == Direct && offset <= 0 && mode != "invisible" {
 								before++
 							}
 							var got sql.NullInt64
@@ -405,7 +407,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 		check := func(unread bool, devicesWanted int) {
 			t.Helper()
 			m := Message{CreatorID: 2, RoomID: 1, CreatedAt: time.Now().UnixMicro()}
-			if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx) }); err != nil {
+			if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx, false) }); err != nil {
 				t.Fatal(err)
 			}
 			member, err := Memberships.Find(ctx, db, 1, 1)

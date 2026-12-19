@@ -6183,6 +6183,14 @@ Once passed 33 model/channel cases and six sidebar cases. The presence,
 unread room and notification suites passed 65 assertions across 11
 system tests with no skips. TestSidebarOrder checks direct recency through repeat
 posts, edits and deletes. Chromium checks the live order and reload.
+Rails sends unread events to connected members too. Without that refresh,
+[TestBrowserPresence](examples/campfire/web/testdata/presence.mjs) left a
+self conversation below an older direct. Both open tabs now see each
+conversation move to the top without an unread badge. Shared posts still
+take 11 database calls for one or 1,025 recipients. The remaining channel
+and room suites passed 40 Rails cases (84 assertions) and 23 distinct Go
+tests under race, including the 96 unread and 504 membership combinations.
+
 After a hidden reconnect, returning within five seconds keeps the visit
 active. TestBrowserPresence saw the 50-second refresh and subsequent
 absence. Removing the visibility guard sent a duplicate `present` that
