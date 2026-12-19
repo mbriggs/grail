@@ -228,15 +228,15 @@ then 200. The remaining review matched its owner and
 
 ## Deployment rehearsal
 
-A Go 1.27.5 darwin/arm64 build with `-trimpath` measured 16,984,946
-bytes. From an empty application environment the first health response
-took 229 ms, then 21, 21 and 20 ms on repeated process starts on the
+A Go 1.27.5 darwin/arm64 build with `-trimpath` measured 17,018,034
+bytes. From outside the checkout the first health response
+took 172 ms, then 26, 26 and 26 ms on repeated process starts on the
 same machine. All four processes exited cleanly on SIGTERM. These are
 local observations, not latency budgets.
 
-The 46 HTML responses totalled 479,088 bytes. The search index added
+The 46 HTML responses totalled 502,432 bytes. The search index added
 181,940 bytes only on demand. Offline gzip of the responses individually
-gave 171,106 and 54,310 bytes respectively. Startup rendering keeps
+gave 184,447 and 54,310 bytes respectively. Startup rendering keeps
 the published routes, fingerprinted assets and catalog in one binary.
 A static export would need a second deployment path for caching,
 redirects and content types. Per-request rendering would repeat work
@@ -248,3 +248,40 @@ request to the production binary. Chromium checked the canonical URL,
 ETag revalidation, the heading link in the accessibility tree and a
 search for the deletion clause. No hosted certificate, DNS or public
 deployment was involved.
+
+## Guides audit
+
+The catalog has 40 task guides, 143 fenced examples, a field report and
+five entry pages. TestPackageDirectory compares the API index with
+`go list ./...` and requires a guide for each of 30 public package paths.
+The walkthrough reads examples from the rendered pages. It checks the
+clone instruction against the checkout command and uses that checkout
+for generation. It never clones a second copy, sends live mail, contacts
+a push provider or performs a public release. In addition to the broken
+API link and test filter above, an overlay changing the warehouse resume
+link to `#no-such-step` failed the repository heading check.
+
+The [Rails Guides](https://guides.rubyonrails.org/) group topics by
+subsystem. [Getting Started](https://guides.rubyonrails.org/getting_started.html)
+uses one evolving store. Grail keeps both routes through the material.
+The short shop sequence stays visible as a next step on each chapter.
+The independent readers reached deployments and new domain rules without
+a framework source lookup. The warehouse guide separates application
+policy from shared job mechanics, following the Active Job guide and
+Solid Queue's recurring task implementation.
+
+At c34d536e the full run passed 1,090 required tests and 49 fuzz targets.
+The complexity check measured 4,866 functions, maximum 29.2 with no
+exemptions. External verification passed 1,146 required tests including
+72 Playwright cases and 158 Rails checks. All three Solid references,
+formatting and both linters passed. Subsequent changes touched content,
+presentation and walkthroughs. The Go implementation stayed the same.
+
+The Grail Modern layout uses installed fonts. Actual fallback metrics
+vary by platform. Chromium, WebKit and Firefox checked the light and
+dark artwork, chapter links, search and keyboard navigation. Enlarging
+text to 125% exposed an overflowing navigation row at 761 pixels.
+The regression checks the header bounds. Seven representative pages
+at seven widths passed after the fix. Chromium ran axe-core across all
+46 pages in light desktop and dark mobile layouts. No manual screen
+reader evaluation or hosted rollout is claimed.
