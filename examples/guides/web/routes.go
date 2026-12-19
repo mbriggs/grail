@@ -2,6 +2,7 @@ package web
 
 import (
 	"embed"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io/fs"
@@ -62,6 +63,11 @@ func build(files fs.FS) (http.Handler, error) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /assets/{name}", assets)
+	index, err := json.Marshal(searchIndex(docs))
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle("GET /search.json", serve("application/json", index))
 	pages := append([]document{
 		{link: link{"Grail", "/"}, Summary: "A Go web framework for building database-backed applications with PostgreSQL or SQLite."},
 		{link: link{"Guides", "/guides"}, Summary: "Build your first application, then follow a request from the browser to the database."},

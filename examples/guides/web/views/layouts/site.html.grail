@@ -25,14 +25,7 @@
 		<dialog aria-label="Search the guides">
 			<div class="query"><input type="search" placeholder="Search the guides" aria-label="Search the guides" autofocus><form method="dialog"><button>Close</button></form></div>
 			<p role="status"></p>
-			<nav aria-label="Search results">
-				{% for chapter in view.Chapters %}
-					<a href="{{ chapter.URL }}">{{ chapter.Title }}<small>{{ chapter.Summary }}</small></a>
-					{% for heading in chapter.Headings %}
-						<a href="{{ chapter.URL }}{{ heading.URL }}">{{ chapter.Title }} / {{ heading.Title }}</a>
-					{% end %}
-				{% end %}
-			</nav>
+			<nav aria-label="Search results"></nav>
 		</dialog>
 	</body>
 </html>

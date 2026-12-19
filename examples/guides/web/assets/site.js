@@ -20,11 +20,23 @@ system.onchange = () => { if (!preference) setTheme(system.matches) }
 const search = document.querySelector("#search")
 const dialog = document.querySelector("dialog")
 const query = dialog.querySelector("input")
-const results = [...dialog.querySelectorAll("a")]
+const results = dialog.querySelector("nav")
+const status = dialog.querySelector("[role=status]")
+let index
 search.hidden = false
-search.onclick = () => {
+search.onclick = async () => {
   dialog.showModal()
   query.select()
+  if (index) return
+  status.textContent = "Loading guides…"
+  try {
+    const response = await fetch("/search.json")
+    if (!response.ok) throw new Error()
+    index = await response.json()
+    query.oninput()
+  } catch {
+    status.textContent = "Could not load search. Close and reopen to retry."
+  }
 }
 document.addEventListener("keydown", event => {
   if (event.key === "/" && !dialog.open && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -33,15 +45,24 @@ document.addEventListener("keydown", event => {
   }
 })
 query.oninput = () => {
-  const terms = query.value.toLowerCase().trim().split(/\s+/)
-  for (const link of results) {
-    link.hidden = !terms.every(term => link.textContent.toLowerCase().includes(term))
-  }
-  const count = results.filter(link => !link.hidden).length
-  dialog.querySelector("[role=status]").textContent = count ? count + " matches" : "No matches. Try a shorter phrase."
+  if (!index) return
+  const value = query.value.toLowerCase().trim()
+  const terms = value.split(/\s+/)
+  const matches = index.filter(row => {
+    if (!value) return !row.URL.includes("#")
+    const text = (row.Title+" "+row.Text).toLowerCase()
+    return terms.every(term => text.includes(term))
+  })
+  results.replaceChildren(...matches.map(row => {
+    const a = document.createElement("a")
+    a.href = row.URL
+    a.textContent = row.Title
+    return a
+  }))
+  status.textContent = matches.length ? matches.length + (matches.length === 1 ? " match" : " matches") : "No matches. Try a shorter phrase."
 }
 query.onkeydown = event => {
-  const first = results.find(link => !link.hidden)
+  const first = results.firstElementChild
   if (event.key === "Enter") first?.click()
   if (event.key === "ArrowDown") {
     event.preventDefault()

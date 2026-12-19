@@ -14,10 +14,14 @@ import (
 )
 
 type link struct{ Title, URL string }
+type result struct {
+	Title, URL, Text string
+}
+
 type document struct {
 	link
 	Section, Summary string
-	Headings         []link
+	Headings         []result
 	HTML             template.HTML
 }
 
@@ -65,6 +69,7 @@ func readGuide(raw []byte) (document, error) {
 	md := goldmark.New(goldmark.WithParserOptions(parser.WithAttribute()))
 	root := md.Parser().Parse(text.NewReader(src))
 	seen := map[string]bool{}
+	start := 0
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
 		h, ok := n.(*ast.Heading)
 		if !ok {
@@ -73,14 +78,22 @@ func readGuide(raw []byte) (document, error) {
 		id, _ := h.AttributeString("id")
 		name, _ := id.([]byte)
 		slug := string(name)
-		if slug == "" || seen[slug] {
+		if slug == "" || seen[slug] || h.Lines().Len() == 0 {
 			return doc, fmt.Errorf("missing or duplicate heading ID %q", slug)
 		}
 		seen[slug] = true
 		if h.Level == 2 {
-			doc.Headings = append(doc.Headings, link{string(h.Lines().Value(src)), "#" + slug})
+			if last := len(doc.Headings) - 1; last >= 0 {
+				doc.Headings[last].Text = string(src[start:h.Lines().At(0).Start])
+			}
+			start = h.Lines().At(0).Stop
+			doc.Headings = append(doc.Headings, result{Title: string(h.Lines().Value(src)), URL: "#" + slug})
 		}
 	}
+	if len(doc.Headings) == 0 {
+		return doc, fmt.Errorf("expected a section heading")
+	}
+	doc.Headings[len(doc.Headings)-1].Text = string(src[start:])
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, root); err != nil {
 		return doc, err
@@ -88,4 +101,15 @@ func readGuide(raw []byte) (document, error) {
 	// Only repository-authored Markdown reaches this boundary.
 	doc.HTML = template.HTML(buf.String())
 	return doc, nil
+}
+
+func searchIndex(docs []document) []result {
+	var rows []result
+	for _, d := range docs {
+		rows = append(rows, result{d.Title, d.URL, d.Summary})
+		for _, h := range d.Headings {
+			rows = append(rows, result{d.Title + " / " + h.Title, d.URL + h.URL, h.Text})
+		}
+	}
+	return rows
 }

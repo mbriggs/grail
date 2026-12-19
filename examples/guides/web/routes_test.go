@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
@@ -73,6 +74,17 @@ func TestPublishedPages(t *testing.T) {
 				}
 			}
 		}
+	}
+	var rows []result
+	if err := json.Unmarshal(client.Get("/search.json", 200).Body.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		dest, err := url.Parse(row.URL)
+		if err != nil || row.Title == "" || strings.TrimSpace(row.Text) == "" {
+			t.Fatalf("bad search entry %q", row.URL)
+		}
+		links = append(links, dest)
 	}
 	for _, dest := range links {
 		if strings.HasPrefix(dest.Path, "/assets/") {
