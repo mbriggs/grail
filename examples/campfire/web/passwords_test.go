@@ -138,7 +138,13 @@ func passwordRecovery(t *testing.T, target string) {
 	if got := queries(); got != 9 {
 		t.Errorf("reset used %d statements, want 9", got)
 	}
-	client.Get("/rooms/1", 200)
+	room := client.Get("/rooms/1", 200)
+	values.Set("authenticity_token", webtest.Token(t, room))
+	values.Set("password", "second attempt")
+	webtest.AssertRedirect(t, client.Post(path, values, 302), newPath)
+	if count, err := accounts.Sessions.Count(ctx, db); err != nil || count != 1 {
+		t.Fatalf("expected one replacement session, got %d, err=%v", count, err)
+	}
 	if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("old session survived")
 	}

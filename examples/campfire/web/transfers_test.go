@@ -51,9 +51,22 @@ func TestSessionTransfer(t *testing.T) {
 	fields.Set("token", "invalid")
 	visitor.Post(prefix+"invalid", fields, 400)
 	visitor.Get("/users/me/profile", 302)
-	frame := httptest.NewRequest(http.MethodGet, "/rooms/1", nil)
-	frame.Header.Set("Turbo-Frame", "messages")
-	visitor.Do(frame, 302)
+	// Background requests must leave the last navigation intact.
+	for _, request := range []struct{ method, dest, frame string }{
+		{"GET", "", "messages"},
+		{"GET", "image", ""},
+		{"GET", "empty", ""},
+		{"HEAD", "", ""},
+	} {
+		r := httptest.NewRequest(request.method, "/rooms/1", nil)
+		r.Header.Set("Sec-Fetch-Dest", request.dest)
+		r.Header.Set("Turbo-Frame", request.frame)
+		for _, cookie := range visitor.Do(r, 302).Result().Cookies() {
+			if cookie.Name == "sign_in_destination" {
+				t.Fatalf("%+v replaced the destination", request)
+			}
+		}
+	}
 	response := visitor.Post(prefix+token, fields, 302)
 	webtest.AssertRedirect(t, response, "/users/me/profile")
 	if response.Header().Get("Referrer-Policy") != "no-referrer" {

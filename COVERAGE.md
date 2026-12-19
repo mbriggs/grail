@@ -5840,6 +5840,15 @@ rechecks the join code and policy at delivery. Links expire 24 hours
 after the worker issues them. [Recipient tests](examples/campfire/accounts/account_mailer_test.go)
 cover a 980-byte address and overflow after case conversion.
 
+The 11 recovery and return path fixtures and 16 counterparts passed under
+race. Rails session, transfer, reset and mail tests passed 145 assertions
+in 36 cases. Rails stores the return URL in the session. Grail remembers
+a local destination in the requesting browser and ignores background
+requests. [Delivery tests](examples/campfire/accounts/account_mailer_test.go)
+change the address or password during a send. The first link stops
+working and the worker skips the second message. Removing the credential
+check failed both cases.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

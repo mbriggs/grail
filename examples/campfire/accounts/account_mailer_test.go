@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -11,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/signed"
 )
 
 func accountPoll(t *testing.T, db *sql.DB, links MailLinks, sent *[]mailer.Message) job.Poll {
@@ -297,5 +299,53 @@ INSERT INTO logos(account_id,version,large,small) VALUES(1,'updated',x'01',x'02'
 				t.Errorf("%s: expected %q in HTML only", m.Subject, fragment)
 			}
 		}
+	}
+}
+
+func TestResetDeliveryChange(t *testing.T) {
+	for _, change := range []string{"email_address='new@example.org'", "password_digest='changed'"} {
+		t.Run(change, func(t *testing.T) {
+			ctx := t.Context()
+			db, _ := presenceDB(t)
+			links, err := NewMailLinks(strings.Repeat("ab", 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := RequestReset(ctx, db, "ada@example.org"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var sent []mailer.Message
+			worker := AccountMailer{
+				Origin: "https://campfire.example", From: "team@example.org",
+				Deliver: func(ctx context.Context, m mailer.Message) error {
+					// The first message is in flight when the credentials change.
+					sent = append(sent, m)
+					_, err := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=1")
+					return err
+				},
+			}
+			poll, err := worker.Poll(db, links)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if worked, err := poll(ctx); !worked || err != nil {
+					t.Fatal(worked, err)
+				}
+			}
+			if len(sent) != 1 || len(sent[0].To) != 1 || sent[0].To[0].Address != "ada@example.org" {
+				t.Fatal("expected only the in-flight message to the original recipient")
+			}
+			_, tail, ok := strings.Cut(sent[0].Body, "/session/password_resets/")
+			token, _, _ := strings.Cut(tail, "\n")
+			if !ok || token == "" {
+				t.Fatal("missing reset link")
+			}
+			if email, err := links.ResetEmail(ctx, db, strings.TrimSpace(token)); email != "" || !errors.Is(err, signed.ErrInvalid) {
+				t.Fatal("in-flight reset link survived credential change", err)
+			}
+		})
 	}
 }

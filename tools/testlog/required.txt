@@ -758,6 +758,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestResetAccess
 github.com/mbriggs/grail/examples/campfire/web.TestInvitation
 github.com/mbriggs/grail/examples/campfire.TestServerLifecycle
 github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailRecovery
+github.com/mbriggs/grail/examples/campfire/accounts.TestResetDeliveryChange
 github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailAddressChange
 github.com/mbriggs/grail/examples/campfire/accounts.TestDelayedAccountMail
 github.com/mbriggs/grail/examples/campfire/accounts.TestVerificationRecipient
