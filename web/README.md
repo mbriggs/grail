@@ -154,7 +154,7 @@ complete forms with individually chosen controls.
 
 Declare the permitted fields once in the controller. Bind a complete HTML
 submission into the operation input and check both conversion and domain
-errors before saving. For example, [Stockroom](../examples/store/web/products.go)
+errors before saving. For example, [Stockroom](../examples/store/web/controllers/products_controller.go)
 uses the following shape.
 
 ```go
@@ -221,7 +221,7 @@ invalidates a bound `product[name]` even when the plain value is present.
 For translated redisplay, call `form.Localize(func(issue model.Issue) string { ... })`
 after validation. Use the field and code to choose a message. Return an empty
 string for the default. Each call rebuilds inline errors and the summary
-without changing issues or submitted values. See [Stockroom](../examples/store/web/product_page.go).
+without changing issues or submitted values. See [Stockroom](../examples/store/web/controllers/products_controller.go).
 
 Use [`Must()`](../params/README.md) for fixed selections at startup.
 Check `selection.Err()` when reporting configuration errors to the caller.
@@ -307,7 +307,7 @@ from explicit zeroes. For a partial update, call
 after loading and authorizing the row. Both use the parsed body, ignore
 query parameters, and reject files under permitted scalar names. See
 [Campfire settings](../examples/campfire/web/controllers/account/accounts_controller.go) and
-[Stockroom updates](../examples/store/web/patch.go).
+[Stockroom updates](../examples/store/web/controllers/product_updates_controller.go).
 
 ### Accept JSON and forms on the same write
 
@@ -336,7 +336,7 @@ and trailing values fail parsing.
 - `web.ParamText(input, "url")` requires one string, allows empty text
   and rejects NULs or any uploaded file.
 - `web.ParamInt64(input, "version")` requires a JSON integer or a
-  single decimal form value. [Stockroom](../examples/store/web/patch.go)
+  single decimal form value. [Stockroom](../examples/store/web/controllers/product_updates_controller.go)
   checks the version separately from `web.Edit(input, productFields)`.
 
 For form-only handlers, pass `r` directly to these helpers.
@@ -511,7 +511,7 @@ Each request gets a shallow copy. Keep mutable request state off the
 prototype. Pointers, slices and maps still share their backing data.
 
 Use `web.BindActions` when the controller declares or inherits filters.
-[Stockroom](../examples/store/web/products.go) uses a filter to select the
+[Stockroom](../examples/store/web/controllers/products_controller.go) uses a filter to select the
 form language and wraps member actions with `web.WithID` to pass a parsed ID.
 [Campfire](../examples/campfire/web/controllers/application_controller.go) loads the
 viewer in an inherited authentication filter.
@@ -688,7 +688,7 @@ panic. Returning an error discards the buffered result.
 Actions and filters can edit the staged response through `c.Header()`.
 Use [c.Negotiate](#response-formats) to select a format and stage
 `Vary: Accept`. Pass the controller to cookie helpers as
-in [Stockroom](../examples/store/web/products.go).
+in [Stockroom](../examples/store/web/controllers/products_controller.go).
 
 ```go
 if err := c.notices.Commit(c, c.Request, &flash); err != nil {
@@ -711,9 +711,8 @@ bound handler. Inherited selectors also have to match the actions bound
 on each child. Put selectors for optional actions on the child controller.
 For a custom action, name the method in `Methods.Custom`. Filters can
 select that name. For example, [Campfire](../examples/campfire/web/controllers/searches_controller.go)
-registers `Custom: web.Custom[*Searches]{"Clear": (*Searches).Clear}` and
-routes `searches.Custom("Clear")` on the collection. See
-[Stockroom](../examples/store/web/products.go) for multiple custom actions.
+registers `Custom: web.Custom[*SearchesController]{"Clear": (*SearchesController).Clear}`
+and routes `actions.Custom("Clear")` on the collection.
 Standalone HTTP handlers keep their own access policy.
 
 ### Browser compatibility
@@ -932,11 +931,11 @@ custom diagnostics or startup errors returned to the caller.
 ### Localized pages
 
 When only labels differ, use one template and pass translated values.
-[Stockroom](../examples/store/web/product_page.go) chooses the language
+[Stockroom](../examples/store/web/controllers/products_controller.go) chooses the language
 for each edit and keeps it on the form action and conflict reload link.
 
 When markup differs, supply an `fs.FS` that tries configured locales in
-order. The [working example](../examples/store/web/locale_test.go) uses
+order. The [working example](../examples/store/web/controllers/locale_test.go) uses
 `localizedHTML`, an application function. It tries `form.fr-CA.html.grail`,
 `form.fr.html.grail`, `form.en.html.grail` and finally `form.html.grail`.
 Each partial and layout uses the same search order independently.
@@ -1365,7 +1364,7 @@ Use `web.HostCookieName(r, name)` for reads and writes. On HTTPS it adds the `__
 
 Construct `web.NewEncryptedCookie[T]("notice", keys...)` once using [32-byte encryption keys](../signed/README.md#encrypted-messages), oldest first. Call `Set(w, r, value, expiresAt)` before sending headers. A zero expiration creates a browser session cookie without a server-enforced deadline. With a deadline, the browser receives both Expires and a relative Max-Age to tolerate clock skew. The server checks the authenticated deadline independently. Writes exceeding 4,096 bytes including attributes return ErrCookieOverflow.
 
-`Get(r)` returns http.ErrNoCookie for missing, expired or invalid values. `Delete(w, r)` expires the cookie. `Take(w, r)` reads and expires a presented cookie in the response. Concurrent requests can read the same cookie. Use server-side state for single-use actions. [Stockroom](../examples/store/web/products.go) checks the destination path before consuming a confirmation.
+`Get(r)` returns http.ErrNoCookie for missing, expired or invalid values. `Delete(w, r)` expires the cookie. `Take(w, r)` reads and expires a presented cookie in the response. Concurrent requests can read the same cookie. Use server-side state for single-use actions. [Stockroom](../examples/store/web/controllers/products_controller.go) checks the destination path before consuming a confirmation.
 
 Grail uses HttpOnly, SameSite=Lax and Path=/ with no Domain. HTTPS adds Secure and the __Host- prefix. The authenticated purpose includes the exact wire name. For Rails interoperability use the same derived encryption key, cookie name, JSON serialization, cookie metadata and AES-256-GCM. Grail never falls back to unscoped cookies or Marshal. Reading with an old key leaves the cookie unchanged. `value, rotated, err := cookie.GetWithRotation(r)` reports a successful fallback read. Call `Set` before writing headers if the cookie should be reissued with the current key. Supply the intended deadline from application state. A session cookie has no authenticated deadline.
 
@@ -1420,4 +1419,4 @@ Keep and Discard take optional keys and apply to all messages when called with n
 
 The [store](flash_store.go) encrypts the Rails JSON flash value in a dedicated cookie. It has no automatic link to a login session. Clear it at session boundaries if needed. Concurrent requests can see the same messages and the last cookie write wins. Keep permissions, credentials and single-use actions in server-side state.
 
-[Stockroom](../examples/store/web/products.go) uses the product path as its destination. To compare the lifecycle with Action Dispatch directly, set GRAIL_RAILS_ROOT to the absolute Rails checkout path and run `go test -count=1 ./web -run Flash`.
+[Stockroom](../examples/store/web/controllers/products_controller.go) uses the product path as its destination. To compare the lifecycle with Action Dispatch directly, set GRAIL_RAILS_ROOT to the absolute Rails checkout path and run `go test -count=1 ./web -run Flash`.

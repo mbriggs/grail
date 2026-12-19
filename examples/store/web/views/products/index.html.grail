@@ -14,9 +14,9 @@
 		{% if len(data.Products) > 0 %}
 			<table><thead><tr><th>Product</th><th>Units</th><th>Status</th><th></th></tr></thead><tbody>
 					{% for item in data.Products %}<tr>
-							<td><a href="{{ item.ShowPath }}">{{ item.Name }}</a>{% if item.SubscriberCount != 0 %}<small class="watchers">{{ item.SubscriberCount }} subscribed</small>{% end %}</td>
+							<td><a href="{{ view.Paths.Show(item.ID) }}">{{ item.Name }}</a>{% if item.SubscriberCount != 0 %}<small class="watchers">{{ item.SubscriberCount }} subscribed</small>{% end %}</td>
 							<td>{{ item.InventoryCount }}</td><td>{% render "stock", item.InventoryCount %}</td>
-							<td><a aria-label="Edit {{ item.Name }}" href="{{ item.EditPath }}">Edit</a></td>
+							<td><a aria-label="Edit {{ item.Name }}" href="{{ view.Paths.Edit(item.ID) }}">Edit</a></td>
 						</tr>{% end %}
 				</tbody></table>
 		{% else %}<div class="empty">{% if data.Search != "" %}<h2>No products found</h2><p>Try a different name or <a href="{{ view.Paths }}">clear your search</a>.</p>{% else %}<h2>No products yet</h2><p>Add your first product to start tracking inventory.</p>{% end %}</div>{% end %}

@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"errors"
@@ -98,7 +98,7 @@ func regionalPages(t *testing.T) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := editor.Render(views.Snapshot(), &productsController{}, &productEditor{Version: "A&B"})
+		got, err := editor.Render(views.Snapshot(), &ProductsController{}, &productEditor{Version: "A&B"})
 		if err != nil || string(got) != tc.want {
 			t.Fatalf("%v %v: %q %v", tc.locales, tc.variants, got, err)
 		}
@@ -185,7 +185,7 @@ func TestRegionalReload(t *testing.T) {
 	}
 	check := func(s *web.ViewSnapshot, want string) {
 		t.Helper()
-		body, err := editor.Render(s, &productsController{}, &productEditor{Version: "A&B"})
+		body, err := editor.Render(s, &ProductsController{}, &productEditor{Version: "A&B"})
 		if err != nil || string(body) != want {
 			t.Errorf("got %q %v, want %q", body, err, want)
 		}

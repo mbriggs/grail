@@ -294,7 +294,7 @@ Grail port retains its own PNG and static fallback behavior.
 
 ### Stockroom subscriber counts
 
-The [index](../examples/store/web/products.go) follows the Rails
+The [index](../examples/store/inventory/summary.go) follows the Rails
 Active Record Query Interface guide's left outer join example. Group by
 product ID and count the joined subscriber ID. A product with no
 subscribers has one null-extended row, so counting all rows would return
@@ -588,7 +588,7 @@ with it? A form can help with the first. It cannot answer the other two.
 
 ### Stockroom
 
-[The controller](../examples/store/web/products.go) takes the product ID
+[The controller](../examples/store/web/controllers/products_controller.go) takes the product ID
 from the path and a single edit version from the form. Name and stock are
 the editable values. The same [Go operation](../examples/store/inventory/product.go)
 can take trusted input without constructing a request.

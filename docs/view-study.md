@@ -764,7 +764,7 @@ with the actual loader before optimizing the callback implementation.
 
 ## Compiled Stockroom form
 
-The initial [BenchmarkEditorBlock](../examples/store/web/view_test.go)
+The initial [BenchmarkEditorBlock](../examples/store/web/controllers/view_test.go)
 measured the form alone. Both arms returned buffered HTML. The block
 variant compiled once and called CSRF and field templates through Go
 helpers. The benchmark now measures [partial scope](#partial-scope). The earlier experiment measured the whole layout.
@@ -775,7 +775,7 @@ helpers. The benchmark now measures [partial scope](#partial-scope). The earlier
 | Internal compiler | 16,599 | 15,632 | 298 |
 
 Go 1.27.3 on Apple M5 Pro, medians of five runs using
-`go test -bench EditorBlock -cpu 1 -benchtime=200ms -count=5 ./examples/store/web`.
+`go test -bench EditorBlock -cpu 1 -benchtime=200ms -count=5 ./examples/store/web/controllers`.
 No application runtime, generated code or database statements changed.
 The internal compiler adds roughly 400 lines. No public API was added.
 Compiling grail/internal/view with warm dependencies and six compiler
@@ -817,7 +817,7 @@ this change and says little about successful writes.
 
 ## Request dispatch trial
 
-[Stockroom Show](../examples/store/web/products.go) returns one product.
+[Stockroom Show](../examples/store/web/controllers/products_controller.go) returns one product.
 Campfire Profile (`PG/web/profile.go`) returns the viewer
 and their rooms. Each action receives its own controller and explicit
 context. The profile template no longer needs Campfire's shared page.
@@ -856,7 +856,7 @@ network write. Direct handlers still own streaming and range responses.
 
 ### Freezing response headers
 
-At a80a697 the [Stockroom rejection benchmark](../examples/store/web/dispatch_test.go)
+At a80a697 the [Stockroom rejection benchmark](../examples/store/web/controllers/products_controller_test.go)
 returned 500 because its request lacked a token. Provide a masked token
 through FormProtection before timing Create. Keep parsing and middleware
 outside the loop. Compare the working 422 path before and after freezing
@@ -886,7 +886,7 @@ concurrent browser tests because they introduced substantial timing noise.
 |---|---:|---:|
 | [Product show](../examples/store/index_test.go), queries per request | 1 | 1 |
 | Show time, bytes, allocations | 42.8 µs, 25,356 B, 359 | 40.6 µs, 26,034 B, 364 |
-| [Rejected create](../examples/store/web/dispatch_test.go), time, bytes, allocations | 12.8 µs, 14,639 B, 281 | 13.1 µs, 15,640 B, 287 |
+| [Rejected create](../examples/store/web/controllers/products_controller_test.go), time, bytes, allocations | 12.8 µs, 14,639 B, 281 | 13.1 µs, 15,640 B, 287 |
 | Stockroom web archive and binary bytes | 26,263,118 and 25,400,338 | 26,644,826 and 25,438,850 |
 | Campfire web archive and binary bytes | 129,672,174 and 49,851,122 | 129,764,602 and 49,889,282 |
 | Warm Stockroom web edit to test | 0.972 s | 0.977 s |
@@ -956,7 +956,7 @@ renderer grew by 17. Generated code and public framework concepts stayed
 unchanged. The web archive grew from 28.01 to 28.23 MB. Compile latency
 was not measured. The writer path requires a discardable buffer. A failed
 nested form can leave bytes in it after staging a flash deletion. The
-[HTTP regression](../examples/store/web/dispatch_test.go) checks that
+[HTTP regression](../examples/store/web/controllers/products_controller_test.go) checks that
 the response publishes neither and a retry can still show the notice.
 
 ### Action registration and Go tooling
@@ -989,7 +989,7 @@ Callers have to pass the same snapshot through nested renders.
 
 Stockroom renders product details and the editor through this path.
 Campfire renders its profile form inside the existing room-list page.
-Both still need adapters for the old layouts. The [editor comparison](../examples/store/web/view_test.go)
+Both still need adapters for the old layouts. The [editor comparison](../examples/store/web/controllers/view_test.go)
 keeps the old form as a byte oracle for 32 combinations.
 
 | Stockroom workload | Previous dispatch | Typed entry with existing layout |
@@ -1076,7 +1076,7 @@ template calls took 48.79 µs and 1,167 allocations. Once the compiler
 has checked the operand, template truth already answers whether its
 length is positive. This reduced the median to 46.70 µs and 1,127
 allocations. A nil test still requires equality because an empty slice
-can be non-nil. The [editor block](../examples/store/web/view_test.go)
+can be non-nil. The [editor block](../examples/store/web/controllers/view_test.go)
 took 13.22 µs and 282 allocations against 8.36 µs and 189 for the old
 template. Replacing its predicates alone leaves substantial overhead.
 
@@ -1140,7 +1140,7 @@ same fixture as the local scope tests.
 | Campfire profile, 50 rooms | 46.70 µs, 46,549 B, 1,127 allocations | 48.00 µs, 46,710 B, 1,128 allocations |
 
 Medians of three 400 ms runs on the M5 Pro. Run
-`go test -run '^$' -bench 'EditorBlock|CreateRejected|ProfileRender' -benchmem -benchtime=400ms -count=3 ./examples/store/web ./internal/campfirepg/web`.
+`go test -run '^$' -bench 'EditorBlock|CreateRejected|ProfileRender' -benchmem -benchtime=400ms -count=3 ./examples/store/web/controllers ./internal/campfirepg/web`.
 Stockroom's original handwritten template still took 8.29 µs and 189
 allocations. The main saving came from deleting the Go panel callback
 and intermediate buffers. The two applications lost 16 Go lines and
@@ -1432,7 +1432,7 @@ conversion before recommending this pattern for ordinary pages.
 
 ## Scalar form binding
 
-[Stockroom](../examples/store/web/products.go) binds the selected columns
+[Stockroom](../examples/store/web/controllers/products_controller.go) binds the selected columns
 into a narrow ProductInput. The alternative, applying a selection to a
 loaded Product, suits partial edits. It preserves missing attributes and
 returns the original record on conversion failure. Running validation
@@ -1451,7 +1451,7 @@ and exercise edited validation rules on both engines.
 Against e06ef4e, Go 1.27.3 on M5 Pro, three alternating warm edits to
 Stockroom's products.go took 565 → 588 ms median. The web archive grew
 from 26,887,150 to 27,618,528 bytes. Three 400 ms runs of
-`go test ./examples/store/web -run '^$' -bench BenchmarkCreateRejected -benchmem`
+`go test ./examples/store/web/controllers -run '^$' -bench BenchmarkCreateRejected -benchmem`
 gave 14.88 → 14.91 µs, 19,344 → 19,400 bytes and 312 → 311 allocations.
 That path renders an HTTP rejection with no database. Successful saves
 have unchanged SQL.
@@ -1477,7 +1477,7 @@ are unchanged. The shared template and generator add 15 net lines.
 Adding another generic `eq` to the shared fields template increased
 Stockroom's rejected create from 311 to 331 allocations. Comparing kinds
 with a typed template function instead took 301 allocations. Against
-a30c0d8 the final [rejected create](../examples/store/web/dispatch_test.go)
+a30c0d8 the final [rejected create](../examples/store/web/controllers/products_controller_test.go)
 used 19,023 versus 19,400 bytes and 15.04 versus 15.43 µs median over
 three 400 ms runs on Go 1.27.3, M5 Pro. Three alternating warm edits
 to products.go took 587 versus 584 ms median. The Stockroom web archive

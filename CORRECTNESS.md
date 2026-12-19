@@ -81,7 +81,7 @@ to false and `action_view.button_to_generates_button_tag` to true for
 the 8.2 profile. Record intentional differences in the ledger.
 
 ```sh
-go test ./examples/store/web -run '^$' -bench '^BenchmarkEditorBlock$' -benchmem -count=5
+go test ./examples/store/web/controllers -run '^$' -bench '^BenchmarkEditorBlock$' -benchmem -count=5
 go test ./examples/campfire/web -run '^$' -bench '^Benchmark(MessagePages|MessageDelivery)$' -benchmem -count=5
 ```
 

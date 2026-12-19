@@ -329,12 +329,12 @@ github.com/mbriggs/grail/examples/store.TestScopedSubscribers
 github.com/mbriggs/grail/examples/store.TestSubscriberImport
 github.com/mbriggs/grail/examples/store/inventory.TestProductEditInputHistories
 github.com/mbriggs/grail/examples/store/web.TestScriptFreeStore
-github.com/mbriggs/grail/examples/store/web.TestEditorBlock
+github.com/mbriggs/grail/examples/store/web/controllers.TestEditorBlock
 github.com/mbriggs/grail/examples/store/web.TestProductRollbackFailure
-github.com/mbriggs/grail/examples/store/web.TestSubscriptionControls
-github.com/mbriggs/grail/examples/store/web.TestEditorFailureKeepsNotice
-github.com/mbriggs/grail/examples/store/web.TestRegionalPages
-github.com/mbriggs/grail/examples/store/web.TestRegionalReload
+github.com/mbriggs/grail/examples/store/web/controllers.TestSubscriptionControls
+github.com/mbriggs/grail/examples/store/web/controllers.TestEditorFailureKeepsNotice
+github.com/mbriggs/grail/examples/store/web/controllers.TestRegionalPages
+github.com/mbriggs/grail/examples/store/web/controllers.TestRegionalReload
 github.com/mbriggs/grail/web.TestContentHistories
 github.com/mbriggs/grail/web.TestLayoutPriority
 github.com/mbriggs/grail/internal/keycmp.TestFloatKeys

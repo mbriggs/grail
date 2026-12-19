@@ -605,7 +605,7 @@ separate writable file.
 A full record keeps its revision after the read ends. Passing it to
 `Save` with a writer can persist edits. For a result that should never
 reach `Save`, project into a dedicated type as the
-[product index](examples/store/web/products.go) does.
+[product index](examples/store/inventory/summary.go) does.
 
 A successful savepoint transfers both kinds of callback to its parent in registration order. A rolled-back savepoint runs its rollback callbacks immediately and drops its commit callbacks. The parent can continue. Registration on a finalized handle returns `pgx.ErrTxClosed` or `sql.ErrTxDone`. An unmanaged transaction or opaque wrapper returns `record.ErrUnmanagedTransaction` at registration. Passing a pool registers outside any transaction, so AfterCommit runs immediately and AfterRollback does nothing.
 

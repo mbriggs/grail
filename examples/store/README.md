@@ -299,9 +299,12 @@ identifies related work and grants no access.
 
 | File | Responsibility |
 | --- | --- |
-| [web/routes.go](web/routes.go) | The seven product actions and root redirect |
+| [web/routes.go](web/routes.go) | Product, subscription and API routes |
 | [Browser requests](../../web/README.md) | Cross-origin checks, CSRF cookie and form token, bounded form parsing and PATCH, PUT or DELETE overrides |
-| [web/products.go](web/products.go) | Allowlisted form fields, raw input, integer parsing, redirects and HTTP error handling |
+| [ProductsController](web/controllers/products_controller.go) | Allowlisted form fields, raw input, integer parsing, redirects and HTTP error handling |
+| [SubscribersController](web/controllers/subscribers_controller.go) | Sign up for a restock alert, confirm and cancel a subscription |
+| [ProductUpdatesController](web/controllers/product_updates_controller.go) | Partial updates with JSON or text responses |
+| [ProductSummaries](inventory/summary.go) | Product search and subscriber counts |
 | [inventory/product.go](inventory/product.go) | Required name, nonnegative inventory and the validated save entry point |
 | [web/views/products](web/views/products) | Shared create and edit form, inventory and product detail templates |
 | [inventory/subscriber.go](inventory/subscriber.go) | Email validation, duplicate handling and synchronization with restocks |

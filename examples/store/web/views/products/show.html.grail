@@ -10,10 +10,10 @@
 		<a class="button" href="{{ view.Paths.Edit(data.ID) }}">Edit product</a>
 	</section>
 	{% if !data.InStock() %}
-		{% render "panel", view.FormFor(view.Subscription) do %}
+		{% render "panel", view.FormFor(data.Subscription) do %}
 			<h2>Back-in-stock alert</h2>
 			<p class="hint">Get an email when this product is available again.</p>
-			{% render "fields", view.Subscription %}
+			{% render "fields", data.Subscription %}
 			<button>Notify me</button>
 		{% end %}
 	{% end %}

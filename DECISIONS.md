@@ -310,7 +310,7 @@ keep the submitted version separate and check presence for explicit zero
 over a computed insert default. A failed Apply returns the original value.
 Check the error before saving.
 
-[Stockroom](examples/store/web/patch.go) passes the permitted edit into
+[Stockroom](examples/store/web/controllers/product_updates_controller.go) passes the permitted edit into
 the transaction. [Campfire](examples/campfire/web/controllers/account/accounts_controller.go) applies its
 selection to a zero value with `web.Permitted`. Both keep HTTP out of
 params. See [D116](#d116-how-does-a-write-accept-json-and-forms).
@@ -1797,7 +1797,7 @@ administration differently and wraps index in a read cache. Grail's
 buffered rendering in the success boundary so a failed render cannot
 publish cached content or leak a staged response.
 
-[Stockroom](examples/store/web/products.go) passes its controller to
+[Stockroom](examples/store/web/controllers/products_controller.go) passes its controller to
 `notices.Commit(c, c.Request, &flash)` before returning a redirect.
 Campfire (`PG/web/profile.go`) expires an alert in the page
 action. Both use `Header() http.Header`, the part of http.ResponseWriter
@@ -2740,7 +2740,7 @@ error share a JSON key. In Go, `issues.HasCode(nil, "closed")` checks
 only object errors. Exact field and code checks walk the immutable list
 without building a map or depending on translated text.
 
-The [Stockroom action](examples/store/web/patch.go) chooses its response
+The [Stockroom action](examples/store/web/controllers/product_updates_controller.go) chooses its response
 format before writing and only exposes a single validation failure.
 A failed rollback remains a server error even when the validation issues
 can be extracted. [Comparisons and fault checks](COVERAGE.md#validation-messages)

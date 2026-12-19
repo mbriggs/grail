@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"mime/multipart"
@@ -26,8 +26,8 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 	for _, cookie := range seed.Result().Cookies() {
 		r.AddCookie(cookie)
 	}
-	products := productsController{Paths: "/products", notices: notices}
-	newProduct := products.actions().New
+	products := ProductsController{ApplicationController: New(nil, notices, "/products", files)}
+	newProduct := products.Actions().New
 
 	// Without form middleware the nested editor fails after the wrapper
 	// writes the notice and the response stages its deletion cookie.
@@ -53,8 +53,8 @@ func BenchmarkCreateRejected(b *testing.B) {
 		r = r.WithContext(form.Context())
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/products/new", nil))
 	r.PostForm = url.Values{"product[name]": {" "}, "product[inventory_count]": {"twelve"}}
-	products := productsController{Paths: "/products"}
-	create := products.actions().Create
+	products := ProductsController{ApplicationController: New(nil, nil, "/products", files)}
+	create := products.Actions().Create
 	b.ReportAllocs()
 	for b.Loop() {
 		w := httptest.NewRecorder()
@@ -66,7 +66,7 @@ func BenchmarkCreateRejected(b *testing.B) {
 }
 
 func TestVersionCannotBeAFile(t *testing.T) {
-	actions := (productsController{}).actions()
+	actions := (ProductsController{ApplicationController: New(nil, nil, "/products", files)}).Actions()
 	for _, action := range []http.HandlerFunc{actions.Update, actions.Destroy} {
 		r := httptest.NewRequest("POST", "/products/1", nil)
 		r.PostForm = url.Values{"version": {"0"}}
@@ -77,13 +77,5 @@ func TestVersionCannotBeAFile(t *testing.T) {
 		if w.Code != http.StatusBadRequest {
 			t.Fatal(w.Code)
 		}
-	}
-}
-
-func TestScriptFreeStore(t *testing.T) {
-	w := httptest.NewRecorder()
-	Routes(nil).ServeHTTP(w, httptest.NewRequest("GET", "/products/new", nil))
-	if got := w.Header().Get("Content-Security-Policy"); w.Code != 200 || got != "object-src 'none'; base-uri 'self'; script-src 'none'; worker-src 'none'" {
-		t.Fatalf("new product response %d, policy %q", w.Code, got)
 	}
 }

@@ -415,11 +415,11 @@ intermediate state. See [costs](docs/view-study.md#development-snapshot-cost).
 
 ## Shared view contracts
 
-[Stockroom](examples/store/web/view_test.go) compares 32 editor renders
+[Stockroom](examples/store/web/controllers/view_test.go) compares 32 editor renders
 with the earlier html/template form, accounting for the method override
 moving next to the token. It also renders the shared fields partial with
 a standalone receiver for subscriber input and compares the escaped
-email, summary and inline error. [A failed editor](examples/store/web/dispatch_test.go)
+email, summary and inline error. [A failed editor](examples/store/web/controllers/products_controller_test.go)
 discards its staged notice deletion. Retrying with form protection
 renders the original notice. [Chromium](examples/store/testdata/products.mjs)
 submits product and subscription forms through the real middleware.
@@ -507,7 +507,7 @@ This covers positive integer French and English failure counts. Zero
 failures do not enqueue a failure report. Further plural categories and
 translation-file tooling remain open.
 
-[Localized sources](examples/store/web/locale_test.go) compare the public
+[Localized sources](examples/store/web/controllers/locale_test.go) compare the public
 view API with Action View using I18n backend fallbacks and English as
 the default. Six locales cover independent page, partial and layout
 selection. Canadian French picks a regional page, a French partial and
@@ -1924,10 +1924,10 @@ types, generated code or SQL. Compile time and archive size were unmeasured.
 
 [Block tests](internal/view/view_test.go) cover typed bindings, nested and
 skipped bodies, contextual escaping, ignored callback errors and shared
-template execution across 50 concurrent cases. [Stockroom](examples/store/web/view_test.go)
+template execution across 50 concurrent cases. [Stockroom](examples/store/web/controllers/view_test.go)
 compares 32 rendered forms against the previous template after normalizing
 the position and markup of the PATCH override. All four [Stockroom pages](docs/view-study.md#stockroom-page-rendering)
-use typed entries. [A missing token](examples/store/web/dispatch_test.go)
+use typed entries. [A missing token](examples/store/web/controllers/products_controller_test.go)
 fails inside the editor after staging a notice and cookie deletion.
 The retry receives the notice. The [view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
 tracks the remaining browser, reference, reload and layout checks.
@@ -2011,7 +2011,7 @@ check. An embedded type alias beside a named field of the same type
 exposed a lookup panic. The binding now follows the anonymous field. A controller that
 shadowed ViewSnapshot could also conceal a shared pointer. Registration
 now checks the request setter itself.
-[Stockroom](examples/store/web/products.go) uses the same check on
+[Stockroom](examples/store/web/controllers/products_controller.go) uses the same check on
 resource and custom actions. See [costs](docs/view-study.md#controller-filter-costs).
 Direct HTTP routes, streaming and application database commits stay
 outside the buffered action boundary.
@@ -2078,7 +2078,7 @@ as a test fixture. No shipped example imports it. The change adds no
 queries, framework API or generated code. It moves the rendering
 fixture to tests and adds explicit root selection in Campfire.
 
-[Stockroom](examples/store/web/product_page.go) binds four typed entries
+[Stockroom](examples/store/web/controllers/application_controller.go) binds four typed entries
 with `web.LoadViews` and renders against the snapshot pinned at dispatch.
 Show prepares the subscription form only on a successful out-of-stock
 lookup. A rejected subscription keeps its submitted fields. The
@@ -3064,7 +3064,7 @@ permitted input, validation order, the saved product and version on
 PostgreSQL. Stock-only edits preserve an unsubmitted name, including its
 whitespace. The [live Rails comparison](examples/store/inventory/revision_input_test.go)
 compares seven filtered submissions and root presence before validation.
-The full HTML editor and [partial API](examples/store/web/patch.go) use
+The full HTML editor and [partial API](examples/store/web/controllers/product_updates_controller.go) use
 the same permitted fields.
 
 [Untracked input](examples/store/inventory/params_test.go) cannot become a

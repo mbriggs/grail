@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"context"
@@ -7,11 +7,21 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *productsController) Patch(ctx context.Context, id int64) (web.Response, error) {
+type ProductUpdatesController struct {
+	web.Controller
+	DB record.DB
+}
+
+func (c ProductUpdatesController) Handler() http.HandlerFunc {
+	return web.Action(c, web.WithID((*ProductUpdatesController).Update))
+}
+
+func (c *ProductUpdatesController) Update(ctx context.Context, id int64) (web.Response, error) {
 	r := c.Request
 	format := c.Negotiate("text/plain", web.JSON)
 	if format == "" {

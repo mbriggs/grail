@@ -2,12 +2,17 @@ package web
 
 import (
 	"crypto/rand"
+	"embed"
 	"net/http"
 	"time"
 
+	"github.com/mbriggs/grail/examples/store/web/controllers"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
+
+//go:embed store.css all:views
+var files embed.FS
 
 func Routes(db record.DB) http.Handler {
 	key := make([]byte, 32)
@@ -27,17 +32,20 @@ func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	}
 	mux := http.NewServeMux()
 	root := http.NewServeMux()
-	root.HandleFunc("GET /store.css", stylesheet)
+	root.HandleFunc("GET /store.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") })
 	const collection = "products"
-	products := productsController{DB: db, notices: notices, Paths: "/" + collection}
-	mux.Handle("GET /{$}", http.RedirectHandler(string(products.Paths), http.StatusSeeOther))
-	actions := products.actions()
-	mux.HandleFunc("PATCH /api/products/{id}", actions.Custom("Patch"))
-	product := web.NewRoutes(mux).Resources(collection, "id", actions)
-	product.Resources("subscribers", "subscriber", web.Actions{Create: actions.Custom("Subscribe")})
-	handleUnsubscribe := actions.Custom("Unsubscribe")
-	mux.HandleFunc("GET /unsubscribe/{token}", handleUnsubscribe)
-	mux.HandleFunc("POST /unsubscribe/{token}", handleUnsubscribe)
+	app := controllers.New(db, notices, "/"+collection, files)
+	mux.Handle("GET /{$}", http.RedirectHandler(string(app.Paths), http.StatusSeeOther))
+
+	products := controllers.ProductsController{ApplicationController: app}
+	product := web.NewRoutes(mux).Resources(collection, "id", products.Actions())
+	subscribers := controllers.SubscribersController{ApplicationController: app}.Actions()
+	product.Resources("subscribers", "subscriber", web.Actions{Create: subscribers.Create})
+	mux.HandleFunc("GET /unsubscribe/{token}", subscribers.Show)
+	mux.HandleFunc("POST /unsubscribe/{token}", subscribers.Destroy)
+
+	updates := controllers.ProductUpdatesController{DB: db}
+	mux.HandleFunc("PATCH /api/products/{id}", updates.Handler())
 	// grail:resources
 	root.Handle("/", web.Forms(web.ReportErrors(web.ScriptPolicy{}.Handler(mux))))
 	return root, nil

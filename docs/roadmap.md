@@ -271,10 +271,11 @@ message rendering, uploads or WebSockets?**
   [messages](../examples/campfire/web/controllers/messages/) and search.
   Retire the root `PageController`. Keep route precedence in the application
   and share message rendering with workers.
-- [ ] Teach scaffolds and lint the same conventions. Exercise nested packages,
-  inherited filters, SQL and view boundaries, channel placement, partials
-  and editor buffers. Migrate Campfire and Stockroom and extend a fresh
-  generated shop. Compare the files and concepts needed to add an action,
+- [x] Check controller placement, SQL in nested packages and unsaved editor
+  buffers. Apply the same convention to [Stockroom](../examples/store/web/controllers/).
+- [ ] Generate the same layout and extend a fresh shop. Exercise authentication,
+  inherited filters, SQL and view boundaries, channel placement and partials.
+  Compare the files and concepts needed to add an action,
   find its view, move a route and run just its tests.
 
 ### Design Grail on its own merits

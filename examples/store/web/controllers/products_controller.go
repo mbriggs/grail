@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"context"
@@ -6,26 +6,36 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/locale"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
-type productsController struct {
-	web.Controller
-	DB      record.DB
-	notices *web.FlashStore[string]
-	web.Paths
-	Copy                               locale.Messages
+type ProductsController struct {
+	ApplicationController
 	Submit, Cancel, Reload, ReloadPath string
-	Title, Notice, Alert               string
-	Subscription                       web.Form[inventory.Subscriber]
 }
+
+type productIndex struct {
+	Products []inventory.ProductSummary
+	Search   string
+	Units    int64
+	Empty    int
+}
+
+type productEditor struct {
+	CanSwitchLanguage bool
+	Form              web.Form[inventory.Product]
+	Version           string
+}
+
+const (
+	index  web.View[*ProductsController, *productIndex]  = "products/index.html.grail"
+	editor web.View[*ProductsController, *productEditor] = "products/form.html.grail"
+)
 
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.
 func productNotice(verb string, product inventory.Product) string {
@@ -35,38 +45,22 @@ func productNotice(verb string, product inventory.Product) string {
 	return verb + " " + product.Name + "."
 }
 
-func (c *productsController) Index(ctx context.Context) (web.Response, error) {
+func (c *ProductsController) Index(ctx context.Context) (web.Response, error) {
 	c.Title = "Inventory"
 	p := productIndex{Search: strings.TrimSpace(c.Query.Get("q"))}
-	products := inventory.Products
-	q := products.Order(products.Name.Asc(), products.ID.Asc())
-	if p.Search != "" {
-		term := arel.EscapeLike(p.Search)
-		q = q.Where(products.Name.ILike("%" + term + "%"))
-	}
-	// Count the child key so a product without subscribers contributes zero.
-	q = q.Join(products.Subscribers.Join("s").Left()).GroupBy(products.ID)
-	count := arel.Ref[*inventory.Product]("s", inventory.Subscribers.ID).Count()
-	rows, err := record.Pluck(ctx, c.DB, arel.SelectInto(q,
-		arel.Into(products.ID, func(p *productSummary) *int64 { return &p.ID }),
-		arel.Into(products.Name, func(p *productSummary) *string { return &p.Name }),
-		arel.Into(products.InventoryCount, func(p *productSummary) *int32 { return &p.InventoryCount }),
-		arel.Into(count, func(p *productSummary) *int64 { return &p.SubscriberCount }),
-	))
+	rows, err := inventory.ProductSummaries(ctx, c.DB, p.Search)
 	if err != nil {
 		return nil, err
 	}
 	p.Products = rows
-	for i := range rows {
-		product := &rows[i]
-		product.ShowPath = c.Paths.Show(product.ID)
-		product.EditPath = c.Paths.Edit(product.ID)
+	for _, product := range rows {
 		p.Units += int64(product.InventoryCount)
 		if product.InventoryCount == 0 {
 			p.Empty++
 		}
 	}
-	return page(c, index, &p, http.StatusOK), nil
+	c.takeNotice()
+	return web.RenderView(c, index, &p, http.StatusOK), nil
 }
 
 var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
@@ -80,68 +74,56 @@ func productForm(paths web.Paths, p inventory.Product, r *http.Request) (web.For
 	return f, input
 }
 
-func (c *productsController) New(ctx context.Context) (web.Response, error) {
+func (c *ProductsController) New(ctx context.Context) (web.Response, error) {
 	form, _ := productForm(c.Paths, inventory.Product{}, nil)
 	return c.editPage(&productEditor{Form: form}, http.StatusOK), nil
 }
 
-func (c *productsController) editPage(p *productEditor, status int) web.Response {
+func (c *ProductsController) editPage(p *productEditor, status int) web.Response {
 	p.CanSwitchLanguage = status == http.StatusOK
 	c.prepareEditor(p)
-	return page(c, editor, p, status)
+	if status == http.StatusOK {
+		c.takeNotice()
+	}
+	return web.RenderView(c, editor, p, status)
 }
 
-func (c *productsController) findProduct(ctx context.Context, id int64) (inventory.Product, error) {
-	return inventory.Products.Find(ctx, c.DB, id)
-}
-
-func (c *productsController) Show(ctx context.Context, id int64) (web.Response, error) {
-	product, err := c.findProduct(ctx, id)
+func (c *ProductsController) Show(ctx context.Context, id int64) (web.Response, error) {
+	product, err := inventory.Products.Find(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
 	}
+	var form web.Form[inventory.Subscriber]
 	if !product.InStock() {
-		c.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
+		form, _ = subscriptionForm(c.Paths, product.ID, nil)
 	}
-	return c.detail(product, http.StatusOK), nil
+	return c.detail(product, form, http.StatusOK), nil
 }
 
-func (c *productsController) detail(product inventory.Product, status int) web.Response {
-	c.Title = product.Name
-	return page(c, showProduct, product, status)
-}
-
-func (*productsController) Filters() web.Filters[*productsController] {
-	return web.Filters[*productsController]{{
+func (*ProductsController) Filters() web.Filters[*ProductsController] {
+	return web.Filters[*ProductsController]{{
 		Only: []string{"New", "Create", "Edit", "Update"},
-		Before: func(c *productsController, ctx context.Context) (web.Response, error) {
+		Before: func(c *ProductsController, ctx context.Context) (web.Response, error) {
 			c.Copy = locale.For(c.Query.Get("locale"))
 			return nil, nil
 		},
 	}}
 }
 
-func (c productsController) actions() web.Actions {
-	c.Views = productViews
-	c.Copy = locale.For("en")
-	return web.BindActions(c, web.Methods[*productsController]{
-		Index:   (*productsController).Index,
-		New:     (*productsController).New,
-		Create:  (*productsController).Create,
-		Show:    web.WithID((*productsController).Show),
-		Edit:    web.WithID((*productsController).Edit),
-		Update:  web.WithID((*productsController).Update),
-		Destroy: web.WithID((*productsController).Destroy),
-		Custom: web.Custom[*productsController]{
-			"Patch":       web.WithID((*productsController).Patch),
-			"Subscribe":   web.WithID((*productsController).Subscribe),
-			"Unsubscribe": (*productsController).Unsubscribe,
-		},
+func (c ProductsController) Actions() web.Actions {
+	return web.BindActions(c, web.Methods[*ProductsController]{
+		Index:   (*ProductsController).Index,
+		New:     (*ProductsController).New,
+		Create:  (*ProductsController).Create,
+		Show:    web.WithID((*ProductsController).Show),
+		Edit:    web.WithID((*ProductsController).Edit),
+		Update:  web.WithID((*ProductsController).Update),
+		Destroy: web.WithID((*ProductsController).Destroy),
 	})
 }
 
-func (c *productsController) Edit(ctx context.Context, id int64) (web.Response, error) {
-	product, err := c.findProduct(ctx, id)
+func (c *ProductsController) Edit(ctx context.Context, id int64) (web.Response, error) {
+	product, err := inventory.Products.Find(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
 	}
@@ -149,11 +131,11 @@ func (c *productsController) Edit(ctx context.Context, id int64) (web.Response, 
 	return c.editPage(&productEditor{Form: form, Version: strconv.FormatInt(product.LockVersion, 10)}, http.StatusOK), nil
 }
 
-func (c *productsController) Create(ctx context.Context) (web.Response, error) {
+func (c *ProductsController) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0, 0)
 }
 
-func (c *productsController) Update(ctx context.Context, id int64) (web.Response, error) {
+func (c *ProductsController) Update(ctx context.Context, id int64) (web.Response, error) {
 	version, err := web.ParamInt64(c.Request, "version")
 	if err != nil || version < 0 {
 		return web.RenderText(c.Copy.Text("Invalid edit version.")+"\n", http.StatusBadRequest), nil
@@ -161,7 +143,7 @@ func (c *productsController) Update(ctx context.Context, id int64) (web.Response
 	return c.save(ctx, id, version)
 }
 
-func (c *productsController) save(ctx context.Context, id, version int64) (web.Response, error) {
+func (c *ProductsController) save(ctx context.Context, id, version int64) (web.Response, error) {
 	p := productEditor{}
 	form, input := productForm(c.Paths, inventory.Product{ID: id}, c.Request)
 	if id != 0 {
@@ -206,7 +188,7 @@ func (c *productsController) save(ctx context.Context, id, version int64) (web.R
 	return c.notices.Redirect(c.Request, c.Paths.Show(product.ID), 0, productNotice(verb, product)), nil
 }
 
-func (c *productsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
+func (c *ProductsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
 	version, err := web.ParamInt64(c.Request, "version")
 	if err != nil || version < 0 {
 		return web.RenderText("Invalid edit version.\n", http.StatusBadRequest), nil
@@ -219,4 +201,27 @@ func (c *productsController) Destroy(ctx context.Context, id int64) (web.Respons
 		return nil, err
 	}
 	return c.notices.Redirect(c.Request, string(c.Paths), 0, productNotice("Deleted", product)), nil
+}
+
+func (c *ProductsController) prepareEditor(p *productEditor) {
+	c.Title, c.Submit = c.Copy.Text("New product"), c.Copy.Text("Create product")
+	c.Cancel, c.Reload = c.Copy.Text("Cancel"), c.Copy.Text("Reload latest version")
+	if p.Form.ID != 0 {
+		c.Title, c.Submit = c.Copy.Text("Edit product"), c.Copy.Text("Save changes")
+	}
+	if c.Alert != "" {
+		c.ReloadPath = c.Paths.Edit(p.Form.ID)
+	}
+	if !c.Copy.French() {
+		return
+	}
+	if c.Alert != "" {
+		c.ReloadPath += "?locale=fr-CA"
+	}
+	p.Form.Action += "?locale=fr-CA"
+	p.Form.Localize(c.Copy.ProductError)
+	for i := range p.Form.Fields {
+		field := &p.Form.Fields[i]
+		field.Label = c.Copy.Text(field.Label)
+	}
 }

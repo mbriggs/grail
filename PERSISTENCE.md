@@ -145,7 +145,7 @@ generic copy of request parameters that might include secrets.
 ### The shape belongs to the operation
 
 [Stockroom](examples/store/inventory/product.go) already has useful pieces.
-The [controller](examples/store/web/products.go) binds an integer and checks
+The [controller](examples/store/web/controllers/products_controller.go) binds an integer and checks
 `form.Valid(input.Validate())`. Save validates again, normalizes separately
 for insert and update, locks the current row, checks the submitted version,
 and compares the returned row for restock jobs. The parse failure must survive
@@ -537,7 +537,7 @@ allowlist for User would miss these different rules.
 
 The [48 edit histories](examples/store/inventory/product_edit_test.go)
 run through `PatchProduct`, `Selection.ApplyJSON` and PostgreSQL. The
-[partial update action](examples/store/web/patch.go) reads the bounded
+[partial update action](examples/store/web/controllers/product_updates_controller.go) reads the bounded
 body before taking the lock. The domain operation checks the version
 under lock and gives the parsed edit the current row.
 An object without a permitted field fails. JSON null on either required
@@ -648,7 +648,7 @@ Keep the existing domain errors where the operation owns the outcome.
 
 ### Matching forms
 
-[Stockroom](examples/store/web/products.go) binds two scalar controls to
+[Stockroom](examples/store/web/controllers/products_controller.go) binds two scalar controls to
 ProductInput. The browser sends its version separately. The operation
 checks it under lock even when the submitted values equal the current row.
 [HTTP tests](examples/store/product_input_test.go) exercise escaped

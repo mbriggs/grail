@@ -33,7 +33,7 @@ Repeated messages stay in order within each array. An empty result
 encodes as `{}`. A field literally named `base` shares its array with
 object errors. Use `All` to build a different representation when the
 distinction or machine codes matter. Only put public text in messages
-returned to clients. [Stockroom](../examples/store/web/patch.go) checks
+returned to clients. [Stockroom](../examples/store/web/controllers/product_updates_controller.go) checks
 for a single failure before exposing validation errors from a transaction.
 
 ## Combine nested errors

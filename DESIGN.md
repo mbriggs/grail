@@ -131,7 +131,7 @@ Keep explicit responses and plain handlers available.
 
 The controller declares which fields the request may set. The operation
 validates the resulting values and enforces authorization for every caller.
-The view owns labels, markup and redisplay. In [Stockroom](examples/store/web/products.go),
+The view owns labels, markup and redisplay. In [Stockroom](examples/store/web/controllers/products_controller.go),
 a malformed count stays visible with HTTP 422 and causes no write. The
 [product operation](examples/store/inventory/product.go) validates names
 even for trusted Go callers. [Paired edits](examples/store/product_input_test.go)

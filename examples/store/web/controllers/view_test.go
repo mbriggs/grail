@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,7 +15,13 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-const editorBody web.View[*productsController, *productEditor] = "products/_editor.html.grail"
+var files = os.DirFS("..")
+
+func loadViews(entries ...web.ViewBinding) *web.ViewSet {
+	return web.MustLoadApplicationViews(files, entries...)
+}
+
+const editorBody web.View[*ProductsController, *productEditor] = "products/_editor.html.grail"
 
 var editorViews = loadViews(editorBody)
 
@@ -64,8 +71,8 @@ type editorFixture struct {
 	Token, Alert string
 }
 
-func (p editorFixture) controller() *productsController {
-	c := &productsController{Paths: p.Paths, Alert: p.Alert}
+func (p editorFixture) controller() *ProductsController {
+	c := &ProductsController{ApplicationController: ApplicationController{Paths: p.Paths, Alert: p.Alert}}
 	c.Request = p.Request
 	c.prepareEditor(&p.productEditor)
 	return c
@@ -117,8 +124,8 @@ func BenchmarkEditorBlock(b *testing.B) {
 
 func TestStockStatusAcrossPages(t *testing.T) {
 	// The same partial receives a loop variable on Index and a record on Show.
-	snapshot := productViews.Snapshot()
-	c := &productsController{Paths: "/products"}
+	snapshot := loadViews(index, showProduct).Snapshot()
+	c := &ProductsController{ApplicationController: ApplicationController{Paths: "/products"}}
 	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		c.Request = r
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/products", nil))
@@ -129,16 +136,17 @@ func TestStockStatusAcrossPages(t *testing.T) {
 		label string
 	}{{0, "Out of stock"}, {1, "Low stock"}, {4, "Low stock"}, {5, "In stock"}} {
 		id := int64(i + 1)
-		list.Products = append(list.Products, productSummary{ID: id, InventoryCount: tc.count})
+		list.Products = append(list.Products, inventory.ProductSummary{ID: id, InventoryCount: tc.count})
 		label := ">" + tc.label + "</span>"
 		labels = append(labels, label)
 		product := inventory.Product{ID: id, InventoryCount: tc.count}
+		detail := productDetail{Product: product}
 		forms := 1 // delete
 		if !product.InStock() {
-			c.Subscription, _ = subscriptionForm(c.Paths, id, nil)
+			detail.Subscription, _ = subscriptionForm(c.Paths, id, nil)
 			forms++
 		}
-		body, err := showProduct.Render(snapshot, c, product)
+		body, err := showProduct.Render(snapshot, &c.ApplicationController, detail)
 		if err != nil || !strings.Contains(string(body), label) {
 			t.Fatal(tc, err, body)
 		}

@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"context"
@@ -6,12 +6,23 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
-
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
+
+type SubscribersController struct{ ApplicationController }
+
+const unsubscribe web.View[*SubscribersController, string] = "products/unsubscribe.html.grail"
+
+func (c SubscribersController) Actions() web.Actions {
+	return web.BindActions(c, web.Methods[*SubscribersController]{
+		Create:  web.WithID((*SubscribersController).Create),
+		Show:    (*SubscribersController).Show,
+		Destroy: (*SubscribersController).Destroy,
+	})
+}
 
 var subscriptionFields = params.Permit(inventory.Subscribers.Email).Must()
 
@@ -21,7 +32,7 @@ func subscriptionForm(paths web.Paths, id int64, r *http.Request) (web.Form[inve
 	return f, email
 }
 
-func (c *productsController) Subscribe(ctx context.Context, id int64) (web.Response, error) {
+func (c *SubscribersController) Create(ctx context.Context, id int64) (web.Response, error) {
 	path := c.Paths.Show(id)
 	restocked := c.Redirect(path)
 	form, email := subscriptionForm(c.Paths, id, c.Request)
@@ -40,7 +51,7 @@ func (c *productsController) Subscribe(ctx context.Context, id int64) (web.Respo
 		}
 		form.Valid(invalid)
 	}
-	product, err := c.findProduct(ctx, id)
+	product, err := inventory.Products.Find(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
 	}
@@ -48,23 +59,23 @@ func (c *productsController) Subscribe(ctx context.Context, id int64) (web.Respo
 	if product.InStock() {
 		return restocked, nil
 	}
-	c.Subscription = form
-	return c.detail(product, http.StatusUnprocessableEntity), nil
+	return c.detail(product, form, http.StatusUnprocessableEntity), nil
 }
 
-func (c *productsController) Unsubscribe(ctx context.Context) (web.Response, error) {
-	r := c.Request
-	token := r.PathValue("token")
-	if r.Method == http.MethodPost {
-		productID, err := inventory.Unsubscribe(ctx, c.DB, token)
-		if err != nil {
-			return nil, err
-		}
-		return c.Redirect(c.Paths.Show(productID)), nil
-	}
+func (c *SubscribersController) Show(ctx context.Context) (web.Response, error) {
+	token := c.Request.PathValue("token")
 	if _, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(token)).Take(ctx, c.DB); err != nil {
 		return nil, err
 	}
 	c.Title = "Inventory"
-	return page(c, unsubscribe, r.URL.Path, http.StatusOK), nil
+	c.takeNotice()
+	return web.RenderView(c, unsubscribe, c.Request.URL.Path, http.StatusOK), nil
+}
+
+func (c *SubscribersController) Destroy(ctx context.Context) (web.Response, error) {
+	productID, err := inventory.Unsubscribe(ctx, c.DB, c.Request.PathValue("token"))
+	if err != nil {
+		return nil, err
+	}
+	return c.Redirect(c.Paths.Show(productID)), nil
 }
