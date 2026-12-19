@@ -94,6 +94,13 @@ if (current) {
   }
 }
 const narrow = matchMedia("(max-width: 760px)")
+function allowScrolling(block) {
+  if (block.scrollWidth > block.clientWidth) block.tabIndex = 0
+  else block.removeAttribute("tabindex")
+}
+const sizes = new ResizeObserver(entries => {
+  for (const entry of entries) allowScrolling(entry.target)
+})
 for (const code of document.querySelectorAll("pre code")) {
   const language = code.className.replace("language-", "")
   if (highlight.getLanguage(language)) highlight.highlightElement(code)
@@ -102,6 +109,7 @@ for (const code of document.querySelectorAll("pre code")) {
   bar.textContent = language || "Text"
   const block = code.parentNode
   block.before(bar)
+  sizes.observe(block)
   const wrap = document.createElement("button")
   wrap.textContent = "Wrap"
   function wrapLines(enabled) {
@@ -114,6 +122,7 @@ for (const code of document.querySelectorAll("pre code")) {
   wrap.onclick = () => {
     narrow.removeEventListener("change", followWidth)
     wrapLines(wrap.getAttribute("aria-pressed") !== "true")
+    allowScrolling(block)
   }
   bar.append(wrap)
   if (!navigator.clipboard) continue

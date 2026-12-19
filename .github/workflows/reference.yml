@@ -72,7 +72,7 @@ jobs:
           BUNDLE_FROZEN=true bundle install
       - name: Install Playwright and its matching Chrome for Testing
         run: |
-          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5
+          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5 axe-core@4.10.3
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps --no-shell chromium
       - name: Locate PostgreSQL server tools
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
@@ -87,6 +87,7 @@ jobs:
           GRAIL_SOLID_QUEUE_ROOT: ${{ github.workspace }}/solid_queue
           GRAIL_SOLID_CACHE_ROOT: ${{ github.workspace }}/solid_cache
           GRAIL_SOLID_CABLE_ROOT: ${{ github.workspace }}/solid_cable
+          GRAIL_AXE: ${{ runner.temp }}/pw/node_modules/axe-core/axe.min.js
           GRAIL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
           GRAIL_VERIFY_ALL_EXTERNAL: '1'
         run: bundle exec bin/verify external

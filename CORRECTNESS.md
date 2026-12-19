@@ -271,7 +271,9 @@ inventory loads test definitions without running the Rails suite.
 Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
 Rails' yarn.lock beside it with
-`npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5`.
+`npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5 axe-core@4.10.3`.
+Set `GRAIL_AXE` to the absolute path of `node_modules/axe-core/axe.min.js`
+for the Guides accessibility scan. The full external run requires it.
 The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
 `ffmpeg` with libx264 and `ffprobe` on PATH.
 The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from

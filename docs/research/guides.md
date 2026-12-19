@@ -81,7 +81,11 @@ empty directory with disk reload off and checks health before reading
 the sitemap. Chromium visits every listed page at four widths. The
 first keyboard run failed on the second Down key in search. It now
 checks both directions, Escape, focus return, a mobile heading link and
-the actual copied text. This covers specific interactions. A screen
+the actual copied text. An axe-core scan of 23 pages found 38 breadcrumb link failures and 22
+scrolling code blocks without keyboard focus across two layouts. Restoring
+the underline and making overflowing blocks focusable cleared all reported
+violations. The reference workflow scans light desktop, dark mobile and
+the open search results. A screen
 reader review and the TLS proxy remain separate checks.
 
 ## Sales and jobs

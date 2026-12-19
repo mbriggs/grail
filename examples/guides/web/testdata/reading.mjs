@@ -1,7 +1,17 @@
 import assert from "node:assert/strict"
 
+async function checkAccessibility(page, path, theme) {
+  if (!await page.evaluate(()=>Boolean(window.axe))) await page.addScriptTag({path:process.env.GRAIL_AXE})
+  const issues=await page.evaluate(async()=>{
+    const {violations}=await window.axe.run()
+    return violations.map(({id,nodes})=>[id,nodes[0].target,nodes[0].failureSummary])
+  })
+  assert.deepEqual(issues,[],path+" in "+theme+" mode")
+}
+
 // Visit every page the site claims is ready to read.
 export async function readSite(browser, origin) {
+  if (process.env.GRAIL_VERIFY_ALL_EXTERNAL==="1") assert.ok(process.env.GRAIL_AXE,"Set GRAIL_AXE to axe.min.js")
   const page = await browser.newPage({colorScheme:"dark"})
   page.setDefaultTimeout(6000)
   const examples = new Map()
@@ -21,6 +31,14 @@ export async function readSite(browser, origin) {
     for (const width of [320,360,768,1280]) {
       await page.setViewportSize({width,height:800})
       assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),path+" at "+width)
+      if (process.env.GRAIL_AXE && width===360) await checkAccessibility(page,path,"dark")
+    }
+    if (process.env.GRAIL_AXE) {
+      await page.emulateMedia({colorScheme:"light"})
+      await page.goto(origin+path)
+      assert.equal(await page.locator("html").getAttribute("data-theme"),"light",path)
+      await checkAccessibility(page,path,"light")
+      await page.emulateMedia({colorScheme:"dark"})
     }
   }
   assert.deepEqual(errors,[])
@@ -38,6 +56,7 @@ export async function readSite(browser, origin) {
   const results = page.getByRole("navigation",{name:"Search results"})
   const links = results.getByRole("link")
   await links.nth(1).waitFor()
+  if (process.env.GRAIL_AXE) await checkAccessibility(page,"search results","dark")
   for (const [key,index] of [["ArrowDown",0],["ArrowDown",1],["ArrowUp",0]]) {
     await page.keyboard.press(key)
     assert.ok(await links.nth(index).evaluate(a=>document.activeElement===a),key)
@@ -56,8 +75,10 @@ export async function readSite(browser, origin) {
   await wrap.click()
   assert.equal(await wrap.getAttribute("aria-pressed"),"false")
   assert.equal(await fits(),false)
+  assert.equal(await code.getAttribute("tabindex"),"0")
   await wrap.click()
   assert.ok(await fits())
+  assert.equal(await code.getAttribute("tabindex"),null)
   await page.goto(origin+"/guides")
   const jump=page.getByRole("navigation",{name:"Guide topics"}).getByRole("link",{name:"Run the shop"})
   await jump.focus()

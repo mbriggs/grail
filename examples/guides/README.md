@@ -21,6 +21,8 @@ editing Markdown, templates or assets. Restart after changing Go.
    `GRAIL_TEST_URL` for a dedicated PostgreSQL test server with database
    creation rights to exercise the second backend. The test runs the
    tutorial's shell blocks. Review changes to them like any executable code.
+   Set `GRAIL_AXE` to the absolute path to axe-core 4.10.3's `axe.min.js`
+   for the same light and dark accessibility checks as CI.
 
 ## Run a build
 
