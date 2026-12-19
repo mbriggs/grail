@@ -7492,6 +7492,12 @@ until initialization passed 15 consecutive replays. [TestBrowserComposer](exampl
 tries to focus the editable node before the first animation frame.
 A Go overlay removing the guard failed that assertion.
 
+[Message repair](examples/campfire/web/testdata/repair-messages.mjs)
+starts with an empty editor. Delaying the first animation frame showed
+the keystrokes arriving while the field was still inert. Waiting for
+Lexxy to enable input passed three delayed runs, including live updates
+and deletion in the second browser.
+
 The [Once editor probe](examples/campfire/testdata/grail_code_test.rb)
 checked Stimulus modifier matching in both message and CSS forms. Both
 Grail editors saved on three extra key combinations before the fix.

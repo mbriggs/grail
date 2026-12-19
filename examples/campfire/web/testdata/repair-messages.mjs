@@ -12,7 +12,7 @@ try {
   const first = page.locator("#message_1")
   await messageAction(first, "Edit message")
   await first.getByText("Replace its contents", {exact:false}).waitFor()
-  const editor = first.locator("[contenteditable=true]")
+  const editor = first.locator("lexxy-editor:not([inert]) [contenteditable=true]")
   await editor.pressSequentially("Restored text")
   await editor.press("Control+Enter")
   for (const tab of [page, other]) {
