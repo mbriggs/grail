@@ -101,3 +101,11 @@ db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
 ## Handle an uncertain outcome {#rollback}
 
 `AfterRollback` can clean up local state when a savepoint or its enclosing transaction rolls back. If the connection fails during commit, the database may already have accepted the writes. Grail skips both kinds of callback when it cannot establish the outcome. Check durable state before repeating an import. A unique supplier batch ID can make that check straightforward.
+
+## Catch an edit from an old page {#stale}
+
+Open the same edit page twice. Save a new count in the first tab. In the second, change only the name and submit. The original shop also posts the old count. A transaction around each save cannot protect the time a seller spends reading the page.
+
+When generating a new scaffold for shared editing, include `lock_version:integer` alongside the editable fields. The generated form carries the revision. The write compares it with the current row inside the transaction. A stale submission gets 409. Ask the seller to review the latest values before trying again. Automatically resubmitting with the latest revision can silently overwrite a colleague's change.
+
+For existing forms, adding the column alone leaves the browser unaware of the revision. Carry it from the original read to the write and check it before assigning fields. [Stockroom's product edit](https://github.com/mbriggs/grail/blob/main/examples/store/inventory/product.go) shows the domain check.

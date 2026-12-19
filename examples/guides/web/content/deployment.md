@@ -67,3 +67,15 @@ Only configure trusted proxies when a proxy actually controls access to the list
 2. Supply both processes with the same database and persistent reset key. Replace the demonstration origin, sender and relay. Check the worker again. Test a real delivery to a controlled mailbox before accepting customer requests.
 3. Supervise `./server` and `./passwords` separately. Start only the queues you configured. The password worker never processes [restocks](/guides/restocks).
 4. Drain traffic before sending SIGTERM. Allow at least the server’s ten-second shutdown window. Check active jobs and delivery outcomes before retrying work. Match [request IDs](/guides/reporting) across logs and keep reset URLs private.
+
+## Stop a busy worker {#drain}
+
+The generated [Worker](https://pkg.go.dev/github.com/mbriggs/grail/job#Worker) polls one queue with one goroutine. Measure time spent waiting for delivery before raising `Concurrency`. Each additional poll can use another database connection and another relay connection. Make the handler and error handler safe for concurrent calls.
+
+On shutdown the worker stops taking new work and gives active polls 30 seconds by default. It then cancels their contexts and waits for them to return. Give external calls deadlines and allow the supervisor time beyond the grace period. Test with a slow delivery before choosing a shorter limit.
+
+## Decide whether to send again {#smtp}
+
+A relay can refuse a recipient before accepting any message body. [SendSMTP](https://pkg.go.dev/github.com/mbriggs/grail/mailer#Message.SendSMTP) retains the SMTP refusal code on a `*textproto.Error`. A temporary 4xx refusal may clear. Investigate a permanent 5xx refusal before retrying.
+
+Losing the final acknowledgement is different. The relay may already have the whole message. Check for [ErrDeliveryUnknown](https://pkg.go.dev/github.com/mbriggs/grail/mailer#ErrDeliveryUnknown) and reconcile with the relay before manually replaying the job. Once the relay confirms acceptance, a failed QUIT does not undo it.

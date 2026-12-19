@@ -140,6 +140,7 @@ async function tutorial(page) {
     const module=execFileSync("sh",["-ec",version],{cwd:app,env,encoding:"utf8"})
     assert.ok(module.trim().endsWith("=> "+root),module)
     run(app,upgrade,env)
+    run(app,"go doc github.com/mbriggs/grail/web.Controller >/dev/null",env)
   }
   checkReviews()
   checkStockView()

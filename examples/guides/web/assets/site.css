@@ -83,6 +83,11 @@ dialog a:hover{background:var(--tint)}small{display:block;color:var(--muted)}
  .row{grid-template-columns:1fr 22px;gap:.4rem}.row span{grid-column:1/-1}
  .lede{font-size:1.1rem}article{font-size:1.03rem}pre{padding-inline:.8rem}pre code{font-size:.82rem;white-space:pre-wrap;tab-size:2}
 }
+.path{margin:2rem 0;padding:1rem 1.5rem;background:var(--tint);border-radius:.6rem}
+.path ol{display:flex;flex-wrap:wrap;gap:.5rem 2.3rem;padding-left:1.2rem;margin:.5rem 0 0}
+.path li::marker{color:var(--muted)}
+.directory code{overflow-wrap:anywhere}
+@media(max-width:600px){.path ol{display:grid}}
 .topics{display:flex;flex-wrap:wrap;gap:.75rem 1.6rem;margin-bottom:2.5rem}
 .topic{display:grid;grid-template-columns:29% 1fr;border-top:1px solid var(--accent)}
 .topic h2{padding:1.6rem 1.5rem 0 0;font-size:2rem;scroll-margin-top:1rem}

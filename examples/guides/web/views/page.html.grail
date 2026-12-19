@@ -45,8 +45,21 @@
 		<h1>{{ data.Title }}</h1>
 		<p class="lede">{{ data.Summary }}</p>
 		{% if data.URL == "/guides" %}
+			<nav aria-label="Build the shop" class="path">
+				<strong>Build the shop</strong>
+				<ol>
+					<li><a href="/guides/getting-started">Track stock</a></li>
+					<li><a href="/guides/forms">Validate edits</a></li>
+					<li><a href="/guides/authentication">Require sign-in</a></li>
+					<li><a href="/guides/password-reset">Send reset mail</a></li>
+					<li><a href="/guides/portrait">Upload a portrait</a></li>
+					<li><a href="/guides/restocks">Queue a restock</a></li>
+					<li><a href="/guides/deployment">Run both services</a></li>
+				</ol>
+			</nav>
 			{% render "shared/chapters" %}
 		{% else if data.URL == "/api" %}
+			<p>For the exact version your app uses, run <code>go doc github.com/mbriggs/grail/web</code> in the app directory. Append a name such as <code>.Controller</code> to inspect one type. Pre-release changes may take time to appear on pkg.go.dev.</p>
 			{% render "shared/api" %}
 		{% else if data.URL == "/blog" %}
 			{% for post in view.Posts %}

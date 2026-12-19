@@ -79,3 +79,9 @@ A failed read does not establish that the entry is absent. Decide whether to fai
 ## Bound storage {#capacity}
 
 Set a TTL for each quote. Run maintenance on each database, leaving room for new inserts between passes. A batch size limits deletions. Exact entry and byte limits can still require scanning a namespace. Start with time-based expiry when it meets your requirements. Monitor storage and the cost of pruning as the catalog grows.
+
+## Handle the morning rush {#rush}
+
+When two desks request the same missing quote, [Fetch](/guides/cache#fetch) lets one loader claim the key. Use a pool so the loader can run outside a transaction. Give each call a deadline. The second desk waits for the result unless you allow a previously cached quote during a refresh with `StaleFor`. A cold miss has no such fallback.
+
+Size the lease for a slow carrier response plus database waits. If it expires, another desk can take over. The first loader can still finish its carrier request, but its old token cannot replace the new owner's quote. Keep the loader free of purchases. Confirm the price again before charging the buyer.

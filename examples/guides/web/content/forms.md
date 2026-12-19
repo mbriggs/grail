@@ -61,3 +61,13 @@ f.Localize(func(issue model.Issue) string {
 Restart the server and submit the invalid count again. Look for **Saisissez zéro ou plus.** Then clear the product name and resubmit. The name still gets its original English message. An empty translation falls back to the issue’s message.
 
 This exercise changes the copy for everyone. In a multilingual application, choose a supported language once per request. Give the form a translator for that language, translate labels and set the layout’s `lang` attribute too. Include the chosen language in [shared card keys](/guides/cards#sharing). Stockroom keeps its word choices in [a small locale package](https://github.com/mbriggs/grail/tree/main/examples/store/locale).
+
+## Let each seller choose a language {#locale}
+
+Stockroom tests this next change with [two simultaneous editors](https://github.com/mbriggs/grail/blob/main/examples/store/locale_test.go). One edits Coffee in English. The other edits Thé with `?locale=fr-CA`. Both submit a negative count. Each sees the message in the language of their own form. Follow the locale through the form action when you reproduce this. A global translator can change while the other request is still running.
+
+## Keep an existing file {#optional-file}
+
+For a combined name and photo edit, include a `*multipart.FileHeader` in the input. Submit a multipart form and use [Selection.ApplyMultipart](https://pkg.go.dev/github.com/mbriggs/grail/params#Selection.ApplyMultipart). Leaving the chooser empty preserves the old value. Start with a nil file pointer, update the name and replace the stored photo only when a new file arrives. Read it before the request ends. Use an explicit remove action for deletion.
+
+The [portrait form](/guides/portrait) has a different contract. Uploading a new image is the only reason to submit it, so it requires one file.

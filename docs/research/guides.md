@@ -1,22 +1,22 @@
 # Grail Guides review
 
 [Run the site](../../examples/guides). The [chapter list](../../examples/guides/web/catalog.go)
-orders published tutorials. This inventory tracks unfinished work against
+orders published tutorials. This inventory maps workflows against
 the [capability map](../parity.md#v01-capability-map). A package link on
 the API page does not count as a guide.
 
 | Reader task | Public surface | Acceptance exercise |
 | --- | --- | --- |
 | Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
-| Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Apply a partial JSON edit on both engines. Verify the translated count and untranslated name together. Add optional files. |
+| Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Apply a partial JSON edit on both engines. Verify the translated count and untranslated name together. Optional uploads use params.TestFileField. |
 | Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Roll back reviews, check the pending file and restore the generated types on both engines. Restore a PostgreSQL custom dump into an isolated database and compare inventory in Chromium. |
-| Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Check nested imports and commit callbacks on both engines. Check ordered and filtered preloads with inverse pointers. Rank a left join with a window function on both engines. Add through reads, conflicts and concurrent edits. |
-| Serve a browser and an API | web, web/webtest | Check signed-in nested review requests, negotiation, Vary and 404s. Removing the product predicate made TestReadReview return 200 for the wrong product. Check full and matching frame layouts in Chromium. Dropping the fragment digest returned 304 after a template change. Check asset URLs against edited CSS and browser cache policies. Add locale variants. |
+| Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Check nested imports and commit callbacks on both engines. Check ordered and filtered preloads with inverse pointers. Rank a left join with a window function on both engines. See inventory TestSQLiteThrough and Stockroom TestStaleRestockForm for through reads and conflicting edits. |
+| Serve a browser and an API | web, web/webtest | Check signed-in nested review requests, negotiation, Vary and 404s. Removing the product predicate made TestReadReview return 200 for the wrong product. Check full and matching frame layouts in Chromium. Dropping the fragment digest returned 304 after a template change. Check asset URLs against edited CSS and browser cache policies. Stockroom TestConcurrentEditors checks English and French responses in parallel. |
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Exercise packing link rotation and expiry on a simulated clock. |
-| Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Rollback and retry PostgreSQL capture. Add SMTP failure. |
-| Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Retry a SQLite job and reject a stale discard. Check batch priority, a scheduled review and PostgreSQL failure recovery. Add concurrency and shutdown. |
+| Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Rollback and retry PostgreSQL capture. TestSMTP covers refusal and uncertain delivery with a local peer. |
+| Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Retry a SQLite job and reject a stale discard. Check batch priority, a scheduled review and PostgreSQL failure recovery. TestConcurrencyAdmission and TestWorkerShutdown cover admission and drain. |
 | Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a WebP poster. |
-| Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Verify fragment invalidation. Verify counters, sharding, encryption and an unavailable shard. Add coordinated cold misses, TTL and capacity. |
+| Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Verify fragment invalidation. Verify counters, sharding, encryption and an unavailable shard. Cache tests cover lease coordination, expiry and capacity separately in TestFetchLeaseEvents, TestCacheLifetime and TestCapacityVictims. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
 | Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, check trusted proxy responses and compiled web and worker configuration on both engines, restore SQLite and PostgreSQL stock (verified) and check module resolution, migrations, regeneration and tests on both engines. TestReleasedShop changes versions with queued work on a local module proxy. |
 
@@ -173,3 +173,20 @@ edits use the existing savepoint path. No new helper or generated method.
 TestNewApp exercises both writes and cancels the outer import. The shop
 guide checks that a bad second row discards the first callback, matching
 Rails' transaction tests for transferring callbacks to the parent.
+
+## Design pass before onboarding
+
+Reading the Go application from a blank checkout exposed a collision.
+The site and shop both bound port 3000. With a listener on 3000 the
+Guides binary failed to start. The site now defaults to 4000. The same
+test reached Getting started and a separate GRAIL_ADDR override still
+worked. Keep the framework default for generated apps. A single example
+can change ports without a port allocator, new configuration or a CLI flag.
+
+The chapter index made a first-time reader choose among 39 topics.
+The seven-step shop path now groups the working application separately
+from task lookup. Authentication precedes nested review requests. The
+API page gives a local go doc fallback for pre-release modules. The
+browser checks every path link against rendered executable chapters.
+Examples for advanced options link to existing, independently tested
+applications where another shop scaffold would duplicate a workflow.

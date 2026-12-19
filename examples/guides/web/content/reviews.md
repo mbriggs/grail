@@ -130,3 +130,9 @@ db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
 ```
 
 Use a dedicated server with database creation privileges. Run the same test command.
+
+## Reach a second table through a join {#through}
+
+Imagine the packing team needs warehouses for each product, filtered by aisle. The aisle belongs to a placement, while the region belongs to a warehouse. Preload placements if the page needs to show the aisle. For a list of destinations, [inventory’s configuration](https://github.com/mbriggs/grail/blob/main/examples/sqlite/grail.json) names the owner table, the association to follow and the association from each placement to its warehouse.
+
+Regenerate the records after changing that configuration. On the generated `WarehousesThroughPlacements` association, use `WhereThrough` for the aisle and `Order` for the region and warehouse code. Start with a read-only path. A writable link requires the database to identify a unique pair. Choose which side can change it. Keep these associations within one package. For an independent packing domain, consider a [stock view](/guides/stock-view).
