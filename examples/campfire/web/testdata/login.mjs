@@ -30,6 +30,13 @@ try {
   page.setDefaultTimeout(5000)
   const errors = []
   page.on("pageerror", e => errors.push(e))
+  const missing = await page.goto(url + "/no-such-page")
+  assert.equal(missing.status(),404)
+  assert.equal(await page.title(),"We can’t find that (404)")
+  const back = page.getByRole("link",{name:"Go back"})
+  assert.equal(await back.getAttribute("href"),"/")
+  await back.click()
+  await page.waitForURL("**/session/new*")
   const target = "/account/edit?section=style&tab=one%20two"
   await page.goto(url + target)
   assert.deepEqual(await page.evaluate(probes),[false,null,null])

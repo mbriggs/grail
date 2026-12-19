@@ -1,0 +1,8 @@
+:root { color-scheme: light dark }
+body { margin: 0; display: grid; min-height: 100dvh; place-items: center }
+main { display: grid; justify-items: center; margin-bottom: 15dvh; gap: 2rem }
+div, a { display: grid; place-items: center; aspect-ratio: 1; border-radius: 50% }
+div { width: min(30dvh, 75vw); background: CanvasText; fill: Canvas }
+a { width: 3.7rem; border: 1px solid GrayText; fill: CanvasText }
+svg { width: 66% }
+a svg { width: 50% }

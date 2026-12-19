@@ -1,0 +1,97 @@
+package web
+
+import (
+	"database/sql"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+)
+
+func TestErrorPages(t *testing.T) {
+	const missing = "<title>Gone</title>"
+	const broken = "<title>Try later</title>"
+	pages := ErrorPages{NotFound: missing, InternalServerError: broken}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("id") {
+		case "missing":
+			Failure(w, r, sql.ErrNoRows)
+		case "broken":
+			Failure(w, r, errors.Join(sql.ErrNoRows, errors.New("private rollback error")))
+		default:
+			http.Error(w, "order unavailable", 404)
+		}
+	})
+	for _, tc := range []struct {
+		method, path, accept string
+		status               int
+		body                 string
+	}{
+		{"GET", "/unknown", "text/html,*/*", 404, missing},
+		{"GET", "/orders/missing", HTML, 404, missing},
+		{"GET", "/orders/broken", HTML, 500, broken},
+		{"HEAD", "/orders/broken", HTML, 500, ""},
+		{"GET", "/unknown", "*/*", 404, "404 page not found\n"},
+		{"GET", "/orders/missing", "application/json,text/html;q=0.5", 404, "404 page not found\n"},
+		{"GET", "/orders/missing", "text/vnd.turbo-stream.html, text/html", 404, "404 page not found\n"},
+		{"GET", "/orders/broken", "", 500, "Could not complete the request. Please try again.\n"},
+		{"GET", "/orders/custom", HTML, 404, "order unavailable\n"},
+		{"POST", "/orders/missing", HTML, 405, "Method Not Allowed\n"},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		r.Header.Set("Accept", tc.accept)
+		w := httptest.NewRecorder()
+		pages.Handler(mux).ServeHTTP(w, r)
+		if w.Code != tc.status || w.Body.String() != tc.body {
+			t.Errorf("%v: got %d %q", tc, w.Code, w.Body.String())
+		}
+		if tc.body == missing || tc.body == broken || tc.method == "HEAD" {
+			size := len(tc.body)
+			if tc.method == "HEAD" {
+				size = len(broken)
+			}
+			if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Length") != strconv.Itoa(size) ||
+				w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("Vary") != "Accept" {
+				t.Errorf("%v: headers %v", tc, w.Header())
+			}
+		}
+	}
+}
+
+func TestErrorPagesPreserveHandler(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /files/", func(w http.ResponseWriter, r *http.Request) {
+		Failure(w, r, sql.ErrNoRows)
+	})
+	app := ErrorPages{InternalServerError: "unavailable"}.Handler(mux)
+	for _, path := range []string{"/files", "/files/x", "/other"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Accept", HTML)
+		want, got := httptest.NewRecorder(), httptest.NewRecorder()
+		mux.ServeHTTP(want, r.Clone(r.Context()))
+		app.ServeHTTP(got, r)
+		if got.Code != want.Code || got.Body.String() != want.Body.String() || got.Header().Get("Location") != want.Header().Get("Location") {
+			t.Errorf("%s: got %d %s, want %d %s", path, got.Code, got.Body, want.Code, want.Body)
+		}
+	}
+}
+
+func TestErrorPageAfterCommit(t *testing.T) {
+	w := &interruptedWriter{header: make(http.Header), failure: io.ErrClosedPipe}
+	r := httptest.NewRequest("GET", "/orders", nil)
+	r.Header.Set("Accept", HTML)
+	pages := ErrorPages{InternalServerError: "<title>Try later</title>"}
+	pages.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		err := Send(r.Context(), w, func(out http.ResponseWriter) error {
+			_, err := io.WriteString(out, "done")
+			return err
+		})
+		Failure(w, r, err)
+	})).ServeHTTP(w, r)
+	if len(w.statuses) != 1 || w.statuses[0] != 200 || w.body.String() != "do" {
+		t.Fatal(w.statuses, w.body.String())
+	}
+}

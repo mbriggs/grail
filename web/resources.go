@@ -77,10 +77,14 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 			return
 		}
 		if errors.Is(err, sql.ErrNoRows) {
-			http.NotFound(w, r)
+			if !writeErrorPage(w, r, http.StatusNotFound) {
+				http.NotFound(w, r)
+			}
 			return
 		}
 	}
 	reportRequest(r, current, err)
-	http.Error(w, "Could not complete the request. Please try again.", http.StatusInternalServerError)
+	if !writeErrorPage(w, r, http.StatusInternalServerError) {
+		http.Error(w, "Could not complete the request. Please try again.", http.StatusInternalServerError)
+	}
 }

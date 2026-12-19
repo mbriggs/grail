@@ -1191,6 +1191,31 @@ The middleware reports panics except `http.ErrAbortHandler` and rethrows
 the original value. The server retains control of connection handling and
 may log panic details independently.
 
+### Browser error pages
+
+Supply static HTML when a visitor needs a way back after a failed request.
+The pages work even when the application database or view renderer fails.
+
+```go
+pages := web.ErrorPages{
+    NotFound:            `<title>Missing product</title><a href="/products">Catalog</a>`,
+    InternalServerError: `<title>Store unavailable</title><p>Try again later.</p>`,
+}
+handler := web.ReportErrors(pages.Handler(mux))
+```
+
+Wrap a `*http.ServeMux` directly to include unmatched URLs. With
+`BrowserRoutes`, install the pages inside the browser protection function
+to leave API requests alone. [Campfire](../examples/campfire/web/routes.go)
+embeds its two documents at build time.
+
+`Failure` and Grail route misses use these pages when HTML wins negotiation
+against plain text, JSON and Turbo Streams. An absent Accept header or
+`*/*` keeps the plain text response. HEAD omits the HTML body. Leave either
+field empty for the default. Use only trusted markup. No request or error
+details are interpolated. Explicit responses such as an invalid form with
+status 422 pass through. Panic handling and reporting stay the same.
+
 ## Browser tokens
 
 For one button, use `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`.

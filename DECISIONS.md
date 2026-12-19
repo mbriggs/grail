@@ -3726,6 +3726,31 @@ approach on Go 1.27.3 arm64. Concurrent builds made timings noisy
 (7–11 μs with separate handlers, 14–15 μs with stream limits). Build
 time and binary size remain unmeasured.
 
+### D138. Select static browser error pages before writing a response
+
+Rails `ShowExceptions` delegates to `PublicExceptions`. In Grail, let
+`Failure` and the router select optional [static pages](web/README.md#browser-error-pages)
+where they already know the status. A generic response interceptor would
+have to distinguish missing routes from deliberate 404s and preserve
+streaming, hijacking and partially written responses. The writer stays
+untouched. A panic still propagates. The application chooses the HTML
+and where to install it.
+
+[Campfire](docs/research/campfire.md) adds seven Go lines for two embedded
+documents on browser routes. A generated shop used two strings and wrapped
+its mux once. Neither needs a catch-all route, a second error classifier
+or negotiation per controller. The framework adds 67 net production lines
+and 97 test lines. No generated code or queries change. The failed room
+visit still uses six calls. The shop and Campfire passed the 404 and 500
+checks under race. TestErrorPageAfterCommit checks a failed body write.
+
+Three 200 ms shop runs on arm64 included a request clone and recorder.
+Wrapping a bare mux raised a successful 204 from 10 allocations and
+1,104 bytes to 13 and 1,488. A missing path went from 25 and about
+2,098 to 39 and 3,587. The direct mux adapter pays for route matching
+and probing the standard miss handler to preserve redirects and 405s.
+Build time and binary size remain unmeasured.
+
 ## Pending
 
 None.

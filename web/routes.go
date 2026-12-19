@@ -272,12 +272,19 @@ func routeMiss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
 	// Only ServeMux-generated handlers remain. Ask them for Allow so
 	// custom methods and implicit HEAD work without a verb registry.
 	var allow []string
-	for _, h := range misses {
+	firstStatus := http.StatusNotFound
+	for i, h := range misses {
 		out := &buffer{header: make(http.Header)}
 		h.ServeHTTP(out, r)
+		if i == 0 {
+			firstStatus = out.status
+		}
 		if methods := out.header.Get("Allow"); methods != "" {
 			allow = append(allow, strings.Split(methods, ", ")...)
 		}
+	}
+	if len(allow) == 0 && firstStatus == http.StatusNotFound && writeErrorPage(w, r, firstStatus) {
+		return
 	}
 	if len(misses) == 0 {
 		http.NotFound(w, r)

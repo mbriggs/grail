@@ -442,10 +442,17 @@ func TestRoomPublication(t *testing.T) {
  VALUES(1,1,'private article','a',1)`); err != nil {
 		t.Fatal(err)
 	}
-	check := func(status int, want bool) {
+	check := func(status int, want bool, accept string) {
 		t.Helper()
 		take()
-		response := signedIn(t, app, token).Get("/rooms/1", status)
+		req := httptest.NewRequest("GET", "/rooms/1", nil)
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		response := signedIn(t, app, token).Do(req, status)
+		if status == 500 && strings.Contains(response.Body.String(), "<title>Something went wrong (500)</title>") != (accept == "text/html") {
+			t.Errorf("wrong error page for Accept %q", accept)
+		}
 		const title = "<title>R&amp;D &lt;/title&gt;&lt;em&gt;Planning&lt;/em&gt;</title>"
 		if strings.Contains(response.Body.String(), title) != want {
 			t.Errorf("status %d, expected escaped room title visible=%t", status, want)
@@ -463,9 +470,10 @@ func TestRoomPublication(t *testing.T) {
 			t.Fatalf("status %d, last_room %q, unexpected article visibility", status, visit)
 		}
 	}
-	check(200, true)
+	check(200, true, "")
 	if _, err := db.Exec("ALTER TABLE boosts RENAME TO offline_boosts"); err != nil {
 		t.Fatal(err)
 	}
-	check(500, false)
+	check(500, false, "")
+	check(500, false, "text/html")
 }

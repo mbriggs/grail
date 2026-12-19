@@ -69,6 +69,12 @@ var staticAssets = sync.OnceValues(func() (*web.Assets, error) {
 	return web.LoadAssets(assets, "assets")
 })
 
+//go:embed public/404.html
+var notFound string
+
+//go:embed public/500.html
+var serverError string
+
 //go:embed service-worker.js
 var worker embed.FS
 
@@ -244,6 +250,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 }
 
 func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.AttachmentLimit) http.Handler {
+	handler = web.ErrorPages{NotFound: notFound, InternalServerError: serverError}.Handler(handler)
 	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
 	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
 	forms.MaxMultipartBytes = max(imageFormLimit, messageFormLimit(limit, chat.MaxMessageBody))
