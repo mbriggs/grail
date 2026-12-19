@@ -9,7 +9,7 @@ the API page does not count as a guide.
 | --- | --- | --- |
 | Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
 | Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Extend to partial updates, JSON, uploads and translated messages. |
-| Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Add rollback, restore, pending versions, views, generated types and package boundaries on both engines. |
+| Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Add rollback, restore, pending versions and generated type changes. |
 | Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Add preloads, joins, through reads, window reports, conflicts, transaction hooks and concurrent edits. |
 | Serve a browser and an API | web, web/webtest | Change a nested route, run inherited filters, negotiate a response, handle errors and preserve headers. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Add key rotation and time expiry. |
@@ -133,3 +133,30 @@ changes are unmeasured. Chromium read both parts in fresh SQLite and
 PostgreSQL applications with invalid database settings and no key.
 Preview and delivery share the template loader, path and lifetime.
 Template edits require restarting the preview.
+
+## Standalone migration checks
+
+The packing-list test could import `example.com/shop/db` on SQLite.
+The PostgreSQL equivalent failed to compile. Rails reads the application's
+migration paths. A Go server may ship as one executable. PostgreSQL now
+shares SQLite's generated `database.Migrations` and checkout check.
+The same test uses `testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"),
+database.Migrations)` without a relative directory or extra URL setting.
+
+Generated PostgreSQL boot replaces a ping and a separate
+`Runner.Check` connection with `migrate.CheckPostgres` on the existing
+pool. It reads the same two catalog queries on a migrated database.
+The startup helper and shared source checks add 28 net migration library
+lines. The empty PostgreSQL skeleton's boot and migration files total
+41 lines and 908 bytes, previously 40 and 921. Go 1.27.5 darwin/arm64
+`-trimpath` binaries linked against the same library measured 17,036,498
+and 17,215,954 bytes respectively. Actual migrations add embedded bytes.
+Compilation time and allocations are unmeasured.
+
+Both generated workers started outside the checkout. Both still
+refused a newer migration on disk. Omitting the embedded source in an
+overlay failed TestCheckPostgres on the first unapplied version.
+The packing guide verifies catalog columns and live view reads in each
+engine. Rails' `activerecord/test/cases/view_test.rb` exercises reads
+through a filtered view. Campfire assigns its chat directory view to
+the consumer in the same way as the shop.

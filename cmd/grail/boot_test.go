@@ -44,13 +44,14 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			bootFailure(t, command(name, "RESET_KEY="+key, "GRAIL_ADDR=bad"), "RESET_KEY")
 		}
 	}
+	standalone := command("passwords")
 	if backend == "sqlite" {
-		standalone := command("passwords", "GRAIL_SQLITE_PATH="+filepath.Join(app, "db/development.sqlite3"))
-		standalone.Dir = dir
-		standalone.Args = append(standalone.Args, "check")
-		if out, err := standalone.CombinedOutput(); err != nil {
-			t.Fatal("standalone worker", err, string(out))
-		}
+		standalone.Env = append(standalone.Env, "GRAIL_SQLITE_PATH="+filepath.Join(app, "db/development.sqlite3"))
+	}
+	standalone.Dir = dir
+	standalone.Args = append(standalone.Args, "check")
+	if out, err := standalone.CombinedOutput(); err != nil {
+		t.Fatal("standalone worker", err, string(out))
 	}
 	check := command("passwords")
 	check.Args = append(check.Args, "check")

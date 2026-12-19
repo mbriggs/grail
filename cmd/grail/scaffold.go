@@ -173,6 +173,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 
 func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down, routesPath string, routes []byte) error {
 	for file, key := range map[string]string{
+		"db/migrations.go":                         "migrations",
 		"internal/boot/database.go":                "database",
 		"web/application_test.go":                  "application_test",
 		applicationController:                      "views",
@@ -185,9 +186,6 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		} else if err != nil {
 			return err
 		}
-	}
-	if r.SQLite && plans["internal/boot/database.go"] != "" {
-		plans["db/migrations.go"] = "migrations"
 	}
 	files := map[string][]byte{}
 	for rel, key := range plans {

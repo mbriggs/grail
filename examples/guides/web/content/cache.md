@@ -74,16 +74,16 @@ To try the same contract in the [PostgreSQL shop](/guides/migrations#postgresql)
 
 ```go
 func TestQuotes(t *testing.T) {
-	db := testdb.Postgres(t, os.Getenv("SHOP_TEST_ADMIN_URL"), cache.Migrations())
+	db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), cache.Migrations())
 	store := cache.Postgres{DB: db, Namespace: "parcel:quotes:v1"}
 	checkQuotes(t, cache.Typed(store, cache.JSON[int64]{}))
 }
 ```
 
-Use a dedicated test server and a role with permission to create databases. Substitute its direct URL for the example. The test creates a private database and drops it at cleanup.
+Use the direct `GRAIL_APP_TEST_URL` from the PostgreSQL shop on a dedicated test server. The test role needs permission to create databases. The test creates a private database and drops it at cleanup.
 
 ```bash
-SHOP_TEST_ADMIN_URL=postgres:///postgres go test -count=1 -v ./domain -run '^TestQuotes$'
+go test -count=1 -v ./domain -run '^TestQuotes$'
 ```
 
 ## Handle busy periods {#misses}

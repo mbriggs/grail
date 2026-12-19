@@ -102,24 +102,12 @@ func CheckedSQLitePath(ctx context.Context, path string, embedded fs.FS) (string
 	if embedded == nil {
 		return "", errors.New("missing embedded migrations")
 	}
-	r := Runner{SQLitePath: file, Sources: []fs.FS{embedded}}
-	versions, err := r.sqliteHistory(ctx)
+	versions, err := (Runner{SQLitePath: file}).sqliteHistory(ctx)
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat("db/migrate"); !os.IsNotExist(err) {
-		r.Sources = append(r.Sources, os.DirFS("db/migrate"))
-	}
-	// Both sources normally contain the same versions. Check them separately
-	// against one snapshot so neither can hide a requirement of the other.
-	for _, source := range r.Sources {
-		files, err := discover([]fs.FS{source})
-		if err != nil {
-			return "", err
-		}
-		if err := checkPending(r.merge(files, maps.Clone(versions)), nil); err != nil {
-			return "", err
-		}
+	if err := checkApplication(embedded, versions); err != nil {
+		return "", err
 	}
 	return file, nil
 }

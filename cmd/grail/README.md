@@ -76,7 +76,11 @@ domain dependencies. Go test files get syntax checks only.
 
 The server and password worker call `internal/boot/database.go` to check
 connectivity and pending migrations before serving work. Edit that file
-to change pool settings. Run PostgreSQL apps from the application root.
+to change pool settings. Both engines embed the migrations in
+`db/migrations.go`. Keep only migrations and the initial `.keep` file
+in `db/migrate`. If that directory exists at startup, Grail checks it
+too, so a migration added since the build still blocks startup.
+PostgreSQL binaries need `DATABASE_URL` and can run outside the checkout.
 
 For SQLite, run `bin/grail db:prepare` before starting either process.
 The SQLite launcher and standalone binaries use `db/<environment>.sqlite3`.
@@ -84,11 +88,8 @@ Set `GRAIL_ENV` consistently when preparing and running the app. It defaults
 to `development`. For example, `GRAIL_ENV=test bin/grail db:prepare` uses
 `db/test.sqlite3`. An explicit `GRAIL_SQLITE_PATH` takes precedence.
 
-The generated `db/migrations.go` embeds the contents of `db/migrate` in
-each binary. Keep only migrations and the initial `.keep` file there.
-To run outside the checkout, set `GRAIL_SQLITE_PATH` to the absolute
-database path. If the working directory contains `db/migrate`, startup
-also checks those files for migrations added since the build.
+To run SQLite outside the checkout, set `GRAIL_SQLITE_PATH` to the
+absolute database path.
 
 To [back up a running SQLite app](../../record/sqlite/README.md#back-up-a-live-database),
 run `bin/grail db:backup NEW_FILE` with a fresh path in a private directory.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -34,6 +35,39 @@ func database(t *testing.T) (string, *pgx.Conn) {
 func sql(body string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(body)} }
 
 const split = "\n---- create above / drop below ----\n"
+
+func TestCheckPostgres(t *testing.T) {
+	raw, conn := database(t)
+	t.Chdir(t.TempDir())
+	ctx := t.Context()
+	src := fstest.MapFS{"migrate/1_setup.sql": sql("CREATE TABLE items(id int)")}
+	if err := migrate.CheckPostgres(ctx, conn, nil); err == nil {
+		t.Fatal("accepted missing embedded migrations")
+	}
+	pending := func(path string) {
+		t.Helper()
+		err := migrate.CheckPostgres(ctx, conn, src)
+		if !errors.Is(err, migrate.ErrPending) || !strings.Contains(err.Error(), path) {
+			t.Fatalf("expected pending %s, got %v", path, err)
+		}
+	}
+	pending("1_setup.sql")
+	r := migrate.Runner{URL: raw, Sources: []fs.FS{src}, Environment: "test"}
+	must(t, r.Migrate(ctx))
+	must(t, migrate.CheckPostgres(ctx, conn, src))
+	must(t, os.MkdirAll("db/migrate", 0755))
+	must(t, os.WriteFile("db/migrate/1_setup.sql", src["migrate/1_setup.sql"].Data, 0600))
+	must(t, migrate.CheckPostgres(ctx, conn, src))
+	src["migrate/2_binary.sql"] = sql("SELECT 2")
+	pending("2_binary.sql")
+	delete(src, "migrate/2_binary.sql")
+	must(t, os.WriteFile("db/migrate/3_checkout.sql", nil, 0600))
+	pending("3_checkout.sql")
+	must(t, conn.Close(ctx))
+	if err := migrate.CheckPostgres(ctx, conn, src); err == nil || errors.Is(err, migrate.ErrPending) {
+		t.Fatalf("expected connection failure, got %v", err)
+	}
+}
 
 func TestHistory(t *testing.T) {
 	t.Parallel()

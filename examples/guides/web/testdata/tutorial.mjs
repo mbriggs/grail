@@ -27,8 +27,8 @@ const root = resolve("../../..")
 const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(root).digest("hex").slice(0,16))
 const shop = join(workspace,"shop")
 const pgshop = join(workspace,"pgshop")
-function run(cwd,script) {
-  const output=execFileSync("sh", ["-ec",script], {cwd,encoding:"utf8",stdio:["ignore","pipe","inherit"]})
+function run(cwd,script,env=process.env) {
+  const output=execFileSync("sh", ["-ec",script], {cwd,env,encoding:"utf8",stdio:["ignore","pipe","inherit"]})
   process.stdout.write(output)
   // A misspelled -run filter or a skipped test can still exit successfully.
   for (const [,name] of script.matchAll(/-run '\^(Test\w+)\$'/g)) {
@@ -100,6 +100,7 @@ async function tutorial(page) {
     assert.ok(!script.includes("postgres:///"))
     run(root,script)
   }
+  checkStockView()
   const [name,partial]=chapter("templates",2)
   assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
   await checkSessions(page,serve)
@@ -128,9 +129,7 @@ async function tutorial(page) {
     const source=quotes.replace('_ "modernc.org/sqlite"','"os"')
       .replace(/func TestQuotes[^]*?\n}/,postgresTest)
     writeFileSync(join(pgshop,"domain/quotes_test.go"),source)
-    const script=testPG.replace("postgres:///postgres",'"$GRAIL_TEST_URL"')
-    assert.notEqual(script,testPG)
-    run(pgshop,script)
+    run(pgshop,testPG,{...process.env,GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL})
   }
   const [mailbox,routeNotice,dockTest,runDock]=chapter("inbound",4)
   run(shop,mailbox)
@@ -186,6 +185,34 @@ async function withServer(script,visit,cwd,env,detached=false) {
       else server.kill("SIGINT")
       await done
     }
+  }
+}
+
+function checkStockView() {
+  const [generate,sql,config,apply,source,check,openPG,testPG]=chapter("stock-view",8)
+  for (const app of process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]) {
+    const env=app===shop ? process.env : {...process.env,DATABASE_URL:process.env.GUIDE_DEV_URL,
+      GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL}
+    run(app,generate,env)
+    const dir=join(app,"db/migrate")
+    const files=readdirSync(dir).filter(name=>name.endsWith("_publish_available_items.sql"))
+    assert.equal(files.length,1)
+    writeFileSync(join(dir,files[0]),sql)
+    writeFileSync(join(app,"grail.json"),config)
+    const steps=apply.trim().split("\n")
+    assert.equal(steps.length,3)
+    const [migrate,inspect,generateCheck]=steps
+    run(app,migrate,env)
+    const catalog=JSON.parse(execFileSync("sh",["-ec",inspect],{cwd:app,env,encoding:"utf8"}))
+    const view=catalog.find(table=>table.Name==="available_items")
+    assert.equal(view?.Kind,"view")
+    assert.deepEqual(view.Columns.map(c=>c.Name),["id","name"])
+    run(app,generateCheck,env)
+    const code=app===shop ? source : source.replaceAll("example.com/shop/","example.com/pgshop/")
+      .replace('_ "modernc.org/sqlite"','"os"')
+      .replace("db := testdb.SQLite(t, database.Migrations)",openPG.trim())
+    writeFileSync(join(app,"packing/stock_test.go"),code)
+    run(app,app===shop ? check : testPG,env)
   }
 }
 

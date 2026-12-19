@@ -964,6 +964,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestLargeMessageFile
 github.com/mbriggs/grail/examples/campfire/web.TestStalledTransfers
 github.com/mbriggs/grail/web.TestSingleFile
 github.com/mbriggs/grail/web.TestReadUpload
+github.com/mbriggs/grail/migrate.TestCheckPostgres
 github.com/mbriggs/grail/migrate.TestCheckedSQLitePath
 github.com/mbriggs/grail/migrate.TestSQLiteStartupLockPolicy
 github.com/mbriggs/grail/migrate.TestSQLiteHistory

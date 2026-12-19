@@ -89,6 +89,15 @@ Put `---- tern: disable-tx ----` in the leading comments of each direction that 
 | TestEmptySQLCannotChangeHistory | Recording a comment as an executed migration or rollback |
 | TestStore | Generated SQL and Go compilation, stale fields, unsafe resets, failed restores and snapshot churn |
 
+## PostgreSQL startup
+
+Generated applications call `migrate.CheckPostgres(ctx, pool, database.Migrations)`
+before serving requests or polling jobs. It uses the application connection
+pool to check the embedded migrations and any `db/migrate` directory in
+the working directory. Either source can report pending migrations.
+Run `bin/grail db:migrate` separately. For custom sources without the
+checkout check, use `Runner.Check`.
+
 ## SQLite
 
 Use a dedicated SQLite file and a directory of SQLite SQL migrations. The embedded driver handles both migrations and catalog inspection. Each command targets one database. An explicit `--sqlite FILE` selects SQLite even when DATABASE_URL is set. The flag takes a filesystem path, not a URI. Keep the migration directory, snapshot and generated files separate from any PostgreSQL application.

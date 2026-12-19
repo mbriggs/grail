@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"os"
 	"slices"
 	"time"
 
@@ -153,7 +155,45 @@ func (r Runner) merge(files []Status, versions map[Version]bool) []Status {
 	return files
 }
 
-func applied(ctx context.Context, conn *pgx.Conn) (map[Version]bool, error) {
+type postgresReader interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+// CheckPostgres checks the application's embedded migrations and any
+// db/migrate files in the working directory against one migration history.
+// Pass a pgx connection or pool. The check never applies migrations.
+func CheckPostgres(ctx context.Context, db postgresReader, embedded fs.FS) error {
+	if embedded == nil {
+		return errors.New("missing embedded migrations")
+	}
+	versions, err := applied(ctx, db)
+	if err != nil {
+		return err
+	}
+	return checkApplication(embedded, versions)
+}
+
+func checkApplication(embedded fs.FS, versions map[Version]bool) error {
+	sources := []fs.FS{embedded}
+	if _, err := os.Stat("db/migrate"); !os.IsNotExist(err) {
+		sources = append(sources, os.DirFS("db/migrate"))
+	}
+	// Both sources normally contain the same versions. Check them separately
+	// so neither can hide a requirement of the other.
+	for _, source := range sources {
+		files, err := discover([]fs.FS{source})
+		if err != nil {
+			return err
+		}
+		if err := checkPending((Runner{}).merge(files, maps.Clone(versions)), nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applied(ctx context.Context, conn postgresReader) (map[Version]bool, error) {
 	var exists bool
 	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NOT NULL").Scan(&exists); err != nil || !exists {
 		return nil, err

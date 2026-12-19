@@ -142,6 +142,10 @@ func TestNewApp(t *testing.T) {
  })
  mux.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
  // grail:resources`)
+			if backend == "sqlite" {
+				edit("web/products_test.go", "import (", `import (
+ "os"`)
+			}
 			addStockCard(t, app, edit)
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)

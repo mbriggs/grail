@@ -153,9 +153,7 @@ func writeSkeleton(stage string, r resource) error {
 		}
 	}
 	files := map[string]string{"main.go": "main", "internal/boot/database.go": "database", "web/routes.go": "routes", "web/routes_test.go": "routes_test"}
-	if r.SQLite {
-		files["db/migrations.go"] = "migrations"
-	}
+	files["db/migrations.go"] = "migrations"
 	for file, name := range files {
 		data, err := r.render(name)
 		if err != nil {

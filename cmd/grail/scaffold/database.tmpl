@@ -2,19 +2,17 @@ package boot
 
 import (
  "context"
+ <%if .SQLite%>"database/sql"<%else%>"errors"<%end%>
  "os"
  "time"
 
  <%if .SQLite%>
- "database/sql"
- database "<%.Module%>/db"
  "github.com/mbriggs/grail/record/sqlite"
  _ "modernc.org/sqlite"
  <%else%>
- "errors"
- "io/fs"
  "github.com/jackc/pgx/v5/pgxpool"
  <%end%>
+ database "<%.Module%>/db"
  "github.com/mbriggs/grail/migrate"
 )
 
@@ -32,9 +30,7 @@ func Database(ctx context.Context)(<%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%e
  db,err:=pgxpool.New(startup,dsn)
  // A malformed URL can include credentials in the parser diagnostic.
  if err!=nil{return nil,errors.New("invalid DATABASE_URL")}
- if err:=db.Ping(startup);err!=nil{db.Close();return nil,err}
- runner:=migrate.Runner{URL:dsn,Sources:[]fs.FS{os.DirFS("db/migrate")}}
- if err:=runner.Check(startup);err!=nil{db.Close();return nil,err}
+ if err:=migrate.CheckPostgres(startup,db,database.Migrations);err!=nil{db.Close();return nil,err}
  return db,nil
  <%end%>
 }
