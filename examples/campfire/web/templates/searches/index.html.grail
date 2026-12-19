@@ -1,7 +1,9 @@
-<link rel="stylesheet" href="/assets/lexxy-content.css">
-<link rel="stylesheet" href="/assets/room.css">
-<link rel="stylesheet" href="/assets/logo.css">
-<link rel="stylesheet" href="/assets/search.css">
+{% view.Append("head") do %}
+	<link rel="stylesheet" href="/assets/lexxy-content.css">
+	<link rel="stylesheet" href="/assets/room.css">
+	<link rel="stylesheet" href="/assets/logo.css">
+	<link rel="stylesheet" href="/assets/search.css">
+{% end %}
 {% render "boosts/controls" %}
 {% render "messages/viewer" %}
 {% render "shared/skip", "search-results" %}

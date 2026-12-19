@@ -12,6 +12,7 @@ label, button { display: block; margin-top: 1rem }
 #latest:not([hidden]) { position: fixed; bottom: 1rem; right: 1rem; padding: .5rem 1rem; color: white; background: #075e62; border-radius: 2rem }
 button[hidden] { display: none }
 	</style>
+	{{ view.Section("head") }}
 	{% render "shared/turbo_tracking" %}
 	<main>{{ data }}</main>
 	{% render "shared/push" %}

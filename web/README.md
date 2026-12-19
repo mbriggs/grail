@@ -900,6 +900,13 @@ views := loadViews(web.WithLayout(product, "layouts/shop"))
 body, err := product.Render(views.Snapshot(), &ProductPage{}, item)
 ```
 
+Partials can add styles to the same section as the page. For example,
+[Campfire’s image viewer](../examples/campfire/web/templates/messages/_viewer.html.grail)
+appends its stylesheet to `"head"`. The [room layout](../examples/campfire/web/templates/layouts/rooms.html.grail)
+renders `{{ view.Section("head") }}` before the account stylesheet so
+administrators can override rules of equal specificity. A frame response
+skips the layout, so load the styles it needs on the page that hosts it.
+
 For shared HTML, register a `web.Fragment` in place of a plain card
 entry. Use a zero-size helper and named, non-generic application types.
 The helper runs only on a miss. Keep title, scripts, tokens and private

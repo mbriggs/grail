@@ -1,7 +1,9 @@
-<link rel="stylesheet" href="/assets/room.css">
+{% view.Append("head") do %}
+	<link rel="stylesheet" href="/assets/room.css">
+	<link rel="stylesheet" href="/assets/ping.css">
+{% end %}
 <button id="menu-toggle" aria-label="Room menu" aria-controls="room-menu" aria-expanded="false">☰</button>
 <aside id="room-menu">
-	<link rel="stylesheet" href="/assets/ping.css">
 	<turbo-frame id="ping-picker" target="_top"></turbo-frame>
 	{% render "shared/form", view.Submission(view.DirectRoomsPath(), "POST") do %}
 		<nav aria-label="Rooms" id="rooms">

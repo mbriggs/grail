@@ -1,6 +1,6 @@
 {% if data.Ping %}
+	{% view.Append("head") do %}<link rel="stylesheet" href="/assets/ping.css">{% end %}
 	<turbo-frame id="ping-picker" target="_top">
-		<link rel="stylesheet" href="/assets/ping.css">
 		{% render "shared/form", view.Submission(data.Action, data.Method) do %}
 			<ping-people hidden data-viewer="{{ view.UserID }}">
 				<div data-selections></div>

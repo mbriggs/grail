@@ -1,8 +1,10 @@
+{% view.Append("head") do %}
+	<link rel="stylesheet" href="/assets/lexxy-editor.css">
+	<link rel="stylesheet" href="/assets/lexxy-content.css">
+	<link rel="stylesheet" href="/assets/code.css">
+{% end %}
 {% render "shared/alert", data.Alert %}
 {% render "shared/notice", data.Notice %}
-<link rel="stylesheet" href="/assets/lexxy-editor.css">
-<link rel="stylesheet" href="/assets/lexxy-content.css">
-<link rel="stylesheet" href="/assets/code.css">
 <a class="skip-navigation btn" href="#messages_room_{{ data.ID }}" data-turbo="false">Skip to main content</a>
 {% render "rooms/navigation" %}
 {% render "boosts/controls" %}
