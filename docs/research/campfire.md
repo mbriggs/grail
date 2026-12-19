@@ -42,6 +42,38 @@ already does it. If a rule stays in the app, identify the choice that would
 change in another app. Reopen the decision when a second app repeats the
 same workaround.
 
+## Tracked files
+
+The two Git inventories at `8a58768a38d3` and `af6c3fc6` contain 972 and
+792 paths. Each path counts once, including generated files, licenses and
+fixtures. Go tests stay with their packages. Use these groups to check for
+missed workflows when the inventories change.
+
+| Review area | Rails Campfire | Grail Campfire |
+| --- | --- | --- |
+| Data and jobs | 77 in `app/{models,validators,jobs,mailers}` | 123 in `accounts`, `chat`, `imports`, `opengraph` |
+| Requests and delivery | 218 in `app/{channels,controllers,helpers,views}` and `public` | 225 in `public` and `web` outside assets and testdata |
+| Browser runtime | 315 in `app/{assets,javascript}` and `vendor` | 218 in `web/assets` |
+| Schema and history | 23 in `db` | 62 in `db` |
+| Cases and workloads | 212 in `test` and `bench` | 124 in `testdata` and `web/testdata` |
+| Boot, operations and repository support | 127 at root and in `.github`, `bin`, `config`, `docs`, `hooks`, `lib`, `log`, `script`, `tmp` | 40 at root and in `bin`, `cmd`, `internal` |
+
+Three differences matter when checking files without direct counterparts.
+
+- Rails ships 59 MP3s. All 56 names in `Sound::BUILTIN` match the Go files
+  byte for byte. The other three (`incoming`, `mario_coin`, `maybe`) have no
+  play command. [TestMessageSounds](../../examples/campfire/web/sounds_test.go)
+  checks the composer and rendered messages against the playable files.
+- Rails [repairs variants and purges old portraits](../../examples/campfire/testdata/grail_variant_repair_test.rb).
+  Grail stores prepared avatars, logos and emoji at upload. Only message
+  images retain originals for [later repair](../../examples/campfire/chat/repair_test.go).
+  A lost portrait needs a new upload.
+- Rails packages a process monitor, Redis and image publishing. Grail runs
+  separate [HTTP](../../examples/campfire/main.go) and [worker](../../examples/campfire/cmd/worker/main.go)
+  processes over SQLite. The operator chooses the supervisor, proxy and
+  distribution method. The backup and recovery checks below cover the data
+  each process needs.
+
 ## Running the application
 
 | Change | Rails Campfire | Grail cost and decision |
