@@ -376,6 +376,7 @@ menu. In a direct room, every active bot with a webhook receives the post
 except its sender. Automatic replies never trigger another webhook.
 
 The worker POSTs JSON with `user`, `room` and `message` objects.
+`room.name` is a string for shared rooms and `null` for direct conversations.
 `message.body.plain` omits the recipient’s signed mention and
 `message.body.html` contains the display markup. Use `message.path` for
 a permalink. **Treat the payload as a secret.** The Once-compatible

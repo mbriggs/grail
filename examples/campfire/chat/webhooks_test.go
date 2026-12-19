@@ -138,9 +138,10 @@ func TestWebhookDelivery(t *testing.T) {
 			Name string
 		}
 		Room struct {
-			ID         int64
-			Name, Path string
-			API        string `json:"api_path"`
+			ID   int64
+			Name *string
+			Path string
+			API  string `json:"api_path"`
 		}
 		Message struct {
 			ID   int64
@@ -151,7 +152,7 @@ func TestWebhookDelivery(t *testing.T) {
 	if err := json.Unmarshal(<-requests, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.User.ID != 1 || got.User.Name != "Ada" || got.Room.ID != 1 || got.Room.Name == "" || got.Room.API != "/rooms/1/bot/messages" || got.Room.Path != "/rooms/1/"+bot.Key()+"/messages" || got.Message.ID != 4 || got.Message.Path != "/rooms/1/@4" || got.Message.Body.Plain != "Hello @Bender" || !strings.Contains(got.Message.Body.HTML, "Bender") || strings.Contains(got.Message.Body.HTML, "sgid") {
+	if got.User.ID != 1 || got.User.Name != "Ada" || got.Room.ID != 1 || got.Room.Name == nil || *got.Room.Name == "" || got.Room.API != "/rooms/1/bot/messages" || got.Room.Path != "/rooms/1/"+bot.Key()+"/messages" || got.Message.ID != 4 || got.Message.Path != "/rooms/1/@4" || got.Message.Body.Plain != "Hello @Bender" || !strings.Contains(got.Message.Body.HTML, "Bender") || strings.Contains(got.Message.Body.HTML, "sgid") {
 		t.Fatalf("unexpected payload for %d: %+v", got.Room.ID, got.Message)
 	}
 	reply, err := Messages.Find(ctx, db, 5)
@@ -167,8 +168,12 @@ func TestWebhookDelivery(t *testing.T) {
 	if len(requests) != 1 {
 		t.Fatal("direct reply loop or missing delivery")
 	}
+	// Reuse the shared room result. An omitted name would retain its value.
 	if err := json.Unmarshal(<-requests, &got); err != nil || got.Message.ID != 6 || got.Room.ID != direct || got.Message.Body.Plain != "direct" {
 		t.Fatal("wrong direct payload", err)
+	}
+	if got.Room.Name != nil {
+		t.Fatalf("direct webhook room name = %q, want null", *got.Room.Name)
 	}
 	events, err := (cable.SQLite{DB: db}).Read(ctx, Topic(direct), 0, 10)
 	if err != nil || len(events) != 3 || string(events[2].Payload) != "<strong>Hi!</strong>" {

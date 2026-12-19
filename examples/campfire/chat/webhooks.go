@@ -45,10 +45,10 @@ type webhookPayload struct {
 		Name string `json:"name"`
 	} `json:"user"`
 	Room struct {
-		ID      int64  `json:"id"`
-		Name    string `json:"name"`
-		Path    string `json:"path"`
-		APIPath string `json:"api_path"`
+		ID      int64   `json:"id"`
+		Name    *string `json:"name"`
+		Path    string  `json:"path"`
+		APIPath string  `json:"api_path"`
 	} `json:"room"`
 	Message struct {
 		ID   int64 `json:"id"`
@@ -70,7 +70,9 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 	var bot accounts.BotCredential
 	var filename, source string
 	p := &req.payload
-	err := sqlite.ScanRow(ctx, db, `SELECT b.user_id,b.token,b.webhook_url,u.id,u.name,r.id,r.name,m.id,m.body,coalesce(f.filename,'')
+	// Rails sends null for a direct room. Its display name depends on the viewer.
+	err := sqlite.ScanRow(ctx, db, `SELECT b.user_id,b.token,b.webhook_url,u.id,u.name,r.id,
+ CASE WHEN r.type<>'Rooms::Direct' THEN r.name END,m.id,m.body,coalesce(f.filename,'')
  FROM webhook_deliveries d JOIN bot_credentials b ON b.user_id=d.bot_id
  JOIN users bot ON bot.id=b.user_id AND bot.role='bot' AND bot.status='active'
  JOIN messages m ON m.id=d.message_id AND m.room_id=d.room_id
