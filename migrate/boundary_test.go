@@ -149,6 +149,27 @@ func TestCopyLateConflict(t *testing.T) {
 	}
 }
 
+func TestCopyPackages(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	blog := migrate.Package{Scope: "blog", Source: fstest.MapFS{"1_posts.sql": sql("SELECT 1")}}
+	chat := migrate.Package{Scope: "chat", Source: fstest.MapFS{"1_rooms.sql": sql("SELECT 2")}}
+	conflict := migrate.Package{Scope: "other", Source: blog.Source}
+	if _, err := migrate.CopyPackages(dir, blog, chat, conflict); err == nil {
+		t.Fatal("two incoming scopes claimed posts")
+	}
+	entries, err := os.ReadDir(dir)
+	must(t, err)
+	if len(entries) != 0 {
+		t.Fatal(entries)
+	}
+	paths, err := migrate.CopyPackages(dir, chat, blog, chat)
+	must(t, err)
+	if len(paths) != 2 || paths[0] >= paths[1] || !strings.HasSuffix(paths[0], "_rooms.chat.sql") || !strings.HasSuffix(paths[1], "_posts.blog.sql") {
+		t.Fatal(paths)
+	}
+}
+
 func TestCopyScopedHistory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

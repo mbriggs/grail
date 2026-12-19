@@ -18,14 +18,16 @@ Both adapters require positive, numerically distinct recorded versions. PostgreS
 
 Migration names and versions are unique across all scopes, as in Rails' `Migrator#validate`. A scope selects migrations to run. Copying an already installed name from another scope reports the conflict so the caller can resolve it before running SQL.
 
-Like Rails `Migration.copy`, Grail scans the destination once per package
-and skips names already installed in that scope. The application owns
-those copies. An unscoped migration can stand in for one from a package
-only if the SQL matches exactly. Grail checks names and confirms that all new
-timestamps fit before writing the first file in a package.
-Run one generator at a time. A later I/O
-error can still leave earlier files in place, and each package in a
-multi-package install is independent.
+Like Rails `Migration.copy`, Grail scans the destination once and skips
+names already installed in the same scope. The application owns those
+copies. An unscoped migration can stand in for one from a package only
+if the SQL matches exactly.
+
+`grail generate install job cable` checks names and timestamps for both
+packages before writing any files. If a cable migration conflicts, resolve
+the conflict and rerun the same command. Packages install in command order.
+Run one generator at a time. A filesystem error during copying can still
+leave earlier files in place.
 
 Like Rails with timestamp validation enabled, Grail requires each timestamp
 to fall strictly before the UTC second one day ahead. Grail advances by

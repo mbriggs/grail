@@ -111,21 +111,18 @@ func installMigrations(dir string, args []string) error {
 		packages = map[string]fs.FS{"job": sqlitejob.Migrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
 		args = args[1:]
 	}
+	var selected []migrate.Package
 	for _, pkg := range args {
 		if packages[pkg] == nil {
 			return fmt.Errorf("unknown migration package %q", pkg)
 		}
+		selected = append(selected, migrate.Package{Scope: pkg, Source: packages[pkg]})
 	}
-	for _, pkg := range args {
-		paths, err := migrate.Copy(dir, pkg, packages[pkg])
-		if err != nil {
-			return err
-		}
-		for _, path := range paths {
-			fmt.Println(path)
-		}
+	paths, err := migrate.CopyPackages(dir, selected...)
+	for _, path := range paths {
+		fmt.Println(path)
 	}
-	return nil
+	return err
 }
 
 func migrationSQL(name string, fields []string) (string, string, error) {

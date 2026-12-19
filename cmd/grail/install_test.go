@@ -52,6 +52,25 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+func TestInstallPackageConflict(t *testing.T) {
+	for _, args := range [][]string{{"install", "job", "cable"}, {"install", "--sqlite", "job", "cable"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir := t.TempDir()
+			const name = "001_create_cable.sql"
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("SELECT 1;"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			before := migrationContents(t, dir)
+			if err := generate(dir, args); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatalf("expected cable conflict, got %v", err)
+			}
+			if after := migrationContents(t, dir); !maps.Equal(before, after) {
+				t.Fatalf("cable conflict changed the history from %d to %d files", len(before), len(after))
+			}
+		})
+	}
+}
+
 func TestStoreInstall(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -190,25 +209,36 @@ func migrationContents(t *testing.T, dir string) map[string]string {
 // Leave one slot too few, then let exactly one more timestamp become
 // valid. A locally edited scoped migration needs no new slot.
 func TestPackageInstallTimestampLimit(t *testing.T) {
+	t.Run("single", func(t *testing.T) { checkInstallLimit(t, []string{"install", "cache"}, 0) })
+	t.Run("multiple", func(t *testing.T) {
+		files, err := fs.Glob(job.Migrations(), "*.sql")
+		if err != nil || len(files) == 0 {
+			t.Fatal(files, err)
+		}
+		checkInstallLimit(t, []string{"install", "job", "cache"}, len(files))
+	})
+}
+
+func checkInstallLimit(t *testing.T, args []string, extra int) {
 	dir := t.TempDir()
 	files, err := fs.Glob(cache.Migrations(), "*.sql")
 	if err != nil || len(files) < 2 {
 		t.Fatal(files, err)
 	}
+	total := len(files) + extra
 	synctest.Test(t, func(t *testing.T) {
-		last := time.Now().UTC().Add(24*time.Hour - time.Duration(len(files)-1)*time.Second)
+		last := time.Now().UTC().Add(24*time.Hour - time.Duration(total-1)*time.Second)
 		path := filepath.Join(dir, last.Format("20060102150405")+"_create_counters.cache.sql")
 		const local = "-- local change"
 		if err := os.WriteFile(path, []byte(local), 0644); err != nil {
 			t.Fatal(err)
 		}
-		args := []string{"install", "cache"}
 		for range 2 {
 			if err := generate(dir, args); err == nil {
 				t.Error("installed a migration at the discovery cutoff")
 			}
 			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
-				t.Fatalf("partial cache installation: %d files, %v", len(entries), err)
+				t.Fatalf("partial installation: %d files, %v", len(entries), err)
 			}
 			time.Sleep(500 * time.Millisecond)
 		}
@@ -217,7 +247,7 @@ func TestPackageInstallTimestampLimit(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if entries, err := os.ReadDir(dir); err != nil || len(entries) != len(files) {
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != total {
 			t.Fatal(len(entries), err)
 		}
 		if body, err := os.ReadFile(path); err != nil || string(body) != local {

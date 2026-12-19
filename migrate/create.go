@@ -31,12 +31,20 @@ func Create(dir, name, up, down string) (string, error) {
 }
 
 // Copy imports a package's migrations once, preserving their original SQL.
-// Check the entire package for name conflicts before creating any files.
 func Copy(dir, scope string, source fs.FS) ([]string, error) {
-	if !migrationPart.MatchString(scope) {
-		return nil, fmt.Errorf("invalid migration scope %q", scope)
-	}
-	files, err := discover([]fs.FS{source})
+	return CopyPackages(dir, Package{Scope: scope, Source: source})
+}
+
+// Package supplies migrations in its own version sequence.
+type Package struct {
+	Scope  string
+	Source fs.FS
+}
+
+// CopyPackages installs packages in order. It checks every name and timestamp
+// before creating files. On an I/O failure it returns paths already written.
+func CopyPackages(dir string, packages ...Package) ([]string, error) {
+	files, err := packageFiles(packages)
 	if err != nil || len(files) == 0 {
 		return nil, err
 	}
@@ -46,10 +54,10 @@ func Copy(dir, scope string, source fs.FS) ([]string, error) {
 	}
 	pending := files[:0]
 	for _, f := range files {
-		local, ok := existing[f.Name]
-		if !ok {
+		if local, ok := existing[f.Name]; !ok {
+			existing[f.Name] = f
 			pending = append(pending, f)
-		} else if err := checkCopy(local, f, scope); err != nil {
+		} else if err := checkCopy(local, f); err != nil {
 			return nil, err
 		}
 	}
@@ -63,12 +71,12 @@ func Copy(dir, scope string, source fs.FS) ([]string, error) {
 	}
 	var paths []string
 	for _, f := range pending {
-		data, err := fs.ReadFile(source, f.Path)
+		data, err := fs.ReadFile(f.source, f.Path)
 		if err != nil {
 			return paths, err
 		}
-		body := append(fmt.Appendf(nil, "-- From %s (%d)\n", scope, f.Version), data...)
-		p, err := writeFile(dir, next, f.Name+"."+scope, body)
+		body := append(fmt.Appendf(nil, "-- From %s (%d)\n", f.Scope, f.Version), data...)
+		p, err := writeFile(dir, next, f.Name+"."+f.Scope, body)
 		if err != nil {
 			return paths, err
 		}
@@ -78,10 +86,32 @@ func Copy(dir, scope string, source fs.FS) ([]string, error) {
 	return paths, nil
 }
 
+func packageFiles(packages []Package) ([]Status, error) {
+	var files []Status
+	for _, pkg := range packages {
+		if !migrationPart.MatchString(pkg.Scope) || pkg.Source == nil {
+			return nil, fmt.Errorf("invalid migration package %q", pkg.Scope)
+		}
+		group, err := discover([]fs.FS{pkg.Source})
+		if err != nil {
+			return nil, err
+		}
+		for i := range group {
+			group[i].Scope = pkg.Scope
+		}
+		if files == nil {
+			files = group
+		} else {
+			files = append(files, group...)
+		}
+	}
+	return files, nil
+}
+
 // Scoped copies belong to the application. Adopt pre-install unscoped
 // migrations only if the original SQL matches byte for byte.
-func checkCopy(local, incoming Status, scope string) error {
-	if local.Scope == scope {
+func checkCopy(local, incoming Status) error {
+	if local.Scope == incoming.Scope {
 		return nil
 	}
 	if local.Scope != "" {
