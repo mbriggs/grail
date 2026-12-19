@@ -137,6 +137,10 @@ func (h history) boost(ctx context.Context, tx *sqlite.Tx, first Message, reacti
 	seen := map[boost]bool{}
 	for _, r := range reactions {
 		for _, p := range r.People {
+			// Only message authors can fall back to the importing administrator.
+			if p.ID == "" {
+				return imports.ErrUnreadable
+			}
 			id, err := h.person(ctx, tx, p)
 			if err != nil {
 				return err

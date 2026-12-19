@@ -222,6 +222,28 @@ func TestImportedSignIn(t *testing.T) {
 	checkHistory(t, h.db, map[string]int{"users WHERE name='Mira' AND email_address IS NULL": 1})
 }
 
+func TestImportReactionNeedsIdentity(t *testing.T) {
+	for _, source := range []string{"slack", "discord"} {
+		t.Run(source, func(t *testing.T) {
+			h := exportHistory(t, source)
+			m := imports.Message{
+				Key: source + "/message/1", CreatedAt: time.Now(), Parts: []string{"hello"},
+				Author:    imports.Person{ID: "42", Name: "Mira"},
+				Reactions: []imports.Reaction{{Content: "👍", People: []imports.Person{{}}}},
+			}
+			if err := h.write(t.Context(), 1, m); !errors.Is(err, imports.ErrUnreadable) {
+				t.Errorf("missing reactor ID: %v", err)
+			}
+			checkHistory(t, h.db, map[string]int{"boosts": 0, "messages": 0, "import_origins": 0})
+			m.Reactions[0].People[0] = m.Author
+			if err := h.write(t.Context(), 1, m); err != nil {
+				t.Fatal(err)
+			}
+			checkHistory(t, h.db, map[string]int{"boosts": 1, "boosts WHERE booster_id=1": 0})
+		})
+	}
+}
+
 func TestImportAtomicity(t *testing.T) {
 	h := exportHistory(t, "slack")
 	ctx := t.Context()
