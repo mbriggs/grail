@@ -16,7 +16,7 @@ the API page does not count as a guide.
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Render both formats, preview, capture in a transaction, exercise SMTP errors and route, bounce and purge a receipt. |
 | Schedule a restock | job, job/sqlite, calendar | Check transaction rollback, arguments, batches, retries, concurrency, scheduling across DST, shutdown and operator recovery. |
 | Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Add signed mentions, ranges and orphan cleanup. Identify application-owned storage policy. |
-| Refresh a busy catalog | cache | Invalidate a fragment, coordinate a cold miss, exercise TTL, capacity, counters, sharding, encryption and database failure. |
+| Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Invalidate a fragment, coordinate a cold miss, exercise TTL, capacity, counters, sharding, encryption and database failure. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | Publish with the write, reconnect, handle a gap and revocation, retire a subscription and exercise outbound request limits. |
 | Run and upgrade the service | testdb, report, CLI | Test with isolated databases, inspect correlated failures, configure proxies, deploy web and workers, restore a backup and rehearse an upgrade. |
 

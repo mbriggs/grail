@@ -105,6 +105,17 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/sale_test.go"),saleTest)
   run(shop,runSale)
   assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
+  const [quotes,testSQLite,postgresTest,testPG]=chapter("cache",4)
+  writeFileSync(join(shop,"domain/quotes_test.go"),quotes)
+  run(shop,testSQLite)
+  if (process.env.GRAIL_TEST_URL) {
+    const source=quotes.replace('_ "modernc.org/sqlite"','"os"')
+      .replace(/func TestQuotes[^]*?\n}/,postgresTest)
+    writeFileSync(join(pgshop,"domain/quotes_test.go"),source)
+    const script=testPG.replace("postgres:///postgres",'"$GRAIL_TEST_URL"')
+    assert.notEqual(script,testPG)
+    run(pgshop,script)
+  }
   const [single,all]=chapter("testing",2)
   run(shop,single+all)
 }
