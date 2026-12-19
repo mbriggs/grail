@@ -54,7 +54,11 @@ func TestSessions(t *testing.T){
  guest:=webtest.New(t,handler,"https://shop.example")
  webtest.AssertRedirect(t,guest.Get("/session",302),"/session/new")
  webtest.AssertRedirect(t,guest.Get("/session?tab=security",302),"/session/new?return_to=%2Fsession%3Ftab%3Dsecurity")
+ if !strings.Contains(guest.Get("/session/new?return_to=%2Fsession%3Ftab%3Dsecurity",200).Body.String(), `name="return_to" value="/session?tab=security"`) {
+  t.Fatal("sign-in form lost the return path")
+ }
  form:=client.Get("/session/new",200)
+ if strings.Contains(form.Body.String(), `name="return_to"`) {t.Fatal("direct sign-in should use the controller fallback")}
  pre:=webtest.Token(t,form)
  previousSecret:=cookie(form,"__Host-grail_csrf")
  values:=url.Values{"email_address":{" ADA@Example.org "},"password":{"do not redisplay"},"authenticity_token":{pre},"return_to":{"//other.example"}}

@@ -1,7 +1,6 @@
 {% render "session/panel", data.Error do %}
-	{% render "session/form", view.Submission(view.SessionPath(), "POST") do %}
+	{% render "session/form", view.LoginSubmission(view.SessionPath()) do %}
 		{% render "shared/alert", data.Error %}
-		<input type="hidden" name="return_to" value="{{ view.ReturnTo("/") }}">
 		{% render "session/email", data.Email %}
 		<div class="flex align-center gap">
 			{% render "shared/translate", view.PasswordHelp() %}

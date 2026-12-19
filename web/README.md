@@ -534,16 +534,21 @@ when another tab visits a different page.
 For routes containing secrets, use `c.Redirect("/session/new")` to keep
 the original URL out of the sign-in link.
 
-Keep the destination with the sign-in form. This field works for the
-initial page and for a retry after an incorrect password.
+Use `LoginSubmission` in the generated sign-in form. It prepares a POST
+with the CSRF token and carries the destination across failed attempts.
+The shared form partial renders both through `data.Hidden`.
 
 ```html
-<input type="hidden" name="return_to" value="{{ view.ReturnTo("/") }}">
+{% render "shared/form", view.LoginSubmission("/session") do %}
+  <label>Email <input type="email" name="email_address" autocomplete="username" required></label>
+  <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+  <button>Sign in</button>
+{% end %}
 ```
 
-After authentication, use `c.Redirect(c.ReturnTo("/"))`. Choose the same
-fallback in both places. GET and HEAD read the query. Submissions read
-only the parsed form body. A missing, repeated or unsafe destination
+After authentication, use `c.Redirect(c.ReturnTo("/"))`. Match the fallback
+you passed to `RedirectToLogin`. GET and HEAD read the query. Submissions
+read only the parsed form body. A missing, repeated or unsafe destination
 uses the fallback. The destination still needs its own authorization check.
 
 An action error skips its response. The response stages cookies, status,

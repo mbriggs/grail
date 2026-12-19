@@ -180,6 +180,49 @@ func TestRedirectToLogin(t *testing.T) {
 	}
 }
 
+func TestLoginSubmission(t *testing.T) {
+	const first = `/rooms/1?q="tea+coffee"&sort=desc`
+	const second = "/rooms/2?section=mentions"
+	forms := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		render := func() url.Values {
+			t.Helper()
+			c := web.Controller{Request: r}
+			form, err := c.LoginSubmission("/session")
+			if err != nil || form.Action != "/session" || form.Method != "post" {
+				t.Fatal(form.Action, form.Method, err)
+			}
+			fields := parseButton(t, "<form>"+string(form.Hidden)+"</form>").values
+			if fields.Get("authenticity_token") != web.Token(r) || fields.Has("_method") {
+				t.Fatal("lost login POST or token")
+			}
+			return fields
+		}
+		tab := func(path string) url.Values {
+			r.URL.RawQuery = "return_to=" + url.QueryEscape(path)
+			return render()
+		}
+		a, b := tab(first), tab(second)
+		if a.Get("return_to") != first || b.Get("return_to") != second {
+			t.Fatal("each login form needs its own destination")
+		}
+		r.Method, r.PostForm = "POST", a
+		retry := render()
+		if retry.Get("return_to") != first || len(retry["return_to"]) != 1 {
+			t.Fatal("retry lost the original tab's destination")
+		}
+		for _, values := range [][]string{nil, {first, second}, {"//other.example"}} {
+			r.PostForm["return_to"] = values
+			if render().Has("return_to") {
+				t.Fatal("login form supplied a fallback or carried an invalid destination")
+			}
+		}
+		if form, err := (&web.Controller{Request: r}).LoginSubmission("//other.example"); err == nil || form.Hidden != "" {
+			t.Fatal("accepted a non-local login action")
+		}
+	}))
+	forms.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/session/new", nil))
+}
+
 func TestReturnTo(t *testing.T) {
 	const destination = "/rooms/1?q=a%5Cb&sort=desc#last"
 	query := "return_to=" + url.QueryEscape(destination)

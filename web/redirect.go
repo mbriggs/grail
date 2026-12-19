@@ -59,6 +59,13 @@ func (c *Controller) RedirectToLogin(login, fallback string) Response {
 // or the parsed form body on submission. Missing, ambiguous and unsafe
 // paths use fallback. An invalid fallback defaults to the site root.
 func (c *Controller) ReturnTo(fallback string) string {
+	if target := c.returnPath(); target != "" {
+		return target
+	}
+	return localFallback(fallback)
+}
+
+func (c *Controller) returnPath() string {
 	r := c.Request
 	var target string
 	switch r.Method {
@@ -72,7 +79,7 @@ func (c *Controller) ReturnTo(fallback string) string {
 	if LocalPath(target) {
 		return target
 	}
-	return localFallback(fallback)
+	return ""
 }
 
 // BackPath returns the previous local path and query for a Back link.

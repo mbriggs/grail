@@ -3457,11 +3457,15 @@ a second browser context on both engines. The limit is process-local.
 Once kept the original query through a rejected login and created one
 session on success (16 live tests, 58 assertions including its session
 suite). Campfire's TestSessions caught a missing destination on HTTP 429.
-Both apps now use Controller.ReturnTo on display and submission. The
-method replaces four local checks, rejects duplicate fields and keeps
-POST body values separate from query strings. Campfire lost five lines,
-the generator template stayed level and web gained 24 lines. No extra
-database calls or cookie state. Build and allocation deltas unmeasured.
+[LoginSubmission](web/submission.go) carries a valid local destination
+through retries. ReturnTo rechecks it after sign-in. Removing the hidden
+field in an overlay failed [TestLoginSubmission](web/redirect_test.go)
+on two distinct destinations. Campfire and a fresh SQLite shop passed
+TestSessions under race. Each template loses one line (84 bytes in the
+scaffold). One controller method replaces knowledge of the field name
+and fallback in both templates. The change adds 22 production lines in
+web and 47 test lines across web and the scaffold, with no new database
+calls or cookie state. Build, archive and allocation deltas unmeasured.
 
 Login reads the user before bcrypt. One INSERT SELECT rechecks ID,
 email and digest under PostgreSQL FOR SHARE or the SQLite writer.

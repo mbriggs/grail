@@ -1,7 +1,6 @@
 <h2>Sign in</h2>
 {% if data != "" %}<p class="error" role="alert">{{ data }}</p>{% end %}
-{% render "shared/form", view.Submission("/session", "POST") do %}
-  <input type="hidden" name="return_to" value="{{ view.ReturnTo("/session") }}">
+{% render "shared/form", view.LoginSubmission("/session") do %}
   <label>Email address <input type="email" name="email_address" autocomplete="username" required></label>
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <button>Sign in</button>
