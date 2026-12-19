@@ -25,6 +25,26 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func TestProfilePushTools(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	t.Setenv("SECRET_KEY_BASE", strings.Repeat("a", 64))
+	const path = "/users/me/push_subscriptions"
+	for _, env := range []string{"", "development", "test", "production", "staging"} {
+		t.Setenv("GRAIL_ENV", env)
+		app, err := web.Routes(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := signedIn(t, app, token)
+		body := client.Get("/users/me/profile", 200).Body.String()
+		want := env == "" || env == "development"
+		if linked := strings.Contains(body, `href="`+path+`"`); linked != want {
+			t.Errorf("GRAIL_ENV=%q linked device tools = %t, want %t", env, linked, want)
+		}
+		client.Get(path, 200)
+	}
+}
+
 func TestBrowserProfilePassword(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, ada, _ := twoReaders(t)

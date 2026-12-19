@@ -62,7 +62,6 @@
 			{% render "shared/save", "Save profile" %}
 		</div>
 	{% end %}
-	<a href="{{ view.PushPath() }}">Push notification subscriptions</a>
 	<div class="margin-block pad-inline pad-block fill-shade border-radius">
 		<menu role="list" aria-label="Room notifications" class="flex flex-column gap margin-none pad">
 			{% for room in data.Shared %}{% render "membership", room %}{% end %}
@@ -74,4 +73,12 @@
 	</div>
 	{% render "shared/transfer", data.Transfer %}
 	{% render "appearance" %}
+	{% if view.Development %}
+		<fieldset>
+			<legend>
+				<img src="/assets/key.svg" alt="" width="36" height="36" class="colorize--black">
+			</legend>
+			<a href="{{ view.PushPath() }}" class="btn txt-small center">Push Notifications Dev Mode</a>
+		</fieldset>
+	{% end %}
 </section>

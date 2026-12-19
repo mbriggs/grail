@@ -12,7 +12,11 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Profiles struct{ ApplicationController }
+type Profiles struct {
+	ApplicationController
+	Development bool
+}
+
 type profilePage struct {
 	accounts.Profile
 	chat.ProfileRooms

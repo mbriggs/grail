@@ -640,10 +640,13 @@ Hiding a room removes the sidebar link on your other devices. You can
 still open the room by URL and use the bell to restore the link. Direct
 conversations switch between all messages and off. Changing the bell in
 your profile or a room updates the same bell in other tabs signed into
-that browser session. Under **Edit profile**, open **Push notification subscriptions**
+that browser session.
+
+In development, open **Edit profile** and choose **Push Notifications Dev Mode**
 to see the browser and endpoint for each device, send a test notification
-or remove a subscription. The back arrow returns to your last accessible
-room. A browser with an existing subscription
+or remove a subscription. In other environments, signed-in users can open
+`/users/me/push_subscriptions` directly. The back arrow returns to your last
+accessible room. A browser with an existing subscription
 and notification permission can register again after a password change.
 Signing out removes that browser’s endpoint. Changing the password removes
 every device.

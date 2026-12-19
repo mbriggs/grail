@@ -157,7 +157,8 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 
 	me := root.Scope(paths.Me)
 	me.Resource(sidebarResource, Sidebars{base}.actions())
-	me.Resource(profileResource, Profiles{base}.actions())
+	env := os.Getenv("GRAIL_ENV")
+	me.Resource(profileResource, Profiles{base, env == "" || env == "development"}.actions())
 	devices := me.Resources(paths.Subscriptions, "id", PushSubscriptions{base, r.pushLookup}.actions())
 	devices.Resource(testNotifications, TestNotifications{base}.actions())
 	avatars := Avatars{base}.actions()
