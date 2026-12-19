@@ -24,6 +24,18 @@ func ScanRow(ctx context.Context, db DB, query string, args []any, dest ...any) 
 	return sqlrow.Scan(ctx, db, query, args, dest...)
 }
 
+// RowTo decodes one column with Row.Scan for use with Collect.
+// Use RowTo[*string] for nullable text and RowTo[[]byte] for binary data.
+func RowTo[T any](row Row) (T, error) {
+	var value T
+	switch any(&value).(type) {
+	case *sql.RawBytes, **sql.RawBytes:
+		return value, fmt.Errorf("sqlite: use []byte instead of sql.RawBytes")
+	}
+	err := row.Scan(&value)
+	return value, err
+}
+
 // Collect runs parameterized SQL and decodes each row in result order.
 // The row belongs to the callback. Scan binary data into []byte, never
 // sql.RawBytes. Return an error to stop and discard the entire result.

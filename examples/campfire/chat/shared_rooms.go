@@ -347,13 +347,7 @@ func revokeMembers(ctx context.Context, tx *sqlite.Tx, id int64, keep []int64) (
 		query += " AND user_id NOT IN (SELECT value FROM json_each(?))"
 		args = append(args, sqlite.JSON(keep))
 	}
-	return sqlite.Collect(ctx, tx, query+" RETURNING user_id", args, scanID)
-}
-
-func scanID(row sqlite.Row) (int64, error) {
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+	return sqlite.Collect(ctx, tx, query+" RETURNING user_id", args, sqlite.RowTo[int64])
 }
 
 func refreshDirectories(ctx context.Context, tx *sqlite.Tx, revoked, current []int64) error {

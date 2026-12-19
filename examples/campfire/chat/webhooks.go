@@ -32,7 +32,7 @@ func (m Message) enqueueWebhooks(ctx context.Context, tx *sqlite.Tx, direct bool
 		query = mentionedBots
 		args = append(args, sqlite.JSON(refs))
 	}
-	jobs, err := sqlite.Collect(ctx, tx, query, args, scanID)
+	jobs, err := sqlite.Collect(ctx, tx, query, args, sqlite.RowTo[int64])
 	if err != nil {
 		return err
 	}

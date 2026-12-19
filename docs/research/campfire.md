@@ -23,7 +23,7 @@ consistent answer when the method is wrong.
 | Registration, sign-in and account changes | Form binding, upload parsing, cookie handling and rate counters | Which fields to accept, when to challenge and whose attempts to count |
 | Routing, rendering and editing | Path construction, template checks, fragment invalidation and response handling | Public URLs, shared card content and how the composer reconciles a lost reply |
 | Live delivery | Subscription order, session rechecks and transactional batch publication | Room access, presence lifetime and who needs a sidebar refresh |
-| Change a set of recipients | Run the write and collect the rows it changed in one transaction | Who gains access, who loses it and whether to disconnect a session |
+| Change a set of recipients | Collect the IDs returned by a write in the same transaction | Who gains access, who loses it and whether to disconnect a session |
 | Browser tests | Request and form helpers that work across test runners | Browser launch options, device requirements and which worker delivers a test message |
 | Search, mentions and media | Binding queries, verifying references, parsing markup and decoding files | Searchable text, visible identities, retention and attachment limits |
 | Bot commands | Run access filters, build absolute URLs and encode JSON responses | Which credentials to accept, who may post, how to interpret the body and which fields a bot sees |
@@ -154,6 +154,14 @@ shared path constants and explicit method selection. Revisit if more
 complex worker URLs require repeating segment order or escaping rules.
 
 ## Conversations
+
+Room revocations and bot deliveries both need one ID per affected row.
+Rails has `select_values` and pgx has `RowTo[T]`. Grail’s
+[`sqlite.RowTo[T]`](../../record/sqlite/README.md#reading-custom-sql)
+replaces the shared five-line decoder and the guide’s handwritten callback.
+It rejects extra columns. A generated SQLite shop read ordered names and
+collected deleted IDs inside a transaction. Campfire still chooses the
+recipients and passes delivery IDs to `EnqueueAll`.
 
 | Change | Rails Campfire | Grail cost and decision |
 | --- | --- | --- |

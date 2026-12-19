@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -13,11 +14,7 @@ func TestCollect(t *testing.T) {
 	db := open(t)
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
-	decode := func(row sqlite.Row) (int, error) {
-		var n int
-		err := row.Scan(&n)
-		return n, err
-	}
+	decode := sqlite.RowTo[int]
 	const query = "SELECT ? UNION ALL SELECT 2"
 	got, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) ([]int, error) {
 		return sqlite.Collect(ctx, tx, query, []any{3}, decode)
@@ -30,7 +27,7 @@ func TestCollect(t *testing.T) {
 		t.Fatal(empty, err)
 	}
 	for _, bad := range []string{
-		"SELECT missing", "SELECT 1 UNION ALL SELECT 'oops'",
+		"SELECT missing", "SELECT 1 UNION ALL SELECT 'oops'", "SELECT 1,2", "SELECT NULL",
 		"SELECT 1 UNION ALL SELECT abs(-9223372036854775808)",
 	} {
 		if got, err := sqlite.Collect(ctx, db, bad, nil, decode); err == nil || got != nil {
@@ -51,5 +48,25 @@ func TestCollect(t *testing.T) {
 	cancel()
 	if _, err := sqlite.Collect(canceled, db, "SELECT 1", nil, decode); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestRowTo(t *testing.T) {
+	db := open(t)
+	ctx := t.Context()
+	names, err := sqlite.Collect(ctx, db, "SELECT NULL UNION ALL SELECT 'Ada'", nil, sqlite.RowTo[*string])
+	if err != nil || len(names) != 2 || names[0] != nil || names[1] == nil || *names[1] != "Ada" {
+		t.Fatal(names, err)
+	}
+	const blobs = "SELECT x'01' UNION ALL SELECT x'02'"
+	got, err := sqlite.Collect(ctx, db, blobs, nil, sqlite.RowTo[[]byte])
+	if err != nil || len(got) != 2 || !slices.Equal(got[0], []byte{1}) || !slices.Equal(got[1], []byte{2}) {
+		t.Fatal(got, err)
+	}
+	if _, err := sqlite.Collect(ctx, db, blobs, nil, sqlite.RowTo[sql.RawBytes]); err == nil {
+		t.Fatal("accepted borrowed bytes")
+	}
+	if _, err := sqlite.Collect(ctx, db, blobs, nil, sqlite.RowTo[*sql.RawBytes]); err == nil {
+		t.Fatal("accepted nullable borrowed bytes")
 	}
 }

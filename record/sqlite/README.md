@@ -22,6 +22,11 @@ Pass a file path, including any literal spaces or question marks. A missing
 file fails to open. The startup context can expire after opening. Call
 `db.Close()` when all users of the pool have stopped.
 
+Go builds a separate test binary for each package. A domain test that
+opens a database with [testdb.SQLite](../../testdb/README.md#sqlite)
+needs the driver import `_ "modernc.org/sqlite"` in that test package
+if only the application boot code registers it.
+
 Each connection enables foreign keys, write-ahead logging (WAL), a
 five-second busy timeout and immediate transactions. The pool allows one
 connection by default. Pass the current transaction to nested operations
@@ -71,15 +76,13 @@ func roomNames(ctx context.Context, db sqlite.DB, userID int64) ([]string, error
     return sqlite.Collect(ctx, db, `SELECT r.name FROM rooms r
         JOIN memberships m ON m.room_id=r.id
         WHERE m.user_id=? ORDER BY lower(r.name),r.id`,
-        []any{userID}, func(row sqlite.Row) (string, error) {
-            var name string
-            err := row.Scan(&name)
-            return name, err
-        })
+        []any{userID}, sqlite.RowTo[string])
 }
 ```
 
-The callback can scan several fields and validate them together.
+For one column, pass `sqlite.RowTo[T]` with the destination type.
+Use `sqlite.RowTo[*string]` for nullable text. For several columns or
+custom validation, pass a function that calls `row.Scan`.
 Scan binary values into `[]byte`. Finish reading before issuing another
 query on the same connection. An empty query result gives an empty slice.
 A query, iteration or decoding error discards the whole result.
