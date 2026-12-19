@@ -1,0 +1,5 @@
+<turbo-frame id="profile-avatar">
+	{% render "shared/alert", data.Alert %}
+	{% render "shared/notice", data.Notice %}
+	{% render "shared/photo", data.AvatarControl() %}
+</turbo-frame>

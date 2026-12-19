@@ -26,28 +26,33 @@ type profilePage struct {
 	Transfer helpers.SharedLink
 }
 
+const (
+	ProfileView web.View[*ProfilesController, profilePage] = "users/profiles/show.html.grail"
+	avatarFrame web.View[*ProfilesController, profilePage] = "users/profiles/_avatar.html.grail"
+)
+
 func (c ProfilesController) actions() web.Actions {
 	c.Paths = "/"
-	show := web.Page("users/profiles/show", (*ProfilesController).Show)
-	c.LoadViews(show)
-	return web.BindActions(c, web.Methods[*ProfilesController]{Show: show.Run, Update: (*ProfilesController).Update}, web.HTMLOnly)
+	c.LoadViews(web.WithLayout(ProfileView, "layouts/application"), avatarFrame)
+	return web.BindActions(c, web.Methods[*ProfilesController]{Show: (*ProfilesController).Show, Update: (*ProfilesController).Update}, web.HTMLOnly)
 }
 
-func (c *ProfilesController) Show(ctx context.Context) (profilePage, error) {
+func (c *ProfilesController) Show(ctx context.Context) (web.Response, error) {
 	profile, err := c.Viewer.Profile(ctx, c.DB)
 	if err != nil {
-		return profilePage{}, err
+		return nil, err
+	}
+	data := profilePage{Profile: profile, Feedback: c.Feedback()}
+	if c.WantsFrame("profile-avatar") {
+		return web.RenderView(c, avatarFrame, data, 200), nil
 	}
 	c.Heading = profile.Name
-	rooms, err := chat.RoomsForProfile(ctx, c.DB, c.UserID)
+	data.ProfileRooms, err = chat.RoomsForProfile(ctx, c.DB, c.UserID)
 	if err != nil {
-		return profilePage{}, err
+		return nil, err
 	}
-	link, err := c.TransferLink(ctx, c.UserID)
-	if err != nil {
-		return profilePage{}, err
-	}
-	return profilePage{Profile: profile, ProfileRooms: rooms, Feedback: c.Feedback(), Transfer: link}, nil
+	data.Transfer, err = c.TransferLink(ctx, c.UserID)
+	return web.RenderView(c, ProfileView, data, 200), err
 }
 
 func (p profilePage) AvatarControl() helpers.PhotoControl {

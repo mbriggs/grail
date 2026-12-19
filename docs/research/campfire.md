@@ -184,7 +184,7 @@ from 94,539,778 to 94,646,978 bytes with `-buildvcs=false`. Build time
 remains unmeasured. The extra calls let the browser, server and worker
 follow the same route change.
 
-### Refreshing one account setting
+### Refreshing settings and avatars
 
 Rails Campfire loads the account and directory in `AccountsController#edit`.
 Turbo Rails selects a minimal layout after reading `Turbo-Frame`. Grail’s
@@ -209,6 +209,18 @@ Chromium checked all 16 switch combinations, three directory pages and
 navigation without JavaScript. A member requesting the settings frame
 still receives the ordinary member page. Accepting repeated frame headers
 broke both web tests. The Rails account suites passed 73 tests and 315 assertions.
+
+Rails Campfire reloads memberships in `Users::ProfilesController#show`.
+[Profile refreshes](../../examples/campfire/web/controllers/users/profiles_controller.go)
+use the same early return for the avatar. Upload, rejection and removal
+skip both memberships and the private transfer link. Chromium checked the
+response and preserved unsaved edits. The Rails profile and avatar suites
+passed 28 tests and 136 assertions. Against `a1051743`, the two-user
+fixture went from four reads to two, 18,210 bytes to 1,015 and 1,783
+allocations to 348 (100 iterations). The full page kept four reads.
+Five extra controller lines and a shared partial required no framework
+or generator changes. The two application archives shrank 167,880 bytes
+combined. Build time was unmeasured.
 
 ### Worker links and route declarations
 

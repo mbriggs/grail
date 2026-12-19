@@ -48,7 +48,7 @@ func TestProfileStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	show := web.Page("users/profiles/show", (*users.ProfilesController).Show)
+	show := web.WithLayout(users.ProfileView, "layouts/application")
 	var staged int
 	probe := profileProbe{staged: &staged}
 	probe.Assets, err = staticAssets()
@@ -57,7 +57,7 @@ func TestProfileStaging(t *testing.T) {
 	}
 	probe.DB, probe.Alerts, probe.Views = db, alerts, web.MustLoadApplicationViews(files, show)
 	actions := web.BindActions(probe, web.Methods[*profileProbe]{Show: func(c *profileProbe, ctx context.Context) (web.Response, error) {
-		return show.Run(&c.ProfilesController, ctx)
+		return c.Show(ctx)
 	}})
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
 	client := webtest.New(t, forms.Handler(actions.Show), "http://campfire.example")

@@ -16,11 +16,7 @@
 {% end %}
 <section class="panel flex flex-column gap" style="view-transition-name: avatar-{{ view.UserID }}">
 	{% render "shared/install", view.Platform() %}
-	<turbo-frame id="profile-avatar">
-		{% render "shared/alert", data.Alert %}
-		{% render "shared/notice", data.Notice %}
-		{% render "shared/photo", data.AvatarControl() %}
-	</turbo-frame>
+	{% render "avatar", data %}
 	{% render "shared/form", view.Submission(view.ProfilePath(), "PATCH") do %}
 		<div class="flex flex-column gap">
 			<div class="flex align-center gap">
