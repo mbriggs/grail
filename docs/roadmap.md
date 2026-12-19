@@ -302,9 +302,9 @@ message rendering, uploads or WebSockets?**
   7. Where could Grail do substantially better than Rails? Challenge
      conventions inherited from Ruby even when Rails offers no alternative.
 
-- [ ] Reopen earlier decisions when the finished application supplies new
-  evidence, including [controller generation](../DECISIONS.md#d126-keep-typed-controller-bindings-and-explicit-path-filters).
-  State what changed since the earlier trial and retest its failure cases.
+- [x] Revisit [controller generation](../DECISIONS.md#d126-keep-typed-controller-bindings-and-explicit-path-filters)
+  after the namespace split. [Compare typed selection](research/builds.md#typed-action-selection-after-the-controller-split)
+  in Campfire and a nested shop, including stale output and invalid bindings.
 - [x] [Test whether a reader can trace a URL](research/campfire.md#reading-the-route-map) to its action, parent parameters,
   middleware and precedence from [the route map](../examples/campfire/web/routes.go).
   Try a room attachment, a public avatar and a bot write. Count lookups

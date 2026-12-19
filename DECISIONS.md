@@ -3491,14 +3491,13 @@ generator should remove those hooks too. Put factories on a separate
 application value to avoid shadowing embedded controller methods.
 Keep content negotiation explicit at the mount or in a filter.
 
-The fourth trial generated a binding method on each controller and
-reused typed pages for layout and frame overrides. It also registered
-an exported helper as a custom action. No route exposed it. Discovery
-could not infer that [Bots](examples/campfire/web/controllers/account/bots_controller.go) shares one form
-between New and Edit and one Save method between Create and Update.
-Before reconsidering generation, compare the complete handwritten
-setup for views, layouts, paths and action selection in Campfire and
-a nested shop. Keep the stale-output deletion check from D125.
+The fourth trial discovered an exported helper as a custom action.
+After the controller split, [typed action selection](docs/research/builds.md#typed-action-selection-after-the-controller-split)
+kept deletion disabled with stale generated output. It saved nine lines
+across three Campfire controllers. The generator needed to know which
+method saves bot edits and which page omits the layout. Keep those
+choices next to the actions. The [path helper trial](docs/research/campfire.md#generating-links-without-registering-handlers)
+also left the mount and its access policy explicit.
 
 Bind numeric member actions with `web.WithID`. The method signature
 requires the caller to supply the ID. Omitting the binding now fails
