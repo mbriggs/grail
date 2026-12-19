@@ -5865,6 +5865,15 @@ the first untrusted client address and preserved port 8443 in invitations.
 [Campfire](examples/campfire/web/sessions_test.go) also checks cookie
 rotation through logout. Account mail uses a configured HTTPS origin.
 
+The six directory and emoji fixtures and 16 counterparts passed under
+race. [Rails directory probes](examples/campfire/testdata/grail_directory_test.rb)
+and upstream controller, helper, model and folding tests passed 35 cases
+with 138 assertions. Four wildcard searches failed in Grail before the fix.
+The [Go matcher](examples/campfire/chat/mentions_test.go) agreed with SQLite
+LIKE on 968 pairs. Campfire folds names in Go to avoid registering a global
+SQLite function. Equal names sort by ID across pages. Emoji searches keep
+punctuation literal, as in Rails CustomEmoji.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

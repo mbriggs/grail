@@ -6,6 +6,7 @@ import (
 	"errors"
 	"html/template"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -93,7 +94,27 @@ func (s UserSearch) directory(ctx context.Context, db *sql.DB, viewer int64) (*s
 	return db.QueryContext(ctx, query+" ORDER BY lower(u.name),u.id", args...)
 }
 
+// Campfire applies SQL LIKE after Unicode folding. An unanchored match
+// supplies the surrounding percent signs. Only % and _ are operators.
+func directoryFilter(term string) (func(string) bool, error) {
+	if !strings.ContainsAny(term, "%_") {
+		return func(name string) bool { return strings.Contains(name, term) }, nil
+	}
+	pattern := strings.NewReplacer("%", ".*", "_", ".").Replace(regexp.QuoteMeta(term))
+	re, err := regexp.Compile("(?s)" + pattern)
+	if err != nil {
+		return nil, err
+	}
+	return re.MatchString, nil
+}
+
 func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
+	fold := cases.Fold()
+	query := fold.String(pickerTerm(s.Query))
+	matches, err := directoryFilter(query)
+	if err != nil {
+		return SuggestionPage{}, err
+	}
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return SuggestionPage{}, err
@@ -103,8 +124,6 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		return SuggestionPage{}, err
 	}
 	defer rows.Close()
-	fold := cases.Fold()
-	query := fold.String(pickerTerm(s.Query))
 	const size = 20
 	offset := int64(max(s.Page, 1)-1) * size
 	page := SuggestionPage{Users: []Suggestion{}}
@@ -119,7 +138,7 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		}
 		// SQLite TEXT can contain malformed bytes from an imported directory.
 		name = strings.ToValidUTF8(name, "\uFFFD")
-		if query != "" && !strings.Contains(fold.String(name), query) {
+		if query != "" && !matches(fold.String(name)) {
 			continue
 		}
 		page.Total++

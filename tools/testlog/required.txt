@@ -853,6 +853,8 @@ github.com/mbriggs/grail/examples/sqlite.TestGalleryEditorAttachment
 github.com/mbriggs/grail/examples/campfire/chat.TestRoomMentions
 github.com/mbriggs/grail/examples/campfire/chat.TestMentionPortraits
 github.com/mbriggs/grail/examples/campfire/chat.TestChatDirectory
+github.com/mbriggs/grail/examples/campfire/chat.TestDirectoryFilter
+github.com/mbriggs/grail/examples/campfire/chat.TestSuggestionCasefold
 github.com/mbriggs/grail/examples/campfire/chat.TestMovedMention
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageCreation
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageFanout

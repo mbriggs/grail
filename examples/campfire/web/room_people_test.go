@@ -90,8 +90,8 @@ func TestRoomSuggestionPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, token)
-	const path = "/autocompletable/users.json?filter=STRASSE&room_id=1"
-	const next = "/autocompletable/users.json?filter=STRASSE&page=2&room_id=1"
+	const path = "/autocompletable/users.json?filter=STRASSE&query=ignored&room_id=1"
+	const next = "/autocompletable/users.json?filter=STRASSE&page=2&query=ignored&room_id=1"
 	id := int64(3)
 	for _, url := range []string{path, next} {
 		req := httptest.NewRequest("GET", url, nil)
@@ -173,6 +173,7 @@ func TestPingSuggestions(t *testing.T) {
 		name  string
 	}{
 		{"query=дав", 1, "Давид"},
+		{"query=Д_В%25Д", 1, "Давид"},
 		{"room_id=&query=дав", 1, "Давид"},
 		{"room_id=+%C2%A0&query=дав", 1, "Давид"},
 		{"filter=+&query=дав", 1, "Давид"},

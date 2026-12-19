@@ -528,6 +528,11 @@ room creation under **Invite people**. Members can still start direct
 conversations and open **Settings for this room** (•••) to see people
 in a shared room.
 
+When you start a ping or type an @mention, people search ignores case
+across scripts. For example, `strasse` matches `Straße`. Use `_` for one
+character or `%` for any number of characters. Emoji search treats both
+characters literally.
+
 Switch between everyone and selected people while naming a room. With
 JavaScript enabled, the name stays in place. For accounts with more than
 20 active users, **Filter people** narrows the list without changing

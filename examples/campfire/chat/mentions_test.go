@@ -20,6 +20,10 @@ func TestSuggestionCasefold(t *testing.T) {
 	for _, tc := range []struct{ name, query string }{
 		{"ИГОРЬ ÉMILE ΩMEGA", "игорь émile ωmega"},
 		{"Straße", "strasse"},
+		{"Straße", "st%S_e"},
+		{"AdaX100Y", "Ada_100%"},
+		{"Ada界100Y", "Ada_100%"},
+		{"A\nB", "a_b"},
 		{"A\xffB", "a\uFFFDb"},
 	} {
 		if _, err := db.ExecContext(ctx, "UPDATE users SET name=? WHERE id=1", tc.name); err != nil {
@@ -30,6 +34,30 @@ func TestSuggestionCasefold(t *testing.T) {
 			t.Errorf("search for %q in %q returned %d users, %v", tc.query, tc.name, len(page.Users), err)
 		} else if got := page.Users[0].Name; got != string([]rune(tc.name)) {
 			t.Errorf("suggestion for %q returned %q", tc.name, got)
+		}
+	}
+}
+
+func TestDirectoryFilter(t *testing.T) {
+	db := testdb.SQLite(t)
+	// Compare already-folded inputs to the same LIKE expression Rails uses.
+	terms := []string{"", "%", "_", "a", "界", ".", "+", "[", "(", "\\", "\n"}
+	for _, left := range terms {
+		for _, right := range terms {
+			term := left + right
+			matches, err := directoryFilter(term)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"", "a", "a界", "aa", "a\n界", "界[", ".+(\\", "word" + term + "end"} {
+				var want bool
+				if err := db.QueryRowContext(t.Context(), "SELECT ? LIKE ?", name, "%"+term+"%").Scan(&want); err != nil {
+					t.Fatal(err)
+				}
+				if matches(name) != want {
+					t.Fatalf("name %q, term %q: SQLite matched=%t", name, term, want)
+				}
+			}
 		}
 	}
 }

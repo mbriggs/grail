@@ -92,12 +92,12 @@ internal/campfirepg.TestPublicOrigin mailer.TestHTTPSOrigin examples/campfire/cm
 
 # Rooms, discovery and media
 internal/campfirepg.TestRoomDirectoryPages examples/campfire/web.TestRoomSuggestionPages examples/campfire/web.TestPingSuggestions examples/campfire/web.TestRoomPeople examples/campfire/web.TestBrowserRoomPeople
-internal/campfirepg.TestPeopleDirectory examples/campfire/web.TestPingSuggestions examples/campfire/web.TestPeopleVisibility examples/campfire/chat.TestChatDirectory
+internal/campfirepg.TestPeopleDirectory examples/campfire/web.TestMentionPicker examples/campfire/chat.TestDirectoryFilter examples/campfire/chat.TestSuggestionCasefold examples/campfire/web.TestPingSuggestions examples/campfire/web.TestPeopleVisibility examples/campfire/chat.TestChatDirectory
 internal/campfirepg.TestRoomTrace examples/campfire/web.TestRoomManagement examples/campfire/chat.TestRoomMatrix
 internal/campfirepg.TestSidebarOrdering examples/campfire/chat.TestSidebarOrder
-internal/campfirepg.TestCustomEmoji examples/campfire/web.TestCustomEmoji examples/campfire/chat.TestEmojiCatalog
-internal/campfirepg.TestCustomEmojiRendering examples/campfire/web.TestCachedShortcode examples/campfire/chat.TestEmojiAttachments
-internal/campfirepg.TestCustomEmojiSuggestions examples/campfire/web.TestMentionPicker examples/campfire/chat.TestSuggestionCasefold
+internal/campfirepg.TestCustomEmoji examples/campfire/web.TestCustomEmoji examples/campfire/web.TestEmojiNameRace examples/campfire/chat.TestEmojiCatalog
+internal/campfirepg.TestCustomEmojiRendering examples/campfire/chat.TestLiteralEmoji examples/campfire/web.TestCachedShortcode examples/campfire/chat.TestEmojiAttachments
+internal/campfirepg.TestCustomEmojiSuggestions examples/campfire/web.TestCustomEmoji examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg.TestMediaTrace examples/campfire/web.TestMessageFiles examples/campfire/web.TestBrowserMessageMedia
 internal/campfirepg.TestSearchDocumentUpgrade examples/campfire/chat.TestReindexBatches examples/campfire/chat.TestReindexRecovery examples/campfire/web.TestSearchDocuments
 internal/campfirepg.TestSearchTrace examples/campfire/web.TestSearches examples/campfire/web.TestBrowserSearch
