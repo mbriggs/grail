@@ -123,6 +123,7 @@ func TestQRCode(t *testing.T) {
 
 func TestBrowserTransfers(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("APP_VERSION", "v2 & beta")
 	db, admin, member := twoReaders(t)
 	runRoomBrowser(t, db, "transfers", admin, member)
 }

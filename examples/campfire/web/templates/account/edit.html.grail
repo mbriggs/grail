@@ -52,3 +52,6 @@
 		{% render "people/directory", data.People %}
 	</div>
 </section>
+<footer id="footer">
+	<div class="txt-align-center center margin-block-double txt-subtle">{% render "shared/version" %}</div>
+</footer>

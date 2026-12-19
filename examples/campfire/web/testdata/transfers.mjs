@@ -69,6 +69,9 @@ try {
   for (const [role,tab] of [["admin",page],["member",viewer]]) {
     for (const width of [390,1280]) {
       await tab.setViewportSize({width,height:844})
+      const badge = tab.locator("#footer .version-badge")
+      assert.equal(await badge.isVisible(),true)
+      assert.equal(await badge.textContent(),"v2 & beta")
       const row = tab.getByRole("listitem").filter({has:tab.getByRole("link",{name:"Ada",exact:true})})
       await row.locator("figure img").evaluate(img=>img.decode())
       assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))

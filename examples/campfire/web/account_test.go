@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"html"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -11,6 +12,32 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+func TestAccountVersion(t *testing.T) {
+	db, admin, member := twoReaders(t)
+	for _, tc := range []struct{ version, revision, want string }{
+		{"v2 & beta", "abc123", "v2 & beta"},
+		{" \t", "abc123", "abc123"},
+		{"", "\u00a0", "0"},
+	} {
+		t.Setenv("APP_VERSION", tc.version)
+		t.Setenv("GIT_REVISION", tc.revision)
+		app, err := web.Routes(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, token := range []string{admin, member} {
+			w := signedIn(t, app, token).Get("/account/edit", 200)
+			if got := w.Header().Get("X-Version"); got != tc.want {
+				t.Errorf("X-Version = %q, want %q", got, tc.want)
+			}
+			badge := `<span class="version-badge">` + html.EscapeString(tc.want) + "</span>"
+			if strings.Count(w.Body.String(), badge) != 1 {
+				t.Errorf("expected one account badge for %q", tc.want)
+			}
+		}
+	}
+}
 
 func TestAccountSwitches(t *testing.T) {
 	db, token, _ := twoReaders(t)

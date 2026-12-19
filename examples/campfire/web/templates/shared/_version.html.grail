@@ -1,0 +1,1 @@
+Campfire™ version <span class="version-badge">{{ view.Version }}</span>

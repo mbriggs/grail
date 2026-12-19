@@ -1,13 +1,13 @@
 package web
 
 import (
-	"cmp"
 	"database/sql"
 	"embed"
 	"fmt"
 	"math"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -263,7 +263,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		destination: destination,
 		DB:          db, Assets: static, Alerts: alerts, MailLinks: config.MailLinks, FileLimit: config.FileLimit,
 		Limits:  cache.NewMemoryCounters(1 << 20),
-		Version: cmp.Or(os.Getenv("APP_VERSION"), revision, "0"), revision: revision,
+		Version: appVersion(os.Getenv("APP_VERSION"), revision), revision: revision,
 		upgrade: loadViews(web.WithLayout(upgradePage, "layouts/application")),
 	}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
@@ -295,6 +295,16 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	dynamic := web.BrowserRoutes(protect, api, root, anchor, shared)
 	public.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
 	return &Application{public, sockets}, nil
+}
+
+func appVersion(version, revision string) string {
+	if strings.TrimSpace(version) != "" {
+		return version
+	}
+	if strings.TrimSpace(revision) != "" {
+		return revision
+	}
+	return "0"
 }
 
 func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.AttachmentLimit) http.Handler {

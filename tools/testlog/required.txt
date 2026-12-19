@@ -752,6 +752,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestAccountSelfRemoval
 github.com/mbriggs/grail/examples/campfire/web.TestAccountLogo
 github.com/mbriggs/grail/examples/campfire/web.TestAccountMembers
 github.com/mbriggs/grail/examples/campfire/web.TestAccountSwitches
+github.com/mbriggs/grail/examples/campfire/web.TestAccountVersion
 github.com/mbriggs/grail/examples/campfire/web.TestRequestReport
 github.com/mbriggs/grail/examples/campfire/web.TestModeration
 github.com/mbriggs/grail/examples/campfire/web.TestModerationRecovery
