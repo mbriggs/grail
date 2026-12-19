@@ -22,7 +22,7 @@ type Sessions struct{ Access }
 var signInPage = web.Page("session/new", (*Sessions).New)
 
 func (c Sessions) actions() web.Actions {
-	c.Heading, c.Paths = "Sign in", "/session"
+	c.Heading = "Sign in"
 	c.Views = loadViews(signInPage)
 	return web.BindActions(c, web.Methods[*Sessions]{
 		New:     signInPage.Run,

@@ -162,7 +162,7 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 	}
 	viewer, err := accounts.CurrentViewer(ctx, c.DB, sessionCookie.Token(r))
 	if report.IsOnly(err, accounts.ErrUnauthorized) {
-		return c.RedirectToLogin("/session/new", "/"), c.rememberDestination()
+		return c.RedirectToLogin(c.SignInPath(), "/"), c.rememberDestination()
 	}
 	if err != nil {
 		return nil, err

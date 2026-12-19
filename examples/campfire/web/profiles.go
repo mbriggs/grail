@@ -107,7 +107,7 @@ func (c *Profiles) rejected(edit accounts.ProfileEdit, err error) (web.Response,
 	}
 	switch {
 	case errors.Is(err, accounts.ErrUnauthorized):
-		return web.RedirectTo("/session/new", 302), nil
+		return web.RedirectTo(c.SignInPath(), 302), nil
 	case errors.Is(err, accounts.ErrChallenge) && edit.Challenge == "":
 		return c.redirectAlert(profilePath, "Enter your current password to change your email address or password.")
 	case errors.Is(err, accounts.ErrRegistered):

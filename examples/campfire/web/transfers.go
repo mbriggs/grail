@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -45,7 +46,7 @@ func (c *ApplicationController) transfer(ctx context.Context, target int64) (sha
 	c.Header().Set("Referrer-Policy", "no-referrer")
 	return sharedLink{
 		ID: "session_transfer_url", Private: true, Recovery: target != c.UserID,
-		URL: c.AbsoluteURL("/session/transfers/" + token), Label: "auto-login link",
+		URL: c.AbsoluteURL(paths.Transfer(token)), Label: "auto-login link",
 		Title: "Your sign-in link", Text: "This private link signs you in to Campfire. Do not share it with anyone else.",
 	}, nil
 }

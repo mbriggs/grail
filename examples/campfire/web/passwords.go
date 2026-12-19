@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
@@ -37,14 +38,12 @@ func (c PasswordResets) actions() web.Actions {
 	}, web.SensitiveHTML)
 }
 
-const resetPath = "/session/password_resets"
-
 func (c *PasswordResets) New(context.Context) (linkForm, error) {
-	return c.linkForm(resetPath, "We'll email you a link to choose a new password.")
+	return c.linkForm(paths.ResetPath, "We'll email you a link to choose a new password.")
 }
 
 func (c *PasswordResets) reject(message string) (web.Response, error) {
-	return c.redirectAlert("/session/password_resets/new", message)
+	return c.redirectAlert(paths.NewReset, message)
 }
 
 func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
@@ -58,7 +57,7 @@ func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	email, err := web.ParamText(c.Request, "email_address")
 	if err != nil {
-		form := linkForm{Action: resetPath, feedback: feedback{Alert: "Check your email address."}}
+		form := linkForm{Action: paths.ResetPath, feedback: feedback{Alert: "Check your email address."}}
 		return requestResetPage.Render(c, form, http.StatusBadRequest), c.loadBrand(ctx)
 	}
 	address, err := accounts.NormalizeEmail(email)
@@ -73,7 +72,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	if err := accounts.RequestReset(ctx, c.DB, email); err != nil {
 		return nil, err
 	}
-	return c.redirectNotice(resetPath+"/new", "Check your email for a link to choose a new password.")
+	return c.redirectNotice(paths.NewReset, "Check your email for a link to choose a new password.")
 }
 
 type resetForm struct{ Action, Email, Error string }

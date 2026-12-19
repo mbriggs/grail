@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/calendar"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
@@ -89,7 +90,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			Account: brand.Name, LogoVersion: brand.LogoVersion,
 			Button:    "Choose a new password",
 			FirstName: FirstName(user.Name),
-			Link:      origin + "/session/password_resets/" + token,
+			Link:      origin + paths.Reset(token),
 			Lifetime:  calendar.Decompose(resetLifetime).String(),
 		}
 		return send(ctx, resetViews, page, delivery.MessageID, user.Email(), "Reset your password")
@@ -111,8 +112,8 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		if member != nil {
 			page.Button = "Sign in"
 			page.FirstName = FirstName(*member)
-			page.Link = origin + "/session/new?email_address=" + url.QueryEscape(v.Address)
-			page.ResetLink = origin + "/session/password_resets/new"
+			page.Link = origin + paths.SignInFor(v.Address)
+			page.ResetLink = origin + paths.NewReset
 			return send(ctx, existing, page, v.MessageID, v.Address, "You already have an account on "+page.Account)
 		}
 		token, err := links.invitations.EncryptURL(v.verification, time.Now().Add(verificationLifetime))

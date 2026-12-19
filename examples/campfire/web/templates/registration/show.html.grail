@@ -1,4 +1,4 @@
-{% if view.Joining %}{% render "shared/sign_in", "/session/new" %}{% end %}
+{% if view.Joining %}{% render "shared/sign_in" %}{% end %}
 <form class="center{% if !view.Joining %} max-width{% end %}" action="{{ view.FormPath() }}" method="post" enctype="multipart/form-data">
 	{{ view.Submission(view.FormPath(), "POST").Hidden }}
 	<section class="nametag u-relative">

@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	qrcode "github.com/skip2/go-qrcode"
 )
 
@@ -51,7 +52,7 @@ func qrCode(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	// A picture of an invitation or session transfer is itself a credential.
-	if strings.Contains(link, "/session/") || strings.Contains(link, "/join/") {
+	if strings.Contains(link, paths.SessionPath+"/") || strings.Contains(link, "/join/") {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
 		// Active Support converts 1.year to the mean Gregorian year.

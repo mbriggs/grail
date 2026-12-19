@@ -5746,6 +5746,12 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Sessions, users and account administration passed 153 Rails cases
+(583 assertions). Two Go race runs passed 45 and 18 tests including
+Chromium. A Go overlay changed only the production password reset segment
+to `recoveries`. Four tests passed with independent URL expectations,
+including the sign-in link, form action, mailed link and session transfer.
+
 Rails passed 47 setup, avatar, emoji and attachment cases (146 assertions).
 The three focused Go runs passed under race, including Chromium account
 settings, bot editing and emoji retries. TestEmojiPicker checks the rendered

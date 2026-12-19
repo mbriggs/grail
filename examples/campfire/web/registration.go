@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
@@ -62,7 +63,7 @@ func (c *Registration) register(create func(accounts.Registration) (string, erro
 	}
 	token, err := create(input.Registration)
 	if report.IsOnly(err, accounts.ErrRegistered) {
-		return web.RedirectTo("/session/new?email_address="+url.QueryEscape(input.Email), 302), nil
+		return web.RedirectTo(paths.SignInFor(input.Email), 302), nil
 	}
 	if report.IsOnly(err, accounts.ErrRegistration) {
 		return c.redirectAlert(c.FormPath(), err.Error())

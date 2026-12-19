@@ -6,7 +6,7 @@
 {% end %}
 {% render "shared/back", view.BackPath("/") %}
 {% view.Append("nav") do %}
-	{% render "shared/form", view.Submission("/session", "DELETE") do %}
+	{% render "shared/form", view.Submission(view.SessionPath(), "DELETE") do %}
 		<input type="hidden" name="push_subscription_endpoint" id="push-endpoint">
 		<button class="btn">
 			<img src="/assets/logout.svg" width="20" height="20" alt="">

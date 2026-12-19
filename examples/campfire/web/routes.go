@@ -24,6 +24,10 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
+func (ApplicationHelper) SessionPath() string  { return paths.SessionPath }
+func (ApplicationHelper) SignInPath() string   { return paths.SignIn }
+func (*Sessions) NewPasswordResetPath() string { return paths.NewReset }
+
 const roomCollection web.Paths = "/" + paths.Rooms
 
 func (ApplicationHelper) RoomPath(id int64) string { return paths.Room(id) }
@@ -76,10 +80,10 @@ func (r routes) handler(base ApplicationController, public *http.ServeMux) http.
 	join := root.Resource("join/{code}", Users{invited}.actions())
 	join.Resource("email_verification", EmailVerifications{invited}.actions())
 
-	session := root.Resource("session", Sessions{access}.actions())
-	session.Resources("transfers", "token", Transfers{base}.actions())
+	session := root.Resource(paths.Session, Sessions{access}.actions())
+	session.Resources(paths.Transfers, "token", Transfers{base}.actions())
 	if base.MailLinks.Enabled() {
-		session.Resources("password_resets", "token", PasswordResets{access}.actions())
+		session.Resources(paths.PasswordResets, "token", PasswordResets{access}.actions())
 	}
 
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())

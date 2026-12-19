@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -64,7 +65,7 @@ func (c *BotAccess) authorizeRoom(ctx context.Context, db sqlite.DB) (web.Respon
 		c.Room, err = chat.RoomFor(ctx, db, id, room)
 		return nil, err
 	}
-	return c.Redirect("/session/new"), nil
+	return c.Redirect(paths.SignIn), nil
 }
 
 // Check access before consuming a request body. Writes recheck under the writer lock.

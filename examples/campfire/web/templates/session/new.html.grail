@@ -1,5 +1,5 @@
 {% render "session/panel", data.Error do %}
-	{% render "session/form", view.Submission("/session", "POST") do %}
+	{% render "session/form", view.Submission(view.SessionPath(), "POST") do %}
 		<input type="hidden" name="return_to" value="{{ data.ReturnTo }}">
 		{% render "session/email", data.Email %}
 		<div class="flex align-center gap">
@@ -13,5 +13,5 @@
 			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Go</span>
 		</button>
 	{% end %}
-	{% if view.MailLinks.Enabled() %}<a class="txt-small txt-subtle" href="/session/password_resets/new">Forgot your password?</a>{% end %}
+	{% if view.MailLinks.Enabled() %}<a class="txt-small txt-subtle" href="{{ view.NewPasswordResetPath() }}">Forgot your password?</a>{% end %}
 {% end %}
