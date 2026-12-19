@@ -3677,6 +3677,31 @@ saved one allocation. Keep the conversion local to the failure path so
 general report fields retain their string types. Build time and artifact
 size changes remain unmeasured.
 
+### D136. Separate browser forms from independently authenticated API routes
+
+Use `web.Forms(mux)` for ordinary browser apps. Use `web.BrowserRoutes`
+when a separate API overlaps forms. Rails Campfire orders messages before
+bots and skips forgery checks for bot credentials. Campfire on Grail
+selects bot actions explicitly. Grail checks the original method against
+every browser group before passing a body to the API. The API never
+receives a browser method override. Both groups contribute to Allow.
+
+Campfire drops seven production lines and the separate rules for
+overlap and OPTIONS. Grail adds one optional function, 38 net production
+lines and 35 test lines. No generated code or database calls change.
+In a generated SQLite shop, POST to a shared path required a token,
+direct DELETE reached the API and an overridden POST stayed in the
+browser group. Removing the precedence or override guard independently
+broke TestBrowserRoutes. Campfire also checks HEAD and actual bot writes.
+
+Two Go 1.27.3 arm64 runs against `9136b82b` included request construction
+and SQLite in the full handler. The overlapping anonymous GET stayed at
+113 allocations and 14.6 KB. A bot GET without credentials rose from
+112 to 138 allocations (10.9 to 11.3 KB) to check the remaining groups.
+OPTIONS rose from 196 to 244 (14.5 to 16.2 KB) because browser middleware
+now covers explicit OPTIONS handlers and misses. Build time and artifact
+size remain unmeasured.
+
 ## Pending
 
 None.

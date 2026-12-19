@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
 // The same requests run offline against ServeMux and against Journey when
@@ -366,6 +368,39 @@ func TestOrderedRoutes(t *testing.T) {
 			t.Errorf("%s %s: %d calls, status %d, headers %v", tc.method, tc.path, calls, w.Code, w.Header())
 		}
 	}
+}
+
+func TestBrowserRoutes(t *testing.T) {
+	shop, api := http.NewServeMux(), http.NewServeMux()
+	shop.HandleFunc("GET /products/{id}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `<form><input type="hidden" name="authenticity_token" value="%s"></form>`, web.Token(r))
+	})
+	shop.HandleFunc("POST /products/{id}", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	api.HandleFunc("POST /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) })
+	api.HandleFunc("DELETE /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) })
+	shop.HandleFunc("OPTIONS /products/preview", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	protect := func(next http.Handler) http.Handler {
+		return web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Browser", "yes")
+			next.ServeHTTP(w, r)
+		}))
+	}
+	app := web.BrowserRoutes(protect, web.NewRoutes(api), web.NewRoutes(http.NewServeMux()), web.NewRoutes(shop))
+	c := webtest.New(t, app, "https://shop.example")
+	c.Post("/products/sync", nil, 403)
+	if w := c.Post("/orders/sync", nil, 201); w.Header().Get("Browser") != "" {
+		t.Fatal("API entered browser middleware")
+	}
+	if w := c.Do(httptest.NewRequest("OPTIONS", "/products/preview", nil), 204); w.Header().Get("Browser") != "yes" {
+		t.Fatal("explicit OPTIONS skipped browser middleware")
+	}
+	if w := c.Do(httptest.NewRequest("OPTIONS", "/products/sync", nil), 405); w.Header().Get("Allow") != "DELETE, GET, HEAD, POST" {
+		t.Fatal(w.Header())
+	}
+	token := c.GetToken("/products/sync")
+	c.Post("/products/sync", url.Values{"authenticity_token": {token}}, 204)
+	c.Post("/products/sync", url.Values{"authenticity_token": {token}, "_method": {"DELETE"}}, 405)
+	c.Do(httptest.NewRequest("DELETE", "/products/sync", nil), 202)
 }
 
 func TestPrefixedMember(t *testing.T) {

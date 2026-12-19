@@ -70,7 +70,8 @@ type routes struct {
 	pushLookup accounts.LookupIP
 }
 
-func (r routes) register(base ApplicationController, public, mux *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
+func (r routes) register(base ApplicationController, public *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
+	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	access := Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
 	registration := Registration{Access: access}
@@ -206,12 +207,8 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	}
 	public := http.NewServeMux()
 	uploads := web.NewUploadLimit(2)
-	dynamic := http.NewServeMux()
-	mux := http.NewServeMux()
-	root, anchor, shared := routes{streams: names, uploads: uploads, pushLookup: lookup}.register(base, public, mux)
-	handler := web.OrderedRoutes(root, anchor, shared)
-	apiMux := http.NewServeMux()
-	api := web.NewRoutes(apiMux)
+	root, anchor, shared := routes{streams: names, uploads: uploads, pushLookup: lookup}.register(base, public)
+	api := web.NewRoutes(http.NewServeMux())
 	bots := BotMessages{BotAccess: BotAccess{DB: base.DB}, limit: base.FileLimit, uploads: uploads}
 	boosts := BotBoosts{BotAccess: bots.BotAccess}
 	api.Scope(paths.Rooms+"/{room}/{bot_key}").
@@ -225,29 +222,26 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		http.ServeFileFS(w, r, worker, "service-worker.js")
 	})
 	public.Handle("GET /cable", sockets)
+	protect := func(next http.Handler) http.Handler {
+		return browserForms(next, uploads, config.FileLimit)
+	}
+	dynamic := web.BrowserRoutes(protect, api, root, anchor, shared)
+	public.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
+	return &Application{public, sockets}, nil
+}
+
+func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.AttachmentLimit) http.Handler {
 	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
 	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
-	forms.MaxMultipartBytes = max(imageFormLimit, messageFormLimit(config.FileLimit, chat.MaxMessageBody))
+	forms.MaxMultipartBytes = max(imageFormLimit, messageFormLimit(limit, chat.MaxMessageBody))
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 		handler = policy.Handler(handler)
 	}
 	browser := uploads.Handler(handler)
 	regular := forms.Handler(browser)
-	// OPTIONS sees all methods. Browser method overrides can only reach
-	// browser actions, even if they happen to match a bot route.
-	dynamic.Handle("OPTIONS /", web.OrderedRoutes(root, api, anchor, shared))
-	dynamic.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// Journey tries browser messages before bot messages.
-		_, first := mux.Handler(r)
-		_, bot := apiMux.Handler(r)
-		if first == "" && bot != "" {
-			apiMux.ServeHTTP(w, r)
-			return
-		}
-		regular.ServeHTTP(w, r)
-	})
-
+	dynamic := http.NewServeMux()
+	dynamic.Handle("/", regular)
 	// Only opaque exports bypass the form size limit. The action authenticates
 	// the administrator before reading the stream. Multipart keeps its cap.
 	forms.MaxBytes = math.MaxInt64
@@ -259,8 +253,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		}
 		regular.ServeHTTP(w, r)
 	})
-	public.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
-	return &Application{public, sockets}, nil
+	return dynamic
 }
 
 func ServerHandler(db *sql.DB, trusted string) (*Application, error) {

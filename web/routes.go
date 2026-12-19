@@ -210,21 +210,59 @@ func (r prefixedMember) muxFor(req *http.Request) *http.ServeMux {
 // cannot share a mux. The first matching group owns the response, even if
 // its handler returns 404. Within a group normal ServeMux precedence applies.
 func OrderedRoutes(first, second RouteGroup, rest ...RouteGroup) http.Handler {
-	groups := append([]RouteGroup{first, second}, rest...)
+	return orderedRoutes(append([]RouteGroup{first, second}, rest...), nil)
+}
+
+// BrowserRoutes applies protect to the browser groups in order. A matching
+// API endpoint runs outside protect only when no browser route matches the
+// original method and path. The API must authenticate requests independently.
+// Method overrides inside protect can only reach browser actions.
+func BrowserRoutes(protect func(http.Handler) http.Handler, api Routes, first RouteGroup, rest ...RouteGroup) http.Handler {
+	groups := append([]RouteGroup{first}, rest...)
+	browser := protect(orderedRoutes(groups, api.mux))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		misses := make([]http.Handler, 0, 3)
-		for _, group := range groups {
-			mux := group.muxFor(r)
-			if mux == nil {
-				continue
-			}
-			h, pattern := mux.Handler(r)
-			if pattern != "" {
-				// Only ServeHTTP installs Pattern and wildcard captures.
-				mux.ServeHTTP(w, r)
+		_, pattern := api.mux.Handler(r)
+		if pattern != "" {
+			if mux, _ := matchRoute(groups, r, nil); mux == nil {
+				api.mux.ServeHTTP(w, r)
 				return
 			}
+		}
+		browser.ServeHTTP(w, r)
+	})
+}
+
+func matchRoute(groups []RouteGroup, r *http.Request, misses []http.Handler) (*http.ServeMux, []http.Handler) {
+	for _, group := range groups {
+		mux := group.muxFor(r)
+		if mux == nil {
+			continue
+		}
+		h, pattern := mux.Handler(r)
+		if pattern != "" {
+			return mux, nil
+		}
+		if misses != nil {
 			misses = append(misses, h)
+		}
+	}
+	return nil, misses
+}
+
+func orderedRoutes(groups []RouteGroup, api *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux, misses := matchRoute(groups, r, make([]http.Handler, 0, 4))
+		if mux != nil {
+			// Only ServeHTTP installs Pattern and wildcard captures.
+			mux.ServeHTTP(w, r)
+			return
+		}
+		// Include API methods in Allow. Never invoke an API action here:
+		// the browser stack may have changed the method.
+		if api != nil {
+			if h, pattern := api.Handler(r); pattern == "" {
+				misses = append(misses, h)
+			}
 		}
 		routeMiss(w, r, misses)
 	})

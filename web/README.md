@@ -385,6 +385,24 @@ catch-all last. See [Campfire’s route declarations](../examples/campfire/web/r
 Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree)
 to migrate a seven-handler controller.
 
+If an independently authenticated API shares paths with browser forms,
+give it a dedicated mux. Use `BrowserRoutes` to choose the middleware
+before reading a request body.
+
+```go
+api := web.NewRoutes(http.NewServeMux())
+api.Scope("rooms/{room}/{bot_key}").Resources("messages", "message", botActions)
+handler := web.BrowserRoutes(web.Forms, api, root, anchor, settings)
+```
+
+The browser groups take priority in the order shown. For example,
+`GET /rooms/1/messages/messages` can show a browser message while POST
+on that path creates a bot message. Only a direct match on the API mux
+outside the browser routes skips `web.Forms`. Authenticate every handler
+on that mux independently of session cookies. A browser form's `_method`
+can select another browser action only. Wrap the resulting handler with
+any middleware that both groups need.
+
 Use `Routes` for raw segments. It checks wildcard counts and escapes each
 value. Once you have a collection URL, `Paths` lets forms, redirects and
 views use an int64 ID directly, without a mux or another escaping pass.
