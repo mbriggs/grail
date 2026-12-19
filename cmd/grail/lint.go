@@ -57,7 +57,33 @@ func (c cli) lint(args []string, in io.Reader) error {
 }
 
 // Load each module once. Type check whole packages but only report on selected files.
+// A controllers directory opts the application into controller placement.
+// Include unsaved controllers when checking a batch of editor buffers.
+func checkControllerLocations(sources []lint.Source) {
+	roots := map[string]bool{}
+	for i := range sources {
+		path := filepath.ToSlash(sources[i].Filename)
+		if j := strings.LastIndex(path, "/web/controllers/"); j >= 0 {
+			roots[path[:j]] = true
+		}
+	}
+	for i := range sources {
+		path := filepath.ToSlash(sources[i].Filename)
+		j := strings.LastIndex(path, "/web/")
+		if j < 0 || strings.HasPrefix(path[j:], "/web/controllers/") {
+			continue
+		}
+		root := path[:j]
+		if _, known := roots[root]; !known {
+			dir, err := os.Stat(filepath.Join(root, "web/controllers"))
+			roots[root] = err == nil && dir.IsDir()
+		}
+		sources[i].MisplacedController = roots[root]
+	}
+}
+
 func lintGo(sources []lint.Source, overlay map[string][]byte) error {
+	checkControllerLocations(sources)
 	modules := make(map[string][]string)
 	domains := make(map[string]bool)
 	seen := make(map[string]bool)

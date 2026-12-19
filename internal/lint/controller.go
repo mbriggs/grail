@@ -24,8 +24,8 @@ func isController(t types.Type) bool {
 	return false
 }
 
-func (c *checker) controllers(filename string) {
-	if c.info == nil || !strings.Contains("/"+filepath.ToSlash(filepath.Clean(filename)), "/web/controllers/") {
+func (c *checker) controllers(filename string, misplaced bool) {
+	if c.info == nil || !misplaced && !strings.Contains("/"+filepath.ToSlash(filepath.Clean(filename)), "/web/controllers/") {
 		return
 	}
 	claimed := false
@@ -43,7 +43,9 @@ func (c *checker) controllers(filename string) {
 					want += "Controller"
 				}
 				file := naming.Snake(want) + ".go"
-				if want != name || filepath.Base(filename) != file || claimed {
+				if misplaced {
+					c.report(ts.Pos(), "[controller-layout] declare "+want+" in web/controllers/"+file)
+				} else if want != name || filepath.Base(filename) != file || claimed {
 					c.report(ts.Pos(), "[controller-layout] declare "+want+" in its own file "+file)
 				} else {
 					claimed = true

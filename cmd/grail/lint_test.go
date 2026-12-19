@@ -205,6 +205,10 @@ func TestLintControllerLayout(t *testing.T) {
 		"application_controller.go": `package controllers
 import framework "github.com/mbriggs/grail/web"
 type ApplicationController struct { framework.Controller }`,
+		"../misplaced.go": `package web
+import "github.com/mbriggs/grail/cmd/grail/testdata/layout/web/controllers"
+type PostsController struct { controllers.ApplicationController }
+type NetworkController struct{}`,
 		"users/avatars_controller.go": `package users
 import "github.com/mbriggs/grail/cmd/grail/testdata/layout/web/controllers"
 type BansController struct { controllers.ApplicationController }
@@ -218,13 +222,29 @@ func (AvatarsController) Destroy() {}
 func (*avatarInput) Name() {}
 func (*NetworkController) Reset() {}`,
 	})
-	if err == nil || strings.Count(err.Error(), "[controller-layout]") != 3 {
-		t.Fatalf("expected three controller layout errors, got %v", err)
+	if err == nil || strings.Count(err.Error(), "[controller-layout]") != 4 {
+		t.Fatalf("expected four controller layout errors, got %v", err)
 	}
-	for _, want := range []string{"bans_controller.go", "ProfilesController", "AvatarsController.Destroy"} {
+	for _, want := range []string{"bans_controller.go", "ProfilesController", "AvatarsController.Destroy", "web/controllers/posts_controller.go"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %s in %v", want, err)
 		}
+	}
+}
+
+func TestLintControllerBuffer(t *testing.T) {
+	c := cli{dir: "../../examples/campfire/web"}
+	err := c.lint([]string{"--stdin-filename", "posts.go", "-"}, strings.NewReader(`package web
+import "github.com/mbriggs/grail/web"
+type PostsController struct{ web.Controller }`))
+	if err == nil || !strings.Contains(err.Error(), "web/controllers/posts_controller.go") {
+		t.Fatalf("misplaced controller: %v", err)
+	}
+	c.dir = filepath.Join(c.dir, "controllers", "rooms")
+	err = c.lint([]string{"--stdin-filename", "query.go", "-"}, strings.NewReader(`package rooms
+const query = "SELECT name FROM rooms"`))
+	if err == nil || !strings.Contains(err.Error(), "SQL text belongs in the domain layer") {
+		t.Fatalf("SQL in controller package: %v", err)
 	}
 }
 

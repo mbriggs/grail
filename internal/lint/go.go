@@ -7,16 +7,18 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"path/filepath"
 	"strings"
 )
 
 // Source retains the caller's spelling of a path for diagnostics.
 type Source struct {
-	Path, Filename string
-	Data           []byte
-	File           *ast.File
-	Files          *token.FileSet
-	Info           *types.Info
+	Path, Filename      string
+	MisplacedController bool
+	Data                []byte
+	File                *ast.File
+	Files               *token.FileSet
+	Info                *types.Info
 }
 
 type checker struct {
@@ -48,14 +50,19 @@ func (src Source) Check(domain bool) error {
 	}
 	c := checker{file: src.File, files: src.Files, info: src.Info, path: src.Path}
 	pkg := src.File.Name.Name
-	c.controllers(src.Filename)
+	c.controllers(src.Filename, src.MisplacedController)
 	c.channels(src.Filename)
-	if matchesRole(src.Path, pkg, webRole) {
+	// Editors may send just "query.go" from inside web/controllers/rooms.
+	rolePath := src.Path
+	if i := strings.LastIndex(filepath.ToSlash(src.Filename), "/web/"); i >= 0 {
+		rolePath = src.Filename[i+1:]
+	}
+	if matchesRole(rolePath, pkg, webRole) {
 		checkSQL(c.file, c.info, c.report)
 	}
 	if domain || pkg == "domain" || pkg == "models" {
 		c.domain()
 	}
-	c.calls(matchesRole(src.Path, pkg, viewRole))
+	c.calls(matchesRole(rolePath, pkg, viewRole))
 	return errors.Join(c.problems...)
 }
