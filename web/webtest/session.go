@@ -46,6 +46,13 @@ func (s *Session) Get(path string, status int) *httptest.ResponseRecorder {
 	return s.Do(httptest.NewRequestWithContext(s.t.Context(), "GET", path, nil), status)
 }
 
+// GetToken fetches a form page, expects 200 and returns its authenticity
+// token. Use Token directly when testing a response you already have.
+func (s *Session) GetToken(path string) string {
+	s.t.Helper()
+	return Token(s.t, s.Get(path, http.StatusOK))
+}
+
 // Post submits exactly the supplied form fields, including any authenticity_token.
 func (s *Session) Post(path string, fields url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()

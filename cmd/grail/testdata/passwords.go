@@ -177,7 +177,7 @@ func TestPasswordReset(t *testing.T) {
 			t.Fatal("accepted invalid link")
 		}
 	}
-	values.Set("authenticity_token", webtest.Token(t, client.Get("/passwords/new", 200)))
+	values.Set("authenticity_token", client.GetToken("/passwords/new"))
 	if client.Post(update, values, 303).Header().Get("Location") != "/passwords/new?expired=1" {
 		t.Fatal("accepted replay")
 	}

@@ -30,7 +30,7 @@ func TestOptionalAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	author := signedIn(t, app, ada)
-	fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}, "message[body]": {"Text without a file"}}
+	fields := url.Values{"authenticity_token": {author.GetToken("/rooms/1")}, "message[body]": {"Text without a file"}}
 	empty := webtest.File{Field: "message[attachment]"}
 	post := func(status int, files ...webtest.File) {
 		t.Helper()
@@ -66,7 +66,7 @@ func TestMessageFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	author, reader := signedIn(t, app, ada), signedIn(t, app, pat)
-	token := webtest.Token(t, author.Get("/rooms/1", 200))
+	token := author.GetToken("/rooms/1")
 	post := func(status int, files ...webtest.File) string {
 		t.Helper()
 		r := webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {token}}, files...)
@@ -156,7 +156,7 @@ func TestMessageFiles(t *testing.T) {
 	if !bytes.Equal(reader.Get(wide, 200).Body.Bytes(), banner.Bytes()) {
 		t.Fatal("over-wide original changed")
 	}
-	readerToken := webtest.Token(t, reader.Get("/rooms/1", 200))
+	readerToken := reader.GetToken("/rooms/1")
 	exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1")
 	reader.Do(webtest.Multipart(t, "/rooms/1/messages", url.Values{"authenticity_token": {readerToken}}, part), 404)
 	reader.Get(path, 404)
@@ -173,7 +173,7 @@ func TestAttachmentCaptionSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	author := signedIn(t, app, token)
-	csrf := webtest.Token(t, author.Get("/rooms/1", 200))
+	csrf := author.GetToken("/rooms/1")
 	photo, err := os.ReadFile("assets/campfire-icon.png")
 	if err != nil {
 		t.Fatal(err)
@@ -221,11 +221,11 @@ func TestReplaceMessageFile(t *testing.T) {
 	author, reader := signedIn(t, app, ada), signedIn(t, app, pat)
 	const path = "/rooms/1/messages/1"
 	const file = path + "/attachment"
-	token := webtest.Token(t, author.Get("/rooms/1", 200))
+	token := author.GetToken("/rooms/1")
 	author.Post("/rooms/1/messages", url.Values{"authenticity_token": {token}, "message[body]": {"Keep me"}}, 303)
 	edit := func(actor *webtest.Session, name string, want int, caption ...string) {
 		t.Helper()
-		fields := url.Values{"authenticity_token": {webtest.Token(t, actor.Get("/rooms/1", 200))}}
+		fields := url.Values{"authenticity_token": {actor.GetToken("/rooms/1")}}
 		if caption != nil {
 			fields["message[body]"] = caption
 		}
@@ -453,7 +453,7 @@ func TestStalledTransfers(t *testing.T) {
 		t.Fatal(err)
 	}
 	author := signedIn(t, app, ada)
-	token := webtest.Token(t, author.Get("/rooms/1", 200))
+	token := author.GetToken("/rooms/1")
 	fields := url.Values{"authenticity_token": {token}}
 	data := make([]byte, 25<<20)
 	for i := range data {
@@ -535,7 +535,7 @@ func TestUploadTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 	author, reader := signedIn(t, app, ada), signedIn(t, app, pat)
-	fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}}
+	fields := url.Values{"authenticity_token": {author.GetToken("/rooms/1")}}
 	id := 0
 	check := func(name, media, data string) {
 		t.Helper()
@@ -583,7 +583,7 @@ func TestAttachmentAccess(t *testing.T) {
 	const path = "/rooms/1/messages/1/attachment"
 	upload := func(client *webtest.Session, form string, status int) {
 		t.Helper()
-		fields := url.Values{"authenticity_token": {webtest.Token(t, client.Get(form, 200))}}
+		fields := url.Values{"authenticity_token": {client.GetToken(form)}}
 		file := webtest.File{Field: "message[attachment]", Name: "clip.txt", Data: []byte("0123456789")}
 		client.Do(webtest.Multipart(t, "/rooms/1/messages", fields, file), status)
 	}
@@ -647,7 +647,7 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 	const download = messages + "/1/attachment"
 	photo := webtest.File{Field: "message[attachment]", Name: "phone.jpg", Data: raw}
 	for _, method := range []string{"POST", "PATCH"} {
-		fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}}
+		fields := url.Values{"authenticity_token": {author.GetToken("/rooms/1")}}
 		if method == "POST" {
 			author.Do(webtest.Multipart(t, messages, fields, photo), 303)
 		} else {
@@ -683,7 +683,7 @@ func TestMessageParameterShapes(t *testing.T) {
 	}
 	author := signedIn(t, app, ada)
 	const path = "/rooms/1/messages"
-	token := webtest.Token(t, author.Get("/rooms/1", 200))
+	token := author.GetToken("/rooms/1")
 	fields := url.Values{"authenticity_token": {token}, "message[body]": {"original"}}
 	file := webtest.File{Field: "message[attachment]", Name: "note.txt", Data: []byte("old")}
 	author.Do(webtest.Multipart(t, path, fields, file), 303)

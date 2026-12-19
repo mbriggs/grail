@@ -129,7 +129,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, handler, "https://shop.example")
-	csrf := func() string { return webtest.Token(t, client.Get("/session/new", 200)) }
+	csrf := func() string { return client.GetToken("/session/new") }
 	guest := webtest.New(t, handler, "https://shop.example")
 	guest.Get("/users/me/profile", 302)
 	form := client.Get("/session/new", 200)

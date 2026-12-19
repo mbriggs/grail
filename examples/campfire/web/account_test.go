@@ -29,7 +29,7 @@ func TestAccountSwitches(t *testing.T) {
 	}
 	before := read()
 	const key = "account[restrict_room_creation]"
-	fields := url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[voice_notes_enabled]": {"0"}}
+	fields := url.Values{"_method": {"PATCH"}, "authenticity_token": {admin.GetToken("/account/edit")}, "account[voice_notes_enabled]": {"0"}}
 	for _, values := range [][]string{{""}, {"1"}, {"true"}, {"false"}, {"0", "0"}, {"1", "0"}, {"1", "1"}, {"0", "true"}, {"0", "1", "1"}} {
 		fields[key] = values
 		admin.Post("/account", fields, 400)

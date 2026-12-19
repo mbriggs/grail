@@ -56,7 +56,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal("lost redirect")
 	}
 	alice.Post(path, values, 403)
-	values.Set("authenticity_token", webtest.Token(t, alice.Get(path, 200)))
+	values.Set("authenticity_token", alice.GetToken(path))
 	req := webtest.Multipart(t, path, values, webtest.File{Field: "photos", Name: "one.png"}, webtest.File{Field: "photos", Name: "two.png", ContentType: "image/png", Data: []byte{0, 255}})
 	alice.Do(req, 303)
 	if req.MultipartForm == nil {

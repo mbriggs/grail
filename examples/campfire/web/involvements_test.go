@@ -54,7 +54,7 @@ func TestInvolvement(t *testing.T) {
 		return n
 	}
 	exec("INSERT INTO memberships(room_id,user_id) VALUES(1,2)")
-	token := webtest.Token(t, s.Get(path, 200))
+	token := s.GetToken(path)
 	for _, path := range roomRequests {
 		s.Get(path, 404)
 	}

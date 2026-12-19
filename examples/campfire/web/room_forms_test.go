@@ -15,7 +15,7 @@ func TestRoomFormSubmissions(t *testing.T) {
 	const path = "/rooms/closeds/1"
 	const name = `<b title="x">Team & Co</b>`
 	form := func(s *webtest.Session, title string, ids ...string) url.Values {
-		return url.Values{"authenticity_token": {webtest.Token(t, s.Get("/rooms/1", 200))}, "_method": {"PATCH"}, "room[name]": {title}, "user_ids[]": ids}
+		return url.Values{"authenticity_token": {s.GetToken("/rooms/1")}, "_method": {"PATCH"}, "room[name]": {title}, "user_ids[]": ids}
 	}
 	member.Post(path, form(member, " "), 403)
 	member.Post(path, form(member, "No members"), 403)

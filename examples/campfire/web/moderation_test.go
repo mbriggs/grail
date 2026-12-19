@@ -54,7 +54,7 @@ func TestModeration(t *testing.T) {
 	login := func(address string, status int) {
 		t.Helper()
 		guest := webtest.New(t, app, origin)
-		fields := url.Values{"email_address": {"customer@example.org"}, "password": {"test password"}, "authenticity_token": {webtest.Token(t, guest.Get("/session/new", 200))}}
+		fields := url.Values{"email_address": {"customer@example.org"}, "password": {"test password"}, "authenticity_token": {guest.GetToken("/session/new")}}
 		req := webtest.Form(t, "POST", "/session", fields)
 		req.Header.Set("X-Forwarded-For", "203.0.113.99")
 		req.RemoteAddr = address
@@ -66,7 +66,7 @@ func TestModeration(t *testing.T) {
 	actor := signedIn(t, app, admin)
 	victim := webtest.New(t, app, origin)
 	victim.SetCookie(member)
-	csrf := webtest.Token(t, victim.Get("/rooms/1", 200))
+	csrf := victim.GetToken("/rooms/1")
 	victim.Post("/users/1/ban", url.Values{"authenticity_token": {csrf}}, 403)
 	victim.Post("/users/1/ban", url.Values{"_method": {"DELETE"}, "authenticity_token": {csrf}}, 403)
 	if err := accounts.SetBan(ctx, db, 1, 1, true); !errors.Is(err, accounts.ErrForbidden) {
@@ -254,7 +254,7 @@ func TestAccountMembers(t *testing.T) {
 	fields := func(token, method, role string) url.Values {
 		return url.Values{"authenticity_token": {token}, "_method": {method}, "user[role]": {role}}
 	}
-	csrf := webtest.Token(t, member.Get("/rooms/1", 200))
+	csrf := member.GetToken("/rooms/1")
 	if strings.Contains(member.Get("/account/edit", 200).Body.String(), "account[voice_notes_enabled]") {
 		t.Fatal("member offered admin controls")
 	}
@@ -345,7 +345,7 @@ func TestAccountSelfRemoval(t *testing.T) {
 	const edit = "/account/edit"
 	const self = "/account/users/1"
 	fields := func(method string) url.Values {
-		return url.Values{"authenticity_token": {webtest.Token(t, admin.Get(edit, 200))}, "_method": {method}, "user[role]": {"administrator"}}
+		return url.Values{"authenticity_token": {admin.GetToken(edit)}, "_method": {method}, "user[role]": {"administrator"}}
 	}
 	if admin.Post(self, fields("PUT"), 302).Header().Get("Location") != edit {
 		t.Fatal("wrong redirect after role update")
@@ -377,7 +377,7 @@ func TestBannedAddress(t *testing.T) {
 	actor := signedIn(t, app, token)
 	const path = "/rooms/1/messages"
 	const banned = "203.0.113.1:20"
-	fields := url.Values{"authenticity_token": {webtest.Token(t, actor.Get("/rooms/1", 200))}, "message[body]": {"Hello"}}
+	fields := url.Values{"authenticity_token": {actor.GetToken("/rooms/1")}, "message[body]": {"Hello"}}
 	post := func(address string, status int) {
 		t.Helper()
 		req := webtest.Form(t, "POST", path, fields)

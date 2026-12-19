@@ -56,7 +56,7 @@ func TestCustomStyles(t *testing.T) {
 	}
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
 	client.Get(edit, 403)
-	fields.Set("authenticity_token", webtest.Token(t, client.Get("/users/me/profile", 200)))
+	fields.Set("authenticity_token", client.GetToken("/users/me/profile"))
 	fields.Set("account[custom_styles]", "bad")
 	client.Post(path, fields, 403)
 	if err := accounts.SetStyles(t.Context(), db, 2, "bad"); err != accounts.ErrForbidden {

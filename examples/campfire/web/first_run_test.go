@@ -26,7 +26,7 @@ func TestFirstRun(t *testing.T) {
 	webtest.AssertRedirect(t, s.Get("/", 302), "/session/new")
 	webtest.AssertRedirect(t, s.Get("/session/new", 302), "/first_run")
 	fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ADA@example.org"}, "user[password]": {"secret123456"}, "account[name]": {"Other"}, "user[role]": {"bot"}}
-	fields.Set("authenticity_token", webtest.Token(t, s.Get("/first_run", 200)))
+	fields.Set("authenticity_token", s.GetToken("/first_run"))
 	rejectOversizedAvatar(t, s, "/first_run", fields)
 	req := webtest.Multipart(t, "/first_run", fields, webtest.File{Field: "user[avatar]", Name: "bad.png", Data: []byte("not a picture")})
 	webtest.AssertRedirect(t, s.Do(req, 302), "/first_run")
@@ -72,7 +72,7 @@ func checkFirstMessage(t *testing.T, s *webtest.Session, token string) {
 	logout := url.Values{"_method": {"DELETE"}, "authenticity_token": {token}}
 	webtest.AssertRedirect(t, s.Post("/session", logout, 302), "/")
 	login := url.Values{"email_address": {"ada@example.org"}, "password": {"wrong"},
-		"authenticity_token": {webtest.Token(t, s.Get("/session/new", 200))}}
+		"authenticity_token": {s.GetToken("/session/new")}}
 	s.Post("/session", login, 401)
 	login.Add("email_address", "other@example.org")
 	s.Post("/session", login, 400)
@@ -113,7 +113,7 @@ func TestRegistrationFields(t *testing.T) {
 	client := webtest.New(t, app, "https://campfire.example")
 	for _, key := range []string{"user[name]", "user[email_address]", "user[password]"} {
 		fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ada@example.org"}, "user[password]": {"secret123456"}}
-		fields.Set("authenticity_token", webtest.Token(t, client.Get("/first_run", 200)))
+		fields.Set("authenticity_token", client.GetToken("/first_run"))
 		req := webtest.Multipart(t, "/first_run", fields, webtest.File{Field: key, Name: "extra"})
 		if got := client.Do(req, 302).Header().Get("Location"); got != "/first_run" {
 			t.Fatalf("file under %s accepted: %s", key, got)
@@ -133,7 +133,7 @@ func TestFirstRunRetry(t *testing.T) {
 	}
 	s := webtest.New(t, app, "https://campfire.example")
 	fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ada@example.org"}, "user[password]": {"secret123456"},
-		"authenticity_token": {webtest.Token(t, s.Get("/first_run", 200))}}
+		"authenticity_token": {s.GetToken("/first_run")}}
 	picture, err := os.ReadFile("assets/app-icon-192.png")
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func TestFirstRunVisitors(t *testing.T) {
 			name := string(rune('A' + i))
 			t.Run(name, func(t *testing.T) {
 				client := webtest.New(t, app, "https://campfire.example")
-				token := webtest.Token(t, client.Get("/first_run", 200))
+				token := client.GetToken("/first_run")
 				t.Parallel()
 				fields := url.Values{"authenticity_token": {token}, "user[name]": {name},
 					"user[email_address]": {name + "@example.org"}, "user[password]": {"secret123456"}}
@@ -191,7 +191,7 @@ func TestFirstRunVisitors(t *testing.T) {
 	})
 	late := webtest.New(t, app, "https://campfire.example")
 	webtest.AssertRedirect(t, late.Get("/first_run", 302), "/")
-	token := webtest.Token(t, late.Get("/session/new", 200))
+	token := late.GetToken("/session/new")
 	repeated := late.Post("/first_run", url.Values{"authenticity_token": {token}}, 302)
 	webtest.AssertRedirect(t, repeated, "/")
 	if setupSession(t, repeated) {

@@ -182,7 +182,7 @@ func TestClientMessageIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, token)
-	fields := url.Values{"authenticity_token": {webtest.Token(t, client.Get("/rooms/1", 200))}, "message[body]": {"Note"}}
+	fields := url.Values{"authenticity_token": {client.GetToken("/rooms/1")}, "message[body]": {"Note"}}
 	const path = "/rooms/1/messages"
 	const key = "message[client_message_id]"
 	for _, bad := range []string{"bad\xff", "bad\x00", strings.Repeat("é", 64) + "!"} {
@@ -238,7 +238,7 @@ func TestMessageAdministration(t *testing.T) {
 	const path = "/rooms/1/messages/1"
 	write := func(s *webtest.Session, method, target, body string, want int) {
 		t.Helper()
-		fields := url.Values{"authenticity_token": {webtest.Token(t, s.Get("/rooms/1", 200))}, "message[body]": {body}}
+		fields := url.Values{"authenticity_token": {s.GetToken("/rooms/1")}, "message[body]": {body}}
 		if method != "POST" {
 			fields.Set("_method", method)
 		}
@@ -292,7 +292,7 @@ func TestMessageAdministration(t *testing.T) {
 	// it before writing, and distinguish the same request outside a frame.
 	edit := func(frame string, want int) []byte {
 		t.Helper()
-		fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}, "message[body]": {"stream edit"}}
+		fields := url.Values{"authenticity_token": {author.GetToken("/rooms/1")}, "message[body]": {"stream edit"}}
 		r := webtest.Form(t, "PATCH", path, fields)
 		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
 		if frame != "" {
@@ -345,7 +345,7 @@ func TestMessageRemovalStream(t *testing.T) {
 	for _, actor := range []struct{ name, token string }{{"author", author}, {"admin", admin}} {
 		t.Run(actor.name, func(t *testing.T) {
 			writer.Post(path, url.Values{
-				"authenticity_token": {webtest.Token(t, writer.Get("/rooms/1", 200))},
+				"authenticity_token": {writer.GetToken("/rooms/1")},
 				"message[body]":      {"Remove me"},
 			}, 303)
 			post, err := chat.Messages.Sole(ctx, db)
@@ -359,7 +359,7 @@ func TestMessageRemovalStream(t *testing.T) {
 			client := signedIn(t, app, actor.token)
 			target := fmt.Sprintf("%s/%d", path, post.ID)
 			req := webtest.Form(t, "DELETE", target, url.Values{
-				"authenticity_token": {webtest.Token(t, client.Get("/rooms/1", 200))},
+				"authenticity_token": {client.GetToken("/rooms/1")},
 			})
 			req.Header.Set("Accept", "text/vnd.turbo-stream.html")
 			reply := client.Do(req, 200)
@@ -745,7 +745,7 @@ func TestMessageLinks(t *testing.T) {
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
 	const body = "See https://example.org, or write to me@example.org."
 	const path = "/rooms/1/messages/1"
-	client.Post("/rooms/1/messages", url.Values{"authenticity_token": {webtest.Token(t, client.Get("/rooms/1", 200))}, "message[body]": {body}}, 303)
+	client.Post("/rooms/1/messages", url.Values{"authenticity_token": {client.GetToken("/rooms/1")}, "message[body]": {body}}, 303)
 	shown := client.Get(path, 200).Body.String()
 	if !strings.Contains(shown, `href="https://example.org"`) || !strings.Contains(shown, `href="mailto:me@example.org"`) {
 		t.Fatal(shown)
@@ -768,7 +768,7 @@ func TestMissingComposerRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, token)
-	csrf := webtest.Token(t, client.Get("/rooms/1", 200))
+	csrf := client.GetToken("/rooms/1")
 	if _, err := db.Exec("DELETE FROM rooms WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
@@ -806,7 +806,7 @@ func TestUnverifiedMentions(t *testing.T) {
 	}
 	client := webtest.New(t, app, "http://campfire.example")
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-	csrf := webtest.Token(t, client.Get("/rooms/1", 200))
+	csrf := client.GetToken("/rooms/1")
 	// Once's rails7_sgid_for fixture with gid://campfire/User/1.
 	const rails7 = "eyJfcmFpbHMiOnsibWVzc2FnZSI6IkJBaEpJaHBuYVdRNkx5OWpZVzF3Wm1seVpTOVZjMlZ5THpFR09nWkZWQT09IiwiZXhwIjpudWxsLCJwdXIiOiJhdHRhY2hhYmxlIn19--invalidsignature"
 	for i, sgid := range []string{rails7, "invalid"} {
@@ -830,7 +830,7 @@ func TestMessageEditFrame(t *testing.T) {
 	}
 	author := signedIn(t, app, token)
 	const path = "/rooms/1/messages/1"
-	csrf := webtest.Token(t, author.Get("/rooms/1", 200))
+	csrf := author.GetToken("/rooms/1")
 	author.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Original"}}, 303)
 	checkMessageEditor(t, author, path, false)
 
@@ -938,7 +938,7 @@ func TestUnreadableMessage(t *testing.T) {
 	}
 	writer, reader := signedIn(t, app, token), signedIn(t, app, other)
 	const path = "/rooms/1/messages/2"
-	csrf := webtest.Token(t, writer.Get("/rooms/1", 200))
+	csrf := writer.GetToken("/rooms/1")
 	for _, item := range []string{"beforeitem", "brokenitem", "afteritem"} {
 		writer.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Batchtest " + item}}, 303)
 	}

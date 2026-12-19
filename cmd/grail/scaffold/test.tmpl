@@ -23,7 +23,7 @@ func Test<%.Controller%>(t *testing.T){
  client.SetCookie(resourceSession(t,db))
  }
  const base="/<%.Table%>"
- token:=webtest.Token(t,client.Get(base+"/new",200))
+ token:=client.GetToken(base+"/new")
  post:=func(path string,values url.Values,status int)*httptest.ResponseRecorder{
  t.Helper()
  values.Set("authenticity_token",token)

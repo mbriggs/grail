@@ -50,9 +50,9 @@ func TestVerifiedSignup(t *testing.T) {
 	admin := signedIn(t, app, token)
 	guest := webtest.New(t, app, origin)
 	webtest.AssertRedirect(t, guest.Get(verify, 302), path)
-	requestAddress := url.Values{"authenticity_token": {webtest.Token(t, guest.Get(path, 200))}, "email_address": {"no-mail@example.org"}}
+	requestAddress := url.Values{"authenticity_token": {guest.GetToken(path)}, "email_address": {"no-mail@example.org"}}
 	webtest.AssertRedirect(t, guest.Post(verify, requestAddress, 302), path)
-	settings := url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[verify_email_addresses]": {"0", "1"}}
+	settings := url.Values{"_method": {"PATCH"}, "authenticity_token": {admin.GetToken("/account/edit")}, "account[verify_email_addresses]": {"0", "1"}}
 	admin.Post("/account", settings, 302)
 	rename := url.Values{"_method": {"PUT"}, "authenticity_token": settings["authenticity_token"], "account[name]": {"Team & Co"}}
 	admin.Post("/account?account[verify_email_addresses]=0", rename, 302)
@@ -92,7 +92,7 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	request := func(address, want string) {
 		t.Helper()
-		csrf := webtest.Token(t, guest.Get(verify, 200))
+		csrf := guest.GetToken(verify)
 		guest.Post(verify, url.Values{"authenticity_token": {csrf}, "email_address": {address}}, 302)
 		body := guest.Get(verify, 200).Body.String()
 		if !strings.Contains(body, want) {
@@ -174,7 +174,7 @@ func TestVerifiedSignup(t *testing.T) {
 	guest.Get(link, 302)
 	// The token verifies an address. It cannot sign in to an existing account.
 	replay := webtest.New(t, app, origin)
-	fields.Set("authenticity_token", webtest.Token(t, replay.Get(link, 200)))
+	fields.Set("authenticity_token", replay.GetToken(link))
 	if got := replay.Post(link, fields, 302).Header().Get("Location"); got != "/session/new?email_address=grace%40example.org" {
 		t.Fatal("replay did not require sign-in with the verified address")
 	}
@@ -183,7 +183,7 @@ func TestVerifiedSignup(t *testing.T) {
 	if err != nil || user.Email() != "grace@example.org" {
 		t.Fatal("address substitution", err)
 	}
-	settings.Set("authenticity_token", webtest.Token(t, guest.Get("/rooms/1", 200)))
+	settings.Set("authenticity_token", guest.GetToken("/rooms/1"))
 	settings.Set("account[verify_email_addresses]", "0")
 	guest.Post("/account", settings, 403)
 	guest = webtest.New(t, app, origin)
@@ -200,7 +200,7 @@ func TestVerifiedSignup(t *testing.T) {
 		request(address, "Check your email")
 	}
 	request("five@example.org", "Too many requests")
-	admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}}, 302)
+	admin.Post("/account/join_code", url.Values{"authenticity_token": {admin.GetToken("/account/edit")}}, 302)
 	for range 7 {
 		drain(true)
 		if len(message.To) > 0 {

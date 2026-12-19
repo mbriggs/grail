@@ -36,7 +36,7 @@ func TestServerRestart(t *testing.T) {
 	}), token)
 	stream := streamID(signedRoom(t, client.Get("/rooms/1", 200).Body.String()))
 	const path = "/account/bots/new"
-	fields := url.Values{"authenticity_token": {webtest.Token(t, client.Get(path, 200))}, "user[name]": {"Bot"}}
+	fields := url.Values{"authenticity_token": {client.GetToken(path)}, "user[name]": {"Bot"}}
 	bad := webtest.File{Field: "user[avatar]", Name: "bad.png", Data: []byte("invalid")}
 	client.Do(webtest.Multipart(t, "/account/bots", fields, bad), 302)
 

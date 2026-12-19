@@ -12,11 +12,10 @@ if err != nil {
 }
 customer := webtest.New(t, handler, "https://shop.example")
 guest := webtest.New(t, handler, "https://shop.example")
-form := customer.Get("/session/new", 200)
 login := customer.Post("/session", url.Values{
     "email_address":      {"customer@example.org"},
     "password":           {"test password"},
-    "authenticity_token": {webtest.Token(t, form)},
+    "authenticity_token": {customer.GetToken("/session/new")},
 }, 303)
 webtest.AssertRedirect(t, login, "/session")
 customer.Get("/session", 200)
@@ -47,15 +46,17 @@ filename and bytes. It defaults to `application/octet-stream`.
 ```go
 fields := url.Values{
     "_method": {"PATCH"},
-    "authenticity_token": {webtest.Token(t, customer.Get("/account/edit", 200))},
+    "authenticity_token": {customer.GetToken("/account/edit")},
 }
 req := webtest.Multipart(t, "/account", fields,
     webtest.File{Field: "account[logo]", Name: "logo.png", ContentType: "image/png", Data: pngBytes})
 customer.Do(req, 302)
 ```
 
-`Token` reads hidden inputs inside forms, ignoring disabled inputs and
-inert template content. It fails the test on missing, empty or conflicting
+`GetToken` sends a GET, expects 200 and extracts the form token. If you
+already have the page, use `webtest.Token(t, page)` to avoid a second request.
+Both read hidden inputs inside forms, ignoring disabled inputs and
+inert template content. They fail the test on missing, empty or conflicting
 tokens. A new login can invalidate an older form. Fetch the next form
 before submitting it. Pass empty or repeated fields explicitly to test
 rejections. Status failures omit URLs and bodies to keep private inputs

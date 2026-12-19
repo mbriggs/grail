@@ -42,7 +42,7 @@ func TestMessageEditRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	author := signedIn(t, app, token)
-	csrf := webtest.Token(t, author.Get("/rooms/1", 200))
+	csrf := author.GetToken("/rooms/1")
 	author.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Original"}}, 303)
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, event report.Event) {

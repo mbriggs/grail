@@ -52,7 +52,7 @@ func TestInvitation(t *testing.T) {
 	guest := webtest.New(t, app, origin)
 	guest.Get("/join/invalid", 404)
 	fields := url.Values{"user[name]": {"Grace"}, "user[password]": {"secret123456"}, "user[email_address]": {"grace@example.org"}, "user[role]": {"administrator"}}
-	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
+	fields.Set("authenticity_token", guest.GetToken(path))
 	rejectOversizedAvatar(t, guest, path, fields)
 	fields.Add("user[name]", "second")
 	webtest.AssertRedirect(t, guest.Post(path, fields, 302), path)
@@ -66,7 +66,7 @@ func TestInvitation(t *testing.T) {
 		t.Fatal(err)
 	}
 	path = link()
-	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
+	fields.Set("authenticity_token", guest.GetToken(path))
 	webtest.AssertRedirect(t, guest.Post(path, fields, 302), "/")
 	webtest.AssertRedirect(t, guest.Get(path, 302), "/")
 	if user, err := accounts.Users.Find(ctx, db, 2); err != nil || user.Role != "member" {
@@ -90,7 +90,7 @@ func TestInvitation(t *testing.T) {
 		t.Fatal("member rotated the invite")
 	}
 	duplicate := webtest.New(t, app, origin)
-	fields.Set("authenticity_token", webtest.Token(t, duplicate.Get(path, 200)))
+	fields.Set("authenticity_token", duplicate.GetToken(path))
 	webtest.AssertRedirect(t, duplicate.Post(path, fields, 302), "/session/new?email_address=grace%40example.org")
 	duplicate.Get("/rooms/1", 302)
 }

@@ -41,7 +41,7 @@ func passwordRecovery(t *testing.T, target string) {
 	}
 	const newPath = "/session/password_resets/new"
 	request := func(email string, want int64) {
-		csrf := webtest.Token(t, client.Get(newPath, 200))
+		csrf := client.GetToken(newPath)
 		queries()
 		w := client.Post("/session/password_resets", url.Values{"email_address": {email}, "authenticity_token": {csrf}}, 302)
 		if got := queries(); got != want {
@@ -69,7 +69,7 @@ func passwordRecovery(t *testing.T, target string) {
 		t.Fatal(err)
 	}
 	// A file with the same name as the text field must not enqueue mail.
-	mixed := url.Values{"email_address": {"ada@example.org"}, "authenticity_token": {webtest.Token(t, client.Get(newPath, 200))}}
+	mixed := url.Values{"email_address": {"ada@example.org"}, "authenticity_token": {client.GetToken(newPath)}}
 	badEmail := webtest.Multipart(t, "/session/password_resets", mixed, webtest.File{Field: "email_address", Name: "extra"})
 	if page := client.Do(badEmail, 400); !strings.Contains(page.Body.String(), "<strong>Campfire</strong>") {
 		t.Fatal("missing account name on rejected request")
@@ -170,7 +170,7 @@ func checkResetRejection(t *testing.T, client *webtest.Session, db *sql.DB, path
 	if _, err := db.Exec("UPDATE users SET status='active'"); err != nil {
 		t.Fatal(err)
 	}
-	csrf := webtest.Token(t, client.Get(path, 200))
+	csrf := client.GetToken(path)
 	checkLinkFailure(t, db, client, path, prefix+"{token}", url.Values{
 		"authenticity_token": {csrf}, "_method": {"PATCH"}, "password": {"attempted password"},
 	}, strings.TrimPrefix(path, prefix))
@@ -233,7 +233,7 @@ func TestResetAccess(t *testing.T) {
 		t.Fatal(count, err)
 	}
 	for i, address := range []string{"ada@example.org", " ADA@example.org ", "ada@example.org", "Ada@example.org"} {
-		csrf := webtest.Token(t, client.Get(path+"/new", 200))
+		csrf := client.GetToken(path + "/new")
 		client.Post(path, url.Values{"email_address": {address}, "authenticity_token": {csrf}}, 302)
 		notice := client.Get(path+"/new", 200).Body.String()
 		if strings.Contains(notice, "Too many requests") != (i == 3) {
@@ -246,7 +246,7 @@ func TestResetAccess(t *testing.T) {
 	// The four requests above and password submissions share an IP limit.
 	// Only requests for mail count toward the separate address limit.
 	for attempt := 5; attempt <= 11; attempt++ {
-		csrf := webtest.Token(t, client.Get(path+"/new", 200))
+		csrf := client.GetToken(path + "/new")
 		form := url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "password": {"new password"}}
 		webtest.AssertRedirect(t, client.Post(path+"/invalid", form, 302), path+"/new")
 		want := "That link has expired"

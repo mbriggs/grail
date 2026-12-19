@@ -105,11 +105,11 @@ func TestProfileCredentials(t *testing.T) {
 	if response.Header().Get("Content-Type") != "image/png" || !bytes.Equal(response.Body.Bytes(), avatar.Bytes()) {
 		t.Fatal("wrong avatar")
 	}
-	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
+	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {client.GetToken(path)}}, 302)
 	expectInitials(t, client, photo)
 	update := func(fields url.Values, status int) {
 		t.Helper()
-		fields.Set("authenticity_token", webtest.Token(t, client.Get(path, 200)))
+		fields.Set("authenticity_token", client.GetToken(path))
 		fields.Set("_method", "PATCH")
 		client.Post(path, fields, status)
 	}
@@ -121,7 +121,7 @@ func TestProfileCredentials(t *testing.T) {
 	}
 	upload := func(values url.Values, status int) {
 		t.Helper()
-		values.Set("authenticity_token", webtest.Token(t, client.Get(path, 200)))
+		values.Set("authenticity_token", client.GetToken(path))
 		values.Set("_method", "PATCH")
 		client.Do(webtest.Multipart(t, path, values, webtest.File{Field: "user[avatar]", Name: "avatar.png", Data: avatar.Bytes()}), status)
 	}
@@ -168,10 +168,10 @@ func TestProfileCredentials(t *testing.T) {
 	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
 		t.Fatal(err)
 	}
-	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
+	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {client.GetToken(path)}}, 302)
 	expectInitials(t, client, photo)
 	// Two tabs share cookies, but the open form keeps its original CSRF token.
-	stale := webtest.Token(t, client.Get(path, 200))
+	stale := client.GetToken(path)
 	upload(change, 302)
 	if media := client.Get(photo, 200).Header().Get("Content-Type"); media != "image/webp" {
 		t.Fatal("uploaded avatar", media)
@@ -225,7 +225,7 @@ func TestProfileEmailConflict(t *testing.T) {
 	client := signedIn(t, app, token)
 	const path = "/users/me/profile"
 	form := url.Values{
-		"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))},
+		"_method": {"PATCH"}, "authenticity_token": {client.GetToken(path)},
 		"user[name]": {"Changed"}, "user[email_address]": {" PAT@example.org "},
 		"user[password]": {"new secret"}, "user[password_challenge]": {"secret123456"},
 	}
@@ -261,7 +261,7 @@ func TestProfileChallengeLimit(t *testing.T) {
 	client := signedIn(t, app, token)
 	const path = "/users/me/profile"
 	fields := func() url.Values {
-		return url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}
+		return url.Values{"_method": {"PATCH"}, "authenticity_token": {client.GetToken(path)}}
 	}
 	submit := func(name, password, challenge, want string) {
 		t.Helper()
@@ -308,7 +308,7 @@ func TestProfileParameterShapes(t *testing.T) {
 	}
 	client := signedIn(t, app, token)
 	const path = "/users/me/profile"
-	csrf := webtest.Token(t, client.Get(path, 200))
+	csrf := client.GetToken(path)
 	for _, key := range []string{"user[password(1)]", "user[password][]", "user[password_challenge][nested]", "user[avatar][]"} {
 		form := url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "user[name]": {"Changed"}, key: {"new secret"}}
 		client.Post(path, form, 400)
@@ -342,7 +342,7 @@ func TestAvatarVariants(t *testing.T) {
 	photo := profileAvatar(t, client)
 	expectInitials(t, client, photo)
 	fields := func() url.Values {
-		return url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}
+		return url.Values{"_method": {"PATCH"}, "authenticity_token": {client.GetToken(path)}}
 	}
 	upload := func(data []byte) {
 		t.Helper()

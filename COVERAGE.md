@@ -5746,6 +5746,10 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+`webtest.Session.GetToken` replaces 93 repeated form fetches in Campfire.
+Both generated shops passed the login and stale-token checks on PostgreSQL
+and SQLite. Tests still choose when to fetch or reuse a token.
+
 All [68 required fixture comparisons](tools/testlog/testdata/campfire.txt)
 have had an assertion review. The last 23 and their 41 distinct counterparts
 passed under race. Rails passed 85 focused session, user, verification and

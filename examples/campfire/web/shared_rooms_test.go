@@ -179,7 +179,7 @@ func TestRoomBroadcasts(t *testing.T) {
 	}
 	save := func(actor *webtest.Session, method, path, name, location string, want [3]int64, users ...string) {
 		t.Helper()
-		fields := url.Values{"room[name]": {name}, "user_ids[]": users, "authenticity_token": {webtest.Token(t, actor.Get("/rooms/1", 200))}}
+		fields := url.Values{"room[name]": {name}, "user_ids[]": users, "authenticity_token": {actor.GetToken("/rooms/1")}}
 		if method != "POST" {
 			fields.Set("_method", method)
 		}
@@ -219,7 +219,7 @@ func TestStalePingSelection(t *testing.T) {
 	const path = "/rooms/directs"
 	ping := func(ids ...string) url.Values {
 		t.Helper()
-		return url.Values{"authenticity_token": {webtest.Token(t, admin.Get(path+"/new?list=1", 200))}, "user_ids[]": ids}
+		return url.Values{"authenticity_token": {admin.GetToken(path + "/new?list=1")}, "user_ids[]": ids}
 	}
 	settings := func(room, title string, names ...string) {
 		t.Helper()
@@ -280,7 +280,7 @@ func TestRoomManagement(t *testing.T) {
 	const direct = "/rooms/directs"
 	post := func(s *webtest.Session, method, path string, want int, ids ...string) string {
 		t.Helper()
-		values := url.Values{"room[name]": {"Private"}, "user_ids[]": ids, "authenticity_token": {webtest.Token(t, s.Get("/rooms/1", 200))}}
+		values := url.Values{"room[name]": {"Private"}, "user_ids[]": ids, "authenticity_token": {s.GetToken("/rooms/1")}}
 		if method != "POST" {
 			values.Set("_method", method)
 		}
@@ -388,7 +388,7 @@ func TestRoomManagement(t *testing.T) {
 	if member, err := chat.Member(ctx, db, 3, 3); err != nil || member {
 		t.Fatal("direct conversion exposed the conversation", member, err)
 	}
-	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, admin.Get("/account/edit", 200))}, "account[restrict_room_creation]": {"0", "1"}}, 302)
+	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {admin.GetToken("/account/edit")}, "account[restrict_room_creation]": {"0", "1"}}, 302)
 	menu(creator, "/rooms/1", false)
 	menu(admin, "/rooms/1", true)
 	if _, err := (chat.RoomChange{Type: chat.Open, Name: "Stale"}).Save(ctx, db, 2, 0); !errors.Is(err, accounts.ErrForbidden) {
@@ -458,7 +458,7 @@ func TestRoomSelfRemoval(t *testing.T) {
 	other := signedIn(t, app, member)
 	const closed = "/rooms/closeds/2"
 	const open = "/rooms/opens/2"
-	token := webtest.Token(t, owner.Get(closed+"/edit", 200))
+	token := owner.GetToken(closed + "/edit")
 	fields := url.Values{"_method": {"PUT"}, "authenticity_token": {token}, "room[name]": {"Just us"}, "user_ids[]": {"1", "2"}}
 	owner.Post(closed, fields, 302)
 	for _, path := range []string{closed, open} {

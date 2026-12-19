@@ -120,7 +120,7 @@ func TestBoostQueries(t *testing.T) {
 	if !strings.Contains(form, `alt="Ada"`) {
 		t.Errorf("missing current booster in %s", form)
 	}
-	csrf := webtest.Token(t, client.Get("/rooms/1", 200))
+	csrf := client.GetToken("/rooms/1")
 	fields := url.Values{"authenticity_token": {csrf}, "boost[content]": {"Thanks"}}
 	write := func(path string, code int) {
 		t.Helper()

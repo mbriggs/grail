@@ -30,7 +30,7 @@ func TestBotAdministration(t *testing.T) {
 	client := webtest.New(t, app, origin)
 	client.Get(path, 302)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
-	csrf := webtest.Token(t, client.Get(path+"/new", 200))
+	csrf := client.GetToken(path + "/new")
 	fields := url.Values{"authenticity_token": {csrf}, "user[name]": {"Bender"}, "user[role]": {"administrator"}}
 	client.Post(path, url.Values{"user[name]": {"Bender"}}, 403)
 	bad := webtest.File{Field: "user[avatar]", Name: "bad.png", Data: []byte("invalid")}
@@ -82,7 +82,7 @@ func TestBotAdministration(t *testing.T) {
 		}
 	}
 	checkProfile(true)
-	csrf = webtest.Token(t, client.Get("/users/me/profile", 200))
+	csrf = client.GetToken("/users/me/profile")
 	fields.Set("authenticity_token", csrf)
 	for _, target := range []string{path, path + "/new", path + "/3/edit"} {
 		client.Get(target, 403)
@@ -98,7 +98,7 @@ func TestBotAdministration(t *testing.T) {
 	}
 
 	manager := signedIn(t, app, admin)
-	remove := url.Values{"authenticity_token": {webtest.Token(t, manager.Get(path+"/3/edit", 200))}, "_method": {"DELETE"}}
+	remove := url.Values{"authenticity_token": {manager.GetToken(path + "/3/edit")}, "_method": {"DELETE"}}
 	manager.Post(path+"/2", remove, 404)
 	webtest.AssertRedirect(t, manager.Post(path+"/3", remove, 302), path)
 	if bot, err := accounts.Users.Find(ctx, db, 3); err != nil || bot.Status != "deactivated" {
@@ -121,7 +121,7 @@ func TestBotPartialEdit(t *testing.T) {
 	client := signedIn(t, app, admin)
 	const path = "/account/bots"
 	const bot = path + "/3"
-	csrf := webtest.Token(t, client.Get(path+"/new", 200))
+	csrf := client.GetToken(path + "/new")
 	upload := func(target, fixture string, fields url.Values, status int) string {
 		t.Helper()
 		data, err := os.ReadFile(fixture)

@@ -27,7 +27,7 @@ func TestPushSubscriptions(t *testing.T) {
 	client := webtest.New(t, app, "http://campfire.example")
 	client.Get(path, 302)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-	csrf := webtest.Token(t, client.Get("/users/me/profile", 200))
+	csrf := client.GetToken("/users/me/profile")
 	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES (1,'https://example.org/mine','key','secret','<script>bad</script>',1,1),
  (2,'https://example.org/other','key','secret','other',1,1)`); err != nil {
@@ -103,7 +103,7 @@ func registerPush(t *testing.T, existing bool) {
 	client := signedIn(t, app, token)
 	const endpoint = "https://fcm.googleapis.com/fcm/send/device"
 	fields := url.Values{
-		"authenticity_token":            {webtest.Token(t, client.Get("/users/me/profile", 200))},
+		"authenticity_token":            {client.GetToken("/users/me/profile")},
 		"push_subscription[endpoint]":   {endpoint},
 		"push_subscription[p256dh_key]": {"123"},
 		"push_subscription[auth_key]":   {"456"},

@@ -39,7 +39,7 @@ func TestCustomEmoji(t *testing.T) {
 	admin.SetCookie(&http.Cookie{Name: "__Host-session_token", Value: token})
 	member := webtest.New(t, app, "http://campfire.example")
 	member.SetCookie(signInForTest(t, db))
-	csrf := func(client *webtest.Session) string { return webtest.Token(t, client.Get("/users/me/profile", 200)) }
+	csrf := func(client *webtest.Session) string { return client.GetToken("/users/me/profile") }
 	upload := func(client *webtest.Session, name string, data []byte, accept string, status int) string {
 		t.Helper()
 		fields := url.Values{"authenticity_token": {csrf(client)}, "custom_emoji[name]": {name}, "custom_emoji[creator_id]": {"1"}}

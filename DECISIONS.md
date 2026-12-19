@@ -1942,13 +1942,14 @@ if err != nil {
     t.Fatal(err)
 }
 client := webtest.New(t, handler, "https://shop.example")
-form := client.Get("/products/new", 200)
 client.Post("/products", url.Values{
-    "authenticity_token": {webtest.Token(t, form)},
+    "authenticity_token": {client.GetToken("/products/new")},
     "product[name]":      {"Tea"},
 }, 303)
 ```
 
+Use `GetToken` for a fresh form. Keep `webtest.Token(t, form)` for an
+existing response, including a failed submission or a saved login page.
 Keep the database, expected status and submitted fields visible in Go.
 In particular, silently supplying a fresh token would hide stale forms
 after a session change. Following redirects automatically would hide

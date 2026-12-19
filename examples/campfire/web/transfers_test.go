@@ -77,7 +77,7 @@ func TestSessionTransfer(t *testing.T) {
 	}
 	expectHome := func(browser *webtest.Session) {
 		t.Helper()
-		fields.Set("authenticity_token", webtest.Token(t, browser.Get(prefix+token, 200)))
+		fields.Set("authenticity_token", browser.GetToken(prefix+token))
 		webtest.AssertRedirect(t, browser.Post(prefix+token, fields, 302), "/")
 	}
 	// Neither a subsequent transfer nor a different browser inherits the destination.
@@ -139,7 +139,7 @@ func TestTransferReports(t *testing.T) {
 	}
 	client := webtest.New(t, app, "http://campfire.example")
 	path := "/session/transfers/" + token
-	csrf := webtest.Token(t, client.Get(path, 200))
+	csrf := client.GetToken(path)
 	fields := url.Values{"authenticity_token": {csrf}, "_method": {"PUT"}}
 	checkLinkFailure(t, db, client, path, "/session/transfers/{token}", fields, token)
 	client.Get("/users/me/profile", 302)

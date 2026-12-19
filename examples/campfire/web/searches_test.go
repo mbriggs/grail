@@ -31,7 +31,7 @@ func BenchmarkFullSearch(b *testing.B) {
 	app, _ := messagePageFixture(b, db, false, 1, 100)
 	client := signedIn(b, app, token)
 	const path = "/searches?q=Grailrender"
-	webtest.Token(b, client.Get(path, 200))
+	client.GetToken(path)
 	b.ReportAllocs()
 	for b.Loop() {
 		if n := bytes.Count(client.Get(path, 200).Body.Bytes(), []byte("Grailrender post ")); n != 100 {
@@ -87,7 +87,7 @@ func benchmarkMessagePages(b *testing.B, readers, connections int) {
 			clients := make([]*webtest.Session, readers)
 			for i := range clients {
 				client := signedIn(b, app, token)
-				webtest.Token(b, client.Get(path, 200))
+				client.GetToken(path)
 				clients[i] = client
 			}
 			pages := make([]*httptest.ResponseRecorder, readers)
@@ -198,7 +198,7 @@ func TestRichMessageText(t *testing.T) {
 	author := signedIn(t, app, token)
 	const path = "/rooms/1/messages"
 	const body = "<blockquote><p>Plan <b>ahead</b></p></blockquote><ol><li>Review<ul><li>Ship</li></ul></li></ol>"
-	fields := url.Values{"authenticity_token": {webtest.Token(t, author.Get("/rooms/1", 200))}, "message[body]": {"<section>" + body + "</section>"}}
+	fields := url.Values{"authenticity_token": {author.GetToken("/rooms/1")}, "message[body]": {"<section>" + body + "</section>"}}
 	author.Post(path, fields, 303)
 	check := func(query, markup, text string) {
 		t.Helper()
@@ -326,8 +326,8 @@ func TestSearches(t *testing.T) {
 	// browser cookie jar. Neither page may replay the first jar's token.
 	other := signedIn(t, app, token)
 	for _, path := range []string{"/rooms/1", query} {
-		first := webtest.Token(t, reader.Get(path, 200))
-		second := webtest.Token(t, other.Get(path, 200))
+		first := reader.GetToken(path)
+		second := other.GetToken(path)
 		other.Post("/searches", url.Values{"authenticity_token": {first}, "q": {"salt"}}, 403)
 		other.Post("/searches", url.Values{"authenticity_token": {second}, "q": {"a", "b"}}, 400)
 	}
@@ -446,7 +446,7 @@ func TestSearchLength(t *testing.T) {
 		t.Fatal(err)
 	}
 	reader := signedIn(t, app, token)
-	csrf := webtest.Token(t, reader.Get("/searches", 200))
+	csrf := reader.GetToken("/searches")
 	// Once preserves the submitted term through the redirect and history.
 	query := strings.Repeat("é", 512) + "x"
 	path := "/searches?q=" + url.QueryEscape(query)
@@ -470,7 +470,7 @@ func TestBlankSearchHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	reader := signedIn(t, app, token)
-	csrf := webtest.Token(t, reader.Get("/searches", 200))
+	csrf := reader.GetToken("/searches")
 	// No blank term should need the full-text index.
 	if _, err := db.Exec("ALTER TABLE message_search_index RENAME TO hidden_index"); err != nil {
 		t.Fatal(err)

@@ -94,7 +94,7 @@ func TestAccountLogo(t *testing.T) {
 	member := webtest.New(t, app, origin)
 	member.SetCookie(signInForTest(t, db))
 	fields := func(client *webtest.Session, method string) url.Values {
-		return url.Values{"authenticity_token": {webtest.Token(t, client.Get("/users/me/profile", 200))}, "_method": {method}}
+		return url.Values{"authenticity_token": {client.GetToken("/users/me/profile")}, "_method": {method}}
 	}
 	icons := func(body, version string) {
 		t.Helper()

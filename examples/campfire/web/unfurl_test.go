@@ -18,7 +18,7 @@ func TestUnfurlLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, app, "http://campfire.example")
-	csrf := webtest.Token(t, client.Get("/session/new", 200))
+	csrf := client.GetToken("/session/new")
 	const path = "/unfurl_link"
 	send := func(body string, status int) {
 		t.Helper()
@@ -29,7 +29,7 @@ func TestUnfurlLink(t *testing.T) {
 	}
 	send("{}", 303)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
-	csrf = webtest.Token(t, client.Get("/users/me/profile", 200))
+	csrf = client.GetToken("/users/me/profile")
 	for _, body := range []string{"{}", `{"url":" "}`, `{"url":1}`, `{"url":null}`, `{"url":"a\u0000b"}`, `{"url":"a","url":"b"}`, `{"url":"a"}{}`} {
 		send(body, 400)
 	}

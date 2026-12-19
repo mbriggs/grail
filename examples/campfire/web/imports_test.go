@@ -38,7 +38,7 @@ func TestImportAdministration(t *testing.T) {
 	const invalid = importsPath + "/bad"
 	client.Get(invalid, 302)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
-	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
+	csrf := client.GetToken(importsPath + "/new")
 	fields := url.Values{"authenticity_token": {csrf}}
 	bad := webtest.File{Field: "import[export]", Name: "bad.json", Data: []byte("bad")}
 	client.Post(importsPath, fields, 400)
@@ -98,7 +98,7 @@ func TestImportAdministration(t *testing.T) {
 		t.Fatal("retry did not process the same archive", run, err)
 	}
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
-	fields.Set("authenticity_token", webtest.Token(t, client.Get("/users/me/profile", 200)))
+	fields.Set("authenticity_token", client.GetToken("/users/me/profile"))
 	client.Get(show, 403)
 	client.Get(invalid, 403)
 	client.Post(invalid+"/retry", fields, 403)
@@ -128,9 +128,9 @@ func TestImportUpload(t *testing.T) {
 		}
 	}
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
-	submit(importsPath, webtest.Token(t, client.Get("/users/me/profile", 200)), 403, false)
+	submit(importsPath, client.GetToken("/users/me/profile"), 403, false)
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
-	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
+	csrf := client.GetToken(importsPath + "/new")
 	submit(importsPath, "", 403, false)
 	submit("/rooms/1/messages", csrf, 413, false)
 	fields := url.Values{"authenticity_token": {csrf}}
@@ -183,7 +183,7 @@ func TestOverlappingImports(t *testing.T) {
 	}
 	client := webtest.New(t, app, "http://once.test")
 	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
-	csrf := webtest.Token(t, client.Get(importsPath+"/new", 200))
+	csrf := client.GetToken(importsPath + "/new")
 	submit := func(body io.Reader, code int) http.Header {
 		t.Helper()
 		r := httptest.NewRequest("POST", importsPath, body)

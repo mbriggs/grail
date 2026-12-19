@@ -9,7 +9,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestRoomCleanupDependentFailure(t *testing.T) {
@@ -21,7 +20,7 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
  INSERT INTO retained_boosts SELECT max(id) FROM boosts`); err != nil {
 		t.Fatal(err)
 	}
-	token := webtest.Token(t, admin.Get("/rooms/1", 200))
+	token := admin.GetToken("/rooms/1")
 	response := admin.Post("/rooms/1", url.Values{"_method": {"DELETE"}, "authenticity_token": {token}}, 302)
 	id := response.Header().Get("X-Request-ID")
 	var attempts []string
