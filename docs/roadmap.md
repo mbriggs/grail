@@ -95,6 +95,9 @@ normal module checksum resolution and installation under D57.
 For framework work, prove reusable behavior with a regression and a real
 caller. For the [Campfire replacement](#campfire-replacement), also verify
 the complete user workflow and product integrations against Rails Campfire.
+Finish the port with three passes in order. [Compare both applications](#compare-both-campfire-applications),
+[design Grail on its own merits](#design-grail-on-its-own-merits), then
+[run a fresh independent review](#fresh-independent-review).
 
 Use the [eight measures](../DESIGN.md#evaluating-a-change) and
 [verification guide](../CORRECTNESS.md). Show the application before and
@@ -135,7 +138,7 @@ Derive each application invariant from Rails Campfire. Keep independent
 Grail guarantees in framework tests. The [cutover record](../COVERAGE.md#campfire-case-inventory)
 links the historical PostgreSQL cases to live checks.
 
-Apply [all three review questions](#final-phase--read-both-campfire-applications-end-to-end)
+Apply [all three review questions](#compare-both-campfire-applications)
 as each workflow changes. Revisit the [feature comparisons](research/campfire.md)
 when the answer changes. Include the cost of a follow-up edit, even if
 each individual file is short. For each recurring problem, identify who
@@ -209,7 +212,9 @@ the finished application after cutover.
   [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
   from SQLite.
 
-### Final phase — read both Campfire applications end to end
+### Compare both Campfire applications
+
+**Have we matched the behavior and understood the differences?**
 
 - [ ] After the workflows and cutover checks pass, read the entire finished
   Grail application alongside `../once-campfire`. Pair each workflow from
@@ -240,7 +245,46 @@ the finished application after cutover.
   simpler workflow in Campfire and a second application. For code that stays,
   show the concrete policy, safety guarantee or other benefit it buys.
   Re-read changed workflows side by side and rerun their behavioral checks.
-- [ ] Have a fresh reviewer repeat the comparison independently. Ask them
+
+### Design Grail on its own merits
+
+**Is this the best way to build this application in Go?**
+
+- [ ] Read the entire finished Go application again, starting with its
+  code alone. Include workflows that matched Rails exactly. For each
+  feature, sketch the application code you would want to write before
+  deciding what Grail would need to change.
+
+  1. What could disappear entirely? Count decisions, declarations, files,
+     concepts and steps that must happen in a particular order.
+  2. What does Grail already know? Identify repeated facts it can derive
+     safely and choices the application must still make explicitly.
+  3. What would an ideal Go API look like for the simple case and the
+     demanding one? Trace both from the call site to the durable effect.
+  4. Which mistakes could types, generation, static checks or startup
+     validation make impossible?
+  5. What is difficult to change? Make a realistic follow-up edit and
+     count the places that must change together.
+  6. Which problems recur in Stockroom, SQLite inventory and fresh
+     generated apps? What could those authors delete too?
+  7. Where could Grail do substantially better than Rails? Challenge
+     conventions inherited from Ruby even when Rails offers no alternative.
+
+- [ ] Reopen earlier decisions when the finished application supplies new
+  evidence, including [controller generation](../DECISIONS.md#d126-keep-typed-controller-bindings-and-explicit-path-filters).
+  State what changed since the earlier trial and retest its failure cases.
+- [ ] Require concrete before-and-after application code, verification in
+  a second app and [all eight design measures](../DESIGN.md#evaluating-a-change)
+  for each proposed framework improvement. Drop proposals without a
+  demonstrated improvement for callers. Recheck affected workflows against
+  Rails Campfire and the [completion standard](#completion-standard).
+
+### Fresh independent review
+
+**Can someone else understand, extend and maintain the application comfortably?**
+
+- [ ] Have a fresh reviewer make a realistic feature change in the finished
+  application and repeat the comparison independently. Ask them
   to flag any step they would have to repeat in another Grail app. For each
   step kept in Campfire, show which choice a second app would make
   differently. Resolve their findings before the final audit of parity,

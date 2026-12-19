@@ -1,8 +1,9 @@
 # Campfire feature review
 
-This pass revisits the workflows covered through the [browser
-checks](../../COVERAGE.md#campfire-case-inventory). It precedes the final
-[file-by-file comparison](../roadmap.md#final-phase--read-both-campfire-applications-end-to-end).
+This audit records the [side-by-side comparison](../roadmap.md#compare-both-campfire-applications)
+of workflows covered by the [browser checks](../../COVERAGE.md#campfire-case-inventory).
+The [Go design pass](../roadmap.md#design-grail-on-its-own-merits) follows
+the comparison and precedes the [fresh review](../roadmap.md#fresh-independent-review).
 Each row asks what an author must coordinate to make one change.
 Controller names refer to `app/controllers` and helper names to `app/helpers`. Read
 Rails paths under `../once-campfire` at `8a58768a38d3` and Go paths under
