@@ -232,9 +232,52 @@ func (*NetworkController) Reset() {}`,
 	}
 }
 
+func TestLintControllerAliasReceiver(t *testing.T) {
+	err := lintLayout(t, "controllers/users", map[string]string{
+		"avatars_controller.go": `package users
+import "github.com/mbriggs/grail/web"
+type AvatarsController struct { web.Controller }
+type avatars = AvatarsController
+func (*avatars) Show() {}`,
+		"portraits.go": `package users
+func (*avatars) Destroy() {}`,
+	})
+	if err == nil || strings.Count(err.Error(), "[controller-layout]") != 1 ||
+		!strings.Contains(err.Error(), "move AvatarsController.Destroy to avatars_controller.go") {
+		t.Fatalf("expected only the split method, got %v", err)
+	}
+}
+
+func TestLintControllerModuleBoundary(t *testing.T) {
+	root := t.TempDir()
+	child := filepath.Join(root, "plugin")
+	if err := os.Mkdir(child, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(child, "go.mod"), []byte("module plugin\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	files := []lint.Source{
+		{Filename: filepath.Join(root, "admin", "posts.go")},
+		{Filename: filepath.Join(child, "admin", "posts.go")},
+		{Filename: filepath.Join(root, "web/controllers/posts_controller.go")},
+	}
+	checkControllerLocations(files)
+	if !files[0].MisplacedController || files[1].MisplacedController || files[2].MisplacedController {
+		t.Fatalf("only the outer application opted in: %+v", files)
+	}
+}
+
 func TestLintControllerBuffer(t *testing.T) {
+	app := cli{dir: "../../examples/campfire"}
+	err := app.lint([]string{"--stdin-filename", "admin_controller.go", "-"}, strings.NewReader(`package main
+import "github.com/mbriggs/grail/web"
+type AdminController struct{ web.Controller }`))
+	if err == nil || !strings.Contains(err.Error(), "web/controllers/admin_controller.go") {
+		t.Fatalf("controller outside web: %v", err)
+	}
 	c := cli{dir: "../../examples/campfire/web"}
-	err := c.lint([]string{"--stdin-filename", "posts.go", "-"}, strings.NewReader(`package web
+	err = c.lint([]string{"--stdin-filename", "posts.go", "-"}, strings.NewReader(`package web
 import "github.com/mbriggs/grail/web"
 type PostsController struct{ web.Controller }`))
 	if err == nil || !strings.Contains(err.Error(), "web/controllers/posts_controller.go") {

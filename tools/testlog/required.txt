@@ -296,6 +296,8 @@ github.com/mbriggs/grail/cmd/grail.TestLintGoBuffer
 github.com/mbriggs/grail/cmd/grail.TestLintApplication
 github.com/mbriggs/grail/cmd/grail.TestLintDomain
 github.com/mbriggs/grail/cmd/grail.TestLintControllerLayout
+github.com/mbriggs/grail/cmd/grail.TestLintControllerAliasReceiver
+github.com/mbriggs/grail/cmd/grail.TestLintControllerModuleBoundary
 github.com/mbriggs/grail/cmd/grail.TestLintControllerBuffer
 github.com/mbriggs/grail/cmd/grail.TestLintChannelLayout
 github.com/mbriggs/grail/cmd/grail.TestLintPartialLayout

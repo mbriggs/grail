@@ -61,11 +61,11 @@ func (c *checker) controllerMethod(d *ast.FuncDecl) {
 	if d.Recv == nil || len(d.Recv.List) == 0 {
 		return
 	}
-	t := c.info.TypeOf(d.Recv.List[0].Type)
+	t := types.Unalias(c.info.TypeOf(d.Recv.List[0].Type))
 	if ptr, ok := t.(*types.Pointer); ok {
 		t = ptr.Elem()
 	}
-	named, ok := t.(*types.Named)
+	named, ok := types.Unalias(t).(*types.Named)
 	if !ok || c.files.File(named.Obj().Pos()) == c.files.File(d.Pos()) || !isController(named) {
 		return
 	}
