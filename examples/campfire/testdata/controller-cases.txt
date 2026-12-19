@@ -35,9 +35,9 @@ sessions/password_resets_controller 65 | accounts.TestResetExpiry | Check both u
 sessions/password_resets_controller 105,120,128 | web.TestResetAccess | Check recipient eligibility, first run and disabled reset routes.
 first_runs_controller 10,15,22,34 | web.TestFirstRun | Only an empty installation offers setup. Reject an over-budget PNG before creating the account, administrator, first room or session.
 first_runs_controller 43 | web.TestFirstRunVisitors,accounts.TestSetupRace,accounts.TestSetupRollback,web.TestFirstRunRetry | Five clients open setup before any submit. Only the administrator receives a session. Membership and session failures roll back setup and allow retry.
-accounts/join_codes_controller 8,15 | web.TestInvitation,accounts.TestInvitationRecheck | Only administrators rotate links. Reject stale forms and recheck the code inside the signup transaction.
+accounts/join_codes_controller 8,15 | web.TestInvitation,accounts.TestInvitationRecheck,web.TestBrowserInvitationRenewal | Only administrators rotate links. Reject stale forms and recheck the code inside the signup transaction.
 users_controller 8 | web.TestSessionTransfer | View a user as an administrator or member.
-users_controller 14,19,26,31,43,52,109 | web.TestInvitation | Reject signed-in visitors, invalid links and oversized avatars. Join open rooms only. Duplicates need login. Disabled mail bypasses the verification setting.
+users_controller 14,19,26,31,43,52,109 | web.TestInvitation,web.TestBrowserInvitationRenewal | Reject signed-in visitors, invalid links and oversized avatars. Join open rooms only. Duplicates need login. Disabled mail bypasses the verification setting.
 users_controller 60,72,88,100,123 | web.TestVerifiedSignup,accounts.TestVerificationExpiry | Use only the verified address, retain it on form errors, reject expired proofs and check error reports for link secrets.
 users/email_verifications_controller 9,14,23,32,42,53 | web.TestVerifiedSignup | Check normalized recipients, one mailbox per request, indistinguishable notices and address limits. Grail picks the template at delivery.
 users/email_verifications_controller 62,72,81 | web.TestVerifiedSignup | Check invalid code, disabled verification and signed-in access before enqueueing.

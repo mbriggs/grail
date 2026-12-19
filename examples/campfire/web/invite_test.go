@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -93,4 +94,10 @@ func TestInvitation(t *testing.T) {
 	fields.Set("authenticity_token", duplicate.GetToken(path))
 	webtest.AssertRedirect(t, duplicate.Post(path, fields, 302), "/session/new?email_address=grace%40example.org")
 	duplicate.Get("/rooms/1", 302)
+}
+
+func TestBrowserInvitationRenewal(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, _ := twoReaders(t)
+	runRoomBrowser(t, db, "invitation-renewal", admin)
 }

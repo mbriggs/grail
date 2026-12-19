@@ -45,10 +45,11 @@ try {
   await page.goto(process.argv[2])
   for (const width of [390, 1280]) {
     await page.setViewportSize({width, height: 850})
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const card = await page.locator(".nametag").boundingBox()
     assert.ok(card.x >= 0 && card.x + card.width <= width + 1)
     assert.ok(await page.locator(".nametag__lanyard").evaluate(image => image.naturalWidth > 0))
-    if (process.env.ONCE_CAPTURE) await page.screenshot({path: process.env.ONCE_CAPTURE + width + ".png"})
+    if (process.env.ONCE_CAPTURE) await page.screenshot({path: process.env.ONCE_CAPTURE + width + ".png", animations:"disabled"})
   }
   await page.locator("summary").first().click()
   assert.equal(await page.locator("details[open] dd").count(), 7)

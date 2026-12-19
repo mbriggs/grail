@@ -8173,6 +8173,14 @@ password and failed the test.
 
 ### Invitation signup
 
+TestBrowserInvitationRenewal rejected an open form after rotation and
+sent the second device to sign-in when the first took the address.
+Dropping query escaping changed a plus to a space and failed the test.
+Once’s users and join-code controllers passed 15 tests with 45 assertions.
+First run, open and verified signup matched the previous template pixel
+for pixel at 390 and 1280 after two frames for resize. All three use the
+same upload partial as imports.
+
 Once’s users and verification controllers plus a Chromium signup probe
 passed 23 tests with 84 assertions. In both apps, enabling verification
 while a guest filled out the open form required email confirmation on

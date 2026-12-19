@@ -1,7 +1,6 @@
 {% if view.Joining %}{% render "shared/sign_in" %}{% end %}
-<form class="center{% if !view.Joining %} max-width{% end %}" action="{{ view.FormPath() }}" method="post" enctype="multipart/form-data">
-	{{ view.Submission(view.FormPath(), "POST").Hidden }}
-	<section class="nametag u-relative">
+<section class="nametag u-relative center max-width">
+	{% render "shared/upload", view.Submission(view.FormPath(), "POST") do %}
 		<div class="flex justify-center align-center pad-block">
 			<img src="{{ view.Assets.Path("lanyard.svg") }}" class="nametag__lanyard" alt="">
 		</div>
@@ -53,6 +52,6 @@
 				{% if view.Joining %}<img src="/assets/check.svg" alt="">{% else %}<img src="/assets/arrow-right.svg" alt="">{% end %}<span class="for-screen-reader">Save</span>
 			</button>
 		</div>
-	</section>
-</form>
+	{% end %}
+</section>
 {% if view.Joining %}{% render "shared/contact", view.SupportEmail %}{% end %}
