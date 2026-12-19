@@ -1078,9 +1078,10 @@ bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb
 To check results against a case map, set `GRAIL_RAILS_ROOT` to the absolute
 path of the Rails framework checkout and `GRAIL_PLAYWRIGHT` to the installed
 Playwright module. Save the output of a successful `go test -race -count=1 -json`
-run covering the mapped packages. From
-the Rails checkout, pass the suite and log to the inventory, for example
-`bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb models /tmp/models.jsonl > /dev/null`.
+run covering the mapped packages. From the Rails Campfire checkout,
+check the combined log with
+`bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb all /tmp/campfire.jsonl > /dev/null`.
+For a focused run, replace `all` with a suite such as `models` or `controllers` and supply its log.
 It requires every mapped test and package to pass and rejects failures
 and skips anywhere in the log. Review the assertions in both applications
 to decide whether the behaviors agree.

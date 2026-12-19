@@ -5859,10 +5859,13 @@ registered cases in 146 files and the named Grail tests.
 
 Rails passed 303 model tests (944 assertions), 375 controller tests
 (1,938 assertions) and 92 system tests (694 assertions) without skips.
-The combined race log passed all three maps, covering 144, 137 and 21
-Go tests respectively (226 distinct tests). The checker rejected earlier
-logs with missing Rails references, a simulated skip and a removed admin
-reset pass. Compare the assertions on both sides before claiming parity.
+At `ff24a984` the [combined check](examples/campfire/README.md#repeat-the-rails-comparison)
+verified 294 distinct Go tests across 21 packages under race with Chromium.
+Use `inventory.rb all GO_TEST_JSON` to check all eleven maps. A truncated
+log, a simulated skip and removal of the TestAdminReset pass each failed
+the check. The final 59 Rails controller cases passed 297 assertions.
+The maps describe differences in the assertions, including whole-page
+caching and masked tokens. Device and provider checks remain separate.
 
 The [fixture comparison list](tools/testlog/testdata/campfire-reference.txt)
 covers all 137 tests outside the required set. The 104 additional fixture

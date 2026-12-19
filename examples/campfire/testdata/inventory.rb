@@ -1,5 +1,6 @@
 # Run with bundle exec ruby -Itest from the pinned Once checkout.
 # Load definitions only. List registered cases, including generated tests.
+# Pass all GO_TEST_JSON to check the union of all mapped Go tests.
 require "digest"
 require "json"
 
@@ -65,7 +66,8 @@ begin
   }
   unknown = cases.map { |file, *| file.split("/")[1] }.uniq - maps.keys
   raise "Unmapped suites: #{unknown.join(', ')}" unless unknown.empty?
-  raise "Unknown suite: #{suite_to_verify}" if suite_to_verify && !maps.key?(suite_to_verify)
+  raise "Unknown suite: #{suite_to_verify}" if suite_to_verify && suite_to_verify != "all" && !maps.key?(suite_to_verify)
+  selected = Set.new
   maps.each do |kind, filename|
     mapped = []
     comparisons = []
@@ -81,9 +83,10 @@ begin
     raise "Missing, duplicate or stale #{kind} cases" unless mapped.sort == expected.sort
     missing = comparisons.uniq - registered
     raise "Missing Go tests: #{missing.join(", ")}" unless missing.empty?
-    verify_run(results, comparisons, packages) if kind == suite_to_verify
+    selected.merge(comparisons) if suite_to_verify == "all" || kind == suite_to_verify
     warn "#{kind} mapped #{mapped.size} cases to #{comparisons.uniq.size} Grail tests"
   end
+  verify_run(results, selected, packages) if suite_to_verify
 
   output = cases.map { |row| row.join("\t") + "\n" }.join
   warn "#{cases.size} tests in #{files.size} files, SHA256 #{Digest::SHA256.hexdigest(output)}"

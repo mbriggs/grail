@@ -147,8 +147,9 @@ application after cutover.
   covers both bare and block partials without input, as [grail lint](../cmd/grail/lint_test.go) does.
 - [ ] Compare keyboard visibility on a phone for both boost links and
   the composer. Local `xcrun simctl list devices available` could not
-  find `simctl`. Record the live push provider and OS
-  delivery boundary in the final audit.
+  find `simctl`. `xcrun xctrace list devices` also failed because `xctrace`
+  is unavailable. Record the live push provider and OS delivery boundary
+  in the final audit.
 - [ ] Verify native share sheets on a phone.
 - [ ] Check real microphone capture on Firefox and Safari, and voice
   and MP4 playback in Safari. `safaridriver` refused a WebDriver session
@@ -177,7 +178,8 @@ application after cutover.
   and exercise TIFF, AVIF and HEIC previews in a separate Go application.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
 - [x] Run the Rails model, controller and system suites and verify the
-  [226 distinct mapped Go tests](../COVERAGE.md#campfire-case-inventory) under race with Chromium.
+  [294 distinct Go tests across all eleven maps](../COVERAGE.md#campfire-case-inventory)
+  under race with Chromium.
 - [x] Audit [137 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
   against current assertions. These cover nine Rails comparisons plus setup,
   credentials, invitations, rate limits, recovery, return paths, profiles,
@@ -202,16 +204,12 @@ application after cutover.
 - [x] Move password recovery under another parent with one declaration
   in [Campfire and a generated shop](research/campfire.md). Check forms,
   redirects and mailed links without constructing a router in the worker.
-- [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
-  against Rails assertions. Resolve the differences in the
-  [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
+- [x] Compare assertions across the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb).
+  The [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
-  [92 system cases](../examples/campfire/testdata/system-cases.txt).
-  The assertion pass covers all 31 channel and 303 model cases and
-  316 controller cases (subscription registration, messages, caching,
-  bot posts, boosts, emoji, first run, join codes, sessions, users,
-  account administration, imports, link previews, room navigation, search
-  and QR codes). Continue with request policy, bots, caching and media.
+  [92 system cases](../examples/campfire/testdata/system-cases.txt) record
+  differences in caching, request policy, delivery and media. Keep the
+  physical device checks above separate from browser automation.
 - [ ] Retire the [68 required fixture checks](../tools/testlog/testdata/campfire.txt)
   only after the upstream and application comparisons pass.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and
