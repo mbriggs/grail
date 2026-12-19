@@ -552,6 +552,24 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 		t.Fatal(err)
 	}
 	const file = "web/products_test.go"
+	if backend == "sqlite" {
+		edit(file, `"net/url"`, `"net/url"
+ "errors"
+ "github.com/mbriggs/grail/record/sqlite"`)
+		edit(file, "client := webtest.New", `
+ cancel:=errors.New("discard import")
+ err=sqlite.TransactionFunc(ctx,db,func(tx *sqlite.Tx)error{
+   in:=domain.ProductInput{Name:"Sample"}
+   product,err:=in.Save(ctx,tx,0)
+   if err!=nil{return err}
+   in.Name="Updated sample"
+   if _,err=in.Save(ctx,tx,product.ID);err!=nil{return err}
+   return cancel
+ })
+ if !errors.Is(err,cancel){t.Fatal("nested product save",err)}
+ if found,err:=domain.Products.Where(domain.Products.Name.Eq("Updated sample")).Exists(ctx,db);err!=nil || found{t.Fatal("rollback",found,err)}
+ client := webtest.New`)
+	}
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
  "example.com/shop/web/controllers"
  "example.com/shop/domain"`)

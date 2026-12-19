@@ -10,7 +10,7 @@ the API page does not count as a guide.
 | Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
 | Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Extend to partial updates, JSON, uploads and translated messages. |
 | Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Add rollback, restore, pending versions and generated type changes. |
-| Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Add preloads, joins, through reads, window reports, conflicts, transaction hooks and concurrent edits. |
+| Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Check nested imports and commit callbacks on both engines. Add preloads, joins, through reads, window reports, conflicts and concurrent edits. |
 | Serve a browser and an API | web, web/webtest | Change a nested route, run inherited filters, negotiate a response, handle errors and preserve headers. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Add key rotation and time expiry. |
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Add SMTP failure and PostgreSQL delivery exercises. |
@@ -160,3 +160,14 @@ The packing guide verifies catalog columns and live view reads in each
 engine. Rails' `activerecord/test/cases/view_test.rb` exercises reads
 through a filtered view. Campfire assigns its chat directory view to
 the consumer in the same way as the shop.
+
+## Reuse scaffold writes inside an import
+
+SQLite's generated `in.Save(ctx, tx, id)` failed to compile on create
+and edit because it required `*sql.DB`. Using `sqlite.DB` matches the
+existing PostgreSQL shape and SQLite inventory's UpdateStock. This
+removes one import and changes no runtime operation for a pool. Nested
+edits use the existing savepoint path. No new helper or generated method.
+TestNewApp exercises both writes and cancels the outer import. The shop
+guide checks that a bad second row discards the first callback, matching
+Rails' transaction tests for transferring callbacks to the parent.

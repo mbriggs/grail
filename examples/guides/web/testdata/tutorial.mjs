@@ -101,6 +101,16 @@ async function tutorial(page) {
     run(root,script)
   }
   checkStockView()
+  const [batch,runBatch,imports,open]=chapter("transactions",4)
+  writeFileSync(join(shop,"domain/import_test.go"),batch)
+  run(shop,runBatch)
+  if (process.env.GRAIL_TEST_URL) {
+    const source=batch.replace(/import \([^]*?\n\)/,imports.trim())
+      .replaceAll("*sqlite.Tx","pgx.Tx").replaceAll("sqlite.","record.")
+      .replace("db := testdb.SQLite(t, database.Migrations)",open.trim())
+    writeFileSync(join(pgshop,"domain/import_test.go"),source)
+    run(pgshop,runBatch,{...process.env,GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL})
+  }
   const [name,partial]=chapter("templates",2)
   assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
   await checkSessions(page,serve)
