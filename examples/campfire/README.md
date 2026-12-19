@@ -446,7 +446,8 @@ Start in [routes.go](web/routes.go) for request handling and
 [bot API](web/controllers/bots/routes.go), which checks bot credentials.
 Direct reads skip browser form protection. A request for an
 [avatar](web/controllers/users/avatars_controller.go) still goes through
-the session filter even though the response allows public caching.
+the session filter. The browser must revalidate the image before reuse.
+After sign-out, even a request with a matching ETag redirects to sign-in.
 
 Each controller binds its public actions explicitly. [FirstRunsController](web/controllers/authentication/first_runs_controller.go) prevents repeat setup.
 [UsersController](web/controllers/authentication/users_controller.go) requires a guest and a valid invitation. Both use

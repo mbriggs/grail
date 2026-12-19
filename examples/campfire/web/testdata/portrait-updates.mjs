@@ -46,6 +46,13 @@ try {
   assert.match(await other.evaluate(async src => (await fetch(src)).text(),initials),/>ABL<\/text>/)
   const second = await upload("assets/app-icon-192.png",192)
   assert.notEqual(first,second)
+  // Leave the HTTP cache intact. A former viewer must return to the
+  // session filter even when the browser has already loaded these URLs.
+  await other.context().clearCookies()
+  for (const src of [initials,second]) {
+    const result = await other.evaluate(async src => (await fetch(src,{redirect:"manual"})).type,src)
+    assert.equal(result,"opaqueredirect")
+  }
 } finally {
   await browser.close()
 }

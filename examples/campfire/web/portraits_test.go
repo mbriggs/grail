@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"html"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -65,7 +66,8 @@ func TestPortrait(t *testing.T) {
 	}
 	old := link()
 	checkPerson(old)
-	webtest.New(t, app, origin).Get(old, 302)
+	guest := webtest.New(t, app, origin)
+	guest.Get(old, 302)
 	client.Get("/users/1/avatar", 404)
 	client.Get(strings.Replace(old, "/users/", "/users/x", 1), 404)
 	matches, err := (chat.UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 1)
@@ -73,12 +75,31 @@ func TestPortrait(t *testing.T) {
 		t.Fatal(matches, err)
 	}
 	client.Get("/users/"+matches.Users[0].Token+"/avatar", 404)
-	response := client.Get(old, 200)
+	checkPrivate := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		res := client.Get(path, 200)
+		tag := res.Header().Get("ETag")
+		if tag == "" || res.Header().Get("Cache-Control") != "private, no-cache" || res.Header().Get("Set-Cookie") != "" {
+			t.Fatal(res.Header())
+		}
+		request := func() *http.Request {
+			req := httptest.NewRequest("GET", path, nil)
+			req.Header.Set("If-None-Match", tag)
+			return req
+		}
+		same := client.Do(request(), 304)
+		if same.Header().Get("Cache-Control") != "private, no-cache" || same.Header().Get("ETag") != tag || same.Body.Len() != 0 {
+			t.Fatal(same.Header())
+		}
+		guest.Do(request(), 302)
+		return res
+	}
+	response := checkPrivate(old)
 	h := response.Header()
 	if h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || h.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("missing SVG response protections", h)
 	}
-	if h.Get("Content-Type") != "image/svg+xml" || !strings.Contains(response.Body.String(), ">AL</text>") || !strings.Contains(response.Body.String(), `fill="#BF7C2A"`) || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" || h.Get("Cache-Control") != "public, max-age=1800, stale-while-revalidate=604800" {
+	if h.Get("Content-Type") != "image/svg+xml" || !strings.Contains(response.Body.String(), ">AL</text>") || !strings.Contains(response.Body.String(), `fill="#BF7C2A"`) {
 		t.Fatal(h, response.Body)
 	}
 	revalidate := func(status int) []byte {
@@ -86,9 +107,6 @@ func TestPortrait(t *testing.T) {
 		req := httptest.NewRequest("GET", old, nil)
 		req.Header.Set("If-None-Match", h.Get("ETag"))
 		return client.Do(req, status).Body.Bytes()
-	}
-	if len(revalidate(304)) != 0 {
-		t.Fatal("304 body")
 	}
 	update := func(edit accounts.ProfileEdit) {
 		t.Helper()
@@ -113,7 +131,7 @@ func TestPortrait(t *testing.T) {
 		if current == old || current == previous || !bytes.Equal(revalidate(200), data) {
 			t.Fatal("stale portrait")
 		}
-		photo := client.Get(current, 200)
+		photo := checkPrivate(current)
 		if photo.Header().Get("Content-Type") != "image/png" || !bytes.Equal(photo.Body.Bytes(), data) {
 			t.Fatal(photo.Header())
 		}
@@ -129,7 +147,7 @@ func TestPortrait(t *testing.T) {
 		t.Fatal(err)
 	}
 	bot, err := os.ReadFile("assets/default-bot-avatar.svg")
-	if err != nil || !bytes.Equal(client.Get(link(), 200).Body.Bytes(), bot) {
+	if err != nil || !bytes.Equal(checkPrivate(link()).Body.Bytes(), bot) {
 		t.Fatal("bot fallback", err)
 	}
 }

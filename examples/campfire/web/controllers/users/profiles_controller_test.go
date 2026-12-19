@@ -21,11 +21,11 @@ func profileClient(t *testing.T) (*webtest.Session, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	private, public := http.NewServeMux(), http.NewServeMux()
-	users.Register(web.NewRoutes(private), public, base, nil, false)
+	private, direct := http.NewServeMux(), http.NewServeMux()
+	users.Register(web.NewRoutes(private), direct, base, nil, false)
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
-	public.Handle("/", forms.Handler(private))
-	return webtest.New(t, public, "http://campfire.example"), token
+	direct.Handle("/", forms.Handler(private))
+	return webtest.New(t, direct, "http://campfire.example"), token
 }
 
 func TestProfileInheritsSession(t *testing.T) {

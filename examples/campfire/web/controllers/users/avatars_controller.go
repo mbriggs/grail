@@ -2,12 +2,13 @@ package users
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"hash/crc32"
 	"io/fs"
+	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -35,9 +36,10 @@ func (c *AvatarsController) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	cache := web.PublicCache{MaxAge: 30 * time.Minute, StaleWhileRevalidate: 7 * 24 * time.Hour}
 	if photo := storage.Preview(p.Data); photo != nil {
-		return cache.Serve(c.Request, p.Data, photo), nil
+		c.Header().Set("Cache-Control", "private, no-cache")
+		c.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(p.Data)))
+		return web.Stream(func(w http.ResponseWriter) { photo(w, c.Request) }), nil
 	}
 	var svg []byte
 	if p.Bot {
@@ -49,7 +51,10 @@ func (c *AvatarsController) Show(ctx context.Context) (web.Response, error) {
 		svg = initials(p)
 	}
 	c.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	return cache.Bytes(c.Request, "image/svg+xml", svg), nil
+	c.Header().Set("X-Content-Type-Options", "nosniff")
+	return web.Stream(func(w http.ResponseWriter) {
+		web.ServePrivate(w, c.Request, "image/svg+xml", svg)
+	}), nil
 }
 
 var avatarColors = [...]string{

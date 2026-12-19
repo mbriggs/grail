@@ -12,13 +12,13 @@ import (
 
 const testNotifications = "test_notifications"
 
-func Register(root web.Routes, public *http.ServeMux, base controllers.ApplicationController, lookup accounts.LookupIP, development bool) {
+func Register(root web.Routes, direct *http.ServeMux, base controllers.ApplicationController, lookup accounts.LookupIP, development bool) {
 	me := root.Scope(paths.Me)
 	me.Resource(paths.Profile, ProfilesController{base, development}.actions())
 	me.Resource(paths.Sidebar, SidebarsController{ApplicationController: base}.actions())
 
 	avatars := AvatarsController{base}.actions()
-	public.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
+	direct.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
 	me.Resource(paths.Avatar, web.Actions{Destroy: avatars.Destroy})
 
 	devices := me.Resources(paths.Subscriptions, "id", PushSubscriptionsController{base, lookup}.actions())
