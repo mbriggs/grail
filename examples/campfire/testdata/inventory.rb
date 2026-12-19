@@ -1,14 +1,11 @@
 # Run with bundle exec ruby -Itest from the pinned Once checkout.
 # Load definitions only. List registered cases, including generated tests.
-# Pass all GO_TEST_JSON to check the union of all mapped Go tests.
+# Pass all GO_TEST_JSON to check a run, or all --requirements for testlog.
 require "digest"
 require "json"
 
-def verify_run(path, tests, packages)
-  remaining = tests.to_set do |test|
-    package, name = test.split(".", 2)
-    ["github.com/mbriggs/grail/#{packages.fetch(package)}", name]
-  end
+def verify_run(path, tests)
+  remaining = tests.dup
   remaining.merge(remaining.map { |package, _| [package, nil] })
   File.foreach(path) do |line|
     event = JSON.parse(line)
@@ -21,7 +18,7 @@ def verify_run(path, tests, packages)
     end
   end
   raise "Missing passes: #{remaining.map { |key| key.compact.join(".") }.join(", ")}" unless remaining.empty?
-  warn "Verified #{tests.uniq.size} mapped Go tests in #{path}"
+  warn "Verified #{tests.size} mapped Go tests in #{path}"
 end
 
 begin
@@ -86,10 +83,20 @@ begin
     selected.merge(comparisons) if suite_to_verify == "all" || kind == suite_to_verify
     warn "#{kind} mapped #{mapped.size} cases to #{comparisons.uniq.size} Grail tests"
   end
-  verify_run(results, selected, packages) if suite_to_verify
-
   output = cases.map { |row| row.join("\t") + "\n" }.join
   warn "#{cases.size} tests in #{files.size} files, SHA256 #{Digest::SHA256.hexdigest(output)}"
+  if suite_to_verify
+    tests = selected.to_set do |test|
+      package, name = test.split(".", 2)
+      ["github.com/mbriggs/grail/#{packages.fetch(package)}", name]
+    end
+    raise "No mapped Go tests" if tests.empty?
+    if results == "--requirements"
+      output = tests.sort.map { |key| key.join(".") + "\n" }.join
+    else
+      verify_run(results, tests)
+    end
+  end
   STDOUT.write(output)
   STDOUT.flush
   exit! 0 # Skip minitest/autorun.

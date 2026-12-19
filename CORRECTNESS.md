@@ -263,6 +263,11 @@ The external run also requires each named target in the [Campfire
 comparison list](tools/testlog/testdata/campfire-reference.txt) to pass on
 every run. Without Playwright it excludes only the browser targets.
 
+Set `GRAIL_CAMPFIRE_ROOT` to a pinned Once checkout to [check the Rails
+case maps](examples/campfire/README.md#repeat-the-rails-comparison) against
+the same Go run. This requires Playwright and the Once test bundle. The
+inventory loads test definitions without running the Rails suite.
+
 Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
 Rails' yarn.lock beside it with

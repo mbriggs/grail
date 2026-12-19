@@ -201,7 +201,7 @@ if [ "$mode" = external ]; then
             missing="$missing $var"
         fi
     done
-    if [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ] && [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
+    if { [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ] || [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; } && [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
         missing="$missing GRAIL_PLAYWRIGHT"
     fi
     if [ -n "$missing" ]; then
@@ -209,6 +209,11 @@ if [ "$mode" = external ]; then
         exit 2
     fi
 
+    if [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; then
+        inventory="$PWD/examples/campfire/testdata/inventory.rb"
+        (cd "$GRAIL_CAMPFIRE_ROOT" && RAILS_ENV=test bundle exec ruby -Itest "$inventory" all --requirements) >"$tmp/campfire"
+        test -s "$tmp/campfire" || { echo "missing Campfire requirements" >&2; exit 1; }
+    fi
     go build -o "$tmp/testlog" ./tools/testlog
     set --
     if [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
@@ -220,6 +225,13 @@ if [ "$mode" = external ]; then
         exit 1
     fi
     "$tmp/testlog" -external -repeat "$repeat" -require "$required" <"$tmp/ext.events"
+    if [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; then
+        "$tmp/testlog" -no-skips -repeat "$repeat" -require "$(cat "$tmp/campfire")" <"$tmp/ext.events" 2>"$tmp/comparison" || {
+            cat "$tmp/comparison" >&2
+            exit 1
+        }
+        echo "Campfire: $(tail -1 "$tmp/comparison")"
+    fi
     exit 0
 fi
 

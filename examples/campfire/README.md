@@ -1190,29 +1190,26 @@ RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb
 ```
 
-To check all eleven maps from Grail’s root, configure the
-[external checks](../../CORRECTNESS.md#running-the-checks), including
-`GRAIL_PLAYWRIGHT`. A direct Go run needs `GRAIL_TEST_URL` for a disposable
-PostgreSQL cluster and the reference paths that `bin/verify` normally sets.
-For sibling checkouts, run the following in Bash or zsh. Select packages
-with tests because Go reports a skip for packages without any tests.
+To check all eleven maps, configure the [external checks](../../CORRECTNESS.md#running-the-checks)
+including `GRAIL_PLAYWRIGHT`. Run this from Grail’s root with the pinned
+Once checkout and its test bundle available.
 
 ```sh
-export GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
-export GRAIL_ACTIVE_SUPPORT_LIB="$GRAIL_RAILS_ROOT/activesupport/lib"
-export GRAIL_SOLID_QUEUE_ROOT="$(cd ../solid_queue && pwd)"
-export GRAIL_SOLID_CACHE_ROOT="$(cd ../solid_cache && pwd)"
-export GRAIL_SOLID_CABLE_ROOT="$(cd ../solid_cable && pwd)"
-events=$(mktemp /tmp/campfire.XXXXXXXX)
-go test -race -count=1 -json -parallel=6 $(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...) > "$events" &&
-  (cd ../once-campfire && RAILS_ENV=test bundle exec ruby -Itest ../grail/examples/campfire/testdata/inventory.rb all "$events" > /dev/null)
+GRAIL_CAMPFIRE_ROOT=../once-campfire bin/verify external
 ```
 
-Inspect `"$events"` for individual results.
-For a focused run, replace `all` with a suite such as `models` or `controllers` and supply its log.
-It requires every mapped test and package to pass and rejects failures
-and skips anywhere in the log. Review the assertions in both applications
-to decide whether the behaviors agree.
+The runner loads the Rails test definitions, checks each case against
+the maps and requires every mapped Go test to pass in each run. It uses
+the same disposable PostgreSQL cluster and browser setup as the other
+external checks. Run the Rails tests separately as above. Compare the
+assertions to decide whether the behaviors agree.
+
+For a focused comparison, run `bundle exec ruby -Itest
+../grail/examples/campfire/testdata/inventory.rb models "$events"`
+from the Once checkout. Supply the absolute path to a `go test -json`
+log containing the mapped tests and their package results. Choose a suite
+such as `models` or `controllers`, or use `all` for the union. This direct
+check rejects every failure and skip, including packages without tests.
 
 For the corresponding [room and search measurements](../../COVERAGE.md#campfire-message-page-costs),
 run `go test ./examples/campfire/web -run '^$' -bench '^BenchmarkMessagePages$' -benchtime=30x -count=5 -benchmem`
