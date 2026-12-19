@@ -2,6 +2,8 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
+		<meta name="color-scheme" content="light dark">
+		<script src="{{ view.Asset("theme.js") }}"></script>
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<title>{{ view.Heading() }} · Grail for Go</title>
 		<meta name="description" content="{{ view.Summary }}">

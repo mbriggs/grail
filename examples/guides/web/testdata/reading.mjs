@@ -1,5 +1,22 @@
 import assert from "node:assert/strict"
 
+// The first paint must have the right theme even before the site module loads.
+async function checkInitialTheme(browser, origin) {
+  const page = await browser.newPage({colorScheme:"dark"})
+  try {
+    await page.route("**/assets/site-*.js", route => route.fulfill({contentType:"text/javascript",body:""}))
+    await page.goto(origin)
+    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    assert.equal(await background(),"rgb(9, 59, 45)","system dark before site.js")
+    await page.evaluate(() => localStorage.setItem("grail-theme","dark"))
+    await page.emulateMedia({colorScheme:"light"})
+    await page.goto(origin+"/guides")
+    assert.equal(await background(),"rgb(9, 59, 45)","saved dark before site.js")
+  } finally {
+    await page.close()
+  }
+}
+
 async function checkAccessibility(page, path, theme) {
   if (!await page.evaluate(()=>Boolean(window.axe))) await page.addScriptTag({path:process.env.GRAIL_AXE})
   const issues=await page.evaluate(async()=>{
@@ -11,6 +28,7 @@ async function checkAccessibility(page, path, theme) {
 
 // Visit every page the site claims is ready to read.
 export async function readSite(browser, origin) {
+  await checkInitialTheme(browser, origin)
   if (process.env.GRAIL_VERIFY_ALL_EXTERNAL==="1") assert.ok(process.env.GRAIL_AXE,"Set GRAIL_AXE to axe.min.js")
   const page = await browser.newPage({colorScheme:"dark"})
   page.setDefaultTimeout(6000)

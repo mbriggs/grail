@@ -1,22 +1,5 @@
 import highlight from "./highlight.min.js"
 
-const theme = document.querySelector("#theme")
-const system = matchMedia("(prefers-color-scheme: dark)")
-function setTheme(dark) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light"
-  theme.setAttribute("aria-pressed", String(dark))
-}
-theme.hidden = false
-let preference
-try { preference = localStorage.getItem("grail-theme") } catch {}
-setTheme(preference ? preference === "dark" : system.matches)
-theme.onclick = () => {
-  setTheme(theme.getAttribute("aria-pressed") !== "true")
-  preference = document.documentElement.dataset.theme
-  try { localStorage.setItem("grail-theme", preference) } catch {}
-}
-system.onchange = () => { if (!preference) setTheme(system.matches) }
-
 const search = document.querySelector("#search")
 const dialog = document.querySelector("dialog")
 const query = dialog.querySelector("input")
