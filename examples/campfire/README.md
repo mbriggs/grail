@@ -1073,6 +1073,7 @@ bin/rails test test/system/sending_messages_test.rb:68:88
 bin/rails test test/system/{sharing_files,uploading_files}_test.rb test/controllers/messages_controller_test.rb:86
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/grail_bell_test.rb
+bundle exec ruby -Itest ../grail/examples/campfire/testdata/grail_share_test.rb
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages.rb
 RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages.rb
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb

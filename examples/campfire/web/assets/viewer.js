@@ -45,15 +45,25 @@ export function shareButton(link, label, type = link.closest("message-file").dat
   button.type = "button"
   button.className = "share-file"
   const icon = link.closest(".lightbox")
-  if (icon) button.classList.add("btn")
+  const caption = icon ? document.createElement("span") : button
+  if (icon) {
+    button.classList.add("btn")
+    button.append(caption)
+  }
+  let ready
   function show(status) {
-    button.ariaLabel = icon && !status ? label : null
-    button.textContent = status || (icon ? "" : label)
+    button.classList.toggle("btn--pulsing", !!ready)
+    if (icon) button.ariaLabel = status || label
+    caption.textContent = status || (icon ? "" : label)
+  }
+  function progress(percent) {
+    show(percent == null ? "Downloading…" : "Downloading… " + percent + "%")
+    button.classList.toggle("indeterminate", percent == null)
+    button.style.setProperty("--progress", percent == null ? "" : percent + "%")
   }
   show()
   link.after(button)
   const lifetime = new AbortController()
-  let ready
   let busy = false
   button.onclick = async () => {
     if (busy) return
@@ -64,10 +74,8 @@ export function shareButton(link, label, type = link.closest("message-file").dat
     try {
       if (!retry) {
         button.ariaBusy = "true"
-        show("Downloading…")
-        const parts = await download(link.href, lifetime.signal, percent => {
-          show("Downloading… " + percent + "%")
-        })
+        progress()
+        const parts = await download(link.href, lifetime.signal, progress)
         file = new File(parts, name, {type})
       }
       if (!button.getClientRects().length) return

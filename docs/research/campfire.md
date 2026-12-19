@@ -28,6 +28,12 @@ has to know the same ordering rule or repeat the same declarations, the
 work has only moved. Include workers that never start an HTTP server when
 checking changes to a public URL.
 
+For each feature, name the code another app could delete if Grail handled
+the common work. Check whether the browser, Go or an existing Grail API
+already does it. If a rule stays in the app, identify the choice that would
+change in another app. Reopen the decision when a second app repeats the
+same workaround.
+
 ## Running the application
 
 | Change | Rails Campfire | Grail cost and decision |
@@ -89,4 +95,5 @@ checking changes to a public URL.
 | Add a custom emoji, mention or link preview | `custom_emojis_helper.rb`, `lib/rails_ext/action_text_attachables.rb`, `app/models/opengraph` | `chat/shortcodes.go`, `chat/mentions.go` and `chat/preview.go` resolve different data. Keep public emoji, membership-bound names and remote metadata distinct. Reuse `richtext` for markup and verify output in cached, edited and live cards. |
 | Follow a redirect from an imported file or a pasted link | `Import::Download` resolves relative locations. `Opengraph::Fetch` requires absolute HTTP URLs. Both call the private network guard at each hop. | Grail's `publichttp.Transport` checks and dials each destination. Campfire gives previews ten seconds including the image check. Imports allow five minutes and relative redirects, suppress referrers and stream into `storage.SpoolUpload`. Keep the two redirect policies with their callers. |
 | Serve a download or a seek within it | `test/controllers/ranged_downloads_test.rb` checks serving directly and handing off to Thruster | Every app serving a file must handle partial GET and HEAD, invalid ranges and interrupted reads. Grail’s `storage.ServeDownload` handles them once. Campfire supplies a reader that checks room access and file identity between chunks. Its database holds the bytes, so there is no disk path to hand off. |
+| Share a file | `web_share_controller.js` and `web-share.css` keep the button steady while downloading and offer a second tap if the browser requires one. | Both [Inventory](../../examples/sqlite/original.go) and [Campfire](../../examples/campfire/web/attachments.go) use Grail’s download rules. Only Campfire opens a share sheet. Its menu and viewer share one `shareButton` in `viewer.js`. Closing either cancels the transfer and discards the pending file. The UI determines how long a retry is available. |
 | Accept a new attachment format | `app/models/message/attachment.rb`, `app/jobs/message/transcode_video_job.rb` | `chat/files.go` owns original bytes and access. `chat/media.go` publishes derivatives and repairs old posts. Keep decoding and download rules in `storage`. As in `config/initializers/max_attachment_size.rb`, browser, bot and import limits come from one setting. Keep `internal/settings` separate from database startup so backup and password recovery can run without chat or valid delivery settings. |

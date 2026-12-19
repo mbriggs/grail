@@ -194,6 +194,37 @@ try {
     for (const button of [close,share]) assert.deepEqual(await colors(button),palette)
   }
   assert.equal(await download.getAttribute("download"),"picture.png")
+  // Hold the second half of a real response until the first half is painted.
+  await download.evaluate(link => {
+    const get = window.fetch
+    window.fetch = async (url, options) => {
+      if (url !== link.href) return get(url, options)
+      window.fetch = get
+      const response = await get(url, options)
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      const half = Math.ceil(bytes.length / 2)
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0,half))
+          window.finishDownload = () => {
+            controller.enqueue(bytes.slice(half))
+            controller.close()
+          }
+        }
+      }), {headers:response.headers})
+    }
+  })
+  const idleBox = await share.boundingBox()
+  await share.click()
+  const halfway = viewer.getByRole("button",{name:"Downloading… 50%"})
+  assert.deepEqual(await halfway.boundingBox(),idleBox)
+  assert.equal(await halfway.evaluate(el => el.style.getPropertyValue("--progress")), "50%")
+  await page.evaluate(() => window.finishDownload())
+  await assertShared("picture.png",icon)
+  await close.click()
+  await page.locator("dialog.lightbox").waitFor({state:"detached"})
+  await picture.click()
+  await share.waitFor()
   let downloads = 0
   await page.route(/\/attachment\?file=[a-f0-9]{32}$/, route => {
     if (route.request().resourceType() !== "fetch") return route.continue()
@@ -202,14 +233,17 @@ try {
     return route.continue()
   })
   await page.setViewportSize({width:320,height:568})
+  const shareBounds = await share.boundingBox()
   await share.click()
   await page.evaluate(()=>window.refuse = "NotAllowedError")
   const failedShare = viewer.getByText("Couldn't share this file")
   const failureBox = await failedShare.boundingBox()
+  assert.deepEqual(await viewer.getByRole("button",{name:"Couldn't share this file"}).boundingBox(),shareBounds)
   if (process.env.ONCE_CAPTURE) await page.screenshot({path:process.env.ONCE_CAPTURE+"viewer-320.png"})
   assert.ok(failureBox.x + failureBox.width < (await close.boundingBox()).x, "Share overlaps Close")
   await failedShare.click()
   await ready.waitFor()
+  assert.deepEqual(await ready.boundingBox(),shareBounds)
   await page.setViewportSize({width:390,height:844})
   await page.evaluate(()=>window.refuse = false)
   await ready.click()
@@ -244,9 +278,19 @@ try {
       await route.continue()
     }, {times:1})
     const pending = page.waitForRequest(req => req.resourceType()==="fetch" && req.url().includes("/attachment?file="))
+    const bounds = await control.boundingBox()
     await control.click()
     const request = await pending
     try {
+      const busy = page.getByRole("button",{name:"Downloading…",exact:true})
+      assert.equal(await busy.getAttribute("aria-busy"), "true")
+      if (control === share) {
+        assert.deepEqual(await busy.boundingBox(),bounds)
+        await page.emulateMedia({reducedMotion:"reduce"})
+        await busy.getByText("Downloading…").waitFor()
+        assert.equal(await busy.evaluate(el => getComputedStyle(el,"::before").animationName),"none")
+        await page.emulateMedia({reducedMotion:"no-preference"})
+      }
       await Promise.all([page.waitForEvent("requestfailed", req => req === request), interrupt()])
     } finally {
       paused.resolve()

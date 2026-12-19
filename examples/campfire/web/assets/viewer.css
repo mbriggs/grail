@@ -37,14 +37,36 @@ message-file :is(.message__attachment, video)[width] {
   top: max(1rem, env(safe-area-inset-top));
   margin: 0; font-size: 1rem;
 }
-.lightbox form .btn:empty {
+.lightbox form .btn {
   width: var(--btn-size); height: var(--btn-size); padding: 0;
 }
-.lightbox .btn:empty::before {
+.lightbox .btn::before {
   content: ""; width: 1.3em; height: 1.3em; background: currentColor;
   mask: var(--icon, url(/assets/remove.svg)) center/contain no-repeat;
 }
 .lightbox .share-file { --icon: url(/assets/share.svg) }
+.lightbox .share-file[aria-busy=true]::before {
+  background: conic-gradient(currentColor var(--progress, 25%), color-mix(in srgb, currentColor 20%, transparent) 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 3px), black calc(100% - 2px), black 99%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox .share-file[aria-busy=true] span { display: none }
+  .lightbox .share-file.indeterminate[aria-busy=true]::before {
+    animation: share-spin 1s linear infinite;
+  }
+}
+.lightbox .share-file span:not(:empty) {
+  position: absolute;
+  top: calc(100% + .5rem);
+  left: 0;
+  width: max-content;
+  max-width: calc(100vw - 7rem);
+  padding: .25em .6em;
+  border-radius: .5em;
+  background: var(--color-text);
+  color: var(--color-text-reversed);
+}
+@keyframes share-spin { to { rotate: 1turn } }
 .lightbox a { --icon: url(/assets/download.svg) }
 .lightbox form a { top: auto; bottom: max(1rem, env(safe-area-inset-bottom)) }
 .lightbox button { max-width: 42vw; overflow-wrap: anywhere }

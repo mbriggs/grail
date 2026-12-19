@@ -6441,6 +6441,10 @@ buttons. At 320px a failed share also overlapped Close. TestBrowserMessageFiles
 caught both and checks that closing the menu aborts a download and clears
 a pending retry. Rails Campfire passed 15 menu, upload and sharing tests
 (85 assertions). Both browsers used a simulated share sheet.
+[Holding a download open](examples/campfire/testdata/grail_share_test.rb)
+kept Share at 42px in Rails. Campfire grew to 150px. Chromium, Firefox
+and WebKit now check fixed bounds at 50%, on failure and on retry, plus
+a visible progress label with reduced motion. Native phone sharing remains open.
 Following Rails Campfire’s `web_share_controller.js`, a second refusal
 shows failure and cancellation restores Share. Chromium caught an
 unlimited retry mutation and verified a fresh download after cancellation.
