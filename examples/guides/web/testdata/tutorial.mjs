@@ -129,6 +129,7 @@ async function tutorial(page) {
   const [name,partial]=chapter("templates",2)
   assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
   await checkSessions(page,serve)
+  checkNestedRoutes()
   const password=await checkPasswordMail(page)
   await checkPortrait(page,serve,password)
   const [sale,saleTest,runSale]=chapter("restocks",3)
@@ -229,6 +230,19 @@ async function withServer(script,visit,cwd,env,detached=false) {
       await done
     }
   }
+}
+
+function checkNestedRoutes() {
+  const [lookup,controller,registration,test,verify]=chapter("nested-routes",5)
+  writeFileSync(join(shop,"domain/review.go"),lookup)
+  writeFileSync(join(shop,"web/controllers/reviews_controller.go"),controller)
+  const path=join(shop,"web/routes.go")
+  const before=readFileSync(path,"utf8")
+  const after=before.replace(/web\.NewRoutes\(mux\)\.Resources\(pathProducts,.*/,registration.trim())
+  assert.notEqual(before,after)
+  writeFileSync(path,after)
+  writeFileSync(join(shop,"web/reviews_test.go"),test)
+  run(shop,verify)
 }
 
 function checkReviews() {
