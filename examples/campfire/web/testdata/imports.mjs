@@ -77,7 +77,21 @@ try {
   await stopped.waitFor({state:"detached"})
   await observer.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})))
   await stopped.waitFor()
-  await page.getByRole("button",{name:"Try again"}).click()
+  // Deliver the broadcast to both tabs before releasing the retry's
+  // redirect. The submitting tab must not reload over its form response.
+  const retry = path + "/1/retry"
+  const network = await context.newCDPSession(page)
+  await network.send("Fetch.enable",{patterns:[{urlPattern:retry,requestStage:"Response"}]})
+  const paused = new Promise(resolve => network.once("Fetch.requestPaused",resolve))
+  const navigation = page.waitForRequest(req => req.isNavigationRequest() && req.url() === path + "/1")
+  const click = page.getByRole("button",{name:"Try again"}).click()
+  const {requestId,responseStatusCode} = await paused
+  assert.equal(responseStatusCode,302)
+  await observer.locator('[data-import-status="running"][data-connected]').waitFor()
+  await network.send("Fetch.continueRequest",{requestId})
+  await click
+  await network.detach()
+  assert.equal((await navigation).redirectedFrom()?.url(),retry)
   await page.getByText(/Reading the export/).waitFor()
   await page.locator("[role=status][data-connected]").waitFor()
   await observer.locator('[data-import-status="running"][data-connected]').waitFor()
