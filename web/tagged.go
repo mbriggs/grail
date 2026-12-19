@@ -103,7 +103,8 @@ func (f *Field) setInitial(value reflect.Value) {
 
 func (f *Field) redisplay(raw []string) {
 	if f.Kind == "checkbox" {
-		f.Checked = len(raw) == 2 && raw[1] == "1"
+		// Edit already recorded any validation error on the form.
+		f.Checked, _ = params.Checkbox(raw)
 		return
 	}
 	f.Value = raw[0]

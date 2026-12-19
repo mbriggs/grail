@@ -327,6 +327,65 @@ func TestCheckbox(t *testing.T) {
 	}
 }
 
+// Campfire settings use the hidden zero and checked one convention.
+// Compare the controls a browser submits and the value each app reads.
+func TestRailsCheckbox(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	const ruby = `
+require "action_view"
+require "action_dispatch"
+require "nokogiri"
+require "json"
+view = ActionView::Base.empty
+setting = Struct.new(:active)
+def controls(markup)
+  Nokogiri::HTML.fragment(markup).css("input").map do |input|
+    [input["type"], input["name"], input["value"], input.key?("checked"), input["autocomplete"]]
+  end
+end
+JSON.parse(STDIN.read).each do |initial, markup, expected|
+  rails = view.checkbox("setting", "active", object: setting.new(initial))
+  fields = controls(rails)
+  abort "#{rails} differs from #{markup}" unless fields == controls(markup)
+  pairs = fields.filter_map { |type, name, value, checked| [name, value] if type == "hidden" || checked }
+  env = Rack::MockRequest.env_for("/", method: "POST", input: URI.encode_www_form(pairs),
+    "CONTENT_TYPE" => "application/x-www-form-urlencoded")
+  actual = ActionDispatch::Request.new(env).POST.fetch(:setting).fetch(:active)
+  abort "expected #{expected}, got #{actual}" unless actual == (expected ? "1" : "0")
+end
+`
+	type setting struct {
+		Active *bool `form:"active" label:"Active"`
+	}
+	bind := web.TaggedForm[setting]("setting")
+	var cases [][3]any
+	for _, initial := range []*bool{nil, new(false), new(true)} {
+		f, _ := bind(nil, "/settings", 0, setting{initial})
+		var b bytes.Buffer
+		if err := renderFields(&b, f, false); err != nil {
+			t.Fatal(err)
+		}
+		values := url.Values{"setting[active]": {"0"}}
+		if f.Fields[0].Checked {
+			values.Add("setting[active]", "1")
+		}
+		edit, next := bind(&http.Request{PostForm: values}, "/settings", 0, setting{})
+		if !edit.Valid(model.Errors[setting]{}) || next.Active == nil {
+			t.Fatal(edit.Issues)
+		}
+		cases = append(cases, [3]any{initial, b.String(), *next.Active})
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	var input bytes.Buffer
+	if err := json.NewEncoder(&input).Encode(cases); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stdin = &input
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+}
+
 func TestDateControl(t *testing.T) {
 	type delivery struct {
 		Day time.Time `db:"day"`

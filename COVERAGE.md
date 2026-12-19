@@ -9276,6 +9276,9 @@ Tagged message inputs passed the composer and upload browser cases.
 Once passed 25 message controller tests (186 assertions). Both selection
 styles ran the same 42 scalar combinations. A fallback to database
 tags let a forged admin checkbox through and failed TestTaggedForm.
+TestRailsCheckbox compared nullable settings with Action View and Action
+Dispatch. TestBrowserTaggedEdit caught a rejected pair of ones rendering
+as checked on retry. A valid check survives a sibling conversion error.
 An independent shop using public guides passed four multipart cases
 including invalid redisplay. Its initial Valid(nil) compile error led
 to a typed empty-errors example in the params guide.

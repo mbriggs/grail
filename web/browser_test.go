@@ -26,11 +26,7 @@ func TestBrowserFormAcrossTabs(t *testing.T) {
 		fmt.Fprintf(w, `<form method="post"><input name="authenticity_token" value="%s"><button>Save</button></form>`, web.Token(r))
 	})))
 	defer app.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	if out, err := exec.CommandContext(ctx, "node", "testdata/forms.mjs", app.URL).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runFormBrowser(t, "forms", app.URL)
 }
 
 func TestBrowserTextArea(t *testing.T) {
@@ -63,9 +59,51 @@ func TestBrowserTextArea(t *testing.T) {
 		fmt.Fprint(w, "<button>Save</button></form>")
 	})))
 	defer app.Close()
+	runFormBrowser(t, "textarea", app.URL)
+}
+
+func TestBrowserTaggedEdit(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	type item struct {
+		Quantity int32 `form:"quantity" label:"Quantity"`
+		Active   bool  `form:"active" label:"Active"`
+	}
+	bind := web.TaggedForm[item]("item")
+	old := item{Quantity: 4}
+	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var submission *http.Request
+		if r.Method == http.MethodPatch {
+			submission = r
+		}
+		form, next := bind(submission, "/items", 2, old)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if !form.Valid(model.Errors[item]{}) {
+			if next != old {
+				t.Errorf("rejected edit changed item to %+v", next)
+			}
+			w.WriteHeader(http.StatusUnprocessableEntity)
+		} else if submission != nil {
+			fmt.Fprintf(w, "<output>%d %t</output>", next.Quantity, next.Active)
+			return
+		}
+		fmt.Fprintf(w, `<form method="post" action="%s" enctype="multipart/form-data">`, form.Action)
+		if err := tokenField(w, web.Token(r)); err != nil {
+			t.Error(err)
+		}
+		if err := renderFields(w, form, true); err != nil {
+			t.Error(err)
+		}
+		fmt.Fprint(w, "<button>Save</button></form>")
+	})))
+	defer app.Close()
+	runFormBrowser(t, "tagged-edit", app.URL)
+}
+
+func runFormBrowser(t *testing.T, script, url string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "node", "testdata/textarea.mjs", app.URL).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "node", "testdata/"+script+".mjs", url).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

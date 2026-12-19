@@ -44,6 +44,7 @@ func TestTaggedEdit(t *testing.T) {
 		{"nested", url.Values{"item[name][]": {"Tea"}}, "item[photo]", false},
 		{"duplicate", url.Values{"item[quantity]": {"3", "4"}}, "", false},
 		{"checkbox", url.Values{"item[active]": {"1"}}, "", false},
+		{"bad fallback", url.Values{"item[active]": {"1", "1"}}, "", false},
 		{"redisplay", url.Values{"item[listed]": {"oops"}, "item[name]": {"Coffee"}, "item[quantity]": {"42x"}}, "item[photo]", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,6 +63,9 @@ func TestTaggedEdit(t *testing.T) {
 			}
 			if tc.name == "checked" && (!next.Active || !form.Fields[2].Checked || next.Photo == nil || *next.Quantity != 42) {
 				t.Fatal(next)
+			}
+			if tc.name == "bad fallback" && form.Fields[2].Checked {
+				t.Error("invalid pair redisplayed as checked")
 			}
 			if tc.name == "redisplay" {
 				var domain model.Errors[item]
