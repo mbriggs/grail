@@ -161,7 +161,15 @@ try {
   await boost.press("Escape")
   assert.equal(await boost.inputValue(),":campfire: :")
   assert.equal(await boost.getAttribute("aria-activedescendant"),null)
-  // A scripted completion can bypass the browser's maxlength check.
+  // maxlength would silently truncate 16 Unicode code points to eight here.
+  const fires = "🔥".repeat(16)
+  await boost.clear()
+  await tab.keyboard.insertText(fires)
+  assert.equal(await boost.inputValue(), fires)
+  assert.ok(await boost.evaluate(input => input.checkValidity()))
+  await tab.keyboard.insertText("!")
+  assert.equal(await boost.evaluate(input => input.checkValidity()),false)
+  // Scripted emoji completions must obey the same limit.
   for (const [prefix,valid] of [["Great :ca",true],["Longer :ca",false]]) {
     await boost.fill(prefix)
     await option.waitFor()
@@ -354,13 +362,14 @@ try {
   await observed.getByRole("link",{name:"Cancel"}).tap()
   await boostDraft.waitFor({state:"detached"})
   await typeWhileLoading(inlineBoost, async draft => {
-    await draft.fill("Great")
+    await reader.keyboard.insertText(fires)
+    assert.equal(await draft.inputValue(), fires)
     await phoneEditor.tap()
     await reader.keyboard.type("New")
   }, phoneEditor)
   await reader.keyboard.type(" message")
   assert.equal(await phoneEditor.innerText(),"New message")
-  assert.equal(await boostDraft.inputValue(),"Great")
+  assert.equal(await boostDraft.inputValue(),fires)
   await observed.getByRole("link",{name:"Cancel"}).tap()
   await boostDraft.waitFor({state:"detached"})
   await observed.locator(".boost-content").tap()

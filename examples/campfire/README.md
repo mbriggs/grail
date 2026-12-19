@@ -743,8 +743,9 @@ Open **Message options** (•••) in a room to react, copy a link or
 reply to text. Authors and administrators can edit from the same menu.
 For files, the menu offers a download and, on supported devices, sharing.
 
-Choose **New boost** (+) for up to 16 characters. Start with a non-space
-character. A custom emoji counts as its full name including both colons.
+Choose **New boost** (+) for up to 16 Unicode code points. Start with a
+non-space character. Each 🔥 counts as one. Some emoji combine several
+code points. A custom emoji counts as its full name including both colons.
 If someone has already reacted, choose **Add a boost** beside the reactions in the room or in
 search results. Type `:` to find an emoji. Up and Down stop at the
 first and last suggestions. Enter or Tab inserts the selection.

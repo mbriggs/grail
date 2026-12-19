@@ -19,7 +19,6 @@ document.addEventListener("click", event => {
   const draft = document.createElement("input")
   draft.className = "boost-draft"
   draft.setAttribute("aria-label", "Add a boost")
-  draft.maxLength = 16
   draft.autocomplete = "off"
   draft.setAttribute("autocorrect", "off")
   draft.addEventListener("compositionstart", () => draft.dataset.composing = "")
