@@ -147,10 +147,17 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/receiving_test.go"),dockTest)
   run(shop,runDock)
   const [notes,runNotes]=chapter("notes",2)
+  const [push,runPush]=chapter("push",2)
+  const [feed,feedTest,runFeed]=chapter("supplier",3)
   const [report,runReport]=chapter("reporting",2)
   for (const app of process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]) {
     writeFileSync(join(app,"domain/note_test.go"),notes)
     run(app,runNotes)
+    writeFileSync(join(app,"domain/push_test.go"),push)
+    run(app,runPush)
+    writeFileSync(join(app,"domain/feed.go"),feed)
+    writeFileSync(join(app,"domain/feed_test.go"),feedTest)
+    run(app,runFeed)
     writeFileSync(join(app,"web/reporting_test.go"),report)
     run(app,runReport)
   }
