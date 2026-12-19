@@ -105,7 +105,7 @@ func (h history) destination(ctx context.Context, tx *sqlite.Tx, r imports.Room)
 	if err != nil {
 		return 0, err
 	}
-	return room.ID, change.applyMembers(ctx, tx, room.ID)
+	return room.ID, change.grantMembers(ctx, tx, room.ID)
 }
 
 func (h history) slackRoom(ctx context.Context, tx *sqlite.Tx, r imports.Room, change *RoomChange) error {

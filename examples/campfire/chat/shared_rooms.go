@@ -257,11 +257,7 @@ func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64)
 				return existing, err
 			}
 		}
-		room, err := change.write(ctx, tx, user, id)
-		if err != nil {
-			return Room{}, err
-		}
-		return room, change.revise(ctx, tx, room.ID)
+		return change.write(ctx, tx, user, id)
 	})
 }
 
@@ -281,33 +277,48 @@ func (change RoomChange) directFor(ctx context.Context, db sqlite.DB, user int64
 }
 
 func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int64) (Room, error) {
+	var room Room
+	var previous RoomSettings
+	var err error
 	if id == 0 {
 		if change.Type != Direct {
 			if err := accounts.CheckRoomCreation(ctx, tx, user); err != nil {
 				return Room{}, err
 			}
 		}
-		return Rooms.Create(ctx, tx, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name), Rooms.CreatorID.Set(user), Rooms.UpdatedAt.Set(time.Now().UnixMicro()))
+		room, err = Rooms.Create(ctx, tx, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name), Rooms.CreatorID.Set(user), Rooms.UpdatedAt.Set(time.Now().UnixMicro()))
+	} else {
+		previous, err = editAccess(ctx, tx, user, id, change.Type)
+		if err != nil {
+			return Room{}, err
+		}
+		if !previous.CanAdminister {
+			return Room{}, accounts.ErrForbidden
+		}
+		room, err = Rooms.Update(ctx, tx, id, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name))
 	}
-	room, err := editAccess(ctx, tx, user, id, change.Type)
 	if err != nil {
 		return Room{}, err
 	}
-	if !room.CanAdminister {
-		return Room{}, accounts.ErrForbidden
-	}
-	return Rooms.Update(ctx, tx, id, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name))
+	return room, change.revise(ctx, tx, room.ID, previous.Type)
 }
 
-func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) error {
+func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64, previous string) error {
+	// Grant everyone access when the room becomes open, never on a rename.
+	if previous != Open || change.Type != Open {
+		if err := change.grantMembers(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	var revoked []int64
+	if previous != "" && change.Type == Closed {
+		var err error
+		revoked, err = revokeMembers(ctx, tx, id, change.Users)
+		if err != nil {
+			return err
+		}
+	}
 	members := Memberships.Where(Memberships.RoomID.Eq(id))
-	before, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members))
-	if err != nil {
-		return err
-	}
-	if err := change.applyMembers(ctx, tx, id); err != nil {
-		return err
-	}
 	// A ban retains memberships. Count only active grantees so a stale
 	// selection fails even when the banned user was already a member.
 	if change.Type != Open {
@@ -324,35 +335,45 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64) er
 			return ErrRoomInput
 		}
 	}
-	return refreshDirectories(ctx, tx, before, after)
+	return refreshDirectories(ctx, tx, revoked, after)
 }
 
-func refreshDirectories(ctx context.Context, tx *sqlite.Tx, before, after []int64) error {
-	// Only notify former and current members. The payload carries no room data.
-	users := map[int64]bool{}
-	for _, user := range before {
-		users[user] = false
+// Use the deleted rows as the disconnect list, including users whose
+// accounts are no longer active. A room deletion keeps nobody.
+func revokeMembers(ctx context.Context, tx *sqlite.Tx, id int64, keep []int64) ([]int64, error) {
+	query := "DELETE FROM memberships WHERE room_id=?"
+	args := []any{id}
+	if len(keep) != 0 {
+		query += " AND user_id NOT IN (SELECT value FROM json_each(?))"
+		args = append(args, sqlite.JSON(keep))
 	}
-	for _, user := range after {
-		users[user] = true
-	}
-	batch := make([]cable.Broadcast, 0, len(users))
-	for user, retained := range users {
+	return sqlite.Collect(ctx, tx, query+" RETURNING user_id", args, scanID)
+}
+
+func scanID(row sqlite.Row) (int64, error) {
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+func refreshDirectories(ctx context.Context, tx *sqlite.Tx, revoked, current []int64) error {
+	batch := make([]cable.Broadcast, 0, len(current)+2*len(revoked))
+	for _, user := range current {
 		batch = append(batch, directoryRefresh(user))
-		if !retained {
-			command, err := accounts.RemoteUser(user).DisconnectCommand(true)
-			if err != nil {
-				return err
-			}
-			batch = append(batch, command)
+	}
+	for _, user := range revoked {
+		command, err := accounts.RemoteUser(user).DisconnectCommand(true)
+		if err != nil {
+			return err
 		}
+		batch = append(batch, directoryRefresh(user), command)
 	}
 	return (cable.SQLite{DB: tx}).BroadcastBatch(ctx, batch)
 }
 
 func (r Room) Shared() bool { return r.Type == Open || r.Type == Closed }
 
-func (change RoomChange) applyMembers(ctx context.Context, tx *sqlite.Tx, id int64) error {
+func (change RoomChange) grantMembers(ctx context.Context, tx *sqlite.Tx, id int64) error {
 	grant := `INSERT INTO memberships(room_id,user_id,involvement)
  SELECT ?,id,? FROM ` + change.memberSource() + ` WHERE `
 	const keep = " ON CONFLICT(room_id,user_id) DO NOTHING"
@@ -366,8 +387,5 @@ func (change RoomChange) applyMembers(ctx context.Context, tx *sqlite.Tx, id int
 		involvement = "everything"
 	}
 	_, err := tx.ExecContext(ctx, grant+"id IN (SELECT value FROM json_each(?))"+keep, id, involvement, members)
-	if err == nil && change.Type == Closed {
-		_, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE room_id=? AND user_id NOT IN (SELECT value FROM json_each(?))`, id, members)
-	}
 	return err
 }

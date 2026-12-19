@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -16,7 +17,7 @@ import (
 // User 1 is the administrator, 2 created the room and 3 is an ordinary
 // member. Bits 0..2 represent membership independently of the SQL queries.
 // Include missing creators, stale open memberships and administrators
-// outside the room. Target 0 means open to everyone.
+// outside the room. Target 0 requests an open room.
 func TestRoomMatrix(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
@@ -69,11 +70,14 @@ func checkRoomChange(t *testing.T, db *sql.DB, kind string, start, actor, target
 		wantErr = sql.ErrNoRows
 	case actor == 3:
 		wantErr = accounts.ErrForbidden
+	case target == 0 && kind == chat.Open:
+		// Renaming an open room preserves even an incomplete membership.
 	case target == 0:
 		wantType, want = chat.Open, 7
 	default:
 		wantType, want = chat.Closed, target
 	}
+	before := roomHeads(t, db)
 	_, err := change.Save(t.Context(), db, int64(actor), 1)
 	var got int
 	var gotType string
@@ -84,4 +88,42 @@ func checkRoomChange(t *testing.T, db *sql.DB, kind string, start, actor, target
 	if !errors.Is(err, wantErr) || got != want || gotType != wantType {
 		t.Fatalf("got %03b %s %v, want %03b %s %v", got, gotType, err, want, wantType, wantErr)
 	}
+	expected := before
+	if wantErr == nil {
+		for i := range expected {
+			if (start|want)&(1<<i) != 0 {
+				expected[i].refresh++
+			}
+			if (start&^want)&(1<<i) != 0 {
+				expected[i].disconnect++
+			}
+		}
+	}
+	if after := roomHeads(t, db); after != expected {
+		t.Fatalf("delivery positions %+v, want %+v (before %+v)", after, expected, before)
+	}
+}
+
+type roomDelivery struct{ refresh, disconnect int64 }
+
+func roomHeads(t *testing.T, db *sql.DB) [3]roomDelivery {
+	t.Helper()
+	log := cable.SQLite{DB: db}
+	head := func(topic string) int64 {
+		pos, err := log.Head(t.Context(), topic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pos
+	}
+	var heads [3]roomDelivery
+	for i := range heads {
+		user := int64(i + 1)
+		command, err := accounts.RemoteUser(user).DisconnectCommand(true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		heads[i] = roomDelivery{head(chat.DirectoryTopic(user)), head(command.Topic)}
+	}
+	return heads
 }

@@ -27,15 +27,11 @@ func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace stri
 				return err
 			}
 		}
-		members := Memberships.Where(Memberships.RoomID.Eq(id))
-		before, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members))
+		revoked, err := revokeMembers(ctx, tx, id, nil)
 		if err != nil {
 			return err
 		}
-		if _, err := members.DeleteAll(ctx, tx); err != nil {
-			return err
-		}
-		if err := refreshDirectories(ctx, tx, before, nil); err != nil {
+		if err := refreshDirectories(ctx, tx, revoked, nil); err != nil {
 			return err
 		}
 		return deletions.Enqueue(ctx, tx, id)

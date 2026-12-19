@@ -218,6 +218,26 @@ func TestRoomBroadcasts(t *testing.T) {
 	// A removed member needs one refresh to drop the old sidebar entry.
 	save(creator, "PUT", "/rooms/closeds/2", "Restricted", "/rooms/2", all, "1", "2")
 	save(creator, "PUT", "/rooms/closeds/2", "Renamed", "/rooms/2", [3]int64{1, 1, 0}, "1", "2")
+
+	// Lifting a ban doesn't add memberships for rooms created during it.
+	// Only a transition to open grants everyone access again.
+	if err := accounts.SetBan(ctx, db, 1, 3, true); err != nil {
+		t.Fatal(err)
+	}
+	original := [3]int64{1, 1, 0}
+	save(admin, "POST", "/rooms/opens", "New", "/rooms/4", original)
+	if err := accounts.SetBan(ctx, db, 1, 3, false); err != nil {
+		t.Fatal(err)
+	}
+	save(admin, "PATCH", "/rooms/opens/4", "New name", "/rooms/4", original)
+	if _, err := chat.RoomFor(ctx, db, 3, 4); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("renaming granted a new membership: %v", err)
+	}
+	save(admin, "PATCH", "/rooms/closeds/4", "Closed", "/rooms/4", original, "1", "2")
+	save(admin, "PATCH", "/rooms/opens/4", "Open again", "/rooms/4", all)
+	if _, err := chat.RoomFor(ctx, db, 3, 4); err != nil {
+		t.Fatalf("reopening missed an active user: %v", err)
+	}
 }
 
 func TestStalePingSelection(t *testing.T) {

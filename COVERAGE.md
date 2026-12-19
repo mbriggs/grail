@@ -5764,9 +5764,9 @@ after and broadcasts in one statement. Later measurements cover
 [SQL per room visit](docs/research/builds.md#campfire-cutover) and
 [delivery to up to 128 readers](docs/research/campfire.md#conversations).
 
-[The room matrix](examples/campfire/chat/room_matrix_test.go) compares
-504 writes with a three-bit membership model. It crosses three room
-types, seven starting sets, three actors and eight proposed changes.
+[The room matrix](examples/campfire/chat/room_matrix_test.go) checks
+membership, sidebar refreshes and disconnects for 504 writes across three
+room types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/campfire/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
