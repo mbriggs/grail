@@ -5870,8 +5870,16 @@ registered cases in 146 files and the named Grail tests.
 
 Rails passed 303 model tests (944 assertions), 375 controller tests
 (1,938 assertions) and 92 system tests (694 assertions) without skips.
-At `ff24a984` the [combined check](examples/campfire/README.md#repeat-the-rails-comparison)
-verified 294 distinct Go tests across 21 packages under race with Chromium.
+At `692b3384` the [combined check](examples/campfire/README.md#repeat-the-rails-comparison)
+verified 310 distinct Go tests across 21 packages under race with Chromium.
+The rehearsal excluded the PostgreSQL prototype packages, their 68 required
+checks and their joint browser reference in a temporary verifier build.
+All 1,043 remaining required checks passed. The verifier counted 71 Playwright
+and 158 Rails comparisons, including PostgreSQL stream revocation and
+SQLite room resubscription. Replaying the same log through `testlog -no-skips`
+with the union of both comparison lists’ targets required all 251 distinct
+tests to pass. Removing the stream revocation pass failed that replay.
+
 Use `inventory.rb all GO_TEST_JSON` to check all eleven maps. A truncated
 log, a simulated skip and removal of the TestAdminReset pass each failed
 the check. The final 59 Rails controller cases passed 297 assertions.
