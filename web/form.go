@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/internal/formkey"
@@ -34,6 +35,23 @@ func (p Paths) Form(id int64) FormTarget {
 		return FormTarget{Action: string(p)}
 	}
 	return FormTarget{ID: id, Action: p.Show(id)}
+}
+
+// EditorPath returns the resource's new or edit URL, preserving the action's
+// query and fragment. An invalid local action returns an empty string.
+func (f FormTarget) EditorPath() string {
+	if !LocalPath(f.Action) {
+		return ""
+	}
+	path, tail := f.Action, ""
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path, tail = path[:i], path[i:]
+	}
+	path = strings.TrimSuffix(path, "/")
+	if f.ID == 0 {
+		return newPath(path) + tail
+	}
+	return editPath(path) + tail
 }
 
 // Form retains raw values independently of the model's parsed input.

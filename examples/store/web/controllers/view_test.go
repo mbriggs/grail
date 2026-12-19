@@ -47,6 +47,10 @@ func TestEditorBlock(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
+						// A new form has no product zero to reload.
+						if id == 0 && stale {
+							want = template.HTML(strings.Replace(string(want), `href="/products/0/edit"`, `href="/products/new"`, 1))
+						}
 						// The wrapper now emits PATCH next to the token, ahead of the version.
 						if id != 0 {
 							old := `<input type="hidden" name="version" value="23">` + "\n\t" + `<input type="hidden" name="_method" value="PATCH">`

@@ -199,6 +199,12 @@ For custom controls, embed `web.FormTarget` in the page data and set
 uses `view.FormFor(data).WithFiles()` for both create and update.
 Use `view.Submission(path, method)` for other actions such as deletion.
 
+Use `form.EditorPath()` to link back to a resource editor. It returns
+`/products/new` for a new product and `/products/7/edit` for product 7.
+It preserves the query and fragment on the form action. [Stockroom](../examples/store/web/views/products/_editor.html.grail)
+sets the locale on the action once, so a reload after a conflict keeps
+the same language. For a different collection, use `other.Form(id).EditorPath()`.
+
 In a `.html.grail` view, let `field.Control()` render the input or
 textarea. The [scaffold partial](../cmd/grail/scaffold/fields.html.tmpl)
 keeps labels, layout and error text in the application.

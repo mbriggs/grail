@@ -99,10 +99,7 @@ func (c *BotsController) save(ctx context.Context, id int64) (web.Response, erro
 		return web.Head(400), nil
 	}
 	edit := input.BotEdit
-	path := c.Paths.New()
-	if id != 0 {
-		path = c.Paths.Edit(id)
-	}
+	path := c.Paths.Form(id).EditorPath()
 	if response, err := c.ReadAvatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
 		return response, err
 	}

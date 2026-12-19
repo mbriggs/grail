@@ -3,7 +3,7 @@
 {% render "panel", view.FormFor(data.Form) do %}
 	{% if data.Version != "" %}<input type="hidden" name="version" value="{{ data.Version }}">{% end %}
 	{% render "fields", data.Form %}
-	{% if view.Alert != "" %}<a href="{{ view.ReloadPath }}">{{ view.Reload }}</a>{% else %}
+	{% if view.Alert != "" %}<a href="{{ data.Form.EditorPath() }}">{{ view.Reload }}</a>{% else %}
 		<div class="actions"><button>{{ view.Submit }}</button>
 			<a class="button secondary" href="{% if data.Form.ID != 0 %}{{ view.Paths.Show(data.Form.ID) }}{% else %}{{ view.Paths }}{% end %}">{{ view.Cancel }}</a></div>
 	{% end %}{% end %}

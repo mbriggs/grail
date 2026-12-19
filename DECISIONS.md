@@ -3903,6 +3903,23 @@ and 9,250. Rejected creates held at 330 allocations and grew from
 `TestControllerSubmissions` and `TestEditorBlock`. Chromium exercised
 Campfire's custom editors and generated PostgreSQL and SQLite shops.
 
+`FormTarget.EditorPath()` uses the same identity for the return link.
+Rails Campfire names the new and edit routes separately in its bot rescue
+handlers and four open/closed room templates. Grail had two copies of
+`if id != 0` to choose the link. Both now call `paths.Form(id).EditorPath()`.
+Stockroom uses `data.Form.EditorPath()` and drops the reload field and
+second locale assignment. The caller still chooses the collection.
+
+Against `db3d89a0`, this optional method removes 12 application lines,
+adds 18 framework lines and 30 test lines, and changes no generated code
+or queries. Three alternating warm Stockroom controller rebuilds on Go
+1.27.5 arm64 took 1.10 and 1.11 s median. The archive grew 12,752 bytes.
+The stale editor partial went from 245 allocations and 9,978 bytes to
+249 and 10,082. Dropping the query broke `TestEditorPath` and the
+PostgreSQL `TestRegionalEditor`. The 32 editor comparisons now expect
+`/products/new` for a new form with an alert, fixing the old link to
+`/products/0/edit`.
+
 ### D144. Close SQLite results before the next query
 
 Rails’ SQLite adapter reads a result and releases the statement in

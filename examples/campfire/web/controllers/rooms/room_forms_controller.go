@@ -102,10 +102,7 @@ func (c *RoomFormsController) Form(ctx context.Context) (roomForm, error) {
 		if form.Open {
 			other = helpers.RoomForms(chat.Closed)
 		}
-		form.SwitchPath = other.New()
-		if id != 0 {
-			form.SwitchPath = other.Edit(id)
-		}
+		form.SwitchPath = other.Form(id).EditorPath()
 	}
 	return form, nil
 }

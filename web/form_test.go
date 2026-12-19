@@ -239,6 +239,32 @@ func TestBoundForm(t *testing.T) {
 	}
 }
 
+func TestEditorPath(t *testing.T) {
+	const items web.Paths = "/shops/blue%20sky/items"
+	for _, tc := range []struct {
+		target web.FormTarget
+		want   string
+	}{
+		{items.Form(0), "/shops/blue%20sky/items/new"},
+		{items.Form(7), "/shops/blue%20sky/items/7/edit"},
+		{web.FormTarget{Action: "/"}, "/new"},
+		{web.FormTarget{Action: "/items/"}, "/items/new"},
+	} {
+		for _, tail := range []string{"", "?next=%2Fitems&tag=a+b#name", "#name?label"} {
+			f := tc.target
+			f.Action += tail
+			if got := f.EditorPath(); got != tc.want+tail {
+				t.Errorf("%q: got %q, want %q", f.Action, got, tc.want+tail)
+			}
+		}
+	}
+	for _, action := range rejected {
+		if got := (web.FormTarget{Action: action}).EditorPath(); got != "" {
+			t.Errorf("invalid action %q gave %q", action, got)
+		}
+	}
+}
+
 func TestControllerSubmissions(t *testing.T) {
 	if got, err := new(web.Controller).FormFor(web.Paths("/items").Form(7)); err == nil || got != (web.Submission{}) {
 		t.Fatal("accepted a resource form without a token")

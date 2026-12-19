@@ -16,7 +16,7 @@ import (
 
 type ProductsController struct {
 	ApplicationController
-	Submit, Cancel, Reload, ReloadPath string
+	Submit, Cancel, Reload string
 }
 
 type productIndex struct {
@@ -209,14 +209,8 @@ func (c *ProductsController) prepareEditor(p *productEditor) {
 	if p.Form.ID != 0 {
 		c.Title, c.Submit = c.Copy.Text("Edit product"), c.Copy.Text("Save changes")
 	}
-	if c.Alert != "" {
-		c.ReloadPath = c.Paths.Edit(p.Form.ID)
-	}
 	if !c.Copy.French() {
 		return
-	}
-	if c.Alert != "" {
-		c.ReloadPath += "?locale=fr-CA"
 	}
 	p.Form.Action += "?locale=fr-CA"
 	p.Form.Localize(c.Copy.ProductError)
