@@ -8,7 +8,6 @@ import (
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/storage/webp"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -82,14 +81,14 @@ func (c *ApplicationController) avatar(file *multipart.FileHeader, dst *[]byte, 
 	if file == nil {
 		return nil, nil
 	}
-	if file.Size > 1<<20 {
+	if file.Size > accounts.AvatarLimit {
 		return c.redirectAlert(target, invalid)
 	}
 	data, err := web.ReadUpload(file)
 	if err != nil {
 		return nil, err
 	}
-	*dst, err = webp.Thumbnail(c.Request.Context(), data, 512, 512)
+	*dst, err = accounts.PrepareAvatar(c.Request.Context(), data)
 	if err != nil {
 		return nil, err
 	}

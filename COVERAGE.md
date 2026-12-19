@@ -5746,6 +5746,12 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Rails passed 47 setup, avatar, emoji and attachment cases (146 assertions).
+The three focused Go runs passed under race, including Chromium account
+settings, bot editing and emoji retries. TestEmojiPicker checks the rendered
+limit and order. TestImportAvatarSize checks the one MiB boundary and
+portrait dimensions alongside TestAvatarVariants for landscape uploads.
+
 Record and response caching passed 9 Rails cases (37 assertions) and
 10 Go tests under race. TestLateMessageCard publishes the old render
 after a foreign edit has warmed the new card. Omitting the body from

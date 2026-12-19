@@ -786,6 +786,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestUnreadableMessage
 github.com/mbriggs/grail/examples/campfire/web.TestMessageEditRollback
 github.com/mbriggs/grail/examples/campfire/web.TestTurboChangeRenderFailure
 github.com/mbriggs/grail/examples/campfire/web.TestCustomEmoji
+github.com/mbriggs/grail/examples/campfire/web.TestEmojiPicker
 github.com/mbriggs/grail/examples/campfire/web.TestEmojiNameRace
 github.com/mbriggs/grail/examples/campfire/web.TestInstallHelp
 github.com/mbriggs/grail/examples/campfire/web.TestNotificationHelp
@@ -1059,6 +1060,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestStalledImport
 github.com/mbriggs/grail/examples/campfire/chat.TestImportFailures
 github.com/mbriggs/grail/examples/campfire/chat.TestWaitingImport
 github.com/mbriggs/grail/examples/campfire/chat.TestImportAvatar
+github.com/mbriggs/grail/examples/campfire/chat.TestImportAvatarSize
 github.com/mbriggs/grail/examples/campfire/web.TestImportAdministration
 github.com/mbriggs/grail/examples/campfire/web.TestImportUpload
 github.com/mbriggs/grail/examples/campfire/web.TestOverlappingImports

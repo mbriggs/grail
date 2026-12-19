@@ -4,9 +4,9 @@ import (
 	"context"
 	"io"
 
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/storage/webp"
 )
 
 type importPhoto struct{ channel, url string }
@@ -75,8 +75,7 @@ func (h history) avatars(ctx context.Context, photos importPhotos) error {
 }
 
 func (h history) thumbnail(ctx context.Context, photo importPhoto) ([]byte, error) {
-	// Use the same input and output bounds as profile uploads.
-	file, err := h.download(ctx, photo.channel, imports.File{Name: "avatar", URL: photo.url}, 1<<20)
+	file, err := h.download(ctx, photo.channel, imports.File{Name: "avatar", URL: photo.url}, accounts.AvatarLimit)
 	if err != nil || file == nil {
 		return nil, err
 	}
@@ -85,7 +84,7 @@ func (h history) thumbnail(ctx context.Context, photo importPhoto) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	return webp.Thumbnail(ctx, data, 512, 512)
+	return accounts.PrepareAvatar(ctx, data)
 }
 
 func (h history) attachPhoto(ctx context.Context, id int64, key string, photo importPhoto) error {

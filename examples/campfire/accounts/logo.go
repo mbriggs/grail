@@ -11,6 +11,8 @@ import (
 	"github.com/mbriggs/grail/storage"
 )
 
+const LogoLimit = 1 << 20
+
 func LogoImage(ctx context.Context, db *sql.DB, small bool) ([]byte, error) {
 	column := Logos.Large
 	if small {

@@ -9,9 +9,21 @@ import (
 
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/storage/webp"
 )
 
 const avatarPurpose = "user/avatar"
+
+// AvatarLimit bounds the original upload or download, before decoding.
+const AvatarLimit = 1 << 20
+
+// PrepareAvatar returns a WebP portrait or nil for an unusable source.
+func PrepareAvatar(ctx context.Context, data []byte) ([]byte, error) {
+	if len(data) > AvatarLimit {
+		return nil, nil
+	}
+	return webp.Thumbnail(ctx, data, 512, 512)
+}
 
 // Preload only version metadata. A room may contain hundreds of reactions
 // by the same people, each with a 512px image.

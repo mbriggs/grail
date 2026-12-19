@@ -98,7 +98,7 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 				return web.Head(400), nil
 			}
 		}
-		file, ok := web.SingleFile(r, "account[logo]", 1<<20)
+		file, ok := web.SingleFile(r, "account[logo]", accounts.LogoLimit)
 		if !ok {
 			return c.redirectAlert("/account/edit", accounts.ErrLogo.Error())
 		}

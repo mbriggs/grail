@@ -144,6 +144,30 @@ func TestCustomEmoji(t *testing.T) {
 	}
 }
 
+func TestEmojiPicker(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	if _, err := db.Exec(`INSERT INTO custom_emojis(name,image,content_type) VALUES
+ ('basecamp',x'01','image/png'),('campfire',x'02','image/png');
+ WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20)
+ INSERT INTO custom_emojis(name,image,content_type) SELECT 'wave'||i,x'03','image/png' FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const path = "/autocompletable/custom_emojis"
+	if n := strings.Count(client.Get(path, 200).Body.String(), "<lexxy-prompt-item"); n != 20 {
+		t.Fatalf("expected 20 suggestions, got %d", n)
+	}
+	body := client.Get(path+"?filter=CAMP", 200).Body.String()
+	first := strings.Index(body, `search="campfire"`)
+	if strings.Count(body, "<lexxy-prompt-item") != 2 || first < 0 || strings.Index(body, `search="basecamp"`) < first {
+		t.Fatalf("expected campfire before basecamp in %s", body)
+	}
+}
+
 func TestEmojiNameRace(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))

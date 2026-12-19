@@ -5,10 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/webp"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
@@ -326,6 +330,30 @@ func TestResumeHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkHistory(t, h.db, map[string]int{"messages": 5, "boosts": 2, "message_files": 1, "users": 4, "rooms WHERE id>2": 1})
+}
+
+func TestImportAvatarSize(t *testing.T) {
+	var source bytes.Buffer
+	if err := png.Encode(&source, image.NewGray(image.Rect(0, 0, 512, 1024))); err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, (1<<20)+1)
+	copy(data, source.Bytes())
+	h := history{fetch: func(context.Context, string, imports.File) (*storage.Upload, error) {
+		return storage.SpoolUpload(bytes.NewReader(data), "avatar.png", "", int64(len(data)))
+	}}
+	if got, err := h.thumbnail(t.Context(), importPhoto{}); err != nil || got != nil {
+		t.Fatal("expected oversized avatar to be skipped", err)
+	}
+	data = data[:1<<20]
+	got, err := h.thumbnail(t.Context(), importPhoto{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := webp.DecodeConfig(bytes.NewReader(got))
+	if err != nil || cfg.Width != 256 || cfg.Height != 512 {
+		t.Fatal(cfg, err)
+	}
 }
 
 func TestImportAvatar(t *testing.T) {

@@ -218,8 +218,9 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		http.ServeFileFS(w, r, worker, "service-worker.js")
 	})
 	public.Handle("GET /cable", sockets)
+	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
 	forms := web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
-	forms.MaxMultipartBytes = max(forms.MaxBytes, messageFormLimit(config.FileLimit, chat.MaxMessageBody))
+	forms.MaxMultipartBytes = max(imageFormLimit, messageFormLimit(config.FileLimit, chat.MaxMessageBody))
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 		handler = policy.Handler(handler)

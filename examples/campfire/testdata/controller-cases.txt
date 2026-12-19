@@ -103,7 +103,7 @@ unfurl_links_controller 114,126 | opengraph.TestPreviewRedirectDeadline,opengrap
 autocompletable/users_controller 8,15,34,41 | web.TestPingSuggestions,web.TestMentionPicker | One endpoint serves HTML prompts and JSON results. Check Unicode matching, room membership and denied access.
 autocompletable/users_controller 25 | web.TestPingSuggestions,web.TestBrowserRoomPeople,web.TestMentionPicker | Once returns HTML entities in JSON. Grail preserves names as text for DOM insertion and escapes the HTML prompt.
 autocompletable/custom_emojis_controller 8 | web.TestCustomEmoji | Check the signed prompt, image alt text and plain text shortcode.
-autocompletable/custom_emojis_controller 20,28 | chat.TestEmojiAttachments | Check the 20-result cap and prefix matches before substring matches.
+autocompletable/custom_emojis_controller 20,28 | chat.TestEmojiAttachments,web.TestEmojiPicker | Check the 20-result cap and prefix matches before substring matches in the rendered picker.
 active_storage_authentication 8,19,29 | web.TestAttachmentAccess,web.TestMessageFiles | Once protects otherwise unused Active Storage metadata and PUT routes. Grail mounts neither. Only an authenticated room member can commit the multipart upload.
 active_storage_authentication 44 | web.TestAttachmentAccess,web.TestVideoPlayback | Once allows public reads of a signed disk URL. Grail checks current membership on every file request, including resumed playback.
 active_storage_processed_representations 4,13,54 | web.TestMessageFiles | Serve the stored image thumbnail directly. An absent preview returns 404.
