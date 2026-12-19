@@ -86,6 +86,7 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		filepath.Join(r.Domain, "password_mailer.go"):               "password_mailer",
 		filepath.Join(r.Domain, "password_mailer/reset.html.grail"): "reset_mail.html",
 		filepath.Join(r.Domain, "password_mailer/reset.text.grail"): "reset_mail.text",
+		"cmd/mailers/main.go":                                       "mailers",
 		"cmd/passwords/main.go":                                     "password_worker",
 		"web/controllers/password_resets_controller.go":             "password_controller",
 		"web/views/passwords/new.html.grail":                        "password_new.html",

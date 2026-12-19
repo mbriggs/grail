@@ -217,6 +217,9 @@ To move recovery to another URL, change `PasswordResetPath` in
 `domain/password_mailer.go`. Routes, forms, redirects and email links
 share this path. Links already sent still point to the old URL.
 
+Run `go run ./cmd/mailers` to [preview the reset email](../../examples/guides/web/content/password-reset.md)
+on loopback with a synthetic link. This command needs no database or key.
+
 To try local mail capture, run these
 commands from the app root. Replace the origin with your HTTPS endpoint.
 

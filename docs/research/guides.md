@@ -109,3 +109,21 @@ A local Go overlay launched 12 concurrent schema checks and pool opens
 on the same cold WAL database in each of 40 rounds. Four of 480 opens
 failed with the old reader. All 480 passed with the new reader. The
 required PRAGMA check keeps the regression independent of scheduling.
+
+## Mail preview
+
+Rails loads named preview classes in development. Stockroom and
+Campfire use a separate loopback command. Generated authentication
+now supplies the same command. To check the reset wording, replace
+worker configuration, two processes and a reset request with
+`go run ./cmd/mailers`. The delivery exercise still tests all three.
+
+The standalone command keeps the preview server out of the worker.
+One generator mapping and 34 net template lines add 38 generated Go
+lines (976 bytes) to a SQLite shop. Matched Go 1.27.5 `-trimpath`
+worker builds were 24,924,738 and 24,924,786 bytes. No library API,
+application glue or database query is needed. Build time and allocation
+changes are unmeasured. Chromium read both parts in fresh SQLite and
+PostgreSQL applications with invalid database settings and no key.
+Preview and delivery share the template loader, path and lifetime.
+Template edits require restarting the preview.

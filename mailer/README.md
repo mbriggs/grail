@@ -117,6 +117,10 @@ preserving order within each group. Capture keeps the original order.
 
 ## Browser previews
 
+With generated authentication, run `go run ./cmd/mailers` from the
+application root. The [shop guide](../examples/guides/web/content/password-reset.md)
+walks through previewing both parts before testing delivery.
+
 To inspect several messages without starting the application, put a small
 command in `cmd/mailers`. Import `github.com/mbriggs/grail/mailer/preview`
 and pass it synthetic messages rendered with the delivery templates.

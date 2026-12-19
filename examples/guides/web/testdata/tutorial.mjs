@@ -157,8 +157,8 @@ function withShop(serve,visit,cwd=shop,env=process.env,setup="") {
   return withServer(setup+"exec "+serve,address=>visit(address+"/products"),cwd,env)
 }
 
-async function withServer(script,visit,cwd,env) {
-  const server=spawn("sh",["-ec",script],{cwd,env,stdio:["ignore","inherit","pipe"]})
+async function withServer(script,visit,cwd,env,detached=false) {
+  const server=spawn("sh",["-ec",script],{cwd,env,detached,stdio:["ignore","inherit","pipe"]})
   try {
     const lines=createInterface({input:server.stderr})
     const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
@@ -168,7 +168,9 @@ async function withServer(script,visit,cwd,env) {
   } finally {
     if (server.exitCode===null) {
       const done=once(server,"close")
-      server.kill("SIGINT")
+      // Stop go run and its child together, as Ctrl+C would in a terminal.
+      if (detached) process.kill(-server.pid,"SIGINT")
+      else server.kill("SIGINT")
       await done
     }
   }
@@ -251,7 +253,23 @@ async function checkSessions(page,serve) {
 }
 
 async function checkPasswordMail(page) {
-  const [settings,server]=chapter("password-reset",2)
+  const [preview,settings,server]=chapter("password-reset",3)
+  const env={...process.env,RESET_KEY:"",DATABASE_URL:"invalid",GRAIL_SQLITE_PATH:"/missing/shop.sqlite3"}
+  for (const app of process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]) {
+    await withServer("exec "+preview,async address=>{
+      await page.goto(address)
+      await page.getByText("Password reset").waitFor()
+      await page.getByRole("link",{name:"HTML"}).click()
+      const sample="https://shop.example.org/passwords/preview/edit"
+      assert.equal(await page.locator("a").getAttribute("href"),sample)
+      assert.match(await page.locator("body").innerText(),/15 minutes/)
+      await page.goto(address)
+      await page.getByRole("link",{name:"Plain text"}).click()
+      const plain=await page.locator("body").innerText()
+      assert.ok(plain.includes(sample))
+      assert.match(plain,/15 minutes/)
+    },app,env,true)
+  }
   const updated="updated shop passphrase"
   const outbox=join(workspace,"mail")
   mkdirSync(outbox,{mode:0o700})

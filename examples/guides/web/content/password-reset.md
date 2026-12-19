@@ -2,9 +2,23 @@
 
 Run the shop and its first background worker together. Capture a real message on disk and use it to change the seller’s password.
 
+## Preview both versions {#preview}
+
+Finish [sign-in](/guides/authentication#seller) first. From either shop directory, run the preview command.
+
+```bash
+go run ./cmd/mailers
+```
+
+Open the local address it prints. Under **Password reset**, compare **HTML** and **Plain text**. Both should show the same time limit. The link ends in `/passwords/preview/edit`. It cannot reset an account.
+
+The command renders the worker's templates with sample data. It opens no database and sends no mail. To change the wording, edit both files under `domain/password_mailer/` and restart the preview. To show another message, add a named example to [preview.Serve](https://pkg.go.dev/github.com/mbriggs/grail/mailer/preview#Serve) in `cmd/mailers/main.go`. Use synthetic examples throughout.
+
+Stop the preview with Ctrl+C. Continue in the SQLite shop to check a real delivery.
+
 ## Prepare the worker {#configuration}
 
-Finish [sign-in](/guides/authentication#seller) first. Stop the shop server. Use a shell with OpenSSL and a local test database. Run these commands from the shop directory.
+Stop the shop server. Use a shell with OpenSSL and a local test database. Run these commands from the shop directory.
 
 ```bash
 unset SMTP_ADDRESS

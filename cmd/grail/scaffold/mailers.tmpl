@@ -1,0 +1,16 @@
+// Command mailers serves synthetic email previews on loopback.
+package main
+
+import(
+ "log"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/mailer"
+ "github.com/mbriggs/grail/mailer/preview"
+)
+
+func main(){
+ reset,err:=domain.PasswordPreview()
+ if err!=nil{log.Fatal(err)}
+ log.Fatal(preview.Serve(map[string]mailer.Message{"Password reset":reset}))
+}
