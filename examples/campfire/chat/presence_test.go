@@ -207,6 +207,19 @@ func TestSidebarOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(pair, self, true)
+	target := BoostTarget{MessageID: ref.ID, Viewer: 1}
+	reaction := func(Reaction) ([]byte, error) { return []byte("boost"), nil }
+	backdate()
+	boost, err := target.Add(ctx, db, "Thanks", reaction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(pair, self, true)
+	backdate()
+	if err := target.Remove(ctx, db, boost.ID, reaction); err != nil {
+		t.Fatal(err)
+	}
+	check(pair, self, true)
 	backdate()
 	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
 		t.Fatal(err)

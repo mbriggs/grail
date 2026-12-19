@@ -6,7 +6,9 @@ import (
 	"os"
 	"testing"
 
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -86,6 +88,69 @@ func TestBoosts(t *testing.T) {
 	var count int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != 3 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestBoostTransaction(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1)"); err != nil {
+		t.Fatal(err)
+	}
+	target := BoostTarget{MessageID: 1, Viewer: 2}
+	render := func(r Reaction) ([]byte, error) { return []byte(r.Body.Text), nil }
+	abort := errors.New("outer rollback")
+	check := func(want int) {
+		t.Helper()
+		n, err := Boosts.Count(ctx, db)
+		if err != nil || n != int64(want) {
+			t.Fatal(n, err)
+		}
+		events, err := (cable.SQLite{DB: db}).Read(ctx, Topic(1), 0, 10)
+		if err != nil || len(events) != want {
+			t.Fatal(events, err)
+		}
+		if want == 2 && (string(events[0].Payload) != "👍" || string(events[1].Payload) != "🎉") {
+			t.Fatal("wrong boost order", events)
+		}
+	}
+	var first Reaction
+	for _, outcome := range []error{abort, nil} {
+		err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+			var err error
+			first, err = target.Add(ctx, tx, "👍", render)
+			if err != nil {
+				return err
+			}
+			if _, err := target.Add(ctx, tx, "🎉", render); err != nil {
+				return err
+			}
+			return outcome
+		})
+		if !errors.Is(err, outcome) {
+			t.Fatal(err)
+		}
+		if outcome != nil {
+			check(0)
+		}
+	}
+	check(2)
+	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		if err := target.Remove(ctx, tx, first.ID, render); err != nil {
+			return err
+		}
+		return abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatal(err)
+	}
+	check(2)
+	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
+	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := Boosts.Count(ctx, db); err != nil || n != 0 {
+		t.Fatal("orphaned boosts", n, err)
 	}
 }
 

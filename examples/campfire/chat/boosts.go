@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -127,7 +126,7 @@ func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts [
 	return expandShortcodes(ctx, db, bodies)
 }
 
-func (b BoostTarget) Add(ctx context.Context, db *sql.DB, text string, render func(Reaction) ([]byte, error)) (Reaction, error) {
+func (b BoostTarget) Add(ctx context.Context, db sqlite.DB, text string, render func(Reaction) ([]byte, error)) (Reaction, error) {
 	if strings.TrimSpace(text) == "" || !utf8.ValidString(text) || strings.ContainsRune(text, 0) || utf8.RuneCountInString(text) > 16 {
 		return Reaction{}, ErrBoost
 	}
@@ -143,7 +142,7 @@ func (b BoostTarget) Add(ctx context.Context, db *sql.DB, text string, render fu
 	})
 }
 
-func (b BoostTarget) Remove(ctx context.Context, db *sql.DB, id int64, render func(Reaction) ([]byte, error)) error {
+func (b BoostTarget) Remove(ctx context.Context, db sqlite.DB, id int64, render func(Reaction) ([]byte, error)) error {
 	_, err := b.change(ctx, db, render, func(tx *sqlite.Tx, r *Reaction) error {
 		n, err := Boosts.Where(Boosts.ID.Eq(id), Boosts.MessageID.Eq(b.MessageID), Boosts.BoosterID.Eq(r.BoosterID)).DeleteAll(ctx, tx)
 		if err == nil && n == 0 {
@@ -155,7 +154,7 @@ func (b BoostTarget) Remove(ctx context.Context, db *sql.DB, id int64, render fu
 	return err
 }
 
-func (b BoostTarget) change(ctx context.Context, db *sql.DB, render func(Reaction) ([]byte, error), write func(*sqlite.Tx, *Reaction) error) (Reaction, error) {
+func (b BoostTarget) change(ctx context.Context, db sqlite.DB, render func(Reaction) ([]byte, error), write func(*sqlite.Tx, *Reaction) error) (Reaction, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Reaction, error) {
 		room, r, err := b.room(ctx, tx)
 		if err != nil {
@@ -168,7 +167,6 @@ func (b BoostTarget) change(ctx context.Context, db *sql.DB, render func(Reactio
 		if err != nil {
 			return Reaction{}, err
 		}
-		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(room), payload)
-		return r, err
+		return r, broadcastChange(ctx, tx, room, payload)
 	})
 }

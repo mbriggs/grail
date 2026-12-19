@@ -1,6 +1,28 @@
 require "test_helper"
 
 class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
+  test "boosting and removing a boost both refresh direct room recency" do
+    sign_in :david
+    room = rooms(:david_and_jason)
+    other = rooms(:david_and_kevin)
+    message = room.messages.create!(creator: users(:jason), body: "Hello")
+    other.update_column(:updated_at, 1.day.ago)
+    unread = room.memberships.pluck(:user_id, :unread_at).to_h
+    check = -> {
+      room.update_column(:updated_at, 2.days.ago)
+      assert_equal other, users(:david).memberships.with_direct_rooms.first.room
+    }
+    check.call
+    post message_boosts_url(message), params: { boost: { content: "Thanks" } }
+    assert_redirected_to message_boosts_url(message)
+    assert_equal room, users(:david).memberships.with_direct_rooms.first.room
+    check.call
+    delete message_boost_url(message, message.boosts.sole, format: :turbo_stream)
+    assert_response :success
+    assert_equal room, users(:david).memberships.with_direct_rooms.first.room
+    assert_equal unread, room.memberships.pluck(:user_id, :unread_at).to_h
+  end
+
   test "admin live append matches member history" do
     host! "once.campfire.test"
     sign_in :david

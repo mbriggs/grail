@@ -5900,6 +5900,13 @@ removes the preview, original chunks and index row. Ruby 4.0.10 accepted
 2,880 emoji scalars. Removing one failed TestEmojiScalars. Rejecting a file
 exactly at the limit failed TestSingleFile.
 
+The [Rails probe](examples/campfire/testdata/grail_room_routes_test.rb)
+showed that adding and removing boosts refreshes direct room recency
+without changing unread status. TestSidebarOrder failed until both writes
+used the message change helper. [TestBoostTransaction](examples/campfire/chat/boosts_test.go)
+checks rollback and one ordered event per boost. Retire the prototype’s
+single combined replacement. The Rails comparison ran 32 cases and 291 assertions.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

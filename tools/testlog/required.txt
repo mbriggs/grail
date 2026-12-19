@@ -871,6 +871,7 @@ github.com/mbriggs/grail/web.TestReturnTo
 github.com/mbriggs/grail/web.TestRedirectToLogin
 github.com/mbriggs/grail/examples/sqlite.TestScanCatalogRow
 github.com/mbriggs/grail/examples/campfire/chat.TestBoosts
+github.com/mbriggs/grail/examples/campfire/chat.TestBoostTransaction
 github.com/mbriggs/grail/examples/campfire/chat.TestBotCredentials
 github.com/mbriggs/grail/examples/campfire/accounts.TestBanAddresses
 github.com/mbriggs/grail/examples/campfire/accounts.TestBanRollback

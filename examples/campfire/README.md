@@ -589,7 +589,9 @@ the next worker reads the current recipients and starts the job again.
 Devices that already received the notification may receive it twice.
 
 The sidebar lists direct conversations by recent activity, followed by
-shared rooms sorted by name in your browser’s locale. A dot marks each
+shared rooms sorted by name in your browser’s locale. Adding or removing a
+boost moves a direct conversation up the list on the next sidebar refresh
+without changing its unread status. A dot marks each
 unread room. On a phone the closed room menu also shows a dot.
 Browsers that support app
 badges can show the number of unread rooms on the app icon. Opening a

@@ -104,8 +104,8 @@ internal/campfirepg.TestSearchTrace examples/campfire/web.TestSearches examples/
 internal/campfirepg/web.TestOnlyEmoji examples/campfire/chat.TestOnlyEmoji
 internal/campfirepg/web.TestEmojiScalars examples/campfire/chat.TestEmojiScalars examples/campfire/chat.TestLiteralEmoji
 internal/campfirepg/web.TestSingleUpload examples/campfire/web.TestOptionalAttachment web.TestSingleFile web.TestReadUpload web.TestMultipartForms
-internal/campfirepg.TestBoosts examples/campfire/chat.TestBoosts examples/campfire/web.TestBoostFrames
-internal/campfirepg.TestBoostCommit examples/campfire/chat.TestBoosts examples/campfire/web.TestBoostQueries
+internal/campfirepg.TestBoosts examples/campfire/chat.TestBoosts examples/campfire/chat.TestSidebarOrder examples/campfire/web.TestBoostFrames examples/campfire/web.TestBotBoosts
+internal/campfirepg.TestBoostCommit examples/campfire/chat.TestBoostTransaction examples/campfire/chat.TestBoosts examples/campfire/web.TestBoostQueries
 
 # Message writes, rendering and delivery
 internal/campfirepg.TestMessages examples/campfire/web.TestMessageHistory examples/campfire/chat.TestMessageCreation
