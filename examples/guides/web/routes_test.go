@@ -146,3 +146,44 @@ func TestPackageDirectory(t *testing.T) {
 		t.Fatalf("API directory %v, want %v", got, want)
 	}
 }
+
+func TestAuthorReload(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.CopyFS("web", source); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRAIL_RELOAD_VIEWS", "1")
+	handler, err := Routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, handler, origin)
+	const page = "/guides/getting-started"
+	before := client.Get(page, 200)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile("web/"+path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("content/getting-started.md", "# Edited guide\n\nSummary.\n\n## Broken")
+	client.Get(page, 500)
+	write("content/getting-started.md", "# Edited guide\n\nSummary.\n\n## New section {#kept}\n\nSearchable phrase.")
+	write("views/shared/_contents.html.grail", "<p>Updated partial</p>")
+	write("assets/site.css", "body { color: teal; }")
+	after := client.Get(page, 200)
+	for _, want := range []string{"Edited guide", "Updated partial", `id="kept"`} {
+		if !strings.Contains(after.Body.String(), want) {
+			t.Errorf("reload omitted %q", want)
+		}
+	}
+	if before.Header().Get("ETag") == after.Header().Get("ETag") {
+		t.Error("stale validator")
+	}
+	if !strings.Contains(client.Get("/search.json", 200).Body.String(), "Searchable phrase.") {
+		t.Error("stale search index")
+	}
+	if got := client.Get("/assets/site.css", 200).Body.String(); got != "body { color: teal; }" {
+		t.Fatal(got)
+	}
+}

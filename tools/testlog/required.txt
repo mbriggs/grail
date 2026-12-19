@@ -1086,3 +1086,4 @@ github.com/mbriggs/grail/record/sqlite.TestCheckpointProcess
 github.com/mbriggs/grail/examples/campfire/web/controllers/rooms.TestRoomTimelineInheritsSession
 github.com/mbriggs/grail/examples/guides/web.TestPublishedPages
 github.com/mbriggs/grail/examples/guides/web.TestPackageDirectory
+github.com/mbriggs/grail/examples/guides/web.TestAuthorReload
