@@ -20,7 +20,7 @@ Use `cable.Publish(ctx, tx, "room:42")` in the writer's transaction, or call `pg
 
 Use a dedicated session per listener with a direct or session-pooled DSN. A transaction pool cannot retain LISTEN state. The hub owns the notification callback on its connection. It delivers signals even while waiting for an idle probe to finish. Connection cleanup uses a one-second timeout and honors listener cancellation. It probes idle connections every 30 seconds by default, retries with jittered exponential backoff and logs disconnections via slog. Ready signals the first successful LISTEN. A reconnect signals each subscription once, even when it follows several topics. A pending signal can absorb that refresh. Subscribe before reading the initial state to avoid a lost update between the initial read and registration. Stop unregisters the subscription and leaves its channel open.
 
-The PostgreSQL fixture uses this mode for [authorized event streams](../internal/campfirepg/web/events.go). It rechecks the session and membership after each signal and at heartbeats. The signal contains no chat content.
+For a private feed, check access again before returning refreshed data. A signal can arrive after membership ends. See the [coalescing and reconnect tests](postgres_test.go).
 
 ## Retained messages
 
@@ -37,7 +37,7 @@ Existing PostgreSQL installations also need the commands above before upgrading 
 SELECT grail_cable.broadcast('inventory', convert_to('restocked', 'UTF8'));
 ```
 
-SQL writes store the supplied bytes directly. Use the Go encrypted publisher for encrypted streams. [Campfire’s trigger](../internal/campfirepg/db/migrate/20261213060708_stream_room_messages.sql) stores only a change action and ID.
+SQL writes store the supplied bytes directly. Use the Go encrypted publisher for encrypted streams. See [TestSQLBroadcast](messages_test.go) for a transaction using the SQL function.
 
 For SQLite use `grail generate install --sqlite cable` and `grail db:migrate --sqlite app.db`. PostgreSQL stores rows in the grail_cable schema. SQLite uses grail_cable_topics and grail_cable_messages in the main database. The SQLite driver must support STRICT tables, RETURNING, materialized CTEs and unixepoch with subsecond precision.
 
@@ -145,7 +145,7 @@ writes to browsers and time spent waiting for a new broadcast.
 
 Broadcast and BroadcastBatch run on the supplied connection or transaction. For asynchronous publication, NewWriter accepts a pool-backed store and WriterOptions. Enqueue copies the payload into memory and can return ErrFull or ErrStopped. With an EncryptedLog, Enqueue rejects oversized payloads with ErrTooLarge before batching. Process failure can lose a queued message. Defaults are 256 queued messages, four per batch, a one-millisecond collection window and ten-second database timeouts. Close drains accepted messages. OnError receives asynchronous failures and Close returns the first one. The writer does not retry failed batches.
 
-Use `log.Trim(ctx, before, limit)` for an exclusive cutoff, including times between two stored timestamps. For elapsed retention, use `log.TrimOlderThan(ctx, 24*time.Hour, 500)`. Both native stores and their encrypted wrappers measure a positive age on the database clock within the delete statement. A message expires only when its measured age strictly exceeds retention. PostgreSQL measures whole microseconds and SQLite whole milliseconds. At one tick of retention a one-tick-old message survives. At any shorter positive retention it expires. PostgreSQL skips locked rows. [The PostgreSQL fixture](../internal/campfirepg/maintenance.go) uses the same clock for scheduling and deleting.
+Use `log.Trim(ctx, before, limit)` for an exclusive cutoff, including times between two stored timestamps. For elapsed retention, use `log.TrimOlderThan(ctx, 24*time.Hour, 500)`. Both native stores and their encrypted wrappers measure a positive age on the database clock within the delete statement. A message expires only when its measured age strictly exceeds retention. PostgreSQL measures whole microseconds and SQLite whole milliseconds. At one tick of retention a one-tick-old message survives. At any shorter positive retention it expires. PostgreSQL skips locked rows.
 
 `WriterOptions.Retention` enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. From the first Close, remaining trims share one final database timeout. The writer skips any remaining maintenance backlog after that deadline. Each accepted broadcast batch still gets its own timeout. Stores must honor context cancellation. The writer uses `TrimOlderThan` when available. A custom store implementing only `BatchStore` receives a cutoff based on the writer's clock. For low-volume topics or strict retention schedules, call the trim method periodically as well.
 

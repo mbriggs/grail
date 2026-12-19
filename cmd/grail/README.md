@@ -82,7 +82,7 @@ To run outside the checkout, set `GRAIL_SQLITE_PATH` to the absolute
 database path. If the working directory contains `db/migrate`, startup
 also checks those files for migrations added since the build.
 
-To [back up a running SQLite app](../record/sqlite/README.md#back-up-a-live-database),
+To [back up a running SQLite app](../../record/sqlite/README.md#back-up-a-live-database),
 run `bin/grail db:backup NEW_FILE` with a fresh path in a private directory.
 The copy includes application data and queued jobs.
 

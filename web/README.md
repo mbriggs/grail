@@ -228,7 +228,7 @@ After validation, `Supplied` counts the pair as one field. For ordinary
 scalar controls both paths use
 `params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.
 HTML preserves the first submitted value for correction. Keep passwords
-out of echoing controls. [PostgreSQL fixture settings](../internal/campfirepg/PORT.md#account-settings)
+out of echoing controls. [Campfire settings](../examples/campfire/web/account.go)
 accept only a hidden zero or that zero followed by a checked one.
 
 For repeated checkboxes use `ids, err := web.FormIDs(r, "user_ids[]")`.
@@ -470,9 +470,8 @@ mux.HandleFunc("GET /products/{id}", web.Action(Products{DB: db}, (*Products).Sh
 Each request gets a shallow copy. Keep mutable request state off the
 prototype. Pointers, slices and maps still share their backing data.
 [Stockroom](../examples/store/web/products.go) prepares member IDs before
-calling an action. [The PostgreSQL fixture](../internal/campfirepg/web/profile.go) uses
-`web.Dispatch` after authentication to supply a viewer and handle the
-returned error itself. Either guard can return early.
+calling an action. [Campfire](../examples/campfire/web/application_controller.go) loads the
+viewer in an inherited authentication filter. Either guard can return early.
 
 Read query parameters from `c.Query`. For example, Stockroom uses
 `c.Query.Get("q")` for the search box. Use `c.Query["id"]` to see all
@@ -924,7 +923,7 @@ body, err := card.Cached(views.Snapshot(), store, key, item)
 Reserve the `web.FragmentStore` for trusted HTML. The renderer includes
 the template and literal partials in its digest. Bump Revision when Go
 helper behavior changes. See the [generated shop preview](../cmd/grail/testdata/preview.go)
-and [PostgreSQL fixture card](../internal/campfirepg/web/message_view.go).
+and [Campfire message card](../examples/campfire/web/messages.go).
 
 ### Shared message cards
 
@@ -1017,9 +1016,8 @@ pages that clients must never retain.
 For HTML, include the pinned template trees, helper revisions, locale,
 permissions, and all other display inputs. `fragment.Digest(snapshot)`
 covers the declared revision and literal partials. Include separately
-rendered fragments explicitly. [The PostgreSQL fixture](../internal/campfirepg/web/messages.go)
-combines the article and timeline digests with the visible cards and
-paging controls. A timestamp on the parent record misses edits to its
+rendered fragments explicitly. For a timeline, combine the page and card
+digests with the visible cards and paging controls. A timestamp on the parent record misses edits to its
 associations.
 
 ## Modification dates and public responses

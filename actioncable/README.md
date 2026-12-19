@@ -65,30 +65,18 @@ use [Stream](#application-connections-and-channels) and its send callback.
 ## Application connections and channels
 
 For an authenticated application, keep identity on one object per socket.
-Allocate state for each room inside the subscription callback. For example,
-[The PostgreSQL fixture](../internal/campfirepg/web/cable.go) uses these private types.
+[Campfire](../examples/campfire/web/channel.go) reads the session cookie in
+`connect`, subscribes to remote disconnects and keeps the user ID and
+token on the connection. Each room subscription gets a separate
+[RoomSession](../examples/campfire/accounts/authentication.go). Its first
+successful check records the membership ID. Leaving and rejoining
+cannot revive a subscription tied to the previous membership.
 
-```go
-type applicationConnection struct {
-    *app
-    session chat.Session
-}
-
-type roomChannel struct {
-    *applicationConnection
-    room  int64
-    visit chat.Visit
-}
-```
-
-Connect authenticates the cookie and subscribes to remote disconnects.
 When you supply both `Remote` and `Check`, the server calls `Check` before
-welcome to catch a logout during setup.
-Set `Check: c.activeSession, CheckInterval: time.Minute` to limit idle sockets
-to one lookup per minute. Channel producers can still check the session
-concurrently. Each room gets a fresh visit tied to its original membership.
-[Messages](../internal/campfirepg/web/message_stream.go) check that visit
-again after rendering, including when another viewer populated the cache.
+welcome to catch a logout during setup. Set `CheckInterval: time.Minute`
+to space out idle checks. Channel producers can still check the session
+concurrently. If you render a message on demand, [check access again
+after rendering](revocation_test.go), even on a cache hit.
 
 Return `ErrReject` when a room loses access. The Rails client forgets the
 rejected identifier and keeps the other rooms. A reconnect reloads the
@@ -99,7 +87,7 @@ to stop reconnection across the entire socket.
 For retained streams, decide how the client learns that it needs a new
 snapshot. The [replay test](replay_test.go) rejects one stale cursor,
 serves the other and lets the client resume with a known fresh position.
-Campfire instead reconnects and reconciles its visible page with an
+Campfire reconnects and reconciles its visible page with an
 authorized HTTP read. Never advance past a gap without recovering the
 missing application state.
 
@@ -139,13 +127,11 @@ and `null` origins fail before either callback. Both paths require
 - Subscribe receives the complete identifier object as JSON. Validate all parameters, authorize the channel and register any sources before returning. The server confirms only after setup succeeds. The exact identifier string distinguishes subscriptions. Duplicate subscribe commands are ignored. Unknown channels and subscriptions over the limit receive a rejection.
 - Each socket serializes commands. Actions receive the JSON inside the command’s data string. The default action is receive. Only names in Actions are callable. A non-nil return value goes to that subscription. Unknown actions and messages to absent subscriptions are ignored.
 - Stream starts after confirmation and can run concurrently with actions. Call `send(ctx, value)` with the context passed to the producer. Transmit marshals before handing off to the serial writer. It waits for the socket write result unless canceled. A sequential producer can then check access for the next message. Cancellation cannot retract a write in progress. Success gives no delivery acknowledgement. See the [slow subscriber tests](pressure_test.go). Returning nil ends the producer and leaves the subscription active. ErrReject removes the subscription. Other errors close the connection, with reconnect enabled unless the error is ErrUnauthorized.
-- Combine independent producers with `actioncable.Streams(messages, memberships)`. Each producer keeps its own ordering. A nil return ends that producer. An error or panic cancels its peers and cleanup waits for all of them. A connection-wide denial takes precedence over a subscription rejection. See [PostgreSQL fixture room subscriptions](../internal/campfirepg/web/message_stream.go).
+- Combine independent producers with `actioncable.Streams(messages, memberships)`. Each producer keeps its own ordering. A nil return ends that producer. An error or panic cancels its peers and cleanup waits for all of them. A connection-wide denial takes precedence over a subscription rejection. See [stream cancellation tests](disconnect_test.go).
 - Stop work when the subscription context is canceled. Close runs after Stream exits, including during unsubscribe and connection teardown. If Subscribe registers a source before it rejects, return a Channel with Close alongside ErrReject. Connection.Close runs after all channel cleanup.
 - Each command defaults to a 32 KiB limit. The default maximum is 64 subscriptions per connection. Writes time out after five seconds. Bound application work separately. A blocked callback can delay heartbeats, command handling and shutdown.
 - A callback panic stops the socket. Grail logs a stack without formatting the panic value and requests no reconnect if the transport still accepts a disconnect frame. Return errors for expected failures. A channel cleanup panic still lets sibling channels close.
 - Call Server.Shutdown with a deadline during application shutdown. It stops upgrades, requests a reconnect with the server_restart reason and waits for channel cleanup, connection cleanup and reader exit. Cancellation gives an in-flight write up to 250 ms to finish. If it succeeds, the disconnect frame and close handshake share a separate 250 ms transport deadline. A failed write ends the connection without a disconnect frame. Application callbacks must honor cancellation. HTTP server shutdown alone does not drain hijacked sockets.
-
-[The PostgreSQL fixture’s RoomChannel](../internal/campfirepg/web/cable.go) uses a session cookie and checks room membership before confirmation and on every wakeup. The socket carries refresh signals. The HTTP page still authorizes and renders viewer-specific content.
 
 ## Sharing a Rails subscription
 
@@ -200,7 +186,7 @@ identifies mutable data, load current state and check access after the
 lookup. A delivery error discards the value. Return `nil, nil` to skip one event,
 `nil, actioncable.ErrReject` to revoke the subscription, or
 `nil, actioncable.ErrUnauthorized` to end the connection.
-See [filtered room notices](../internal/campfirepg/web/cable.go).
+See [filtering and revocation](stream_test.go).
 
 ## Switching streams
 
@@ -282,4 +268,4 @@ the session is no longer active. See [Campfire](../examples/campfire/web/channel
 
 ## Scope
 
-The reference server paths are Action Cable’s server/socket.rb, connection/base.rb, connection/subscriptions.rb and channel/base.rb. The [JavaScript test](testdata/client.mjs) exercises subscribe, reject, perform, receive and unsubscribe. Grail uses explicit Go handlers. [The PostgreSQL fixture](../internal/campfirepg/README.md#action-cable-clients) supplies signed Turbo stream names, membership checks, presence and typing. Delivery acknowledgements remain open.
+The reference server paths are Action Cable’s server/socket.rb, connection/base.rb, connection/subscriptions.rb and channel/base.rb. The [JavaScript test](testdata/client.mjs) exercises subscribe, reject, perform, receive and unsubscribe. Grail uses explicit Go handlers. See [Campfire’s channels](../examples/campfire/web/channel.go) for signed room names, presence and typing. Applications that need delivery acknowledgements must define them.

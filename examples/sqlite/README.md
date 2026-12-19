@@ -901,8 +901,9 @@ mux.Handle("GET /photos/{token}", photos)
 All handles in this process share two image decode slots. Uploads stream
 to disk before waiting. Cached thumbnails need no slot. Canceling the
 context stops a queued decode. A running decoder finishes normally.
-Size each process for decoder scratch space as well as pixels. A single
-[Campfire JPEG preview](../../internal/campfirepg/PORT.md) allocated 244 MB in total.
+Size each process for decoder scratch space as well as pixels. A 188 KB progressive 4:4:4
+JPEG at 4000 × 4000 pixels took 244 MB of total allocations in a single
+preview run on Go 1.27.3 (darwin/arm64).
 Peak memory depends on the image, live requests and garbage collection.
 
 An authorized catalog import can supply a reader and the expected SHA-256

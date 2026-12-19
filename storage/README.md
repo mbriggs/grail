@@ -121,7 +121,7 @@ A seek failure returns a generic error to the client. Report backend
 diagnostics at the reader if needed. No helper holds a database
 connection or owns authorization.
 
-[The PostgreSQL fixture](../internal/campfirepg/chat/attachment.go) checks membership
+[Campfire](../examples/campfire/chat/files.go) checks membership
 and file identity on every new database chunk. [SQLite inventory](../examples/sqlite/photos.go)
 verifies an expiring link and a live attachment before opening a cached
 variant. Removing a link cannot take back bytes already sent.

@@ -306,8 +306,7 @@ for each suffix, such as `.text.card` and `.html.card`. The text part
 preserves literal characters and the HTML part applies contextual escaping.
 A translation error in either part or its layout rejects the whole set.
 Adding a sibling template later leaves this selection unchanged.
-[The PostgreSQL fixture](../internal/campfirepg/chat/verification.go) uses one text
-template for existing members and new invitations.
+See [TestSingleMailView](views_test.go) for both single-format choices.
 
 ## Rendering and reloads
 
