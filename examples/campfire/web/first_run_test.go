@@ -153,7 +153,7 @@ func TestFirstRunRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	webtest.AssertRedirect(t, submit(302), "/")
-	avatar, err := webp.DecodeConfig(s.Get("/users/me/avatar", 200).Body)
+	avatar, err := webp.DecodeConfig(s.Get(profileAvatar(t, s), 200).Body)
 	if err != nil || avatar.Width != 192 || avatar.Height != 192 {
 		t.Fatal(avatar, err)
 	}

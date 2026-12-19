@@ -5849,6 +5849,15 @@ change the address or password during a send. The first link stops
 working and the worker skips the second message. Removing the credential
 check failed both cases.
 
+The ten profile and avatar fixtures and 15 counterparts passed under race.
+Rails ran 28 tests with 136 assertions. [Profile tests](examples/campfire/web/profiles_test.go)
+follow the signed portrait URL rendered by the form. Restoring the separate
+GET for `/users/me/avatar` failed the invalid token check. A failed session
+insert rolls back the avatar replacement. An old form in another tab fails
+after password rotation. [Generated record tests](recordgen/testdata/index_test.go)
+check both engines for changes from concurrent writers. Campfire rejects
+the second credential edit from the same snapshot.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

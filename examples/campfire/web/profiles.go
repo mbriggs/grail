@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"mime/multipart"
-	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -124,28 +122,6 @@ type Avatars struct{ ApplicationController }
 
 func (c Avatars) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*Avatars]{Show: (*Avatars).Show, Destroy: (*Avatars).Destroy})
-}
-
-func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
-	if token := c.Request.PathValue("token"); token != "me" {
-		portrait, err := accounts.PortraitFor(ctx, c.DB, token)
-		if err != nil {
-			return nil, err
-		}
-		return c.portrait(portrait)
-	}
-	avatar, err := accounts.Avatars.Find(ctx, c.DB, c.UserID)
-	if err != nil {
-		return nil, err
-	}
-	photo := storage.Preview(avatar.Data)
-	if photo == nil {
-		return web.Head(404), nil
-	}
-	return func(w http.ResponseWriter) error {
-		photo(w, c.Request)
-		return nil
-	}, nil
 }
 
 func (c *Avatars) Destroy(ctx context.Context) (web.Response, error) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"html"
 	"image"
 	"image/png"
 	"net/http"
@@ -49,6 +50,24 @@ func TestProfileBackPath(t *testing.T) {
 	}
 }
 
+func profileAvatar(t *testing.T, client *webtest.Session) string {
+	t.Helper()
+	page := client.Get("/users/me/profile", 200).Body.String()
+	_, rest, ok := strings.Cut(page, `id="preview" src="`)
+	src, _, end := strings.Cut(rest, `"`)
+	if !ok || !end || !strings.HasPrefix(src, "/users/") || !strings.Contains(src, "/avatar?v=") {
+		t.Fatal("missing versioned profile portrait")
+	}
+	return html.UnescapeString(src)
+}
+
+func expectInitials(t *testing.T, client *webtest.Session, path string) {
+	t.Helper()
+	if !strings.Contains(client.Get(path, 200).Body.String(), ">A</text>") {
+		t.Fatal("expected initials after removing or rejecting the avatar")
+	}
+}
+
 func TestProfileCredentials(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
@@ -79,14 +98,15 @@ func TestProfileCredentials(t *testing.T) {
 	}
 	defer conn.Remote.Close()
 	const path = "/users/me/profile"
-	const photo = "/users/me/avatar"
+	photo := profileAvatar(t, client)
 	webtest.New(t, app, "http://campfire.example").Get(photo, 302)
+	client.Get("/users/me/avatar", 404)
 	response := client.Get(photo, 200)
 	if response.Header().Get("Content-Type") != "image/png" || !bytes.Equal(response.Body.Bytes(), avatar.Bytes()) {
 		t.Fatal("wrong avatar")
 	}
-	client.Post(photo, url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
-	client.Get(photo, 404)
+	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
+	expectInitials(t, client, photo)
 	update := func(fields url.Values, status int) {
 		t.Helper()
 		fields.Set("authenticity_token", webtest.Token(t, client.Get(path, 200)))
@@ -106,7 +126,7 @@ func TestProfileCredentials(t *testing.T) {
 		client.Do(webtest.Multipart(t, path, values, webtest.File{Field: "user[avatar]", Name: "avatar.png", Data: avatar.Bytes()}), status)
 	}
 	upload(url.Values{"user[bio]": {"one", "two"}}, 400)
-	client.Get(photo, 404)
+	expectInitials(t, client, photo)
 	upload(url.Values{}, 302)
 	client.Get(photo, 200)
 	if strings.Contains(client.Get("/account/edit", 200).Body.String(), "It may take up to 30 minutes") {
@@ -118,7 +138,13 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal("expected unchanged bio and one avatar notice")
 	}
 	update(url.Values{"user[email_address]": {"wrong@example.org"}, "user[name]": {"Bad"}}, 302)
-	update(url.Values{"user[password]": {"wrong"}, "user[password_challenge]": {"wrong"}}, 302)
+	if !strings.Contains(client.Get(path, 200).Body.String(), "Enter your current password") {
+		t.Fatal("missing password challenge")
+	}
+	update(url.Values{"user[name]": {"Bad"}, "user[password]": {"wrong"}, "user[password_challenge]": {"wrong"}}, 302)
+	if !strings.Contains(html.UnescapeString(client.Get(path, 200).Body.String()), "That isn't your current password.") {
+		t.Fatal("missing incorrect password alert")
+	}
 	u, err := accounts.Users.Find(ctx, db, 1)
 	if err != nil || u.Name != "Ada" || u.Email() != "ada@example.org" || u.Role != "administrator" {
 		t.Fatal("unauthorized change", err)
@@ -131,20 +157,31 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	update(change, 500)
+	previous := profileAvatar(t, client)
+	upload(change, 500)
+	if profileAvatar(t, client) != previous {
+		t.Fatal("failed session creation committed the replacement avatar")
+	}
 	if _, err := accounts.Resume(ctx, db, other); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
 		t.Fatal(err)
 	}
-	client.Post(photo, url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
-	client.Get(photo, 404)
+	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}, 302)
+	expectInitials(t, client, photo)
+	// Two tabs share cookies, but the open form keeps its original CSRF token.
+	stale := webtest.Token(t, client.Get(path, 200))
 	upload(change, 302)
 	if media := client.Get(photo, 200).Header().Get("Content-Type"); media != "image/webp" {
 		t.Fatal("uploaded avatar", media)
 	}
 	if !strings.Contains(client.Get(path, 200).Body.String(), "new@example.org") {
 		t.Fatal("missing updated address")
+	}
+	client.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {stale}, "user[name]": {"Stale edit"}}, 403)
+	if user, err := accounts.Users.Find(ctx, db, 1); err != nil || user.Name != "Ada" {
+		t.Fatal("old form changed the profile", err)
 	}
 	for _, old := range []string{token, other} {
 		if _, err := accounts.Resume(ctx, db, old); !errors.Is(err, accounts.ErrUnauthorized) {
@@ -254,7 +291,7 @@ func TestProfileChallengeLimit(t *testing.T) {
 		t.Fatal("ordinary edit throttled", err)
 	}
 	rejectOversizedAvatar(t, client, path, fields())
-	client.Get("/users/me/avatar", 404)
+	expectInitials(t, client, profileAvatar(t, client))
 	foreign := fields()
 	foreign.Set("user[name]", "Blocked")
 	client.Post("/users/2/profile", foreign, 404)
@@ -302,8 +339,8 @@ func TestAvatarVariants(t *testing.T) {
 	}
 	client := signedIn(t, app, token)
 	const path = "/users/me/profile"
-	const photo = "/users/me/avatar"
-	client.Get(photo, 404)
+	photo := profileAvatar(t, client)
+	expectInitials(t, client, photo)
 	fields := func() url.Values {
 		return url.Values{"_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, client.Get(path, 200))}}
 	}
@@ -320,7 +357,7 @@ func TestAvatarVariants(t *testing.T) {
 	}
 	for _, invalid := range [][]byte{bitmap(t), oversized} {
 		upload(invalid)
-		client.Get(photo, 404)
+		expectInitials(t, client, photo)
 		if n, err := accounts.Avatars.Count(t.Context(), db); err != nil || n != 0 {
 			t.Fatal(n, err)
 		}
@@ -330,7 +367,16 @@ func TestAvatarVariants(t *testing.T) {
 		t.Fatal(err)
 	}
 	upload(source.Bytes())
-	cfg, err := webp.DecodeConfig(client.Get(photo, 200).Body)
+	current := profileAvatar(t, client)
+	if current == photo {
+		t.Fatal("upload did not change the portrait URL")
+	}
+	saved := client.Get(current, 200).Body.Bytes()
+	upload([]byte("incomplete"))
+	if profileAvatar(t, client) != current || !bytes.Equal(client.Get(current, 200).Body.Bytes(), saved) {
+		t.Fatal("failed replacement changed the portrait")
+	}
+	cfg, err := webp.DecodeConfig(bytes.NewReader(saved))
 	if err != nil || cfg.Width != 512 || cfg.Height != 256 {
 		t.Fatal(cfg, err)
 	}

@@ -232,6 +232,13 @@ func TestProfileRotation(t *testing.T) {
  WHEN NEW.password_digest != 'changed' BEGIN UPDATE users SET password_digest='changed' WHERE id=NEW.id; END`); err != nil {
 		t.Fatal(err)
 	}
+	// Both devices read the same credentials before either starts its write.
+	late, err := Users.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	late.Name = "Stale edit"
+	late.PasswordDigest = "superseded digest"
 	edit := ProfileEdit{Password: "new secret", Challenge: "secret"}
 	if next, err := UpdateProfile(ctx, db, 1, token, edit); next != "" || !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("issued a session for a superseded password", err)
@@ -249,8 +256,14 @@ func TestProfileRotation(t *testing.T) {
 	if err != nil || failures != 1 {
 		t.Fatal("rotation during disconnect failure", err, failures)
 	}
+	if stale, err := late.saveProfile(ctx, db, other, nil); !errors.Is(err, ErrUnauthorized) || stale != "" {
+		t.Fatal("second rotation succeeded from a stale snapshot", err)
+	}
 	if _, err := Resume(ctx, db, next); err != nil {
 		t.Fatal(err)
+	}
+	if count, err := Sessions.Count(ctx, db); err != nil || count != 1 || failures != 1 {
+		t.Fatal("expected one new session and one disconnect attempt", count, failures, err)
 	}
 	for _, session := range []string{token, other} {
 		if _, err := Resume(ctx, db, session); !errors.Is(err, ErrUnauthorized) {

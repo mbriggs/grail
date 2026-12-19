@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"hash/crc32"
 	"strconv"
@@ -13,14 +14,17 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *Avatars) portrait(p accounts.Portrait) (web.Response, error) {
+func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
+	p, err := accounts.PortraitFor(ctx, c.DB, c.Request.PathValue("token"))
+	if err != nil {
+		return nil, err
+	}
 	cache := web.PublicCache{MaxAge: 30 * time.Minute, StaleWhileRevalidate: 7 * 24 * time.Hour}
 	if photo := storage.Preview(p.Data); photo != nil {
 		return cache.Serve(c.Request, p.Data, photo), nil
 	}
 	var svg []byte
 	if p.Bot {
-		var err error
 		svg, err = assets.ReadFile("assets/default-bot-avatar.svg")
 		if err != nil {
 			return nil, err
