@@ -160,13 +160,15 @@ func (s lintScope) condition(x ast.Expr) {
 			s.condition(n.X)
 			s.condition(n.Y)
 			return
-		case token.EQL, token.NEQ, token.GTR:
+		case token.EQL, token.NEQ, token.GTR, token.LSS, token.GEQ, token.LEQ:
 			s.value(ast.Unparen(n.X))
 			right := ast.Unparen(n.Y)
-			if lit, ok := right.(*ast.BasicLit); ok && (lit.Value == "0" || lit.Kind == token.STRING && n.Op != token.GTR) {
-				return
+			if lit, ok := right.(*ast.BasicLit); ok {
+				if _, valid := decimal(lit); valid || lit.Kind == token.STRING && isEquality(n.Op) {
+					return
+				}
 			}
-			if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && n.Op != token.GTR {
+			if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && isEquality(n.Op) {
 				return
 			}
 		}

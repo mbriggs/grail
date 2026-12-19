@@ -1049,8 +1049,9 @@ only when both contain links.
 
 The [internal compiler](../internal/view/condition.go) checks each branch
 of `if` and `else if`, including short-circuited operands. Use booleans,
-parentheses, `!`, `&&` and `||`. Test integers against zero with `==`,
-`!=` or `>`, strings against `""` and pointers, slices or maps against
+parentheses, `!`, `&&` and `||`. Compare integers with nonnegative decimal
+literals using Go’s six comparison operators. Compare strings with
+string literals and pointers, slices or maps with
 `nil` with `==` or `!=`. Length accepts slices, arrays, strings and maps.
 Keep other comparisons in Go. Template references still require a load
 to detect a renamed Go method. A [reload test](../internal/view/condition_test.go)

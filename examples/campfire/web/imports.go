@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"math"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -95,10 +94,3 @@ func (c *Imports) Show(ctx context.Context, id int64) (web.Response, error) {
 }
 
 func (c *Imports) RetryPath(id int64) string { return importPaths.Show(id) + "/retry" }
-
-func (c *Imports) RoomCount(n int64) string {
-	if n == 1 {
-		return "1 room"
-	}
-	return fmt.Sprintf("%d rooms", n)
-}

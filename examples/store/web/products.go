@@ -95,7 +95,6 @@ func (c *productsController) findProduct(ctx context.Context, id int64) (invento
 	return inventory.Products.Find(ctx, c.DB, id)
 }
 
-func (c *productsController) Low(n int32) bool { return n < 5 }
 func (c *productsController) Show(ctx context.Context, id int64) (web.Response, error) {
 	product, err := c.findProduct(ctx, id)
 	if err != nil {

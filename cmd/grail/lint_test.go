@@ -24,6 +24,7 @@ func TestLint(t *testing.T) {
 <!-- <textarea>{{ data.Body }}</textarea> -->
 <script>const example = "<textarea>{{ data.Body }}</textarea>"</script>`)
 	write("body.text.grail", "<textarea>{{ data.Body }}</textarea>")
+	write("views/count.html.grail", "{% if data.Count > 2 %}{% end %}")
 	write("views/header.html.grail", `{% render "frame" do %}{% render "logo" %}{% end %}`)
 	write("views/card.html.grail", `{%for item in data.Items%}{%if item.Name!=""&&len(item.Tags)>0%}{%view.Form(item) do |f|%}{{f.Input("}}")}}{%end%}{%else if !item.Hidden%}{%render "link",item%}{%end%}{%else%}empty{%end%}`)
 	if err := c.run(t.Context(), []string{"lint"}); err != nil {
@@ -51,7 +52,7 @@ func TestLintBuffer(t *testing.T) {
 		"{% for data in data.Items %}{% end %}":                     "invalid binding",
 		"{{data.private}}":                                          "unexported",
 		"{{data.Items[0]}}":                                         "unsupported expression",
-		"{% if data.Count > 2 %}{% end %}":                          "unsupported comparison",
+		"{% if data.Count > 2.0 %}{% end %}":                        "unsupported comparison",
 		"{% yield %}{% yield %}":                                    "duplicate yield",
 		"{% for x in data.Items %}{% else if data.Show %}{% end %}": "unexpected else if",
 	} {

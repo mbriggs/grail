@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"reflect"
+	"strconv"
 )
 
 // Conditions have a smaller grammar than Go. Keep the boolean operators
@@ -20,7 +21,7 @@ func (s scope) condition(x ast.Expr) string {
 			return "(and " + s.condition(n.X) + " " + s.condition(n.Y) + ")"
 		case token.LOR:
 			return "(or " + s.condition(n.X) + " " + s.condition(n.Y) + ")"
-		case token.EQL, token.NEQ, token.GTR:
+		case token.EQL, token.NEQ, token.GTR, token.LSS, token.GEQ, token.LEQ:
 			return s.comparison(n)
 		}
 	}
@@ -31,13 +32,31 @@ func (s scope) condition(x ast.Expr) string {
 	return v.code
 }
 
-// Restrict comparisons to presence checks and string literals. Both sides
-// have known compatible types before the template runs.
+// A literal reaches text/template as an int. Keep its spelling and range
+// unambiguous in both the Go expression and the generated pipeline.
+func decimal(lit *ast.BasicLit) (int64, bool) {
+	if lit.Kind != token.INT {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(lit.Value, 10, strconv.IntSize)
+	return n, err == nil && strconv.FormatInt(n, 10) == lit.Value
+}
+
+func fitsInteger(t reflect.Type, n int64) bool {
+	switch t.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return !reflect.Zero(t).OverflowInt(n)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return !reflect.Zero(t).OverflowUint(uint64(n))
+	}
+	return false
+}
+
 func (s scope) comparison(n *ast.BinaryExpr) string {
 	left, right := ast.Unparen(n.X), ast.Unparen(n.Y)
 	lit, _ := right.(*ast.BasicLit)
 	zero := lit != nil && lit.Kind == token.INT && lit.Value == "0"
-	if zero {
+	if zero && (isEquality(n.Op) || n.Op == token.GTR) {
 		// Template truth for a collection is exactly len(collection) > 0.
 		if arg, ok := s.lengthArg(left); ok {
 			return nonempty(arg, n.Op)
@@ -45,16 +64,13 @@ func (s scope) comparison(n *ast.BinaryExpr) string {
 	}
 	v := s.expr(left)
 	kind := v.typ.Kind()
-	if zero && kind >= reflect.Int && kind <= reflect.Uintptr {
-		if n.Op == token.GTR {
-			return "(gt " + v.code + " 0)"
-		}
-		return nonempty(v.code, n.Op)
+	if lit != nil && lit.Kind == token.INT {
+		return integerComparison(v, lit, n.Op)
 	}
-	if n.Op != token.GTR && lit != nil && lit.Kind == token.STRING && kind == reflect.String {
+	if isEquality(n.Op) && lit != nil && lit.Kind == token.STRING && kind == reflect.String {
 		return equality(v.code, s.expr(lit).code, n.Op)
 	}
-	if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && n.Op != token.GTR {
+	if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && isEquality(n.Op) {
 		switch kind {
 		case reflect.Pointer, reflect.Slice, reflect.Map:
 			// A non-nil empty slice needs a real nil comparison.
@@ -63,6 +79,25 @@ func (s scope) comparison(n *ast.BinaryExpr) string {
 	}
 	reject("unsupported comparison for %v", v.typ)
 	return ""
+}
+
+func isEquality(op token.Token) bool {
+	return op == token.EQL || op == token.NEQ
+}
+
+func integerComparison(v value, lit *ast.BasicLit, op token.Token) string {
+	n, ok := decimal(lit)
+	if !ok || !fitsInteger(v.typ, n) {
+		reject("invalid integer comparison of %v with %s", v.typ, lit.Value)
+	}
+	if isEquality(op) {
+		if n == 0 {
+			return nonempty(v.code, op)
+		}
+		return equality(v.code, lit.Value, op)
+	}
+	fn := map[token.Token]string{token.GTR: "gt", token.LSS: "lt", token.GEQ: "ge", token.LEQ: "le"}
+	return "(" + fn[op] + " " + v.code + " " + lit.Value + ")"
 }
 
 func equality(left, right string, op token.Token) string {

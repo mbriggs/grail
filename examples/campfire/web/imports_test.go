@@ -107,6 +107,34 @@ func TestImportAdministration(t *testing.T) {
 	client.Do(webtest.Multipart(t, importsPath, fields, bad), 403)
 }
 
+func TestImportProgress(t *testing.T) {
+	db, admin, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, admin)
+	if _, err := db.Exec("INSERT INTO import_runs(id,creator_id,byte_size,status,updated_at) VALUES(1,1,42,'processing',?)", time.Now().UnixMicro()); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		done, total int
+		text        string
+	}{
+		{0, 0, "Reading the export…"},
+		{0, 1, "0 of 1 room done"},
+		{1, 2, "1 of 2 rooms done"},
+	} {
+		if _, err := db.Exec("UPDATE import_runs SET rooms_imported=?,rooms_total=? WHERE id=1", step.done, step.total); err != nil {
+			t.Fatal(err)
+		}
+		page := client.Get(importsPath+"/1", 200)
+		if !strings.Contains(page.Body.String(), step.text) || page.Header().Get("Refresh") != "60" {
+			t.Fatalf("expected %q with automatic refresh", step.text)
+		}
+	}
+}
+
 func TestImportUpload(t *testing.T) {
 	db, admin, member := twoReaders(t)
 	t.Setenv("MAX_ATTACHMENT_SIZE", "1MB")

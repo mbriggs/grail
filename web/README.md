@@ -779,7 +779,14 @@ inputs in the form itself, since the layout head is absent in a frame.
 In `products/show.html.grail`, `{{ data.Name }}` reads the product.
 Use `view` for the controller and its embedded helpers. Compare a string
 with a literal using `{% if field.Kind == "email" %}` or `!=`. Grail checks
-the field type when it loads the view. A rejected Create
+the field type when it loads the view.
+
+Compare an integer or `len(...)` with a nonnegative decimal integer using
+`==`, `!=`, `<`, `<=`, `>` or `>=`. For example, Stockroom uses
+`{% else if data < 5 %}` to label low stock. Use plain digits without
+leading zeros. The literal must fit both the field type and Go’s `int`.
+
+A rejected Create
 can render New's form without running New or replacing submitted values.
 
 ```go

@@ -15,8 +15,12 @@
 		<h1 class="margin-none pad-inline-double">Bringing your conversations over</h1>
 		<div class="hearth--burning">{% render "imports/hearth" %}</div>
 		<p class="margin-none txt-subtle" role="status" data-import-status="running">
-			{% if data.RoomsTotal == 0 %}Reading the export…{% else %}
-				{{ data.RoomsImported }} of {{ view.RoomCount(data.RoomsTotal) }} done
+			{% if data.RoomsTotal == 0 %}
+				Reading the export…
+			{% else if data.RoomsTotal == 1 %}
+				{{ data.RoomsImported }} of 1 room done
+			{% else %}
+				{{ data.RoomsImported }} of {{ data.RoomsTotal }} rooms done
 			{% end %}
 		</p>
 	{% end %}

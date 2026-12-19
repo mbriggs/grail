@@ -160,3 +160,35 @@ func TestStringConditions(t *testing.T) {
 		t.Fatal("accepted string ordering")
 	}
 }
+
+func TestIntegerConditions(t *testing.T) {
+	type count uint8
+	type input struct {
+		Count  count
+		Signed int8
+		Rows   []int
+	}
+	typ := reflect.TypeFor[input]()
+	const src = `{% if data.Count == 255 %}max{% end %}{% if data.Signed != 1 %}!{% end %}{% if len(data.Rows) > 2 %}many{% end %}{% if len(data.Rows) >= 3 && data.Signed < 0 %}negative{% end %}{% if len(data.Rows) <= 0 %}empty{% end %}`
+	tpl, err := Compile("counts", src, typ, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		data input
+		want template.HTML
+	}{
+		{input{255, -1, make([]int, 3)}, "max!manynegative"},
+		{input{0, 1, make([]int, 2)}, ""},
+		{input{}, "!empty"},
+	} {
+		if got, err := tpl.Render(tc.data, nil); err != nil || got != tc.want {
+			t.Errorf("got %q, %v, want %q", got, err, tc.want)
+		}
+	}
+	for _, condition := range []string{"data.Count == 256", "data.Signed > 128", "data.Rows != 1", "data.Rows <= nil", "data.Count == 01", "data.Count == 0x1", "data.Count == 1_0", "data.Count == 9223372036854775808"} {
+		if _, err := Compile("counts", "{% if "+condition+" %}x{% end %}", typ, nil); err == nil {
+			t.Errorf("accepted %s", condition)
+		}
+	}
+}
