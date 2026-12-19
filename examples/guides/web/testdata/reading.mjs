@@ -26,7 +26,8 @@ export async function readSite(browser, origin) {
   assert.deepEqual(errors,[])
 
   await page.goto(origin+"/guides/getting-started")
-  await page.keyboard.press("Tab")
+  const macWebKit = process.platform === "darwin" && browser.browserType().name() === "webkit"
+  await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")
   assert.equal(await page.locator(":focus").getAttribute("href"),"#main")
   await page.keyboard.press("Enter")
   await page.waitForURL("**#main")
@@ -47,6 +48,16 @@ export async function readSite(browser, origin) {
   await page.locator("summary").click()
   await page.locator('details a[href="#low-stock"]').click()
   await page.waitForURL("**#low-stock")
+  await page.goto(origin+"/guides/restocks#sale")
+  const wrap = page.getByRole("button",{name:"Wrap",exact:true}).first()
+  const code = page.locator("pre").first()
+  const fits = () => code.evaluate(el=>el.scrollWidth<=el.clientWidth)
+  assert.ok(await fits())
+  await wrap.click()
+  assert.equal(await wrap.getAttribute("aria-pressed"),"false")
+  assert.equal(await fits(),false)
+  await wrap.click()
+  assert.ok(await fits())
   await page.close()
   return examples
 }

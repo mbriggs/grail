@@ -86,13 +86,36 @@ for (const heading of document.querySelectorAll("article :is(h2,h3)[id]")) {
   anchor.setAttribute("aria-label", "Link to " + heading.textContent)
   heading.append(anchor)
 }
+const current = document.querySelector(".chapters [aria-current]")
+if (current) {
+  const nav = current.parentElement
+  if (current.offsetTop + current.offsetHeight > nav.clientHeight) {
+    nav.scrollTop = current.offsetTop - nav.clientHeight / 2
+  }
+}
+const narrow = matchMedia("(max-width: 760px)")
 for (const code of document.querySelectorAll("pre code")) {
   const language = code.className.replace("language-", "")
   if (highlight.getLanguage(language)) highlight.highlightElement(code)
   const bar = document.createElement("div")
   bar.className = "codebar"
   bar.textContent = language || "Text"
-  code.parentNode.before(bar)
+  const block = code.parentNode
+  block.before(bar)
+  const wrap = document.createElement("button")
+  wrap.textContent = "Wrap"
+  function wrapLines(enabled) {
+    code.style.whiteSpace = enabled ? "pre-wrap" : "pre"
+    wrap.setAttribute("aria-pressed", String(enabled))
+  }
+  const followWidth = () => wrapLines(narrow.matches)
+  followWidth()
+  narrow.addEventListener("change", followWidth)
+  wrap.onclick = () => {
+    narrow.removeEventListener("change", followWidth)
+    wrapLines(wrap.getAttribute("aria-pressed") !== "true")
+  }
+  bar.append(wrap)
   if (!navigator.clipboard) continue
   const button = document.createElement("button")
   button.textContent = "Copy"
