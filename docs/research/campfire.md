@@ -26,8 +26,10 @@ own them. Recheck these boundaries as the comparisons below change.
 Use a second application to check a proposed simplification. If it still
 has to know the same ordering rule or repeat the same declarations, the
 work has only moved. For links, try moving a nested resource in both
-Campfire and generated authentication. Count the declarations that must
-agree, including those used by workers that never start an HTTP server.
+Campfire and generated authentication. The scaffold repeats `/passwords`
+in the sign-in link, form, controller and mailer. Count the declarations
+that must agree, including those used by workers that never start an HTTP
+server.
 
 ## Running the application
 
@@ -37,7 +39,7 @@ agree, including those used by workers that never start an HTTP server.
 | Add a browser scenario | `test/application_system_test_case.rb` configures Selenium once through Rails `ActionDispatch::SystemTestCase.driven_by` | [Campfire’s test helper](../../examples/campfire/testdata/browser.mjs) resolves Playwright and selects the browser for web and worker tests. Each script still owns its contexts and cleanup. Search needs the back-forward cache and push needs a notification setting. Keep those options with the scenarios. Applications using other drivers need neither Node nor this repository’s test environment. |
 | Start HTTP and workers, then recover a backup | `bin/boot`, `config/database.yml`, `lib/rails_ext/sqlite_wal_checkpoint.rb` | `main.go` and `cmd/worker` both call `internal/boot.Database`. Keep file selection and migration checks there. The CLI owns process shutdown and the SQLite adapter owns checkpoints. Restoring the database also restores queued work, so the operator must reconcile external deliveries. |
 | Start against a migrated database | Rails checks pending migrations through `ActiveRecord::Migration`. Campfire also runs `Room::MessagesCount.ensure!` | Campfire and [generated shops](../../cmd/grail/scaffold/database.tmpl) call `migrate.CheckedSQLitePath` before opening the pool. Each app supplies its path and embedded files. Grail checks those and the checkout together. The app still chooses its checkpoint policy. |
-| Repair a lost counter trigger | `app/models/room/messages_count.rb` and `test/models/room/messages_count_tasks_test.rb` cover table rebuilds and schema loads | Grail already preserves triggers in SQL snapshots. Only Campfire knows which counts need rebuilding. `db/counts.go` uses the migration’s SQL and rechecks under the writer lock. Both processes enter through the same boot function (D118). |
+| Repair a lost counter trigger | `lib/tasks/room_messages_count.rake` hooks both Active Record schema loading and migration because prepare calls the tasks directly. | Every SQLite app needs its triggers restored before seeds. Grail preserves them in SQL snapshots. Only Campfire knows which counts to rebuild after a table replacement. Both processes call the same boot check. `db/counts.go` reuses the migration SQL and rechecks under the writer lock (D118). |
 | Reset a password without mail | `script/admin/reset-password` | `cmd/reset-password` reads the new password from stdin. The accounts package owns credential and session changes. Keep this separate from HTTP and outbox setup so an operator can recover either one. |
 | Log a worker failure | Rails Active Job and Solid Queue install log subscribers at startup. Campfire uses Resque in production. | `job.WithLogging` connects events and reports and selects job fields. Campfire adds `webhook_failure`, Stockroom adds `receipt_id` and the generated password worker needs no extra fields. |
 | Isolate a slow job or retry a failed import | `config/resque-pool.yml`, `app/jobs`, `app/models/import/writer.rb` | Register the poll in `cmd/worker/main.go`. Imports, webhooks and transcoding each get a process entry. Keep retry identity and progress in `chat/import_job.go`, format parsing in `imports`. A new archive format should leave the worker and controller unchanged. |

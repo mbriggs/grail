@@ -5746,6 +5746,11 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Room counts passed 17 Rails cases (84 assertions) and four Go tests
+under race. They cover bulk writes, moves, rollback, snapshot reads,
+concurrent repair and failure during recount. D118 explains the different
+repair points after a table rebuild.
+
 Sessions, users and account administration passed 153 Rails cases
 (583 assertions). Two Go race runs passed 45 and 18 tests including
 Chromium. A Go overlay changed only the production password reset segment
