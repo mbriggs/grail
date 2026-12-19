@@ -5902,6 +5902,15 @@ The [Rails probe](examples/campfire/testdata/grail_room_routes_test.rb)
 matched the standalone card to live delivery and history. Dropping boosts
 only on the standalone page failed TestMessageCards.
 
+Seven required attachment checks and 12 counterparts passed under race.
+Rails passed 41 tests with 224 assertions covering messages, attachments,
+ranges and video. Keep exact byte ranges, original downloads when previews
+fail, rollback of rejected uploads and room isolation. On replacement,
+SQLite triggers in TestAttachmentPartReuse catch rewrites of identical
+chunks while the file identity changes. Retire the PostgreSQL row version
+check and prototype reference endpoint. Imported replies quote the escaped
+filename and link to the source, as in Rails `accounts/imports/_quote`.
+
 The media, emoji scalar and single-upload fixtures and ten counterparts
 passed under race, including Chromium playback. [Rails](examples/campfire/testdata/grail_attachment_edit_test.rb)
 displays the attachment alone and searches its caption until clearing it
