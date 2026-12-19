@@ -7460,7 +7460,7 @@ arrive in the open room without a reload.
 
 ### Campfire custom styles
 
-Once’s controller and system tests passed 8 cases with 27 assertions.
+Rails Campfire’s styles and avatar suites passed 12 tests with 39 assertions.
 [Chromium](examples/campfire/web/testdata/styles.mjs) saved two revisions
 by keyboard, checked computed colors and inert markup, then cleared the
 stylesheet. [HTTP tests](examples/campfire/web/styles_test.go) cover public
@@ -7468,14 +7468,15 @@ revalidation, member denial and the write guard. Authenticated layouts
 read the digest with the session. Guest forms add one scalar lookup.
 Bot administration and logo uploads save one user lookup each.
 
-Rails combines `stale?` with `expires_in`. [PublicCache](web/content.go)
-takes over three manual ETag and expiry header pairs and shares the
-staged cookie check. Disabling that check failed both public regressions.
-A generated shop served a CSV price list with 200, 304 and 206 responses
-(2.18 s edit-to-test run). The helper adds 37 net framework lines and
-no generated code or SQL. The account table association and new style
-record add 180 net generated lines. Binary size and allocation changes
-remain unmeasured.
+Rails combines `stale?` with `expires_in`. [PublicCache.Bytes](web/content.go)
+removed two handlers for CSS and SVG (14 fewer Campfire lines, 14 added
+to web, 38 test lines, unchanged SQL and generated code). Campfire sets
+the SVG sandbox policy. Raster previews keep their own range checks via
+`Serve`. Disabling cookie checks failed both public regressions. Writing
+bytes unconditionally failed TestPublicCacheBytes on revalidation.
+A generated shop served CSV via GET, HEAD, 304 and 206. With an 896-byte
+body both APIs used 29 allocations for 200 and 22 for 304 on Go 1.27.5.
+Build time and binary size changes remain unmeasured.
 
 ### Campfire invitations and directory
 

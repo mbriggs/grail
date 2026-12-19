@@ -1,10 +1,8 @@
 package web
 
 import (
-	"bytes"
 	"fmt"
 	"hash/crc32"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -16,27 +14,22 @@ import (
 )
 
 func (c *Avatars) portrait(p accounts.Portrait) (web.Response, error) {
-	data := p.Data
-	photo := storage.Preview(data)
-	if photo == nil {
-		if p.Bot {
-			var err error
-			data, err = assets.ReadFile("assets/default-bot-avatar.svg")
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			data = initials(p)
-		}
-		photo = func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "image/svg+xml")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
-		}
-	}
 	cache := web.PublicCache{MaxAge: 30 * time.Minute, StaleWhileRevalidate: 7 * 24 * time.Hour}
-	return cache.Serve(c.Request, data, photo), nil
+	if photo := storage.Preview(p.Data); photo != nil {
+		return cache.Serve(c.Request, p.Data, photo), nil
+	}
+	var svg []byte
+	if p.Bot {
+		var err error
+		svg, err = assets.ReadFile("assets/default-bot-avatar.svg")
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		svg = initials(p)
+	}
+	c.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	return cache.Bytes(c.Request, "image/svg+xml", svg), nil
 }
 
 var avatarColors = [...]string{

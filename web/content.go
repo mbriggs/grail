@@ -70,6 +70,20 @@ type PublicCache struct {
 	StaleWhileRevalidate time.Duration
 }
 
+// Bytes serves viewer-independent bytes with a strong ETag, conditional
+// requests and range support. Keep data unchanged through dispatch. Use a
+// trusted media type. An empty type defaults to application/octet-stream.
+func (p PublicCache) Bytes(r *http.Request, mediaType string, data []byte) Response {
+	if mediaType == "" {
+		mediaType = "application/octet-stream"
+	}
+	return p.Serve(r, data, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", mediaType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+	})
+}
+
 // Serve sets the cache policy and a strong ETag derived from the exact
 // representation. The handler should serve those bytes with http.ServeContent
 // or an equivalent that honors preconditions. Use buffered dispatch outside

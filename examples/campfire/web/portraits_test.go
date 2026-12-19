@@ -68,6 +68,9 @@ func TestPortrait(t *testing.T) {
 	client.Get("/users/"+matches.Users[0].Token+"/avatar", 404)
 	response := client.Get(old, 200)
 	h := response.Header()
+	if h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || h.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("missing SVG response protections", h)
+	}
 	if h.Get("Content-Type") != "image/svg+xml" || !strings.Contains(response.Body.String(), ">AL</text>") || !strings.Contains(response.Body.String(), `fill="#BF7C2A"`) || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" || h.Get("Cache-Control") != "public, max-age=1800, stale-while-revalidate=604800" {
 		t.Fatal(h, response.Body)
 	}

@@ -2,9 +2,6 @@ package web
 
 import (
 	"context"
-	"net/http"
-	"strings"
-	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/web"
@@ -31,11 +28,7 @@ func (c *CustomStyles) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return accountCache.Serve(c.Request, []byte(css), func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(css))
-	}), nil
+	return accountCache.Bytes(c.Request, "text/css; charset=utf-8", []byte(css)), nil
 }
 
 type stylePage struct{ CSS, Notice string }

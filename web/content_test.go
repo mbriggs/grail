@@ -312,6 +312,41 @@ func TestConditionalPrecedence(t *testing.T) {
 	}
 }
 
+func TestPublicCacheBytes(t *testing.T) {
+	cache := web.PublicCache{MaxAge: time.Minute, StaleWhileRevalidate: 5 * time.Minute}
+	data := []byte("catalog")
+	get := func(media, tag, span string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/", nil)
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		if span != "" {
+			r.Header.Set("Range", span)
+		}
+		w := httptest.NewRecorder()
+		if err := web.Send(r.Context(), w, cache.Bytes(r, media, data)); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	const media = "text/csv; charset=utf-8"
+	w := get(media, "", "")
+	tag := w.Header().Get("ETag")
+	if w.Code != 200 || tag == "" || w.Header().Get("Content-Type") != media || !bytes.Equal(w.Body.Bytes(), data) {
+		t.Fatal(w)
+	}
+	if w := get(media, tag, ""); w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "public, max-age=60, stale-while-revalidate=300" {
+		t.Fatal(w)
+	}
+	if w := get(media, "", "bytes=1-3"); w.Code != 206 || w.Body.String() != "ata" || w.Header().Get("ETag") != tag {
+		t.Fatal(w)
+	}
+	if w := get("", "", ""); w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal(w)
+	}
+}
+
 func TestPublicCache(t *testing.T) {
 	data := []byte("catalog")
 	cache := web.PublicCache{MaxAge: 5 * time.Minute}
