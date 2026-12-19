@@ -6060,11 +6060,12 @@ Lexxy's table wrapper class. Grail strips incoming classes. At 375px
 Chromium could reach column 16 after reload only once the enclosing
 figure allowed horizontal scrolling.
 
-Once's three reconnect cases passed 14 assertions. Chromium feeds
-retryable and permanent disconnect frames to the real Action Cable
-client and advances its clock across the five-second grace period.
-The default retry missed the early recovery check. The message
-subscription now drives the timer, including duplicate disconnects.
+Once passed 17 reconnect, presence and channel tests (48 assertions).
+TestBrowserDelivery reproduced a tab waking just before a terminal
+disconnect. Action Cable’s queued 200 ms visibility check restarted the
+stopped monitor. [Room and import pages](examples/campfire/web/assets/connection.js)
+check retry permission when the timer fires. Chromium also checks early
+recovery, duplicate disconnects and the five-second offline grace period.
 
 [Custom emoji](examples/campfire/web/emoji_test.go) covers permissions,
 normalization, file bounds, GIF bytes, duplicate forms and concurrent

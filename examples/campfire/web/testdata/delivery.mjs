@@ -395,12 +395,24 @@ try {
   await online()
   await recovery.clock.fastForward(250)
   await connected.waitFor({state:"attached",timeout:2000})
-  // An online event just before the server closes the connection must
-  // not leave a delayed retry behind either.
+  // Returning to a visible tab can also recover before the one-second retry.
+  const show = () => recovery.evaluate(() => document.dispatchEvent(new Event("visibilitychange",{bubbles:true})))
+  await recovery.clock.pauseAt(new Date(await recovery.evaluate(() => Date.now()) + 1000))
+  await drop(true)
+  await show()
+  await recovery.clock.runFor(250)
+  await connected.waitFor({state:"attached",timeout:2000})
+  // This time the server closes the socket before the visibility check runs.
   await online()
+  await show()
   await drop(false)
   await online()
-  await recovery.clock.fastForward(3000)
+  await recovery.clock.runFor(3000)
+  const monitoring = () => recovery.evaluate(async () => {
+    const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
+    return consumer.connection.monitor.isRunning()
+  })
+  assert.equal(await monitoring(),false)
   assert.ok(await recovery.locator("#offline").isHidden())
   await recovery.clock.fastForward(2500)
   assert.ok(await recovery.locator("#offline").isVisible())
@@ -415,10 +427,7 @@ try {
   await recovery.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true})))
   await online()
   await recovery.clock.fastForward(6000)
-  assert.equal(await recovery.evaluate(async () => {
-    const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
-    return consumer.connection.monitor.isRunning()
-  }),false)
+  assert.equal(await monitoring(),false)
   assert.equal(await connected.count(),0)
   await recovery.close()
 

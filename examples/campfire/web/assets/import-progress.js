@@ -1,7 +1,6 @@
-import {cable} from "./frames.js"
+import {consumer} from "./connection.js"
 
 const status = document.querySelector("[data-import-status]")
-const consumer = await cable.getConsumer()
 let fetching = false, dirty = false
 
 // Read again on confirmation to close the gap between rendering the

@@ -2,9 +2,8 @@ import "./confirm.js"
 import "./edit-keys.js"
 import {remember, rememberPart, editing, draftSelector, mergeHistory} from "./message_snapshots.js"
 import {group} from "./message.js"
-import {cable} from "./frames.js"
+import {consumer} from "./connection.js"
 
-const consumer = await cable.getConsumer()
 const parser = new DOMParser()
 
 // Turbo replaces the body but keeps the document and its Cable connection.
@@ -428,14 +427,6 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       refreshRooms()
     }
     hiddenAt = null
-  }, {signal})
-  addEventListener("online", () => {
-    // Action Cable's visibilityDidChange queues a check that can outlive
-    // a terminal disconnect. Check now while retries are still permitted.
-    const connection = consumer.connection
-    if (!connection.monitor.isRunning() || document.visibilityState !== "visible") return
-    if (!connection.isOpen()) consumer.connect()
-    else if (connection.monitor.connectionIsStale()) connection.close()
   }, {signal})
 
   scheduleOffline()
