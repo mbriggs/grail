@@ -2,7 +2,7 @@ import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
 import {delayedFrame, deleteFrom, messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {launch, launchMedia, mediaEngine, request} from "../../testdata/browser.mjs"
+import {launch, launchMedia, mediaEngine, request, touchContext} from "../../testdata/browser.mjs"
 
 const [url, ada, pat] = process.argv.slice(2)
 const browser = await launch()
@@ -41,8 +41,8 @@ try {
   assert.ok(await height(large) > 2 * await height(post.locator(image)))
   await empty()
 
-  if (mediaEngine === "webkit") phone = await launchMedia()
-  const spectator = await phone.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+  if (mediaEngine !== "chromium") phone = await launchMedia()
+  const spectator = await touchContext(phone)
   await spectator.addCookies([{url,name:"session_token",value:pat}])
   const reader = await spectator.newPage()
   reader.setDefaultTimeout(5000)

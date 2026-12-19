@@ -1156,13 +1156,17 @@ typing and messages.
 
 ## Check touch input
 
-The boost test uses Chromium for both readers by default. To run the
-phone side in Playwright WebKit, install both browsers and set
-`GRAIL_PLAYWRIGHT` to the Playwright module path. From Grail’s root, run
+The boost test uses Chromium for the sender. The touch reader and
+sharing test use the selected browser. Set `GRAIL_PLAYWRIGHT` to the
+Playwright module path and install the browser builds you want to test.
+With all three installed, run from Grail’s root
 
 ```sh
-ONCE_MEDIA_BROWSER=webkit go test -count=1 ./examples/campfire/web \
-  -run '^TestBrowserComposer$/^boosts_and_emoji$'
+for engine in chromium firefox webkit; do
+  ONCE_MEDIA_BROWSER=$engine GRAIL_BROWSER_CHANNEL=chromium \
+    go test -count=1 ./examples/campfire/web \
+    -run '^TestBrowserComposer$/^boosts_and_emoji$|^TestBrowserMessageFiles$/^touch_sharing$' || exit 1
+done
 ```
 
 On a phone, use a slow connection and open **New boost** from the
@@ -1176,16 +1180,10 @@ Try switching to the composer while the form loads. Continue typing
 and send the message. The keyboard should stay visible and the next
 keystroke should go into the composer. Browser automation checks focus,
 selection and the reduced viewport. Chromium also exercises text
-composition. Only the device check confirms keyboard visibility.
+composition. Firefox uses a narrow desktop viewport with touch events.
+Only the device check confirms keyboard visibility.
 
-To test sharing from a touch screen, run
-
-```sh
-ONCE_MEDIA_BROWSER=webkit go test -count=1 ./examples/campfire/web \
-  -run '^TestBrowserMessageFiles$/^touch_sharing$'
-```
-
-The test taps the join and sign-in links, then holds a picture download
+The sharing test taps the join and sign-in links, then holds a picture download
 until the browser expires the tap. The second tap must share the original
 bytes without downloading again. The test simulates the share sheet.
 On a phone, also check that the native sheet opens, cancellation leaves

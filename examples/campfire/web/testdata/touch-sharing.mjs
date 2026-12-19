@@ -1,12 +1,10 @@
 import assert from "node:assert/strict"
-import {launchMedia, mediaEngine} from "../../testdata/browser.mjs"
+import {launchMedia, touchContext} from "../../testdata/browser.mjs"
 
 const [url, token] = process.argv.slice(2)
 const browser = await launchMedia()
 try {
-  const context = await browser.newContext({
-    viewport:{width:390, height:844}, hasTouch:true, isMobile:mediaEngine !== "firefox"
-  })
+  const context = await touchContext(browser)
   await context.addCookies([{url, name:"session_token", value:token}])
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
