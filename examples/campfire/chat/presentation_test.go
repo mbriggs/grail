@@ -4,9 +4,16 @@ import (
 	"html/template"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
 )
 
 func TestPresentationReuse(t *testing.T) {
+	// Exercise reuse even when the surrounding process has disabled caches.
+	t.Setenv("CAMPFIRE_RESPONSE_CACHE_MB", "64")
+	previous := presentations
+	t.Cleanup(func() { presentations = previous })
+	presentations = rendercache.New()
 	db, _ := presenceDB(t)
 	ctx := t.Context()
 	const text = "A reusable <strong>safe</strong> body https://example.org"
@@ -20,8 +27,6 @@ func TestPresentationReuse(t *testing.T) {
 	}
 	first := read(text)
 	key := string(first.HTML)
-	presentations.Delete(key)
-	t.Cleanup(func() { presentations.Delete(key) })
 	if !strings.Contains(string(first.Linked()), `href="https://example.org"`) {
 		t.Fatal(first)
 	}

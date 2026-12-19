@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
@@ -39,7 +39,7 @@ func plainTextBody(text, filename string) string {
 // Key the final pass by the exact sanitized, emoji-expanded markup. An
 // edit or emoji replacement changes the key even without a timestamp bump.
 // Signed slots always go through the live room and attachment checks.
-var presentations = cache.NewMemory[template.HTML](32 << 20)
+var presentations = rendercache.New()
 
 func (b Body) Linked() template.HTML {
 	if !b.ordinary || len(b.HTML) > 1<<20 {

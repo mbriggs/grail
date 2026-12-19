@@ -75,8 +75,10 @@ When changing that image during a rolling deployment, serve both versions
 until old pages have expired. The avatar script and stylesheet use stable
 URLs. Keep them compatible with forms opened before the deployment.
 
-Each server budgets 32 MiB for linked message bodies and 32 MiB for
-[shared message cards](../../web/README.md#shared-message-cards).
+Set `CAMPFIRE_RESPONSE_CACHE_MB` before launch to change the per-process
+render cache budget. The default is 64 MiB, split equally between linked
+message bodies and [shared message cards](../../web/README.md#shared-message-cards).
+Use a whole number of MiB. Zero, negative and invalid values disable storage.
 The server checks membership and loads the current author, body and
 boosts before looking up a card. Files and signed inline attachments
 bypass card caching. The page keeps its own viewer and session state.

@@ -857,6 +857,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestRoomMatrix
 github.com/mbriggs/grail/examples/campfire/chat.TestRoomSettingsSnapshot
 github.com/mbriggs/grail/examples/campfire/chat.TestPermalinkPlan
 github.com/mbriggs/grail/examples/campfire/chat.TestRoomMessageCounts
+github.com/mbriggs/grail/examples/campfire/internal/rendercache.TestBudget
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestCountRecovery
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestEmbeddedMigrationsAtBoot
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestCountRepairTransaction

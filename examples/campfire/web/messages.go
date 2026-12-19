@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
@@ -60,7 +60,7 @@ func readMessage(r *http.Request) (messageInput[*multipart.FileHeader], bool, er
 }
 
 var messageCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
-var messageCards = cache.NewMemory[template.HTML](32 << 20)
+var messageCards = rendercache.New()
 
 func (c *ApplicationController) MessageCards(posts []chat.Post) (template.HTML, error) {
 	return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
