@@ -159,3 +159,36 @@ func TestCountRepairTransaction(t *testing.T) {
 	exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'e','e',5)")
 	checkCounts(t, db)
 }
+
+func TestSQLiteEnvironmentAtBoot(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("db", 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, env := range []string{"development", "test", "production"} {
+		path := "db/" + env + ".sqlite3"
+		runner := migrate.Runner{SQLitePath: path, Environment: env, Sources: []fs.FS{database.Migrations}}
+		if err := runner.Migrate(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ env, override, want string }{
+		{"", "", "development"},
+		{"test", "", "test"},
+		{"production", "", "production"},
+		{"test", "db/production.sqlite3", "production"},
+	} {
+		t.Setenv("GRAIL_ENV", tc.env)
+		t.Setenv("GRAIL_SQLITE_PATH", tc.override)
+		db, err := Database(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file string
+		err = db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file)
+		db.Close()
+		if err != nil || filepath.Base(file) != tc.want+".sqlite3" {
+			t.Errorf("env %q path %q opened %q, want %s.sqlite3: %v", tc.env, tc.override, file, tc.want, err)
+		}
+	}
+}

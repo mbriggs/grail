@@ -309,3 +309,12 @@ func TestSQLiteBackup(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLiteLauncherEnvironment(t *testing.T) {
+	for _, env := range []string{"../other", "/tmp/path", "nested/name", ".", ".."} {
+		app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_ENV": env, "GRAIL_SQLITE_PATH": ""}}
+		if err := app.run(t.Context(), []string{"--sqlite", "db:check"}); err == nil || !strings.Contains(err.Error(), "GRAIL_SQLITE_PATH") {
+			t.Errorf("env %q: %v", env, err)
+		}
+	}
+}

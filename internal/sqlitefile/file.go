@@ -4,9 +4,21 @@ package sqlitefile
 
 import (
 	"database/sql"
+	"errors"
 	"net/url"
 	"path/filepath"
 )
+
+// DefaultPath keeps environments separate when no database file was specified.
+func DefaultPath(env string) (string, error) {
+	if env == "" {
+		env = "development"
+	}
+	if !filepath.IsLocal(env) || filepath.Base(env) != env || env == "." {
+		return "", errors.New("set GRAIL_SQLITE_PATH when GRAIL_ENV is not a directory name")
+	}
+	return filepath.Join("db", env+".sqlite3"), nil
+}
 
 func Open(path string, readOnly bool) (*sql.DB, error) {
 	mode := "rwc"

@@ -84,6 +84,25 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			t.Fatal("health check failed", resp.StatusCode, err)
 		}
 	})
+	if backend == "sqlite" {
+		// No explicit path. Neither binary may use the development file.
+		const production = "GRAIL_ENV=production"
+		bootFailure(t, command("shop", production), "production.sqlite3")
+		missing := command("passwords", production)
+		missing.Args = append(missing.Args, "check")
+		bootFailure(t, missing, "production.sqlite3")
+		prepare := exec.CommandContext(ctx, filepath.Join(app, "bin/grail"), "db:prepare")
+		prepare.Dir = app
+		prepare.Env = append(env, production)
+		if out, err := prepare.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+		worker := command("passwords", production)
+		worker.Args = append(worker.Args, "check")
+		if out, err := worker.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
 	for _, env := range []string{"development", "production"} {
 		server := command("grail", "GRAIL_ENV="+env, "GRAIL_RELOAD_VIEWS=1")
 		server.Args = append(server.Args, "server")

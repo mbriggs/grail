@@ -1,7 +1,6 @@
 package boot
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -19,8 +18,7 @@ func Database(ctx context.Context) (*sql.DB, error) {
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	file := cmp.Or(os.Getenv("GRAIL_SQLITE_PATH"), "db/development.sqlite3")
-	dbPath, err := migrate.CheckedSQLitePath(startup, file, database.Migrations)
+	dbPath, err := migrate.CheckedSQLitePath(startup, os.Getenv("GRAIL_SQLITE_PATH"), database.Migrations)
 	if err != nil {
 		return nil, err
 	}

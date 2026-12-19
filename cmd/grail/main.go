@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -89,6 +91,19 @@ func run(ctx context.Context, args []string) error {
 }
 
 func (c cli) run(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "--sqlite" {
+		args = args[1:]
+		if c.getenv("GRAIL_SQLITE_PATH") == "" {
+			path, err := sqlitefile.DefaultPath(c.getenv("GRAIL_ENV"))
+			if err != nil {
+				return err
+			}
+			env := make(map[string]string)
+			maps.Copy(env, c.env)
+			env["GRAIL_SQLITE_PATH"] = path
+			c.env = env
+		}
+	}
 	err := c.command(ctx, args)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil

@@ -76,6 +76,11 @@ connectivity and pending migrations before serving work. Edit that file
 to change pool settings. Run PostgreSQL apps from the application root.
 
 For SQLite, run `bin/grail db:prepare` before starting either process.
+The SQLite launcher and standalone binaries use `db/<environment>.sqlite3`.
+Set `GRAIL_ENV` consistently when preparing and running the app. It defaults
+to `development`. For example, `GRAIL_ENV=test bin/grail db:prepare` uses
+`db/test.sqlite3`. An explicit `GRAIL_SQLITE_PATH` takes precedence.
+
 The generated `db/migrations.go` embeds the contents of `db/migrate` in
 each binary. Keep only migrations and the initial `.keep` file there.
 To run outside the checkout, set `GRAIL_SQLITE_PATH` to the absolute

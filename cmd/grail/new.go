@@ -167,11 +167,10 @@ func writeSkeleton(stage string, r resource) error {
 	}
 	wrapper := "#!/bin/sh\nset -eu\ncd \"$(dirname \"$0\")/..\"\nexport GOWORK=off\n"
 	if r.SQLite {
-		wrapper += "export GRAIL_SQLITE_PATH=\"${GRAIL_SQLITE_PATH:-db/development.sqlite3}\"\n"
+		wrapper += "exec go tool grail --sqlite \"$@\"\n"
 	} else {
-		wrapper += "unset GRAIL_SQLITE_PATH\n"
+		wrapper += "unset GRAIL_SQLITE_PATH\nexec go tool grail \"$@\"\n"
 	}
-	wrapper += "exec go tool grail \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(stage, "bin/grail"), []byte(wrapper), 0755); err != nil {
 		return err
 	}

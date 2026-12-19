@@ -11,6 +11,12 @@ go test -race ./...
 bin/grail server --worker ./cmd/worker
 ```
 
+The launcher, web process and worker use `db/development.sqlite3` by
+default. Set `GRAIL_ENV` before preparation and startup to select another
+file. For example, `production` uses `db/production.sqlite3`. Set
+`GRAIL_SQLITE_PATH` to an absolute path in every process when using a
+persistent volume or an existing file. It takes precedence.
+
 One terminal runs HTTP, Cable and the [worker](cmd/worker/main.go).
 The worker handles cleanup, imports, webhooks and media preparation.
 Ctrl-C stops both processes. For separate supervision, run the server

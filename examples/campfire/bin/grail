@@ -2,5 +2,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 export GOWORK=off
-export GRAIL_SQLITE_PATH="${GRAIL_SQLITE_PATH:-db/development.sqlite3}"
-exec go tool grail "$@"
+exec go tool grail --sqlite "$@"

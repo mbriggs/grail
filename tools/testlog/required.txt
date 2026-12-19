@@ -297,6 +297,7 @@ github.com/mbriggs/grail/cmd/grail.TestLintDomain
 github.com/mbriggs/grail/cmd/grail.TestCommandHelp
 github.com/mbriggs/grail/cmd/grail.TestServerAddress
 github.com/mbriggs/grail/cmd/grail.TestServerGroup
+github.com/mbriggs/grail/cmd/grail.TestSQLiteLauncherEnvironment
 github.com/mbriggs/grail/cmd/grail.TestCopyUsage
 github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
@@ -811,6 +812,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestRoomMessageCounts
 github.com/mbriggs/grail/examples/campfire/internal/rendercache.TestBudget
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestCountRecovery
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestEmbeddedMigrationsAtBoot
+github.com/mbriggs/grail/examples/campfire/internal/boot.TestSQLiteEnvironmentAtBoot
 github.com/mbriggs/grail/examples/campfire/internal/boot.TestCountRepairTransaction
 github.com/mbriggs/grail/examples/campfire/chat.TestBotHistorySnapshot
 github.com/mbriggs/grail/richtext.TestReplaceText

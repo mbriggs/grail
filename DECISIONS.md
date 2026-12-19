@@ -3836,6 +3836,31 @@ PresenceIdentity, SocketSession and PrivateRoomStreams together took
 7.14s before and 2.98s after including setup. This measures test execution.
 Test binary size, compile cost and allocation counts remain unmeasured.
 
+### D142. Select the SQLite file by environment
+
+Once has four SQLite paths. Active Record resolved all four from
+`config/database.yml`. With only `GRAIL_ENV` set, Campfire opened the
+development file in production and a new shop prepared development for
+staging. An explicit file still wins. Otherwise use `db/<environment>.sqlite3`
+in both the generated launcher and [standalone boot](cmd/grail/scaffold/database.tmpl).
+Keep file selection separate from migration metadata checks. An override
+can still point at the wrong file. File names follow filesystem case rules.
+
+The launcher supplies `--sqlite` before the command. A user still runs
+`bin/grail db:prepare`. The launcher and boot file together fall from
+35 lines and 810 bytes to 32 and 692 in `example.com/shop`. Campfire
+loses three lines. The framework adds 32 net production lines including
+templates, plus 61 test lines across the CLI and Campfire. File selection
+adds no queries or public Go functions.
+On Go 1.27.5 arm64, the Campfire binary grew by 128 bytes. Two sets of
+30 development boots used 1,047–1,052 allocations before and 1,048–1,053
+after. Warm relinks varied under load. Cold compilation is unmeasured.
+
+[TestSQLiteEnvironmentAtBoot](examples/campfire/internal/boot/counts_test.go)
+checks the file SQLite actually opened. [TestNewApp](cmd/grail/boot_test.go)
+starts with a working development database. Both production binaries
+must refuse to run until the launcher prepares a separate file.
+
 ## Pending
 
 None.
