@@ -61,7 +61,7 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *PushSubscriptions) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	_, err := accounts.Devices(c.UserID).Where(accounts.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
+	_, err := accounts.Device(c.UserID, id).DeleteAll(ctx, c.DB)
 	return c.Redirect(c.PushPath()), err
 }
 

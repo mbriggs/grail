@@ -54,17 +54,16 @@ func Devices(user int64) sqlite.Relation[PushSubscription] {
 	return PushSubscriptions.Where(PushSubscriptions.UserID.Eq(user))
 }
 
+func Device(user, id int64) sqlite.Relation[PushSubscription] {
+	return Devices(user).Where(PushSubscriptions.ID.Eq(id))
+}
+
 // Expire ignores stale provider replies after a device re-registers.
 func (s PushSubscription) Expire(ctx context.Context, db *sql.DB) error {
-	_, err := Devices(s.UserID).Where(PushSubscriptions.ID.Eq(s.ID), PushSubscriptions.UpdatedAt.Eq(s.UpdatedAt)).DeleteAll(ctx, db)
+	_, err := Device(s.UserID, s.ID).Where(PushSubscriptions.UpdatedAt.Eq(s.UpdatedAt)).DeleteAll(ctx, db)
 	return err
 }
 
 func HasDevices(ctx context.Context, db sqlite.DB) (bool, error) {
 	return PushSubscriptions.Exists(ctx, db)
-}
-
-func CheckDevice(ctx context.Context, db sqlite.DB, user, device int64) error {
-	_, err := Devices(user).Where(PushSubscriptions.ID.Eq(device)).First(ctx, db)
-	return err
 }

@@ -204,7 +204,7 @@ func (deliver pushDelivery) send(ctx context.Context, db *sql.DB, d destination,
 // user's device. Deleting it before the worker runs cancels the test.
 func TestNotification(ctx context.Context, db *sql.DB, user, device int64) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if err := accounts.CheckDevice(ctx, tx, user, device); err != nil {
+		if _, err := accounts.Device(user, device).Take(ctx, tx); err != nil {
 			return err
 		}
 		return pushes.Enqueue(ctx, tx, pushJob{Device: device, User: user})
