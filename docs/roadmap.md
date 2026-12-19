@@ -257,8 +257,10 @@ message rendering, uploads or WebSockets?**
   and share browser filters, layouts and links without importing sibling controllers.
 - [x] Mirror the profile namespace under `web/views`. Verify embedded and
   reloaded views, inherited filters and underscore-prefixed partials.
-- [ ] Apply the same layout to the remaining controllers and channels.
-  Move shared view behavior into `web/helpers` and channels into `web/channels`.
+- [x] Move [channels](../examples/campfire/web/channels/) out of the router
+  package. Check handler placement and test reconnects independently.
+- [ ] Apply the same layout to the remaining controllers.
+  Move shared view behavior into `web/helpers`.
   Retire the root `PageController` as its remaining features move out.
   Keep each controller’s bindings, actions and small private inputs together
   and test it alongside its source.

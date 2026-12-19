@@ -65,7 +65,7 @@ use [Stream](#application-connections-and-channels) and its send callback.
 ## Application connections and channels
 
 For an authenticated application, keep identity on one object per socket.
-[Campfire](../examples/campfire/web/channel.go) reads the session cookie in
+[Campfire](../examples/campfire/web/channels/connection.go) reads the session cookie in
 `connect`, subscribes to remote disconnects and keeps the user ID and
 token on the connection. Each room subscription gets a separate
 [RoomSession](../examples/campfire/accounts/authentication.go). Its first
@@ -171,7 +171,7 @@ return actioncable.Forward[string](ctx, listener, topic, checkMembership)
 `actioncable.ErrUnauthorized` to disconnect the client. Check current
 membership and session state. A captured login-time flag cannot detect
 revocation. Use `string` for text or `json.RawMessage` for a JSON value
-that the publisher already encoded. See [Campfire's channels](../examples/campfire/web/channel.go).
+that the publisher already encoded. See [Campfire's typing channel](../examples/campfire/web/channels/typing_notifications_channel.go).
 
 When access depends on the payload, authorize the subscription first,
 then use `StreamFrom` to check each event and select what to send.
@@ -274,8 +274,8 @@ Each socket follows its own cursor starting at subscribe time. The server owns t
 Reserve the `action_cable/` topic prefix for server commands. The topic contains the SHA-256 digest of the identity. Anyone with write access to these topics can disconnect clients. Revoke credentials independently. A disconnect issued before subscription
 falls behind the new cursor. Supply `Check` to revalidate the session
 after subscribing and during long sessions. Return `ErrUnauthorized` if
-the session is no longer active. See [Campfire](../examples/campfire/web/channel.go).
+the session is no longer active. See [Campfire](../examples/campfire/web/channels/connection.go).
 
 ## Scope
 
-The reference server paths are Action Cable’s server/socket.rb, connection/base.rb, connection/subscriptions.rb and channel/base.rb. The [JavaScript test](testdata/client.mjs) exercises subscribe, reject, perform, receive and unsubscribe. Grail uses explicit Go handlers. See [Campfire’s channels](../examples/campfire/web/channel.go) for signed room names, presence and typing. Applications that need delivery acknowledgements must define them.
+The reference server paths are Action Cable’s server/socket.rb, connection/base.rb, connection/subscriptions.rb and channel/base.rb. The [JavaScript test](testdata/client.mjs) exercises subscribe, reject, perform, receive and unsubscribe. Grail uses explicit Go handlers. See [Campfire’s channels](../examples/campfire/web/channels/connection.go) for signed room names, presence and typing. Applications that need delivery acknowledgements must define them.

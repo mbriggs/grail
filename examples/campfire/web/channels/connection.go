@@ -1,0 +1,68 @@
+// Package channels handles Campfire's Action Cable subscriptions.
+package channels
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/web"
+)
+
+// NewServer shares one listener across the application's connections.
+func NewServer(db *sql.DB, names *signed.Verifier[int64], cookie web.SessionCookie) *actioncable.Server {
+	s := streams{db: db, names: names, cookie: cookie, listener: cable.Stream{Source: cable.SQLite{DB: db}}.Shared()}
+	return &actioncable.Server{Connect: s.connect}
+}
+
+type streams struct {
+	cookie   web.SessionCookie
+	db       *sql.DB
+	names    *signed.Verifier[int64]
+	listener *cable.Listener
+}
+
+func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
+	token := s.cookie.Token(r)
+	user, err := accounts.Resume(r.Context(), s.db, token)
+	if errors.Is(err, accounts.ErrUnauthorized) {
+		return actioncable.Connection{}, actioncable.ErrUnauthorized
+	}
+	if err != nil {
+		return actioncable.Connection{}, err
+	}
+	c := connection{s, token, user}
+	remote, err := accounts.RemoteUser(user).Subscribe(r.Context(), s.listener)
+	return actioncable.Connection{
+		Remote:        remote,
+		Check:         c.check,
+		CheckInterval: time.Minute,
+		Channels: map[string]actioncable.Subscribe{
+			"RoomMessagesChannel":        c.roomMessagesChannel,
+			"TypingNotificationsChannel": inRoom(c.typingNotificationsChannel),
+			"PresenceChannel":            inRoom(c.presenceChannel),
+			"SidebarChannel":             c.sidebarChannel,
+			"ImportsChannel":             c.importsChannel,
+		},
+	}, err
+}
+
+type connection struct {
+	streams
+	token string
+	user  int64
+}
+
+func (c connection) check(ctx context.Context) error {
+	id, err := accounts.Resume(ctx, c.db, c.token)
+	if errors.Is(err, accounts.ErrUnauthorized) || err == nil && id != c.user {
+		return actioncable.ErrUnauthorized
+	}
+	return err
+}

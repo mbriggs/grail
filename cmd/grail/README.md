@@ -59,6 +59,7 @@ operations and pass transactions.
 | `view-database` | Load records before rendering. Pass the results to views and helpers, including methods on types ending in `Helper` or `Helpers`. |
 | `query-in-loop` | Preload associations or fetch records in a batch before iterating. |
 | `controller-layout` | Under `web/controllers/`, give each Grail controller its own file. Keep `AvatarsController` and its methods together in `avatars_controller.go`. Small input and view types can stay alongside it. |
+| `channel-layout` | Under `web/`, put handlers named `…Channel` returning `(actioncable.Channel, error)` under `web/channels/`. For example, put `roomMessagesChannel` in `room_messages_channel.go`. Nested directories are allowed. |
 | `domain-dependency` | Keep presentation imports and HTTP request or response parameters out of domain packages. Lint recognizes `domain`, packages named `models` and record output directories in `grail.json`. |
 | `partial-name` | Under `web/views`, prefix partial filenames with an underscore. For `{% render "avatar" %}`, use `_avatar.html.grail`. An ordinary page may coexist with the partial. |
 
@@ -66,7 +67,7 @@ For an intentional per-item query, put a comment directly above the call
 with a reason, such as `//grail:ignore query-in-loop Check each reservation immediately before deletion.`
 
 Lint loads Go packages in the current build configuration, including unsaved
-changes supplied with `--stdin-filename`. The first five diagnostics need
+changes supplied with `--stdin-filename`. The first six diagnostics need
 resolved Go types. They can miss calls through wrappers or aliases. Outside
 a module or when types are unavailable, lint still checks syntax, SQL and
 domain dependencies. Go test files get syntax checks only.

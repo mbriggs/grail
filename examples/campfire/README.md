@@ -529,8 +529,11 @@ reporter records the matched route pattern. Configure proxies separately.
 
 Keep SQL in the domain. [Rooms](web/rooms.go) passes the signed-in user
 to [membership-scoped lookups](chat/rooms.go). The
-[connection](web/channel.go) checks the session and the room channel
-checks access at subscription and before each delivery.
+[connection](web/channels/connection.go) checks the session and the [room channel](web/channels/room_messages_channel.go)
+checks access at subscription and before each delivery. Find a handler by
+its subscription name. For example, `PresenceChannel` lives in
+[`presence_channel.go`](web/channels/presence_channel.go). Run
+`go test ./web/channels` to check room access on reconnect without the router.
 
 ## Coverage
 

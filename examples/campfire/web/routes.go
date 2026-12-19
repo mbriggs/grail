@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
-	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
+	"github.com/mbriggs/grail/examples/campfire/web/channels"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
@@ -197,8 +197,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	if err != nil {
 		return nil, err
 	}
-	streams := roomStreams{db, names, cable.Stream{Source: cable.SQLite{DB: db}}.Shared()}
-	sockets := &actioncable.Server{Connect: streams.connect}
+	sockets := channels.NewServer(db, names, controllers.SessionCookie)
 	config, err := settings.Load()
 	if err != nil {
 		return nil, err

@@ -182,16 +182,26 @@ func notify(client *h.Client) {}`,
 	}
 }
 
-func TestLintControllerLayout(t *testing.T) {
-	// Overlay a small application in this module so controller identity
-	// comes from the real web package, including across package boundaries.
-	base, err := filepath.Abs("testdata/layout/web/controllers")
+func lintLayout(t *testing.T, dir string, files map[string]string) error {
+	t.Helper()
+	base, err := filepath.Abs(filepath.Join("testdata/layout/web", dir))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var sources []lint.Source
 	overlay := map[string][]byte{}
-	for name, code := range map[string]string{
+	for name, code := range files {
+		path := filepath.Join(base, name)
+		overlay[path] = []byte(code)
+		sources = append(sources, lint.Source{Path: name, Filename: path, Data: overlay[path]})
+	}
+	return lintGo(sources, overlay)
+}
+
+func TestLintControllerLayout(t *testing.T) {
+	// Overlay a small application in this module so controller identity
+	// comes from the real web package, including across package boundaries.
+	err := lintLayout(t, "controllers", map[string]string{
 		"application_controller.go": `package controllers
 import framework "github.com/mbriggs/grail/web"
 type ApplicationController struct { framework.Controller }`,
@@ -207,12 +217,7 @@ type Profiles struct { controllers.ApplicationController }`,
 func (AvatarsController) Destroy() {}
 func (*avatarInput) Name() {}
 func (*NetworkController) Reset() {}`,
-	} {
-		path := filepath.Join(base, name)
-		overlay[path] = []byte(code)
-		sources = append(sources, lint.Source{Path: name, Filename: path, Data: overlay[path]})
-	}
-	err = lintGo(sources, overlay)
+	})
 	if err == nil || strings.Count(err.Error(), "[controller-layout]") != 3 {
 		t.Fatalf("expected three controller layout errors, got %v", err)
 	}
@@ -256,5 +261,27 @@ func TestLintPartialLayout(t *testing.T) {
 	write("shared/_nav.html.card", "menu")
 	if err := c.lint([]string{"web/views"}, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLintChannelLayout(t *testing.T) {
+	err := lintLayout(t, "", map[string]string{
+		"controllers/room_channel.go": `package controllers
+import ac "github.com/mbriggs/grail/actioncable"
+func roomChannel() (ac.Channel,error) {return ac.Channel{},nil}`,
+		"channels/admin/presence_channel.go": `package admin
+import ac "github.com/mbriggs/grail/actioncable"
+type channel = ac.Channel
+type connection struct{}
+func (connection) presenceChannel() (channel,error) {return channel{},nil}
+func (connection) typingNotificationsChannel() (channel,error) {return channel{},nil}
+func helper() (channel,error) {return channel{},nil}
+type Channel struct{}
+func unrelatedChannel() (Channel,error) {return Channel{},nil}`,
+	})
+	if err == nil || strings.Count(err.Error(), "[channel-layout]") != 2 ||
+		!strings.Contains(err.Error(), "web/channels/room_channel.go") ||
+		!strings.Contains(err.Error(), "typing_notifications_channel.go") {
+		t.Fatalf("expected misplaced room and typing channel errors, got %v", err)
 	}
 }
