@@ -375,7 +375,7 @@ Do not deploy, change DNS or release without explicit authorization.
   syntax highlighting, keyboard access, dark mode and responsive layouts.
   Compare static output with rendering and caching in Grail. Test development
   reload, embedded assets, layouts, partials and deployment.
-- [ ] Build a shop incrementally. Map the public packages and [capability
+- [ ] Build a shop incrementally. Map the [public packages](research/guides.md) and [capability
   map](parity.md) to task guides through production operation. The site
   teaches workflows, pkg.go.dev owns API details and the root README points
   newcomers to the site. Consolidate overlapping guides. Keep decisions,

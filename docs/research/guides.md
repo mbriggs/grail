@@ -1,0 +1,46 @@
+# Grail Guides review
+
+[Run the site](../../examples/guides). The [chapter list](../../examples/guides/web/catalog.go)
+orders published tutorials. This inventory tracks unfinished work against
+the [capability map](../parity.md#v01-capability-map). A package link on
+the API page does not count as a guide.
+
+| Reader task | Public surface | Acceptance exercise |
+| --- | --- | --- |
+| Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
+| Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Extend to partial updates, JSON, uploads and translated messages. |
+| Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Add rollback, restore, pending versions, views, generated types and package boundaries on both engines. |
+| Find and update stock | arel, record, record/sqlite | Compile the low-stock query. Add filters, preloads, joins, through reads, window reports, batching, conflicts, transaction hooks and concurrent edits. |
+| Serve a browser and an API | web, web/webtest | Change a nested route, run inherited filters, negotiate a response, handle errors and preserve headers. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
+| Protect accounts | CLI authentication, signed, web | Sign in, rotate a key, check expired links, revoke sessions and reset a password through queued mail. |
+| Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Render both formats, preview, capture in a transaction, exercise SMTP errors and route, bounce and purge a receipt. |
+| Schedule a restock | job, job/sqlite, calendar | Check transaction rollback, arguments, batches, retries, concurrency, scheduling across DST, shutdown and operator recovery. |
+| Handle customer content | storage, storage/media, storage/webp, richtext | Authorize a private file and signed mention, prepare previews, check download ranges and sweep abandoned uploads. Identify application-owned storage policy. |
+| Refresh a busy catalog | cache | Invalidate a fragment, coordinate a cold miss, exercise TTL, capacity, counters, sharding, encryption and database failure. |
+| Deliver live updates | cable, actioncable, webpush, publichttp | Publish with the write, reconnect, handle a gap and revocation, retire a subscription and exercise outbound request limits. |
+| Run and upgrade the service | testdb, report, CLI | Test with isolated databases, inspect correlated failures, configure proxies, deploy web and workers, restore a backup and rehearse an upgrade. |
+
+## First reading path
+
+Rails uses `guides/source/documents.yaml` for the index and navigation.
+Its generator assigns heading IDs, checks links and selects edge or a
+tagged version. The layout loads digest assets and clipboard support.
+Grail uses one ordered list and explicit Markdown IDs. A heading edit
+leaves the link intact. A Go overlay pointing at `#missing-requirements`
+failed TestPublishedPages. The browser reads commands and code from the
+rendered chapters. It substitutes temporary project destinations and
+private database URLs. It uses the checkout under test instead of cloning.
+
+The application renders the catalog once at startup with Grail’s typed
+standalone layouts and embedded files. It avoids a separate output tree
+and per-request Markdown rendering. Development rebuilds from disk. Measure
+that cost again as the catalog grows. No request needs a database. Goldmark
+parses trusted repository content. Highlight.js runs locally in the browser.
+
+Rails' scaffold hooks write the controller and templates. FormBuilder
+derives a scope and URL from a model. In Grail the scaffold supplies the
+collection, permitted columns and labels. The shop author needed one
+domain method edit to handle a negative count. A second application may
+allow backorders. Keep that rule local. The shelf walkthrough originally
+asked the reader to replace generated SQL. The generator already emitted
+the desired nullable column, so the guide now asks the reader to inspect it.
