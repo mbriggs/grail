@@ -164,6 +164,52 @@ func TestMessageFiles(t *testing.T) {
 	author.Get(path, 200)
 }
 
+func TestAttachmentCaptionSearch(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := signedIn(t, app, token)
+	csrf := webtest.Token(t, author.Get("/rooms/1", 200))
+	photo, err := os.ReadFile("assets/campfire-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/rooms/1/messages/1"
+	fields := url.Values{"authenticity_token": {csrf}, "message[body]": {"<p>Fish &amp; <strong>chips</strong></p>"}}
+	file := webtest.File{Field: "message[attachment]", Name: "moon.png", Data: photo}
+	author.Do(webtest.Multipart(t, "/rooms/1/messages", fields, file), 303)
+	body := author.Get(path, 200).Body.String()
+	if !strings.Contains(body, "moon.png") || strings.Contains(body, "chips") {
+		t.Fatal("expected the image in place of the caption")
+	}
+	preview := path + "/attachment?preview&file=" + messageFileID(t, db, 1)
+	author.Get(preview, 200)
+	check := func(term string, found bool) {
+		t.Helper()
+		hits := author.Get("/searches?q="+term, 200).Body.String()
+		if strings.Contains(hits, "moon.png") != found {
+			t.Fatalf("search for %q should find moon.png = %t", term, found)
+		}
+	}
+	check("chips", true)
+	check("moon", false)
+	author.Post(path, url.Values{"authenticity_token": {csrf}, "_method": {"PATCH"}, "message[body]": {""}}, 302)
+	author.Get(preview, 200)
+	check("chips", false)
+	check("moon", true)
+	author.Post(path, url.Values{"authenticity_token": {csrf}, "_method": {"DELETE"}}, 303)
+	author.Get(preview, 404)
+	author.Get(path+"/attachment", 404)
+	check("moon", false)
+	var remaining int
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM message_files) +
+ (SELECT count(*) FROM message_file_parts) + (SELECT count(*) FROM message_search_index)`).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("rows left after deleting the message: %d, %v", remaining, err)
+	}
+}
+
 func TestReplaceMessageFile(t *testing.T) {
 	db, ada, pat := twoReaders(t)
 	app, err := web.Routes(db)

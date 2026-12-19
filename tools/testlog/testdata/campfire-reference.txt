@@ -98,12 +98,12 @@ internal/campfirepg.TestSidebarOrdering examples/campfire/chat.TestSidebarOrder 
 internal/campfirepg.TestCustomEmoji examples/campfire/web.TestCustomEmoji examples/campfire/web.TestEmojiNameRace examples/campfire/chat.TestEmojiCatalog
 internal/campfirepg.TestCustomEmojiRendering examples/campfire/chat.TestLiteralEmoji examples/campfire/web.TestCachedShortcode examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg.TestCustomEmojiSuggestions examples/campfire/web.TestCustomEmoji examples/campfire/chat.TestEmojiAttachments
-internal/campfirepg.TestMediaTrace examples/campfire/web.TestMessageFiles examples/campfire/web.TestBrowserMessageMedia
+internal/campfirepg.TestMediaTrace examples/campfire/web.TestMessageFiles examples/campfire/web.TestAttachmentCaptionSearch examples/campfire/web.TestReplaceMessageFile examples/campfire/web.TestBrowserMessageMedia
 internal/campfirepg.TestSearchDocumentUpgrade examples/campfire/chat.TestReindexBatches examples/campfire/chat.TestReindexRecovery examples/campfire/web.TestSearchDocuments
 internal/campfirepg.TestSearchTrace examples/campfire/web.TestSearches examples/campfire/web.TestBrowserSearch
 internal/campfirepg/web.TestOnlyEmoji examples/campfire/chat.TestOnlyEmoji
-internal/campfirepg/web.TestEmojiScalars examples/campfire/chat.TestLiteralEmoji
-internal/campfirepg/web.TestSingleUpload examples/campfire/web.TestOptionalAttachment web.TestMultipartForms
+internal/campfirepg/web.TestEmojiScalars examples/campfire/chat.TestEmojiScalars examples/campfire/chat.TestLiteralEmoji
+internal/campfirepg/web.TestSingleUpload examples/campfire/web.TestOptionalAttachment web.TestSingleFile web.TestReadUpload web.TestMultipartForms
 internal/campfirepg.TestBoosts examples/campfire/chat.TestBoosts examples/campfire/web.TestBoostFrames
 internal/campfirepg.TestBoostCommit examples/campfire/chat.TestBoosts examples/campfire/web.TestBoostQueries
 

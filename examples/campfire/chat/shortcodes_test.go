@@ -1,10 +1,13 @@
 package chat
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"html/template"
 	"os"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/testdb"
@@ -42,6 +45,21 @@ func TestLiteralEmoji(t *testing.T) {
 	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
 	if err != nil || len(page) != 1 || !strings.Contains(string(page[0].Body.Linked()), `src="/account/custom_emojis/2"`) || !strings.Contains(page[0].Body.Text, "<b> :campfire: :other:") {
 		t.Fatal(page, err)
+	}
+}
+
+// Ruby 4.0.10 String#all_emoji? accepted 2,880 scalars. Compare their
+// UTF-8 bytes in code point order so substitutions also fail.
+func TestEmojiScalars(t *testing.T) {
+	var accepted []byte
+	for r := rune(0); r <= utf8.MaxRune; r++ {
+		if utf8.ValidRune(r) && onlyEmoji(string(r), nil) {
+			accepted = utf8.AppendRune(accepted, r)
+		}
+	}
+	const want = "c57a2b624b6868c77aac4c5a651dbeb555ad6b61f7a86a7ae7fd48d981822398"
+	if got := fmt.Sprintf("%x", sha256.Sum256(accepted)); got != want {
+		t.Fatalf("accepted %d emoji scalars, digest %s", utf8.RuneCount(accepted), got)
 	}
 }
 

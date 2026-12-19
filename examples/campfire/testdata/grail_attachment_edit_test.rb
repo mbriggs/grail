@@ -1,6 +1,32 @@
 require "test_helper"
 
 class GrailAttachmentEditTest < ActionDispatch::IntegrationTest
+  test "clearing a caption switches search to the filename until deletion" do
+    sign_in :david
+    room = rooms(:watercooler)
+    message = room.messages.create_with_attachment!(creator: users(:david),
+      body: "<p>Fish &amp; <strong>chips</strong></p>", attachment: fixture_file_upload("moon.jpg", "image/jpeg"))
+    path = room_message_url(room, message)
+    get path
+    assert_select "#presentation_message_#{message.id}" do
+      assert_select "img.message__attachment"
+      assert_select "strong", text: "chips", count: 0
+    end
+    assert_equal "Fish & chips", message.plain_text_body
+    scope = room.messages.where(id: message.id)
+    assert_equal [message], scope.search("chips")
+    assert_empty scope.search("moon")
+    patch path, params: { message: { body: "" } }
+    assert_redirected_to path
+    assert_equal "moon.jpg", message.reload.plain_text_body
+    assert_empty scope.search("chips")
+    assert_equal [message], scope.search("moon")
+    delete path, as: :turbo_stream
+    assert_response :success
+    assert_empty scope.search("moon")
+    assert_empty ActiveStorage::Attachment.where(record: message)
+  end
+
   test "only a standalone file has a preview and only text offers Reply" do
     host! "once.campfire.test"
     sign_in :david

@@ -859,6 +859,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestMovedMention
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageCreation
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageFanout
 github.com/mbriggs/grail/examples/campfire/chat.TestPushRevocation
+github.com/mbriggs/grail/examples/campfire/chat.TestEmojiScalars
 github.com/mbriggs/grail/examples/campfire/chat.TestOnlyEmoji
 github.com/mbriggs/grail/examples/campfire/chat.TestLiteralEmoji
 github.com/mbriggs/grail/examples/campfire/chat.TestPresentationReuse
@@ -960,6 +961,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestAttachmentPartReuse
 github.com/mbriggs/grail/examples/campfire/web.TestAttachmentAccess
 github.com/mbriggs/grail/examples/campfire/web.TestLargeMessageFile
 github.com/mbriggs/grail/examples/campfire/web.TestStalledTransfers
+github.com/mbriggs/grail/web.TestSingleFile
 github.com/mbriggs/grail/web.TestReadUpload
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
@@ -967,6 +969,7 @@ github.com/mbriggs/grail/params.TestEmbeddedEdit
 github.com/mbriggs/grail/examples/campfire/web.TestMessageFiles
 github.com/mbriggs/grail/examples/campfire/web.TestOptionalAttachment
 github.com/mbriggs/grail/examples/campfire/web.TestUploadTypes
+github.com/mbriggs/grail/examples/campfire/web.TestAttachmentCaptionSearch
 github.com/mbriggs/grail/examples/campfire/web.TestReplaceMessageFile
 github.com/mbriggs/grail/examples/campfire/web.TestVideoPlayback
 github.com/mbriggs/grail/storage/media.TestPlayback

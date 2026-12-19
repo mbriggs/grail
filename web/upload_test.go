@@ -306,6 +306,45 @@ func TestFormText(t *testing.T) {
 	}
 }
 
+func TestSingleFile(t *testing.T) {
+	blank := webtest.File{Field: "photo"}
+	full := webtest.File{Field: "photo", Name: "x", Data: []byte("abcd")}
+	for _, tc := range []struct {
+		name  string
+		files []webtest.File
+		valid bool
+	}{
+		{"omitted", nil, true},
+		{"unselected", []webtest.File{blank}, true},
+		{"empty file", []webtest.File{{Field: "photo", Name: "x"}}, true},
+		{"at limit", []webtest.File{full}, true},
+		{"over limit", []webtest.File{{Field: "photo", Name: "x", Data: []byte("abcde")}}, false},
+		{"text", []webtest.File{{Field: "photo", Data: []byte("abc")}}, false},
+		{"two blanks", []webtest.File{blank, blank}, false},
+		{"two files", []webtest.File{full, full}, false},
+		{"mixed", []webtest.File{full, blank}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := webtest.Multipart(t, "/?photo=ignored", nil, tc.files...)
+			if err := r.ParseMultipartForm(0); err != nil {
+				t.Fatal(err)
+			}
+			defer r.MultipartForm.RemoveAll()
+			part, ok := web.SingleFile(r, "photo", 4)
+			wantFile := tc.valid && len(tc.files) == 1 && tc.files[0].Name != ""
+			if ok != tc.valid || (part != nil) != wantFile {
+				t.Fatalf("part %v, valid %t", part, ok)
+			}
+			if part != nil {
+				data, err := web.ReadUpload(part)
+				if err != nil || data == nil || part.Filename != "x" || !bytes.Equal(data, tc.files[0].Data) {
+					t.Fatalf("part %v, data %q, error %v", part, data, err)
+				}
+			}
+		})
+	}
+}
+
 func TestReadUpload(t *testing.T) {
 	if data, err := web.ReadUpload(nil); data != nil || err != http.ErrMissingFile {
 		t.Fatal(data, err)

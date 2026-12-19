@@ -5891,6 +5891,15 @@ The [Rails probe](examples/campfire/testdata/grail_room_routes_test.rb)
 matched the standalone card to live delivery and history. Dropping boosts
 only on the standalone page failed TestMessageCards.
 
+The media, emoji scalar and single-upload fixtures and ten counterparts
+passed under race, including Chromium playback. [Rails](examples/campfire/testdata/grail_attachment_edit_test.rb)
+displays the attachment alone and searches its caption until clearing it
+switches search to the filename. Retire the prototype’s visible caption.
+[Grail](examples/campfire/web/attachments_test.go) also checks deletion
+removes the preview, original chunks and index row. Ruby 4.0.10 accepted
+2,880 emoji scalars. Removing one failed TestEmojiScalars. Rejecting a file
+exactly at the limit failed TestSingleFile.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.
