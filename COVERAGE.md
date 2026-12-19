@@ -5817,6 +5817,20 @@ address inside a trigger rolls back the user, avatar and memberships. Two
 concurrent links for the same address yield one session and one duplicate.
 The Rails users controller passed 13 tests with 38 assertions.
 
+[Setup](examples/campfire/web/first_run_test.go) follows Rails Campfire’s
+five-client race. Only the winning administrator gets a usable cookie.
+Issuing a cookie on repeat setup failed TestFirstRunVisitors. A failed
+membership grant returns 500 and the same form can retry with its avatar.
+The five Rails setup tests passed with 16 assertions.
+
+All seven setup and credential fixtures and their 17 counterparts passed
+under race. Grail rejects blank registration fields and overlong passwords
+before writing. It reports one registration error. The prototype’s exact
+field messages and one-use verification rows were implementation choices.
+[Stockroom](examples/store/web/rollback_test.go) injects a PostgreSQL rollback failure
+and checks both causes in one report. Campfire checks stale credentials
+and transaction rollback on SQLite.
+
 All 47 Once helper tests passed.
 The 29 Once setup, signup and invitation cases passed. With verification
 enabled, Grail reads the invite, branding and policy in one statement

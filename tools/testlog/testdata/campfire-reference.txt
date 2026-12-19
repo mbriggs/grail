@@ -44,12 +44,14 @@ internal/campfirepg/web.TestRailsAppearance examples/campfire/web.TestRailsAppea
 internal/campfirepg/web.TestRailsPermalink examples/campfire/chat.TestRailsPermalink
 
 # Accounts and invitations
-internal/campfirepg.TestCredentialForms examples/campfire/web.TestRegistrationFields examples/campfire/web.TestSessions examples/campfire/web.TestInvitation examples/campfire/web.TestVerifiedSignup
-internal/campfirepg.TestFirstRun examples/campfire/web.TestFirstRun
-internal/campfirepg.TestSimultaneousSetup examples/campfire/accounts.TestSetupRace
+internal/campfirepg.TestCredentialForms examples/campfire/web.TestFirstRun examples/campfire/web.TestRegistrationFields examples/campfire/web.TestSessions examples/campfire/web.TestInvitation examples/campfire/web.TestVerifiedSignup
+internal/campfirepg.TestFirstRun examples/campfire/web.TestFirstRun examples/campfire/web.TestFirstRunRetry examples/campfire/web.TestWelcome examples/campfire/web.TestInvitation examples/campfire/web.TestSessions examples/campfire/web.TestResetAccess examples/campfire/accounts.TestSetupRollback
+internal/campfirepg.TestSimultaneousSetup examples/campfire/accounts.TestSetupRace examples/campfire/web.TestFirstRunVisitors
 internal/campfirepg.TestStaleSignIn examples/campfire/accounts.TestSessionCredentialFence
 internal/campfirepg.TestInvalidRegistration examples/campfire/web.TestRegistrationFields examples/campfire/accounts.TestRegistrationPassword
-internal/campfirepg.TestCredentialRollback examples/campfire/accounts.TestCredentialCommit
+# Credential changes exercise SQLite rollback. Stockroom injects a PostgreSQL
+# rollback failure and checks that both errors reach a single HTTP report.
+internal/campfirepg.TestCredentialRollback examples/campfire/accounts.TestCredentialCommit examples/campfire/accounts.TestSessionCredentialFence examples/store/web.TestProductRollbackFailure web.TestFailureAfterRollback
 # Rails verifies stateless email links. Consumption of token rows was fixture-specific.
 internal/campfirepg.TestRegistrationCommitBoundary examples/campfire/accounts.TestVerifiedJoinCommit examples/campfire/web.TestVerifiedSignup examples/campfire/web.TestInvitation
 internal/campfirepg/web.TestReturnPath examples/campfire/web.TestBrowserLogin examples/campfire/web.TestSessionTransfer examples/campfire/web.TestPasswordRecovery web.TestReturnTo web.TestEncryptedCookie

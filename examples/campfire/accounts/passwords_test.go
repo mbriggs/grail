@@ -72,6 +72,15 @@ func TestResetExpiry(t *testing.T) {
 }
 
 func TestRegistrationPassword(t *testing.T) {
+	for _, invalid := range []Registration{
+		{Name: "  ", Email: "ada@example.org", Password: "secret"},
+		{Name: "Ada", Email: "  ", Password: "secret"},
+		{Name: "Ada", Email: "ada\x00@example.org", Password: "secret"},
+	} {
+		if _, _, err := invalid.credentials(); !errors.Is(err, ErrRegistration) {
+			t.Fatalf("expected registration error, got %v", err)
+		}
+	}
 	input := Registration{Name: "Ada", Email: "ada@example.org"}
 	for _, password := range []string{"", " \t\u3000", strings.Repeat("x", 73), strings.Repeat("茶", 25)} {
 		input.Password = password

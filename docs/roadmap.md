@@ -169,7 +169,8 @@ any independent Grail guarantees as framework tests.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
 - [x] Run the Rails model, controller and system suites and verify the
   [226 distinct mapped Go tests](../COVERAGE.md#campfire-case-inventory) under race with Chromium.
-- [x] Compare the nine Rails checks in the PostgreSQL fixture with
+- [x] Compare the nine Rails checks and seven setup and credential tests
+  in the PostgreSQL fixture with
   [current application and framework assertions](../COVERAGE.md#campfire-case-inventory).
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
   and all existing required regressions. Resolve the differences in the
@@ -177,7 +178,7 @@ any independent Grail guarantees as framework tests.
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
   Review the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt)
-  and the [remaining 128 fixture tests](../tools/testlog/testdata/campfire-reference.txt),
+  and the [remaining 121 fixture tests](../tools/testlog/testdata/campfire-reference.txt),
   including 24 browser tests. Compare their assertions with Rails Campfire
   before deletion. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.

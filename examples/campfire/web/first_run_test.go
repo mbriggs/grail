@@ -1,11 +1,16 @@
 package web_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 
+	"golang.org/x/image/webp"
+
+	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -69,6 +74,15 @@ func checkFirstMessage(t *testing.T, s *webtest.Session, token string) {
 	login := url.Values{"email_address": {"ada@example.org"}, "password": {"wrong"},
 		"authenticity_token": {webtest.Token(t, s.Get("/session/new", 200))}}
 	s.Post("/session", login, 401)
+	login.Add("email_address", "other@example.org")
+	s.Post("/session", login, 400)
+	login.Set("email_address", "a&b@example.org")
+	login.Set("password", "never redisplay")
+	failed := s.Post("/session", login, 401).Body.String()
+	if !strings.Contains(failed, `value="a&amp;b@example.org"`) || strings.Contains(failed, "never redisplay") {
+		t.Fatal("failed sign-in should redisplay only the escaped email")
+	}
+	login.Set("email_address", "ada@example.org")
 	login.Set("password", "secret123456")
 	webtest.AssertRedirect(t, s.Post("/session", login, 302), "/")
 	webtest.AssertRedirect(t, s.Get("/", 302), "/rooms/1")
@@ -109,4 +123,102 @@ func TestRegistrationFields(t *testing.T) {
 			t.Fatalf("repeated %s accepted: %s", key, got)
 		}
 	}
+}
+
+func TestFirstRunRetry(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := webtest.New(t, app, "https://campfire.example")
+	fields := url.Values{"user[name]": {"Ada"}, "user[email_address]": {"ada@example.org"}, "user[password]": {"secret123456"},
+		"authenticity_token": {webtest.Token(t, s.Get("/first_run", 200))}}
+	picture, err := os.ReadFile("assets/app-icon-192.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	submit := func(status int) *httptest.ResponseRecorder {
+		t.Helper()
+		file := webtest.File{Field: "user[avatar]", Name: "avatar.png", Data: picture}
+		return s.Do(webtest.Multipart(t, "/first_run", fields, file), status)
+	}
+	if _, err := db.Exec("CREATE TRIGGER fail_setup BEFORE INSERT ON memberships BEGIN SELECT RAISE(ABORT,'grant failed'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if setupSession(t, submit(500)) {
+		t.Fatal("failed setup sent a session cookie")
+	}
+	if _, err := db.Exec("DROP TRIGGER fail_setup"); err != nil {
+		t.Fatal(err)
+	}
+	webtest.AssertRedirect(t, submit(302), "/")
+	avatar, err := webp.DecodeConfig(s.Get("/users/me/avatar", 200).Body)
+	if err != nil || avatar.Width != 192 || avatar.Height != 192 {
+		t.Fatal(avatar, err)
+	}
+}
+
+// All visitors open setup before any of them submits it. Only the winner
+// gets a cookie, even when other submissions hit preventRepeats.
+func TestFirstRunVisitors(t *testing.T) {
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db.SetMaxOpenConns(5)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var winners [5]bool
+	t.Run("visitors", func(t *testing.T) {
+		for i := range winners {
+			name := string(rune('A' + i))
+			t.Run(name, func(t *testing.T) {
+				client := webtest.New(t, app, "https://campfire.example")
+				token := webtest.Token(t, client.Get("/first_run", 200))
+				t.Parallel()
+				fields := url.Values{"authenticity_token": {token}, "user[name]": {name},
+					"user[email_address]": {name + "@example.org"}, "user[password]": {"secret123456"}}
+				reply := client.Post("/first_run", fields, 302)
+				webtest.AssertRedirect(t, reply, "/")
+				winners[i] = setupSession(t, reply)
+				target := "/session/new"
+				if winners[i] {
+					target = "/rooms/1"
+				}
+				webtest.AssertRedirect(t, client.Get("/", 302), target)
+			})
+		}
+	})
+	late := webtest.New(t, app, "https://campfire.example")
+	webtest.AssertRedirect(t, late.Get("/first_run", 302), "/")
+	token := webtest.Token(t, late.Get("/session/new", 200))
+	repeated := late.Post("/first_run", url.Values{"authenticity_token": {token}}, 302)
+	webtest.AssertRedirect(t, repeated, "/")
+	if setupSession(t, repeated) {
+		t.Fatal("repeat setup sent a session cookie")
+	}
+	webtest.AssertRedirect(t, late.Get("/", 302), "/session/new")
+	admin, err := accounts.Users.Sole(t.Context(), db)
+	if err != nil || admin.Role != "administrator" {
+		t.Fatal("expected one administrator", err)
+	}
+	for i, won := range winners {
+		if won != (admin.Name == string(rune('A'+i))) {
+			t.Fatalf("visitor %d got session=%v for administrator %s", i, won, admin.Name)
+		}
+	}
+}
+
+func setupSession(t *testing.T, reply *httptest.ResponseRecorder) bool {
+	t.Helper()
+	found := false
+	for _, c := range reply.Result().Cookies() {
+		if c.Name == "__Host-session_token" {
+			if found || c.Value == "" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+				t.Fatal("invalid administrator cookie")
+			}
+			found = true
+		}
+	}
+	return found
 }

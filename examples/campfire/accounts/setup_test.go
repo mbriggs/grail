@@ -13,7 +13,7 @@ import (
 
 func checkSetup(t *testing.T, db *sql.DB, want int) {
 	t.Helper()
-	for _, table := range []string{"accounts", "invitations", "users", "rooms", "memberships", "sessions", "avatars"} {
+	for _, table := range []string{"accounts", "invitations", "mention_keys", "users", "rooms", "memberships", "sessions", "avatars"} {
 		var got int
 		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&got); err != nil || got != want {
 			t.Fatalf("%s: %d, want %d, error %v", table, got, want, err)

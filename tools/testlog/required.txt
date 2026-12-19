@@ -723,6 +723,8 @@ github.com/mbriggs/grail/examples/campfire/accounts.TestVerifiedJoinCommit
 github.com/mbriggs/grail/examples/campfire/accounts.TestSetupRollback
 github.com/mbriggs/grail/examples/campfire/web.TestPagePolicy
 github.com/mbriggs/grail/examples/campfire/web.TestFirstRun
+github.com/mbriggs/grail/examples/campfire/web.TestFirstRunRetry
+github.com/mbriggs/grail/examples/campfire/web.TestFirstRunVisitors
 github.com/mbriggs/grail/examples/campfire/web.TestRegistrationAssets
 github.com/mbriggs/grail/examples/campfire/web.TestPrivateRoomStreams
 github.com/mbriggs/grail/examples/campfire/web.TestServerRestart
