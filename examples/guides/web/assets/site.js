@@ -131,3 +131,7 @@ for (const code of document.querySelectorAll("pre code")) {
   }
   bar.append(button)
 }
+// Make wide examples keyboard accessible before the first resize callback.
+const blocks = document.querySelectorAll("pre")
+blocks.forEach(allowScrolling)
+document.fonts.ready.then(() => blocks.forEach(allowScrolling))
