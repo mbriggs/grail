@@ -42,3 +42,31 @@ func TestSharedRoomScope(t *testing.T) {
 		t.Fatal(plan)
 	}
 }
+
+func TestBotBlankWebhook(t *testing.T) {
+	db, _ := presenceDB(t)
+	ctx := t.Context()
+	if err := CreateBot(ctx, db, 1, BotEdit{Name: "Helper", WebhookURL: "  "}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		edit, _, err := BotForEdit(ctx, db, 1, 3)
+		if err != nil || edit.Name != "Helper" || edit.WebhookURL != want {
+			t.Fatalf("got %q, %q, %v, want Helper and %q", edit.Name, edit.WebhookURL, err, want)
+		}
+	}
+	check("")
+	update := func(value, want string) {
+		t.Helper()
+		if err := UpdateBot(ctx, db, 1, 3, BotEdit{KeepName: true, WebhookURL: value}); err != nil {
+			t.Fatal(err)
+		}
+		check(want)
+	}
+	const url = "https://example.org/hook"
+	for _, blank := range []string{"", "  ", "\t", "\u00a0"} {
+		update(url, url)
+		update(blank, "")
+	}
+}

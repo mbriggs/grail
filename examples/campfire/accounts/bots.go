@@ -23,15 +23,20 @@ type BotEdit struct {
 
 var ErrBot = errors.New("Provide a name and an optional HTTP or HTTPS webhook URL.")
 
-func (edit BotEdit) valid() bool {
+func (edit *BotEdit) prepare() error {
 	if strings.TrimSpace(edit.Name) == "" {
-		return false
+		return ErrBot
 	}
-	if edit.WebhookURL == "" {
-		return true
+	// User::Bot removes a webhook when the submitted URL is blank.
+	if strings.TrimSpace(edit.WebhookURL) == "" {
+		edit.WebhookURL = ""
+		return nil
 	}
 	u, err := url.Parse(edit.WebhookURL)
-	return err == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http")
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ErrBot
+	}
+	return nil
 }
 
 func activeBots() sqlite.Relation[User] {
@@ -40,8 +45,8 @@ func activeBots() sqlite.Relation[User] {
 
 func CreateBot(ctx context.Context, db *sql.DB, actor int64, edit BotEdit) error {
 	return Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
-		if !edit.valid() {
-			return ErrBot
+		if err := edit.prepare(); err != nil {
+			return err
 		}
 		_, err := createBot(ctx, tx, edit)
 		return err
@@ -73,8 +78,8 @@ func UpdateBot(ctx context.Context, db *sql.DB, actor, id int64, edit BotEdit) e
 		if edit.KeepName {
 			edit.Name = bot.Name
 		}
-		if !edit.valid() {
-			return ErrBot
+		if err := edit.prepare(); err != nil {
+			return err
 		}
 		bot.Name = edit.Name
 		if _, err := Users.Save(ctx, tx, bot); err != nil {
