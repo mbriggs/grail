@@ -5924,6 +5924,14 @@ Keep the original ID. The composer generates at most 43 ASCII bytes.
 TestClientMessageIDs checks the 128-byte input limit, duplicate IDs and
 independent defaults. Retire the prototype’s 255-byte boundary.
 
+Three inline and timeline fixtures and nine counterparts passed under
+race. Rails ran 16 cases with 62 assertions. TestMovedMention follows
+membership after a room change. TestRoomMentions checks stale edits and
+search privacy. SQLite serializes writes and rejects unavailable references
+(D107). Retire the prototype’s emoji row lock and replacement on write.
+TestRoomQueries holds at seven statements for one to 81 cards and eight
+after deleting the anchor.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.
