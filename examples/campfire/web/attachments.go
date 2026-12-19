@@ -16,11 +16,7 @@ func (h ApplicationHelper) AttachmentPath(post chat.Post) string {
 	return h.MessagePath(post) + "/attachment?file=" + post.FileID
 }
 
-func (c *Attachments) Show(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
+func (c *Attachments) Show(ctx context.Context, id int64) (web.Response, error) {
 	query := c.Query
 	file := query.Get("file")
 	if query.Has("file") && (file == "" || len(query["file"]) != 1) {

@@ -22,8 +22,8 @@ func (c Imports) actions() web.Actions {
 	newPage := web.Page("imports/new", (*Imports).alert)
 	c.Views = loadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
 	return web.BindActions(c, web.Methods[*Imports]{
-		New: newPage.Run, Create: (*Imports).Create, Show: (*Imports).Show,
-		Custom: web.Custom[*Imports]{"Retry": (*Imports).Retry},
+		New: newPage.Run, Create: (*Imports).Create, Show: web.WithID((*Imports).Show),
+		Custom: web.Custom[*Imports]{"Retry": web.WithID((*Imports).Retry)},
 	}, web.HTMLOnly)
 }
 
@@ -31,7 +31,6 @@ func (*Imports) Filters() web.Filters[*Imports] {
 	return web.Filters[*Imports]{
 		{Before: (*Imports).requireAdmin},
 		{Before: (*Imports).running, Except: []string{"Show"}},
-		{Before: (*Imports).RequireID, Only: []string{"Show", "Retry"}},
 	}
 }
 
@@ -68,16 +67,16 @@ func (c *Imports) Create(ctx context.Context) (web.Response, error) {
 	return c.progress(chat.StartImport(ctx, c.DB, c.UserID, file))
 }
 
-func (c *Imports) Retry(ctx context.Context) (web.Response, error) {
-	return c.progress(chat.RetryImport(ctx, c.DB, c.UserID, c.ResourceID))
+func (c *Imports) Retry(ctx context.Context, id int64) (web.Response, error) {
+	return c.progress(chat.RetryImport(ctx, c.DB, c.UserID, id))
 }
 
 func (c *Imports) progress(id int64, err error) (web.Response, error) {
 	return c.moderated(importPaths.Show(id), err)
 }
 
-func (c *Imports) Show(ctx context.Context) (web.Response, error) {
-	run, err := chat.ImportProgress(ctx, c.DB, c.ResourceID)
+func (c *Imports) Show(ctx context.Context, id int64) (web.Response, error) {
+	run, err := chat.ImportProgress(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
 	}

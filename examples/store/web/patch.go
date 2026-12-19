@@ -11,7 +11,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
+func (c *productsController) Patch(ctx context.Context, id int64) (web.Response, error) {
 	r := c.Request
 	format := c.Negotiate("text/plain", web.JSON)
 	if format == "" {
@@ -36,7 +36,7 @@ func (c *productsController) Patch(ctx context.Context) (web.Response, error) {
 	if err != nil || version < 0 {
 		return rejectPatch(400, "Invalid edit version."), nil
 	}
-	_, err = inventory.PatchProduct(ctx, c.DB, c.ResourceID, version, web.Edit(input, productFields))
+	_, err = inventory.PatchProduct(ctx, c.DB, id, version, web.Edit(input, productFields))
 	if err != nil {
 		if !report.Single(err) {
 			return nil, err

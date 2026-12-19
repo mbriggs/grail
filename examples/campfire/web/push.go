@@ -22,7 +22,7 @@ func (c PushSubscriptions) actions() web.Actions {
 	c.Paths, c.Heading = web.Paths(c.PushPath()), "Push Notification Subscriptions"
 	index := web.Page("push_subscriptions/index", (*PushSubscriptions).Index)
 	c.Views = loadViews(index)
-	return web.BindActions(c, web.Methods[*PushSubscriptions]{Index: index.Run, Create: (*PushSubscriptions).Create, Destroy: (*PushSubscriptions).Destroy})
+	return web.BindActions(c, web.Methods[*PushSubscriptions]{Index: index.Run, Create: (*PushSubscriptions).Create, Destroy: web.WithID((*PushSubscriptions).Destroy)})
 }
 
 type devicePage struct {
@@ -60,12 +60,8 @@ func (c *PushSubscriptions) Create(ctx context.Context) (web.Response, error) {
 	return web.Head(http.StatusOK), err
 }
 
-func (c *PushSubscriptions) Destroy(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
-	_, err = accounts.Devices(c.UserID).Where(accounts.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
+func (c *PushSubscriptions) Destroy(ctx context.Context, id int64) (web.Response, error) {
+	_, err := accounts.Devices(c.UserID).Where(accounts.PushSubscriptions.ID.Eq(id)).DeleteAll(ctx, c.DB)
 	return c.Redirect(c.PushPath()), err
 }
 
@@ -76,13 +72,9 @@ func (c *PushSubscriptions) TestPath(id int64) string {
 type TestNotifications struct{ ApplicationController }
 
 func (c TestNotifications) actions() web.Actions {
-	return web.BindActions(c, web.Methods[*TestNotifications]{Create: (*TestNotifications).Create})
+	return web.BindActions(c, web.Methods[*TestNotifications]{Create: web.WithID((*TestNotifications).Create)})
 }
 
-func (c *TestNotifications) Create(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
+func (c *TestNotifications) Create(ctx context.Context, id int64) (web.Response, error) {
 	return c.Redirect(c.PushPath()), chat.TestNotification(ctx, c.DB, c.UserID, id)
 }

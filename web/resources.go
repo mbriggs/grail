@@ -13,13 +13,21 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
-// RequireID is a Before filter for actions that need a positive numeric
-// {id}. It sets ResourceID on the request controller or returns the same
-// error as ID. It does not load a record or check access.
-func (c *Controller) RequireID(context.Context) (Response, error) {
-	id, err := ID(c.Request)
-	c.ResourceID = id
-	return nil, err
+// WithID passes a positive {id} path parameter to an action after its
+// Before filters have run. Missing or invalid IDs return the same error
+// as ID without calling the action. The result can also feed Page.
+func WithID[P controller, D any](action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
+	if action == nil {
+		panic("web: nil action in WithID")
+	}
+	return func(c P, ctx context.Context) (D, error) {
+		id, err := ID(c.currentRequest())
+		if err != nil {
+			var zero D
+			return zero, err
+		}
+		return action(c, ctx, id)
+	}
 }
 
 // ID reads a positive int64 from the id route parameter. Missing or invalid

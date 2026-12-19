@@ -561,22 +561,33 @@ func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 func (*Products) Filters() web.Filters[*Products] {
     return web.Filters[*Products]{
         {Skip: "session", Only: []string{"Show"}},
-        {Before: (*Products).RequireID, Only: []string{"Show", "Update"}},
     }
 }
 
 func (c Products) actions() web.Actions {
     return web.BindActions(c, web.Methods[*Products]{
-        Show: (*Products).Show,
-        Update: (*Products).Update,
+        Show: web.WithID((*Products).Show),
+        Update: web.WithID((*Products).Update),
     })
 }
 ```
 
-The optional `RequireID` filter reads the positive integer `{id}` path
-parameter into `c.ResourceID`. Invalid or missing IDs return 404 before
-the action runs. Other actions start with a zero ID. Run access checks
-first if unauthorized callers should always receive the same response.
+Use `web.WithID` when an action needs a positive integer from the
+`{id}` path segment. The method takes the ID after its context.
+
+```go
+func (c *Products) Show(ctx context.Context, id int64) (web.Response, error) {
+    product, err := inventory.Products.Find(ctx, c.DB, id)
+    if err != nil {
+        return nil, err
+    }
+    return web.RenderJSON(struct{ Name string }{product.Name}, http.StatusOK), nil
+}
+```
+
+Before filters run first, so a guest can reach sign-in even for a
+malformed ID. A missing or invalid ID then returns 404 without calling
+the method. For a different response, read `web.ID(c.Request)` directly.
 Load the record in the action or its domain operation so writes can
 check access and read current data in the same transaction. For a named
 parent parameter such as `{room}`, use `web.PathID(c.Request, "room")`.
@@ -593,7 +604,6 @@ type Comments struct {
 func (*Comments) Filters() web.Filters[*Comments] {
     return web.Filters[*Comments]{
         {Before: (*Comments).setPost},
-        {Before: (*Comments).RequireID, Only: []string{"Show"}},
     }
 }
 
@@ -604,7 +614,8 @@ func (c *Comments) setPost(context.Context) (web.Response, error) {
 }
 ```
 
-In `Show`, pass both `c.postID` and `c.ResourceID` to the domain
+Bind `Show` with `web.WithID((*Comments).Show)`. Pass both `c.postID`
+and the action’s `id` argument to the domain
 operation. Scope the lookup to the accessible post so a comment from
 another post returns 404. Test this with two real posts. Query and form
 fields cannot override either path value. For an opaque segment such as
@@ -695,7 +706,7 @@ An invalid template stops startup.
 var newProductPage = web.Page("products/new", (*Products).New)
 
 func (c Products) actions() web.Actions {
-    show := web.Page("products/show", (*Products).Show)
+    show := web.Page("products/show", web.WithID((*Products).Show))
     c.Views = loadViews(show, newProductPage)
     return web.BindActions(c, web.Methods[*Products]{
         Show: show.Run,
@@ -734,7 +745,7 @@ When the same page serves a full document and a Turbo Frame, keep the
 data and register the page once.
 
 ```go
-edit := web.Page("products/edit", (*Products).Edit).InFrame(
+edit := web.Page("products/edit", web.WithID((*Products).Edit)).InFrame(
     func(form ProductForm) string { return form.FrameID })
 ```
 

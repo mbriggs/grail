@@ -11,7 +11,10 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Bots struct{ ApplicationController }
+type Bots struct {
+	ApplicationController
+	botID int64
+}
 
 func (c Bots) actions() web.Actions {
 	c.Heading, c.Paths = "Chat bots", web.Paths(c.BotsPath())
@@ -28,8 +31,14 @@ func (c Bots) actions() web.Actions {
 func (*Bots) Filters() web.Filters[*Bots] {
 	return web.Filters[*Bots]{
 		{Before: (*Bots).requireAdmin},
-		{Before: (*Bots).RequireID, Only: []string{"Edit", "Update", "Destroy", "ResetKey"}},
+		{Before: (*Bots).setBotID, Only: []string{"Edit", "Update", "Destroy", "ResetKey"}},
 	}
+}
+
+func (c *Bots) setBotID(context.Context) (web.Response, error) {
+	var err error
+	c.botID, err = web.ID(c.Request)
+	return nil, err
 }
 
 func (c *Bots) Index(ctx context.Context) ([]accounts.BotListing, error) {
@@ -65,16 +74,16 @@ type botForm struct {
 }
 
 func (c *Bots) Form(ctx context.Context) (botForm, error) {
-	if c.ResourceID == 0 {
+	if c.botID == 0 {
 		c.Heading = "New chat bot"
 		return botForm{Action: c.BotsPath(), Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}, nil
 	}
 	c.Heading = "Edit bot"
-	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, c.ResourceID)
+	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, c.botID)
 	if err != nil {
 		return botForm{}, err
 	}
-	return botForm{BotEdit: edit, Action: c.Paths.Show(c.ResourceID), KeyPath: c.Paths.Show(c.ResourceID) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
+	return botForm{BotEdit: edit, Action: c.Paths.Show(c.botID), KeyPath: c.Paths.Show(c.botID) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
 }
 
 type botInput struct {
@@ -91,17 +100,17 @@ func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 	}
 	edit := input.BotEdit
 	path := c.Paths.New()
-	if c.ResourceID != 0 {
-		path = c.Paths.Edit(c.ResourceID)
+	if c.botID != 0 {
+		path = c.Paths.Edit(c.botID)
 		edit.KeepName = !botFields.Supplied(c.Request.PostForm, model.Field[botInput, string]("name"))
 	}
 	if response, err := c.avatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
 		return response, err
 	}
-	if c.ResourceID == 0 {
+	if c.botID == 0 {
 		err = accounts.CreateBot(ctx, c.DB, c.UserID, edit)
 	} else {
-		err = accounts.UpdateBot(ctx, c.DB, c.UserID, c.ResourceID, edit)
+		err = accounts.UpdateBot(ctx, c.DB, c.UserID, c.botID, edit)
 	}
 	if err == accounts.ErrBot {
 		return c.redirectAlert(path, err.Error())
@@ -110,9 +119,9 @@ func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Bots) ResetKey(ctx context.Context) (web.Response, error) {
-	return c.moderated(c.BotsPath(), accounts.ResetBotKey(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(c.BotsPath(), accounts.ResetBotKey(ctx, c.DB, c.UserID, c.botID))
 }
 
 func (c *Bots) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(c.BotsPath(), accounts.DeactivateBot(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(c.BotsPath(), accounts.DeactivateBot(ctx, c.DB, c.UserID, c.botID))
 }

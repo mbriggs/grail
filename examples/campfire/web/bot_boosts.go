@@ -14,7 +14,7 @@ func (*BotBoosts) Filters() web.Filters[*BotBoosts] {
 
 func (c BotBoosts) actions() web.Actions {
 	c.Views = loadViews(appendBoost, removeBoost)
-	return web.BindActions(c, web.Methods[*BotBoosts]{Create: (*BotBoosts).Create, Destroy: (*BotBoosts).Destroy})
+	return web.BindActions(c, web.Methods[*BotBoosts]{Create: (*BotBoosts).Create, Destroy: web.WithID((*BotBoosts).Destroy)})
 }
 
 type apiBoost struct {
@@ -44,11 +44,7 @@ func (c *BotBoosts) Create(ctx context.Context) (web.Response, error) {
 	return web.RenderJSON(b, 201), nil
 }
 
-func (c *BotBoosts) Destroy(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
+func (c *BotBoosts) Destroy(ctx context.Context, id int64) (web.Response, error) {
 	if err := c.target.Boosts().Remove(ctx, c.DB, id, web.Renderer(c.ViewSnapshot(), removeBoost)); err != nil {
 		return botFailure(err)
 	}

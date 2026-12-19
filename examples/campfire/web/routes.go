@@ -196,7 +196,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	room.Resource("involvement", Involvements{scoped}.actions())
 	root.Scope(boostParent+"/{message}").Resources(boostResource, "id", Boosts{ApplicationController: base}.actions())
 	messages := room.Resources(paths.Messages, "id", Messages{RoomScoped: scoped}.actions())
-	messages.Resource("attachment", web.BindActions(Attachments{scoped}, web.Methods[*Attachments]{Show: (*Attachments).Show}))
+	messages.Resource("attachment", web.BindActions(Attachments{scoped}, web.Methods[*Attachments]{Show: web.WithID((*Attachments).Show)}))
 	suggestions := root.Scope(suggestionScope)
 	suggestions.Collection("GET", suggestUsers, UserSuggestions{base, ""}.actions().Index)
 	suggestions.Collection("GET", suggestUsers+".json", UserSuggestions{base, web.JSON}.actions().Index)
@@ -205,7 +205,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
 	shared := web.NewRoutes(http.NewServeMux()).Scope(paths.Rooms)
 	for _, kind := range []string{chat.Open, chat.Closed, chat.Direct} {
-		shared.Resources(roomSegments[kind], "id", RoomForms{base, kind}.actions())
+		shared.Resources(roomSegments[kind], "id", RoomForms{ApplicationController: base, Kind: kind}.actions())
 	}
 	// grail:resources
 	return root, anchor, shared

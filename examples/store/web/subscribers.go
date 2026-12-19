@@ -22,14 +22,14 @@ func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[in
 	return f, email
 }
 
-func (c *productsController) Subscribe(ctx context.Context) (web.Response, error) {
-	path := c.Paths.Show(c.ResourceID)
+func (c *productsController) Subscribe(ctx context.Context, id int64) (web.Response, error) {
+	path := c.Paths.Show(id)
 	restocked := c.Redirect(path)
-	form, email := subscriptionForm(c.Paths, c.ResourceID, c.Request.PostForm)
+	form, email := subscriptionForm(c.Paths, id, c.Request.PostForm)
 	form.CheckMultipart(c.Request.MultipartForm)
 	var invalid model.Errors[inventory.Subscriber]
 	if form.Valid(invalid) {
-		err := inventory.Subscribe(ctx, c.DB, c.ResourceID, email)
+		err := inventory.Subscribe(ctx, c.DB, id, email)
 		switch {
 		case err == nil:
 			return c.notices.Redirect(c.Request, path, 0, "You’ll get an email when this product is back in stock."), nil
@@ -42,7 +42,7 @@ func (c *productsController) Subscribe(ctx context.Context) (web.Response, error
 		}
 		form.Valid(invalid)
 	}
-	product, err := c.findProduct(ctx)
+	product, err := c.findProduct(ctx, id)
 	if err != nil {
 		return nil, err
 	}

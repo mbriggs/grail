@@ -92,13 +92,13 @@ func (c *productsController) editPage(p *productEditor, status int) web.Response
 	return page(c, editor, p, status)
 }
 
-func (c *productsController) findProduct(ctx context.Context) (inventory.Product, error) {
-	return inventory.Products.Find(ctx, c.DB, c.ResourceID)
+func (c *productsController) findProduct(ctx context.Context, id int64) (inventory.Product, error) {
+	return inventory.Products.Find(ctx, c.DB, id)
 }
 
 func (c *productsController) Low(n int32) bool { return n < 5 }
-func (c *productsController) Show(ctx context.Context) (web.Response, error) {
-	product, err := c.findProduct(ctx)
+func (c *productsController) Show(ctx context.Context, id int64) (web.Response, error) {
+	product, err := c.findProduct(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -115,9 +115,6 @@ func (c *productsController) detail(product inventory.Product, status int) web.R
 
 func (*productsController) Filters() web.Filters[*productsController] {
 	return web.Filters[*productsController]{{
-		Before: (*productsController).RequireID,
-		Only:   []string{"Show", "Edit", "Update", "Patch", "Destroy", "Subscribe"},
-	}, {
 		Only: []string{"New", "Create", "Edit", "Update"},
 		Before: func(c *productsController, ctx context.Context) (web.Response, error) {
 			c.Copy = locale.For(c.Query.Get("locale"))
@@ -133,20 +130,20 @@ func (c productsController) actions() web.Actions {
 		Index:   (*productsController).Index,
 		New:     (*productsController).New,
 		Create:  (*productsController).Create,
-		Show:    (*productsController).Show,
-		Edit:    (*productsController).Edit,
-		Update:  (*productsController).Update,
-		Destroy: (*productsController).Destroy,
+		Show:    web.WithID((*productsController).Show),
+		Edit:    web.WithID((*productsController).Edit),
+		Update:  web.WithID((*productsController).Update),
+		Destroy: web.WithID((*productsController).Destroy),
 		Custom: web.Custom[*productsController]{
-			"Patch":       (*productsController).Patch,
-			"Subscribe":   (*productsController).Subscribe,
+			"Patch":       web.WithID((*productsController).Patch),
+			"Subscribe":   web.WithID((*productsController).Subscribe),
 			"Unsubscribe": (*productsController).Unsubscribe,
 		},
 	})
 }
 
-func (c *productsController) Edit(ctx context.Context) (web.Response, error) {
-	product, err := c.findProduct(ctx)
+func (c *productsController) Edit(ctx context.Context, id int64) (web.Response, error) {
+	product, err := c.findProduct(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -155,27 +152,27 @@ func (c *productsController) Edit(ctx context.Context) (web.Response, error) {
 }
 
 func (c *productsController) Create(ctx context.Context) (web.Response, error) {
-	return c.save(ctx, 0)
+	return c.save(ctx, 0, 0)
 }
 
-func (c *productsController) Update(ctx context.Context) (web.Response, error) {
+func (c *productsController) Update(ctx context.Context, id int64) (web.Response, error) {
 	version, err := web.ParamInt64(c.Request, "version")
 	if err != nil || version < 0 {
 		return web.RenderText(c.Copy.Text("Invalid edit version.")+"\n", http.StatusBadRequest), nil
 	}
-	return c.save(ctx, version)
+	return c.save(ctx, id, version)
 }
 
-func (c *productsController) save(ctx context.Context, version int64) (web.Response, error) {
+func (c *productsController) save(ctx context.Context, id, version int64) (web.Response, error) {
 	p := productEditor{}
-	form, input := productForm(c.Paths, inventory.Product{ID: c.ResourceID}, c.Request.PostForm)
+	form, input := productForm(c.Paths, inventory.Product{ID: id}, c.Request.PostForm)
 	form.CheckMultipart(c.Request.MultipartForm)
-	if c.ResourceID != 0 {
+	if id != 0 {
 		p.Version = strconv.FormatInt(version, 10)
 	}
 	if !form.Valid(input.Validate()) {
-		if c.ResourceID != 0 {
-			if _, err := inventory.Products.Find(ctx, c.DB, c.ResourceID); err != nil {
+		if id != 0 {
+			if _, err := inventory.Products.Find(ctx, c.DB, id); err != nil {
 				return nil, err
 			}
 		}
@@ -193,7 +190,7 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 	if err != nil {
 		return nil, err
 	}
-	product, err := input.SaveIfCurrent(ctx, c.DB, c.ResourceID, version)
+	product, err := input.SaveIfCurrent(ctx, c.DB, id, version)
 	if report.IsOnly(err, inventory.ErrStale) {
 		p.Form = form
 		c.Alert = c.Copy.Text("This product changed. Reload the latest version before saving.")
@@ -206,18 +203,18 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 		return c.notices.Redirect(c.Request, c.Paths.Show(product.ID), 0, "Produit enregistré."), nil
 	}
 	verb := "Updated"
-	if c.ResourceID == 0 {
+	if id == 0 {
 		verb = "Created"
 	}
 	return c.notices.Redirect(c.Request, c.Paths.Show(product.ID), 0, productNotice(verb, product)), nil
 }
 
-func (c *productsController) Destroy(ctx context.Context) (web.Response, error) {
+func (c *productsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
 	version, err := web.ParamInt64(c.Request, "version")
 	if err != nil || version < 0 {
 		return web.RenderText("Invalid edit version.\n", http.StatusBadRequest), nil
 	}
-	product, err := inventory.Products.Destroy(ctx, c.DB, c.ResourceID, version)
+	product, err := inventory.Products.Destroy(ctx, c.DB, id, version)
 	if report.IsOnly(err, inventory.ErrStale) {
 		return web.RenderText("This product changed. Reload before deleting.\n", http.StatusConflict), nil
 	}

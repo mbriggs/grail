@@ -11,20 +11,25 @@ import (
 
 type productActions struct{ Controller }
 
-func (*productActions) Filters() Filters[*productActions] {
-	return Filters[*productActions]{{Before: (*productActions).RequireID, Only: []string{"Show"}}}
+func (c *productActions) read(_ context.Context, id int64) (Response, error) {
+	return func(w http.ResponseWriter) error {
+		_, err := w.Write([]byte(strconv.FormatInt(id, 10)))
+		return err
+	}, nil
 }
 
-func (c *productActions) read(context.Context) (Response, error) {
+func (c *productActions) index(context.Context) (Response, error) {
 	return func(w http.ResponseWriter) error {
-		_, err := w.Write([]byte(strconv.FormatInt(c.ResourceID, 10)))
+		_, err := w.Write([]byte("index:" + c.Request.PathValue("id")))
 		return err
 	}, nil
 }
 
 func TestRequireID(t *testing.T) {
-	base := productActions{Controller{ResourceID: 99}}
-	actions := BindActions(base, Methods[*productActions]{Index: (*productActions).read, Show: (*productActions).read})
+	original := httptest.NewRequest("GET", "/99", nil)
+	original.SetPathValue("id", "99")
+	base := productActions{Controller{Request: original}}
+	actions := BindActions(base, Methods[*productActions]{Index: (*productActions).index, Show: WithID((*productActions).read)})
 	for _, id := range []string{"", "0", "-1", "abc", "9223372036854775808", "42"} {
 		r := httptest.NewRequest("GET", "/?id=17", nil)
 		r.SetPathValue("id", id)
@@ -39,14 +44,14 @@ func TestRequireID(t *testing.T) {
 		}
 		w = httptest.NewRecorder()
 		actions.Index(w, r)
-		if w.Code != 200 || w.Body.String() != "0" || base.ResourceID != 99 {
-			t.Fatalf("id %q leaked into index or base: %v %d", id, w, base.ResourceID)
+		if w.Code != 200 || w.Body.String() != "index:"+id || base.Request != original || original.PathValue("id") != "99" {
+			t.Fatalf("unexpected request for id %q in index or base: %v %v", id, w, base.Request)
 		}
 	}
 }
 
 func BenchmarkRouteFilter(b *testing.B) {
-	actions := BindActions(productActions{}, Methods[*productActions]{Show: (*productActions).read})
+	actions := BindActions(productActions{}, Methods[*productActions]{Show: WithID((*productActions).read)})
 	for _, id := range []string{"42", "bad"} {
 		b.Run(id, func(b *testing.B) {
 			r := httptest.NewRequest("GET", "/", nil)
@@ -64,8 +69,8 @@ func BenchmarkRouteFilter(b *testing.B) {
 }
 
 func TestControllerQuery(t *testing.T) {
-	// The Show filter would return 404 for the missing path ID if reached.
-	actions := BindActions(productActions{}, Methods[*productActions]{Show: (*productActions).read})
+	// The Show binding would return 404 for the missing path ID if reached.
+	actions := BindActions(productActions{}, Methods[*productActions]{Show: WithID((*productActions).read)})
 	for _, raw := range []string{"before=%ZZ", "before=3&after=%", "key=1;key=2", "%ff=x", "name=one&name=%ff", "%00=val", "key=%00"} {
 		r := httptest.NewRequest("GET", "/?"+raw, nil)
 		w := httptest.NewRecorder()
@@ -94,4 +99,54 @@ func TestControllerQuery(t *testing.T) {
 			t.Fatal(w.Code, err, base.Query)
 		}
 	}
+}
+
+type memberActions struct{ Controller }
+
+func (*memberActions) Filters() Filters[*memberActions] {
+	return Filters[*memberActions]{{Before: func(c *memberActions, ctx context.Context) (Response, error) {
+		if !c.Query.Has("allowed") {
+			return Head(403), nil
+		}
+		return nil, nil
+	}}}
+}
+
+func TestWithID(t *testing.T) {
+	var calls int
+	member := WithID(func(c *memberActions, ctx context.Context, id int64) (Response, error) {
+		calls++
+		if id != 42 || ctx != c.Request.Context() {
+			t.Fatal("wrong path or request context", id)
+		}
+		return Head(204), nil
+	})
+	actions := BindActions(memberActions{}, Methods[*memberActions]{Destroy: member})
+	for _, tc := range []struct {
+		path, id string
+		status   int
+	}{
+		{"/bad", "bad", 403}, {"/bad?allowed&id=42", "bad", 404}, {"/42?allowed&id=3", "42", 204},
+	} {
+		r := httptest.NewRequest("DELETE", tc.path, nil)
+		r.SetPathValue("id", tc.id)
+		r.PostForm = map[string][]string{"id": {"4"}}
+		w := httptest.NewRecorder()
+		actions.Destroy(w, r)
+		if w.Code != tc.status {
+			t.Errorf("%s: %d", tc.path, w.Code)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("action ran %d times", calls)
+	}
+}
+
+func TestWithIDNil(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("accepted nil member action")
+		}
+	}()
+	WithID[*memberActions, Response](nil)
 }

@@ -3490,8 +3490,11 @@ Before reconsidering generation, compare the complete handwritten
 setup for views, layouts, paths and action selection in Campfire and
 a nested shop. Keep the stale-output deletion check from D125.
 
-Keep `RequireID` for repeated member checks, `PathID` for named parents
-and `Request.PathValue` for opaque values. The tagged alternative saved
+Bind numeric member actions with `web.WithID`. The method signature
+requires the caller to supply the ID. Omitting the binding now fails
+compilation instead of passing zero to a write. This removes the public
+controller field and a separate filter list from scaffolded CRUD.
+Use `PathID` for named parents and `Request.PathValue` for opaque values. The tagged alternative saved
 one small parent filter and exposed a transfer credential as a controller
 field. A shared parent filter already serves messages, attachments and
 involvement. Keep access checks and redirects ahead of parsing where the

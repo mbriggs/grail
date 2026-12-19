@@ -723,9 +723,10 @@ func checkResetWait(backend string, edit func(string, string, string)) {
 // Allow only catalog reads after checking the inherited default. A new
 // collection action still needs a session, including through an alias.
 func openCatalog(edit func(string, string, string), webName string) {
-	edit("web/products.go", "return web.Filters[*Products]{", `return web.Filters[*Products]{
- {Skip:"session",Only:[]string{"Index","Show"}},`)
-	edit("web/products.go", "type Products struct", `func (c *Products) Export(context.Context)(web.Response,error){
+	edit("web/products.go", "type Products struct", `func (*Products) Filters() web.Filters[*Products] {
+ return web.Filters[*Products]{{Skip:"session",Only:[]string{"Index","Show"}}}
+}
+func (c *Products) Export(context.Context)(web.Response,error){
  return func(w http.ResponseWriter)error{
     if c.UserID==0 {w.WriteHeader(500)} else {w.WriteHeader(204)}
     return nil

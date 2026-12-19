@@ -143,14 +143,13 @@ go test ./...
 The generator adds users, sessions, a sign-in page at `/session/new` and
 an account page at `/session`. **Installing authentication requires sign-in
 for existing and new actions that inherit ApplicationController.** To keep
-the catalog public, add a session skip to the generated filters. Keep the ID
-check for actions that operate on one product.
+the catalog public, define a session skip on Products. The generated
+`web.WithID` bindings still check member IDs after the filters run.
 
 ```go
 func (*Products) Filters() web.Filters[*Products] {
     return web.Filters[*Products]{
         {Skip: "session", Only: []string{"Index", "Show"}},
-        {Before: (*Products).RequireID, Only: []string{"Show", "Edit", "Update", "Destroy"}},
     }
 }
 ```

@@ -24,7 +24,7 @@ func (c Boosts) actions() web.Actions {
 	c.Views = loadViews(index, newBoost, appendBoost, removeBoost)
 	return web.BindActions(c, web.Methods[*Boosts]{
 		Index: index.Run, New: newBoost.Run,
-		Create: (*Boosts).Create, Destroy: (*Boosts).Destroy,
+		Create: (*Boosts).Create, Destroy: web.WithID((*Boosts).Destroy),
 	}, web.HTMLOnly)
 }
 
@@ -62,11 +62,7 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	return c.saved(), nil
 }
 
-func (c *Boosts) Destroy(ctx context.Context) (web.Response, error) {
-	id, err := web.ID(c.Request)
-	if err != nil {
-		return nil, err
-	}
+func (c *Boosts) Destroy(ctx context.Context, id int64) (web.Response, error) {
 	if err := c.target.Remove(ctx, c.DB, id, web.Renderer(c.ViewSnapshot(), removeBoost)); err != nil {
 		return nil, err
 	}

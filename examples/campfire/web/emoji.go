@@ -23,13 +23,12 @@ var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index)
 func (c CustomEmojis) actions() web.Actions {
 	c.Heading, c.Paths = "Custom emoji", web.Paths(c.EmojisPath())
 	c.Views = loadViews(emojiIndex, emojiFailure)
-	return web.BindActions(c, web.Methods[*CustomEmojis]{Index: emojiIndex.Run, Show: (*CustomEmojis).Show, Create: (*CustomEmojis).Create, Destroy: (*CustomEmojis).Destroy})
+	return web.BindActions(c, web.Methods[*CustomEmojis]{Index: emojiIndex.Run, Show: web.WithID((*CustomEmojis).Show), Create: (*CustomEmojis).Create, Destroy: web.WithID((*CustomEmojis).Destroy)})
 }
 
 func (*CustomEmojis) Filters() web.Filters[*CustomEmojis] {
 	return web.Filters[*CustomEmojis]{
 		{Before: (*CustomEmojis).permissions, Only: []string{"Index", "Create"}},
-		{Before: (*CustomEmojis).RequireID, Only: []string{"Show", "Destroy"}},
 	}
 }
 
@@ -57,8 +56,8 @@ func (c *CustomEmojis) Index(ctx context.Context) (emojiList, error) {
 	return emojiList{MaxSize: chat.EmojiLimit, Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
 }
 
-func (c *CustomEmojis) Show(ctx context.Context) (web.Response, error) {
-	emoji, err := chat.CustomEmojis.Find(ctx, c.DB, c.ResourceID)
+func (c *CustomEmojis) Show(ctx context.Context, id int64) (web.Response, error) {
+	emoji, err := chat.CustomEmojis.Find(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
 	}
@@ -112,8 +111,8 @@ func (c *CustomEmojis) add(ctx context.Context, name string) error {
 	return chat.AddEmoji(ctx, c.DB, c.UserID, name, data)
 }
 
-func (c *CustomEmojis) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(c.EmojisPath(), chat.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
+func (c *CustomEmojis) Destroy(ctx context.Context, id int64) (web.Response, error) {
+	return c.moderated(c.EmojisPath(), chat.RemoveEmoji(ctx, c.DB, c.UserID, id))
 }
 
 type emojiProblem struct {

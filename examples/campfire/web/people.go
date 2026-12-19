@@ -15,16 +15,15 @@ type People struct{ ApplicationController }
 func (*People) Filters() web.Filters[*People] {
 	return web.Filters[*People]{
 		{Before: (*People).requireAdmin, Only: []string{"Update", "Destroy"}},
-		{Before: (*People).RequireID, Except: []string{"Index"}},
 	}
 }
 
 func (c People) actions() web.Actions {
 	c.Heading, c.Paths = "People", "/"
 	index := web.Page("people/index", (*People).Index)
-	show := web.Page("people/show", (*People).Show)
+	show := web.Page("people/show", web.WithID((*People).Show))
 	c.Views = loadViews(index, show)
-	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run, Update: (*People).Update, Destroy: (*People).Destroy}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*People]{Index: index.Run, Show: show.Run, Update: web.WithID((*People).Update), Destroy: web.WithID((*People).Destroy)}, web.HTMLOnly)
 }
 
 func (c *People) Index(ctx context.Context) (accounts.PeoplePage, error) {
@@ -51,12 +50,12 @@ type personPage struct {
 	Transfer sharedLink
 }
 
-func (c *People) Show(ctx context.Context) (personPage, error) {
-	person, err := c.Viewer.Person(ctx, c.DB, c.ResourceID)
+func (c *People) Show(ctx context.Context, id int64) (personPage, error) {
+	person, err := c.Viewer.Person(ctx, c.DB, id)
 	c.Heading = person.Name
 	page := personPage{Person: person}
 	if err == nil && person.CanTransfer {
-		page.Transfer, err = c.transfer(ctx, c.ResourceID)
+		page.Transfer, err = c.transfer(ctx, id)
 	}
 	return page, err
 }
@@ -67,16 +66,16 @@ func (h ApplicationHelper) AccountUserPath(id int64) string {
 
 var roleFields = params.Permit(accounts.Users.Role).Must()
 
-func (c *People) Update(ctx context.Context) (web.Response, error) {
+func (c *People) Update(ctx context.Context, id int64) (web.Response, error) {
 	user, err := web.Permitted(c.Request, roleFields)
 	if err != nil {
 		return web.Head(400), nil
 	}
-	return c.moderated(editAccountPath, accounts.ChangeRole(ctx, c.DB, c.UserID, c.ResourceID, user.Role))
+	return c.moderated(editAccountPath, accounts.ChangeRole(ctx, c.DB, c.UserID, id, user.Role))
 }
 
-func (c *People) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(editAccountPath, accounts.Deactivate(ctx, c.DB, c.UserID, c.ResourceID))
+func (c *People) Destroy(ctx context.Context, id int64) (web.Response, error) {
+	return c.moderated(editAccountPath, accounts.Deactivate(ctx, c.DB, c.UserID, id))
 }
 
 func (c *People) BanPath(id int64) string { return c.UserPath(id) + "/" + banResource }
@@ -86,21 +85,24 @@ type Bans struct{ ApplicationController }
 func (*Bans) Filters() web.Filters[*Bans] {
 	return web.Filters[*Bans]{
 		{Before: (*Bans).requireAdmin},
-		{Before: (*Bans).RequireID},
 	}
 }
 
 func (c Bans) actions() web.Actions {
-	return web.BindActions(c, web.Methods[*Bans]{Create: (*Bans).Create, Destroy: (*Bans).Destroy}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*Bans]{Create: web.WithID((*Bans).Create), Destroy: web.WithID((*Bans).Destroy)}, web.HTMLOnly)
 }
 
-func (c *Bans) Create(ctx context.Context) (web.Response, error) { return c.set(ctx, true) }
+func (c *Bans) Create(ctx context.Context, id int64) (web.Response, error) {
+	return c.set(ctx, id, true)
+}
 
-func (c *Bans) Destroy(ctx context.Context) (web.Response, error) { return c.set(ctx, false) }
+func (c *Bans) Destroy(ctx context.Context, id int64) (web.Response, error) {
+	return c.set(ctx, id, false)
+}
 
-func (c *Bans) set(ctx context.Context, ban bool) (web.Response, error) {
-	err := accounts.SetBan(ctx, c.DB, c.UserID, c.ResourceID, ban)
-	return c.moderated(c.UserPath(c.ResourceID), err)
+func (c *Bans) set(ctx context.Context, id int64, ban bool) (web.Response, error) {
+	err := accounts.SetBan(ctx, c.DB, c.UserID, id, ban)
+	return c.moderated(c.UserPath(id), err)
 }
 
 func (c *ApplicationController) moderated(path string, err error) (web.Response, error) {
