@@ -42,8 +42,11 @@ h3{font-size:1.35rem}
 .hero h1{font-size:clamp(2.75rem,6vw,5rem);line-height:1.06;letter-spacing:-.035em}
 .hero .button{display:inline-block;background:var(--accent);color:var(--bg);padding:.8rem 1.3rem;border-radius:.5rem;font-weight:600}
 .hero .button:hover{background:var(--warm)}
-.figure{display:grid;place-items:center}
-.figure img{width:88%;max-width:360px;height:auto}
+.figure{display:grid;place-items:center;aspect-ratio:1;border:1px solid var(--rule);border-radius:50%}
+.figure::before,.figure img{grid-area:1/1}
+.figure::before{content:"";width:85%;aspect-ratio:1;border:1px solid var(--rule);border-radius:50%}
+/* The cup occupies the first 188 units of the display wordmark. */
+.figure img{width:34%;height:auto;aspect-ratio:188/240;object-fit:cover;object-position:left}
 .directory h2{margin:0 0 2rem}
 .row{display:grid;grid-template-columns:18% 1fr 24px;align-items:baseline;gap:1rem;border-top:1px solid var(--rule);padding:1.6rem .5rem;color:var(--muted)}
 .row strong{display:block;font:700 1.55rem/1.2 var(--heading);color:var(--ink);letter-spacing:-.02em;margin-bottom:.35rem}

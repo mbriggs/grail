@@ -61,10 +61,10 @@ export async function readSite(browser, origin) {
   const brand=page.getByRole("link",{name:"Grail",exact:true})
   for(const theme of ["dark","light","dark"]) {
     if(await page.locator("html").getAttribute("data-theme")!==theme) await page.locator("#theme").click()
-    for(const [container,art] of [[brand,"display"],[page.locator(".figure"),"stacked-display"]]) {
+    for(const container of [brand,page.locator(".figure")]) {
       const logo=container.locator("img:visible")
       assert.equal(await logo.count(),1)
-      assert.ok((await logo.getAttribute("src")).startsWith("/assets/"+art+"-"+theme+"-"))
+      assert.ok((await logo.getAttribute("src")).startsWith("/assets/display-"+theme+"-"))
       assert.ok(await logo.evaluate(img=>img.complete && img.naturalWidth>0))
     }
   }
