@@ -30,7 +30,7 @@ func (c *TransfersController) Show(context.Context) (web.Submission, error) {
 
 func (c *TransfersController) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	token, err := accounts.AcceptTransfer(ctx, c.DB, r.PathValue("token"), controllers.SessionCookie.Token(r))
+	token, err := accounts.AcceptTransfer(ctx, c.DB, r.PathValue(tokenParam), controllers.SessionCookie.Token(r))
 	if report.IsOnly(err, accounts.ErrUnauthorized) {
 		return web.Head(http.StatusBadRequest), nil
 	}

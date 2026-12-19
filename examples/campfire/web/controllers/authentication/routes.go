@@ -5,13 +5,16 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-const inviteParam = "code"
+const (
+	inviteParam = "code"
+	tokenParam  = "token"
+)
 
 func Register(root web.Routes, access AccessController) {
 	session := root.Resource(paths.Session, SessionsController{access}.actions())
-	session.Resources(paths.Transfers, "token", TransfersController{access.ApplicationController}.actions())
+	session.Resources(paths.Transfers, tokenParam, TransfersController{access.ApplicationController}.actions())
 	if access.MailLinks.Enabled() {
-		session.Resources(paths.PasswordResets, "token", PasswordResetsController{access}.actions())
+		session.Resources(paths.PasswordResets, tokenParam, PasswordResetsController{access}.actions())
 	}
 
 	registration := RegistrationController{AccessController: access}

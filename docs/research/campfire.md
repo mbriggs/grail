@@ -184,6 +184,37 @@ and Campfire needed relative patterns for nested resources. Keep the
 shared path constants and explicit method selection. Revisit if more
 complex worker URLs require repeating segment order or escaping rules.
 
+### Generating links without registering handlers
+
+A Go overlay at `706e8889` tried reading existing resource declarations.
+It replaced `RoomMessages(post.RoomID).Edit(post.ID)` with
+`paths.EditMessage(post.RoomID, post.ID)` and the shop mailer's
+`PasswordResetPath + "/" + token + "/edit"` with `EditPassword(token)`.
+The trial emitted only Go string functions and a wildcard constant.
+Workers needed no router. Rails generates these methods from the live
+route set. The offline prototype understood only these declarations.
+It supplied the room-to-message parent relationship, names and argument
+types itself. A general generator would need to infer or request them.
+
+| Change | Result |
+| --- | --- |
+| Move rooms under `/team`, move both reset collections and rename `token` to `credential` | After one generation step per app, Campfire's message links and reset mail and the SQLite shop's delivery, form and update passed. The expected log pattern also had to change. |
+| Leave output stale | Both apps compiled. The message card and standalone page linked to the old editor. Both reset emails used the old path. Removing just the shop's PATCH registration still gave 404 immediately. |
+| Compare with live Action Dispatch | All three nested URLs and eight segment values matched, including a literal `%2F`, slash, newline and Unicode. ServeMux captured the original values. The old raw reset concatenation matched just `x+y`. Actual mail tokens are already URL-safe. |
+
+Campfire lost nine handwritten lines and gained seven functions and one
+constant in 23 generated lines (986 bytes). The shop saved no lines and
+gained two functions in seven lines (266 bytes). No framework code or
+SQL changed. The Campfire paths archive grew from 36,556 to 47,842 bytes
+on Go 1.27.5 arm64. Building a URL-safe reset link took one allocation
+and 64 bytes either way. Concurrent builds precluded a timing comparison.
+The generated functions contain no middleware or actions, leaving all
+five, three and three [route lookups](#reading-the-route-map) in place.
+
+Keep the segment escaping and a single wildcard name at registration
+and extraction. The shop now uses `PasswordResetMember(token)` for both
+the form and the email. No app needs a regeneration step for these links.
+
 ## Conversations
 
 Room revocations and bot deliveries both need one ID per affected row.

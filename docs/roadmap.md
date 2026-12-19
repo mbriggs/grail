@@ -309,7 +309,7 @@ message rendering, uploads or WebSockets?**
   middleware and precedence from [the route map](../examples/campfire/web/routes.go).
   Try a room attachment, a public avatar and a bot write. Count lookups
   outside the map and compare the handwritten and generated alternatives.
-- [ ] Trial optional generation of typed path helpers separately from
+- [x] [Trial optional generation of typed path helpers](research/campfire.md#generating-links-without-registering-handlers) separately from
   controller wiring. Derive links for handlers, templates and workers
   from one route declaration. Compare [today’s helpers](research/campfire.md#worker-links-and-route-declarations)
   with nested room messages, emailed tokens and a generated shop. Move a

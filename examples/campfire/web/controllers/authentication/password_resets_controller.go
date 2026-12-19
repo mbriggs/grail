@@ -83,7 +83,7 @@ func (c *PasswordResetsController) Show(ctx context.Context) (web.Response, erro
 }
 
 func (c *PasswordResetsController) edit(ctx context.Context, message string, status int) (web.Response, error) {
-	email, err := c.MailLinks.ResetEmail(ctx, c.DB, c.Request.PathValue("token"))
+	email, err := c.MailLinks.ResetEmail(ctx, c.DB, c.Request.PathValue(tokenParam))
 	if err != nil {
 		return c.linkFailure(err)
 	}
@@ -104,7 +104,7 @@ func (c *PasswordResetsController) Update(ctx context.Context) (web.Response, er
 	if err != nil {
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)
 	}
-	session, err := c.MailLinks.Reset(ctx, c.DB, c.Request.PathValue("token"), password)
+	session, err := c.MailLinks.Reset(ctx, c.DB, c.Request.PathValue(tokenParam), password)
 	if report.IsOnly(err, accounts.ErrPassword) {
 		return c.edit(ctx, err.Error(), http.StatusUnprocessableEntity)
 	}

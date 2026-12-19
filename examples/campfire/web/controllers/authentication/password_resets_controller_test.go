@@ -49,3 +49,31 @@ func TestPasswordResetRoutes(t *testing.T) {
 		t.Error("missing confirmation for an unknown address")
 	}
 }
+
+func TestSessionTokenPaths(t *testing.T) {
+	base := controllertest.New(t)
+	links, err := accounts.NewMailLinks(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	authentication.Register(web.NewRoutes(mux), authentication.AccessController{ApplicationController: base, MailLinks: links})
+	// Match the same raw value through the mail and transfer routes. A
+	// literal percent escape in the token must survive one URL decode.
+	const token = "a/b%2Fc+d ?#🐱"
+	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
+	handler := forms.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, r)
+		if got := r.PathValue("token"); got != token {
+			t.Errorf("captured token %q, want %q", got, token)
+		}
+	}))
+	client := webtest.New(t, handler, "https://campfire.example")
+	const segment = "a%2Fb%252Fc+d%20%3F%23%F0%9F%90%B1"
+	reset, transfer := paths.Reset(token), paths.Transfer(token)
+	if reset != "/session/password_resets/"+segment || transfer != "/session/transfers/"+segment {
+		t.Fatalf("token must occupy one escaped segment in %q and %q", reset, transfer)
+	}
+	client.Get(reset, http.StatusFound)
+	client.Get(transfer, http.StatusOK)
+}

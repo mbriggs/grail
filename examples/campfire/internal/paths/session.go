@@ -28,5 +28,7 @@ func VerifiedJoin(code, token string) string {
 
 func SignInFor(email string) string { return SignIn + "?email_address=" + url.QueryEscape(email) }
 
-func Transfer(token string) string { return SessionPath + "/" + Transfers + "/" + token }
-func Reset(token string) string    { return ResetPath + "/" + token }
+func Transfer(token string) string {
+	return SessionPath + "/" + Transfers + "/" + url.PathEscape(token)
+}
+func Reset(token string) string { return ResetPath + "/" + url.PathEscape(token) }

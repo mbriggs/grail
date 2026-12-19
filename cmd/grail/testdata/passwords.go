@@ -28,6 +28,9 @@ import (
 
 // Run only in TestNewApp's disposable shop. Drain owns the entire reset queue.
 func TestPasswordReset(t *testing.T) {
+	if path := domain.PasswordResetMember("a/b%2Fc+d ?#"); path != "/passwords/a%2Fb%252Fc+d%20%3F%23" {
+		t.Fatalf("reset token must occupy one segment, got %q", path)
+	}
 	ctx := t.Context()
 	// open shop
 	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))

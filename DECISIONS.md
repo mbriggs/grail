@@ -3469,6 +3469,12 @@ Use generated code for mechanical bindings only. Keep access checks,
 filter order and response exceptions visible. A generated file check is
 useful for drift but cannot be the only protection against stale routes.
 
+The [link-only trial](docs/research/campfire.md#generating-links-without-registering-handlers)
+kept that guarantee. Stale output still sent users broken password links
+and left message editors unreachable from the page. Keep shared segment
+constants and ordinary Go helpers. Reconsider generation if route nesting
+and parameter types become available directly from one declaration.
+
 ### D126. Keep typed controller bindings and explicit path filters
 
 Keep `web.Methods` and `web.Actions` as the declarations for now.
