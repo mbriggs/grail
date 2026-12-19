@@ -845,7 +845,7 @@ func (c *Imports) showProgress(run domain.ImportRun) web.Response {
 ```
 
 For a standalone card, include the following constant
-in `loadViews` and call `card.Render(c.ViewSnapshot(), c.ApplicationHelper, product)`
+in `loadViews` and call `card.Render(c, c.ApplicationHelper, product)`
 from a helper, or pass `views.Snapshot()` and an independent helper outside
 a request.
 
@@ -855,7 +855,7 @@ const card web.View[ApplicationHelper, domain.Product] = "products/_card.html.gr
 
 For a worker, bind the view once with
 `render := web.Renderer(views.Snapshot(), card)`. In a controller, pass
-`web.Renderer(c.ViewSnapshot(), card)` to the operation that broadcasts
+`web.Renderer(c, card)` to the operation that broadcasts
 the card. Calling `render(product)` returns owned HTML bytes or an error
 with no partial output. The helper must be an empty struct. Pass all
 per-message values in the data. The callback keeps its snapshot across
@@ -1013,7 +1013,7 @@ card can be reused independently.
 
 ```go
 func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML, error) {
-    return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, domain.Post.PresentationKey)
+    return messageCard.Collection(c, messageCards, posts, domain.Post.PresentationKey)
 }
 ```
 

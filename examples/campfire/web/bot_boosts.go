@@ -33,7 +33,7 @@ func (c *BotBoosts) Create(ctx context.Context) (web.Response, error) {
 	if rejection != nil {
 		return rejection, nil
 	}
-	r, err := c.target.Boosts().Add(ctx, c.DB, text, web.Renderer(c.ViewSnapshot(), appendBoost))
+	r, err := c.target.Boosts().Add(ctx, c.DB, text, web.Renderer(c, appendBoost))
 	if err != nil {
 		return botFailure(err)
 	}
@@ -45,7 +45,7 @@ func (c *BotBoosts) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotBoosts) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	if err := c.target.Boosts().Remove(ctx, c.DB, id, web.Renderer(c.ViewSnapshot(), removeBoost)); err != nil {
+	if err := c.target.Boosts().Remove(ctx, c.DB, id, web.Renderer(c, removeBoost)); err != nil {
 		return botFailure(err)
 	}
 	return web.Head(204), nil

@@ -67,7 +67,7 @@ type requestSetter interface {
 type controller interface {
 	requestSetter
 	currentRequest() *http.Request
-	ViewSnapshot() *ViewSnapshot
+	PinnedViews
 }
 type controllerPointer[C any] interface {
 	*C

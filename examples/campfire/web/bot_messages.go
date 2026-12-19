@@ -122,7 +122,7 @@ func (c *BotMessages) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) Destroy(ctx context.Context) (web.Response, error) {
-	if err := c.target.Destroy(ctx, c.DB, web.Renderer(c.ViewSnapshot(), removePost)); err != nil {
+	if err := c.target.Destroy(ctx, c.DB, web.Renderer(c, removePost)); err != nil {
 		return botFailure(err)
 	}
 	return web.Head(204), nil
@@ -174,7 +174,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	draft.Host = c.Request.Host
-	id, err := draft.PublishAsBot(ctx, c.DB, c.target.Room, c.target.Key, web.Renderer(c.ViewSnapshot(), appendPost))
+	id, err := draft.PublishAsBot(ctx, c.DB, c.target.Room, c.target.Key, web.Renderer(c, appendPost))
 	if err != nil {
 		return botFailure(err)
 	}
@@ -183,7 +183,7 @@ func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Respon
 }
 
 func (c *BotMessages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	post, err := c.target.Update(ctx, c.DB, draft, web.Renderer(c.ViewSnapshot(), replacePost))
+	post, err := c.target.Update(ctx, c.DB, draft, web.Renderer(c, replacePost))
 	if err != nil {
 		return botFailure(err)
 	}

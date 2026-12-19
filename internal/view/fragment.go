@@ -31,7 +31,7 @@ type Store interface {
 
 // Digest identifies the fragment's template tree, types and helper revision
 // in this snapshot. Include it alongside the data in a response validator.
-func (f Fragment[C, D]) Digest(s *Snapshot) (string, error) {
+func (f Fragment[C, D]) Digest(s Pinned) (string, error) {
 	t, err := f.tree(s)
 	if err != nil {
 		return "", err
@@ -39,7 +39,8 @@ func (f Fragment[C, D]) Digest(s *Snapshot) (string, error) {
 	return base64.RawURLEncoding.EncodeToString([]byte(t.digest)), nil
 }
 
-func (f Fragment[C, D]) tree(s *Snapshot) (renderTree, error) {
+func (f Fragment[C, D]) tree(p Pinned) (renderTree, error) {
+	s := Resolve(p)
 	if s == nil {
 		return renderTree{}, fmt.Errorf("missing snapshot for fragment %s", f.Entry)
 	}
@@ -52,7 +53,7 @@ func (f Fragment[C, D]) tree(s *Snapshot) (renderTree, error) {
 
 // Cached supplies the zero helper on misses. The caller's key must cover
 // every input that affects output. The template tree has its own digest.
-func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (template.HTML, error) {
+func (f Fragment[C, D]) Cached(s Pinned, store Store, key string, data D) (template.HTML, error) {
 	t, err := f.cacheTree(s, store)
 	if err != nil {
 		return "", err
@@ -63,7 +64,7 @@ func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (te
 // Collection renders items in order, including duplicates. The key must
 // cover every rendered value. Return an empty key to bypass the store
 // for one item. An error discards the output of the whole collection.
-func (f Fragment[C, D]) Collection(s *Snapshot, store Store, items []D, key func(D) string) (template.HTML, error) {
+func (f Fragment[C, D]) Collection(s Pinned, store Store, items []D, key func(D) string) (template.HTML, error) {
 	t, err := f.cacheTree(s, store)
 	if err != nil {
 		return "", err
@@ -90,7 +91,7 @@ func (f Fragment[C, D]) Collection(s *Snapshot, store Store, items []D, key func
 	return template.HTML(strings.Join(parts, "")), nil
 }
 
-func (f Fragment[C, D]) cacheTree(s *Snapshot, store Store) (renderTree, error) {
+func (f Fragment[C, D]) cacheTree(s Pinned, store Store) (renderTree, error) {
 	t, err := f.tree(s)
 	if err != nil {
 		return renderTree{}, err

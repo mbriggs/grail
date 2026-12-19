@@ -72,7 +72,7 @@ var messageCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "messages/_m
 var messageCards = rendercache.New()
 
 func (c *ApplicationController) MessageCards(posts []chat.Post) (template.HTML, error) {
-	return messageCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
+	return messageCard.Collection(c, messageCards, posts, chat.Post.PresentationKey)
 }
 
 var messageList = web.View[*Messages, []chat.Post]("messages/index.html.grail")
@@ -278,7 +278,7 @@ func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 
 func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	draft.Host = c.Request.Host
-	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, web.Renderer(c.ViewSnapshot(), appendPost))
+	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, web.Renderer(c, appendPost))
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
@@ -301,7 +301,7 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c.ViewSnapshot(), replacePost))
+	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c, replacePost))
 	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
 		detail, err := c.editor(ctx)
 		if err != nil {
@@ -315,7 +315,7 @@ func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response,
 }
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
-	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c.ViewSnapshot(), removePost))
+	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c, removePost))
 	return c.respond(payload, err, c.Redirect(roomCollection.Show(c.roomID)))
 }
 

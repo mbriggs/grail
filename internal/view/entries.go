@@ -43,9 +43,9 @@ func (e Text[C, D]) key() key {
 	return key{string(e), reflect.TypeFor[C](), reflect.TypeFor[D](), true}
 }
 
-func (e Text[C, D]) Render(s *Snapshot, c C, data D) (string, error) {
+func (e Text[C, D]) Render(s Pinned, c C, data D) (string, error) {
 	var b strings.Builder
-	if err := s.execute(&b, e.key(), c, data, true); err != nil {
+	if err := Resolve(s).execute(&b, e.key(), c, data, true); err != nil {
 		return "", err
 	}
 	return b.String(), nil
@@ -63,6 +63,19 @@ type Set struct {
 }
 
 type Snapshot struct{ templates map[key]renderTree }
+
+// Pinned supplies a single revision. A reloadable Set cannot be used here.
+type Pinned interface{ ViewSnapshot() *Snapshot }
+
+func (s *Snapshot) ViewSnapshot() *Snapshot { return s }
+
+func Resolve(p Pinned) *Snapshot {
+	if p == nil {
+		return nil
+	}
+	return p.ViewSnapshot()
+}
+
 type renderTree struct {
 	body, layout     executable
 	revision, digest string
@@ -191,7 +204,7 @@ func (s *Set) compile(files fs.FS, sources map[string]source) error {
 	return nil
 }
 
-func (e Entry[C, D]) Render(s *Snapshot, c C, data D) (template.HTML, error) {
+func (e Entry[C, D]) Render(s Pinned, c C, data D) (template.HTML, error) {
 	var b strings.Builder
 	if err := e.Execute(&b, s, c, data); err != nil {
 		return "", err
@@ -201,8 +214,8 @@ func (e Entry[C, D]) Render(s *Snapshot, c C, data D) (template.HTML, error) {
 
 // Execute writes to a caller-owned buffer. Discard it on error.
 // Only the inner page must finish before the layout can read named content.
-func (e Entry[C, D]) Execute(w io.Writer, s *Snapshot, c C, data D) error {
-	return s.execute(w, e.key(), c, data, true)
+func (e Entry[C, D]) Execute(w io.Writer, s Pinned, c C, data D) error {
+	return Resolve(s).execute(w, e.key(), c, data, true)
 }
 
 // Execute resolves a dynamic render against a previously compiled binding.

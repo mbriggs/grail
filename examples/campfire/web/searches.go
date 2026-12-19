@@ -16,7 +16,7 @@ type Searches struct{ ApplicationController }
 var searchCard = web.Fragment[ApplicationHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
 
 func (c *Searches) SearchCards(posts []chat.Post) (template.HTML, error) {
-	return searchCard.Collection(c.ViewSnapshot(), messageCards, posts, chat.Post.PresentationKey)
+	return searchCard.Collection(c, messageCards, posts, chat.Post.PresentationKey)
 }
 
 func (c Searches) actions() web.Actions {

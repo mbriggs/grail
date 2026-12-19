@@ -23,7 +23,7 @@ type catalogController struct {
 const itemCard web.View[catalogHelper, string] = "catalog/_card.html.grail"
 
 func (c *catalogController) Card(data string) (template.HTML, error) {
-	return itemCard.Render(c.ViewSnapshot(), c.catalogHelper, data)
+	return itemCard.Render(c, c.catalogHelper, data)
 }
 func (c *catalogController) Show(ctx context.Context) (string, error) {
 	c.wait()
@@ -322,6 +322,31 @@ func TestBoundRenderer(t *testing.T) {
 				t.Fatal(string(next), err)
 			}
 		})
+	}
+}
+
+func TestControllerRenderer(t *testing.T) {
+	views, err := web.LoadViews(catalogFiles("a"), itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var render func(string) ([]byte, error)
+	h := web.Action(web.Controller{Views: views}, func(c *web.Controller, _ context.Context) (web.Response, error) {
+		if err := views.Reload(catalogFiles("b")); err != nil {
+			return nil, err
+		}
+		render = web.Renderer(c, itemCard)
+		// The callback must own its revision even after the controller is gone.
+		*c = web.Controller{}
+		return web.Head(204), nil
+	})
+	w := httptest.NewRecorder()
+	h(w, httptest.NewRequest("POST", "/", nil))
+	if w.Code != 204 || render == nil {
+		t.Fatal(w.Code, w.Body)
+	}
+	if got, err := render("A&B"); err != nil || string(got) != "a<b>A&amp;B</b>" {
+		t.Fatalf("lost request revision: %s, %v", got, err)
 	}
 }
 

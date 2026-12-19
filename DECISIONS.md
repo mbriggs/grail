@@ -3593,7 +3593,8 @@ local Chromium delivery. Provider acceptance remains open.
 Rails Campfire renders the message once for both the reply and broadcast.
 Rails can construct a controller and request for an off-request render.
 Grail needs the bytes inside the transaction, including in workers with
-no browser session. Use `web.Renderer(snapshot, entry)` for this callback.
+no browser session. Use `web.Renderer(c, entry)` in an action and
+`web.Renderer(snapshot, entry)` in a worker.
 The view fixes the data type and the compiler requires an empty helper
 struct. A stateful view can still use `Render` or `Execute` with an explicit
 receiver. The constraint cannot prevent a helper from reading globals.
@@ -3604,6 +3605,17 @@ bind all three to the same revision. This removes nine application lines
 and replaces one method with one function at equal framework size.
 Generated code and SQL stay unchanged. [Measurements and checks](COVERAGE.md#bound-renderers)
 cover the two applications.
+
+The controller already pins the revision before dispatch. Standalone
+views, fragments and renderers accept it directly through `PinnedViews`.
+A live view set cannot satisfy that interface. A renderer takes the
+snapshot once so the callback can outlive its request. Campfire drops
+12 explicit lookups across five files at the cost of 21 framework lines.
+No generator, database or transaction changes are needed. A fresh SQLite
+shop exercised both Turbo paths under race. Deferring the lookup until
+rendering failed [TestControllerRenderer](web/views_test.go).
+Against `17ca8091`, three alternating 20,000-render runs kept 12 allocations
+for a small card and 13 for a message. Concurrent builds obscured timing.
 
 When a controller answers a Turbo submission, the same distinction
 matters. `RenderTurboView` renders a typed entry into the staged response.

@@ -17,6 +17,11 @@ import (
 type View[C, D any] = view.Entry[C, D]
 type ViewSet = view.Set
 type ViewSnapshot = view.Snapshot
+
+// PinnedViews is a request controller or an explicit view snapshot.
+// Outside a request, take one snapshot for all renders in a job.
+type PinnedViews = view.Pinned
+
 type ViewBinding = view.Binding
 
 // ViewHandler translates a registered suffix such as ".html.card" into
@@ -60,7 +65,7 @@ func LoadViews(files fs.FS, entries ...ViewBinding) (*ViewSet, error) {
 }
 
 // ViewSnapshot returns the revision pinned before the action started.
-// Use it for calls from helpers into standalone entries.
+// Pass the controller directly to Renderer, standalone entries and fragments.
 func (c *Controller) ViewSnapshot() *ViewSnapshot { return c.snapshot }
 
 // PageAction binds an action to its validated HTML page.
@@ -123,10 +128,12 @@ func (p PageAction[P, D]) Render(c P, data D, status int) Response {
 }
 
 // Renderer binds a standalone HTML view to one template revision for a job
-// or transactional broadcast. The helper must be an empty struct so the
+// or transactional broadcast. Pass the current controller or a snapshot.
+// Only the snapshot is retained. The helper must be an empty struct so the
 // callback cannot capture request fields. Each call owns its output and
 // discards partial bytes on error.
-func Renderer[H ~struct{}, D any](snapshot *ViewSnapshot, entry View[H, D]) func(D) ([]byte, error) {
+func Renderer[H ~struct{}, D any](from PinnedViews, entry View[H, D]) func(D) ([]byte, error) {
+	snapshot := view.Resolve(from)
 	return func(data D) ([]byte, error) {
 		var b bytes.Buffer
 		if err := entry.Execute(&b, snapshot, H{}, data); err != nil {
