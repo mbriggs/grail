@@ -131,9 +131,9 @@ application’s behavior. Read its routes, implementation and tests, then
 check the underlying Rails and Solid behavior. Justify departures against
 Grail’s design and evidence from the application.
 
-Derive each application invariant from Rails Campfire. The [PostgreSQL fixture](../internal/campfirepg/README.md)
-can suggest test cases. Keep its checks running until cutover and record
-any independent Grail guarantees as framework tests.
+Derive each application invariant from Rails Campfire. Keep independent
+Grail guarantees in framework tests. The [cutover record](../COVERAGE.md#campfire-case-inventory)
+links the historical PostgreSQL cases to live checks.
 
 Apply [all three review questions](#final-phase--read-both-campfire-applications-end-to-end)
 as each workflow changes. Revisit the [feature comparisons](research/campfire.md)
@@ -188,27 +188,6 @@ the finished application after cutover.
 - [x] Run the Rails model, controller and system suites and verify the
   [original combined run across all eleven maps](../COVERAGE.md#campfire-case-inventory)
   under race with Chromium.
-- [x] Audit [137 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
-  against current assertions. These cover nine Rails comparisons plus setup,
-  credentials, invitations, rate limits, recovery, return paths, profiles,
-  avatars, proxy requests, people search, custom emoji, room management,
-  sidebar ordering, search history, reindexing, media, optional uploads,
-  boosts, message history, route precedence, writes during member removal,
-  delivery confirmation after an edit, inline references, timeline query
-  counts, message rendering, edit access, rollback failures, streams,
-  session revocation, presence, unread refreshes, constraint attribution,
-  generated record copies, worker recovery, room counts and the
-  [24 browser comparisons](../tools/testlog/testdata/campfire-reference.txt).
-- [x] Compare the five required search and document checks and the seven
-  attachment checks with Rails. Review direct room creation, settings,
-  worker and HTTP reports, history, edits, visibility changes, rich text
-  and message access. Verify room administration, cleanup, retention,
-  rejoining, navigation and visibility. Compare asset deployment, profile
-  rendering, history reloads, permalinks and route selection. Keep all
-  45 checks running through cutover.
-- [x] Review the remaining 23 checks for signup, session activity, rendering,
-  transfers, locking, snapshots and replay. Keep the [independent framework
-  checks](../COVERAGE.md#campfire-case-inventory) through cutover.
 - [x] Move password recovery under another parent with one declaration
   in [Campfire and a generated shop](research/campfire.md). Check forms,
   redirects and mailed links without constructing a router in the worker.
@@ -221,20 +200,12 @@ the finished application after cutover.
   [92 system cases](../examples/campfire/testdata/system-cases.txt) record
   differences in caching, request policy, delivery and media. Keep the
   physical device checks above separate from browser automation.
-- [x] Rehearse [external verification with Chromium](../COVERAGE.md#campfire-case-inventory)
-  without the PostgreSQL fixture. Check all eleven maps, both comparison
-  lists and the [live reference minimums](../tools/testlog/reference.go).
-- [x] Repeat without Playwright. Require the standalone Rails comparisons
-  and all remaining required tests, including user agent and route checks.
-- [ ] Retire the [68 required fixture checks](../tools/testlog/testdata/campfire.txt)
-  only after the upstream and application comparisons pass.
-  Keep the [PostgreSQL replay](../actioncable/stream_test.go) and
-  [mid-render revocation](../actioncable/revocation_test.go) checks at
-  cutover. They exercise [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
-  from SQLite. Run on PostgreSQL as well as SQLite. Refresh the
-  [code, query and build comparison](research/builds.md#campfire-cutover)
-  if the workloads change before removal. Remove the PostgreSQL
-  fixture and its links only after the cutover checks pass.
+- [x] Retire the PostgreSQL prototype after checking all 205 historical
+  cases against [251 live counterparts](../COVERAGE.md#campfire-case-inventory).
+  Keep the independent PostgreSQL [stream replay](../actioncable/stream_test.go)
+  and [revocation](../actioncable/revocation_test.go) tests. They exercise
+  [different delivery guarantees](../COVERAGE.md#room-delivery-and-reconnects)
+  from SQLite.
 
 ### Final phase — read both Campfire applications end to end
 

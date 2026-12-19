@@ -223,6 +223,11 @@ cannot isolate a driver change or establish feature parity.
 | Warm edit through link median s (range) | 16.26 (15.80–20.92) | 16.73 (16.29–17.72) |
 | Peak process group RSS range GB | 2.56–2.75 | 2.99–3.03 |
 
+At `7ede6acc` the port had 13,044 handwritten lines including the new
+186-line demo command, 4,314 in web and the same generated totals.
+Neither chat package changed. The demo builds separately. The timing
+and binary sizes above describe the original measurement at `2bd8d0a0`.
+
 Count tracked Go lines outside tests and testdata, including separate
 commands. The root executable excludes the port’s standalone worker.
 Use Go 1.27.5 on darwin/arm64 with `GOMAXPROCS=3`. Run

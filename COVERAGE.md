@@ -5878,28 +5878,28 @@ registered cases in 146 files and the named Grail tests.
 
 Rails passed 303 model tests (944 assertions), 375 controller tests
 (1,938 assertions) and 92 system tests (694 assertions) without skips.
-At `692b3384` the [combined check](examples/campfire/README.md#repeat-the-rails-comparison)
-verified 310 distinct Go tests across 21 packages under race with Chromium.
-The rehearsal excluded the PostgreSQL prototype packages, their 68 required
-checks and their joint browser reference in a temporary verifier build.
-All 1,043 remaining required checks passed. The verifier counted 71 Playwright
-and 158 Rails comparisons, including PostgreSQL stream revocation and
-SQLite room resubscription. Replaying the same log through `testlog -no-skips`
-with the union of both comparison lists’ targets required all 251 distinct
-tests to pass. Removing the stream revocation pass failed that replay.
-Without Playwright the same rehearsal passed all 1,043 required checks
-and 152 Rails comparisons, including separate passes for `TestUserAgentInfo`
-and `TestRouteGroupProtection` in the Go suite.
+Before removal, the [combined check](examples/campfire/README.md#repeat-the-rails-comparison)
+verified 310 mapped Go tests under race with Chromium. The first run
+with `GRAIL_CAMPFIRE_ROOT` passed 1,169 requirements, including 96 Playwright
+and 167 Rails comparisons. A truncated log, a simulated skip and a
+second run missing TestAdminReset each failed verification. The maps
+check case coverage. The assertion reviews record behavioral differences.
 
-The external verifier now checks the supplementary map by name. Replaying
-the full browser log with both ports required 55 additional tests. The
-standalone rehearsal required 29 more. Renaming `TestBrowserGroupPing`
-or `TestCachedShortcode` throughout its log preserved every dependency
-count and failed verification for the missing test.
+The [68 required](tools/testlog/testdata/campfire.txt) and
+[137 supplementary](tools/testlog/testdata/campfire-reference.txt) cases
+name the PostgreSQL prototype at `516acf76`. All 251 distinct live targets
+passed. Replaying the log with any one of TestStreamReplayPostgres,
+TestForwardPostgres or TestBrowserStreamRevocation renamed failed the
+replacement verifier even though dependency counts were unchanged.
 
-Use `inventory.rb all GO_TEST_JSON` to check all eleven maps. A truncated
-log, a simulated skip and removal of the TestAdminReset pass each failed
-the check. The final 59 Rails controller cases passed 297 assertions.
+After the `692b3384` rehearsal, the removal at `4fb5b07d` passed
+`bin/verify full` (1,046 requirements, maximum CRAP 29.2), all 49 fuzz
+targets, both linters and formatting. Without Playwright the external
+run passed 1,075 requirements. With Playwright and the Once inventory,
+`8dc84926` passed 1,101 requirements and all 310 mapped tests. That run
+included PostgreSQL, SQLite, 71 Playwright and 158 Rails comparisons.
+
+The final 59 Rails controller cases passed 297 assertions.
 The maps describe differences in the assertions, including whole-page
 caching and masked tokens. Device and provider checks remain separate.
 
