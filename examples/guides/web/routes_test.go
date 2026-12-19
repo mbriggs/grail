@@ -42,6 +42,7 @@ func TestPublishedPages(t *testing.T) {
 	}
 	pages := map[string]map[string]bool{}
 	var links []*url.URL
+	references := map[string]*url.URL{}
 	for _, loc := range sitemap.URLs {
 		base, err := url.Parse(loc)
 		if err != nil || !strings.HasPrefix(loc, origin+"/") || pages[base.Path] != nil {
@@ -76,11 +77,14 @@ func TestPublishedPages(t *testing.T) {
 					}
 					if dest.Host == base.Host {
 						links = append(links, dest)
+					} else if dest.Host == "pkg.go.dev" {
+						references[dest.String()] = dest
 					}
 				}
 			}
 		}
 	}
+	checkAPIReferences(t, references)
 	var rows []result
 	if err := json.Unmarshal(client.Get("/search.json", 200).Body.Bytes(), &rows); err != nil {
 		t.Fatal(err)
@@ -110,6 +114,27 @@ func TestPublishedPages(t *testing.T) {
 	}
 	for _, p := range []string{"/v0.1/guides/getting-started", "/blog/missing", "/releases", "/guides/missing"} {
 		client.Get(p, 404)
+	}
+}
+
+// Resolve links against the revision under test, even before it is published.
+func checkAPIReferences(t *testing.T, refs map[string]*url.URL) {
+	t.Helper()
+	for link, dest := range refs {
+		path := strings.TrimPrefix(dest.Path, "/")
+		if pkg, local := strings.CutPrefix(path, "github.com/mbriggs/grail/"); local {
+			if !slices.Contains(new(layout).Packages(), pkg) {
+				t.Errorf("unknown public package in %s", link)
+				continue
+			}
+			if dest.Fragment == "" {
+				continue
+			}
+		}
+		cmd := exec.CommandContext(t.Context(), "go", "doc", "-c", "-short", path, dest.Fragment)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("unresolved API link %s: %v\n%s", link, err, out)
+		}
 	}
 }
 

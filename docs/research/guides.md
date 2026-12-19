@@ -8,13 +8,13 @@ the API page does not count as a guide.
 | Reader task | Public surface | Acceptance exercise |
 | --- | --- | --- |
 | Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
-| Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Extend to partial updates, JSON, uploads and translated messages. |
-| Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Add rollback, restore, pending versions and generated type changes. |
-| Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Check nested imports and commit callbacks on both engines. Add preloads, joins, through reads, window reports, conflicts and concurrent edits. |
+| Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Apply a partial JSON edit on both engines. Add uploads and translated messages. |
+| Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Roll back reviews, check the pending file and restore the generated types on both engines. Add PostgreSQL restore. |
+| Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Check nested imports and commit callbacks on both engines. Check ordered and filtered preloads with inverse pointers. Add joins, through reads, window reports, conflicts and concurrent edits. |
 | Serve a browser and an API | web, web/webtest | Change a nested route, run inherited filters, negotiate a response, handle errors and preserve headers. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
-| Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Add key rotation and time expiry. |
+| Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Exercise packing link rotation and expiry on a simulated clock. |
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Add SMTP failure and PostgreSQL delivery exercises. |
-| Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Add scheduled delivery, batches, retries, concurrency, shutdown and recovery. |
+| Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Retry a SQLite job and reject a stale discard. Add scheduled delivery, batches, concurrency, shutdown and PostgreSQL recovery. |
 | Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Add ranges and orphan cleanup. Identify application-owned storage policy. |
 | Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Invalidate a fragment, coordinate a cold miss, exercise TTL, capacity, counters, sharding, encryption and database failure. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
@@ -73,6 +73,8 @@ use the same slugs under the version prefix and keep chapter links,
 search and canonical URLs within the selected edition. Check removed
 topics before offering a version switch. Publish blog entries and release
 notes only when there is material to read.
+
+TestPublishedPages resolves API anchors with case-sensitive `go doc` against the checkout. A substitution of `Queue.MissingStats` for `Queue.Stats` failed. Removing the comment filter from the SQLite review example failed TestProductReviews on the extra row.
 
 A misspelled test filter returned success with zero tests. The walkthrough now requires a passing result for each named test. Changing TestDockAlert to TestDockAllert failed this check.
 
