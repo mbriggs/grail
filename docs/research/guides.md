@@ -315,3 +315,23 @@ between the router and controller. The browser edits only the save
 label, then moves the collection to `/catalog` and follows a save
 through its redirect. The old URL, a malformed ID and a missing row
 all return 404 for different reasons.
+
+## Forms, templates and portraits
+
+- Rails’ Form Helpers and Active Record Validations guides separate
+  field conversion, model rules and object errors. The shop submits a
+  word and a negative count to the same form. A specific issue code
+  replaces the translation’s field-name comparison. A nil field now
+  records a base issue. The previous implementation panicked in
+  `TestNilFieldsAddBaseIssues`.
+- Action View Overview and Layouts and Rendering explain which data
+  a partial receives. Follow the shop’s product, form, submission and
+  rendered page through their templates. Campfire’s three frame IDs
+  depend on page data, so the shop’s constant ID alone does not justify
+  a second frame API.
+- Active Storage Overview’s authenticated controllers and
+  `DiskService#download` separate authorization from missing files.
+  Removing the shop preview used to return 500. Both generated shops
+  now check for 404 while the original is still downloadable. The
+  operator supplies an absolute directory. Each request closes its own
+  root handle.

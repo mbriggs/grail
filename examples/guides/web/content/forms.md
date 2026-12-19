@@ -13,13 +13,13 @@ func (in ProductInput) Validate() model.Errors[Product] {
 	var errs model.Errors[Product]
 	errs.Require(Products.Name, in.Name, "Name is required.")
 	if in.InventoryCount < 0 {
-		errs.AddCode(Products.InventoryCount, "negative", "Enter zero or more.")
+		errs.AddCode(Products.InventoryCount, "negative_stock", "Enter zero or more.")
 	}
 	return errs
 }
 ```
 
-The generated column identifies the field. The code `negative` can stay the same if you change the wording. Return the whole collection here so the form can show both problems at once. When returning a Go error from a write, use `errs.Err()` so an empty collection becomes nil.
+The generated column identifies the field. The code `negative_stock` can stay the same if you change the wording. Return the whole collection here so the form can show both problems at once. When returning a Go error from a write, use `errs.Err()` so an empty collection becomes nil.
 
 ## Try a rejected edit {#edit}
 
@@ -31,7 +31,17 @@ The controller checks the input to redisplay the submitted form. The save method
 
 Look for `productFields` in `web/controllers/products_controller.go`. It lists the columns the browser may change. The root `product` gives the count its HTML name, `product[inventory_count]`. The controller gets the row ID from the route. A submitted ID cannot select another product through this form.
 
-The form method binds the request and converts the count with `web.Integer`. A string like `five` fails conversion before the save. The form keeps the exact text and shows a conversion error for that field. It can still show a missing name from your validator.
+Open the edit form again. Clear the name, type **five** in the count field and save. You should see **Name is required.** and **Enter a whole number.** The form keeps the word you typed. Try **-1** in its place and watch just the second message change.
+
+| Count | Who checks it? | Result |
+| --- | --- | --- |
+| `five` | `web.Integer` | The form can’t convert the text to an integer. |
+| `-1` | `ProductInput.Validate` | The shop rejects a negative count. |
+| `0` | Both | Enter a name and the shop can save a count of zero. |
+
+Look at `f.Valid(in.Validate())` in the controller. The form combines conversion errors with the issues from your rule. When a field fails conversion, the form shows only the conversion error for that field. Other fields still get their own messages.
+
+In `web/views/shared/_fields.html.grail`, each control has a label and a place for its error. For a rule that applies to the whole product, use `errs.AddBase(code, message)`. The template shows it in the summary above the fields.
 
 ## Choose a different input shape {#input}
 
@@ -47,11 +57,11 @@ In `web/controllers/products_controller.go`, add this import.
 "github.com/mbriggs/grail/model"
 ```
 
-Find `if !f.Valid(in.Validate()) {`. Insert the following as the first statement inside that block. Calling [Localize](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Localize) after validation lets the form rebuild its messages from the issues it just collected.
+Find `if !f.Valid(in.Validate()) {` in `ProductsController.save`. Both Create and Update call this method. Insert the following as the first statement inside that block. Calling [Localize](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Localize) after validation lets the form rebuild its messages from the issues it just collected.
 
 ```go
 f.Localize(func(issue model.Issue) string {
-	if issue.Field == domain.Products.InventoryCount.FieldName(nil) && issue.Code == "negative" {
+	if issue.Code == "negative_stock" {
 		return "Saisissez zéro ou plus."
 	}
 	return ""
@@ -60,7 +70,9 @@ f.Localize(func(issue model.Issue) string {
 
 Restart the server and submit the invalid count again. Look for **Saisissez zéro ou plus.** Then clear the product name and resubmit. The name still gets its original English message. An empty translation falls back to the issue’s message.
 
-This exercise changes the copy for everyone. In a multilingual application, choose a supported language once per request. Give the form a translator for that language, translate labels and set the layout’s `lang` attribute too. Include the chosen language in [shared card keys](/guides/cards#sharing). Stockroom keeps its word choices in [a small locale package](https://github.com/mbriggs/grail/tree/main/examples/store/locale).
+This exercise changes the message for everyone. You can leave it in place for the rest of the shop walkthrough. To return to English, remove the `f.Localize` call and the model import.
+
+In a multilingual application, choose a supported language once per request. Give the form a translator for that language, translate labels and set the layout’s `lang` attribute too. Include the chosen language in [shared card keys](/guides/cards#sharing). Stockroom keeps its word choices in [a small locale package](https://github.com/mbriggs/grail/tree/main/examples/store/locale).
 
 ## Let each seller choose a language {#locale}
 

@@ -1,16 +1,26 @@
 # Render HTML
 
-Change the product page without repeating its navigation or form markup.
+Follow a product from a Go method to the browser. Then use the browser console to check the HTML the shop would send to a panel on the packing desk.
 
 ## Read the page data {#data}
 
-The show action supplies one product. Use the exported Go field name in a template expression. Grail checks the expression against the action’s data type when loading the view.
+Open a product in the [shop](/guides/shop). The page shows two names. The heading links to **Products**. Below it you’ll see the name you gave the product, such as **Enamel mug**. Where does each one come from?
+
+In `web/controllers/products_controller.go`, find the call to `web.Page` that pairs `"products/show"` with `Show`. The method returns a `domain.Product`. In `web/views/products/show.html.grail`, that product is called `data`.
 
 ```html
 <dt>Name</dt><dd>{{ data.Name }}</dd>
 ```
 
-Try changing Name to a field that does not exist. Watch the development server log on reload. Correct the field before continuing. HTML escaping depends on where the value appears, so keep values as plain strings.
+Use the exported Go field name even when the database column is lowercase. Grail checks the field against the return type of `Show`. Keep names as plain strings so the template can escape them for their position in the HTML.
+
+With `bin/grail server` running, change `data.Name` to `data.Nmae` and reload. The browser still shows the last working page. Look in the terminal for the rejected edit. Fix the spelling and change the label from **Name** to **Product name**. Reload to see the new label, then restore the original line. If you start the server with a broken template, there’s no working copy to fall back on and startup fails.
+
+## Find the heading {#heading}
+
+Open `web/views/layouts/application.html.grail`. The layout reads `view.Heading` from the controller. Look for the assignment to `c.Heading` in `controllers.Products`. The same heading appears above the list, the details and both forms.
+
+In the layout, `{{ data }}` marks where the rendered page goes. That explains why the layout can wrap a list and a single product without knowing which fields either one has.
 
 ## Share the form {#partials}
 
@@ -23,7 +33,14 @@ The new and edit pages render the same field partial. The outer form supplies th
 {% end %}
 ```
 
-The partial lives at `web/views/shared/_form.html.grail`. Omit the underscore and suffix in the render call. Put site-wide navigation in `web/views/layouts/application.html.grail` so it appears on both pages.
+Follow the two render calls under `web/views`. Omit the leading underscore and file suffix when referring to a partial.
+
+| File | What it receives as `data` | What it renders |
+| --- | --- | --- |
+| `shared/_form.html.grail` | The submission from `view.FormFor(data)` | The form tag, hidden fields and the block at `{% yield %}` |
+| `shared/_fields.html.grail` | The page’s form | Labels, controls and [validation errors](/guides/forms#binding) |
+
+The block keeps the page’s `data`. That’s why the inner call can pass the form to the fields partial even though the outer call passed a submission. To change the button on just one page, edit the block in that page.
 
 ## Reuse the product page inside a frame {#frames}
 
@@ -57,4 +74,6 @@ This exercise checks the server response. The generated shop has no Turbo client
 
 ## Choose a fixed layout {#layouts}
 
-For a sign-in page with its own navigation, chain `.WithLayout("layouts/guest")` on the page registration and create `web/views/layouts/guest.html.grail`. Start from the application layout and keep `{{ data }}` where the page should appear. Grail checks that the layout exists when loading the views. Use `.WithoutLayout()` for a page that always returns a fragment.
+To give every product page the same navigation, copy the application layout to `web/views/layouts/products.html.grail` and edit the copy. Grail looks for the layout named after `ProductsController` first, then falls back to the application layout. Keep `{{ data }}` where the page should appear.
+
+For a single page, chain `.WithLayout("layouts/guest")` on its registration and create `web/views/layouts/guest.html.grail`. Grail requires that file when it loads the views. Use `.WithoutLayout()` for a page that always returns a fragment.

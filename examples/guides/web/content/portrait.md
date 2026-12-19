@@ -1,6 +1,6 @@
 # Give each account a private portrait
 
-Let a seller upload an image, view a small preview and download the original. The signed-in account decides which portrait the server can read.
+Let a seller upload an image, view a small preview and download the original. Two sellers can open the same URL, `/portrait`, and see different images. The server looks up the file using the account in the session.
 
 ## Prepare the shop {#prepare}
 
@@ -16,7 +16,7 @@ if [ -n "$GRAIL_APP_TEST_URL" ]; then
 fi
 ```
 
-Check that the column allows NULL for accounts without a portrait.
+Check that the column allows NULL for accounts without a portrait. When you start the server below, you’ll give it the absolute path to the directory you just created. That keeps downloads working if you move the binary.
 
 ## Store the original and preview {#store}
 
@@ -31,12 +31,23 @@ package photos
 
 import (
     "bytes"
+    "errors"
     "io"
+    "os"
+    "path/filepath"
 
     "github.com/mbriggs/grail/storage"
 )
 
 const MaxBytes = 1 << 20
+
+func OpenRoot() (*os.Root, error) {
+    dir := os.Getenv("PORTRAIT_DIR")
+    if !filepath.IsAbs(dir) {
+        return nil, errors.New("set PORTRAIT_DIR to an absolute path")
+    }
+    return os.OpenRoot(dir)
+}
 
 func Store(disk storage.Disk, src io.Reader) (string, error) {
     key, err := disk.Reserve()
@@ -109,7 +120,7 @@ func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	defer f.Close()
-	root, err := os.OpenRoot("private")
+	root, err := photos.OpenRoot()
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +148,7 @@ func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
 		return web.Head(404), nil
 	}
 	return func(w http.ResponseWriter) error {
-		root, err := os.OpenRoot("private")
+		root, err := photos.OpenRoot()
 		if err != nil {
 			return err
 		}
@@ -147,6 +158,10 @@ func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
 			name = "small.png"
 		}
 		f, err := root.Open(*u.PhotoKey + "/" + name)
+		if errors.Is(err, os.ErrNotExist) {
+			w.WriteHeader(http.StatusNotFound)
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -204,19 +219,27 @@ Append this to `web/views/session/show.html.grail`.
 ```bash
 go mod tidy
 go test ./...
+export PORTRAIT_DIR="$PWD/private"
 bin/grail server
 ```
 
 Sign in and open `/session`. Upload a small PNG. Download should return identical
 bytes. Visit `/portrait?small` to see the generated PNG preview.
-A second account with no portrait should receive 404. Try a text
-file to get 422 and verify that the first image is intact. A request
-over the multipart limit returns 413 before the controller runs. A file
+
+Follow [Create your first seller](/guides/authentication#seller) again with a different email address. Open a private browser window and sign in with that second account. Visit `/portrait`. You should get 404. Return to the first window, upload a text file and look for 422 in the Network panel. Download the original again to check that the rejected upload left it intact.
+
+A request over the multipart limit returns 413 before the controller runs. A file
 over 1 MiB that fits inside that request limit gets 400 from the action.
+
+## Diagnose a missing image {#missing}
+
+If the preview returns 404, try downloading the original. A working download means the account still has a portrait. You can rebuild the preview from the original. If both files are missing, check the account’s `photo_key` and the directory it names.
+
+The controller opens the private directory for each upload or download and closes it when the request ends. A missing directory or a permission error needs the operator’s attention. The controller reports those errors even when it would return 404 for a missing file inside the directory.
 
 ## Resume a download {#ranges}
 
-From the signed-in browser, request `/portrait` with `Range: bytes=0-7`. The server returns 206 and the eight bytes of the PNG signature. The `Content-Range` header gives the total size. An original downloads as an attachment even if its filename suggests an image. Request two ranges together and the server returns 416. Grail accepts one range per request.
+In the first window, open the console on `/session` and run `await fetch("/portrait", {headers: {Range: "bytes=0-7"}})`. Inspect the request in the Network panel. The server returns 206 and the eight bytes of the PNG signature. The `Content-Range` header gives the total size. An original downloads as an attachment even if its filename suggests an image. Request two ranges together and the server returns 416. Grail accepts one range per request.
 
 ## Plan cleanup {#cleanup}
 

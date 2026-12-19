@@ -19,7 +19,7 @@ On SQLite set an absolute path before changing directories. In the PostgreSQL sh
 export GRAIL_SQLITE_PATH="$PWD/db/development.sqlite3"
 ```
 
-The binaries include migrations and templates. The database and any [private files](/guides/portrait) live separately. The sample portrait controller opens `private` relative to its working directory. Mount that persistent directory before serving real portraits.
+The binaries include migrations and templates. The database and any [private files](/guides/portrait) live separately. If you added portraits, set `PORTRAIT_DIR` to the absolute path of the persistent directory on the server. Check that the service account can read and write there before accepting traffic.
 
 ## Check worker configuration {#worker}
 

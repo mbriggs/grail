@@ -20,11 +20,9 @@ import (
 )
 
 func checkPortrait(t *testing.T, base controllers.ApplicationController, email string, id int64) {
-	t.Chdir(t.TempDir())
-	if err := os.Mkdir("private", 0700); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.OpenRoot("private")
+	dir := t.TempDir()
+	t.Setenv("PORTRAIT_DIR", dir)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +94,11 @@ func checkPortrait(t *testing.T, base controllers.ApplicationController, email s
 	}
 	sweep()
 	client.Get("/portrait", 200)
+	check(root.Remove(key + "/small.png"))
+	client.Get("/portrait?small", 404)
+	client.Get("/portrait", 200)
+	check(root.Remove(key + "/original"))
+	client.Get("/portrait", 404)
 	account.PhotoKey = nil
 	_, err = domain.Users.Save(t.Context(), base.DB, account)
 	check(err)
