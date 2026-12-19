@@ -1,5 +1,6 @@
 {% if view.Joining %}{% render "shared/sign_in" %}{% end %}
 {% if data.Notice != "" %}{% render "shared/flash", "check" %}{% end %}
+{% if data.Alert != "" %}{% render "shared/flash", "alert" %}{% end %}
 {% render "session/panel", data.Alert do %}
 	{% render "session/form", view.Submission(data.Action, "POST") do %}
 		<p class="margin-none" role="status">{{ data.Prompt() }}</p>

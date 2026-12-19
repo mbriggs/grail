@@ -1,4 +1,4 @@
 {% if data != "" %}
 	{% render "shared/flash", "alert" %}
-	<span class="for-screen-reader" role="alert" aria-atomic="true">{{ data }}</span>
+	<p class="margin-none txt-negative txt-align-center" role="alert" aria-atomic="true">{{ data }}</p>
 {% end %}

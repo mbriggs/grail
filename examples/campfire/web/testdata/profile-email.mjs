@@ -32,6 +32,7 @@ try {
   await bio.fill("Stale draft")
   await save(other)
   await other.getByRole("alert").filter({hasText:"Enter your current password"}).waitFor()
+  assert.ok((await other.getByRole("alert").boundingBox()).height > 10, "feedback is clipped")
   assert.equal(await email(other).inputValue(), "ada+new@example.org")
   assert.equal(await bio.inputValue(), original)
 

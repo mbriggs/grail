@@ -19,6 +19,7 @@ try {
   await chooser.setInputFiles({name:"broken.png", mimeType:"image/png", buffer:Buffer.from("bad")})
   await submit.click()
   await page.getByRole("alert").filter({hasText:"Logo is too large"}).waitFor()
+  assert.ok((await page.getByRole("alert").boundingBox()).height > 10, "feedback is clipped")
   assert.equal(await chooser.inputValue(),"")
   assert.equal(await image.getAttribute("src"),stock)
   assert.equal(await name.inputValue(),original)

@@ -27,6 +27,7 @@ try {
     await page.waitForURL("**/rooms/1")
     const alert = page.getByText("Room not found or inaccessible")
     await alert.waitFor()
+    assert.ok((await alert.boundingBox()).height > 10, "feedback is clipped")
     assert.equal(await page.locator('#shared-rooms a[href="/rooms/2"]').count(), 0)
     await page.reload()
     assert.equal(await alert.count(), 0)
