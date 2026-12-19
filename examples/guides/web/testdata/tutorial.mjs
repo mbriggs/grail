@@ -147,6 +147,7 @@ async function tutorial(page) {
   const [single,all]=chapter("testing",2)
   run(shop,single+all)
   await checkRecovery(page,serve,password)
+  await checkStockChannel(page,serve,password)
 }
 
 try {
@@ -156,7 +157,8 @@ try {
     await withServer("exec ./guides",async address=>{
       origin=address
       examples=await readSite(browser,origin)
-      const page=await browser.newPage({colorScheme:"light",permissions:["clipboard-write","clipboard-read"]})
+      const context=await browser.newContext({colorScheme:"light",permissions:["clipboard-write","clipboard-read"]})
+      const page=await context.newPage()
       page.setDefaultTimeout(6000)
       process.env.SHOP=shop
       await tutorial(page)
@@ -404,4 +406,62 @@ async function checkRecovery(page,serve,password) {
     assert.ok(script.endsWith(serve))
     await withShop(serve,products=>checkCount(products,count),shop,process.env,script.slice(0,-serve.length))
   }
+}
+
+async function checkStockChannel(page,serve,password) {
+  const [channel,route,notice,sell,command]=chapter("stock-channel",5)
+  for (const [dir,file,code] of [["web/channels","stock_channel.go",channel],["cmd/sell","main.go",sell]]) {
+    mkdirSync(join(shop,dir))
+    writeFileSync(join(shop,dir,file),code)
+  }
+  const routes=join(shop,"web/routes.go")
+  writeFileSync(routes,readFileSync(routes,"utf8")
+    .replace("import (",'import (\n"example.com/shop/web/channels"')
+    .replace("// grail:resources",route+"\n// grail:resources"))
+  const show=join(shop,"web/views/session/show.html.grail")
+  writeFileSync(show,readFileSync(show,"utf8")+"\n"+notice)
+  run(shop,"go mod tidy && bin/grail lint && go test -count=1 ./...")
+  await page.context().clearCookies()
+  await withShop(serve,async products=>{
+    const account=new URL("/session",products).href
+    await page.goto(account)
+    await page.getByLabel("Email address").fill("seller@example.org")
+    await page.getByLabel("Password").fill(password)
+    await page.getByRole("button",{name:"Sign in"}).click()
+    await page.getByText("Watching sales").waitFor()
+    const rails=process.env.GRAIL_RAILS_ROOT
+    if (rails) {
+      await page.route("**/actioncable.esm.js",route=>route.fulfill({
+        path:join(rails,"actioncable/app/assets/javascripts/actioncable.esm.js"),
+        contentType:"text/javascript",
+      }))
+      await page.evaluate(async()=>{
+        const {createConsumer}=await import("/actioncable.esm.js")
+        window.stockEvents=[]
+        createConsumer("/cable").subscriptions.create("Stock",{
+          connected(){window.stockEvents.push("connected")},
+          received(id){window.stockEvents.push(id)},
+          disconnected({willAttemptReconnect}){window.stockEvents.push({willAttemptReconnect})},
+        })
+      })
+      await page.waitForFunction(()=>window.stockEvents.length>0)
+      assert.deepEqual(await page.evaluate(()=>window.stockEvents),["connected"])
+    }
+    run(shop,command)
+    await page.getByText("Sold product 1").waitFor()
+    const second=await page.context().newPage()
+    await second.goto(account)
+    await second.getByText("Watching sales").waitFor()
+    await second.getByRole("button",{name:"Sign out"}).click()
+    await second.getByLabel("Email address").waitFor()
+    await page.getByText("Disconnected").waitFor({timeout:10000})
+    if (rails) {
+      await page.waitForFunction(()=>window.stockEvents.length>=3,null,{timeout:10000})
+      assert.deepEqual(await page.evaluate(()=>window.stockEvents),["connected","1",{willAttemptReconnect:false}])
+    }
+    await second.close()
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText("8",{exact:true}).waitFor()
+  })
 }
