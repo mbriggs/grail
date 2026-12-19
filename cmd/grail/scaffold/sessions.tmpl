@@ -66,10 +66,8 @@ func (*Sessions) Filters() web.Filters[*Sessions]{
  return web.Filters[*Sessions]{{Skip:"session",Only:[]string{"New","Create"}}}
 }
 
-type loginForm struct{ReturnTo,Error string}
-
-func(c *Sessions) New(context.Context)(loginForm,error){
- return loginForm{ReturnTo:c.ReturnTo("/session")},nil
+func(c *Sessions) New(context.Context)(string,error){
+ return "",nil
 }
 
 func(c *Sessions) Show(ctx context.Context)(string,error){
@@ -82,19 +80,17 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  limit:=web.RateLimit{Scope:"session",Max:10,Within:3*time.Minute}
  allowed,err:=limit.Allow(ctx,c.Limits,web.RemoteIP(r))
  if err!=nil{return nil,err}
- form:=loginForm{ReturnTo:c.ReturnTo("/session")}
  if !allowed{
- form.Error="Try again later."
- return signInPage.Render(c,form,http.StatusTooManyRequests),nil
+ return signInPage.Render(c,"Try again later.",http.StatusTooManyRequests),nil
  }
  email,emailErr:=web.ParamText(r, "email_address")
  password,passwordErr:=web.ParamText(r, "password")
- form.Error="Check your email address and password."
- if emailErr!=nil||passwordErr!=nil{return signInPage.Render(c,form,http.StatusBadRequest),nil}
+ const rejection="Check your email address and password."
+ if emailErr!=nil||passwordErr!=nil{return signInPage.Render(c,rejection,http.StatusBadRequest),nil}
  token,err:=domain.SignIn(ctx,c.DB,email,password,sessionCookie.Token(r))
- if report.IsOnly(err,domain.ErrUnauthorized){return signInPage.Render(c,form,http.StatusUnauthorized),nil}
+ if report.IsOnly(err,domain.ErrUnauthorized){return signInPage.Render(c,rejection,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
- return c.Redirect(form.ReturnTo),sessionCookie.Set(c,c.Request,token)
+ return c.Redirect(c.ReturnTo("/session")),sessionCookie.Set(c,c.Request,token)
 }
 
 func(c *Sessions) Destroy(ctx context.Context)(web.Response,error){

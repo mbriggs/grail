@@ -427,6 +427,12 @@ func TestBrowserVoiceNotes(t *testing.T) {
 	runRoomBrowser(t, db, "voice", token)
 }
 
+func TestBrowserLoginTabs(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, _, _ := twoReaders(t)
+	runRoomBrowser(t, db, "login-tabs")
+}
+
 func TestBrowserLogin(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")

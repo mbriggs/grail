@@ -8076,6 +8076,14 @@ reply samples on Go 1.27.5 darwin/arm64 held at 35 allocations and
 
 ### Sign-in panel
 
+[TestBrowserLoginTabs](examples/campfire/web/testdata/login-tabs.mjs)
+opens two protected pages in one Chromium context. After a failed
+attempt and a second navigation in the other tab, sign-in kept the
+first path and encoded query, cleared the saved destination and let
+both tabs use the session. Reading the query on retry lost the path.
+Once passed 15 session tests with 48 assertions. Generated PostgreSQL
+and SQLite shops passed with the destination read directly in the view.
+
 TestBrowserLogin exercises both translation menus, a failed login and
 return to the original query after success. With matching contact, version,
 mail and account settings the dark Chromium captures matched Once at

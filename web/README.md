@@ -511,12 +511,17 @@ when another tab visits a different page.
 For routes containing secrets, use `c.Redirect("/session/new")` to keep
 the original URL out of the sign-in link.
 
-Set `ReturnTo: c.ReturnTo("/")` when displaying the
-form and again when handling its submission. Carry the value in a hidden
-`return_to` field on every retry. GET and HEAD read the query. Submissions
-read only the parsed form body. A missing, repeated or unsafe destination
-uses the fallback. After authentication, use `c.Redirect(form.ReturnTo)`.
-The destination still needs its own authorization check.
+Keep the destination with the sign-in form. This field works for the
+initial page and for a retry after an incorrect password.
+
+```html
+<input type="hidden" name="return_to" value="{{ view.ReturnTo("/") }}">
+```
+
+After authentication, use `c.Redirect(c.ReturnTo("/"))`. Choose the same
+fallback in both places. GET and HEAD read the query. Submissions read
+only the parsed form body. A missing, repeated or unsafe destination
+uses the fallback. The destination still needs its own authorization check.
 
 An action error skips its response. The response stages cookies, status,
 headers and body together. A render error discards them and `web.Action`

@@ -57,14 +57,14 @@ func (c *Access) loadBrand(ctx context.Context) error {
 	return nil
 }
 
-type loginForm struct{ ReturnTo, Email, Error string }
+type loginForm struct{ Email, Error string }
 
 func (c *Sessions) New(context.Context) (loginForm, error) {
-	return loginForm{ReturnTo: c.ReturnTo("/"), Email: c.Query.Get("email_address")}, nil
+	return loginForm{Email: c.Query.Get("email_address")}, nil
 }
 
 func (c *Sessions) rejectLogin(ctx context.Context, status int, email string) (web.Response, error) {
-	form := loginForm{ReturnTo: c.ReturnTo("/"), Email: email, Error: "Check your email address and password."}
+	form := loginForm{Email: email, Error: "Check your email address and password."}
 	if status == http.StatusTooManyRequests {
 		form.Error = "Try again later."
 	}
