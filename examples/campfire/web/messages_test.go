@@ -166,6 +166,42 @@ func TestMessageDelivery(t *testing.T) {
 	}
 }
 
+func TestClientMessageIDs(t *testing.T) {
+	db, token, _ := roomMembers(t, "Grace")
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	fields := url.Values{"authenticity_token": {webtest.Token(t, client.Get("/rooms/1", 200))}, "message[body]": {"Note"}}
+	const path = "/rooms/1/messages"
+	const key = "message[client_message_id]"
+	for _, bad := range []string{"bad\xff", "bad\x00", strings.Repeat("é", 64) + "!"} {
+		fields.Set(key, bad)
+		client.Post(path, fields, 400)
+	}
+	id := strings.Repeat("é", 64)
+	fields.Set(key, id)
+	for range 2 {
+		client.Post(path, fields, 303)
+	}
+	fields.Del(key)
+	for range 2 {
+		client.Post(path, fields, 303)
+	}
+	rows, err := chat.Messages.Order(chat.Messages.ID.Asc()).All(t.Context(), db)
+	if err != nil || len(rows) != 4 {
+		t.Fatal(len(rows), err)
+	}
+	if rows[0].ClientMessageID != id || rows[1].ClientMessageID != id {
+		t.Fatal("the two posts lost their shared client ID")
+	}
+	a, b := rows[2].ClientMessageID, rows[3].ClientMessageID
+	if a == "" || b == "" || a == b {
+		t.Fatal("missing client IDs need independent defaults")
+	}
+}
+
 func TestMessageAdministration(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))

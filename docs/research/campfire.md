@@ -1,6 +1,6 @@
 # Campfire feature review
 
-This pass revisits the workflows covered through the [message write
+This pass revisits the workflows covered through the [message delivery
 checks](../../COVERAGE.md#campfire-case-inventory). It precedes the final
 [file-by-file comparison](../roadmap.md#final-phase--read-both-campfire-applications-end-to-end).
 Each row asks what an author must coordinate to make one change.
@@ -38,6 +38,7 @@ Rails paths under `../once-campfire` at `8a58768a38d3` and Go paths under
 | Add a room setting or change sidebar order | `app/controllers/rooms/{opens,closeds,directs}_controller.rb`, `users/sidebars_controller.rb` | `web/room_forms.go` shares the form and binds allowed actions by kind. `chat/room_settings.go` checks membership. Keep direct recency in the database and locale ordering in the browser. Boosts reuse `broadcastChange` so the ordering rule has one owner. |
 | Add a live room event | `app/channels/room_messages_channel.rb`, `lib/rails_ext/room_streams_are_authorized.rb` | Reuse the room stream, renderer and existing subscription. A new audience requires a channel entry in `web/channel.go`, a membership check and browser subscription. Presence additionally owns visit cleanup. Avoid a channel per action. |
 | Change posting, editing or history | `messages_controller.rb`, `app/models/message/{broadcasts,pagination}.rb` | `web/messages.go` binds the input and templates. `chat/messages.go` rechecks membership and commits the rendered event with the write. Keep the ID tie-breaker for simultaneous posts. Review repeated view and action declarations together when changing a response. |
+| Confirm a post after losing the HTTP reply | `app/javascript/controllers/messages_controller.js`, `messages_helper.rb` | `web/assets/composer.js` matches pending posts by author and client ID. The shared `messages/_message` partial carries both on live cards and history. Keep the client ID stable on edit so reconnect needs no second lookup or receipt table. Use the database ID to address the actual message. |
 | Change searchable text | `app/models/message/searchable.rb`, `searches_controller.rb` | Change extraction in the message writer and rebuild existing documents via `cmd/reindex`. `chat/search.go` owns matches and `accounts/search.go` owns personal history. Keep these lifetimes independent. Include caption clearing, replacement and deletion in the same check. |
 | Add a custom emoji, mention or link preview | `custom_emojis_helper.rb`, `lib/rails_ext/action_text_attachables.rb`, `app/models/opengraph` | `chat/shortcodes.go`, `chat/mentions.go` and `chat/preview.go` resolve different data. Keep public emoji, membership-bound names and remote metadata distinct. Reuse `richtext` for markup and verify output in cached, edited and live cards. |
 | Accept a new attachment format | `app/models/message/attachment.rb`, `app/jobs/message/transcode_video_job.rb` | `chat/files.go` owns original bytes and access. `chat/media.go` publishes derivatives and repairs old posts. Keep decoding and download rules in `storage`. Review browser, bot and import limits together. Both processes currently read the same size variable. |

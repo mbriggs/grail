@@ -82,16 +82,20 @@ try {
   await restored("Keep me")
   // Lose the HTTP reply after commit. Cable's next snapshot is the
   // first confirmation. Clear only an untouched automatic recovery.
-  for (const [text,draft,revisit] of [
+  for (const [text,draft,revisit,revision] of [
     ["Delivered despite loss",""],
+    ["Original before loss","",false,"Revised before reconnect"],
     ["Edited after loss","New work"],
     ["Typed again","Typed again"],
     ["Delivered before return","",true],
     ["Retyped before return","Retyped before return",true]
   ]) {
     await cableConnection(tab,"disconnect")
+    let savedID
     await nextPost(tab, path,async route => {
-      assert.ok((await route.fetch()).ok())
+      const response = await route.fetch()
+      assert.ok(response.ok())
+      if (revision) savedID = (await response.text()).match(/data-message-id="(\d+)"/)[1]
       await route.abort()
     })
     await field.press("ControlOrMeta+a")
@@ -100,13 +104,23 @@ try {
     const failed = tab.locator(".message--failed").filter({hasText:text})
     await failed.waitFor()
     await restored(text)
+    // A second editor may submit its own client ID. History must still
+    // acknowledge the original POST when this tab reconnects.
+    if (revision) {
+      const token = await tab.locator("form:has(#composer) [name=authenticity_token]").inputValue()
+      const reply = await tab.request.patch(url+"/rooms/1/messages/"+savedID, {
+        headers:{"X-CSRF-Token":token, Accept:"text/vnd.turbo-stream.html"},
+        form:{"message[body]":revision, "message[client_message_id]":"from-an-edit"}
+      })
+      assert.equal(reply.status(),200)
+    }
     if (draft) {
       await field.press("ControlOrMeta+a")
       await field.pressSequentially(draft)
     }
     if (revisit) await room(1)
     else await cableConnection(tab,"connect")
-    await tab.locator("article").getByText(text,{exact:true}).waitFor()
+    await tab.locator("article").getByText(revision || text,{exact:true}).waitFor()
     await failed.waitFor({state:"detached"})
     assert.equal(await field.textContent(),draft)
     await room(1)

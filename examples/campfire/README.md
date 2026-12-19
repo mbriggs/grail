@@ -909,7 +909,9 @@ history before showing a late confirmation. A post deleted in the meantime
 stays deleted.
 
 A client ID only confirms a pending post from the same author. Two
-people can submit the same ID. Like Rails’ `dom_id`, the room uses the
+people can submit the same ID. Edits preserve the original client ID
+so a reconnect can confirm a post even after its text changes.
+Like Rails’ `dom_id`, the room uses the
 stored message key for edit targets. The [two-browser test](web/testdata/message-identity.mjs)
 checks both copies after a live edit with distinct and reused client IDs.
 

@@ -179,12 +179,13 @@ application after cutover.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
 - [x] Run the Rails model, controller and system suites and verify the
   [226 distinct mapped Go tests](../COVERAGE.md#campfire-case-inventory) under race with Chromium.
-- [x] Audit [68 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
+- [x] Audit [70 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
   against current assertions. These cover nine Rails comparisons plus setup,
   credentials, invitations, rate limits, recovery, return paths, profiles,
   avatars, proxy requests, people search, custom emoji, room management,
   sidebar ordering, search history, reindexing, media, optional uploads,
-  boosts, message history, route precedence and writes during member removal.
+  boosts, message history, route precedence, writes during member removal
+  and delivery confirmation after an edit.
 - [x] Compare the four required search checks and the single-message and
   search document check with Rails. Keep all five running through cutover.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
@@ -193,7 +194,7 @@ application after cutover.
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
   Finish reviewing the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt)
-  and the [remaining 69 fixture tests](../tools/testlog/testdata/campfire-reference.txt),
+  and the [remaining 67 fixture tests](../tools/testlog/testdata/campfire-reference.txt),
   including 24 browser tests. Compare their assertions with Rails Campfire
   before deletion. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.

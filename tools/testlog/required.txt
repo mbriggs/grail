@@ -740,6 +740,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestUpgradePage
 github.com/mbriggs/grail/examples/campfire/web.TestHealth
 github.com/mbriggs/grail/examples/campfire/web.TestRequestIDs
 github.com/mbriggs/grail/examples/campfire/web.TestMessageParameterShapes
+github.com/mbriggs/grail/examples/campfire/web.TestClientMessageIDs
 github.com/mbriggs/grail/examples/campfire/web.TestMessageDelivery
 github.com/mbriggs/grail/examples/campfire/web.TestConcurrentMessageDelivery
 github.com/mbriggs/grail/examples/campfire/web.TestMessageLinks

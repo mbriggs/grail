@@ -5916,6 +5916,14 @@ read state in place of the prototype’s last-ID endpoint.
 checks post and edit after membership deletion commits or rolls back.
 Bypassing the membership lookup failed both commit cases.
 
+Two delivery fixtures and eight counterparts passed under race, including
+two Chromium workflows. Rails ran 28 cases with 228 assertions. Its update
+accepts a replacement client ID. Changing the ID on edit left the original
+post marked failed after reconnect in [Grail](examples/campfire/web/testdata/delivery.mjs).
+Keep the original ID. The composer generates at most 43 ASCII bytes.
+TestClientMessageIDs checks the 128-byte input limit, duplicate IDs and
+independent defaults. Retire the prototype’s 255-byte boundary.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.
