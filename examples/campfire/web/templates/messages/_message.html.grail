@@ -1,6 +1,6 @@
 <article class="message" id="message_{{ data.ID }}" data-message-id="{{ data.ID }}" data-creator="{{ data.CreatorID }}" data-client-message-id="{{ data.ClientID }}">
 	<h2 class="message__day-separator"><span></span></h2>
-	<turbo-frame id="edit_message_{{ data.ID }}" class="message__body">
+	<turbo-frame id="{{ view.EditMessageFrame(data.ID) }}" class="message__body">
 		<header class="message__meta">
 			{% render "messages/meta", data %}
 			<button type="button" class="message__options-btn" aria-label="Message options" popovertarget="actions_{{ data.ID }}">•••</button>

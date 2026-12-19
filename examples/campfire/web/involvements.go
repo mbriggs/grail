@@ -11,10 +11,14 @@ import (
 
 type Involvements struct{ RoomScoped }
 
+func (ApplicationHelper) InvolvementFrame(id int64) string {
+	return "involvement_room_" + strconv.FormatInt(id, 10)
+}
+
 func (c Involvements) actions() web.Actions {
 	c.Heading = "Room notifications"
 	show := web.Page("involvements/show", (*Involvements).Show).InFrame(func(i chat.Involvement) string {
-		return "involvement_room_" + strconv.FormatInt(i.RoomID, 10)
+		return ApplicationHelper{}.InvolvementFrame(i.RoomID)
 	})
 	c.Views = loadViews(show)
 	return web.BindActions(c, web.Methods[*Involvements]{Show: show.Run, Update: (*Involvements).Update}, web.HTMLOnly)

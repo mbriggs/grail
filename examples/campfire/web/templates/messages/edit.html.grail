@@ -10,7 +10,7 @@
 	{% end %}
 	<link rel="stylesheet" href="/assets/edit.css">
 {% end %}
-<turbo-frame id="edit_message_{{ data.Post.ID }}" class="message__body">
+<turbo-frame id="{{ view.EditMessageFrame(data.Post.ID) }}" class="message__body">
 	<div data-edit-keys class="message__body-content--editing">
 		{% if data.Post.Filename != "" %}
 			{% render "messages/attachment", data.Post %}

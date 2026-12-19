@@ -105,8 +105,12 @@ func LoadMessageStreams() MessageStreams {
 	}
 }
 
+func (ApplicationHelper) EditMessageFrame(id int64) string {
+	return "edit_message_" + strconv.FormatInt(id, 10)
+}
+
 var editMessage = web.Page("messages/edit", (*Messages).editor).InFrame(func(detail chat.MessageDetail) string {
-	return "edit_message_" + strconv.FormatInt(detail.Post.ID, 10)
+	return ApplicationHelper{}.EditMessageFrame(detail.Post.ID)
 })
 
 func (c Messages) actions() web.Actions {
