@@ -53,14 +53,6 @@ try {
     const consumer = await cable.getConsumer()
     consumer.connection.monitor.constructor.staleThreshold = 300
   })
-  const sidebar = await visit(ada,2)
-  const sender = await visit(pat,1)
-  const badge = sidebar.locator('#rooms [data-room="1"] .unread')
-  const menu = sidebar.locator("#menu-toggle")
-  const dot = () => menu.evaluate(button => getComputedStyle(button, "::after").content !== "none")
-  // The timeline can connect before the sidebar has applied its first snapshot.
-  await sidebar.waitForFunction(() => window.appBadge === 0)
-  await sidebar.locator('#rooms [data-room="1"]').waitFor()
   async function count(expected) {
     const deadline = Date.now() + 5000
     for (;;) {
@@ -124,6 +116,15 @@ try {
   await reconnect()
   await tab.clock.fastForward(5100)
   await count(0)
+  // Loading the other pages can outlast the hidden tab’s five-second
+  // grace period. Start them only once the reconnect checks finish.
+  const [sidebar, sender] = await Promise.all([visit(ada,2), visit(pat,1)])
+  const badge = sidebar.locator('#rooms [data-room="1"] .unread')
+  const menu = sidebar.locator("#menu-toggle")
+  const dot = () => menu.evaluate(button => getComputedStyle(button, "::after").content !== "none")
+  // The timeline can connect before the sidebar has applied its first snapshot.
+  await sidebar.waitForFunction(() => window.appBadge === 0)
+  await sidebar.locator('#rooms [data-room="1"]').waitFor()
   const field = sender.locator("#composer [contenteditable=true]")
   await field.pressSequentially("Away")
   await field.press("Enter")

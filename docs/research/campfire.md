@@ -138,6 +138,12 @@ the original 30-second limit. The cached card, edit and rollback tests
 passed. Substituting the room frame helper in the editor template made
 `TestMessageEditFrame` fail on the first GET.
 
+In Chromium, `go test ./examples/campfire/web -run '^TestBrowserPresence$'`
+observed zero active visits while expecting one. Opening two other
+pages could consume the hidden tab’s five-second grace period. Starting
+them after the reconnect checks let the trace reach the direct message
+screen. The full scenario still hit its 30-second deadline.
+
 The Ping suggestion and paging tests passed, as did Chromium’s restart
 and group Ping scenarios. The isolated picker passed in Chromium.
 With Chromium, `go test ./examples/campfire/web -run '^TestBrowserRoomPeople$'`
