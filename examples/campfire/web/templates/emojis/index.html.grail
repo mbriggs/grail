@@ -2,15 +2,15 @@
 	<link rel="stylesheet" href="/assets/custom-emoji.css">
 	<link rel="stylesheet" href="/assets/separators.css">
 {% end %}
-{% render "shared/back", "/account/edit" %}
+{% render "shared/back", view.EditAccountPath() %}
 <section class="panel flex flex-column gap">
 	<div class="custom-emoji__header">
 		{% render "shared/translate", view.EmojiHelp() %}
 		<h1 class="margin-none">Custom emoji</h1>
 	</div>
 	{% if data.CanAdd %}
-		<form class="flex flex-column gap" action="/account/custom_emojis" method="post" enctype="multipart/form-data" data-turbo="true" id="add-emoji">
-			{{ view.Submission("/account/custom_emojis", "POST").Hidden }}
+		<form class="flex flex-column gap" action="{{ view.EmojisPath() }}" method="post" enctype="multipart/form-data" data-turbo="true" id="add-emoji">
+			{{ view.Submission(view.EmojisPath(), "POST").Hidden }}
 			<label class="custom-emoji__preview center">
 				<img src="/assets/boost.svg" alt="" class="colorize--black">
 				<input type="file" data-max-size="{{ data.MaxSize }}" name="custom_emoji[image]" accept="image/png,image/jpeg,image/gif,image/webp" required>
@@ -38,7 +38,7 @@
 		<ul class="custom-emoji__sheet margin-none unpad">
 			{% for emoji in data.Items %}
 				<li class="custom-emoji__sticker">
-					<img class="custom-emoji custom-emoji--sticker" src="/account/custom_emojis/{{ emoji.ID }}" alt="{{ emoji.Shortcode() }}" loading="lazy">
+					<img class="custom-emoji custom-emoji--sticker" src="{{ view.Paths.Show(emoji.ID) }}" alt="{{ emoji.Shortcode() }}" loading="lazy">
 					<span class="custom-emoji__name overflow-ellipsis">{{ emoji.Shortcode() }}</span>
 					{% if emoji.Removable %}
 						{% render "shared/form", view.Submission(view.Paths.Show(emoji.ID), "DELETE") do %}

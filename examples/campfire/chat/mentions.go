@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -385,7 +386,7 @@ func missingAttachment(id string) string {
 
 func emojiImageTag(id, label string) template.HTML {
 	alt := template.HTMLEscapeString(label)
-	return template.HTML(`<img class="custom-emoji" src="/account/custom_emojis/` + template.HTMLEscapeString(id) + `" alt="` + alt + `" title="` + alt + `" loading="lazy">`)
+	return template.HTML(`<img class="custom-emoji" src="` + paths.EmojisPath + `/` + template.HTMLEscapeString(id) + `" alt="` + alt + `" title="` + alt + `" loading="lazy">`)
 }
 
 func emojiAttachment(number, label string) template.HTML {

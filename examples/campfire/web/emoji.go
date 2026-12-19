@@ -15,15 +15,13 @@ type CustomEmojis struct {
 	canAdd bool
 }
 
-const emojiPath = "/account/custom_emojis"
-
 var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
 var emojiFailure = web.View[ApplicationHelper, string]("emojis/error.html.grail")
 
 var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index)
 
 func (c CustomEmojis) actions() web.Actions {
-	c.Heading, c.Paths = "Custom emoji", emojiPath
+	c.Heading, c.Paths = "Custom emoji", web.Paths(c.EmojisPath())
 	c.Views = loadViews(emojiIndex, emojiFailure)
 	return web.BindActions(c, web.Methods[*CustomEmojis]{Index: emojiIndex.Run, Show: (*CustomEmojis).Show, Create: (*CustomEmojis).Create, Destroy: (*CustomEmojis).Destroy})
 }
@@ -95,7 +93,7 @@ func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
 		page.Name, page.Alert = input.Name, err.Error()
 		return emojiIndex.Render(c, page, 422), nil
 	default:
-		return c.moderated(emojiPath, err)
+		return c.moderated(c.EmojisPath(), err)
 	}
 }
 
@@ -115,7 +113,7 @@ func (c *CustomEmojis) add(ctx context.Context, name string) error {
 }
 
 func (c *CustomEmojis) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(emojiPath, chat.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(c.EmojisPath(), chat.RemoveEmoji(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 type emojiProblem struct {

@@ -21,9 +21,9 @@
 		<a href="{{ view.NewOpenRoomPath() }}">New Chat Room</a>
 	{% end %}
 	<footer>
-		<a href="/account/users">People</a>
+		<a href="{{ view.PeoplePath() }}">People</a>
 		<a href="/users/me/profile">Edit profile</a>
-		<a href="/account/edit">Invite people</a>
+		<a href="{{ view.EditAccountPath() }}">Invite people</a>
 	</footer>
 </aside>
 <script type="module" src="/assets/room.js"></script>

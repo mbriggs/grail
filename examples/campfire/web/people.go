@@ -61,8 +61,8 @@ func (c *People) Show(ctx context.Context) (personPage, error) {
 	return page, err
 }
 
-func (ApplicationHelper) AccountUserPath(id int64) string {
-	return web.Paths("/account/users").Show(id)
+func (h ApplicationHelper) AccountUserPath(id int64) string {
+	return web.Paths(h.PeoplePath()).Show(id)
 }
 
 var roleFields = params.Permit(accounts.Users.Role).Must()
@@ -72,11 +72,11 @@ func (c *People) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	return c.moderated("/account/edit", accounts.ChangeRole(ctx, c.DB, c.UserID, c.ResourceID, user.Role))
+	return c.moderated(editAccountPath, accounts.ChangeRole(ctx, c.DB, c.UserID, c.ResourceID, user.Role))
 }
 
 func (c *People) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated("/account/edit", accounts.Deactivate(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(editAccountPath, accounts.Deactivate(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *People) BanPath(id int64) string { return web.Paths("/users").Show(id) + "/ban" }

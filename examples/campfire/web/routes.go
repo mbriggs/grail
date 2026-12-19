@@ -28,11 +28,27 @@ func (ApplicationHelper) SessionPath() string  { return paths.SessionPath }
 func (ApplicationHelper) SignInPath() string   { return paths.SignIn }
 func (*Sessions) NewPasswordResetPath() string { return paths.NewReset }
 
-const importResource = "account/imports"
-const importPaths web.Paths = "/" + importResource
+const (
+	editAccountPath            = paths.AccountPath + "/edit"
+	stylesResource             = paths.Account + "/custom_styles"
+	stylesPath                 = "/" + stylesResource
+	botsResource               = paths.Account + "/bots"
+	peopleResource             = paths.Account + "/users"
+	joinCodeResource           = paths.Account + "/join_code"
+	importResource             = paths.Account + "/imports"
+	importPaths      web.Paths = "/" + importResource
+)
 
-func (ApplicationHelper) NewImportPath() string { return importPaths.New() }
-func (*Imports) ImportsPath() string            { return string(importPaths) }
+func (ApplicationHelper) AccountPath() string     { return paths.AccountPath }
+func (ApplicationHelper) EditAccountPath() string { return editAccountPath }
+func (ApplicationHelper) StylesPath() string      { return stylesPath }
+func (ApplicationHelper) EditStylesPath() string  { return stylesPath + "/edit" }
+func (ApplicationHelper) BotsPath() string        { return "/" + botsResource }
+func (ApplicationHelper) EmojisPath() string      { return paths.EmojisPath }
+func (ApplicationHelper) PeoplePath() string      { return "/" + peopleResource }
+func (ApplicationHelper) JoinCodePath() string    { return "/" + joinCodeResource }
+func (ApplicationHelper) NewImportPath() string   { return importPaths.New() }
+func (*Imports) ImportsPath() string              { return string(importPaths) }
 
 const boostParent = "messages"
 const boostResource = "boosts"
@@ -117,16 +133,16 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	public.HandleFunc("GET /users/{token}/avatar", avatars.Show)
 
 	account := Account{base}.actions()
-	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
+	root.Resource(paths.Account, web.Actions{Edit: account.Edit, Update: account.Update})
 	imports := Imports{ApplicationController: base, uploads: r.uploads}.actions()
 	root.Resources(importResource, "id", imports).Member("POST", "retry", imports.Custom("Retry"))
-	settings.Resources("custom_emojis", "id", CustomEmojis{ApplicationController: base}.actions())
+	root.Resources(paths.Emojis, "id", CustomEmojis{ApplicationController: base}.actions())
 	bots := Bots{ApplicationController: base}.actions()
-	settings.Resources("bots", "id", bots).Resource("key", web.Actions{Update: bots.Custom("ResetKey")})
-	settings.Resource("join_code", web.Actions{Create: account.Create})
+	root.Resources(botsResource, "id", bots).Resource("key", web.Actions{Update: bots.Custom("ResetKey")})
+	root.Resource(joinCodeResource, web.Actions{Create: account.Create})
 	styles := CustomStyles{base}.actions()
-	settings.Resource("custom_styles", web.Actions{Edit: styles.Edit, Update: styles.Update})
-	public.HandleFunc("GET /account/custom_styles", styles.Show)
+	root.Resource(stylesResource, web.Actions{Edit: styles.Edit, Update: styles.Update})
+	public.HandleFunc("GET "+stylesPath, styles.Show)
 	logos := Logos{base}.actions()
 	root.Resource(paths.Logo, web.Actions{Destroy: logos.Destroy})
 	// Cacheable public reads must not issue a CSRF cookie.
@@ -134,7 +150,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	public.HandleFunc("GET /webmanifest.json", manifest.Show)
 	public.HandleFunc("GET "+paths.LogoPath, logos.Show)
 	people := People{ApplicationController: base}.actions()
-	settings.Resources("users", "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})
+	root.Resources(peopleResource, "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})
 	users := root.Resources("users", "id", web.Actions{Show: people.Show})
 	users.Resource("ban", Bans{base}.actions())
 

@@ -47,7 +47,7 @@ func (c *Logos) Show(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Logos) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated("/account/edit", accounts.RemoveLogo(ctx, c.DB, c.UserID))
+	return c.moderated(editAccountPath, accounts.RemoveLogo(ctx, c.DB, c.UserID))
 }
 
 func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.Response, error) {
@@ -57,7 +57,7 @@ func (c *Account) upload(ctx context.Context, file *multipart.FileHeader) (web.R
 	}
 	err = accounts.SetLogo(ctx, c.DB, c.UserID, data)
 	if err == accounts.ErrLogo {
-		return c.redirectAlert("/account/edit", err.Error())
+		return c.redirectAlert(editAccountPath, err.Error())
 	}
 	return c.saved(err)
 }

@@ -5,18 +5,18 @@
 {% render "shared/back", data.Back %}
 {% view.Append("nav") do %}
 	<div class="flex align-center gap">
-		<a class="btn" href="/account/custom_emojis"><img src="/assets/boost.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom emoji</span></a>
+		<a class="btn" href="{{ view.EmojisPath() }}"><img src="/assets/boost.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom emoji</span></a>
 		{% if data.Admin %}
 			<a class="btn" href="{{ view.NewImportPath() }}"><img src="/assets/messages-add.svg" alt="" width="20" height="20"><span class="for-screen-reader">Import from Slack or Discord</span></a>
-			<a class="btn" href="/account/bots"><img src="/assets/bot.svg" alt="" width="20" height="20"><span class="for-screen-reader">Chat bots</span></a>
-			<a class="btn" href="/account/custom_styles/edit"><img src="/assets/art.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom CSS</span></a>
+			<a class="btn" href="{{ view.BotsPath() }}"><img src="/assets/bot.svg" alt="" width="20" height="20"><span class="for-screen-reader">Chat bots</span></a>
+			<a class="btn" href="{{ view.EditStylesPath() }}"><img src="/assets/art.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom CSS</span></a>
 		{% end %}
 	</div>
 {% end %}
 <section class="panel txt-align-center flex flex-column gap">
 	{% if data.Admin %}
 		{% render "shared/photo", view.LogoControl() %}
-		{% render "shared/form", view.Submission("/account", "PATCH") do %}
+		{% render "shared/form", view.Submission(view.AccountPath(), "PATCH") do %}
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.AccountNameHelp() %}
 				<input class="input txt-large" name="account[name]" aria-label="Account name" placeholder="Name this account" autocomplete="off" autofocus required value="{{ data.Name }}">
@@ -28,7 +28,7 @@
 			{% render "shared/notice", data.Notice %}
 			{% for option in view.Switches(data.AccountDetails) %}
 				<div class="margin-block-start pad-block pad-inline-double fill-shade border-radius">
-					{% render "shared/form", view.Submission("/account", "PATCH") do %}
+					{% render "shared/form", view.Submission(view.AccountPath(), "PATCH") do %}
 						<label class="flex align-center gap center">
 							<span class="flex-item-grow flex align-center gap txt-align-start"><img src="/assets/{{ option.Icon }}.svg" alt="" width="18" height="18" class="colorize--black">{{ option.Label }}</span>
 							<input type="hidden" name="account[{{ option.Field }}]" value="0">

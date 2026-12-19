@@ -10,7 +10,7 @@ import (
 type CustomStyles struct{ ApplicationController }
 
 func (c CustomStyles) actions() web.Actions {
-	c.Heading, c.Paths = "Custom CSS", "/account/edit"
+	c.Heading, c.Paths = "Custom CSS", editAccountPath
 	edit := web.Page("account/styles", (*CustomStyles).Edit)
 	c.Views = loadViews(edit)
 	return web.BindActions(c, web.Methods[*CustomStyles]{Show: (*CustomStyles).Show, Edit: edit.Run, Update: (*CustomStyles).Update})
@@ -46,9 +46,8 @@ func (c *CustomStyles) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	const edit = "/account/custom_styles/edit"
 	if err := accounts.SetStyles(ctx, c.DB, c.UserID, css); err != nil {
-		return c.moderated(edit, err)
+		return c.moderated(c.EditStylesPath(), err)
 	}
-	return c.redirectNotice(edit, "✓")
+	return c.redirectNotice(c.EditStylesPath(), "✓")
 }

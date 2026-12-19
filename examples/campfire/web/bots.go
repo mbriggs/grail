@@ -11,12 +11,10 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-const botsPath = "/account/bots"
-
 type Bots struct{ ApplicationController }
 
 func (c Bots) actions() web.Actions {
-	c.Heading, c.Paths = "Chat bots", botsPath
+	c.Heading, c.Paths = "Chat bots", web.Paths(c.BotsPath())
 	index := web.Page("bots/index", (*Bots).Index)
 	form := web.Page("bots/form", (*Bots).Form)
 	c.Views = loadViews(index, form)
@@ -69,7 +67,7 @@ type botForm struct {
 func (c *Bots) Form(ctx context.Context) (botForm, error) {
 	if c.ResourceID == 0 {
 		c.Heading = "New chat bot"
-		return botForm{Action: botsPath, Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}, nil
+		return botForm{Action: c.BotsPath(), Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}, nil
 	}
 	c.Heading = "Edit bot"
 	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, c.ResourceID)
@@ -108,13 +106,13 @@ func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 	if err == accounts.ErrBot {
 		return c.redirectAlert(path, err.Error())
 	}
-	return c.moderated(botsPath, err)
+	return c.moderated(c.BotsPath(), err)
 }
 
 func (c *Bots) ResetKey(ctx context.Context) (web.Response, error) {
-	return c.moderated(botsPath, accounts.ResetBotKey(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(c.BotsPath(), accounts.ResetBotKey(ctx, c.DB, c.UserID, c.ResourceID))
 }
 
 func (c *Bots) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(botsPath, accounts.DeactivateBot(ctx, c.DB, c.UserID, c.ResourceID))
+	return c.moderated(c.BotsPath(), accounts.DeactivateBot(ctx, c.DB, c.UserID, c.ResourceID))
 }

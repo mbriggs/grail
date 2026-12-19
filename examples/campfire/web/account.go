@@ -32,7 +32,7 @@ type accountPage struct {
 }
 
 func (c *Account) LogoControl() photoControl {
-	control := photoControl{Action: "/account", Field: "account[logo]", Label: "Account logo", Source: c.SmallLogoPath(), Alt: "Account logo", Logo: true}
+	control := photoControl{Action: c.AccountPath(), Field: "account[logo]", Label: "Account logo", Source: c.SmallLogoPath(), Alt: "Account logo", Logo: true}
 	if c.LogoVersion != "" {
 		control.Delete = paths.LogoPath
 		control.Remove = "Delete logo"
@@ -54,7 +54,7 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 }
 
 func (c *Account) Reset(ctx context.Context) (web.Response, error) {
-	return c.moderated("/account/edit", accounts.RotateInvite(ctx, c.DB, c.UserID))
+	return c.moderated(editAccountPath, accounts.RotateInvite(ctx, c.DB, c.UserID))
 }
 
 type setting = model.Field[accounts.Settings, bool]
@@ -101,7 +101,7 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 		}
 		file, ok := web.SingleFile(r, "account[logo]", accounts.LogoLimit)
 		if !ok {
-			return c.redirectAlert("/account/edit", accounts.ErrLogo.Error())
+			return c.redirectAlert(editAccountPath, accounts.ErrLogo.Error())
 		}
 		return c.upload(ctx, file)
 	}
@@ -114,14 +114,14 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	}
 	err = accounts.UpdateSettings(ctx, c.DB, c.UserID, edit)
 	if err == accounts.ErrAccountName {
-		return c.redirectAlert("/account/edit", err.Error())
+		return c.redirectAlert(editAccountPath, err.Error())
 	}
 	return c.saved(err)
 }
 
 func (c *Account) saved(err error) (web.Response, error) {
 	if err != nil {
-		return c.moderated("/account/edit", err)
+		return c.moderated(editAccountPath, err)
 	}
-	return c.redirectNotice("/account/edit", "✓")
+	return c.redirectNotice(editAccountPath, "✓")
 }

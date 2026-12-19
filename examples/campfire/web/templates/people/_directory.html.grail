@@ -15,8 +15,8 @@
 		</ul>
 	{% end %}
 	{% if data.Next != 0 %}
-		<turbo-frame id="people_{{ data.Next }}" target="_top" class="flex flex-column" loading="lazy" src="/account/users?page={{ data.Next }}">
-			<a href="/account/users?page={{ data.Next }}">Next page</a>
+		<turbo-frame id="people_{{ data.Next }}" target="_top" class="flex flex-column" loading="lazy" src="{{ view.PeoplePath() }}?page={{ data.Next }}">
+			<a href="{{ view.PeoplePath() }}?page={{ data.Next }}">Next page</a>
 		</turbo-frame>
 	{% end %}
 </turbo-frame>

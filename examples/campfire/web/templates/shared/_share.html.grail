@@ -23,7 +23,7 @@
 		{% render "shared/copy", data.Label %}
 		<button type="button" class="btn" data-share data-title="{{ data.Title }}" data-text="{{ data.Text }}" hidden><span class="for-screen-reader">Share {{ data.Label }}</span><img src="/assets/share.svg" alt="" width="20" height="20" class="colorize--black"></button>
 		{% if data.Regenerate %}
-			{% render "shared/form", view.Submission("/account/join_code", "POST") do %}
+			{% render "shared/form", view.Submission(view.JoinCodePath(), "POST") do %}
 				<button class="btn btn--regenerate"><img src="/assets/refresh.svg" alt="" width="20" height="20" class="colorize--black"><span class="for-screen-reader">Regenerate join link</span></button>
 			{% end %}
 		{% end %}

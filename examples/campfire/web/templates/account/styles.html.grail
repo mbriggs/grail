@@ -1,8 +1,8 @@
-{% render "shared/back", "/account/edit" %}
+{% render "shared/back", view.EditAccountPath() %}
 {% render "shared/notice", data.Notice %}
 <section class="panel panel--wide txt-align-center flex flex-column position-relative" style="view-transition-name: custom-styles">
 	<div class="panel__button">{% render "shared/translate", view.StyleHelp() %}</div>
-	{% render "shared/form", view.Submission("/account/custom_styles", "PATCH") do %}
+	{% render "shared/form", view.Submission(view.StylesPath(), "PATCH") do %}
 		<div class="flex flex-column gap">
 			<div class="pad-inline-double margin-inline">
 				<h1 class="margin-none">Custom CSS</h1>
