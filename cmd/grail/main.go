@@ -32,6 +32,7 @@ grail db:migrate:up|db:migrate:down --version VERSION
 grail db:rollback|db:forward|db:migrate:redo [--step N]
 grail db:migrate:status|db:version|db:check|db:abort_if_pending_migrations
 grail db:create|db:drop|db:setup|db:prepare|db:reset|db:migrate:reset
+grail db:backup [--sqlite FILE] NEW_FILE
 grail db:seed [--path MIGRATION_DIRS]
 grail db:schema:dump|db:schema:load
 grail db:generate [--sqlite FILE] [--check]
@@ -172,6 +173,9 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if sqliteDefault != "" && flags.Lookup("sqlite") == nil {
 		return fmt.Errorf("%s is unavailable for SQLite", op)
 	}
+	if op == "db:backup" {
+		return opts.backupSQLite(ctx, flags.Args())
+	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
 	}
@@ -188,7 +192,7 @@ func (o *dbOptions) registerFlags(flags *flag.FlagSet) error {
 		migrations = true
 	case "db:schema:load", "db:schema:dump":
 		snapshot = true
-	case "db:create", "db:drop", "db:generate", "db:inspect", "db:seed":
+	case "db:create", "db:drop", "db:generate", "db:inspect", "db:seed", "db:backup":
 	default:
 		return fmt.Errorf("unknown command %q\n%s", op, usage)
 	}

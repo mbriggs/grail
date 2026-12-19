@@ -139,7 +139,7 @@ a private backup directory. Give each copy a fresh name.
 
 ```sh
 mkdir -m 700 -p backups
-go run ./cmd/backup "backups/campfire-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+bin/grail db:backup "backups/campfire-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
 ```
 
 Writers can continue while the copy runs. Allow space for the database

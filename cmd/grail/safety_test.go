@@ -93,7 +93,7 @@ func TestCommandHelp(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"", "shop.sqlite"} {
 		app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": file, "DATABASE_URL": "invalid"}}
-		for _, cmd := range []string{"new", "server", "db:migrate", "db:seed", "db:drop", "g", "generate scaffold", "g migration --sqlite", "g authentication", "g install"} {
+		for _, cmd := range []string{"new", "server", "db:migrate", "db:seed", "db:backup", "db:drop", "g", "generate scaffold", "g migration --sqlite", "g authentication", "g install"} {
 			if err := app.run(t.Context(), strings.Fields(cmd+" --help")); err != nil {
 				t.Errorf("%s (sqlite %q): %v", cmd, file, err)
 			}

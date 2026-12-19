@@ -3534,12 +3534,17 @@ driver details out of applications and prevents a failed copy from
 replacing the last good one. Require explicit keys where identity must
 survive compaction. Operators own scheduling, storage and restore policy.
 
-Inventory replaces two one-line SQL calls. Campfire adds a 30-line
-command and shares its database path with boot. One optional function
-adds 35 framework lines and 133 test lines across both packages.
-Generated code stays unchanged. Build size, time and allocations remain
-unmeasured. [Recovery checks](examples/campfire/cmd/backup/main_test.go)
-exercise a concurrent writer and a duplicate destination.
+Use `bin/grail db:backup NEW_FILE` for an operator copy. The CLI opens
+the configured source read-only without changing its journal mode. This
+removes Campfire’s 30-line command and its separate path accessor. The
+CLI gains 18 lines. Inventory calls `sqlite.Backup` directly for in-process
+copies. Both paths use one `VACUUM INTO`. Generated apps need no extra
+files or settings. Build size, time and allocations remain unmeasured.
+
+[Campfire recovery](examples/campfire/backup_test.go) exercises a concurrent
+writer through the launcher. A [new shop](cmd/grail/new_test.go) checks
+the copy against its migrations. [CLI tests](cmd/grail/sqlite_test.go)
+caught an opener that created a missing source.
 
 Check the destination and its SQLite sidecars before copying and again
 before publication. A stale WAL silently changed a restored row. Preserve

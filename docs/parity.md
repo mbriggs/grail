@@ -77,8 +77,8 @@ status.
   room policies, routing precedence and editor behavior. See its
   [controller checks](#campfire-session-and-profile-controllers).
 * [SQLite backups](../record/sqlite/README.md#back-up-a-live-database)
-  are framework-supported. [Campfire](../examples/campfire/README.md#back-up-and-restore-a-running-installation)
-  supplies the operator command corresponding to Once's `script/admin/prepare-backup`.
+  are productized through `bin/grail db:backup NEW_FILE`. [Campfire](../examples/campfire/README.md#back-up-and-restore-a-running-installation)
+  uses the same command as a generated SQLite shop for Once's `script/admin/prepare-backup`.
   Applications own retention and reconciliation of restored work.
 * [Web Push](../webpush/README.md) generates and validates VAPID keys.
   [Campfire](../examples/campfire/README.md) combines Once's `generate-secrets`

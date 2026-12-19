@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -17,6 +18,18 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
+
+func backup(t *testing.T, target string, want error) {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), "bin/grail", "db:backup", target).CombinedOutput()
+	if want == nil {
+		if err != nil {
+			t.Fatalf("db:backup: %v\n%s", err, out)
+		}
+	} else if err == nil || !bytes.Contains(out, []byte(want.Error())) {
+		t.Fatalf("db:backup wanted %v, got %v\n%s", want, err, out)
+	}
+}
 
 func TestBackupRecovery(t *testing.T) {
 	ctx := t.Context()
@@ -61,22 +74,16 @@ func TestBackupRecovery(t *testing.T) {
 		if err := os.WriteFile(occupied+suffix, []byte("previous"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := run(ctx, []string{occupied}); !errors.Is(err, fs.ErrExist) {
-			t.Fatalf("accepted stale %s: %v", suffix, err)
-		}
+		backup(t, occupied, fs.ErrExist)
 		if _, err := os.Stat(occupied); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal("published an unsafe backup", err)
 		}
 	}
-	if err := run(ctx, []string{target}); err != nil {
-		t.Fatal(err)
-	}
+	backup(t, target, nil)
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(ctx, []string{target}); !errors.Is(err, fs.ErrExist) {
-		t.Fatalf("reused backup path: %v", err)
-	}
+	backup(t, target, fs.ErrExist)
 	t.Setenv("GRAIL_SQLITE_PATH", target)
 	restored, err := boot.Database(ctx)
 	if err != nil {

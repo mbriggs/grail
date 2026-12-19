@@ -8495,8 +8495,9 @@ after a foreign write. TestCountRepairTransaction caught an overlay
 that checked names alone. Five race runs and three after tightening
 the restore check passed, along with the server and worker boot tests.
 
-[TestBackupRecovery](examples/campfire/cmd/backup/main_test.go) restored a
-queued Discord import during an uncommitted deletion. The restored worker
+[TestBackupRecovery](examples/campfire/backup_test.go) restored a
+queued Discord import from a copy taken by `bin/grail db:backup` during
+an uncommitted deletion. The restored worker
 imported both rooms and found no second job. A plain file copy missed
 the WAL and failed the poll. With a previous database’s WAL beside the
 destination, reopening a successful backup returned “previous” instead
@@ -8504,7 +8505,7 @@ of “current”. TestBackupStaleWAL places that WAL after the first path
 check and verifies refusal, cleanup and unchanged WAL bytes.
 Once's prepare-backup script preserved
 room, user, message and migration counts and passed integrity_check.
-[TestRestoredMailIdentity](examples/campfire/cmd/backup/mail_test.go)
+[TestRestoredMailIdentity](examples/campfire/backup_mail_test.go)
 replayed a queued reset and issued new resets and invitations on both
 sides of a restore. Job numbers left three files for five deliveries.
 Random IDs stored at enqueue preserved all five, including one copy of

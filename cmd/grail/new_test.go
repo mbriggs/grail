@@ -88,6 +88,10 @@ func TestNewApp(t *testing.T) {
 			inApp("g", "scaffold", "Product", "name:string", "inventory_count:integer")
 			command(bin, "fmt", "--check", ".")
 			command(bin, "db:prepare")
+			if backend == "sqlite" {
+				command(bin, "db:backup", "shop copy.sqlite3")
+				command(bin, "db:check", "--sqlite", "shop copy.sqlite3")
+			}
 			edit := func(file, from, to string) {
 				t.Helper()
 				path := filepath.Join(app, file)

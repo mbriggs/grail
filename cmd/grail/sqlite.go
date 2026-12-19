@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func (c cli) prepareSQLite(ctx context.Context, r migrate.Runner, snapshot string) error {
@@ -37,4 +39,16 @@ func (c cli) prepareSQLite(ctx context.Context, r migrate.Runner, snapshot strin
 		return err
 	}
 	return c.seed(ctx, r)
+}
+
+func (o dbOptions) backupSQLite(ctx context.Context, args []string) error {
+	if o.sqliteFile == "" || len(args) != 1 || args[0] == "" {
+		return errors.New("usage: grail db:backup [--sqlite FILE] NEW_FILE (requires SQLite)")
+	}
+	db, err := sqlitefile.OpenExisting(o.path(o.sqliteFile), true)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return sqlite.Backup(ctx, db, o.path(args[0]))
 }

@@ -759,8 +759,9 @@ github.com/mbriggs/grail/examples/campfire/web.TestMessageDelivery
 github.com/mbriggs/grail/examples/campfire/web.TestConcurrentMessageDelivery
 github.com/mbriggs/grail/examples/campfire/web.TestMessageLinks
 github.com/mbriggs/grail/examples/campfire/web.TestPasswordRecovery
-github.com/mbriggs/grail/examples/campfire/cmd/backup.TestBackupRecovery
-github.com/mbriggs/grail/examples/campfire/cmd/backup.TestRestoredMailIdentity
+github.com/mbriggs/grail/cmd/grail.TestSQLiteBackup
+github.com/mbriggs/grail/examples/campfire.TestBackupRecovery
+github.com/mbriggs/grail/examples/campfire.TestRestoredMailIdentity
 github.com/mbriggs/grail/examples/campfire/cmd/generate-secrets.TestDeploymentKeys
 github.com/mbriggs/grail/examples/campfire/cmd/reset-password.TestAdminReset
 github.com/mbriggs/grail/examples/campfire/cmd/worker.TestMailOrigin

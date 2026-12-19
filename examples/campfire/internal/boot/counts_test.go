@@ -35,11 +35,12 @@ func checkCounts(t *testing.T, db *sql.DB) {
 
 func TestEmbeddedMigrationsAtBoot(t *testing.T) {
 	t.Chdir(t.TempDir())
-	t.Setenv("GRAIL_SQLITE_PATH", "empty ?#.sqlite3")
+	const file = "empty ?#.sqlite3"
+	t.Setenv("GRAIL_SQLITE_PATH", file)
 	if err := os.MkdirAll("db/migrate", 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(DatabasePath(), nil, 0600); err != nil {
+	if err := os.WriteFile(file, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	db, err := Database(t.Context())

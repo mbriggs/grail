@@ -163,7 +163,7 @@ the finished application after cutover.
   search, editing and moderation](../COVERAGE.md#message-administration)
   and [files](../COVERAGE.md#campfire-attachment-layout).
 - [x] Replay queued mail, push and bot delivery, including failed writes,
-  worker shutdown and [SQLite restore](../examples/campfire/cmd/backup/mail_test.go).
+  worker shutdown and [SQLite restore](../examples/campfire/backup_mail_test.go).
 - [x] Audit [local worker recovery](../COVERAGE.md#campfire-worker-recovery)
   for imports, media, room cleanup, moderation and retention. Keep offsite
   backup durability and live provider reconciliation separate in the audit.

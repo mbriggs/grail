@@ -31,8 +31,17 @@ raise `db.SetMaxOpenConns` and `db.SetMaxIdleConns` together.
 ## Back up a live database
 
 Use a fresh path in a private directory on a filesystem that supports
-hard links. Pass a pool with a free connection. For a busy single-connection
-application, open a separate pool as in [Campfire](../../examples/campfire/cmd/backup/main.go).
+hard links. From a generated SQLite application, run
+
+```sh
+mkdir -m 700 -p backups
+bin/grail db:backup backups/shop.sqlite3
+```
+
+The launcher uses the same `GRAIL_SQLITE_PATH` as the server. To select
+another source, use `bin/grail db:backup --sqlite SOURCE NEW_FILE`.
+The command opens a separate read-only connection. For a copy inside
+a Go process, pass a pool with a free connection.
 
 ```go
 if err := sqlite.Backup(ctx, db, path); err != nil {

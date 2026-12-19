@@ -73,7 +73,7 @@ func TestRestoredMailIdentity(t *testing.T) {
 	check(accounts.RequestReset(ctx, live, ada))
 	t.Setenv("GRAIL_SQLITE_PATH", testdb.SQLitePath(t, live))
 	path := filepath.Join(t.TempDir(), "copy.db")
-	check(run(ctx, []string{path}))
+	backup(t, path, nil)
 	before := deliver(live, "one@example.org")
 	restored, err := sqlite.Open(ctx, path)
 	check(err)

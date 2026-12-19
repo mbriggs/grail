@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -240,5 +241,71 @@ func TestSQLiteEmptyMigration(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, "domain/records.gen.go")); err != nil || !bytes.Contains(got, []byte("type Product struct")) {
 		t.Fatalf("prepare did not generate products from the snapshot: %v", err)
+	}
+}
+
+func TestSQLiteBackup(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": "", "DATABASE_URL": "invalid"}}
+	run := func(args ...string) error {
+		return app.run(t.Context(), append([]string{"db:backup"}, args...))
+	}
+	const source, target = "shop ?#.db", "copy ?#.db"
+	for _, args := range [][]string{
+		{target},
+		{"--sqlite", source},
+		{"--sqlite", source, ""},
+		{"--sqlite", source, target, target},
+	} {
+		if err := run(args...); err == nil || !strings.Contains(err.Error(), "usage: grail db:backup") {
+			t.Fatalf("expected usage for %q, got %v", args, err)
+		}
+	}
+	if err := run("--sqlite", source, target); err == nil {
+		t.Fatal("backed up a missing source")
+	}
+	if files, err := os.ReadDir(app.dir); err != nil || len(files) != 0 {
+		t.Fatalf("created files on failure: %v, %v", files, err)
+	}
+	db, err := sqlitefile.Open(app.path(source), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE products(id INTEGER PRIMARY KEY); INSERT INTO products VALUES(42)"); err != nil {
+		t.Fatal(err)
+	}
+	app.env["GRAIL_SQLITE_PATH"] = "wrong.db"
+	if err := run("--sqlite", source, target); err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	if err := db.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "delete" {
+		t.Fatal("backup changed source journal mode", mode, err)
+	}
+	copyDB, err := sqlitefile.OpenExisting(app.path(target), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copyDB.Close()
+	var id int
+	if err := copyDB.QueryRow("SELECT id FROM products").Scan(&id); err != nil || id != 42 {
+		t.Fatal(id, err)
+	}
+	app.env["GRAIL_SQLITE_PATH"] = source
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		name := "taken" + suffix
+		if err := os.WriteFile(app.path(name), []byte("existing"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run("taken"); !errors.Is(err, os.ErrExist) {
+			t.Fatal("reused destination", name, err)
+		}
+		if data, err := os.ReadFile(app.path(name)); err != nil || string(data) != "existing" {
+			t.Fatal("changed existing file", name, err)
+		}
+		if err := os.Remove(app.path(name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
