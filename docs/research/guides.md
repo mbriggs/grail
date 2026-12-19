@@ -9,7 +9,7 @@ the API page does not count as a guide.
 | --- | --- | --- |
 | Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
 | Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Apply a partial JSON edit on both engines. Add uploads and translated messages. |
-| Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Roll back reviews, check the pending file and restore the generated types on both engines. Add PostgreSQL restore. |
+| Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Roll back reviews, check the pending file and restore the generated types on both engines. Restore a PostgreSQL custom dump into an isolated database and compare inventory in Chromium. |
 | Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Check nested imports and commit callbacks on both engines. Check ordered and filtered preloads with inverse pointers. Add joins, through reads, window reports, conflicts and concurrent edits. |
 | Serve a browser and an API | web, web/webtest | Check signed-in nested review requests, negotiation, Vary and 404s. Removing the product predicate made TestReadReview return 200 for the wrong product. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Exercise packing link rotation and expiry on a simulated clock. |
@@ -18,7 +18,7 @@ the API page does not count as a guide.
 | Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a WebP poster. |
 | Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Invalidate a fragment, coordinate a cold miss, exercise TTL, capacity, counters, sharding, encryption and database failure. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
-| Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, configure proxies, deploy web and workers, restore live SQLite stock (verified), check PostgreSQL restore and rehearse an upgrade. |
+| Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, configure proxies, deploy web and workers, restore SQLite and PostgreSQL stock (verified) and rehearse an upgrade. |
 
 ## First reading path
 

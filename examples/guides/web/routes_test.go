@@ -155,6 +155,7 @@ func TestBrowserTutorial(t *testing.T) {
 	cmd.Env = append(os.Environ(), "GRAIL_ENV=development", "GRAIL_SQLITE_PATH=", "GRAIL_APP_TEST_URL=", "GRAIL_ADDR=127.0.0.1:0", "GOWORK=off")
 	if raw := os.Getenv("GRAIL_TEST_URL"); raw != "" {
 		cmd.Env = append(cmd.Env, "GUIDE_DEV_URL="+testdb.Postgres(t, raw).Config().ConnString(), "GUIDE_TEST_URL="+testdb.Postgres(t, raw).Config().ConnString())
+		cmd.Env = append(cmd.Env, "GUIDE_RESTORE_URL="+testdb.Postgres(t, raw).Config().ConnString())
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)

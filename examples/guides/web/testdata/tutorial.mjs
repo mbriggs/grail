@@ -114,6 +114,7 @@ async function tutorial(page) {
     assert.ok(!script.includes("postgres:///"))
     run(root,script)
   }
+  await checkPostgresRestore(page)
   checkReviews()
   checkStockView()
   const [batch,runBatch,imports,open]=chapter("transactions",4)
@@ -485,6 +486,38 @@ async function checkPortrait(page,serve,password) {
     assert.equal(preview.headers()["content-type"],"image/png")
     assert.ok(await page.locator("img").evaluate(img=>img.naturalWidth>0 && img.naturalWidth<=256))
   })
+}
+
+async function checkPostgresRestore(page) {
+  const [serve,dump,restore]=chapter("postgres-restore",3)
+  if (!process.env.GRAIL_TEST_URL) return
+  const env=shopEnv(pgshop)
+  const visit=async (products,count)=>{
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText(String(count),{exact:true}).waitFor()
+  }
+  await withShop(serve,async products=>{
+    await page.goto(products)
+    await page.getByText("New Product").click()
+    await page.getByLabel("Name").fill("Enamel mug")
+    await page.getByLabel(/Inventory count/i).fill("3")
+    await page.getByText("Save Product").click()
+    await page.getByText("Enamel mug").waitFor()
+  },pgshop,env)
+  run(pgshop,dump,env)
+  await withShop(serve,async products=>{
+    await visit(products,3)
+    await page.getByText("Edit Product").click()
+    await page.getByLabel(/Inventory count/i).fill("5")
+    await page.getByText("Save Product").click()
+    await page.getByText("5",{exact:true}).waitFor()
+  },pgshop,env)
+  const setup=restore.replace("postgres:///pgshop_restore",'"$GUIDE_RESTORE_URL"')
+  assert.notEqual(setup,restore)
+  assert.ok(setup.endsWith(serve))
+  await withShop(serve,products=>visit(products,3),pgshop,env,setup.slice(0,-serve.length))
+  await withShop(serve,products=>visit(products,5),pgshop,env)
 }
 
 async function checkRecovery(page,serve,password) {
