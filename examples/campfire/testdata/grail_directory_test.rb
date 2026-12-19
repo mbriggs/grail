@@ -44,5 +44,12 @@ class GrailDirectoryTest < ActionDispatch::IntegrationTest
     assert_equal 2, response.parsed_body.size
     assert_equal 22, (ids + response.parsed_body.pluck("value")).uniq.size
     assert_nil response.headers["Link"]
+
+    # A stale link can outlive the records on its page. Geared Pagination
+    # 1.2 still advertises another page here. Grail stops on the empty page.
+    get autocompletable_users_url(format: :json), params: { filter: "STRASSE", page: 3 }
+    assert_response :ok
+    assert_equal "22", response.headers["X-Total-Count"]
+    assert_equal [], response.parsed_body
   end
 end

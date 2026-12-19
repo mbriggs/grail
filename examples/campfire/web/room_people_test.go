@@ -206,6 +206,7 @@ func TestPingSuggestions(t *testing.T) {
 		{"query=+Давид+", 0, ""},
 		{"query=visitor", 20, "Visitor"},
 		{"query=visitor&page=2", 1, "Visitor"},
+		{"query=visitor&page=3", 0, "Visitor"},
 		{"room_id=1&filter=ДАВ", 0, ""},
 		{"room_id=1&query=keV", 1, "<em>Kevin</em>"},
 	} {
