@@ -37,25 +37,25 @@ message-file :is(.message__attachment, video)[width] {
   top: max(1rem, env(safe-area-inset-top));
   margin: 0; font-size: 1rem;
 }
-.lightbox form .btn {
+.lightbox form .btn, campfire-audio + a + .share-file.btn {
   width: var(--btn-size); height: var(--btn-size); padding: 0;
 }
-.lightbox .btn::before {
+:is(.lightbox .btn, campfire-audio button, campfire-audio:has(button):not([hidden]) + a, .share-file.btn)::before {
   content: ""; width: 1.3em; height: 1.3em; background: currentColor;
   mask: var(--icon, url(/assets/remove.svg)) center/contain no-repeat;
 }
-.lightbox .share-file { --icon: url(/assets/share.svg) }
-.lightbox .share-file[aria-busy=true]::before {
+.share-file.btn { --icon: url(/assets/share.svg) }
+.share-file.btn[aria-busy=true]::before {
   background: conic-gradient(currentColor var(--progress, 25%), color-mix(in srgb, currentColor 20%, transparent) 0);
   mask: radial-gradient(closest-side, transparent calc(100% - 3px), black calc(100% - 2px), black 99%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .lightbox .share-file[aria-busy=true] span { display: none }
-  .lightbox .share-file.indeterminate[aria-busy=true]::before {
+  .share-file.btn[aria-busy=true] span { display: none }
+  .share-file.btn.indeterminate[aria-busy=true]::before {
     animation: share-spin 1s linear infinite;
   }
 }
-.lightbox .share-file span:not(:empty) {
+.share-file.btn span:not(:empty) {
   position: absolute;
   top: calc(100% + .5rem);
   left: 0;
@@ -72,7 +72,67 @@ message-file :is(.message__attachment, video)[width] {
 .lightbox button { max-width: 42vw; overflow-wrap: anywhere }
 .lightbox button[type=button] { right: auto; left: max(1rem, env(safe-area-inset-left)) }
 message-file video, message-file audio { max-width: 100%; max-height: 50dvh }
-campfire-audio:not([hidden]) { display: flex; gap: .6rem; align-items: center }
-campfire-audio input { min-width: 0; flex: 1; accent-color: #075e62 }
-campfire-audio button { margin: 0 }
-campfire-audio span { font-variant-numeric: tabular-nums }
+/* Keep the native player and download link until the controls are ready. */
+message-file:has(> campfire-audio:not([hidden]) > button) {
+  display: flex;
+  align-items: center;
+  position: relative;
+  width: 22rem;
+  max-width: calc(100% + 2rem);
+  margin-inline: -1rem;
+  padding: .35rem .8rem 1.5rem;
+  box-sizing: border-box;
+}
+campfire-audio:has(button):not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: .5rem;
+  flex: 1;
+  min-width: 0;
+}
+#picked-files campfire-audio { position: relative; padding-bottom: 1.5rem }
+campfire-audio bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+campfire-audio span { font-size: .85em; font-variant-numeric: tabular-nums }
+campfire-audio input {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--color-link);
+  cursor: pointer;
+}
+campfire-audio button.btn {
+  grid-row: span 2;
+  --icon: url(/assets/play.svg);
+  --btn-background: color-mix(in srgb, currentColor 7%, transparent);
+  --btn-border-color: transparent;
+  margin: 0;
+}
+campfire-audio button.playing { --icon: url(/assets/pause.svg) }
+:where(campfire-audio:not([hidden]):has(button)) + a.message-file {
+  --icon: url(/assets/download.svg);
+  width: var(--btn-size);
+  height: var(--btn-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+campfire-audio + a + .share-file.btn {
+  --btn-background: transparent;
+  --btn-border-color: transparent;
+  margin: 0;
+}
+campfire-audio:not([hidden]):has(button) + a span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+campfire-audio + a + .share-file.btn span:not(:empty) {
+  inset: auto 0 100% auto;
+  z-index: 1;
+}

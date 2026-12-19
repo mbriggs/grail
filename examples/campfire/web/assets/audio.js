@@ -33,16 +33,19 @@ customElements.define("campfire-audio", class extends HTMLElement {
 
     const toggle = document.createElement("button")
     toggle.type = "button"
+    toggle.className = "btn btn--icon"
+    const name = document.createElement("bdi")
+    name.textContent = name.title = this.dataset.name
     const position = document.createElement("input")
     position.type = "range"
     position.step = "any"
     position.ariaLabel = "Position in " + this.dataset.name
     const time = document.createElement("span")
-    this.append(toggle, position, time)
+    this.append(toggle, name, time, position)
 
     const label = () => {
-      toggle.textContent = audio.paused ? "Play" : "Pause"
-      toggle.ariaLabel = toggle.textContent + " " + this.dataset.name
+      toggle.classList.toggle("playing", !audio.paused)
+      toggle.ariaLabel = (audio.paused ? "Play " : "Pause ") + this.dataset.name
     }
     const showPosition = () => {
       position.value = audio.currentTime

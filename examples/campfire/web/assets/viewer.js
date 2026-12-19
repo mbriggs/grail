@@ -44,7 +44,7 @@ export function shareButton(link, label, type = link.closest("message-file").dat
   const button = document.createElement("button")
   button.type = "button"
   button.className = "share-file"
-  const icon = link.closest(".lightbox")
+  const icon = link.closest(".lightbox") || link.previousElementSibling?.matches("campfire-audio")
   const caption = icon ? document.createElement("span") : button
   if (icon) {
     button.classList.add("btn")

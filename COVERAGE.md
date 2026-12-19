@@ -7306,6 +7306,12 @@ eight tests. TestVideoPlayback resumes at the second MiB after two virtual
 hours, then repeats the request after revocation. A Go overlay omitting
 the membership join returned 206 where the test requires 404.
 
+At 390px the [Rails player](examples/campfire/testdata/grail_player_test.rb)
+gave seeking 335px. Campfire’s inline slider had 151px and failed the
+300px minimum. [TestBrowserVoiceNotes](examples/campfire/web/testdata/voice.mjs)
+checks the full-width slider stays put during playback, the filename
+and controls remain accessible and a playback error restores the text link.
+
 [Media tests](examples/campfire/README.md#check-media-playback) play the
 worker's MP4 in Firefox and Playwright WebKit. A Web Audio tone exercises
 native recording, draft playback and replay after posting. WebKit exposed
