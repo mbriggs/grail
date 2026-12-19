@@ -17,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
+	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
@@ -30,7 +30,7 @@ var files = os.DirFS("../..")
 // layouts reach it through shared/head. Both must use the pinned revision.
 func TestDocumentHead(t *testing.T) {
 	const room web.View[*rooms.RoomsController, string] = "shared/_appearance.html.grail"
-	const settingsView web.View[*account.AccountsController, string] = "layouts/application.html.grail"
+	const settingsView web.View[*accountweb.AccountsController, string] = "layouts/application.html.grail"
 	source, root := editableTemplates(t)
 	views, err := web.LoadViews(source, room, settingsView)
 	if err != nil {
@@ -49,7 +49,7 @@ func TestDocumentHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	const title = "R&D </title><em>Planning</em>"
-	controller := new(account.AccountsController)
+	controller := new(accountweb.AccountsController)
 	controller.Heading = title
 	controller.Assets, err = web.LoadAssets(files, "assets")
 	if err != nil {

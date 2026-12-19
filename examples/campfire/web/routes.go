@@ -10,7 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
+	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/authentication"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/autocomplete"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
@@ -61,7 +61,7 @@ func (r routes) browser(app controllers.ApplicationController, direct *http.Serv
 		SupportEmail:          os.Getenv("SUPPORT_EMAIL"),
 	})
 
-	account.Register(root, direct, app, r.uploads, r.mailLinks.Enabled())
+	accountweb.Register(root, direct, app, r.uploads, r.mailLinks.Enabled())
 	users.Register(root, direct, app, r.pushLookup, development)
 
 	controllers.SearchesController{ApplicationController: app}.Register(root)

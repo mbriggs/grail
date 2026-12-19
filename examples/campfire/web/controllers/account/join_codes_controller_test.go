@@ -8,7 +8,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
+	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
@@ -36,7 +36,7 @@ func TestJoinCodeRotation(t *testing.T) {
 	}
 
 	private, public := http.NewServeMux(), http.NewServeMux()
-	account.Register(web.NewRoutes(private), public, base, web.NewUploadLimit(1), false)
+	accountweb.Register(web.NewRoutes(private), public, base, web.NewUploadLimit(1), false)
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
 	public.Handle("/", forms.Handler(private))
 	client := webtest.New(t, public, "https://campfire.example")

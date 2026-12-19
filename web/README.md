@@ -502,6 +502,12 @@ and keeps the profile page together by name.
 | Appearance controls | [views/users/profiles/_appearance.html.grail](../examples/campfire/web/views/users/profiles/_appearance.html.grail) |
 | Avatar display and deletion | [controllers/users/avatars_controller.go](../examples/campfire/web/controllers/users/avatars_controller.go) |
 
+Go scopes imports to a file. A controller package named `accounts` can
+import the domain package `accounts` directly. If a file imports both,
+keep the domain name and alias the controller import. [Campfire’s route
+map](../examples/campfire/web/routes.go) uses `accountweb.Register` beside
+`accounts.MailLinks` so readers can also distinguish similar names.
+
 Keep the controller, its methods and small private form or page types
 in one file. The router imports `users`. Its `ProfilesController` embeds
 `controllers.ApplicationController`. Pass the [view files](#development-reloads)
