@@ -1204,7 +1204,7 @@ By default `web.RemoteIP` and `web.IsHTTPS` use the connection peer and TLS stat
 
 Each trusted proxy must append the connecting IP to `X-Forwarded-For`. The final proxy must overwrite `X-Forwarded-Proto` with one verified lowercase browser scheme, `http` or `https`. Mixed-case values return 400. Grail walks addresses from the right until it reaches an untrusted address. Missing or malformed required headers from a trusted peer return 400. Other peers cannot supply forwarding metadata. See [MDN's trusted proxy guidance](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For).
 
-Use `web.HostCookieName(r, name)` for reads and writes. On HTTPS it adds the `__Host-` prefix. Set Secure using `web.IsHTTPS(r)`, use Path=/ and omit Domain. Existing HTTPS users need to sign in again after the cookie name change. Restrict plain HTTP to local development and enforce HTTPS at the public edge.
+Use `web.HostCookieName(r, name)` for reads and writes. On HTTPS it adds the `__Host-` prefix. Set Secure using `web.IsHTTPS(r)`, use Path=/ and omit Domain. Restrict plain HTTP to local development and enforce HTTPS at the public edge.
 
 ## Encrypted cookies
 

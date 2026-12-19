@@ -734,6 +734,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestSocketSession
 github.com/mbriggs/grail/examples/campfire/web.TestPresenceIdentity
 github.com/mbriggs/grail/examples/campfire/web.TestRegistrationFields
 github.com/mbriggs/grail/examples/campfire/web.TestSessions
+github.com/mbriggs/grail/examples/campfire/web.TestForwardedSignIn
 github.com/mbriggs/grail/examples/campfire/web.TestSessionQueries
 github.com/mbriggs/grail/examples/campfire/web.TestUpgradePage
 github.com/mbriggs/grail/examples/campfire/web.TestHealth

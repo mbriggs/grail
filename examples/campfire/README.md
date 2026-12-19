@@ -43,6 +43,14 @@ generates temporary keys at startup. Other environments require a secret.
 A configured value must contain at least 32 bytes. Mail links use a
 separate `RESET_KEY`.
 
+Behind a [reverse proxy](../../web/README.md#reverse-proxies), set
+`GRAIL_TRUSTED_PROXIES` to the proxy CIDRs. Preserve the public `Host`
+including any nonstandard port. Campfire uses the request host and scheme
+for invitation and transfer links. The worker uses
+[`RESET_ORIGIN` or `TLS_DOMAIN`](#through-email) for account mail.
+Use `/up` or `/up.json` for process health checks. Both work without
+forwarding headers and leave the database untouched.
+
 Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
 Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
 before startup disables the page policy. Downloads retain their sandbox.

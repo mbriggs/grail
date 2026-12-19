@@ -40,6 +40,77 @@ func signInForTest(t *testing.T, db *sql.DB) *http.Cookie {
 	return &http.Cookie{Name: "session_token", Value: token}
 }
 
+func responseCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *http.Cookie {
+	t.Helper()
+	for _, c := range w.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	t.Fatalf("missing cookie %s", name)
+	return nil
+}
+
+func TestForwardedSignIn(t *testing.T) {
+	db, _, _ := twoReaders(t)
+	app, err := web.ServerHandler(db, "10.0.0.0/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const origin = "https://www.example.com:8443"
+	proxy := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.TLS = nil
+		r.RemoteAddr = "10.20.1.1:4500"
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.Header.Set("X-Forwarded-For", "198.51.100.100, 192.0.2.9, 10.1.2.3")
+		app.ServeHTTP(w, r)
+	})
+	client := webtest.New(t, proxy, origin)
+	const destination = "/rooms/1?q=tea%20time"
+	guest := client.Get(destination, 302)
+	login := "/session/new?return_to=" + url.QueryEscape(destination)
+	webtest.AssertRedirect(t, guest, login)
+	const saved = "__Host-sign_in_destination"
+	const csrf = "__Host-grail_csrf"
+	const session = "__Host-session_token"
+	back := responseCookie(t, guest, saved)
+	if !back.Secure || !back.HttpOnly || back.Path != "/" || back.Domain != "" || back.MaxAge <= 0 || back.MaxAge > 900 {
+		t.Fatal("invalid destination cookie")
+	}
+	form := client.Get(login, 200)
+	before := responseCookie(t, guest, csrf)
+	if !before.Secure || !before.HttpOnly || !strings.Contains(form.Body.String(), `name="return_to" value="`+destination+`"`) {
+		t.Fatal("missing protected form or destination")
+	}
+	signedIn := client.Post("/session", url.Values{
+		"authenticity_token": {webtest.Token(t, form)}, "return_to": {destination},
+		"email_address": {"ada@example.org"}, "password": {"secret123456"},
+	}, 302)
+	webtest.AssertRedirect(t, signedIn, destination)
+	auth := responseCookie(t, signedIn, session)
+	if !auth.Secure || !auth.HttpOnly || auth.Domain != "" || auth.Path != "/" ||
+		responseCookie(t, signedIn, csrf).MaxAge >= 0 || responseCookie(t, signedIn, saved).MaxAge >= 0 {
+		t.Fatal("sign-in did not rotate cookies")
+	}
+	started, err := accounts.Sessions.Order(accounts.Sessions.ID.Desc()).First(t.Context(), db)
+	if err != nil || started.IPAddress != "192.0.2.9" {
+		t.Fatal("wrong client address", started.IPAddress, err)
+	}
+	page := client.Get(destination, 200)
+	if responseCookie(t, page, csrf).Value == before.Value {
+		t.Fatal("reused pre-login CSRF cookie")
+	}
+	settings := client.Get("/account/edit", 200)
+	if !strings.Contains(settings.Body.String(), origin+"/join/") {
+		t.Fatal("invitation lost public scheme, host or port")
+	}
+	out := client.Post("/session", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, settings)}}, 302)
+	webtest.AssertRedirect(t, out, "/")
+	if responseCookie(t, out, csrf).MaxAge >= 0 || responseCookie(t, out, session).MaxAge >= 0 {
+		t.Fatal("logout retained cookies")
+	}
+}
+
 func TestSessions(t *testing.T) {
 	ctx := t.Context()
 
@@ -58,22 +129,12 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, handler, "https://shop.example")
-	cookie := func(w *httptest.ResponseRecorder, name string) *http.Cookie {
-		t.Helper()
-		for _, c := range w.Result().Cookies() {
-			if c.Name == name {
-				return c
-			}
-		}
-		t.Fatalf("missing cookie %s", name)
-		return nil
-	}
 	csrf := func() string { return webtest.Token(t, client.Get("/session/new", 200)) }
 	guest := webtest.New(t, handler, "https://shop.example")
 	guest.Get("/users/me/profile", 302)
 	form := client.Get("/session/new", 200)
 	pre := webtest.Token(t, form)
-	previousSecret := cookie(form, "__Host-grail_csrf")
+	previousSecret := responseCookie(t, form, "__Host-grail_csrf")
 	values := url.Values{"email_address": {" ADA@Example.org "}, "password": {"do not redisplay"}, "authenticity_token": {pre}, "return_to": {"//other.example"}}
 	if strings.Contains(client.Post("/session", values, 401).Body.String(), "do not redisplay") {
 		t.Fatal("password redisplayed")
@@ -102,7 +163,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(path)
 	}
 	const name = "__Host-session_token"
-	first := cookie(login, name)
+	first := responseCookie(t, login, name)
 	if !first.HttpOnly || !first.Secure || first.SameSite != http.SameSiteLaxMode || first.Path != "/" {
 		t.Fatal("bad cookie")
 	}
@@ -119,7 +180,7 @@ func TestSessions(t *testing.T) {
 	if path := login.Header().Get("Location"); path != "/users/me/profile?tab=security" {
 		t.Fatal(path)
 	}
-	current := cookie(login, name)
+	current := responseCookie(t, login, name)
 	if current.Value == first.Value {
 		t.Fatal("no rotation")
 	}
@@ -131,7 +192,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	logout.Set("authenticity_token", csrf())
-	if cookie(client.Post("/session", logout, 302), name).MaxAge >= 0 {
+	if responseCookie(t, client.Post("/session", logout, 302), name).MaxAge >= 0 {
 		t.Fatal("session cookie survived sign out")
 	}
 	client.SetCookie(current)

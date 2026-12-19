@@ -5858,6 +5858,13 @@ after password rotation. [Generated record tests](recordgen/testdata/index_test.
 check both engines for changes from concurrent writers. Campfire rejects
 the second credential edit from the same snapshot.
 
+The two proxy and origin fixtures and seven counterparts passed under
+race. The [Rails trace](examples/campfire/testdata/grail_setup_trace_test.rb)
+and sessions suite passed 26 tests with 139 assertions. Both apps stored
+the first untrusted client address and preserved port 8443 in invitations.
+[Campfire](examples/campfire/web/sessions_test.go) also checks cookie
+rotation through logout. Account mail uses a configured HTTPS origin.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

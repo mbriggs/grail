@@ -157,4 +157,19 @@ class GrailSetupTraceTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "strong", text: "Hello", count: 1
   end
+
+  test "a forwarded sign-in records the client and preserves the public invitation port" do
+    host! "www.example.com:8443"
+    env = {
+      "REMOTE_ADDR" => "10.20.1.1", "HTTP_X_FORWARDED_PROTO" => "https",
+      "HTTP_X_FORWARDED_FOR" => "198.51.100.100, 192.0.2.9, 10.1.2.3"
+    }
+    assert_difference("Session.count", 1) do
+      post "/session", params: { email_address: users(:david).email_address, password: "secret123456" }, env: env
+    end
+    assert_equal "192.0.2.9", users(:david).sessions.order(:id).last.ip_address
+    get "/account/edit", env: env
+    assert_response :ok
+    assert_includes response.body, "https://www.example.com:8443/join/#{accounts(:signal).join_code}"
+  end
 end

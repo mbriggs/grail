@@ -87,8 +87,8 @@ internal/campfirepg.TestProfileEmailConflict examples/campfire/web.TestProfileEm
 internal/campfirepg.TestProfileUnchangedEmailConflict examples/campfire/web.TestProfileEmailConflict examples/campfire/accounts.TestProfileRotation
 internal/campfirepg.TestProfileAcrossTabs examples/campfire/web.TestProfileCredentials examples/campfire/web.TestSessions examples/campfire/web.TestProfileStaging examples/campfire/web.TestBrowserProfileMemberships
 internal/campfirepg.TestAvatarLifecycle examples/campfire/web.TestProfileCredentials examples/campfire/web.TestAvatarVariants examples/campfire/web.TestPortrait
-internal/campfirepg.TestProxiedSession web.TestForwardingBoundary examples/campfire/accounts.TestSessionActivity
-internal/campfirepg.TestPublicOrigin web.TestAbsoluteURL examples/campfire/web.TestPasswordRecovery
+internal/campfirepg.TestProxiedSession examples/campfire/web.TestForwardedSignIn web.TestForwardingBoundary examples/campfire/accounts.TestSessionActivity
+internal/campfirepg.TestPublicOrigin mailer.TestHTTPSOrigin examples/campfire/cmd/worker.TestWorkerCheck examples/campfire/web.TestForwardedSignIn web.TestAbsoluteURL examples/campfire/web.TestPasswordRecovery
 
 # Rooms, discovery and media
 internal/campfirepg.TestRoomDirectoryPages examples/campfire/web.TestRoomSuggestionPages examples/campfire/web.TestPingSuggestions examples/campfire/web.TestRoomPeople examples/campfire/web.TestBrowserRoomPeople
