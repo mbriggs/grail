@@ -564,9 +564,22 @@ saved two lines there and required regeneration. Keep one binding model.
 
 ## Verification across revisions
 
-At `e9ee0371`, full verification passed 1,084 required tests with a
-maximum CRAP of 29.2. External verification passed 1,139 required tests,
-including 310 Campfire checks and 71 Playwright cases. All 49 fuzz targets
-passed. Formatting, Grail lint and golangci-lint passed. The example
-import check found no direct framework-internal dependencies. This run
-predates the socket cleanup and attachment rollback checks.
+At `af6c3fc6`, all 994 Rails cases in 146 files reconciled against the
+[case maps](../../examples/campfire/testdata). The [cutover](../../COVERAGE.md#campfire-case-inventory)
+preserved the PostgreSQL prototype’s useful regressions. Rails Campfire
+remains the behavioral reference. The independent change above exposed
+two guide gaps. Both documented profile test commands passed in place.
+
+Full verification passed 1,085 required tests. Maximum CRAP was 29.2
+across 4,845 functions with no exemptions. External verification passed
+1,140 required tests, including 310 Campfire checks and 71 Playwright
+cases. The run exercised Rails and all three Solid repositories. All 49
+fuzz targets passed. Formatting, Grail lint and golangci-lint passed.
+No example imported framework internals directly. Only documentation
+changed between the tested revision and this audit.
+
+The [device checks](../roadmap.md#campfire-replacement) remain open.
+Simulated browser input cannot establish phone keyboard or native sharing
+behavior, real microphone capture or Safari playback. Live push delivery,
+offsite backup durability and provider reconciliation also require separate
+operational evidence.
