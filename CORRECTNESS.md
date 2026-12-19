@@ -325,6 +325,26 @@ prompt review. Closure allowlist entries require the same hash so an
 ordinal alone cannot transfer an exemption. A matching name cannot
 establish behavioral coverage.
 
+### Evaluating a lower CRAP ceiling
+
+With `GRAIL_TEST_URL` set to a disposable server, score one full coverage
+profile at each proposed limit. Run from the checkout that produced it.
+Each report lists functions over its limit and exits nonzero if any fail.
+
+```sh
+profile=$(mktemp)
+go test -race -shuffle=on -count=1 -parallel=6 -covermode=atomic \
+  -coverpkg=./... -coverprofile="$profile" ./...
+go run ./tools/crap --coverprofile "$profile" --threshold 20 --fail-above
+```
+
+Repeat only the last command with 15 and 30. Use the summary for exact
+counts because printed scores round to one decimal.
+At full coverage the score equals cyclomatic complexity (CC).
+When CC alone exceeds the limit, tests cannot close the
+gap. Review the decisions a reader has to follow. When CC fits, inspect
+the uncovered paths and test the behavior a mistake would change.
+
 ### Measuring generic query builders
 
 Run these from the same checkout with a consistent Go version and CPU budget.
