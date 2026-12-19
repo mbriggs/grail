@@ -12,9 +12,16 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+func TestBrowserPortraitUpdates(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, author, reader := twoReaders(t)
+	runRoomBrowser(t, db, "portrait-updates", author, reader)
+}
 
 func TestPortrait(t *testing.T) {
 	ctx := t.Context()
