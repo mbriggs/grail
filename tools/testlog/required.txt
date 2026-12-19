@@ -709,6 +709,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestMessageLinks
 github.com/mbriggs/grail/examples/campfire/web.TestPasswordRecovery
 github.com/mbriggs/grail/examples/campfire/web/controllers/account.TestJoinCodeRotation
 github.com/mbriggs/grail/examples/campfire/web/controllers/authentication.TestPasswordResetRoutes
+github.com/mbriggs/grail/examples/campfire/web/controllers/autocomplete.TestPickerFormats
 github.com/mbriggs/grail/cmd/grail.TestSQLiteBackup
 github.com/mbriggs/grail/examples/campfire.TestBackupRecovery
 github.com/mbriggs/grail/examples/campfire.TestRestoredMailIdentity

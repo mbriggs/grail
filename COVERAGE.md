@@ -6673,7 +6673,7 @@ checks administrator rights inside the write transaction.
 
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
-`WithoutLayout` method adds seven framework lines. The [emoji picker](examples/campfire/web/mentions.go) uses it directly.
+`WithoutLayout` method adds seven framework lines. The [emoji picker](examples/campfire/web/controllers/autocomplete/custom_emojis_controller.go) uses it directly.
 Once’s user picker negotiates HTML and JSON on one route. Grail now
 does the same with Controller.Negotiate and a layout-free view. Invalid
 query encoding fails before the directory lookup, since URL.Query

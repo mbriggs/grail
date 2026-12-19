@@ -89,3 +89,6 @@ func (UserHelper) MailTo(address string) string {
 }
 
 func (UserHelper) SidebarPath() string { return "/" + paths.Me + "/" + paths.Sidebar }
+
+func (UserHelper) UserSuggestionsPath() string  { return "/" + paths.UserSuggestions }
+func (UserHelper) EmojiSuggestionsPath() string { return "/" + paths.EmojiSuggestions }

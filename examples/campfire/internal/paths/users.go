@@ -15,3 +15,9 @@ func AvatarPath(token string) string { return UsersPath + "/" + token + "/" + Av
 
 const Profile = "profile"
 const ProfilePath = "/" + Me + "/" + Profile
+
+const (
+	autocomplete     = "autocompletable"
+	UserSuggestions  = autocomplete + "/users"
+	EmojiSuggestions = autocomplete + "/custom_emojis"
+)

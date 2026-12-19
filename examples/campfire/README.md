@@ -456,6 +456,10 @@ Run `go test ./web/controllers/account` to check invitation rotation without
 starting the chat or realtime servers. The [bot editor](web/controllers/account/bots_controller.go)
 uses the administrator’s browser session.
 
+The [autocomplete routes](web/controllers/autocomplete/routes.go) serve
+editor fragments and the JSON user picker. Run
+`go test ./web/controllers/autocomplete` to check format negotiation.
+
 For the bot API, follow [bots.Register](web/controllers/bots/routes.go)
 to [MessagesController](web/controllers/bots/messages_controller.go) or
 [BoostsController](web/controllers/bots/boosts_controller.go). Both embed

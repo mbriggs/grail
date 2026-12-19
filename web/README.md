@@ -524,7 +524,7 @@ one integer. Route parameters and form fields stay separate.
 Dispatch parses the query once before controller filters. Invalid escapes,
 unescaped semicolons, invalid UTF-8 and NUL bytes return HTTP 400. Treat
 `c.Query` as read-only. It is nil for an empty query. To build a next-page
-link, [copy the values](../examples/campfire/web/mentions.go) before calling
+link, [copy the values](../examples/campfire/web/controllers/autocomplete/users_controller.go) before calling
 `Set`. Plain HTTP handlers still choose how to parse the query.
 
 Return `c.Redirect("/products"), nil` for a local redirect. The default

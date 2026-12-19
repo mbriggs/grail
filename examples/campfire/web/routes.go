@@ -22,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/authentication"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/autocomplete"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
@@ -59,10 +60,7 @@ func (r routes) register(base PageController, public *http.ServeMux) (web.Routes
 	search := root.Resources(searchResource, "id", searchActions)
 	search.Collection("DELETE", clearSearches, searchActions.Custom("Clear"))
 
-	suggestions := root.Scope(suggestionScope)
-	suggestions.Collection("GET", suggestUsers, UserSuggestions{base, ""}.actions().Index)
-	suggestions.Collection("GET", suggestUsers+".json", UserSuggestions{base, web.JSON}.actions().Index)
-	suggestions.Resources(suggestEmojis, "id", EmojiSuggestions{base}.actions())
+	autocomplete.Register(root, app)
 
 	// Rooms and messages
 	scoped := RoomScoped{PageController: base}
@@ -238,22 +236,11 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 }
 
 const (
-	searchResource  = "searches"
-	searchPath      = "/" + searchResource
-	clearSearches   = "clear"
-	suggestionScope = "autocompletable"
-	suggestUsers    = "users"
-	suggestEmojis   = "custom_emojis"
+	searchResource = "searches"
+	searchPath     = "/" + searchResource
+	clearSearches  = "clear"
 )
 
 func (ApplicationHelper) SearchesPath() string { return searchPath }
 
 func (*Searches) ClearSearchesPath() string { return searchPath + "/" + clearSearches }
-
-func (ApplicationHelper) UserSuggestionsPath() string {
-	return "/" + suggestionScope + "/" + suggestUsers
-}
-
-func (ApplicationHelper) EmojiSuggestionsPath() string {
-	return "/" + suggestionScope + "/" + suggestEmojis
-}

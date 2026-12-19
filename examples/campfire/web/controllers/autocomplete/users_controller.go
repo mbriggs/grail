@@ -1,9 +1,8 @@
-package web
+package autocomplete
 
 import (
 	"context"
 	"maps"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -13,33 +12,21 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type EmojiSuggestions struct{ PageController }
-
-func (c EmojiSuggestions) actions() web.Actions {
-	index := web.Page("emojis/suggestions", (*EmojiSuggestions).Index).WithoutLayout()
-	c.Views = loadViews(index)
-	return web.BindActions(c, web.Methods[*EmojiSuggestions]{Index: index.Run}, web.HTMLOnly)
-}
-
-func (c *EmojiSuggestions) Index(ctx context.Context) ([]chat.EmojiSuggestion, error) {
-	return chat.EmojiSuggestions(ctx, c.DB, c.Query.Get("filter"))
-}
-
-type UserSuggestions struct {
-	PageController
+type UsersController struct {
+	controllers.ApplicationController
 	format string
 }
 
-const mentionPrompt web.View[*UserSuggestions, []chat.Suggestion] = "mentions/index.html.grail"
+const mentionPrompt web.View[*UsersController, []chat.Suggestion] = "autocomplete/users/index.html.grail"
 
-func (c UserSuggestions) actions() web.Actions {
+func (c UsersController) actions() web.Actions {
 	if c.format != web.JSON {
-		c.Views = loadViews(mentionPrompt)
+		c.LoadViews(mentionPrompt)
 	}
-	return web.BindActions(c, web.Methods[*UserSuggestions]{Index: (*UserSuggestions).Index})
+	return web.BindActions(c, web.Methods[*UsersController]{Index: (*UsersController).Index})
 }
 
-func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
+func (c *UsersController) Index(ctx context.Context) (web.Response, error) {
 	format := c.format
 	if format == "" {
 		format = c.Negotiate(web.HTML, web.JSON)
@@ -73,8 +60,7 @@ func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
 	}
 	c.Header().Set("X-Total-Count", strconv.FormatInt(page.Total, 10))
 	if page.More {
-		next := make(url.Values)
-		maps.Copy(next, q)
+		next := maps.Clone(q)
 		next.Set("page", strconv.FormatInt(int64(number)+1, 10))
 		c.Header().Set("Link", "<"+c.AbsoluteURL(c.Request.URL.Path)+"?"+next.Encode()+`>; rel="next"`)
 	}
