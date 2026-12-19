@@ -62,10 +62,10 @@ func editAccess(ctx context.Context, db sqlite.DB, user, id int64, namespace str
 }
 
 type RoomPerson struct {
-	AvatarPath      string
-	ID              int64
-	Name            string
-	Selected, Fixed bool
+	AvatarPath, Title string
+	ID                int64
+	Name              string
+	Selected, Fixed   bool
 }
 
 // roomPeople lists current members first. Only a new closed room fixes
@@ -79,22 +79,22 @@ func roomPeople(ctx context.Context, db sqlite.DB, viewer, room int64, kind stri
 	if err != nil {
 		return nil, err
 	}
-	query := "SELECT id,name,avatar_version,false FROM chat_directory ORDER BY lower(name),id"
+	query := "SELECT id,name,avatar_version,bio,false FROM chat_directory ORDER BY lower(name),id"
 	var args []any
 	switch {
 	case kind == Direct && room != 0:
 		// A ban or deactivation removes someone from the picker, but
 		// their existing pings still belong to the same participants.
-		query = `SELECT u.id,u.name,a.version,true
+		query = `SELECT u.id,u.name,a.version,CASE WHEN u.status='active' THEN u.bio END,true
  FROM memberships m JOIN users u ON u.id=m.user_id
  LEFT JOIN avatars a ON a.user_id=u.id
  WHERE m.room_id=? ORDER BY u.id`
 		args = []any{room}
 	case kind == Direct:
-		query = "SELECT id,name,avatar_version,false FROM chat_directory WHERE id<>? ORDER BY lower(name),id"
+		query = "SELECT id,name,avatar_version,bio,false FROM chat_directory WHERE id<>? ORDER BY lower(name),id"
 		args = []any{viewer}
 	case kind == Closed:
-		query = `SELECT u.id,u.name,u.avatar_version,m.user_id IS NOT NULL AS selected
+		query = `SELECT u.id,u.name,u.avatar_version,u.bio,m.user_id IS NOT NULL AS selected
  FROM chat_directory u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=?
  ORDER BY selected DESC,lower(u.name),u.id`
 		args = []any{room}
@@ -102,8 +102,12 @@ func roomPeople(ctx context.Context, db sqlite.DB, viewer, room int64, kind stri
 	people, err := sqlite.Collect(ctx, db, query, args, func(row sqlite.Row) (RoomPerson, error) {
 		var p RoomPerson
 		var version sql.NullInt64
-		if err := row.Scan(&p.ID, &p.Name, &version, &p.Selected); err != nil {
+		var bio sql.NullString
+		if err := row.Scan(&p.ID, &p.Name, &version, &bio, &p.Selected); err != nil {
 			return p, err
+		}
+		if bio.Valid {
+			p.Title = accounts.UserTitle(p.Name, bio.String)
 		}
 		p.Fixed = room == 0 && kind == Closed && p.ID == viewer
 		path, err := avatars.Path(p.ID, p.Name, version)

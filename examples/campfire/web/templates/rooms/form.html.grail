@@ -49,7 +49,7 @@
 			<section class="directs--edit margin-block-end">
 				{% for user in data.People %}
 					<div class="member flex flex-column gap fill-shade pad border-radius">
-						<figure class="avatar center" style="--avatar-border-radius: 10ch; --avatar-size: 10ch"><img src="{{ user.AvatarPath }}" alt="" loading="lazy"></figure>
+						<figure class="avatar center" style="--avatar-border-radius: 10ch; --avatar-size: 10ch">{% render "rooms/portrait", user %}</figure>
 						<strong>{{ user.Name }}</strong>
 					</div>
 				{% end %}

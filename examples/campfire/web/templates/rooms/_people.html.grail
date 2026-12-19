@@ -17,7 +17,7 @@
 		{% end %}
 		{% for user in data.People %}
 			<li data-person{% if user.Selected && data.Error == "" %} data-member{% end %} class="flex align-center gap margin-none">
-				<figure class="avatar flex-item-no-shrink" style="--avatar-size: 4ch"><img src="{{ user.AvatarPath }}" alt="" loading="lazy"></figure>
+				<figure class="avatar flex-item-no-shrink" style="--avatar-size: 4ch">{% render "rooms/portrait", user %}</figure>
 				<strong class="overflow-ellipsis">{{ user.Name }}</strong>
 				<hr class="separator" aria-hidden="true">
 				{% if data.Editable %}

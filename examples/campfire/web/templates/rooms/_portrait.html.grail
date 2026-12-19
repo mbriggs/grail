@@ -1,0 +1,7 @@
+{% if data.Title != "" %}
+	<a href="{{ view.UserPath(data.ID) }}" title="{{ data.Title }}" data-turbo-frame="_top">
+		<img src="{{ data.AvatarPath }}" alt="View profile for {{ data.Name }}" loading="lazy">
+	</a>
+{% else %}
+	<img src="{{ data.AvatarPath }}" alt="" loading="lazy">
+{% end %}

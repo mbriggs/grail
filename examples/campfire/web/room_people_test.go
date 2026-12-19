@@ -66,6 +66,9 @@ func TestBrowserRoomPeople(t *testing.T) {
 	for i := range 13 {
 		addPerson(t, db, fmt.Sprintf("Person %d", i), len(names)+i)
 	}
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET bio='Design & research' WHERE name='Mary Ann Lee'"); err != nil {
+		t.Fatal(err)
+	}
 	runRoomBrowser(t, db, "room-people", token)
 }
 
