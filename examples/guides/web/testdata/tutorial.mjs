@@ -92,6 +92,7 @@ ${low}
   }
   await page.goto(origin+"/guides/templates")
   const partial = await page.locator("article pre code").last().textContent()
+  await checkSessions(page,serve)
   assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
 }
 
@@ -143,5 +144,25 @@ async function checkValidation(page,serve) {
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("5",{exact:true}).waitFor()
+  })
+}
+
+async function checkSessions(page,serve) {
+  await page.goto(origin+"/guides/authentication")
+  const [install,filters]=await page.locator("article pre code").allTextContents()
+  run(shop,install)
+  await withShop(serve,async products=>{
+    await page.goto(products)
+    await page.getByLabel("Email address").waitFor()
+    assert.equal(new URL(page.url()).pathname,"/session/new")
+  })
+  const file=join(shop,"web/controllers/products_controller.go")
+  writeFileSync(file,readFileSync(file,"utf8")+"\n"+filters)
+  await withShop(serve,async products=>{
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText("Edit Product").click()
+    await page.getByLabel("Email address").waitFor()
+    assert.equal(new URL(page.url()).pathname,"/session/new")
   })
 }

@@ -34,6 +34,7 @@ var chapters = []struct{ section, name string }{
 	{"Web", "routing"},
 	{"Web", "templates"},
 	{"Web", "forms"},
+	{"Web", "authentication"},
 	{"Operations", "testing"},
 }
 

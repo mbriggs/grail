@@ -1,0 +1,45 @@
+# Require sign-in for edits
+
+Make the stock list public while keeping the create, edit and delete actions behind a session.
+
+## Install the session flow {#install}
+
+Stop the [shop](/guides/getting-started) server. Run this once from the SQLite shop directory. Start with a shop that has no users, sessions or job tables.
+
+```bash
+bin/grail generate authentication
+bin/grail generate install job
+bin/grail db:prepare
+go mod tidy
+go test ./...
+```
+
+The authentication generator adds session and password reset handlers. Reset delivery uses the job queue, so install its schema too. Reset links stay disabled until you configure a reset key. The generated tests create their own users. They never add a user to your development database.
+
+## Check the default {#default}
+
+Start `bin/grail server` again. Visit `/products` in a private window. The browser should take you to the sign-in page. Follow the session filter from `web/controllers/application_controller.go` to `requireAuthentication` in `sessions_controller.go`. It resumes the session and sets the current user ID before the product action runs.
+
+A plain handler mounted directly on the router never passes through this controller. Give it its own access policy.
+
+## Publish the catalog {#public-reads}
+
+For this shop, assume anyone may read product names and stock levels. Add this method to `web/controllers/products_controller.go`. The file already imports the web package.
+
+```go
+func (*ProductsController) Filters() web.Filters[*ProductsController] {
+	return web.Filters[*ProductsController]{
+		{Skip: "session", Only: []string{"Index", "Show"}},
+	}
+}
+```
+
+Restart the server. Now open `/products` and select the mug. Both pages load. Choose **Edit Product** and the browser should still ask you to sign in. New actions inherit the session requirement unless you add another exception.
+
+Skipping the session filter also skips the current user lookup. A public action cannot assume that the user ID is set, even when the browser has a session cookie.
+
+## Decide who can write {#authorization}
+
+The generated shop lets every signed-in user edit every product. If sellers should edit only their own products, scope each lookup and write to the current seller. Hiding an edit link alone leaves the route accessible.
+
+Registration belongs to the application. Decide how you invite the first seller before sharing this shop. The generated session pages do not provide a registration form.
