@@ -18,6 +18,12 @@ function connect() {
     }
   }
 
+  // The marker only saves a repeat POST. Registration can succeed even
+  // when the browser blocks storage or the origin is out of space.
+  function rememberSync() {
+    try { localStorage.setItem(marker, pushSession) } catch {}
+  }
+
   async function register(subscription) {
     const {endpoint, keys} = subscription.toJSON()
     const response = await fetch(subscriptions, {
@@ -36,10 +42,12 @@ function connect() {
     const subscription = await registration?.pushManager?.getSubscription()
     if (!subscription) return
     ready()
-    if (localStorage.getItem(marker) === pushSession) return
+    try {
+      if (localStorage.getItem(marker) === pushSession) return
+    } catch { /* Resync without the marker. */ }
     const status = await register(subscription)
     // A refusal during resync leaves the existing browser subscription alone.
-    if (status === 200 || status === 422) localStorage.setItem(marker, pushSession)
+    if (status === 200 || status === 422) rememberSync()
   }
 
   function explain(title, text, settings = false) {
@@ -69,7 +77,7 @@ function connect() {
     if (status === 422) await subscription.unsubscribe()
     if (status !== 200) throw new Error("Registration failed")
     ready()
-    localStorage.setItem(marker, pushSession)
+    rememberSync()
   }
 
   bell?.addEventListener("click", async () => {

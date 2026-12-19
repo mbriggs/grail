@@ -63,8 +63,13 @@ try {
   assert.equal(await page.evaluate(() => window.unsubscribed), true)
   await dialog.getByRole("button").click()
   status = 200
+  // Running out of local storage cannot undo an accepted registration.
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError") }
+  })
   await bell.click()
   await page.getByRole("button",{name:"Notifying about @ mentions"}).waitFor()
+  assert.equal(await dialog.isVisible(), false)
   assert.deepEqual(await page.evaluate(() => window.options), {userVisibleOnly:true,applicationServerKey:key})
 
   // Drive the installed worker without contacting a push provider.
@@ -140,11 +145,14 @@ try {
   await page.setExtraHTTPHeaders({})
   // An existing subscription can resolve before Turbo upgrades the frame.
   await page.addInitScript(() => {
+    Storage.prototype.getItem = () => { throw new DOMException("blocked", "SecurityError") }
     PushManager.prototype.getSubscription = async () => ({
       toJSON() { return {endpoint:"https://web.push.apple.com/abc",keys:{p256dh:"abc",auth:"xyz"}} }
     })
   })
+  const synced = page.waitForResponse(r => r.url() === url+"/users/me/push_subscriptions" && r.request().method() === "POST")
   await page.reload()
+  assert.equal((await synced).status(), 200)
   await page.getByRole("button",{name:"Notifying about @ mentions"}).waitFor()
 } finally {
   await browser.close()
