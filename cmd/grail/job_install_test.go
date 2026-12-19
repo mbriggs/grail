@@ -18,11 +18,26 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/migrate"
 )
+
+func postgresInstaller(t *testing.T, db *pgxpool.Pool) (cli, func(...string)) {
+	t.Helper()
+	app := cli{dir: t.TempDir(), env: map[string]string{
+		"DATABASE_URL": db.Config().ConnString(), "GRAIL_ENV": "test", "GRAIL_SQLITE_PATH": "",
+	}}
+	return app, func(args ...string) {
+		t.Helper()
+		if err := app.run(t.Context(), args); err != nil {
+			t.Fatal(args, err)
+		}
+	}
+}
 
 // Start with a genuinely fresh database in both cases. Rolling back the
 // current schema would let a leftover function mask an install dependency.
@@ -32,18 +47,12 @@ func TestQueueInstall(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			db := testdb.Postgres(t)
-			app := cli{dir: t.TempDir(), env: map[string]string{
-				"DATABASE_URL": db.Config().ConnString(), "GRAIL_ENV": "test", "GRAIL_SQLITE_PATH": "",
-			}}
+			app, run := postgresInstaller(t, db)
 			check := func(err error) {
 				t.Helper()
 				if err != nil {
 					t.Fatal(err)
 				}
-			}
-			run := func(args ...string) {
-				t.Helper()
-				check(app.run(ctx, args))
 			}
 			dir := app.path("db/migrate")
 			scripts, err := fs.Glob(job.Migrations(), "*.sql")
@@ -160,13 +169,7 @@ func TestMailboxInstall(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t)
-	app := cli{dir: t.TempDir(), env: map[string]string{"DATABASE_URL": db.Config().ConnString(), "GRAIL_ENV": "test", "GRAIL_SQLITE_PATH": ""}}
-	run := func(args ...string) {
-		t.Helper()
-		if err := app.run(ctx, args); err != nil {
-			t.Fatal(args, err)
-		}
-	}
+	app, run := postgresInstaller(t, db)
 	run("g", "install", "job", "mailbox")
 	run("db:migrate")
 	raw := []byte("To: shop@example.org\r\n\r\nHi")
@@ -192,5 +195,57 @@ func TestMailboxInstall(t *testing.T) {
 	run("db:migrate")
 	if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || !fresh {
 		t.Fatal(fresh, err)
+	}
+}
+
+// A shop with jobs and inbound mail adds caching and broadcasts after
+// copying the counters migration directly. Existing counters must survive.
+func TestStorePackageReinstall(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t)
+	app, run := postgresInstaller(t, db)
+	dir := app.path("db/migrate")
+	if err := os.CopyFS(dir, os.DirFS("../../examples/store/db/migrate")); err != nil {
+		t.Fatal(err)
+	}
+	sql, err := fs.ReadFile(cache.Migrations(), "001_create_counters.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "20261201000130_create_counters.sql"), sql, 0644); err != nil {
+		t.Fatal(err)
+	}
+	run("db:migrate")
+	store := cache.Postgres{DB: db}
+	checkCount := func(want int64) {
+		t.Helper()
+		if got, err := store.Increment(ctx, "orders", time.Hour); err != nil || got != want {
+			t.Fatalf("orders = %d, want %d, err %v", got, want, err)
+		}
+	}
+	checkCount(1)
+	run("g", "install", "cache", "cable")
+	run("db:migrate")
+	if err := store.Set(ctx, "latest", []byte("order"), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	events := cable.Postgres{DB: db}
+	if pos, err := events.Broadcast(ctx, "orders", []byte("created")); err != nil || pos != 1 {
+		t.Fatal(pos, err)
+	}
+	before := migrationContents(t, dir)
+	run("g", "install", "cable", "job", "cache", "mailbox")
+	if !maps.Equal(before, migrationContents(t, dir)) {
+		t.Fatal("reinstall changed the shop migration history")
+	}
+	run("db:check")
+	run("db:migrate")
+	checkCount(2)
+	if got, ok, err := store.Get(ctx, "latest"); err != nil || !ok || string(got) != "order" {
+		t.Fatal(got, ok, err)
+	}
+	if rows, err := events.Read(ctx, "orders", 0, 1); err != nil || len(rows) != 1 || string(rows[0].Payload) != "created" {
+		t.Fatal(rows, err)
 	}
 }

@@ -564,6 +564,7 @@ github.com/mbriggs/grail/cmd/grail.TestInstallPackageConflict
 github.com/mbriggs/grail/cmd/grail.TestPackageInstallTimestampLimit
 github.com/mbriggs/grail/migrate.TestCopyPackages
 github.com/mbriggs/grail/cmd/grail.TestJobReinstall
+github.com/mbriggs/grail/cmd/grail.TestStorePackageReinstall
 github.com/mbriggs/grail/cmd/grail.TestSQLiteReinstall
 github.com/mbriggs/grail/cmd/grail.TestSQLiteStoreRecords
 github.com/mbriggs/grail/mailer.TestRecipientMigration

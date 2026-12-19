@@ -258,7 +258,7 @@ func checkInstallLimit(t *testing.T, args []string, extra int) {
 
 func BenchmarkJobReinstall(b *testing.B) {
 	b.Run("postgres", func(b *testing.B) {
-		benchmarkJobReinstall(b, "../../internal/campfirepg/db/migrate", job.Migrations())
+		benchmarkJobReinstall(b, "../../examples/store/db/migrate", job.Migrations())
 	})
 	b.Run("sqlite", func(b *testing.B) {
 		benchmarkJobReinstall(b, "../../examples/campfire/db/migrate", sqlitejob.Migrations())

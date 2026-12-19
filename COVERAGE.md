@@ -4017,6 +4017,13 @@ payload once and the next poll found no work. The overlay was temporary.
 [D22](DECISIONS.md#d22-ship-one-pre-release-job-schema) allows a fresh
 database for the pre-release cutover. The [current installer](job/README.md#postgresql-jobs) requires a fresh database for this cutover.
 
+[Stockroom](cmd/grail/job_install_test.go) also starts with an unscoped
+counter migration and a live PostgreSQL counter. Adding cache and cable,
+then reinstalling all four packages in a different order, preserved every
+filename and byte, the counter, a cached value and a broadcast. Ignoring
+the unscoped migration produced a duplicate name on the next migrate.
+The PostgreSQL reinstall benchmark now uses Stockroom's history.
+
 Permanent regressions cover Stockroom restore, [repeat installs on PostgreSQL
 and SQLite](cmd/grail/install_test.go) and [name conflicts late in a
 package](migrate/boundary_test.go). Before the copy fix, a conflict on
