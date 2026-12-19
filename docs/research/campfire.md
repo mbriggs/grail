@@ -583,3 +583,19 @@ Simulated browser input cannot establish phone keyboard or native sharing
 behavior, real microphone capture or Safari playback. Live push delivery,
 offsite backup durability and provider reconciliation also require separate
 operational evidence.
+
+### Firefox media recheck
+
+With the Playwright browser path and module set locally, run
+
+```sh
+ONCE_MEDIA_BROWSER=firefox go test -count=1 -v ./examples/campfire/web \
+  -run '^TestBrowser(MessageMedia|VoiceNotes)$|^TestBrowserMessageFiles$/^upload_and_manage$'
+```
+
+Upload and management passed. MP3 playback and voice playback timed
+out after eight seconds in `media.mjs` and `voice.mjs`. A plain Firefox
+audio element playing the same generated MP3 from a data URL also
+stalled at readyState 1, including when seeking directly to one second.
+That test used no Grail server or application script. The cause remains
+open. Chromium and WebKit results cannot establish Firefox playback.
