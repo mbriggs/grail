@@ -17,12 +17,34 @@ try {
       }
     }
   })
+  await page.addInitScript(() => {
+    const query = matchMedia.bind(window)
+    window.matchMedia = name => name === "(display-mode: standalone)" ? {matches: !!localStorage.installed} : query(name)
+    const get = navigator.serviceWorker.getRegistration.bind(navigator.serviceWorker)
+    if (!sessionStorage.checked) {
+      sessionStorage.checked = "1"
+      const gate = new Promise(resolve => { window.finishCheck = resolve })
+      navigator.serviceWorker.getRegistration = async (...args) => {
+        await gate
+        return get(...args)
+      }
+    }
+  })
   await page.goto(url + "/rooms/1")
+  const icon = page.locator("#subscribe img:visible")
+  assert.equal(await icon.getAttribute("src"), "/assets/notification-bell-loading.svg")
+  await icon.evaluate(img => img.decode())
+  await page.evaluate(() => window.finishCheck())
+  await page.waitForSelector("#subscribe.btn--pulsing")
+  assert.equal(await icon.getAttribute("src"), "/assets/notification-bell-alert.svg")
+  await icon.evaluate(img => img.decode())
+  assert.ok(await page.locator("#subscribe").evaluate(el => el.getAnimations().some(a => a.animationName === "pulsing-outline")))
   const bell = page.getByRole("button",{name:"Notification settings for this room"})
   const dialog = page.getByRole("dialog")
   const workerReady = page.context().waitForEvent("serviceworker")
   await bell.click()
   const worker = await workerReady
+  assert.equal(await page.locator("#subscribe.btn--pulsing").count(), 0)
   await dialog.waitFor()
   assert.equal(await dialog.locator("h2").innerText(),"This browser can’t get notifications")
   assert.match(await dialog.innerText(),/Use another browser/)
@@ -81,12 +103,20 @@ try {
   assert.deepEqual(clicks,["closed",["navigate",url+"/rooms/1"],"closed",["open",url+"/rooms/2"],"closed"])
 
   await page.reload()
+  await page.waitForSelector('#subscribe img[src$="bell-alert.svg"]:visible')
+  assert.equal(await page.locator("#subscribe.btn--pulsing").count(), 0)
+  await page.evaluate(() => { localStorage.installed = "yes" })
+  await page.reload()
+  await page.waitForSelector("#subscribe.btn--pulsing")
   await page.evaluate(() => Object.defineProperty(Notification,"permission",{value:"denied"}))
   await bell.click()
   await dialog.waitFor()
   assert.equal(await dialog.locator("h2").innerText(),"Notifications aren’t allowed")
   await dialog.getByText("Check your Chrome settings").click()
   assert.match(await dialog.innerText(), /Site settings/)
+  await page.reload()
+  await page.waitForSelector('#subscribe img[src$="bell-alert.svg"]:visible')
+  assert.equal(await page.locator("#subscribe.btn--pulsing").count(), 0)
   // An existing subscription can resolve before Turbo upgrades the frame.
   await page.addInitScript(() => {
     PushManager.prototype.getSubscription = async () => ({

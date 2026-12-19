@@ -7,7 +7,7 @@
 	{% if view.PushKey != "" %}
 		<turbo-frame class="involvement" id="involvement_room_{{ data.ID }}" data-src="{{ view.InvolvementPath(data.ID) }}">
 			<button class="btn btn--icon" id="subscribe" data-key="{{ view.PushKey }}" aria-label="Notification settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">
-				<img alt="" width="20" height="20" src="/assets/notification-bell-nothing.svg">
+				<img alt="" width="20" height="20" src="/assets/notification-bell-loading.svg">
 			</button>
 		</turbo-frame>
 		<dialog id="notification-help" aria-labelledby="notification-title">

@@ -196,6 +196,11 @@
   --btn-padding: 0;
 }
 
+@keyframes pulsing-outline {
+  0%  { outline-width: 0; }
+  33% { outline-width: 4px; }
+}
+
 .btn--pulsing {
   animation: pulsing-outline 2s infinite both;
   outline: 0 solid var(--color-alert);

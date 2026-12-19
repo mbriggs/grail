@@ -580,6 +580,8 @@ run `go run ./cmd/generate-secrets --push-only "$HOME/campfire-push.env"`.
 Keep an existing pair when moving from Once so subscriptions stay valid.
 Run `go run ./cmd/worker check` to verify the pair. On localhost or
 HTTPS, click the bell to grant notification permission and subscribe.
+The bell pulses until the first click. The browser and installed app
+remember that click separately.
 Without a key, the bell changes the saved preference directly. The
 service worker handles incoming notifications and room links. Set the same
 `VAPID_PUBLIC_KEY` in the worker with its matching base64url
@@ -1070,6 +1072,7 @@ bin/rails test test/system/{message_id_spoofing,reconnecting,catching_up_after_a
 bin/rails test test/system/sending_messages_test.rb:68:88
 bin/rails test test/system/{sharing_files,uploading_files}_test.rb test/controllers/messages_controller_test.rb:86
 bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
+bundle exec ruby -Itest ../grail/examples/campfire/testdata/grail_bell_test.rb
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages.rb
 RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages.rb
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb

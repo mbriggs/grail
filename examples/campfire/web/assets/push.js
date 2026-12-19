@@ -7,6 +7,8 @@ function connect() {
   if (!script) return
   const {pushSession, token} = script.dataset
   const bell = document.getElementById("subscribe")
+  const seen = matchMedia("(display-mode: standalone)").matches ?
+    "notifications-pwa-first-run-seen" : "notifications-first-run-seen"
   const supported = navigator.serviceWorker && window.Notification
 
   function ready() {
@@ -71,6 +73,8 @@ function connect() {
   }
 
   bell?.addEventListener("click", async () => {
+    bell.classList.remove("btn--pulsing")
+    document.cookie = `${seen}=true; Path=/; Max-Age=630720000; SameSite=Lax`
     bell.disabled = true
     try {
       await enable()
@@ -89,6 +93,10 @@ function connect() {
 
   sync().catch(() => {
     // Keep the subscription intact. A later page load can try again.
+  }).finally(() => {
+    if (!bell?.isConnected || bell.closest("turbo-frame").hasAttribute("src")) return
+    bell.querySelector("img").src = "/assets/notification-bell-alert.svg"
+    if (!document.cookie.split("; ").includes(seen + "=true")) bell.classList.add("btn--pulsing")
   })
 }
 
