@@ -509,7 +509,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
       if (response.redirected) return location.reload()
       if (!response.ok) throw new Error("Sidebar unavailable")
       const body = parser.parseFromString(await response.text(), "text/html")
-      list = ["ping-list", "shared-rooms"].map(id => body.getElementById(id))
+      list = ["ping-list", "shared-rooms", "sidebar-avatar"].map(id => body.getElementById(id))
       if (list.includes(null)) throw new Error("Incomplete sidebar")
       // Apply the browser's locale before mounting the shared rooms.
       const shared = body.getElementById("shared-rooms")
@@ -521,7 +521,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
     }
     if (current !== revision) return
     // Keep the scroll container and the picker mounted across broadcasts.
-    for (const section of list) rooms.querySelector("#" + section.id).replaceWith(section)
+    for (const section of list) rooms.closest("aside").querySelector("#" + section.id).replaceWith(section)
     const unread = rooms.querySelectorAll(".unread").length
     menu.setAttribute("aria-label", unread ? "Room menu, unread messages" : "Room menu")
     updateBadge(unread).catch(error => console.warn("Updating room badge", error))

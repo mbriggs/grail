@@ -95,7 +95,8 @@ main a { color: inherit }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-#room-menu footer { display: flex; flex-wrap: wrap; margin-top: auto; gap: .75rem }
+#room-menu footer { display: flex; align-items: center; flex-wrap: wrap; margin-top: auto; gap: .75rem }
+img#sidebar-avatar { display: block; border-radius: 50%; object-fit: cover }
 #menu-toggle { display: none }
 @media (width >= 40em) {
   .room-header { top: calc(1rem + env(safe-area-inset-top)); left: calc(2vw + .625rem + env(safe-area-inset-left)) }

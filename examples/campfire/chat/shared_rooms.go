@@ -69,6 +69,7 @@ const roomAccess = `
  JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 
 type Sidebar struct {
+	AvatarPath      string
 	Directs, Shared []SidebarRoom
 	Pings           []Ping
 }
@@ -129,6 +130,8 @@ func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) 
 			if p.room.Valid {
 				id := p.room.Int64
 				members[id] = append(members[id], p.Ping)
+			} else if p.ID == viewer {
+				sidebar.AvatarPath = p.AvatarPath
 			} else {
 				sidebar.Pings = append(sidebar.Pings, p.Ping)
 			}
@@ -150,8 +153,8 @@ type sidebarPerson struct {
 	room sql.NullInt64
 }
 
-// Count the viewer towards Once's suggestion limit, but show their
-// portrait only in a self ping. NULL room IDs mark suggestions.
+// Keep the viewer's settings portrait separate from suggestions and
+// self pings. Fetch all three from the same snapshot.
 func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPerson, error) {
 	return sqlite.Collect(ctx, db, `WITH participants AS (
  SELECT mine.room_id,other.user_id FROM memberships mine
@@ -165,6 +168,7 @@ func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPe
  SELECT room_id,user_id FROM participants WHERE user_id<>?1 OR room_id NOT IN
    (SELECT room_id FROM participants WHERE user_id<>?1)
  UNION ALL SELECT NULL,id FROM suggestions
+ UNION ALL SELECT NULL,?1
 )
 SELECT p.room_id,u.id,u.name,`+accounts.AvatarFields+`
  FROM users u JOIN users viewer ON viewer.id=?1 AND viewer.status='active'`+accounts.AvatarJoins+`

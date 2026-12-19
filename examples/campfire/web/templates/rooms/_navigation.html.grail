@@ -22,8 +22,10 @@
 	{% end %}
 	<footer>
 		<a href="{{ view.PeoplePath() }}">People</a>
-		<a href="{{ view.ProfilePath() }}" style="view-transition-name: avatar-{{ view.UserID }}">Edit profile</a>
-		<a href="{{ view.EditAccountPath() }}" style="view-transition-name: account-settings">Invite people</a>
+		<a href="{{ view.ProfilePath() }}" aria-label="Edit profile" style="view-transition-name: avatar-{{ view.UserID }}"><span id="sidebar-avatar">Edit profile</span></a>
+		<a class="btn btn--icon" href="{{ view.EditAccountPath() }}" aria-label="Account Settings">
+			<img src="/assets/settings.svg" width="20" height="20" alt="" style="view-transition-name: account-settings">
+		</a>
 	</footer>
 </aside>
 <script type="module" src="/assets/room.js"></script>

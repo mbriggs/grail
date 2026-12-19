@@ -98,6 +98,11 @@ func TestSidebarParticipants(t *testing.T) {
 	if err != nil || len(sidebar.Directs) != len(labels) {
 		t.Fatal(sidebar, err)
 	}
+	for _, p := range sidebar.Pings {
+		if p.ID == 1 {
+			t.Fatal("viewer appeared in ping suggestions")
+		}
+	}
 	for _, room := range sidebar.Directs {
 		n := rooms[room.ID]
 		if room.Label() != labels[n] || len(room.Portraits()) != min(4, max(1, n)) {
@@ -107,6 +112,9 @@ func TestSidebarParticipants(t *testing.T) {
 			want := ids[i]
 			if n == 0 {
 				want = 1
+				if p.AvatarPath != sidebar.AvatarPath {
+					t.Fatal("self ping and settings show different portraits")
+				}
 			}
 			if p.ID != want || p.AvatarPath == "" {
 				t.Fatalf("group of %d: portrait %d = %+v", n, i, p)

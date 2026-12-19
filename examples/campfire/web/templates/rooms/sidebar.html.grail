@@ -11,6 +11,7 @@
 		</section>
 	{% end %}
 </div>
+<img id="sidebar-avatar" src="{{ data.AvatarPath }}" alt="" width="48" height="48">
 <div id="shared-rooms">
 	{% for room in data.Shared %}{% render "rooms/room", room %}{% end %}
 </div>
