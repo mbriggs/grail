@@ -332,6 +332,52 @@ func TestMessageAdministration(t *testing.T) {
 	}
 }
 
+func TestMessageRemovalStream(t *testing.T) {
+	db, admin, author := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	log := cable.SQLite{DB: db}
+	const path = "/rooms/1/messages"
+	writer := signedIn(t, app, author)
+	for _, actor := range []struct{ name, token string }{{"author", author}, {"admin", admin}} {
+		t.Run(actor.name, func(t *testing.T) {
+			writer.Post(path, url.Values{
+				"authenticity_token": {webtest.Token(t, writer.Get("/rooms/1", 200))},
+				"message[body]":      {"Remove me"},
+			}, 303)
+			post, err := chat.Messages.Sole(ctx, db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := log.Head(ctx, chat.Topic(1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := signedIn(t, app, actor.token)
+			target := fmt.Sprintf("%s/%d", path, post.ID)
+			req := webtest.Form(t, "DELETE", target, url.Values{
+				"authenticity_token": {webtest.Token(t, client.Get("/rooms/1", 200))},
+			})
+			req.Header.Set("Accept", "text/vnd.turbo-stream.html")
+			reply := client.Do(req, 200)
+			want := fmt.Sprintf(`<turbo-stream action="remove" target="message_%d"></turbo-stream>`, post.ID)
+			if reply.Header().Get("Content-Type") != "text/vnd.turbo-stream.html; charset=utf-8" || strings.TrimSpace(reply.Body.String()) != want {
+				t.Fatal(reply.Header(), reply.Body.String())
+			}
+			events, err := log.Read(ctx, chat.Topic(1), before, 2)
+			if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, reply.Body.Bytes()) {
+				t.Fatalf("expected one matching removal broadcast, got %v: %v", events, err)
+			}
+			if exists, err := chat.Messages.Exists(ctx, db); err != nil || exists {
+				t.Fatalf("message survived removal: %v", err)
+			}
+		})
+	}
+}
+
 func TestSidebarIdentity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

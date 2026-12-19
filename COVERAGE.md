@@ -6008,6 +6008,11 @@ before D133. TestAlertRetry now maps to unread delivery. Ignoring the
 sidebar batch error failed [TestMessageCreation](examples/campfire/chat/creation_test.go).
 The flash checks still run separately.
 
+Rails passed 57 message model, controller and cache cases (340 assertions).
+All 40 mapped tests passed under race. [TestMessageRemovalStream](examples/campfire/web/messages_test.go)
+checks the author and administrator each receive exactly the removal sent
+to the room. Dropping only the HTTP body failed both cases.
+
 The 15 worker, recovery and persistence fixtures and their counterparts
 passed under race. Rails room counts and user mail ran 19 cases with 98
 assertions. Keep trigger repair in Campfire (D118) and verification link

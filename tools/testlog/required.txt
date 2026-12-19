@@ -780,6 +780,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestProfileEmailConflict
 github.com/mbriggs/grail/examples/campfire/web.TestProfileSections
 github.com/mbriggs/grail/examples/campfire/web.TestProfileStaging
 github.com/mbriggs/grail/examples/campfire/web.TestMessageAdministration
+github.com/mbriggs/grail/examples/campfire/web.TestMessageRemovalStream
 github.com/mbriggs/grail/examples/campfire/web.TestMessageEditFrame
 github.com/mbriggs/grail/examples/campfire/web.TestUnreadableMessage
 github.com/mbriggs/grail/examples/campfire/web.TestMessageEditRollback
