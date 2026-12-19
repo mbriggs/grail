@@ -7521,9 +7521,11 @@ live after the first switch in Chromium.
 Once’s profile and avatar suites plus a live upload probe passed 29 tests
 and 143 assertions. Both apps save the photo independently. Once lost an
 unsaved bio on redirect. Grail refreshes only the avatar frame.
-TestBrowserCampfire checks an invalid replacement, a draft bio, save and
-removal. TestProfileCredentials checks malformed scalar fields alongside
-a file and single-use notices. At 390 and 1280 CSS pixels the camera and
+TestBrowserCampfire checks that only the avatar field travels with the
+upload, draft edits survive rejection and removal, and reload restores
+the saved bio. TestBrowserLogin checks that a rejected password change
+clears both password fields. TestBrowserAppearance checks each user's
+name in the title. At 390 and 1280 CSS pixels the camera and
 portrait match Once’s circular controls. The fixtures and themes differ.
 
 ### Campfire profile memberships

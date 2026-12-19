@@ -141,6 +141,21 @@ try {
   assert.equal(await editor.getByLabel("Name",{exact:true}).getAttribute("data-1p-ignore"),"true")
   const bio = editor.getByLabel("Bio",{exact:true})
   const original = await bio.inputValue()
+  await bio.fill("Discard this edit")
+  const current = editor.getByLabel("Current password")
+  const replacement = editor.getByLabel("New password")
+  await current.fill("incorrect challenge")
+  await replacement.fill("unsaved replacement")
+  await editor.getByRole("button",{name:"Save profile"}).click()
+  await editor.getByRole("alert").filter({hasText:"That isn't your current password."}).waitFor()
+  assert.equal(await bio.inputValue(),original)
+  for (const field of [current,replacement]) {
+    assert.equal(await field.getAttribute("type"),"password")
+    assert.equal(await field.getAttribute("value"),null)
+    assert.equal(await field.inputValue(),"")
+  }
+  assert.doesNotMatch(await editor.content(),/incorrect challenge|unsaved replacement/)
+
   await bio.fill("Stale edit")
   await recovery.goto(profile)
   await recovery.getByRole("button",{name:"Log out"}).click()

@@ -29,6 +29,7 @@ try {
     assert.deepEqual(controls,{selected:[["color_scheme",choice]], cleared:[], posted:false})
   }
   await page.goto(profile)
+  assert.equal(await page.title(),"Ada")
   const forms = await page.evaluate(() => Array.from(document.forms, form => new FormData(form).getAll("authenticity_token")))
   assert.ok(forms.length >= 3 && forms[0][0])
   for (const tokens of forms) assert.deepEqual(tokens,[forms[0][0]])
@@ -101,6 +102,7 @@ try {
   assert.equal((await composer.innerText()).trim(), "")
   assert.deepEqual(errors, [])
   await page.goto(profile)
+  assert.equal(await page.title(),"<em>Kevin</em>")
   await check("dark","dark")
   await page.evaluate(() => {
     document.cookie = "color_scheme=unknown; path=/"

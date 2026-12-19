@@ -8,7 +8,8 @@ internal/campfirepg.TestBrowserDirects examples/campfire/web.TestBrowserGroupPin
 internal/campfirepg.TestBrowserClosedRoomFilter examples/campfire/web.TestBrowserRoomPeople
 internal/campfirepg.TestBrowserSettings examples/campfire/web.TestBrowserAccountSettings
 internal/campfirepg.TestBrowserReturnAfterLogin examples/campfire/web.TestBrowserLogin
-internal/campfirepg.TestBrowserPasswordReset examples/campfire/web.TestBrowserLogin
+# Rails separates avatar uploads from credential edits. Check both forms.
+internal/campfirepg.TestBrowserPasswordReset examples/campfire/web.TestBrowserLogin examples/campfire/web.TestBrowserCampfire examples/campfire/web.TestProfileCredentials
 internal/campfirepg.TestBrowserEmoji examples/campfire/web.TestBrowserCampfire examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserBoostPrompt
 internal/campfirepg.TestBrowserSending examples/campfire/web.TestBrowserDelivery examples/campfire/web.TestBrowserComposer
 internal/campfirepg.TestBrowserComposer examples/campfire/web.TestBrowserComposer
