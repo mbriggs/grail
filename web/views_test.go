@@ -434,3 +434,34 @@ func TestPageInFrame(t *testing.T) {
 	check("b", []string{"item_1"}, false)
 	check("b", nil, true)
 }
+
+func TestTurboResponses(t *testing.T) {
+	const entry web.View[catalogHelper, renderValue] = "error.html.grail"
+	const prefix = `<turbo-stream action="replace" target="errors"><template>`
+	const suffix = `</template></turbo-stream>`
+	files := fstest.MapFS{string(entry): {Data: []byte(prefix + "{{ data.Text() }}" + suffix)}}
+	views, err := web.LoadViews(files, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []int{200, 422, 500} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Length", "1")
+		err := web.Dispatch(w, httptest.NewRequest("POST", "/", nil), web.Controller{Views: views}, func(c *web.Controller, _ context.Context) (web.Response, error) {
+			if status == 200 {
+				return web.RenderTurboStream([]byte(prefix+"A&amp;B"+suffix), status), nil
+			}
+			return web.RenderTurboView(c, entry, renderValue{Fail: status == 500}, status), nil
+		})
+		if status == 500 {
+			if err == nil || w.Body.Len() != 0 || w.Header().Get("Content-Type") != "" {
+				t.Fatal("failed template leaked a response", err, w.Body, w.Header())
+			}
+			continue
+		}
+		if err != nil || w.Code != status || w.Header().Get("Content-Type") != "text/vnd.turbo-stream.html; charset=utf-8" ||
+			w.Header().Get("Content-Length") == "1" || w.Body.String() != prefix+"A&amp;B"+suffix {
+			t.Fatal(err, w.Code, w.Header(), w.Body)
+		}
+	}
+}

@@ -906,6 +906,7 @@ github.com/mbriggs/grail/examples/sqlite.TestCatalogSnapshot
 github.com/mbriggs/grail/examples/campfire/web.TestAvatarVariants
 github.com/mbriggs/grail/examples/campfire/web.TestPortrait
 github.com/mbriggs/grail/web.TestBoundRenderer
+github.com/mbriggs/grail/web.TestTurboResponses
 github.com/mbriggs/grail/params.TestJSONObject
 github.com/mbriggs/grail/examples/campfire/web.TestPushSubscriptions
 github.com/mbriggs/grail/examples/campfire/accounts.TestPushRegistration

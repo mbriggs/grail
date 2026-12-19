@@ -136,6 +136,32 @@ func Renderer[H ~struct{}, D any](snapshot *ViewSnapshot, entry View[H, D]) func
 	}
 }
 
+// RenderTurboView stages a standalone Turbo Stream template using the
+// request's pinned views. As with Renderer, the helper must be stateless.
+func RenderTurboView[H ~struct{}, D any](c controller, entry View[H, D], data D, status int) Response {
+	snapshot := c.ViewSnapshot()
+	return func(w http.ResponseWriter) error {
+		turboHeader(w, status)
+		return entry.Execute(w, snapshot, H{}, data)
+	}
+}
+
+// RenderTurboStream returns already rendered Turbo Stream HTML, for example
+// the same bytes published in a transaction. Only pass trusted markup.
+func RenderTurboStream(body []byte, status int) Response {
+	return func(w http.ResponseWriter) error {
+		turboHeader(w, status)
+		_, err := w.Write(body)
+		return err
+	}
+}
+
+func turboHeader(w http.ResponseWriter, status int) {
+	w.Header().Del("Content-Length")
+	w.Header().Set("Content-Type", TurboStream+"; charset=utf-8")
+	w.WriteHeader(status)
+}
+
 // RenderView responds with a registered HTML entry. The entry fixes the
 // controller and data types even when the action can also redirect.
 func RenderView[C controller, D any](c C, entry View[C, D], data D, status int) Response {

@@ -271,7 +271,7 @@ func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response,
 func (c *Messages) unavailable() web.Response {
 	const notice = "This room was deleted or you no longer have access."
 	if c.format == web.TurboStream {
-		return c.streamError(missingRoomStream, notice, 404)
+		return web.RenderTurboView(c, missingRoomStream, notice, 404)
 	}
 	return web.RenderView(c, missingRoom, notice, 404)
 }
@@ -309,11 +309,7 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 	if err != nil || c.format == web.HTML {
 		return permissionResult(html, err)
 	}
-	return func(w http.ResponseWriter) error {
-		w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
-		_, err := w.Write(payload)
-		return err
-	}, nil
+	return web.RenderTurboStream(payload, http.StatusOK), nil
 }
 
 func historyCursor(q url.Values, h *chat.History) bool {

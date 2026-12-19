@@ -3581,6 +3581,16 @@ and replaces one method with one function at equal framework size.
 Generated code and SQL stay unchanged. [Measurements and checks](COVERAGE.md#bound-renderers)
 cover the two applications.
 
+When a controller answers a Turbo submission, the same distinction
+matters. `RenderTurboView` renders a typed entry into the staged response.
+`RenderTurboStream` sends trusted bytes already rendered for broadcast.
+A second render could disagree with the committed update. These two
+functions keep media handling out of three Campfire files and remove
+12 application lines at a cost of 26 framework lines. They share the
+existing response buffer and add no routing, SQL or generation step.
+Campfire and a generated shop exercised both paths under race. Returning
+ordinary HTML failed [TestTurboResponses](web/views_test.go).
+
 ### D132. Admit API uploads after authorization
 
 Rails Campfire reads the attachment from parameters parsed by Rack and

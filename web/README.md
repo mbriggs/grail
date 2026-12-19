@@ -1068,7 +1068,13 @@ route like `/files/{id}`, a dot in the ID has no special meaning.
 An absent header selects the first offer. An empty header, no offers
 or no acceptable match returns the empty string. Health keeps its HTML
 fallback for liveness checks. Campfire offers `web.TurboStream` alongside
-HTML for message changes.
+HTML for message changes. For a Turbo request, return a registered
+standalone view with an empty helper struct, for example
+`return web.RenderTurboView(c, invalidPrice, message, 422), nil`.
+The view uses the request’s template snapshot. If a transaction already
+rendered the stream for broadcast, return the same trusted HTML with
+`return web.RenderTurboStream(payload, 200), nil`. Both responses stage
+the status, Turbo media type and body until the filters succeed.
 
 For each offer, exact types take priority over type wildcards and then
 `*/*`. With `text/html;q=0, */*;q=1`, only JSON and CSV remain eligible
