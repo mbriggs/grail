@@ -141,8 +141,6 @@ when the answer changes. Include the cost of a follow-up edit, even if
 each individual file is short. Repeat the comparison across the finished
 application after cutover.
 
-- [ ] Revisit route declarations alongside link generation. Trace a change
-  to a room URL through browser links, bot commands and pagination.
 - [ ] When the editor tools land, verify the committed tree-sitter corpus
   covers both bare and block partials without input, as [grail lint](../cmd/grail/lint_test.go) does.
 - [ ] Compare keyboard visibility on a phone for both boost links and

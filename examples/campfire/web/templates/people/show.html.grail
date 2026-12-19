@@ -17,7 +17,7 @@
 		{% end %}
 		{% if !data.Banned && !data.Departed %}
 			<div class="pad-inline-double margin-inline margin-block-start">
-				{% render "shared/form", view.Submission("/rooms/directs", "POST") do %}
+				{% render "shared/form", view.Submission(view.DirectRoomsPath(), "POST") do %}
 					<button class="btn btn--reversed full-width txt-large" name="user_ids[]" value="{{ data.ID }}"><img src="/assets/messages.svg" alt="Message {{ data.Name }}"></button>
 				{% end %}
 			</div>

@@ -3,11 +3,11 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -83,10 +83,9 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 	if err != nil {
 		return webhookRequest{}, err
 	}
-	room := fmt.Sprintf("/rooms/%d", p.Room.ID)
-	p.Room.Path = room + "/" + bot.Key() + "/messages"
-	p.Room.APIPath = room + "/bot/messages"
-	p.Message.Path = fmt.Sprintf("%s/@%d", room, p.Message.ID)
+	p.Room.Path = paths.BotMessages(p.Room.ID, bot.Key())
+	p.Room.APIPath = paths.BotMessages(p.Room.ID, "bot")
+	p.Message.Path = paths.AtMessage(p.Room.ID, p.Message.ID)
 	bodies, err := messageBodies(ctx, db, p.Room.ID, []string{source}, "")
 	if err != nil {
 		return webhookRequest{}, err

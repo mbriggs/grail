@@ -17,19 +17,24 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/webpush"
 )
 
-const roomCollection web.Paths = "/rooms"
+const roomCollection web.Paths = "/" + paths.Rooms
 
-func (ApplicationHelper) RoomPath(id int64) string { return roomCollection.Show(id) }
+func (ApplicationHelper) RoomPath(id int64) string { return paths.Room(id) }
 
 func roomMessages(room int64) web.Paths {
-	return roomCollection.Nested(room, "messages")
+	return roomCollection.Nested(room, paths.Messages)
 }
+
+func (ApplicationHelper) DirectRoomsPath() string   { return string(roomPaths(chat.Direct)) }
+func (ApplicationHelper) NewDirectRoomPath() string { return roomPaths(chat.Direct).New() }
+func (ApplicationHelper) NewOpenRoomPath() string   { return roomPaths(chat.Open).New() }
 
 var roomSegments = map[string]string{chat.Open: "opens", chat.Closed: "closeds", chat.Direct: "directs"}
 
@@ -115,11 +120,11 @@ func (r routes) handler(base ApplicationController, public *http.ServeMux) http.
 
 	rooms := Rooms{base, r.streams}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Custom("Welcome"))
-	room := root.Resources("rooms", "room", rooms)
+	room := root.Resources(paths.Rooms, "room", rooms)
 	scoped := RoomScoped{ApplicationController: base}
 	room.Resource("involvement", Involvements{scoped}.actions())
 	root.Scope("messages/{message}").Resources("boosts", "id", Boosts{ApplicationController: base}.actions())
-	messages := room.Resources("messages", "id", Messages{RoomScoped: scoped}.actions())
+	messages := room.Resources(paths.Messages, "id", Messages{RoomScoped: scoped}.actions())
 	messages.Resource("attachment", web.BindActions(Attachments{scoped}, web.Methods[*Attachments]{Show: (*Attachments).Show}))
 	suggestions := root.Scope("autocompletable")
 	suggestions.Collection("GET", "users", UserSuggestions{base, ""}.actions().Index)
@@ -127,7 +132,7 @@ func (r routes) handler(base ApplicationController, public *http.ServeMux) http.
 	suggestions.Resources("custom_emojis", "id", EmojiSuggestions{base}.actions())
 	// Journey checks nested messages before the overlapping room namespaces.
 	anchor := room.PrefixedMember("GET", "@{message}", rooms.Show)
-	shared := web.NewRoutes(http.NewServeMux()).Scope("rooms")
+	shared := web.NewRoutes(http.NewServeMux()).Scope(paths.Rooms)
 	for _, kind := range []string{chat.Open, chat.Closed, chat.Direct} {
 		shared.Resources(roomSegments[kind], "id", RoomForms{base, kind}.actions())
 	}
@@ -202,8 +207,8 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: config.FileLimit, uploads: uploads}
 	boosts := BotBoosts{BotAccess: bots.BotAccess}
 	dynamic := http.NewServeMux()
-	web.NewRoutes(dynamic).Scope("rooms/{room}/{bot_key}").
-		Resources("messages", "message", bots.actions()).
+	web.NewRoutes(dynamic).Scope(paths.Rooms+"/{room}/{bot_key}").
+		Resources(paths.Messages, "message", bots.actions()).
 		Resources("boosts", "id", boosts.actions())
 	public.HandleFunc("GET /qr_code/{id}", qrCode)
 	public.Handle("GET /assets/{name}", static)
@@ -223,7 +228,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	regular := forms.Handler(browser)
 	// Journey matches message detail before the bot collection where
 	// {room}/messages/{id} and {room}/{bot_key}/messages intersect.
-	dynamic.Handle("GET /rooms/{room}/messages/messages", regular)
+	dynamic.Handle("GET /"+paths.Rooms+"/{room}/"+paths.Messages+"/"+paths.Messages, regular)
 	dynamic.Handle("/", regular)
 	// Only opaque exports bypass the form size limit. The action authenticates
 	// the administrator before reading the stream. Multipart keeps its cap.

@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
@@ -183,7 +184,7 @@ func (ApplicationHelper) UserTitle(name, bio string) string {
 }
 
 func (ApplicationHelper) Permalink(post chat.Post) string {
-	return roomCollection.Show(post.RoomID) + "/@" + strconv.FormatInt(post.ID, 10)
+	return paths.AtMessage(post.RoomID, post.ID)
 }
 
 func (ApplicationHelper) MessagePath(post chat.Post) string {

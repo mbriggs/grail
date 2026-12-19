@@ -8786,6 +8786,12 @@ two checks and the fixed creator through rejection and resubmission.
 Malformed UTF-8 and NUL remain 400 input errors. The live Once open,
 closed and direct controllers passed 24 tests with 98 assertions.
 
+Room links passed 16 race-enabled tests including four Chromium workflows.
+Rails ran 65 cases with 316 assertions. A Go overlay changed only
+`paths.Rooms` in production and updated expected URLs in tests. All six
+checks passed for precedence, bot history and posting, imported quotes,
+push and webhook delivery. Existing stored links were unchanged.
+
 TestRoomPatterns and grail_room_routes_test.rb replayed 21 common
 verb and path cases against Grail and Once Journey. TestRoomMethods
 checks the Allow union, including DELETE on shared-room members.

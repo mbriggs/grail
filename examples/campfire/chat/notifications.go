@@ -6,10 +6,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -106,7 +106,7 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 	}
 	n.Options.Icon = "/account/logo"
 	data := &n.Options.Data
-	data.Path = "/rooms/" + strconv.FormatInt(m.RoomID, 10)
+	data.Path = paths.Room(m.RoomID)
 	data.Room, data.At = m.RoomID, float64(m.CreatedAt)/1e6
 	return batch, nil
 }

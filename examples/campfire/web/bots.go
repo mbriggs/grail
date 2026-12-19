@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
@@ -47,9 +48,8 @@ func (c *Bots) Commands(id int64, key string) []command {
 	if !commandHost.MatchString(c.Request.Host) {
 		return nil
 	}
-	base := c.AbsoluteURL(roomCollection.Show(id) + "/")
-	path := base + key + "/messages"
-	api := base + "bot/messages"
+	path := c.AbsoluteURL(paths.BotMessages(id, key))
+	api := c.AbsoluteURL(paths.BotMessages(id, "bot"))
 	bearer := "curl -H 'Authorization: Bearer " + key + "' "
 	const message = "-d 'Hello!' "
 	const file = `-F "attachment=@/path/to/file" `

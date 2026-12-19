@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
@@ -76,7 +77,7 @@ func (c *BotMessages) history(page chat.BotPage, newer bool) web.Response {
 		if !c.byHeader {
 			key = strings.TrimSpace(c.key)
 		}
-		path := roomCollection.Show(c.Room.ID) + "/" + key + "/messages"
+		path := paths.BotMessages(c.Room.ID, key)
 		c.Header().Set("Link", fmt.Sprintf(`<%s?%s=%d>; rel="next"`, c.AbsoluteURL(path), param, id))
 	}
 	messages := make([]apiMessage, len(page.Posts))

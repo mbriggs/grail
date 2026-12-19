@@ -10,7 +10,7 @@
 				<button disabled>Start Ping</button>
 			</ping-people>
 			<a href="{{ data.Back }}" data-cancel>Cancel changes</a>
-			<a href="/rooms/directs/new?list=1">Choose from all people</a>
+			<a href="{{ view.NewDirectRoomPath() }}?list=1">Choose from all people</a>
 			<script type="module" src="/assets/ping.js"></script>
 		{% end %}
 	</turbo-frame>

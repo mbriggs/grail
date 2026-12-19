@@ -3,10 +3,10 @@
 <aside id="room-menu">
 	<link rel="stylesheet" href="/assets/ping.css">
 	<turbo-frame id="ping-picker" target="_top"></turbo-frame>
-	{% render "shared/form", view.Submission("/rooms/directs", "POST") do %}
+	{% render "shared/form", view.Submission(view.DirectRoomsPath(), "POST") do %}
 		<nav aria-label="Rooms" id="rooms">
 			<section id="pings" aria-label="Pings">
-				<a id="new-ping" href="/rooms/directs/new" data-turbo="true" data-turbo-frame="ping-picker" data-turbo-prefetch="false" aria-label="New Ping">
+				<a id="new-ping" href="{{ view.NewDirectRoomPath() }}" data-turbo="true" data-turbo-frame="ping-picker" data-turbo-prefetch="false" aria-label="New Ping">
 					<img src="/assets/messages-add.svg" width="20" height="20" alt="">
 					<span>Ping</span>
 				</a>
@@ -16,7 +16,7 @@
 		</nav>
 	{% end %}
 	{% if view.CanCreateRooms %}
-		<a href="/rooms/opens/new">New Chat Room</a>
+		<a href="{{ view.NewOpenRoomPath() }}">New Chat Room</a>
 	{% end %}
 	<footer>
 		<a href="/account/users">People</a>
