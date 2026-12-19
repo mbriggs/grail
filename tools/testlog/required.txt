@@ -1016,6 +1016,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestBotEdits
 github.com/mbriggs/grail/examples/campfire/web.TestBotEditPresentation
 github.com/mbriggs/grail/examples/campfire/web.TestBotBoosts
 github.com/mbriggs/grail/examples/campfire/web.TestBotRotationDuringPost
+github.com/mbriggs/grail/web.TestWithHealth
 github.com/mbriggs/grail/web.TestCustomCollectionFilters
 github.com/mbriggs/grail/examples/campfire/imports.TestExports
 github.com/mbriggs/grail/examples/campfire/imports.TestArchiveBounds

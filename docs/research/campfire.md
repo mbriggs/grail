@@ -420,22 +420,26 @@ six Chromium cases. Mounting attachments directly on rooms broke
 lost the anchor in `TestRoomPrecedence`. Bypassing the avatar session
 filter returned 200 where `TestProfilePortrait` expects a redirect.
 
+### Process health
+
+Rails routes `GET /up` to `Rails::HealthController` with optional JSON.
+Campfire and generated shops both built an outer mux with two probes
+and a fallback. [WithHealth](../../web/server.go) replaces five lines
+with one in each app. The caller still decides whether probes pass
+through proxy validation. Stockroom keeps its own routing.
+
+The wrapper adds ten framework lines and 27 test lines. Go 1.27.5 arm64
+archives for web and Campfire web grew 1,748 bytes combined. Build time
+was unmeasured. Before and after, HTML used 11 allocations (1,088 bytes),
+JSON 18 (1,472) and a fallback 404 used 16 (1,136), including the recorder.
+Probes work with a nil database. Rails passed four tests with 22 assertions.
+Both generated shops passed in Chromium. Accepting POST broke the web
+test. Dropping the JSON route returned 400 in Campfire’s proxy test.
+
 ## Verification across revisions
 
-At `2be81698`, full verification passed 1,052 required tests with a maximum
-CRAP of 29.2. Standalone passed 1,081 and external passed 1,107 including
-310 Campfire tests. All 49 fuzz targets passed. These runs predate the
-controller package split.
-
-At `243e64bd`, `bin/verify external` passed 1,107 required tests including
-310 Campfire tests. Full verification reported a maximum CRAP of 29.2
-and all 49 fuzz targets passed. The standalone run still reported eight
-failures, including incomplete generated app tests, a ten-minute timeout
-in chat and `TestTwoStoreRefresh`.
-
-At `f340fafd`, the standalone run passed 1,081 required tests and
-`bin/verify fuzz` passed 49 targets. The full run found no functions over
-the CRAP ceiling. `bin/verify external` remains unresolved with 43
-reported failures, including browser and migration deadlines, a ten-minute
-timeout during `TestReindexRecovery` and `SQLITE_BUSY` while setting up
-`TestSQLiteServiceContention`.
+At `ee51ac85`, full verification passed 1,057 required tests with a
+maximum CRAP of 29.2. Standalone passed 1,086 and external passed 1,112,
+including 310 Campfire tests and 71 Playwright cases. All 49 fuzz targets
+passed. This run supersedes earlier timeout and contention failures for
+that revision. It predates the final controller layout and route changes.

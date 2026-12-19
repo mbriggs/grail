@@ -77,6 +77,11 @@ Leave `http.Server.Addr` empty to use `GRAIL_ADDR` with `web.Serve` or
 `Addr` takes precedence, including over the address set by `grail server`.
 Use `127.0.0.1:0` for a free local port in a process test.
 
+Generated apps wrap the proxy handler with `web.WithHealth(handler)`.
+GET and HEAD requests to `/up` and `/up.json` can then reach the process
+without forwarded headers, cookies or a database connection. These
+probes report liveness. For a custom path, mount `web.Health` directly.
+
 ## Restrict page scripts
 
 Wrap the page handler with `web.ScriptPolicy{}.Handler(pages)` to block

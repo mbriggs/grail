@@ -79,6 +79,16 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown f
 	return err
 }
 
+// WithHealth serves GET and HEAD on /up and /up.json before next.
+// Wrap the proxy handler when local probes omit forwarded headers.
+func WithHealth(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /up", Health)
+	mux.HandleFunc("GET /up.json", Health)
+	mux.Handle("/", next)
+	return mux
+}
+
 // Health reports process liveness without querying external dependencies.
 func Health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

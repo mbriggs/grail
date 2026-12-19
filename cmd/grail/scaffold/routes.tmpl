@@ -24,9 +24,5 @@ func ServerHandler(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>,trusted stri
  if err!=nil{return nil,err}
  handler,err:=web.TrustProxies(routes,trusted)
  if err!=nil{return nil,err}
- root:=http.NewServeMux()
- root.HandleFunc("GET /up",web.Health)
- root.HandleFunc("GET /up.json",web.Health)
- root.Handle("/",handler)
- return root,nil
+ return web.WithHealth(handler),nil
 }

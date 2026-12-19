@@ -114,9 +114,5 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	root := http.NewServeMux()
-	root.HandleFunc("GET /up", web.Health)
-	root.HandleFunc("GET /up.json", web.Health)
-	root.Handle("/", handler)
-	return &Application{root, routes.Sockets}, nil
+	return &Application{web.WithHealth(handler), routes.Sockets}, nil
 }

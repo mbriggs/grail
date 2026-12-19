@@ -72,6 +72,33 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 	}
 }
 
+func TestWithHealth(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	handler := WithHealth(next)
+	for _, path := range []string{"/up", "/up.json"} {
+		for _, method := range []string{"GET", "HEAD", "POST", "DELETE"} {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+			want := http.StatusUnauthorized
+			if method == "GET" || method == "HEAD" {
+				want = http.StatusOK
+			}
+			if w.Code != want {
+				t.Errorf("%s %s returned %d, want %d", method, path, w.Code, want)
+			}
+		}
+	}
+	for _, path := range []string{"/up/", "/up.json/details", "/updates"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("GET %s bypassed next", path)
+		}
+	}
+}
+
 func TestHealth(t *testing.T) {
 	for accept, want := range map[string]string{"": "text/html", "application/json": "application/json", "application/jsonp": "text/html", "application/json;q=0": "text/html"} {
 		req := httptest.NewRequest("GET", "/up", nil)
