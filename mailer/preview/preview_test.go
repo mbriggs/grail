@@ -197,6 +197,11 @@ func TestBrowserInlinePreview(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/ticket", h)
+	index, err := preview.Index(map[string]mailer.Message{"Tea & coffee + milk": m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle("/mail", index)
 	mux.Handle("/", tracker)
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -208,5 +213,49 @@ func TestBrowserInlinePreview(t *testing.T) {
 	}
 	if requests.Load() != 0 {
 		t.Fatal("unexpected image requests", requests.Load())
+	}
+}
+
+func TestPreviewIndex(t *testing.T) {
+	const label = "Tea & <coffee> + milk"
+	messages := map[string]mailer.Message{
+		label:   ticket(t),
+		"plain": {Body: "plain only"},
+		"html":  {HTML: "<b>HTML only</b>"},
+	}
+	index, err := preview.Index(messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(messages)
+	w := serve(index, "GET", "/mail")
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, "Tea &amp; &lt;coffee&gt; &#43; milk") || strings.Contains(body, "Private headers") || strings.Contains(body, "blind@") || strings.Count(body, "<a ") != 4 {
+		t.Fatal(body)
+	}
+	if w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatal(w.Header())
+	}
+	for path, want := range map[string]string{
+		"/mail?message=plain": "plain only",
+		"/mail?message=html":  "HTML only",
+		"/mail?message=Tea+%26+%3Ccoffee%3E+%2B+milk&part=text/plain": "Ticket <img src=/plain>",
+	} {
+		if got := serve(index, "GET", path); got.Code != 200 || !strings.Contains(got.Body.String(), want) {
+			t.Error(path, got)
+		}
+	}
+	for _, path := range []string{"/mail?message=missing", "/mail?message=plain&part=text/html"} {
+		if serve(index, "GET", path).Code != 404 {
+			t.Error(path)
+		}
+	}
+	if serve(index, "HEAD", "/mail").Body.Len() != 0 || serve(index, "POST", "/mail").Code != 405 {
+		t.Error("unexpected preview method handling")
+	}
+	for _, invalid := range []map[string]mailer.Message{{"": ticket(t)}, {"bad": {Body: "\xff"}}} {
+		if h, err := preview.Index(invalid); h != nil || err == nil {
+			t.Fatal("accepted invalid index")
+		}
 	}
 }

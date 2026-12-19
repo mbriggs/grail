@@ -18,6 +18,14 @@ try {
   assert.match(plain.headers()["content-type"], /^text\/plain/)
   assert.equal(await plain.text(), "Ticket <img src=/plain>")
   assert.equal(await page.locator("img").count(), 0)
+  await page.goto(origin + "/mail")
+  assert.equal(await page.locator("li").count(), 1)
+  assert.match(await page.locator("li").textContent(), /Tea & coffee \+ milk/)
+  await page.getByRole("link", {name: "HTML"}).click()
+  assert.equal(await page.title(), "Ticket")
+  await page.goto(origin + "/mail")
+  await page.getByRole("link", {name: "Plain text"}).click()
+  assert.equal(await page.locator("body").textContent(), "Ticket <img src=/plain>")
 } finally {
   await browser.close()
 }

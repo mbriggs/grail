@@ -83,14 +83,15 @@ func (m RestockMailer) compose(event restock) (mailer.Message, error) {
 
 // Preview uses synthetic subscription data and never calls the provider.
 func (m RestockMailer) Preview() ([]byte, error) {
-	letter, err := m.preview()
+	letter, err := m.Sample()
 	if err != nil {
 		return nil, err
 	}
 	return letter.Encode(time.Now())
 }
 
-func (m RestockMailer) preview() (mailer.Message, error) {
+// Sample renders the same synthetic restock for the browser and MIME previews.
+func (m RestockMailer) Sample() (mailer.Message, error) {
 	e := restock{MessageID: "preview", ProductID: 1, Name: "Tea & coffee"}
 	e.Subscriber.Record = &Subscriber{Email: "reader@example.org", Token: "preview"}
 	return m.compose(e)

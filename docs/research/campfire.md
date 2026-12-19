@@ -193,3 +193,30 @@ complex worker URLs require repeating segment order or escaping rules.
 | Serve a download or a seek within it | `test/controllers/ranged_downloads_test.rb` checks serving directly and handing off to Thruster | Every app serving a file must handle partial GET and HEAD, invalid ranges and interrupted reads. Grail’s `storage.ServeDownload` handles them once. Campfire supplies a reader that checks room access and file identity between chunks. Its database holds the bytes, so there is no disk path to hand off. |
 | Share a file | `web_share_controller.js` probes the file with `canShare` and offers a second tap if the first expires. | `storage.ServeDownload` handles filenames and ranges for [Inventory](../../examples/sqlite/original.go) and [Campfire](../../examples/campfire/web/attachments.go). Only Campfire substitutes Share for Download in its installed phone layout. Its [menu and viewer](../../examples/campfire/web/assets/viewer.js) require both a share method and a positive file probe. With only the probe, the [browser test](../../examples/campfire/web/testdata/files.mjs) lost Download. Closing either surface cancels the transfer and discards the pending retry. |
 | Accept a new attachment format | `app/models/message/attachment.rb`, `app/jobs/message/transcode_video_job.rb` | `chat/files.go` owns original bytes and access. `chat/media.go` publishes derivatives and repairs old posts. Keep decoding and download rules in `storage`. As in `config/initializers/max_attachment_size.rb`, browser, bot and import limits come from one setting. Keep `internal/settings` separate from database startup so backup and password recovery can run without chat or valid delivery settings. |
+
+## Development mail previews
+
+Rails Campfire’s `test/mailers/previews` calls the two mailers with a
+real user and join code. Running all three through `ActionMailer::Preview.call`
+with fixtures produced six parts and sent no mail. Rails lists previews
+and serves the requested part in `Rails::MailersController`.
+
+[Campfire](../../examples/campfire/cmd/mailers/main.go) and
+[Stockroom](../../examples/store/cmd/mailers/main.go) supply sample data.
+The [index](../../mailer/preview/index.go) owns part selection and the
+loopback server. Both apps can omit route registration, listener setup
+and a second copy of the email layout. A new Campfire example pairs a
+template name with the same page builder the worker uses. Keeping those
+inputs explicit lets us use inert links without a database or signing key.
+As in D99 the browser sees bodies only. Stockroom separately supports
+MIME export.
+
+Chromium followed all eight links with empty process environments and
+loaded Campfire’s 192 px icon inline. Pointing the plain-text link at
+HTML broke the browser test. Importing the web package for that
+file grew the preview command’s race build from 44 to 96 MiB. Reading
+the icon from the example directory restored 44 MiB (warm build 2.0 s).
+The standalone commands add 41 lines across both apps. Shared preview
+code grew by 83 lines, with 78 additional test lines. No generated code
+or database statements changed. Allocations and cold build times remain
+unmeasured.

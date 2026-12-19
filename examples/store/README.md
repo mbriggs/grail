@@ -155,6 +155,10 @@ as private. The queue stores the text of errors returned by handlers.
 
 ### Preview and delivery
 
+Run `go run ./cmd/mailers` here and open the printed loopback URL to
+compare the HTML and plain-text versions of the sample restock email.
+It uses synthetic data and needs no database or mail service.
+
 From this directory run `go run . preview > restock.eml` to inspect a
 synthetic message without a database or a transport. The default worker
 [captures](../../mailer/deliveries/capture.go) both alternatives per job in PostgreSQL.

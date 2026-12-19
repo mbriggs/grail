@@ -117,8 +117,24 @@ preserving order within each group. Capture keeps the original order.
 
 ## Browser previews
 
-Mount a synthetic message in a development-only route. Import
-`github.com/mbriggs/grail/mailer/preview` in the development server.
+To inspect several messages without starting the application, put a small
+command in `cmd/mailers`. Import `github.com/mbriggs/grail/mailer/preview`
+and pass it synthetic messages rendered with the delivery templates.
+
+```go
+log.Fatal(preview.Serve(map[string]mailer.Message{
+    "welcome": welcome,
+    "password reset": reset,
+}))
+```
+
+Run `go run ./cmd/mailers` and open the printed loopback URL. Each entry
+links to its available HTML and plain-text bodies. Restart the command
+after editing a template. See [Campfire](../examples/campfire/cmd/mailers/main.go)
+and [Stockroom](../examples/store/cmd/mailers/main.go).
+
+For an existing development server, mount `preview.Index(messages)` on a
+single GET path, or use `preview.New` to show one message directly.
 
 ```go
 handler, err := preview.New(ticketReply)

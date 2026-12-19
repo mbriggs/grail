@@ -81,7 +81,7 @@ type body struct {
 	text string
 }
 
-func (b body) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func prepare(w http.ResponseWriter, r *http.Request) bool {
 	h := w.Header()
 	h.Set("Cache-Control", "private, no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -90,8 +90,16 @@ func (b body) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		h.Set("Allow", "GET, HEAD")
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return false
+	}
+	return true
+}
+
+func (b body) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !prepare(w, r) {
 		return
 	}
+	h := w.Header()
 	part := r.URL.Query().Get("part")
 	switch {
 	case b.doc != nil && (part == "" || part == "text/html"):

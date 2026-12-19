@@ -497,6 +497,7 @@ github.com/mbriggs/grail/mailer.TestConcurrentFileDelivery
 github.com/mbriggs/grail/mailer.TestTicketReply
 github.com/mbriggs/grail/mailer/preview.TestPreview
 github.com/mbriggs/grail/mailer/preview.TestPreviewParts
+github.com/mbriggs/grail/mailer/preview.TestPreviewIndex
 github.com/mbriggs/grail/mailer.TestSQLiteCapture
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryAck
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryMigration
@@ -727,6 +728,7 @@ github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailAddressChange
 github.com/mbriggs/grail/examples/campfire/accounts.TestDelayedAccountMail
 github.com/mbriggs/grail/examples/campfire/accounts.TestVerificationRecipient
 github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailLayout
+github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailPreviews
 github.com/mbriggs/grail/examples/campfire/web.TestVerifiedSignup
 github.com/mbriggs/grail/examples/campfire/accounts.TestProfilePartialUpdate
 github.com/mbriggs/grail/examples/campfire/accounts.TestProfileRotation

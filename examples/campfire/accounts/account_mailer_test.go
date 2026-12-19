@@ -349,3 +349,24 @@ func TestResetDeliveryChange(t *testing.T) {
 		})
 	}
 }
+
+func TestAccountMailPreviews(t *testing.T) {
+	messages, err := MailPreviews([]byte("sample icon"))
+	if err != nil || len(messages) != 3 {
+		t.Fatal(len(messages), err)
+	}
+	for action, path := range map[string]string{
+		"reset":              "/session/password_resets/preview",
+		"existing_account":   "/session/new?email_address=ada%40example.org",
+		"email_verification": "/join/demo?verification_token=preview",
+	} {
+		msg := messages[action]
+		if len(msg.Attachments) != 1 || !strings.Contains(string(msg.HTML), "cid:"+msg.Attachments[0].ContentID) {
+			t.Errorf("%s: missing inline logo", action)
+		}
+		url := "https://campfire.example" + path
+		if !strings.Contains(msg.Body, url) || !strings.Contains(string(msg.HTML), `href="`+url+`"`) || !strings.Contains(string(msg.HTML), `class="mail-panel"`) {
+			t.Errorf("%s: missing sample link or layout", action)
+		}
+	}
+}
