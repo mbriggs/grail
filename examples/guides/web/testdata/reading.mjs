@@ -30,6 +30,10 @@ export async function readSite(browser, origin) {
     if (blocks.length) examples.set(path,blocks)
     for (const width of [320,360,768,1280]) {
       await page.setViewportSize({width,height:800})
+      // Let the browser deliver resize and media query changes before the audit.
+      await page.waitForFunction(() => Array.from(document.querySelectorAll("pre")).every(block =>
+        (block.scrollWidth > block.clientWidth) === (block.tabIndex === 0) &&
+        block.previousElementSibling.querySelector("button").getAttribute("aria-pressed") === String(innerWidth <= 760)))
       assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),path+" at "+width)
       if (process.env.GRAIL_AXE && width===360) await checkAccessibility(page,path,"dark")
     }
@@ -57,7 +61,7 @@ export async function readSite(browser, origin) {
   const brand=page.getByRole("link",{name:"Grail",exact:true})
   for(const theme of ["dark","light","dark"]) {
     if(await page.locator("html").getAttribute("data-theme")!==theme) await page.locator("#theme").click()
-    for(const [container,art] of [[brand,"compact"],[page.locator(".figure"),"mark"]]) {
+    for(const [container,art] of [[brand,"display"],[page.locator(".figure"),"stacked-display"]]) {
       const logo=container.locator("img:visible")
       assert.equal(await logo.count(),1)
       assert.ok((await logo.getAttribute("src")).startsWith("/assets/"+art+"-"+theme+"-"))

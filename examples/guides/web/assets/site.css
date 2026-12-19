@@ -22,7 +22,7 @@ button:hover{background:var(--tint)}svg{fill:none;stroke:currentColor;stroke-wid
 header{border-bottom:1px solid var(--rule)}
 .bar,main,footer{width:min(92%,1320px);margin:auto}
 .bar,footer,.bar nav,.brand,.query,.pager,.codebar{display:flex;align-items:center}
-.bar{min-height:82px;gap:1rem}.brand{flex:none}
+.bar{min-height:82px;gap:1rem}.brand{flex:none}.brand img{width:clamp(8.25rem,16vw,10.3125rem);height:auto}
 .on-dark,[data-theme=dark] .on-light{display:none}
 [data-theme=dark] .on-dark{display:block}
 .bar a,footer a,.chapters a,aside a,details a,.row,.packages a,dialog a,.button{text-decoration:none;color:inherit}
@@ -39,11 +39,11 @@ h3{font-size:1.35rem}
 .lede{font-size:1.26rem;line-height:1.55;color:var(--muted);margin:1.2rem 0 2rem;max-width:58ch}
 .hero,.directory{max-width:1100px;margin:0 auto;padding:5vw 0}
 .hero{display:grid;grid-template-columns:1.4fr 1fr;gap:6%;align-items:center;border-bottom:1px solid var(--rule)}
-.hero h1{font-size:clamp(3.4rem,6.5vw,6rem);line-height:1.02;letter-spacing:-.056em}
+.hero h1{font-size:clamp(2.75rem,6vw,5rem);line-height:1.06;letter-spacing:-.035em}
 .hero .button{display:inline-block;background:var(--accent);color:var(--bg);padding:.8rem 1.3rem;border-radius:.5rem;font-weight:600}
 .hero .button:hover{background:var(--warm)}
-.figure{display:grid;place-items:center;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--bg) 0 43%,transparent 43%),repeating-radial-gradient(circle,var(--rule) 0 1px,transparent 1.8px 11px)}
-.figure img{width:33%;height:auto}
+.figure{display:grid;place-items:center}
+.figure img{width:88%;max-width:360px;height:auto}
 .directory h2{margin:0 0 2rem}
 .row{display:grid;grid-template-columns:18% 1fr 24px;align-items:baseline;gap:1rem;border-top:1px solid var(--rule);padding:1.6rem .5rem;color:var(--muted)}
 .row strong{display:block;font:700 1.55rem/1.2 var(--heading);color:var(--ink);letter-spacing:-.02em;margin-bottom:.35rem}
@@ -73,6 +73,7 @@ pre,.codebar{background:#062c22;color:#fcf9ed;border-radius:.7rem;padding:1.1rem
 .codebar button:focus-visible{outline-color:#f1c25d}
 .codebar + pre{margin:0 0 1.6rem;border-radius:0 0 .7rem .7rem}
 pre code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.91rem;background:none;padding:0;tab-size:4}
+@media(width > 760px){.codebar + pre code{white-space:pre}}
 .hljs-string,.hljs-built_in,.hljs-title{color:#9fe6c8}.hljs-keyword,.hljs-attribute,.hljs-number{color:#f1c25d}.hljs-comment{color:#bed1c4}
 .pager,footer{border-top:1px solid var(--rule);padding:1.7rem 0;gap:1rem;font-size:.9375rem}
 .pager{margin-top:4rem}.pager [rel=next],footer a:last-child{margin-left:auto}

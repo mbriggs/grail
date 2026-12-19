@@ -123,16 +123,15 @@ for (const code of document.querySelectorAll("pre code")) {
   sizes.observe(block)
   const wrap = document.createElement("button")
   wrap.textContent = "Wrap"
-  function wrapLines(enabled) {
-    code.style.whiteSpace = enabled ? "pre-wrap" : "pre"
-    wrap.setAttribute("aria-pressed", String(enabled))
-  }
-  const followWidth = () => wrapLines(narrow.matches)
+  // CSS follows the viewport until the reader chooses a wrapping mode.
+  const followWidth = () => wrap.setAttribute("aria-pressed", String(narrow.matches))
   followWidth()
   narrow.addEventListener("change", followWidth)
   wrap.onclick = () => {
     narrow.removeEventListener("change", followWidth)
-    wrapLines(wrap.getAttribute("aria-pressed") !== "true")
+    const enabled = getComputedStyle(code).whiteSpace === "pre"
+    code.style.whiteSpace = enabled ? "pre-wrap" : "pre"
+    wrap.setAttribute("aria-pressed", String(enabled))
     allowScrolling(block)
   }
   bar.append(wrap)
