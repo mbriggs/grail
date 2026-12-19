@@ -20,7 +20,6 @@ func (*FirstRuns) Filters() web.Filters[*FirstRuns] {
 	return web.Filters[*FirstRuns]{
 		{Skip: "session"},
 		{Before: (*FirstRuns).preventRepeats},
-		{Before: (*FirstRuns).userParams, Only: []string{"Create"}},
 	}
 }
 
@@ -33,5 +32,7 @@ func (c *FirstRuns) preventRepeats(ctx context.Context) (web.Response, error) {
 }
 
 func (c *FirstRuns) Create(ctx context.Context) (web.Response, error) {
-	return c.registered(accounts.SetUp(ctx, c.DB, c.input))
+	return c.register(func(input accounts.Registration) (string, error) {
+		return accounts.SetUp(ctx, c.DB, input)
+	})
 }

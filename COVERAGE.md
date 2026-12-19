@@ -5930,6 +5930,10 @@ the third request failed on memory, SQLite, PostgreSQL and sharded stores.
 Live Rails counter and Solid Cache expiry comparisons passed.
 
 All 47 Once helper tests passed.
+Both signup actions passed 12 race-enabled checks including two Chromium
+flows. Rails ran 58 cases with 250 assertions. Permitting submitted email
+on verified signup made TestVerifiedSignup fail on repeated addresses.
+
 The 29 Once setup, signup and invitation cases passed. With verification
 enabled, Grail reads the invite, branding and policy in one statement
 (previously three) and rechecks code and policy together at write time.

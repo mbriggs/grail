@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/report"
@@ -31,7 +30,6 @@ func (c Users) actions() web.Actions {
 func (*Users) Filters() web.Filters[*Users] {
 	return web.Filters[*Users]{
 		{Before: (*Users).verifyEmail},
-		{Before: (*Users).userParams, Only: []string{"Create"}},
 	}
 }
 
@@ -54,11 +52,9 @@ func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Users) Create(ctx context.Context) (web.Response, error) {
-	token, err := c.MailLinks.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, c.input)
-	if report.IsOnly(err, accounts.ErrRegistered) {
-		return web.RedirectTo("/session/new?email_address="+url.QueryEscape(c.input.Email), 302), nil
-	}
-	return c.registered(token, err)
+	return c.register(func(input accounts.Registration) (string, error) {
+		return c.MailLinks.Join(ctx, c.DB, c.Request.PathValue("code"), c.token, input)
+	})
 }
 
 func (c *Users) verifyEmail(context.Context) (web.Response, error) {

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"mime/multipart"
 	"net/url"
 
@@ -15,7 +14,6 @@ import (
 
 type Registration struct {
 	Access
-	input         accounts.Registration
 	VerifiedEmail string
 	token         string
 }
@@ -25,9 +23,13 @@ type registrationInput struct {
 	Photo *multipart.FileHeader `db:"avatar"`
 }
 
-var registrationFields = userFields[registrationInput]("name", "email_address", "password")
+var registrationFields = signupFields("email_address")
+var verifiedFields = signupFields()
 
-var verifiedFields = userFields[registrationInput]("name", "password")
+func signupFields(extra ...string) params.Selection[registrationInput] {
+	names := append([]string{"name", "password"}, extra...)
+	return userFields[registrationInput](names...)
+}
 
 func userFields[T any](names ...string) params.Selection[T] {
 	fields := []model.Attribute[T]{model.Field[T, *multipart.FileHeader]("avatar")}
@@ -45,7 +47,7 @@ func (c *Registration) FormPath() string {
 	return path
 }
 
-func (c *Registration) userParams(context.Context) (web.Response, error) {
+func (c *Registration) register(create func(accounts.Registration) (string, error)) (web.Response, error) {
 	fields := registrationFields
 	if c.VerifiedEmail != "" {
 		fields = verifiedFields
@@ -56,8 +58,23 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 		return c.redirectAlert(c.FormPath(), accounts.ErrRegistration.Error())
 	}
 
-	c.input = input.Registration
-	return c.avatar(input.Photo, &c.input.Avatar, c.FormPath())
+	if response, err := c.avatar(input.Photo, &input.Avatar, c.FormPath()); response != nil || err != nil {
+		return response, err
+	}
+	token, err := create(input.Registration)
+	if report.IsOnly(err, accounts.ErrRegistered) {
+		return web.RedirectTo("/session/new?email_address="+url.QueryEscape(input.Email), 302), nil
+	}
+	if report.IsOnly(err, accounts.ErrRegistration) {
+		return c.redirectAlert(c.FormPath(), err.Error())
+	}
+	if err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return web.RedirectTo("/", 302), nil
+	}
+	return c.transition(token, "/")
 }
 
 func (c *ApplicationController) avatar(file *multipart.FileHeader, dst *[]byte, target string) (web.Response, error) {
@@ -80,17 +97,4 @@ func (c *ApplicationController) avatar(file *multipart.FileHeader, dst *[]byte, 
 		return c.redirectAlert(target, invalid)
 	}
 	return nil, nil
-}
-
-func (c *Registration) registered(token string, err error) (web.Response, error) {
-	if report.IsOnly(err, accounts.ErrRegistration) {
-		return c.redirectAlert(c.FormPath(), err.Error())
-	}
-	if err != nil {
-		return nil, err
-	}
-	if token == "" {
-		return web.RedirectTo("/", 302), nil
-	}
-	return c.transition(token, "/")
 }
