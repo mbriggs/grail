@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net"
 	"net/http"
 	"net/netip"
 	"time"
@@ -26,12 +25,12 @@ func newProvider(public, private, contact string) (provider, error) {
 	if err != nil || sender.PublicKey() != key {
 		return provider{}, errors.New("VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY")
 	}
-	return provider{sender, net.DefaultResolver.LookupNetIP, sender.Send}, nil
+	return provider{sender: sender, send: sender.Send}, nil
 }
 
 type provider struct {
 	sender *webpush.Sender
-	lookup func(context.Context, string, string) ([]netip.Addr, error)
+	lookup accounts.LookupIP
 	send   func(*http.Request, netip.Addr) error
 }
 

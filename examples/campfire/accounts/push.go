@@ -5,12 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"net/netip"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/publichttp"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/webpush"
 )
 
 var ErrPushEndpoint = errors.New("invalid push subscription")
@@ -18,30 +17,15 @@ var ErrPushEndpoint = errors.New("invalid push subscription")
 type LookupIP func(context.Context, string, string) ([]netip.Addr, error)
 
 func (s PushSubscription) Resolve(ctx context.Context, lookup LookupIP) (netip.Addr, error) {
-	u, err := url.Parse(s.Endpoint)
-	if err != nil || u.Scheme != "https" || u.User != nil || strings.Contains(s.Endpoint, "#") || strings.HasSuffix(u.Host, ":") || (u.Port() != "" && u.Port() != "443") {
-		return netip.Addr{}, ErrPushEndpoint
+	providers := webpush.Providers{
+		Domains:  []string{"jmt17.google.com", "fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com", "notify.windows.com"},
+		Resolver: publichttp.Transport{LookupNetIP: lookup, Timeout: 5 * time.Second},
 	}
-	host := strings.ToLower(u.Hostname())
-	if !pushHost(host) {
-		return netip.Addr{}, ErrPushEndpoint
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	ip, err := (publichttp.Transport{LookupNetIP: lookup}).Resolve(ctx, host)
+	ip, err := providers.Resolve(ctx, s.Endpoint)
 	if err != nil {
 		return netip.Addr{}, ErrPushEndpoint
 	}
 	return ip, nil
-}
-
-func pushHost(host string) bool {
-	for _, service := range []string{"jmt17.google.com", "fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com", "notify.windows.com"} {
-		if host == service || strings.HasSuffix(host, "."+service) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s PushSubscription) Register(ctx context.Context, db *sql.DB, token string, lookup LookupIP) error {

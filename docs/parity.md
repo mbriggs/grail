@@ -80,7 +80,8 @@ status.
   are productized through `bin/grail db:backup NEW_FILE`. [Campfire](../examples/campfire/README.md#back-up-and-restore-a-running-installation)
   uses the same command as a generated SQLite shop for Once's `script/admin/prepare-backup`.
   Applications own retention and reconciliation of restored work.
-* [Web Push](../webpush/README.md) generates and validates VAPID keys.
+* [Web Push](../webpush/README.md) generates and validates VAPID keys
+  and resolves public addresses for application-selected providers.
   [Campfire](../examples/campfire/README.md) combines Once's `generate-secrets`
   and `create-vapid-key` in one command with a push-only option.
   Deployment secret storage remains application-owned.

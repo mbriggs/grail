@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -13,6 +14,21 @@ func publicAnswer(context.Context, string, string) ([]netip.Addr, error) {
 }
 
 func TestPushEndpoint(t *testing.T) {
+	t.Run("lookup budget", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			s := PushSubscription{Endpoint: "https://web.push.apple.com/device"}
+			start := time.Now()
+			_, err := s.Resolve(ctx, func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			})
+			if !errors.Is(err, ErrPushEndpoint) || time.Since(start) != 5*time.Second || ctx.Err() != nil {
+				t.Fatal(err, time.Since(start), ctx.Err())
+			}
+		})
+	})
 	ctx := t.Context()
 	for _, host := range []string{"jmt17.google.com", "fcm.googleapis.com", "Updates.Push.Services.Mozilla.com", "web.push.apple.com:443", "db.notify.windows.com"} {
 		s := PushSubscription{Endpoint: "https://" + host + "/receive"}

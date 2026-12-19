@@ -930,6 +930,8 @@ github.com/mbriggs/grail/examples/campfire/accounts.TestPushRevocation
 github.com/mbriggs/grail/webpush.TestWebPushVector
 github.com/mbriggs/grail/webpush.TestVAPIDKeys
 github.com/mbriggs/grail/webpush.TestSignedRequest
+github.com/mbriggs/grail/webpush.TestPushProviders
+github.com/mbriggs/grail/webpush.TestPushProviderDeadline
 github.com/mbriggs/grail/webpush.TestPinnedPush
 github.com/mbriggs/grail/webpush.TestPushBursts
 github.com/mbriggs/grail/webpush.TestPushLostReply

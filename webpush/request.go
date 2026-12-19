@@ -60,9 +60,9 @@ func (s *Sender) Request(ctx context.Context, endpoint, p256dh, auth string, pay
 	if s == nil || s.key == nil {
 		return nil, errors.New("webpush: missing signing key")
 	}
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Contains(endpoint, "#") {
-		return nil, errors.New("webpush: invalid endpoint")
+	u, err := parseEndpoint(endpoint)
+	if err != nil {
+		return nil, err
 	}
 	body, err := encrypt(p256dh, auth, payload)
 	if err != nil {

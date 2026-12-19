@@ -22,14 +22,20 @@ if err != nil {
 defer sender.CloseIdleConnections()
 ```
 
-Authorize each delivery against current account and device state. Resolve
-the HTTPS endpoint again, allow only trusted provider hosts and ports,
-and reject private and special-purpose addresses. Pass the approved
-`netip.Addr` and the browser’s subscription keys to the sender.
+List the push services your application accepts. Each entry permits that
+domain and its subdomains over HTTPS on port 443. An empty list accepts
+nothing. Call `Resolve` when registering a device, then repeat the lookup
+after authorizing each delivery against current account and device state.
+Use the returned public address for that delivery alone.
 
 ```go
+providers := webpush.Providers{Domains: []string{"web.push.apple.com", "fcm.googleapis.com"}}
 ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 defer cancel()
+ip, err := providers.Resolve(ctx, endpoint)
+if err != nil {
+    return err
+}
 req, err := sender.Request(ctx, endpoint, p256dh, auth, payload)
 if err != nil {
     return err

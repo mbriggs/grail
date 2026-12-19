@@ -3011,9 +3011,12 @@ package does not compile the encoder.
 Use [webpush](webpush/README.md) for Web Push encryption, VAPID and
 pinned HTTPS delivery. Once delegates those tasks to the web-push gem
 and WebPush::Connections. Grail uses the Go standard library. The
-application approves a fresh address on every send, chooses urgency
-and manages subscription expiry. The transport pools by IP and host,
-preserves TLS hostname checks and never follows redirects.
+application lists provider domains, chooses urgency and manages
+subscription expiry. Use `webpush.Providers.Resolve` at registration
+and before each send to enforce HTTPS, port 443, domain boundaries
+and public addresses. Pass that address to `Send` without another lookup.
+The transport pools by IP and host, preserves TLS hostname checks and
+never follows redirects.
 The worker closes idle connections on exit. As in Once's web-push
 3.1.0, only 410 signals expiry. A 404, rate limit or TLS failure
 cannot establish that the device unsubscribed. Expose HTTP status
@@ -3038,6 +3041,12 @@ worker adapter takes 54 lines including injectable DNS and delivery. There was n
 the replacement. A 300-byte preview took 16,519 B and 173 allocations
 per request on darwin/arm64, an invalid key 161 B and three allocations.
 Build and binary deltas remain unmeasured.
+
+Sharing provider checks removed 17 Campfire lines and added 54 library
+lines and 70 library test lines. No generator or SQL changes. With a
+fixed resolver, the median of three 300 ms runs went from 688 to 762 ns
+per accepted endpoint, both at 536 bytes and eight allocations. Build
+and binary impact remain unmeasured.
 
 ### D106. How should Grail fetch a pasted link?
 
