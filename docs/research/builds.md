@@ -206,22 +206,22 @@ the first room grant broke the registration rollback regression.
 
 ## Campfire cutover
 
-At `db497541` the PostgreSQL prototype and SQLite port have different
+At `2bd8d0a0` the PostgreSQL prototype and SQLite port have different
 scope. For example, imports and Open Graph account for 1,388 lines in
 the port. Compare the cost of working on each application. These totals
 cannot isolate a driver change or establish feature parity.
 
 | Measure | PostgreSQL prototype | SQLite port |
 | --- | ---: | ---: |
-| Handwritten production Go lines | 6,423 | 12,894 |
-| Of those, web package | 3,513 | 4,348 |
+| Handwritten production Go lines | 6,423 | 12,864 |
+| Of those, web package | 3,513 | 4,318 |
 | Generated record lines | 2,983 | 5,150 |
 | Other generated Go lines | 6 | 57 |
-| Chat compile median s (range) | 6.97 (6.74–7.06) | 7.56 (7.53–7.61) |
-| Chat archive MB / symbols | 213.42 / 397,896 | 228.10 / 440,984 |
-| Root executable MB / packages | 57.18 / 335 | 94.82 / 390 |
-| Warm edit through link median s (range) | 16.13 (15.44–16.95) | 16.85 (16.46–17.67) |
-| Peak process group RSS range GB | 2.86–2.90 | 2.97–3.01 |
+| Chat compile median s (range) | 7.85 (7.35–8.58) | 9.72 (8.73–10.81) |
+| Chat archive MB / symbols | 213.43 / 397,896 | 228.10 / 440,984 |
+| Root executable MB / packages | 57.28 / 335 | 94.98 / 390 |
+| Warm edit through link median s (range) | 16.26 (15.80–20.92) | 16.73 (16.29–17.72) |
+| Peak process group RSS range GB | 2.56–2.75 | 2.99–3.03 |
 
 Count tracked Go lines outside tests and testdata, including separate
 commands. The root executable excludes the port’s standalone worker.
@@ -232,14 +232,15 @@ templates in `go list -json`. The compiler reads warm
 dependencies, including the port’s separate accounts archive.
 
 Warm each application root with `go build -p=3 -o "$out" .`. Alternate
-the order of three build pairs. Use `-overlay` to insert four, five and
+the order of three build pairs. Use `-overlay` to add a revision comment after
+`package chat` to avoid cached builds from earlier trials. Insert four, five and
 six blank lines before the first function in chat’s `message.go`
 (prototype) or `messages.go` (port). This measures a source edit with
 unchanged signatures. Sample summed process group RSS every 80 ms plus
 `ps` overhead. Shared pages can count twice and short peaks can be missed.
-Units are decimal. The port’s chat archive grew 7% while the linked edit
-took about 4% longer. Tests were running concurrently. Account edits and
-cold builds remain unmeasured.
+Units are decimal. The port’s chat archive was 7% larger. The median
+edit took 0.47 seconds longer, within the variation between runs. Tests
+ran concurrently. Account edits and cold builds remain unmeasured.
 
 For 1, 20, 40 and 41 boosted messages, TestTimelineQueries traced nine
 PostgreSQL calls per room visit. [TestRoomQueries](../../examples/campfire/web/history_test.go)
