@@ -25,7 +25,7 @@ func roomRouter(t *testing.T, db *sql.DB) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return web.OrderedRoutes(routes{}.register(PageController{ApplicationController: controllers.ApplicationController{DB: db, Destination: destination, Files: files}}, http.NewServeMux()))
+	return web.OrderedRoutes(routes{}.register(controllers.ApplicationController{DB: db, Destination: destination, Files: files}, http.NewServeMux()))
 }
 
 func TestRoomPrecedence(t *testing.T) {

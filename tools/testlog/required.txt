@@ -750,7 +750,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestMessageRemovalStream
 github.com/mbriggs/grail/examples/campfire/web.TestMessageEditFrame
 github.com/mbriggs/grail/examples/campfire/web.TestUnreadableMessage
 github.com/mbriggs/grail/examples/campfire/web.TestMessageEditRollback
-github.com/mbriggs/grail/examples/campfire/web.TestTurboChangeRenderFailure
+github.com/mbriggs/grail/examples/campfire/web/controllers/messages.TestTurboChangeRenderFailure
 github.com/mbriggs/grail/examples/campfire/web.TestCustomEmoji
 github.com/mbriggs/grail/examples/campfire/web.TestEmojiPicker
 github.com/mbriggs/grail/examples/campfire/web.TestEmojiNameRace
@@ -775,11 +775,11 @@ github.com/mbriggs/grail/examples/campfire/chat.TestRoomGrantRollback
 github.com/mbriggs/grail/examples/campfire/chat.TestRoomMembershipRevision
 github.com/mbriggs/grail/examples/campfire/chat.TestMemberAccountStatus
 github.com/mbriggs/grail/examples/campfire/web.TestMessageCards
-github.com/mbriggs/grail/examples/campfire/web.TestSharedMessageViews
+github.com/mbriggs/grail/examples/campfire/web/controllers/messages.TestSharedMessageViews
 github.com/mbriggs/grail/examples/campfire/web.TestMessageSnapshot
-github.com/mbriggs/grail/examples/campfire/web.TestLateMessageCard
-github.com/mbriggs/grail/examples/campfire/web.TestDocumentHead
-github.com/mbriggs/grail/examples/campfire/web.TestTimelineDuringReload
+github.com/mbriggs/grail/examples/campfire/web/controllers/messages.TestLateMessageCard
+github.com/mbriggs/grail/examples/campfire/web/controllers/messages.TestDocumentHead
+github.com/mbriggs/grail/examples/campfire/web/controllers/messages.TestTimelineDuringReload
 github.com/mbriggs/grail/examples/campfire/web.TestMessageHistory
 github.com/mbriggs/grail/examples/campfire/web.TestTimelineAccess
 github.com/mbriggs/grail/examples/campfire/web.TestRoomQueries
@@ -1068,3 +1068,4 @@ github.com/mbriggs/grail/record/sqlite.TestJSONArgument
 github.com/mbriggs/grail/record/sqlite.TestPassiveCheckpoint
 github.com/mbriggs/grail/record/sqlite.TestCheckpointBackoff
 github.com/mbriggs/grail/record/sqlite.TestCheckpointProcess
+github.com/mbriggs/grail/examples/campfire/web/controllers/rooms.TestRoomTimelineInheritsSession

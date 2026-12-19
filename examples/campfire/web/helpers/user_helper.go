@@ -92,3 +92,5 @@ func (UserHelper) SidebarPath() string { return "/" + paths.Me + "/" + paths.Sid
 
 func (UserHelper) UserSuggestionsPath() string  { return "/" + paths.UserSuggestions }
 func (UserHelper) EmojiSuggestionsPath() string { return "/" + paths.EmojiSuggestions }
+
+func (UserHelper) SearchesPath() string { return "/" + paths.Searches }

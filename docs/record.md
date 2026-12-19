@@ -624,7 +624,7 @@ subscriptions. A serialized copy of the subscriber would miss an unsubscribe.
 
 | Operation | Source of authority | Input behavior |
 |---|---|---|
-| [Room edit](../examples/campfire/web/room_forms.go) | Route chooses the kind. The domain operation checks the actor and room inside the write transaction. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
+| [Room edit](../examples/campfire/web/controllers/rooms/room_forms_controller.go) | Route chooses the kind. The domain operation checks the actor and room inside the write transaction. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
 | [Profile edit](../examples/campfire/web/controllers/users/profiles_controller.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
 | [Profile display](../examples/campfire/chat/shared_rooms.go) | Viewer membership determines the rooms and whose name to exclude. | `RoomsForProfile` separates direct and shared rooms. Never persist those labels as a shared room name. |
 

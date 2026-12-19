@@ -1,4 +1,4 @@
-package web
+package messages
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
-	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
@@ -17,17 +16,10 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type editorPrompts struct {
-	RoomID   int64
-	HasEmoji bool
-}
-
-func (ApplicationHelper) Prompts(roomID int64, hasEmoji bool) editorPrompts {
-	return editorPrompts{roomID, hasEmoji}
-}
-
-type Messages struct {
-	RoomScoped
+type MessagesController struct {
+	controllers.RoomScopedController
+	helpers.MessageHelper
+	FileLimit chat.AttachmentLimit
 	ref       chat.MessageRef
 	format    string
 	EditError string
@@ -56,71 +48,43 @@ func readMessage(r *http.Request) (messageInput[*multipart.FileHeader], bool, er
 	return input, false, err
 }
 
-var messageCard = web.Fragment[helpers.MessageHelper, chat.Post]{Entry: "messages/_message.html.grail", Revision: "once/message/v1"}
-var messageCards = rendercache.New()
+var messageList = web.View[*MessagesController, []chat.Post]("messages/index.html.grail")
 
-func (c *PageController) MessageCards(posts []chat.Post) (template.HTML, error) {
-	return messageCard.Collection(c, messageCards, posts, chat.Post.PresentationKey)
-}
+const missingRoom web.View[*MessagesController, string] = "messages/unavailable.html.grail"
+const missingRoomStream web.View[helpers.MessageHelper, string] = "messages/unavailable_stream.html.grail"
 
-var messageList = web.View[*Messages, []chat.Post]("messages/index.html.grail")
-
-const missingRoom web.View[*Messages, string] = "messages/unavailable.html.grail"
-const missingRoomStream web.View[ApplicationHelper, string] = "messages/unavailable_stream.html.grail"
-
-func messageViews(entries ...web.ViewBinding) *web.ViewSet {
-	return loadViews(append(entries, helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost)...)
-}
-
-// MessageStreams binds the three room events to one template revision.
-type MessageStreams struct {
-	Append  chat.AppendPost
-	Replace chat.ReplacePost
-	Remove  chat.RemovePost
-}
-
-// LoadMessageStreams loads the same templates for jobs without a request.
-func LoadMessageStreams() MessageStreams {
-	snapshot := messageViews().Snapshot()
-	return MessageStreams{
-		Append:  web.Renderer(snapshot, helpers.AppendPost),
-		Replace: web.Renderer(snapshot, helpers.ReplacePost),
-		Remove:  web.Renderer(snapshot, helpers.RemovePost),
-	}
-}
-
-var editMessage = web.Page("messages/edit", (*Messages).editor).InFrame(func(detail chat.MessageDetail) string {
+var editMessage = web.Page("messages/edit", (*MessagesController).editor).InFrame(func(detail chat.MessageDetail) string {
 	return helpers.MessageHelper{}.EditMessageFrame(detail.Post.ID)
 })
 
-func (c Messages) actions() web.Actions {
+func (c MessagesController) actions() web.Actions {
 	c.Heading = "Message"
-	show := web.Page("messages/show", (*Messages).Show)
-	c.Views = messageViews(show, editMessage, messageList, messageCard, missingRoom, missingRoomStream)
-	return web.BindActions(c, web.Methods[*Messages]{
-		Index:   (*Messages).Index,
+	show := web.Page("messages/show", (*MessagesController).Show)
+	c.LoadViews(show, editMessage, messageList, helpers.MessageCard, missingRoom, missingRoomStream, helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost)
+	return web.BindActions(c, web.Methods[*MessagesController]{
+		Index:   (*MessagesController).Index,
 		Show:    show.Run,
-		Edit:    (*Messages).Edit,
-		Create:  (*Messages).Create,
-		Update:  (*Messages).Update,
-		Destroy: (*Messages).Destroy,
+		Edit:    (*MessagesController).Edit,
+		Create:  (*MessagesController).Create,
+		Update:  (*MessagesController).Update,
+		Destroy: (*MessagesController).Destroy,
 	})
 }
 
-func (*Messages) Filters() web.Filters[*Messages] {
-	return web.Filters[*Messages]{
-		{Before: (*Messages).setMessage, Except: []string{"Create", "Index"}},
-		{Before: (*Messages).negotiate},
+func (*MessagesController) Filters() web.Filters[*MessagesController] {
+	return web.Filters[*MessagesController]{
+		{Before: (*MessagesController).setMessage, Except: []string{"Create", "Index"}},
+		{Before: (*MessagesController).negotiate},
 	}
 }
 
-func (c *Messages) setMessage(context.Context) (web.Response, error) {
+func (c *MessagesController) setMessage(context.Context) (web.Response, error) {
 	id, err := web.ID(c.Request)
-	c.ref = chat.MessageRef{Host: c.Request.Host, Viewer: c.Viewer, Room: c.roomID, ID: id}
+	c.ref = chat.MessageRef{Host: c.Request.Host, Viewer: c.Viewer, Room: c.RoomID, ID: id}
 	return nil, err
 }
 
-func (c *Messages) negotiate(context.Context) (web.Response, error) {
+func (c *MessagesController) negotiate(context.Context) (web.Response, error) {
 	offers := []string{web.HTML, web.TurboStream}
 	switch c.Request.Method {
 	case "GET", "HEAD":
@@ -141,8 +105,8 @@ func (c *Messages) negotiate(context.Context) (web.Response, error) {
 	return nil, nil
 }
 
-func (c *Messages) Index(ctx context.Context) (web.Response, error) {
-	h := chat.History{Host: c.Request.Host, Room: c.roomID, Viewer: c.UserID}
+func (c *MessagesController) Index(ctx context.Context) (web.Response, error) {
+	h := chat.History{Host: c.Request.Host, Room: c.RoomID, Viewer: c.UserID}
 	if !controllers.HistoryCursor(c.Query, &h) {
 		return web.Head(400), nil
 	}
@@ -156,7 +120,7 @@ func (c *Messages) Index(ctx context.Context) (web.Response, error) {
 	return web.RenderPrivate(c, messageList, posts), nil
 }
 
-func (c *Messages) Show(ctx context.Context) (chat.MessageDetail, error) {
+func (c *MessagesController) Show(ctx context.Context) (chat.MessageDetail, error) {
 	detail, err := c.ref.Find(ctx, c.DB)
 	if err == chat.ErrBody && detail.Post.Unreadable {
 		return detail, nil
@@ -164,11 +128,11 @@ func (c *Messages) Show(ctx context.Context) (chat.MessageDetail, error) {
 	return detail, err
 }
 
-func (c *Messages) editor(ctx context.Context) (chat.MessageDetail, error) {
+func (c *MessagesController) editor(ctx context.Context) (chat.MessageDetail, error) {
 	return c.ref.Editor(ctx, c.DB)
 }
 
-func (c *Messages) Edit(ctx context.Context) (web.Response, error) {
+func (c *MessagesController) Edit(ctx context.Context) (web.Response, error) {
 	return controllers.PermissionResult(editMessage.Run(c, ctx))
 }
 
@@ -183,7 +147,7 @@ func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Re
 	return nil, nil
 }
 
-func (c *Messages) withDraft(ctx context.Context, save controllers.SaveDraft) (web.Response, error) {
+func (c *MessagesController) withDraft(ctx context.Context, save controllers.SaveDraft) (web.Response, error) {
 	r := c.Request
 	input, detach, err := readMessage(r)
 	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil && !detach {
@@ -205,7 +169,7 @@ func (c *Messages) withDraft(ctx context.Context, save controllers.SaveDraft) (w
 		return web.Head(400), nil
 	}
 	if r.Method == http.MethodPost {
-		member, err := chat.Member(ctx, c.DB, c.UserID, c.roomID)
+		member, err := chat.Member(ctx, c.DB, c.UserID, c.RoomID)
 		if err != nil {
 			return nil, err
 		}
@@ -216,20 +180,20 @@ func (c *Messages) withDraft(ctx context.Context, save controllers.SaveDraft) (w
 	return save.WithFile(ctx, draft, part, c.FileLimit)
 }
 
-func (c *Messages) Create(ctx context.Context) (web.Response, error) {
+func (c *MessagesController) Create(ctx context.Context) (web.Response, error) {
 	return c.withDraft(ctx, c.publish)
 }
 
-func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
+func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	draft.Host = c.Request.Host
-	payload, err := draft.Publish(ctx, c.DB, c.roomID, c.UserID, web.Renderer(c, helpers.AppendPost))
+	payload, err := draft.Publish(ctx, c.DB, c.RoomID, c.UserID, web.Renderer(c, helpers.AppendPost))
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
-	return c.respond(payload, err, c.Redirect(paths.Room(c.roomID)))
+	return c.respond(payload, err, c.Redirect(paths.Room(c.RoomID)))
 }
 
-func (c *Messages) unavailable() web.Response {
+func (c *MessagesController) unavailable() web.Response {
 	const notice = "This room was deleted or you no longer have access."
 	if c.format == web.TurboStream {
 		return web.RenderTurboView(c, missingRoomStream, notice, 404)
@@ -237,14 +201,14 @@ func (c *Messages) unavailable() web.Response {
 	return web.RenderView(c, missingRoom, notice, 404)
 }
 
-func (c *Messages) Update(ctx context.Context) (web.Response, error) {
+func (c *MessagesController) Update(ctx context.Context) (web.Response, error) {
 	if halt, err := authorizeEdit(ctx, c.DB, c.ref); err != nil || halt != nil {
 		return halt, err
 	}
 	return c.withDraft(ctx, c.replace)
 }
 
-func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
+func (c *MessagesController) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c, helpers.ReplacePost))
 	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
 		detail, err := c.editor(ctx)
@@ -255,15 +219,15 @@ func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response,
 		detail.Editor = draft.Body
 		return editMessage.Render(c, detail, http.StatusUnprocessableEntity), nil
 	}
-	return c.respond(payload, err, web.RedirectTo(helpers.RoomMessages(c.roomID).Show(c.ref.ID), 302))
+	return c.respond(payload, err, web.RedirectTo(helpers.RoomMessages(c.RoomID).Show(c.ref.ID), 302))
 }
 
-func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
+func (c *MessagesController) Destroy(ctx context.Context) (web.Response, error) {
 	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c, helpers.RemovePost))
-	return c.respond(payload, err, c.Redirect(paths.Room(c.roomID)))
+	return c.respond(payload, err, c.Redirect(paths.Room(c.RoomID)))
 }
 
-func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
+func (c *MessagesController) respond(payload []byte, err error, html web.Response) (web.Response, error) {
 	if report.IsOnly(err, chat.ErrBody) {
 		return web.Head(422), nil
 	}
@@ -271,4 +235,8 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 		return controllers.PermissionResult(html, err)
 	}
 	return web.RenderTurboStream(payload, http.StatusOK), nil
+}
+
+func (c *MessagesController) MessageCards(posts []chat.Post) (template.HTML, error) {
+	return helpers.RenderCards(c, helpers.MessageCard, posts)
 }

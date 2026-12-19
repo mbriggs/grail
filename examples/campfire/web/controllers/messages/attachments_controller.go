@@ -1,4 +1,4 @@
-package web
+package messages
 
 import (
 	"context"
@@ -6,23 +6,26 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
-type Attachments struct{ RoomScoped }
-
-func (c Attachments) actions() web.Actions {
-	return web.BindActions(c, web.Methods[*Attachments]{Show: web.WithID((*Attachments).Show)})
+type AttachmentsController struct {
+	controllers.RoomScopedController
 }
 
-func (c *Attachments) Show(ctx context.Context, id int64) (web.Response, error) {
+func (c AttachmentsController) actions() web.Actions {
+	return web.BindActions(c, web.Methods[*AttachmentsController]{Show: web.WithID((*AttachmentsController).Show)})
+}
+
+func (c *AttachmentsController) Show(ctx context.Context, id int64) (web.Response, error) {
 	query := c.Query
 	file := query.Get("file")
 	if query.Has("file") && (file == "" || len(query["file"]) != 1) {
 		return nil, sql.ErrNoRows
 	}
-	message := chat.MessageRef{Viewer: c.Viewer, Room: c.roomID, ID: id}
+	message := chat.MessageRef{Viewer: c.Viewer, Room: c.RoomID, ID: id}
 	ref := message.Attachment(file)
 	if query.Has("preview") {
 		data, err := ref.Preview(ctx, c.DB)

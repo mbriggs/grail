@@ -657,7 +657,7 @@ uses a [typed edit](examples/sqlite/products_test.go) without an HTTP form.
 
 [Campfire profiles](examples/campfire/web/controllers/users/profiles_controller.go) allow partial edits.
 Omission preserves a field, session identity determines the account, and
-credentials stay out of redisplay. [Room forms](examples/campfire/web/room_forms.go)
+credentials stay out of redisplay. [Room forms](examples/campfire/web/controllers/rooms/room_forms_controller.go)
 combine a scalar name with a separately parsed list of members. Repeating
 a member control is legitimate. Repeating a scalar name is ambiguous.
 

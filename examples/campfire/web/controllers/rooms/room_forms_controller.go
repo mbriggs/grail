@@ -1,4 +1,4 @@
-package web
+package rooms
 
 import (
 	"context"
@@ -14,43 +14,43 @@ import (
 )
 
 // The route supplies the room type. A form cannot promote a direct room.
-type RoomForms struct {
-	PageController
+type RoomFormsController struct {
+	BaseController
 	Kind   string
 	roomID int64
 }
 
-var roomPage = web.Page("rooms/form", (*RoomForms).Form)
+var roomPage = web.Page("rooms/form", (*RoomFormsController).Form)
 
-func (c RoomForms) actions() web.Actions {
+func (c RoomFormsController) actions() web.Actions {
 	c.Paths = helpers.RoomForms(c.Kind)
 	c.Heading = "New chat room"
-	methods := web.Methods[*RoomForms]{
-		New: roomPage.Run, Edit: (*RoomForms).Edit,
-		Create: (*RoomForms).Save, Destroy: (*RoomForms).Destroy,
+	methods := web.Methods[*RoomFormsController]{
+		New: roomPage.Run, Edit: (*RoomFormsController).Edit,
+		Create: (*RoomFormsController).Save, Destroy: (*RoomFormsController).Destroy,
 	}
 	if c.Kind != chat.Direct {
-		methods.Show = (*RoomForms).Show
-		methods.Update = (*RoomForms).Save
+		methods.Show = (*RoomFormsController).Show
+		methods.Update = (*RoomFormsController).Save
 	}
-	c.Views = loadViews(roomPage)
+	c.LoadViews(roomPage)
 	return web.BindActions(c, methods, web.HTMLOnly)
 }
 
-func (*RoomForms) Filters() web.Filters[*RoomForms] {
-	return web.Filters[*RoomForms]{
-		{Before: (*RoomForms).allowCreation, Only: []string{"New", "Create"}},
-		{Before: (*RoomForms).requireRoomID, Except: []string{"New", "Create"}},
+func (*RoomFormsController) Filters() web.Filters[*RoomFormsController] {
+	return web.Filters[*RoomFormsController]{
+		{Before: (*RoomFormsController).allowCreation, Only: []string{"New", "Create"}},
+		{Before: (*RoomFormsController).requireRoomID, Except: []string{"New", "Create"}},
 	}
 }
 
-func (c *RoomForms) requireRoomID(context.Context) (web.Response, error) {
+func (c *RoomFormsController) requireRoomID(context.Context) (web.Response, error) {
 	var err error
 	c.roomID, err = web.ID(c.Request)
 	return c.roomResult(nil, err)
 }
 
-func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
+func (c *RoomFormsController) allowCreation(context.Context) (web.Response, error) {
 	if c.Kind != chat.Direct && !c.CanCreateRooms {
 		return web.Head(403), nil
 	}
@@ -69,7 +69,7 @@ type roomForm struct {
 
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
 
-func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
+func (c *RoomFormsController) Form(ctx context.Context) (roomForm, error) {
 	back, err := c.BackToRoom(ctx)
 	if err != nil {
 		return roomForm{}, err
@@ -110,15 +110,15 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 	return form, nil
 }
 
-func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
+func (c *RoomFormsController) Destroy(ctx context.Context) (web.Response, error) {
 	return c.destroyRoom(ctx, c.roomID, c.Kind)
 }
 
-func (c *RoomForms) Edit(ctx context.Context) (web.Response, error) {
+func (c *RoomFormsController) Edit(ctx context.Context) (web.Response, error) {
 	return c.roomResult(roomPage.Run(c, ctx))
 }
 
-func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
+func (c *RoomFormsController) Show(ctx context.Context) (web.Response, error) {
 	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.roomID)
 	if err != nil {
 		return c.roomResult(nil, err)
@@ -127,7 +127,7 @@ func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
 	return web.RedirectTo(paths.Room(room.ID), 302), nil
 }
 
-func (c *RoomForms) roomChange() (chat.RoomChange, bool) {
+func (c *RoomFormsController) roomChange() (chat.RoomChange, bool) {
 	r := c.Request
 	ids, err := web.FormIDs(r, "user_ids[]")
 	if err != nil {
@@ -141,7 +141,7 @@ func (c *RoomForms) roomChange() (chat.RoomChange, bool) {
 	return change, err == nil
 }
 
-func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
+func (c *RoomFormsController) Save(ctx context.Context) (web.Response, error) {
 	change, ok := c.roomChange()
 	if !ok {
 		return web.Head(400), nil
@@ -160,7 +160,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	return web.RedirectTo(paths.Room(room.ID), 302), nil
 }
 
-func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange, cause error) (web.Response, error) {
+func (c *RoomFormsController) rejected(ctx context.Context, change chat.RoomChange, cause error) (web.Response, error) {
 	form, err := c.Form(ctx)
 	if err != nil {
 		return c.roomResult(nil, err)
@@ -184,4 +184,16 @@ func (c *RoomForms) rejected(ctx context.Context, change chat.RoomChange, cause 
 		form.People[i].Selected = selected[p.ID]
 	}
 	return roomPage.Render(c, form, http.StatusUnprocessableEntity), nil
+}
+
+func (*RoomFormsController) RoomNameHelp() helpers.Translations {
+	return helpers.Translations{
+		English:    "Name the room",
+		Spanish:    "Nombrar la sala",
+		French:     "Nommez la salle",
+		Hindi:      "कमरे का नाम दें",
+		German:     "Geben Sie dem Raum einen Namen",
+		Portuguese: "Dê um nome a essa sala",
+		Japanese:   "ルームに名前を付ける",
+	}
 }

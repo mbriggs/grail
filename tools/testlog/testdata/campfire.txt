@@ -45,7 +45,7 @@ internal/campfirepg/web.TestProfileSections examples/campfire/web.TestProfileSec
 internal/campfirepg/web.TestProfileStaging examples/campfire/web.TestProfileStaging
 internal/campfirepg/web.TestHistoryRefresh examples/campfire/chat.TestPermalinkPlan examples/campfire/chat.TestPermalinkWindow examples/campfire/web.TestMessageHistory examples/campfire/web.TestRoomQueries
 internal/campfirepg/web.TestPermalinkSnapshot examples/campfire/chat.TestPermalinkSnapshot
-internal/campfirepg/web.TestTimelineDuringReload examples/campfire/web.TestTimelineDuringReload
+internal/campfirepg/web.TestTimelineDuringReload examples/campfire/web/controllers/messages.TestTimelineDuringReload
 internal/campfirepg/web.TestRoomMethods examples/campfire/web.TestRoomMethods
 internal/campfirepg/web.TestRoomPatterns examples/campfire/web.TestRoomPatterns examples/campfire/web.TestBotMessages web.TestResourceRoutes
 internal/campfirepg.TestVerification examples/campfire/web.TestVerifiedSignup examples/campfire/accounts.TestVerificationExpiry examples/campfire/accounts.TestAccountMailRecovery
@@ -57,12 +57,12 @@ internal/campfirepg.TestInvolvementSnapshot examples/campfire/chat.TestInvolveme
 # Audit the original document matrices and inline references against the new templates
 internal/campfirepg/web.TestInlineReferences examples/campfire/web.TestUnverifiedMentions examples/campfire/chat.TestMovedMention examples/campfire/chat.TestRoomMentions
 internal/campfirepg/web.TestEditDocument examples/campfire/web.TestMessageEditFrame examples/campfire/web.TestReplaceMessageFile
-internal/campfirepg/web.TestTurboChangeRenderFailure examples/campfire/web.TestTurboChangeRenderFailure examples/campfire/web.TestMessageAdministration
-internal/campfirepg/web.TestDocumentHead examples/campfire/web.TestDocumentHead examples/campfire/web.TestRoomPublication examples/campfire/web.TestPagePolicy examples/campfire/web.TestRegistrationAssets
+internal/campfirepg/web.TestTurboChangeRenderFailure examples/campfire/web/controllers/messages.TestTurboChangeRenderFailure examples/campfire/web.TestMessageAdministration
+internal/campfirepg/web.TestDocumentHead examples/campfire/web/controllers/messages.TestDocumentHead examples/campfire/web.TestRoomPublication examples/campfire/web.TestPagePolicy examples/campfire/web.TestRegistrationAssets
 internal/campfirepg/web.TestListDocuments examples/campfire/web.TestMessageCards examples/campfire/web.TestSearches examples/campfire/web.TestSearchDocuments
 # Retire the comparison between prototype renderers. Keep byte-sensitive validators and shared partial checks.
-internal/campfirepg/web.TestMessageViewParity examples/campfire/web.TestMessageCards examples/campfire/web.TestMessageHistory examples/campfire/web.TestSharedMessageViews examples/campfire/web.TestMessageFiles
-internal/campfirepg/web.TestTimelineTemplateValidators examples/campfire/web.TestTimelineDuringReload examples/campfire/web.TestMessageCards
+internal/campfirepg/web.TestMessageViewParity examples/campfire/web.TestMessageCards examples/campfire/web.TestMessageHistory examples/campfire/web/controllers/messages.TestSharedMessageViews examples/campfire/web.TestMessageFiles
+internal/campfirepg/web.TestTimelineTemplateValidators examples/campfire/web/controllers/messages.TestTimelineDuringReload examples/campfire/web.TestMessageCards
 internal/campfirepg/web.TestRoomDocument examples/campfire/web.TestRoomPublication examples/campfire/web.TestWelcome
 
 # Different mechanisms. Preserve PostgreSQL-specific guarantees separately.

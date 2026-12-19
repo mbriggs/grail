@@ -445,6 +445,13 @@ mount profiles, avatars, the sidebar and push subscriptions. Look under
 a fragment and the devices page uses the application layout. Run
 `go test ./web/controllers/users` here to exercise these routes independently.
 
+For the timeline, start with [room routes](web/controllers/rooms/routes.go).
+[Message routes](web/controllers/messages/routes.go) attach to the same room
+resource. Both use the [message card](web/helpers/message_helpers.go).
+Run `go test ./web/controllers/rooms ./web/controllers/messages` here to
+check the timeline and template reloads. Run `go test ./web -run RoomPrecedence`
+to check overlapping URLs.
+
 For password recovery, start with [authentication.Register](web/controllers/authentication/routes.go).
 It mounts [PasswordResetsController](web/controllers/authentication/password_resets_controller.go)
 only when mail links are enabled. Run `go test ./web/controllers/authentication`
@@ -543,7 +550,7 @@ exclude `/session/transfers/`, `/join/` and `/qr_code/` paths from access
 logs and analytics. QR URLs encode the entire link. Grail's request
 reporter records the matched route pattern. Configure proxies separately.
 
-Keep SQL in the domain. [Rooms](web/rooms.go) passes the signed-in user
+Keep SQL in the domain. [Rooms](web/controllers/rooms/rooms_controller.go) passes the signed-in user
 to [membership-scoped lookups](chat/rooms.go). The
 [connection](web/channels/connection.go) checks the session and the [room channel](web/channels/room_messages_channel.go)
 checks access at subscription and before each delivery. Find a handler by
@@ -729,7 +736,7 @@ Once connected, the room sends a read event to your other devices.
 After five seconds in the background a tab stops
 marking that room as read. A second visible tab keeps the room active.
 
-[Room forms](web/room_forms.go) take their room type from the route.
+[Room forms](web/controllers/rooms/room_forms_controller.go) take their room type from the route.
 [RoomForEdit](chat/room_settings.go) reads the room, permissions and
 participant list from one snapshot. [Chat](chat/shared_rooms.go)
 checks access again, changes membership
@@ -1108,7 +1115,7 @@ lays out the change, including any newly visible author heading. The
 [browser check](web/testdata/catch-up.mjs) covers 390 and 1280 pixel
 viewports and changes below the visible area.
 
-Browser and bot actions bind [message streams](web/messages.go) to the
+Browser and bot actions bind [message streams](web/streams.go) to the
 request's template snapshot. The worker calls `LoadMessageStreams` once
 at startup. Webhook replies use `streams.Append`, video preparation uses
 `streams.Replace` and moderation uses `streams.Remove`. Each callback

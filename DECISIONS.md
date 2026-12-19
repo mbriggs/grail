@@ -1928,7 +1928,7 @@ failed render from committing a validator. The [measured cost](docs/view-study.m
 is extra work on a miss in exchange for avoiding both template executions
 on a hit. The validator skips no authorization or database reads.
 
-The [SQLite port](examples/campfire/web/messages.go) reads a fresh database
+The [SQLite port](examples/campfire/web/controllers/messages/messages_controller.go) reads a fresh database
 snapshot and shares only bounded, viewer-independent HTML. Once uses
 a persistent SQLite observer, serialized records and per-page render
 locks. [Four concurrent reads](COVERAGE.md#campfire-message-page-costs)

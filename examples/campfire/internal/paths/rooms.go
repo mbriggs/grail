@@ -18,3 +18,5 @@ func AtMessage(room, message int64) string {
 func BotMessages(room int64, key string) string {
 	return Room(room) + "/" + key + "/" + Messages
 }
+
+const Searches = "searches"

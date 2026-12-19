@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import (
 	"context"
@@ -8,26 +8,31 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/web"
 )
 
-type Searches struct{ PageController }
+type SearchesController struct {
+	ApplicationController
+	helpers.MessageHelper
+	helpers.RoomHelper
+}
 
 var searchCard = web.Fragment[helpers.MessageHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}
 
-func (c *Searches) SearchCards(posts []chat.Post) (template.HTML, error) {
-	return searchCard.Collection(c, messageCards, posts, chat.Post.PresentationKey)
+func (c *SearchesController) SearchCards(posts []chat.Post) (template.HTML, error) {
+	return helpers.RenderCards(c, searchCard, posts)
 }
 
-func (c Searches) actions() web.Actions {
+func (c SearchesController) actions() web.Actions {
 	c.Heading = "Search"
-	index := web.Page("searches/index", (*Searches).Index).WithLayout("layouts/rooms")
-	c.Views = loadViews(index, searchCard)
-	return web.BindActions(c, web.Methods[*Searches]{
+	index := web.Page("searches/index", (*SearchesController).Index).WithLayout("layouts/rooms")
+	c.LoadViews(index, searchCard)
+	return web.BindActions(c, web.Methods[*SearchesController]{
 		Index:  index.Run,
-		Create: (*Searches).Create,
-		Custom: web.Custom[*Searches]{"Clear": (*Searches).Clear},
+		Create: (*SearchesController).Create,
+		Custom: web.Custom[*SearchesController]{"Clear": (*SearchesController).Clear},
 	}, web.HTMLOnly)
 }
 
@@ -39,7 +44,7 @@ type results struct {
 	Posts  []chat.Post
 }
 
-func (c *Searches) Index(ctx context.Context) (results, error) {
+func (c *SearchesController) Index(ctx context.Context) (results, error) {
 	exit, err := c.BackToRoom(ctx)
 	if err != nil {
 		return results{}, err
@@ -56,7 +61,7 @@ func (c *Searches) Index(ctx context.Context) (results, error) {
 	return page, err
 }
 
-func (c *Searches) Create(ctx context.Context) (web.Response, error) {
+func (c *SearchesController) Create(ctx context.Context) (web.Response, error) {
 	raw, err := web.ParamText(c.Request, "q")
 	if err != nil {
 		return web.Head(400), nil
@@ -68,9 +73,23 @@ func (c *Searches) Create(ctx context.Context) (web.Response, error) {
 	return web.RedirectTo(searchPath+"?q="+url.QueryEscape(query), 302), nil
 }
 
-func (c *Searches) Clear(ctx context.Context) (web.Response, error) {
+func (c *SearchesController) Clear(ctx context.Context) (web.Response, error) {
 	if err := accounts.ClearSearches(ctx, c.DB, c.UserID); err != nil {
 		return nil, err
 	}
 	return web.RedirectTo(searchPath, 302), nil
 }
+
+const (
+	searchResource = paths.Searches
+	searchPath     = "/" + searchResource
+	clearSearches  = "clear"
+)
+
+func (c SearchesController) Register(root web.Routes) {
+	actions := c.actions()
+	search := root.Resources(searchResource, "id", actions)
+	search.Collection("DELETE", clearSearches, actions.Custom("Clear"))
+}
+
+func (*SearchesController) ClearSearchesPath() string { return searchPath + "/" + clearSearches }

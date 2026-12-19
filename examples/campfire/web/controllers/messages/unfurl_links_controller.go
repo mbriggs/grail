@@ -1,4 +1,4 @@
-package web
+package messages
 
 import (
 	"context"
@@ -6,16 +6,19 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/web"
 )
 
-type UnfurlLinks struct{ PageController }
-
-func (c UnfurlLinks) actions() web.Actions {
-	return web.BindActions(c, web.Methods[*UnfurlLinks]{Create: (*UnfurlLinks).Create})
+type UnfurlLinksController struct {
+	controllers.ApplicationController
 }
 
-func (c *UnfurlLinks) Create(ctx context.Context) (web.Response, error) {
+func (c UnfurlLinksController) actions() web.Actions {
+	return web.BindActions(c, web.Methods[*UnfurlLinksController]{Create: (*UnfurlLinksController).Create})
+}
+
+func (c *UnfurlLinksController) Create(ctx context.Context) (web.Response, error) {
 	input, err := web.JSONOrForm(c.Request, "")
 	if err != nil {
 		return nil, err

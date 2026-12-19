@@ -24,8 +24,9 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/authentication"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/autocomplete"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/messages"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
-	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/webpush"
@@ -35,53 +36,35 @@ type routes struct {
 	streams    *signed.Verifier[int64]
 	uploads    *web.UploadLimit
 	pushLookup accounts.LookupIP
+	mailLinks  accounts.MailLinks
+	fileLimit  chat.AttachmentLimit
+	pushKey    string
 }
 
-func (r routes) register(base PageController, public *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
+func (r routes) register(app controllers.ApplicationController, public *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
-	roomActions := Rooms{base, r.streams}.actions()
-	mux.HandleFunc("GET /{$}", roomActions.Custom("Welcome"))
-
 	env := os.Getenv("GRAIL_ENV")
 	development := env == "" || env == "development"
-	app := base.ApplicationController
+
 	authentication.Register(root, authentication.AccessController{
 		ApplicationController: app,
-		MailLinks:             base.MailLinks,
+		MailLinks:             r.mailLinks,
 		SupportEmail:          os.Getenv("SUPPORT_EMAIL"),
 	})
 
-	account.Register(root, public, app, r.uploads, base.MailLinks.Enabled())
+	account.Register(root, public, app, r.uploads, r.mailLinks.Enabled())
 	users.Register(root, public, app, r.pushLookup, development)
 
-	// Search and autocomplete
-	searchActions := Searches{base}.actions()
-	search := root.Resources(searchResource, "id", searchActions)
-	search.Collection("DELETE", clearSearches, searchActions.Custom("Clear"))
-
+	controllers.SearchesController{ApplicationController: app}.Register(root)
 	autocomplete.Register(root, app)
 
-	// Rooms and messages
-	scoped := RoomScoped{PageController: base}
-	room := root.Resources(paths.Rooms, "room", roomActions)
-	room.Resource("involvement", Involvements{scoped}.actions())
-	message := room.Resources(paths.Messages, "id", Messages{RoomScoped: scoped}.actions())
-	message.Resource("attachment", Attachments{scoped}.actions())
-
-	post := root.Scope(paths.BoostParent + "/{message}")
-	post.Resources(paths.Boosts, "id", Boosts{PageController: base}.actions())
-	root.Resource("unfurl_link", UnfurlLinks{base}.actions())
-
+	room, anchor, forms := rooms.Register(mux, app, r.streams, r.fileLimit, r.pushKey)
+	messages.Register(root, room, app, r.fileLimit)
 	// grail:resources
 
-	// As in Rails, /rooms/opens/messages matches the nested resource first,
-	// /rooms/opens/@43 matches the anchor, then /rooms/opens/43 matches the form.
-	anchor := room.PrefixedMember("GET", "@{message}", roomActions.Show)
-	forms := web.NewRoutes(http.NewServeMux()).Scope(paths.Rooms)
-	for _, kind := range []string{chat.Open, chat.Closed, chat.Direct} {
-		forms.Resources(helpers.RoomSegment(kind), "id", RoomForms{PageController: base, Kind: kind}.actions())
-	}
+	// /rooms/opens/messages matches the nested resource first,
+	// /rooms/opens/@43 the anchor, and /rooms/opens/43 the room form.
 	return root, anchor, forms
 }
 
@@ -151,30 +134,27 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		return nil, err
 	}
 	revision := os.Getenv("GIT_REVISION")
-	base := PageController{
-		ApplicationController: controllers.ApplicationController{
-			DB:          db,
-			Files:       files,
-			Assets:      static,
-			Alerts:      alerts,
-			Destination: destination,
-			Limits:      cache.NewMemoryCounters(1 << 20),
-			Version:     appVersion(os.Getenv("APP_VERSION"), revision),
-			Revision:    revision,
-			Upgrade:     loadViews(web.WithLayout(controllers.UpgradePage, "layouts/application")),
-		},
-		MailLinks: config.MailLinks,
-		FileLimit: config.FileLimit,
+	base := controllers.ApplicationController{
+		DB:          db,
+		Files:       files,
+		Assets:      static,
+		Alerts:      alerts,
+		Destination: destination,
+		Limits:      cache.NewMemoryCounters(1 << 20),
+		Version:     appVersion(os.Getenv("APP_VERSION"), revision),
+		Revision:    revision,
+		Upgrade:     web.MustLoadApplicationViews(files, web.WithLayout(controllers.UpgradePage, "layouts/application")),
 	}
+	var pushKey string
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
-		base.PushKey, err = webpush.ParsePublicKey(key)
+		pushKey, err = webpush.ParsePublicKey(key)
 		if err != nil {
 			return nil, fmt.Errorf("VAPID_PUBLIC_KEY: %w", err)
 		}
 	}
 	public := http.NewServeMux()
 	uploads := web.NewUploadLimit(2)
-	r := routes{streams: names, uploads: uploads, pushLookup: lookup}
+	r := routes{streams: names, uploads: uploads, pushLookup: lookup, mailLinks: config.MailLinks, fileLimit: config.FileLimit, pushKey: pushKey}
 	root, anchor, forms := r.register(base, public)
 	public.HandleFunc("GET /webmanifest.json", web.Action(controllers.ManifestController{DB: base.DB}, (*controllers.ManifestController).Show))
 	public.HandleFunc("GET /qr_code/{id}", qrCode)
@@ -189,7 +169,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		return browserForms(next, uploads, config.FileLimit)
 	}
 	api := web.NewRoutes(http.NewServeMux())
-	bots.Register(api, db, base.FileLimit, uploads, files)
+	bots.Register(api, db, config.FileLimit, uploads, files)
 	dynamic := web.BrowserRoutes(protect, api, root, anchor, forms)
 	public.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
 	return &Application{public, sockets}, nil
@@ -234,13 +214,3 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 	root.Handle("/", handler)
 	return &Application{root, routes.Sockets}, nil
 }
-
-const (
-	searchResource = "searches"
-	searchPath     = "/" + searchResource
-	clearSearches  = "clear"
-)
-
-func (ApplicationHelper) SearchesPath() string { return searchPath }
-
-func (*Searches) ClearSearchesPath() string { return searchPath + "/" + clearSearches }

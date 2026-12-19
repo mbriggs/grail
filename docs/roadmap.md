@@ -267,11 +267,10 @@ message rendering, uploads or WebSockets?**
 - [x] Mount [personal pages](../examples/campfire/web/controllers/users/routes.go)
   in both the application and the isolated tests. Share the browser view
   source and verify the sidebar fragment and device page independently.
-- [ ] Apply the same layout to the remaining controllers.
-  Move shared view behavior into `web/helpers`.
-  Retire the root `PageController` as its remaining features move out.
-  Keep each controller’s bindings, actions and small private inputs together
-  and test it alongside its source.
+- [x] Separate [rooms](../examples/campfire/web/controllers/rooms/),
+  [messages](../examples/campfire/web/controllers/messages/) and search.
+  Retire the root `PageController`. Keep route precedence in the application
+  and share message rendering with workers.
 - [ ] Teach scaffolds and lint the same conventions. Exercise nested packages,
   inherited filters, SQL and view boundaries, channel placement, partials
   and editor buffers. Migrate Campfire and Stockroom and extend a fresh

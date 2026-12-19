@@ -1,4 +1,4 @@
-package web
+package messages
 
 import (
 	"context"
@@ -18,15 +18,18 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/web"
 )
+
+var files = os.DirFS("../..")
 
 // Rooms load the shared metadata directly. Account and registration
 // layouts reach it through shared/head. Both must use the pinned revision.
 func TestDocumentHead(t *testing.T) {
-	const room web.View[*Rooms, string] = "shared/_appearance.html.grail"
+	const room web.View[*rooms.RoomsController, string] = "shared/_appearance.html.grail"
 	const settingsView web.View[*account.AccountsController, string] = "layouts/application.html.grail"
 	source, root := editableTemplates(t)
 	views, err := web.LoadViews(source, room, settingsView)
@@ -48,12 +51,12 @@ func TestDocumentHead(t *testing.T) {
 	const title = "R&D </title><em>Planning</em>"
 	controller := new(account.AccountsController)
 	controller.Heading = title
-	controller.Assets, err = staticAssets()
+	controller.Assets, err = web.LoadAssets(files, "assets")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, snapshot := range []*web.ViewSnapshot{first, views.Snapshot()} {
-		metadata, err := room.Render(snapshot, new(Rooms), title)
+		metadata, err := room.Render(snapshot, new(rooms.RoomsController), title)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +75,7 @@ func TestDocumentHead(t *testing.T) {
 
 func timelineDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := controllertest.New(t).DB
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
@@ -87,9 +90,9 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	db := timelineDB(t)
 	log := cable.SQLite{DB: db}
 	destroy := func(controller *web.Controller, ctx context.Context) (web.Response, error) {
-		var m Messages
+		var m MessagesController
 		m.Controller = *controller
-		m.DB, m.Paths, m.roomID, m.format = db, "/rooms", 1, web.TurboStream
+		m.DB, m.Paths, m.RoomID, m.format = db, "/rooms", 1, web.TurboStream
 		m.ref = chat.MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
 		return m.Destroy(ctx)
 	}
@@ -98,7 +101,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	w := httptest.NewRecorder()
 	w.Header().Set("Vary", "Origin")
 	// Omit the remove entry. Rendering runs after DELETE and before broadcast.
-	err := web.Dispatch(w, r, web.Controller{Views: loadViews(missingRoomStream)}, destroy)
+	err := web.Dispatch(w, r, web.Controller{Views: web.MustLoadApplicationViews(files, missingRoomStream)}, destroy)
 	if err == nil || !strings.Contains(err.Error(), string(helpers.RemovePost)) {
 		t.Fatalf("expected missing removal template, got %v", err)
 	}
@@ -117,7 +120,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	if err := web.Dispatch(w, r, web.Controller{Views: loadViews(helpers.RemovePost)}, destroy); err != nil || w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
+	if err := web.Dispatch(w, r, web.Controller{Views: web.MustLoadApplicationViews(files, helpers.RemovePost)}, destroy); err != nil || w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
 		t.Fatal(err, w.Code, w.Body)
 	}
 	if _, err := chat.Messages.Find(ctx, db, 1); !errors.Is(err, sql.ErrNoRows) {
@@ -155,11 +158,11 @@ func TestSharedMessageViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	edited := os.DirFS(root)
-	if _, err := web.LoadViews(edited, web.View[*Messages, chat.Post](path)); err != nil {
+	if _, err := web.LoadViews(edited, web.View[*MessagesController, chat.Post](path)); err != nil {
 		t.Fatal("expected the controller to expose its user ID", err)
 	}
-	for _, entry := range []web.ViewBinding{messageCard, helpers.AppendPost, helpers.ReplacePost} {
-		views := loadViews(entry)
+	for _, entry := range []web.ViewBinding{helpers.MessageCard, helpers.AppendPost, helpers.ReplacePost} {
+		views := web.MustLoadApplicationViews(files, entry)
 		before := views.Snapshot()
 		err := views.Reload(edited)
 		if err == nil || !strings.Contains(err.Error(), path) || views.Snapshot() != before {
@@ -188,14 +191,14 @@ func (s *delayedCardStore) Set(key string, body template.HTML, ttl time.Duration
 func TestLateMessageCard(t *testing.T) {
 	db := timelineDB(t)
 	store := &delayedCardStore{Memory: cache.NewMemory[template.HTML](1 << 20)}
-	views := loadViews(messageCard).Snapshot()
+	views := web.MustLoadApplicationViews(files, helpers.MessageCard).Snapshot()
 	render := func(want string) {
 		t.Helper()
 		posts, err := (chat.History{Room: 1, Viewer: 1}).Page(t.Context(), db)
 		if err != nil || len(posts) != 1 || posts[0].PresentationKey() == "" {
 			t.Fatal("expected one cacheable message", err)
 		}
-		body, err := messageCard.Collection(views, store, posts, chat.Post.PresentationKey)
+		body, err := helpers.MessageCard.Collection(views, store, posts, chat.Post.PresentationKey)
 		if err != nil || !strings.Contains(string(body), want) {
 			t.Fatalf("expected %q in %s: %v", want, body, err)
 		}
@@ -222,7 +225,7 @@ func TestLateMessageCard(t *testing.T) {
 func TestTimelineDuringReload(t *testing.T) {
 	db := timelineDB(t)
 	source, root := editableTemplates(t)
-	views, err := web.LoadViews(source, messageList, messageCard)
+	views, err := web.LoadViews(source, messageList, helpers.MessageCard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,9 +238,9 @@ func TestTimelineDuringReload(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		err := web.Dispatch(w, req, web.Controller{Views: views}, func(controller *web.Controller, ctx context.Context) (web.Response, error) {
-			var m Messages
+			var m MessagesController
 			m.Controller = *controller
-			m.DB, m.roomID, m.UserID = db, 1, 1
+			m.DB, m.RoomID, m.UserID = db, 1, 1
 			if reload != nil {
 				if err := m.Views.Reload(reload); err != nil {
 					return nil, err

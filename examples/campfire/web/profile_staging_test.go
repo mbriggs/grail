@@ -55,7 +55,7 @@ func TestProfileStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe.DB, probe.Alerts, probe.Views = db, alerts, loadViews(show)
+	probe.DB, probe.Alerts, probe.Views = db, alerts, web.MustLoadApplicationViews(files, show)
 	actions := web.BindActions(probe, web.Methods[*profileProbe]{Show: func(c *profileProbe, ctx context.Context) (web.Response, error) {
 		return show.Run(&c.ProfilesController, ctx)
 	}})

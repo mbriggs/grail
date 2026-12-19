@@ -126,7 +126,7 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 ```
 
 The query currently prints no dependencies. [Stockroom](../examples/store/web/product_page.go),
-[Campfire](../examples/campfire/web/messages.go) and the
+[Campfire](../examples/campfire/web/controllers/messages/messages_controller.go) and the
 [generated shop](../cmd/grail/testdata/preview.go) use public rendering
 bindings. Tests can still use private verification tools. SQLite inventory
 also passes the import check.
@@ -172,8 +172,8 @@ the last repeated scalar and accepted a literal semicolon in the live check.
 
 | Upstream behavior | Grail evidence | Remaining port work |
 | --- | --- | --- |
-| Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../examples/campfire/web/rooms.go) and [preparation tests](../COVERAGE.md#routing-and-request-preparation) exercise redirects, halting and method selection. | [OrderedRoutes](../web/routes.go) handles crossing patterns in [Campfire](../examples/campfire/web/precedence_test.go). Campfire uses `PrefixedMember` for message permalinks. Grail also accepts an encoded `%40` prefix, which Journey treats as a different literal. A method mismatch returns 405 with Allow. Journey has no matching action. Keep streams and range responses in HTTP handlers. |
-| Action Controller implicit render, redirect, conditional GET and flash | [Stockroom](../examples/store/web/products.go) stages flash before redirect. [Campfire](../examples/campfire/web/controllers/application_controller.go) shares a session filter across login and profile controllers. [Failure after rendering](../examples/campfire/web/profile_staging_test.go) preserves the pending notice and discards staged cookies. [Filter traces](../COVERAGE.md#controller-filters) compare the published header with Rails. [Header tests](../web/response_test.go) cover cookies, validators and bodyless statuses. | [Buffered responses](../COVERAGE.md#controller-dispatch) protect middleware headers on failed renders. [Campfire message history](../examples/campfire/web/messages.go) uses `RenderPrivate` to hash the rendered bytes for a strong ETag. [Catalog responses](../COVERAGE.md#conditional-catalog-responses) compare [strict freshness](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/lib/action_dispatch/http/cache.rb) with [Action Controller tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/test/controller/api/conditional_get_test.rb). Public responses require revalidation. Applications own expiry policy. Direct HTTP handlers own the point at which they commit the response. |
+| Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../examples/campfire/web/controllers/room_scoped_controller.go) and [preparation tests](../COVERAGE.md#routing-and-request-preparation) exercise redirects, halting and method selection. | [OrderedRoutes](../web/routes.go) handles crossing patterns in [Campfire](../examples/campfire/web/precedence_test.go). Campfire uses `PrefixedMember` for message permalinks. Grail also accepts an encoded `%40` prefix, which Journey treats as a different literal. A method mismatch returns 405 with Allow. Journey has no matching action. Keep streams and range responses in HTTP handlers. |
+| Action Controller implicit render, redirect, conditional GET and flash | [Stockroom](../examples/store/web/products.go) stages flash before redirect. [Campfire](../examples/campfire/web/controllers/application_controller.go) shares a session filter across login and profile controllers. [Failure after rendering](../examples/campfire/web/profile_staging_test.go) preserves the pending notice and discards staged cookies. [Filter traces](../COVERAGE.md#controller-filters) compare the published header with Rails. [Header tests](../web/response_test.go) cover cookies, validators and bodyless statuses. | [Buffered responses](../COVERAGE.md#controller-dispatch) protect middleware headers on failed renders. [Campfire message history](../examples/campfire/web/controllers/messages/messages_controller.go) uses `RenderPrivate` to hash the rendered bytes for a strong ETag. [Catalog responses](../COVERAGE.md#conditional-catalog-responses) compare [strict freshness](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/lib/action_dispatch/http/cache.rb) with [Action Controller tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/test/controller/api/conditional_get_test.rb). Public responses require revalidation. Applications own expiry policy. Direct HTTP handlers own the point at which they commit the response. |
 | Action View resolver, capture, partials, helpers and cache digest | Rails' `template/resolver.rb` separates locale, format, variant and handler. [Typed entries](view-study.md#fresh-scaffold-helper-trial) use explicit paths. [Stockroom](view-study.md#stockroom-field-rendering) shares fields across products and subscriptions. [Campfire's layouts](view-study.md#campfire-document-head) bind the head and asset tags in the same snapshot as [search and message cards](view-study.md#campfire-search-and-single-messages). | D48 selects format and handler separately. [Regional and variant lookup](../web/README.md#localized-pages) use an application filesystem. [Custom handlers](../COVERAGE.md#template-handlers) translate trusted source per view set. IDE rename support remains open. The [complete shop comparison](view-study.md#generated-typed-pages) covers forms and layouts. |
 | Strong parameters, Active Model errors and form helpers | [Static selections](../params/README.md) and [Bind](../web/form.go) share fields. The application owns the [shared validation response](../model/README.md#shared-responses), [tested in both shops](../COVERAGE.md#validation-messages). [Versioned partial edits](../examples/store/web/patch.go) preserve omitted values. [Localized errors](../COVERAGE.md#regional-editor) retain codes through redisplay. [Multipart controls](../COVERAGE.md#multipart-controls) and [radio groups](../COVERAGE.md#radio-groups) exercise real browsers. | [Member lists](../COVERAGE.md#room-selections) require a selection. [Indexed aisle edits](../COVERAGE.md#nested-writes) accept sparse client-added placements within an authorized catalog. [Pack sizes](../COVERAGE.md#nested-pack-creation) allow new rows without preassigned slots and preserve omitted children. All three reject file collisions. [Barcodes within packs](../COVERAGE.md#barcodes-within-packs) exercise two levels through Rack and Active Record. The shop owns [indexed field grouping](../COVERAGE.md#indexed-field-grouping) and the transaction. [Singular photo edits](../COVERAGE.md#singular-photo-edits) follow `update_only` with signed replacement checks. Both editors keep ownership and persistence in application code. Never let hidden checkbox defaults weaken ordinary scalar rejection. Keep passwords out of redisplay. |
 | Rails authentication generator, sessions and request protection | [Generated shops](../COVERAGE.md#editable-session-handlers) use session-bound forms, local returns and server revocation. [Campfire reset](../examples/campfire/web/passwords_test.go) checks mailed links and session rotation. | [Generated resets](../COVERAGE.md#password-reset-mail) cover both engines with local delivery. Production transport belongs to the app. [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes) sets the inherited sign-in default. [D56](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose) uses [controller filters](../COVERAGE.md#controller-filters) for exceptions. Direct HTTP handlers retain their own policy. |
@@ -890,7 +890,7 @@ and Safari remain unverified.
 Once finds or creates a row and touches its timestamp. SQLite instead
 replaces a unique user and query pair in one statement and trims to ten
 by insertion order. This works because no other record refers to a
-history entry. Grail skips blank queries. [Search](../examples/campfire/web/searches.go)
+history entry. Grail skips blank queries. [Search](../examples/campfire/web/controllers/searches_controller.go)
 records POSTs and clears history through a collection DELETE. Once can
 reuse a cached response per session and database version. Grail sends
 `no-store` on the page containing masked tokens and checks membership
@@ -911,7 +911,7 @@ Once uses Opengraph::Fetch with RestrictedHTTP::PrivateNetworkGuard.
 [publichttp](../publichttp/README.md) provides address checks and pinned
 connections. [Campfire](../examples/campfire/opengraph/fetch.go) owns the
 Twitter rewrite, metadata rules and image checks. The authenticated
-[endpoint](../examples/campfire/web/unfurl.go) accepts JSON and forms.
+[endpoint](../examples/campfire/web/controllers/messages/unfurl_links_controller.go) accepts JSON and forms.
 [Lexxy](../examples/campfire/web/assets/composer.js) inserts a signed snapshot.
 [Campfire](../examples/campfire/chat/preview.go) rebuilds the card when
 displaying or editing the message. Quoting removes the card and retains
@@ -935,11 +935,11 @@ stages cookie deletion. A [failed after filter](../examples/campfire/web/profile
 discards the private profile and three staged cookies. The next successful
 request displays the pending notice exactly once.
 
-[Rooms](../examples/campfire/web/rooms.go) use one action for navigation
-and permalinks. [Message history](../examples/campfire/web/messages.go)
+[Rooms](../examples/campfire/web/controllers/rooms/rooms_controller.go) use one action for navigation
+and permalinks. [Message history](../examples/campfire/web/controllers/messages/messages_controller.go)
 reuses cards across requests while rendering the surrounding page for
 each viewer. See the [query comparison](research/builds.md#campfire-cutover)
-and [concurrent reload checks](../examples/campfire/web/history_reload_test.go).
+and [concurrent reload checks](../examples/campfire/web/controllers/messages/history_reload_test.go).
 The [feature audit](research/campfire.md) distinguishes shared rendering
 mechanics from decisions about room visibility and who receives an update.
 

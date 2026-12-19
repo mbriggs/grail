@@ -1,52 +1,54 @@
-package web
+package messages
 
 import (
 	"context"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
-type Boosts struct {
-	PageController
+type BoostsController struct {
+	controllers.ApplicationController
+	helpers.MessageHelper
 	target chat.BoostTarget
 }
 
 var boostFields = params.Permit(chat.Boosts.Content).Must()
 
-func (c Boosts) actions() web.Actions {
-	index := web.Page("boosts/index", (*Boosts).Index).WithoutLayout()
-	newBoost := web.Page("boosts/new", (*Boosts).New).WithoutLayout()
-	c.Views = loadViews(index, newBoost, helpers.AppendBoost, helpers.RemoveBoost)
-	return web.BindActions(c, web.Methods[*Boosts]{
+func (c BoostsController) actions() web.Actions {
+	index := web.Page("boosts/index", (*BoostsController).Index).WithoutLayout()
+	newBoost := web.Page("boosts/new", (*BoostsController).New).WithoutLayout()
+	c.LoadViews(index, newBoost, helpers.AppendBoost, helpers.RemoveBoost)
+	return web.BindActions(c, web.Methods[*BoostsController]{
 		Index: index.Run, New: newBoost.Run,
-		Create: (*Boosts).Create, Destroy: web.WithID((*Boosts).Destroy),
+		Create: (*BoostsController).Create, Destroy: web.WithID((*BoostsController).Destroy),
 	}, web.HTMLOnly)
 }
 
-func (*Boosts) Filters() web.Filters[*Boosts] {
-	return web.Filters[*Boosts]{{Before: (*Boosts).setMessage}}
+func (*BoostsController) Filters() web.Filters[*BoostsController] {
+	return web.Filters[*BoostsController]{{Before: (*BoostsController).setMessage}}
 }
 
-func (c *Boosts) setMessage(context.Context) (web.Response, error) {
+func (c *BoostsController) setMessage(context.Context) (web.Response, error) {
 	id, err := web.PathID(c.Request, "message")
 	c.target = chat.BoostTarget{MessageID: id, Viewer: c.UserID}
 	c.Paths = c.BoostPaths(id)
 	return nil, err
 }
 
-func (c *Boosts) Index(ctx context.Context) (chat.Post, error) {
+func (c *BoostsController) Index(ctx context.Context) (chat.Post, error) {
 	return c.target.List(ctx, c.DB)
 }
 
-func (c *Boosts) New(ctx context.Context) (chat.Reaction, error) {
+func (c *BoostsController) New(ctx context.Context) (chat.Reaction, error) {
 	return c.target.New(ctx, c.DB)
 }
 
-func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
+func (c *BoostsController) Create(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, boostFields)
 	if err != nil {
 		return web.Head(400), nil
@@ -61,26 +63,17 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	return c.saved(), nil
 }
 
-func (c *Boosts) Destroy(ctx context.Context, id int64) (web.Response, error) {
+func (c *BoostsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
 	if err := c.target.Remove(ctx, c.DB, id, web.Renderer(c, helpers.RemoveBoost)); err != nil {
 		return nil, err
 	}
 	return c.saved(), nil
 }
 
-func (c *Boosts) saved() web.Response {
+func (c *BoostsController) saved() web.Response {
 	// A subscribed room receives the committed change over Cable.
 	if c.Request.Header.Get("Prefer") == "return=minimal" {
 		return web.Head(204)
 	}
 	return c.Redirect(string(c.Paths))
-}
-
-type reaction struct{ Emoji, Name string }
-
-func (ApplicationHelper) Reactions() []reaction {
-	return []reaction{
-		{"👍", "Thumbs up"}, {"👏", "Clapping"}, {"👋", "Waving hand"}, {"💪", "Muscle"},
-		{"❤️", "Red heart"}, {"😂", "Face with tears of joy"}, {"🎉", "Party popper"}, {"🔥", "Fire"},
-	}
 }

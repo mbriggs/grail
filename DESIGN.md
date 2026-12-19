@@ -105,9 +105,9 @@ a transaction through several operations. Check access again inside
 the write when it can change concurrently.
 
 A controller can serve several resources. Regenerating a join code needs
-only a create handler for `POST /account/join_code`. In [Campfire](examples/campfire/web/messages.go),
+only a create handler for `POST /account/join_code`. In [Campfire](examples/campfire/web/controllers/messages/messages_controller.go),
 listing and posting share a signed-in user and room ID. Editing and
-[downloading files](examples/campfire/web/attachments.go) add a message ID.
+[downloading files](examples/campfire/web/controllers/messages/attachments_controller.go) add a message ID.
 The [domain write](examples/campfire/chat/messages.go) checks membership
 inside the transaction. Share preparation only where missing, forbidden
 and invalid inputs have the same handling.

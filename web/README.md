@@ -710,7 +710,7 @@ undeclared check fail at registration. A route alias reuses the same
 bound handler. Inherited selectors also have to match the actions bound
 on each child. Put selectors for optional actions on the child controller.
 For a custom action, name the method in `Methods.Custom`. Filters can
-select that name. For example, [Campfire](../examples/campfire/web/searches.go)
+select that name. For example, [Campfire](../examples/campfire/web/controllers/searches_controller.go)
 registers `Custom: web.Custom[*Searches]{"Clear": (*Searches).Clear}` and
 routes `searches.Custom("Clear")` on the collection. See
 [Stockroom](../examples/store/web/products.go) for multiple custom actions.
@@ -999,7 +999,7 @@ body, err := card.Cached(views.Snapshot(), store, key, item)
 Reserve the `web.FragmentStore` for trusted HTML. The renderer includes
 the template and literal partials in its digest. Bump Revision when Go
 helper behavior changes. See the [generated shop preview](../cmd/grail/testdata/preview.go)
-and [Campfire message card](../examples/campfire/web/messages.go).
+and [Campfire message card](../examples/campfire/web/helpers/message_helpers.go).
 
 ### Shared message cards
 
@@ -1015,7 +1015,7 @@ func (c *ApplicationController) MessageCards(posts []domain.Post) (template.HTML
 ```
 
 Register the fragment alongside every page that calls
-`{{ view.MessageCards(data.Posts) }}`. [Campfire](../examples/campfire/web/messages.go)
+`{{ view.MessageCards(data.Posts) }}`. [Campfire](../examples/campfire/web/controllers/messages/messages_controller.go)
 uses the same card for the initial room and older messages. Its
 [key](../examples/campfire/chat/messages.go) includes the author and
 ordered boosts because either can change without touching the message.
@@ -1161,7 +1161,7 @@ A route that fixes a format can skip negotiation and its Vary entry.
 In an action or filter, `format := c.Negotiate(web.HTML, web.TurboStream)`
 stages `Vary: Accept` even when no offer matches. It preserves existing
 fields, including `Vary: *`. Choose the fallback or return 406 before
-writing to the database. [Campfire](../examples/campfire/web/messages.go)
+writing to the database. [Campfire](../examples/campfire/web/controllers/messages/messages_controller.go)
 offers HTML alone for edits inside a Turbo frame.
 
 In a plain HTTP handler, set the header yourself.
@@ -1399,7 +1399,7 @@ page.Notice, _ = notices.Take(c, c.Request)
 ```
 
 When a redirect leads through another page, pass the original escaped
-path to `TakeFor` at the final page. [Campfire](../examples/campfire/web/rooms.go)
+path to `TakeFor` at the final page. [Campfire](../examples/campfire/web/controllers/rooms/rooms_controller.go)
 uses `/` when the welcome page redirects to the last room.
 
 For multiple keys or messages that need to survive another request,
