@@ -6178,7 +6178,14 @@ method after filters. A query override failed both the malformed-ID
 matrix and the protected action test. The domain still owns access and
 transactional reads. No SQL changed.
 
-Against `b7e195b9`, Campfire and Stockroom together drop 11 lines.
+The follow-up bot change shares one template between new and edit.
+Once passed eight bot and key tests with 39 assertions. Campfire passed
+administration, partial edits and Chromium under the race detector.
+Binding Update to Create made the zero-ID test redirect instead of
+returning 404. A member without admin access still gets 403 first.
+
+Against `b7e195b9`, the initial binding change in `e1b4ed55` removed
+11 lines across Campfire and Stockroom.
 Web adds six production lines and replaces a method and controller field
 with one function. A generated Product controller with one name field
 went from 108 lines and 3,086 bytes to 102 and 2,970. On Go 1.27.3

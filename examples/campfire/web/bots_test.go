@@ -61,6 +61,8 @@ func TestBotAdministration(t *testing.T) {
 	client.Get(path+"/0/edit", 404)
 	client.Get(path+"/invalid/edit", 404)
 	fields.Set("_method", "PATCH")
+	client.Post(path+"/0?id=3", fields, 404)
+	client.Post(path+"/invalid/key?id=3", fields, 404)
 	client.Do(webtest.Multipart(t, path+"/3", fields, bad), 302)
 	if !strings.Contains(client.Get(path+"/3/edit", 200).Body.String(), "Avatar is too large") {
 		t.Fatal("missing edit alert")
@@ -84,7 +86,7 @@ func TestBotAdministration(t *testing.T) {
 	checkProfile(true)
 	csrf = client.GetToken("/users/me/profile")
 	fields.Set("authenticity_token", csrf)
-	for _, target := range []string{path, path + "/new", path + "/3/edit"} {
+	for _, target := range []string{path, path + "/new", path + "/3/edit", path + "/invalid/edit"} {
 		client.Get(target, 403)
 	}
 	client.Post(path+"/3/key", fields, 403)

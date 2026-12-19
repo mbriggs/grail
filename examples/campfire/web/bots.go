@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"mime/multipart"
+	"net/http"
 	"regexp"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -11,34 +12,24 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Bots struct {
-	ApplicationController
-	botID int64
-}
+type Bots struct{ ApplicationController }
+
+var botPage = web.Page("bots/form", web.WithID((*Bots).Edit))
 
 func (c Bots) actions() web.Actions {
 	c.Heading, c.Paths = "Chat bots", web.Paths(c.BotsPath())
 	index := web.Page("bots/index", (*Bots).Index)
-	form := web.Page("bots/form", (*Bots).Form)
-	c.Views = loadViews(index, form)
+	c.Views = loadViews(index, botPage)
 	return web.BindActions(c, web.Methods[*Bots]{
-		Index: index.Run, New: form.Run, Edit: form.Run,
-		Create: (*Bots).Save, Update: (*Bots).Save, Destroy: (*Bots).Destroy,
-		Custom: web.Custom[*Bots]{"ResetKey": (*Bots).ResetKey},
+		Index: index.Run, New: (*Bots).New, Edit: botPage.Run,
+		Create: (*Bots).Create, Update: web.WithID((*Bots).save),
+		Destroy: web.WithID((*Bots).Destroy),
+		Custom:  web.Custom[*Bots]{"ResetKey": web.WithID((*Bots).ResetKey)},
 	}, web.HTMLOnly)
 }
 
 func (*Bots) Filters() web.Filters[*Bots] {
-	return web.Filters[*Bots]{
-		{Before: (*Bots).requireAdmin},
-		{Before: (*Bots).setBotID, Only: []string{"Edit", "Update", "Destroy", "ResetKey"}},
-	}
-}
-
-func (c *Bots) setBotID(context.Context) (web.Response, error) {
-	var err error
-	c.botID, err = web.ID(c.Request)
-	return nil, err
+	return web.Filters[*Bots]{{Before: (*Bots).requireAdmin}}
 }
 
 func (c *Bots) Index(ctx context.Context) ([]accounts.BotListing, error) {
@@ -73,17 +64,19 @@ type botForm struct {
 	AvatarPath, Alert, Action, Method, KeyPath string
 }
 
-func (c *Bots) Form(ctx context.Context) (botForm, error) {
-	if c.botID == 0 {
-		c.Heading = "New chat bot"
-		return botForm{Action: c.BotsPath(), Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}, nil
-	}
+func (c *Bots) New(context.Context) (web.Response, error) {
+	c.Heading = "New chat bot"
+	form := botForm{Action: c.BotsPath(), Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}
+	return botPage.Render(c, form, http.StatusOK), nil
+}
+
+func (c *Bots) Edit(ctx context.Context, id int64) (botForm, error) {
 	c.Heading = "Edit bot"
-	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, c.botID)
+	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, id)
 	if err != nil {
 		return botForm{}, err
 	}
-	return botForm{BotEdit: edit, Action: c.Paths.Show(c.botID), KeyPath: c.Paths.Show(c.botID) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
+	return botForm{BotEdit: edit, Action: c.Paths.Show(id), KeyPath: c.Paths.Show(id) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
 }
 
 type botInput struct {
@@ -93,24 +86,28 @@ type botInput struct {
 
 var botFields = userFields[botInput]("name", "webhook_url")
 
-func (c *Bots) Save(ctx context.Context) (web.Response, error) {
+func (c *Bots) Create(ctx context.Context) (web.Response, error) {
+	return c.save(ctx, 0)
+}
+
+func (c *Bots) save(ctx context.Context, id int64) (web.Response, error) {
 	input, err := web.Permitted(c.Request, botFields)
 	if err != nil {
 		return web.Head(400), nil
 	}
 	edit := input.BotEdit
 	path := c.Paths.New()
-	if c.botID != 0 {
-		path = c.Paths.Edit(c.botID)
+	if id != 0 {
+		path = c.Paths.Edit(id)
 		edit.KeepName = !botFields.Supplied(c.Request.PostForm, model.Field[botInput, string]("name"))
 	}
 	if response, err := c.avatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
 		return response, err
 	}
-	if c.botID == 0 {
+	if id == 0 {
 		err = accounts.CreateBot(ctx, c.DB, c.UserID, edit)
 	} else {
-		err = accounts.UpdateBot(ctx, c.DB, c.UserID, c.botID, edit)
+		err = accounts.UpdateBot(ctx, c.DB, c.UserID, id, edit)
 	}
 	if err == accounts.ErrBot {
 		return c.redirectAlert(path, err.Error())
@@ -118,10 +115,10 @@ func (c *Bots) Save(ctx context.Context) (web.Response, error) {
 	return c.moderated(c.BotsPath(), err)
 }
 
-func (c *Bots) ResetKey(ctx context.Context) (web.Response, error) {
-	return c.moderated(c.BotsPath(), accounts.ResetBotKey(ctx, c.DB, c.UserID, c.botID))
+func (c *Bots) ResetKey(ctx context.Context, id int64) (web.Response, error) {
+	return c.moderated(c.BotsPath(), accounts.ResetBotKey(ctx, c.DB, c.UserID, id))
 }
 
-func (c *Bots) Destroy(ctx context.Context) (web.Response, error) {
-	return c.moderated(c.BotsPath(), accounts.DeactivateBot(ctx, c.DB, c.UserID, c.botID))
+func (c *Bots) Destroy(ctx context.Context, id int64) (web.Response, error) {
+	return c.moderated(c.BotsPath(), accounts.DeactivateBot(ctx, c.DB, c.UserID, id))
 }
