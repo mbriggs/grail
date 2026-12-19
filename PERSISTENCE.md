@@ -17,8 +17,9 @@ The [decision log](DECISIONS.md) tracks choices that affect application code.
 Campfire [looks up a message through its room](../once-campfire/app/controllers/messages_controller.rb).
 Rails [adds the owner key to the scope](../rails/activerecord/lib/active_record/associations/association_scope.rb).
 Ecto's [direct association query](../ecto/lib/ecto/association.ex) combines a
-key predicate with declared filters. The [Grail message operation](internal/campfirepg/chat/message.go)
-locks the room and checks membership inside its transaction. A relationship
+key predicate with declared filters. The [Grail message operation](examples/campfire/chat/messages.go)
+checks access inside the SQLite write transaction. The [removal race](examples/campfire/chat/reachability_test.go)
+covers a membership change while a write waits. A relationship
 alone cannot authorize that edit.
 
 For a simpler case, Stockroom can use a [direct association update](AREL.md#scoped-execution).
@@ -250,15 +251,13 @@ depend on constructing an HTTP request.
 
 ### Registration spans more than a user
 
-[Campfire registration](internal/campfirepg/chat/registration.go) is a stronger
-argument for a separate input than a generic changeset over User. Password
-and avatar are inputs. The password digest, role, avatar row, memberships
-and session are outputs. [Join](internal/campfirepg/chat/invitation.go) obtains
-a verified address, prepares a photo and digest before locking, then checks
-the account under a shared lock, consumes the verification once, inserts
-the member, grants memberships and starts the session. Keep that ordering.
-An invalid submission must leave the token available. A failed membership
-insert must roll back the user and token consumption together.
+[Campfire registration](examples/campfire/accounts/setup.go) takes a name,
+address, password and optional prepared portrait. The caller cannot choose a
+role. [Join](examples/campfire/accounts/invite.go) hashes the password before
+taking the SQLite writer reservation. Inside the transaction it checks the
+invitation and address proof against current account policy, checks for a
+duplicate address, creates the member, grants access to open rooms and
+starts a session. A failed session insert rolls back the earlier writes.
 
 The [upstream routes](../once-campfire/config/routes.rb) organize a join,
 a profile update, an import retry and a password reset as distinct requests.
@@ -523,28 +522,16 @@ establishes full Rails or Ecto parity.
 
 | Operation | What authorizes the write | What commits together |
 |---|---|---|
-| [Join](internal/campfirepg/registration_transaction_test.go) | Invitation policy and, when required, an address from a consumed verification link | Member, open-room grants, initial session and token consumption |
-| [Edit profile](internal/campfirepg/profile_test.go) | Active session rechecked under lock, plus a current password for credential changes | Selected fields, optional avatar and session rotation on password change |
-| [Recover password](internal/campfirepg/password_reset_test.go) | Unexpired single-use link consumed after locking its owner | Password change, revocation of sibling links and replacement of all sessions |
+| [Join](examples/campfire/accounts/invite.go) | Current invitation and, when required, proof of the invited address | Member, optional portrait, open-room memberships and initial session |
+| [Edit profile](examples/campfire/accounts/profile.go) | Active session and unchanged credentials, plus a current password for credential changes | Selected fields, optional portrait and session rotation on password change |
+| [Recover password](examples/campfire/accounts/passwords.go) | Unexpired link bound to the current address and password digest | New password, revocation of existing sessions and a replacement session |
 
-Registration uses explicit Create assignments. Profile and recovery edit a
-freshly locked user and call Save. Their shared operation is session rotation.
-A single allowlist for User would miss the distinction between a verified
-address, an editable address and an address that only selects a recipient.
-The profile's challenge and upload also have no assignable user column.
-Keep those transformations in the consuming operation. Only the browser
-layer needs to know how they arrive.
-
-The recovery path adds no framework API. It adds 218 lines across the two
-Go files for the controller and domain operation, plus wiring, markup and
-a migration. The three-column token table adds 155 net generated lines,
-even though the operation uses just its Create method. This is a concrete
-cost to revisit when measuring generation. A successful redemption uses
-one preliminary read, then a user lock, conditional token delete, user
-update, session delete and session insert. The database trigger revokes
-remaining links. This excludes transaction control, HTTP rate limits and
-post-commit socket notifications. See [the port ledger](internal/campfirepg/PORT.md#password-resets)
-for upstream checks, differences and boundaries.
+Registration assigns fields with `Create`. A profile edit uses `Changes` and
+`Save` after rechecking the session. Recovery uses a conditional update.
+If the credentials changed while the password was being hashed, the update
+matches no row. A [final expiry check](examples/campfire/accounts/passwords_test.go)
+can still roll back the credential change and session writes. A shared
+allowlist for User would miss these different rules.
 
 ### Stockroom experiment
 
@@ -668,9 +655,9 @@ checks it under lock even when the submitted values equal the current row.
 redisplay and stale submissions through the real routes. SQLite inventory
 uses a [typed edit](examples/sqlite/products_test.go) without an HTTP form.
 
-[Campfire profiles](internal/campfirepg/web/profile.go) allow partial edits.
+[Campfire profiles](examples/campfire/web/profiles.go) allow partial edits.
 Omission preserves a field, session identity determines the account, and
-credentials stay out of redisplay. [Room forms](internal/campfirepg/web/administration.go)
+credentials stay out of redisplay. [Room forms](examples/campfire/web/room_forms.go)
 combine a scalar name with a separately parsed list of members. Repeating
 a member control is legitimate. Repeating a scalar name is ambiguous.
 
@@ -805,25 +792,18 @@ permission to clear a field from the existence of a SQL method.
 
 ### Campfire experiment
 
-The [registration test](internal/campfirepg/registration_transaction_test.go)
-delivers two verified links to the same address through the job queue. An
-injected check constraint rejects session creation after token consumption,
-user creation and membership grants. The transaction must preserve both
-tokens and leave no new member, session or grant. An audit trigger then
-hits the same unique constraint name in a different schema. Campfire
-preserves the database error and both tokens. Two independent PostgreSQL
-transactions then start with different tokens and the same verified identity.
-A barrier holds both after Begin until both have passed preparation. The
-database unique constraint decides the winner. Exactly one token remains
-usable, and it belongs to the failed signup.
-
-This supports a small preparation result plus ordinary transaction control
-flow. The barrier establishes overlapping transactions, without claiming a
-specific lock wait or every possible schedule. The test checks the domain
-error and durable state. It does not prove general callback ordering or
-correct handling of arbitrary deferred constraints.
+The [registration test](examples/campfire/accounts/verification_test.go)
+injects a session failure and an unrelated unique violation. Neither
+may leave a member, portrait, session or membership behind. The unique
+violation must reach the caller as a database error. Two goroutines then
+submit different proofs for the same address. One succeeds and the other
+reports an existing registration. The test checks durable state and leaves
+the exact writer schedule open.
 
 ### Campfire table handles
+
+The following measurements used the PostgreSQL prototype. Its original
+benchmarks are available with `git show 516acf76:internal/campfirepg/chat/handles_test.go`.
 
 At 5ce6d96, temporary Go overlays changed all eleven Campfire tables and
 the callers in the chat package. Each method variant moved the 163 generated
@@ -851,7 +831,7 @@ Query timing covers an open room filter ordered by name and ID, limited
 to 50, with repeated table selections. All four variants allocated 408
 bytes in 12 allocations. Timings are medians of three 250 ms runs. The
 callback measurement assigns the finder to an escaping function variable.
-[UnreadHandler](internal/campfirepg/chat/notices.go) passes its finder to
+The prototype’s `UnreadHandler` passed its finder to
 Load immediately, so that number is a cost of retaining a callback, not
 a measured per-job cost.
 
@@ -882,8 +862,8 @@ before deciding on a generator change.
 
 [D3](DECISIONS.md#d3-generated-operations-live-on-named-table-variables)
 keeps named globals and field syntax. The generator embeds an unexported
-zero-size receiver on each table. [Campfire](internal/campfirepg/chat/notices.go)
-passes the promoted method directly to the job loader.
+zero-size receiver on each table. The prototype
+passed the promoted method directly to the job loader.
 
 ```go
 return page.Message.Load(ctx, tx, Messages.Find)
@@ -904,7 +884,7 @@ They overlap, so treat the difference as noise.
 | Retain a finder callback | 0 bytes | 16 bytes, 1 allocation |
 
 The retired whole-descriptor prototype retained 2,688 bytes. The
-[benchmark](internal/campfirepg/chat/handles_test.go) keeps the generated
+benchmark kept the generated
 operation and function comparison. These
 callback measurements force escape. They do not measure immediate calls.
 All 163 generated operations remain available as methods. Application
@@ -959,8 +939,8 @@ have no generated capture hook. No extra SQL or application setup is needed.
 The snapshot adds one pointer per row and allocates a copy of the model plus
 its mutable column storage. Empty association slots still occupy space.
 
-[BenchmarkTimelineRevisions](internal/campfirepg/chat/handles_test.go)
-isolates capture on 50 already decoded Campfire messages. On an M5 Pro with
+`BenchmarkTimelineRevisions`
+isolated capture on 50 already decoded Campfire messages. On an M5 Pro with
 three Go processors, no search vector cost 9,600 bytes and 50 allocations
 per page. With 64 lexemes of one position each, copying each position slice
 separately cost 171,200 bytes and 3,350 allocations. Packing the positions
@@ -993,8 +973,8 @@ inform the [two-reader comparison](record/revision_test.go). The generated
 two-field edit masks, read the durable result, and check stale, unchanged,
 nullable and composite-key cases. [SQLite](examples/sqlite/products_test.go)
 retains a returned version across rollback and retries the original edit.
-[Campfire](internal/campfirepg/chat/administration.go) keeps authorization and
-membership updates around a single Save. [Stockroom](examples/store/inventory/product.go)
+[Campfire](examples/campfire/accounts/profile.go) checks session ownership
+and saves the portrait in the same transaction as the profile. [Stockroom](examples/store/inventory/product.go)
 locks before deciding whether to notify subscribers. Its unchanged case
 returns the locked value.
 
