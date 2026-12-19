@@ -5,11 +5,13 @@ import (
 	"html"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -214,4 +216,80 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Fatal(err)
 	}
 	guest.Get(strings.Replace(link, path, "/join/"+next.Code, 1), 302)
+}
+
+func TestBrowserVerificationRetry(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, admin, _ := twoReaders(t)
+	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "verification-retry", admin, browserInbox(t, db, "grace@example.org", "/join/"))
+}
+
+// Both mail forms count a request by IP first, then by recipient. Exercise
+// the actual flash and redirect paths against Action Controller's callbacks.
+func TestRailsMailLimits(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	const trace = `verify 192.0.2.1 Ada@example.org
+verify 192.0.2.1 ada@example.org
+verify 192.0.2.2 ada@example.org
+verify 192.0.2.1 ada@example.org
+verify 192.0.2.1 b@example.org
+verify 192.0.2.1 c@example.org
+verify 192.0.2.1 d@example.org
+verify 192.0.2.1 e@example.org
+verify 192.0.2.1 f@example.org
+verify 192.0.2.1 g@example.org
+verify 192.0.2.1 h@example.org
+verify 192.0.2.1 i@example.org
+verify 192.0.2.2 i@example.org
+verify 192.0.2.2 i@example.org
+verify 192.0.2.2 i@example.org
+verify 192.0.2.2 i@example.org
+reset 192.0.2.1 ada@example.org
+reset 192.0.2.2 Ada@example.org
+reset 192.0.2.1 ada@example.org
+reset 192.0.2.2 ada@example.org`
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "testdata/mail_limits.rb")
+	cmd.Stdin = strings.NewReader(trace)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	requests := strings.Split(trace, "\n")
+	want := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(want) != len(requests) {
+		t.Fatal(string(out))
+	}
+
+	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))
+	db, _, _ := twoReaders(t)
+	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	invite, err := accounts.Invitations.Find(t.Context(), db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, request := range requests {
+		fields := strings.Fields(request)
+		post := "/join/" + invite.Code + "/email_verification"
+		form := post
+		if fields[0] == "reset" {
+			post = "/session/password_resets"
+			form = post + "/new"
+		}
+		client := webtest.New(t, app, "https://campfire.example")
+		r := webtest.Form(t, "POST", post, url.Values{"authenticity_token": {client.GetToken(form)}, "email_address": {fields[2]}})
+		r.RemoteAddr = fields[1] + ":1234"
+		webtest.AssertRedirect(t, client.Do(r, 302), form)
+		if !strings.Contains(client.Get(form, 200).Body.String(), want[i]) {
+			t.Errorf("request %d (%s) expected %q", i+1, request, want[i])
+		}
+	}
 }

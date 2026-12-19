@@ -8181,6 +8181,14 @@ First run, open and verified signup matched the previous template pixel
 for pixel at 390 and 1280 after two frames for resize. All three use the
 same upload partial as imports.
 
+TestBrowserVerificationRetry followed worker mail after invitation
+rotation and retained the verified address after a rejected name.
+TestRailsMailLimits matched 20 decisions from Action Controller with
+MemoryStore. Sharing the recipient counter across both controllers
+incorrectly blocked the first three reset requests and failed the test.
+Once’s verification, signup and reset suites passed 33 tests with
+116 assertions.
+
 Once’s users and verification controllers plus a Chromium signup probe
 passed 23 tests with 84 assertions. In both apps, enabling verification
 while a guest filled out the open form required email confirmation on

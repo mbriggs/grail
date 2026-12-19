@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {launch} from "../../testdata/browser.mjs"
-import {signedInPage} from "./actions.mjs"
+import {renewInvitation, signedInPage} from "./actions.mjs"
 
 const [url, admin] = process.argv.slice(2)
 const browser = await launch()
@@ -20,9 +20,7 @@ try {
   }
   const save = page => page.getByRole("button", {name:"Save"}).click()
   await signup(guest, original, "first attempt")
-  await settings.getByRole("button", {name:"Regenerate join link"}).click()
-  await settings.waitForFunction(old => document.querySelector("#invite_url")?.value !== old, original)
-  const replacement = await link.inputValue()
+  const replacement = await renewInvitation(settings)
   const stale = guest.waitForResponse(r => r.url() === original && r.request().method() === "POST")
   await save(guest)
   assert.equal((await stale).status(), 404)

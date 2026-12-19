@@ -39,9 +39,8 @@ func (c *EmailVerifications) Show(context.Context) (linkForm, error) {
 }
 
 func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
-	r := c.Request
-	target := r.URL.EscapedPath()
-	raw, err := web.ParamText(r, "email_address")
+	target := c.FormPath()
+	raw, err := web.ParamText(c.Request, "email_address")
 	address, addressErr := accounts.VerificationAddress(raw)
 	if err != nil || addressErr != nil {
 		return c.redirectAlert(target, "Enter an email address like name@example.com.")
@@ -54,7 +53,7 @@ func (c *EmailVerifications) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	if !allowed {
-		return c.redirectAlert(target, "Too many requests. Try again in a few minutes.")
+		return c.redirectAlert(target, tooManyRequests)
 	}
 	if err := accounts.RequestVerification(ctx, c.DB, c.code, address); err != nil {
 		return nil, err

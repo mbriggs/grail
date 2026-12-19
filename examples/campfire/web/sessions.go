@@ -103,6 +103,8 @@ func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 	return c.transition("", "/")
 }
 
+const tooManyRequests = "Too many requests. Try again in a few minutes."
+
 type linkForm struct {
 	Action, Message string
 	feedback

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {renewInvitation} from "./actions.mjs"
 import {launch} from "../../testdata/browser.mjs"
 
 const [url,admin,member] = process.argv.slice(2)
@@ -65,7 +66,6 @@ try {
   assert.equal(await viewer.locator("#invite_url").inputValue(),original)
   assert.equal(await viewer.locator("[data-share]").isVisible(),false)
   assert.equal(await viewer.getByRole("button",{name:"Regenerate join link"}).count(),0)
-  const regenerate = page.getByRole("button",{name:"Regenerate join link"})
   for (const [role,tab] of [["admin",page],["member",viewer]]) {
     for (const width of [390,1280]) {
       await tab.setViewportSize({width,height:844})
@@ -99,9 +99,7 @@ try {
   assert.equal(await viewer.locator("#invite_url").evaluate(input=>input.value.slice(input.selectionStart,input.selectionEnd)),original)
   await page.bringToFront()
   await check("join link",original)
-  await regenerate.click()
-  await page.waitForFunction(old=>document.querySelector("#invite_url")?.value !== old,original)
-  const replacement = await invite.inputValue()
+  const replacement = await renewInvitation(page)
   assert.notEqual(replacement,original)
   const visitor = await browser.newContext()
   assert.equal((await visitor.request.get(original)).status(),404)

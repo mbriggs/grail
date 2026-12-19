@@ -108,6 +108,17 @@ export async function replace(field, text) {
   await field.pressSequentially(text)
 }
 
+export async function renewInvitation(page) {
+  const link = page.getByLabel("Share to invite more people")
+  const original = await link.inputValue()
+  await page.getByRole("button", {name:"Regenerate join link"}).click()
+  await page.waitForFunction(old => {
+    const value = document.querySelector("#invite_url")?.value
+    return value && value !== old
+  }, original)
+  return link.inputValue()
+}
+
 export async function signedInPage(browser, url, value, options) {
   const context = await browser.newContext(options)
   context.setDefaultTimeout(5000)

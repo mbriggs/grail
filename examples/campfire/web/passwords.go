@@ -49,7 +49,7 @@ func (c *PasswordResets) reject(message string) (web.Response, error) {
 func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
 	allowed, err := c.allowAttempt(ctx, "passwords")
 	if err == nil && !allowed {
-		return c.reject("Too many requests. Try again in a few minutes.")
+		return c.reject(tooManyRequests)
 	}
 	return nil, err
 }
@@ -67,7 +67,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	if ok, err := c.allowMail(ctx, "passwords", address); err != nil {
 		return nil, err
 	} else if !ok {
-		return c.reject("Too many requests. Try again in a few minutes.")
+		return c.reject(tooManyRequests)
 	}
 	if err := accounts.RequestReset(ctx, c.DB, email); err != nil {
 		return nil, err
