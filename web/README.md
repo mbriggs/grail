@@ -481,6 +481,33 @@ edit := links.Edit(42) // /rooms/a%2Fb/messages/42/edit
 replies := links.Nested(42, "replies") // /rooms/a%2Fb/messages/42/replies
 ```
 
+## Finding a controller and its views
+
+Start with `web/routes.go`. In a small app, keep controllers in
+`web/controllers/`. When a feature needs its own package, give it a
+subdirectory and mirror that name under `web/views/`. For example,
+Campfire mounts [user routes](../examples/campfire/web/controllers/users/routes.go)
+and keeps the profile page together by name.
+
+| To change | Open |
+| --- | --- |
+| Profile actions and permitted fields | [controllers/users/profiles_controller.go](../examples/campfire/web/controllers/users/profiles_controller.go) |
+| Profile request tests | [controllers/users/profiles_controller_test.go](../examples/campfire/web/controllers/users/profiles_controller_test.go) |
+| Profile page | [views/users/profiles/show.html.grail](../examples/campfire/web/views/users/profiles/show.html.grail) |
+| Appearance controls | [views/users/profiles/_appearance.html.grail](../examples/campfire/web/views/users/profiles/_appearance.html.grail) |
+| Avatar display and deletion | [controllers/users/avatars_controller.go](../examples/campfire/web/controllers/users/avatars_controller.go) |
+
+Keep the controller, its methods and small private form or page types
+in one file. The router imports `users`. Its `ProfilesController` embeds
+`controllers.ApplicationController`. Pass the [view files](#development-reloads)
+down from the router so neither controller package imports it.
+Run `go test ./web/controllers/users` from the Campfire directory.
+
+Creating `web/controllers/` enables [controller layout checks](../cmd/grail/README.md)
+in `grail lint`. The view path in `web.Page` is explicit, so two controllers
+can share a template. Prefix partials with `_` and keep shared layouts
+in `web/views/layouts/`.
+
 ## Controller actions
 
 Embed `web.Controller` and any intermediate application controller by
@@ -489,12 +516,12 @@ directly to `web.Action`. Here is a shorter version of Campfire’s
 [public app manifest](../examples/campfire/web/controllers/manifest_controller.go).
 
 ```go
-type Manifest struct {
+type ManifestController struct {
     web.Controller
     DB *sql.DB
 }
 
-func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
+func (c *ManifestController) Show(ctx context.Context) (web.Response, error) {
     page, err := accounts.SignInPage(ctx, c.DB)
     if err != nil {
         return nil, err
@@ -503,7 +530,7 @@ func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
 }
 
 // Inside Routes
-mux.HandleFunc("GET /webmanifest.json", web.Action(Manifest{DB: db}, (*Manifest).Show))
+mux.HandleFunc("GET /webmanifest.json", web.Action(ManifestController{DB: db}, (*ManifestController).Show))
 ```
 
 Each request gets a shallow copy. Keep mutable request state off the
@@ -652,25 +679,25 @@ For `/posts/{post}/comments/{id}`, bind the parent on both collection
 and member requests. Bind the child only on member requests.
 
 ```go
-type Comments struct {
+type CommentsController struct {
     ApplicationController
     postID int64
 }
 
-func (*Comments) Filters() web.Filters[*Comments] {
-    return web.Filters[*Comments]{
-        {Before: (*Comments).setPost},
+func (*CommentsController) Filters() web.Filters[*CommentsController] {
+    return web.Filters[*CommentsController]{
+        {Before: (*CommentsController).setPost},
     }
 }
 
-func (c *Comments) setPost(context.Context) (web.Response, error) {
+func (c *CommentsController) setPost(context.Context) (web.Response, error) {
     id, err := web.PathID(c.Request, "post")
     c.postID = id
     return nil, err
 }
 ```
 
-Bind `Show` with `web.WithID((*Comments).Show)`. Pass both `c.postID`
+Bind `Show` with `web.WithID((*CommentsController).Show)`. Pass both `c.postID`
 and the action’s `id` argument to the domain
 operation. Scope the lookup to the accessible post so a comment from
 another post returns 404. Test this with two real posts. Query and form
@@ -792,7 +819,7 @@ To give one action a specific layout, register
 Loading and reloading require that layout even when a controller layout exists.
 
 For an HTML response such as autocomplete suggestions, register
-`web.Page("suggestions/index", (*Suggestions).Index).WithoutLayout()`.
+`web.Page("suggestions/index", (*SuggestionsController).Index).WithoutLayout()`.
 The action still returns typed data. Grail skips controller and application
 layouts for this page, including on template reload.
 
