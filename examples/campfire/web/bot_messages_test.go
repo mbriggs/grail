@@ -100,6 +100,14 @@ func TestBotMessages(t *testing.T) {
 	}
 	// The same path matches a message ID on reads and a bot key on POST.
 	const overlap = "/rooms/1/messages/messages"
+	for target, want := range map[string]string{
+		api:     "GET, HEAD, POST",
+		overlap: "DELETE, GET, HEAD, PATCH, POST, PUT",
+	} {
+		if got := client.Do(httptest.NewRequest("OPTIONS", target, nil), 405).Header().Get("Allow"); got != want {
+			t.Errorf("OPTIONS %s allowed %q, want %q", target, got, want)
+		}
+	}
 	post(overlap, "Bearer "+bot.Key(), "From a bot", 201)
 	client.Get(overlap, 404)
 	client.Do(httptest.NewRequest("HEAD", overlap, nil), 404)

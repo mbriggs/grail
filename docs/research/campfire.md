@@ -9,9 +9,13 @@ Rails paths under `../once-campfire` at `8a58768a38d3` and Go paths under
 [examples/campfire](../../examples/campfire). The case maps link the
 [boot, library, channel and application tests](../../examples/campfire/testdata).
 
-For each change, ask what another app would have to repeat. Check the
-cost of the code, the decisions across the whole feature and who should
-own them. Recheck these boundaries as the comparisons below change.
+For each change, ask why an author needs this much code and why the
+whole feature takes this many decisions, declarations, files and concepts.
+**Which problems will every Grail application encounter, and which should
+disappear into Grail itself?** Check both the work common to every app
+and the work common to every user of a particular feature. For example,
+few apps have bot routes, but every app with overlapping routes needs a
+consistent answer when the method is wrong.
 
 | Recurring work | What Grail should handle | What varies by application |
 | --- | --- | --- |
@@ -79,6 +83,7 @@ same workaround.
 | Play a voice note | `Messages::AttachmentPresentation` supplies a native player. `audio_player_controller.js` upgrades it from one shared template. | The composer and posted files use one `campfire-audio` element in `audio.js`. The browser handles playback and seeking. Grail probes duration and serves byte ranges. Campfire decides when a draft can be replayed, where the controls fit and whether to offer Share. A shop serving a download needs none of this UI. |
 | Change video playback support | `Message::Attachment` asks Active Storage for a poster. `Message::PlayableVideo` also probes codecs and runs ffmpeg. | Apps accepting video face the same probe, deadline, remux and conversion choices. Grail handles those in `storage/media.Prepare`. Campfire's `chat/media.go` checks that the original still belongs to the post, publishes the copy with the room update and keeps the original available for download. |
 | Filter people while creating a room | `rooms/{opens,closeds}_controller.rb` select active users. Both forms show search above 20. | `chat_directory` supplies active people. Both forms use `roomForm.FilterPeople` and `room-people.js`. Filtering hides rows without dropping checked names. Grail handles the repeated IDs with `web.FormIDs`. Campfire decides who belongs in the list and when to offer search. |
+| Add a verb to a bot endpoint | In `config/routes.rb`, browser messages precede bot messages. Action Dispatch’s Journey router tries matching verbs in route order. | Campfire chooses which requests require browser form protection. Go matches each method and path. Grail’s [ordered routes](../../web/routes.go) combine allowed methods across groups. [TestBotMessages](../../examples/campfire/web/bot_messages_test.go) caught a 404 on bot OPTIONS. The same URL now advertises all verbs even when GET belongs to a browser and POST to a bot. No separate declaration of the intersection or list of verbs. |
 | Change the room URL | `config/routes.rb` supplies helpers to the sidebar, import quotes, `Webhook` and `Room::MessagePusher` | `internal/paths` shares the room and message segments with the router, push, webhooks and imports. One bot path builder serves commands, pagination and delivery. The extra file keeps background jobs independent of the web package. Templates call named helpers for the room and creation forms. A path change still needs a plan for links already sent or stored. |
 | Import a direct conversation | `Import::Slack#create_room` filters private channels to active users and passes the complete list to `Rooms::Direct.find_or_create_for`. `User#deactivate` retains direct memberships. | `chat/import_rooms.go` identifies archival directs. `RoomChange.memberSource` gives lookup and creation the same participants. Campfire owns this distinction because account status affects access and historical identity differently. |
 | Start a direct conversation | `Rooms::Direct.find_or_create_for` looks up the exact set of members inside a transaction | Grail opens an immediate SQLite write transaction or nests a savepoint. `RoomChange.Save` decides what makes two audiences equal. A stale selection must ask the sender to choose again because silently dropping a person could open a different conversation. |

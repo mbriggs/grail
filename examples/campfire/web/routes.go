@@ -70,8 +70,7 @@ type routes struct {
 	pushLookup accounts.LookupIP
 }
 
-func (r routes) handler(base ApplicationController, public *http.ServeMux) http.Handler {
-	mux := http.NewServeMux()
+func (r routes) register(base ApplicationController, public, mux *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
 	root := web.NewRoutes(mux)
 	access := Access{ApplicationController: base, SupportEmail: os.Getenv("SUPPORT_EMAIL")}
 	registration := Registration{Access: access}
@@ -141,7 +140,7 @@ func (r routes) handler(base ApplicationController, public *http.ServeMux) http.
 		shared.Resources(roomSegments[kind], "id", RoomForms{base, kind}.actions())
 	}
 	// grail:resources
-	return web.OrderedRoutes(root, anchor, shared)
+	return root, anchor, shared
 }
 
 func Routes(db *sql.DB) (*Application, error) {
@@ -207,11 +206,15 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	}
 	public := http.NewServeMux()
 	uploads := web.NewUploadLimit(2)
-	handler := routes{streams: names, uploads: uploads, pushLookup: lookup}.handler(base, public)
-	bots := BotMessages{BotAccess: BotAccess{DB: db}, limit: config.FileLimit, uploads: uploads}
-	boosts := BotBoosts{BotAccess: bots.BotAccess}
 	dynamic := http.NewServeMux()
-	web.NewRoutes(dynamic).Scope(paths.Rooms+"/{room}/{bot_key}").
+	mux := http.NewServeMux()
+	root, anchor, shared := routes{streams: names, uploads: uploads, pushLookup: lookup}.register(base, public, mux)
+	handler := web.OrderedRoutes(root, anchor, shared)
+	apiMux := http.NewServeMux()
+	api := web.NewRoutes(apiMux)
+	bots := BotMessages{BotAccess: BotAccess{DB: base.DB}, limit: base.FileLimit, uploads: uploads}
+	boosts := BotBoosts{BotAccess: bots.BotAccess}
+	api.Scope(paths.Rooms+"/{room}/{bot_key}").
 		Resources(paths.Messages, "message", bots.actions()).
 		Resources("boosts", "id", boosts.actions())
 	public.HandleFunc("GET /qr_code/{id}", qrCode)
@@ -231,10 +234,20 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	}
 	browser := uploads.Handler(handler)
 	regular := forms.Handler(browser)
-	// Journey matches message detail before the bot collection where
-	// {room}/messages/{id} and {room}/{bot_key}/messages intersect.
-	dynamic.Handle("GET /"+paths.Rooms+"/{room}/"+paths.Messages+"/"+paths.Messages, regular)
-	dynamic.Handle("/", regular)
+	// OPTIONS sees all methods. Browser method overrides can only reach
+	// browser actions, even if they happen to match a bot route.
+	dynamic.Handle("OPTIONS /", web.OrderedRoutes(root, api, anchor, shared))
+	dynamic.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// Journey tries browser messages before bot messages.
+		_, first := mux.Handler(r)
+		_, bot := apiMux.Handler(r)
+		if first == "" && bot != "" {
+			apiMux.ServeHTTP(w, r)
+			return
+		}
+		regular.ServeHTTP(w, r)
+	})
+
 	// Only opaque exports bypass the form size limit. The action authenticates
 	// the administrator before reading the stream. Multipart keeps its cap.
 	forms.MaxBytes = math.MaxInt64
