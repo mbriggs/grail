@@ -535,6 +535,33 @@ Probes work with a nil database. Rails passed four tests with 22 assertions.
 Both generated shops passed in Chromium. Accepting POST broke the web
 test. Dropping the JSON route returned 400 in Campfire’s proxy test.
 
+## Independent feature change
+
+A fresh reviewer at `54f561fd` used only public guides and Campfire code
+to add a printable profile, then compared the change with Rails. The
+trial stayed outside the shipped app. A standalone page inherited sign-in
+and read the viewer’s profile without loading rooms or transfer links.
+The first version touched seven files. An overlapping build saw an
+undefined path constant before edits finished. The complete build passed.
+
+The reviewer found two avoidable lookups. The [guide](../../web/README.md#finding-a-controller-and-its-views)
+now distinguishes isolated filter tests from full-router tests. A second
+version replaced a shared path constant and forwarding helper with
+`profilePage.SummaryPath()`. It touched six files, all in the web layer.
+Both versions passed the profile checks. The second passed Grail lint.
+The HTTP test checked anonymous return paths, link discovery, escaping,
+cache policy and isolation between two signed-in users.
+
+Rails’ `Mapper` and `RouteSet` generate links. Grail’s [offline trial](#generating-links-without-registering-handlers)
+left broken links after a move. The local method shares the parent path and
+child segment with registration. The HTTP test catches a change in nesting.
+Rails’ `ImplicitRender` finds the view after the action. In Go,
+`Page(...).WithoutLayout()` selects the printable document, `LoadViews`
+checks it at startup and `Show: show.Run` exposes the read through filters.
+Combining those steps for a single read would leave a second convention
+for the sibling profile’s frame and update. The [typed binding trial](builds.md#typed-action-selection-after-the-controller-split)
+saved two lines there and required regeneration. Keep one binding model.
+
 ## Verification across revisions
 
 At `e9ee0371`, full verification passed 1,084 required tests with a

@@ -503,7 +503,8 @@ and keeps the profile page together by name.
 | To change | Open |
 | --- | --- |
 | Profile actions and permitted fields | [controllers/users/profiles_controller.go](../examples/campfire/web/controllers/users/profiles_controller.go) |
-| Profile request tests | [controllers/users/profiles_controller_test.go](../examples/campfire/web/controllers/users/profiles_controller_test.go) |
+| Profile routes and inherited filters in isolation | [controllers/users/profiles_controller_test.go](../examples/campfire/web/controllers/users/profiles_controller_test.go) |
+| Profile links, redirects and browser flows in the full app | [web/profiles_controller_test.go](../examples/campfire/web/profiles_controller_test.go) |
 | Profile page | [views/users/profiles/show.html.grail](../examples/campfire/web/views/users/profiles/show.html.grail) |
 | Appearance controls | [views/users/profiles/_appearance.html.grail](../examples/campfire/web/views/users/profiles/_appearance.html.grail) |
 | Avatar display and deletion | [controllers/users/avatars_controller.go](../examples/campfire/web/controllers/users/avatars_controller.go) |
@@ -518,7 +519,25 @@ Keep the controller, its methods and small private form or page types
 in one file. The router imports `users`. Its `ProfilesController` embeds
 `controllers.ApplicationController`. Pass the [view files](#development-reloads)
 down from the router so neither controller package imports it.
-Run `go test ./web/controllers/users` from the Campfire directory.
+From the Campfire directory, run `go test ./web/controllers/users` to
+test the feature in isolation. Run `go test ./web -run '^TestProfile'`
+to check it through the application router. For example, `TestProfilePushTools`
+uses `twoReaders` to create two users and `signedIn` to visit the page
+as one of them.
+
+If only one page links to a child resource, keep the link on its page
+type. For example, a printable profile could share a segment with the
+registration `profile.Resource(summary, ...)` in the same package.
+
+```go
+const summary = "summary"
+
+func (profilePage) SummaryPath() string { return paths.ProfilePath + "/" + summary }
+```
+
+Use `<a href="{{ data.SummaryPath() }}">Printable profile</a>` in the
+template. Move the path into a shared package when a second package
+needs it, such as a worker sending a link by email.
 
 Creating `web/controllers/` enables [controller layout checks](../cmd/grail/README.md)
 in `grail lint`. The view path in `web.Page` is explicit, so two controllers

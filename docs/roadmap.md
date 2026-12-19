@@ -233,7 +233,7 @@ the finished application after cutover.
 
 **Have we matched the behavior and understood the differences?**
 
-- [ ] After the workflows and cutover checks pass, read the entire finished
+- [x] [Compare the tracked files](research/campfire.md#tracked-files) and read the finished
   Grail application alongside `../once-campfire`. Pair each workflow from
   boot and routing through controllers, views, domain packages, database
   work, jobs and browser code. Include tests, configuration, operational
@@ -258,7 +258,7 @@ the finished application after cutover.
   Cite the paired code and record what we removed, moved into Grail or
   kept in Campfire and why.
 
-- [ ] Delete redundant code, move reusable work into Grail and verify the
+- [x] Delete redundant code, move reusable work into Grail and verify the
   simpler workflow in Campfire and a second application. For code that stays,
   show the concrete policy, safety guarantee or other benefit it buys.
   Re-read changed workflows side by side and rerun their behavioral checks.
@@ -299,7 +299,7 @@ message rendering, uploads or WebSockets?**
 
 **Is this the best way to build this application in Go?**
 
-- [ ] Read the entire finished Go application again, starting with its
+- [x] [Read the finished Go application again](research/campfire.md), starting with its
   code alone. Include workflows that matched Rails exactly. For each
   feature, sketch the application code you would want to write before
   deciding what Grail would need to change.
@@ -334,7 +334,7 @@ message rendering, uploads or WebSockets?**
   declarations, overrides and regeneration steps. Workers must build links
   without starting the router. [Removing a route](../DECISIONS.md#d125-keep-route-exposure-in-executable-application-code)
   must take effect immediately even with stale generated files.
-- [ ] Require concrete before-and-after application code, verification in
+- [x] Require concrete before-and-after application code, verification in
   a second app and [all eight design measures](../DESIGN.md#evaluating-a-change)
   for each proposed framework improvement. Drop proposals without a
   demonstrated improvement for callers. Recheck affected workflows against
@@ -344,7 +344,7 @@ message rendering, uploads or WebSockets?**
 
 **Can someone else understand, extend and maintain the application comfortably?**
 
-- [ ] Have a fresh reviewer make a realistic feature change in the finished
+- [x] Have a fresh reviewer [make a realistic feature change](research/campfire.md#independent-feature-change) in the finished
   application and repeat the comparison independently. Ask them
   to flag any step they would have to repeat in another Grail app. For each
   step kept in Campfire, show which choice a second app would make
