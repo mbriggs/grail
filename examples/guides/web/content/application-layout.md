@@ -1,17 +1,41 @@
 # Find your way around
 
-Trace a product request and decide where to put the next change.
+Follow an edit through the shop and learn which files you can change. If you built the blog, follow the same steps with posts instead of products.
 
 ## Start with a URL {#url}
 
-Find the products collection in `web/routes.go`. Its resource registration maps the list, detail, new and edit pages to the products controller. The same registration also accepts writes. To change the public address of the collection, start with the path constant here and check the request tests that use the old address.
+Suppose a seller wants to change how a product looks. Open a product in the [shop](/guides/shop) and choose **Edit Product**. If the address ends in `/products/3/edit`, you have two clues. The collection is `products` and the action is `Edit`. The number identifies one row.
+
+Start in `web/routes.go`. Search for `pathProducts`. The call to `Resources` connects that address to `controllers.Products`. Follow the function into `web/controllers/products_controller.go`. The function pairs the edit action with the template named `products/edit`.
+
+Where you go next depends on what the seller wants to change.
+
+| Change | File inside web/ |
+| --- | --- |
+| Rename the save button on the edit page | `views/products/edit.html.grail` |
+| Change how both forms show errors | `views/shared/_fields.html.grail` |
+| Change which product fields appear in both forms | `controllers/products_controller.go` |
+| Change the heading link on every page that uses the layout | `views/layouts/application.html.grail` |
+| Check what happens after a save | `products_test.go` |
+
+Try changing **Save Product** to **Save changes** in the edit template while `bin/grail server` is running. Reload the edit page, then open **New Product** from the list. Only the edit page should have the new label. Restore the button text before continuing.
 
 ## Keep a rule near the write {#domain}
 
-A low-stock label belongs on the product page. A rule that prevents a negative count belongs in `ProductInput.Validate` in `domain/product.go`. If a second writer can bypass that method, enforce the invariant in SQL as well. A template can hide a button but cannot protect a write.
+A seller enters a count of minus one. Should the shop accept it? Answer that question in `ProductInput.Validate` in `domain/product.go`. The controller can use the result to mark the field on the form. A command that imports a delivery can use the same rule without knowing anything about HTTP.
+
+The controller's job is to decide how to respond. A failed edit returns the submitted values and an explanation. A successful edit redirects to the product. The [form guide](/guides/forms) walks through both outcomes.
+
+If every writer must obey the rule, including someone running SQL directly, add a database constraint too. A low-stock warning belongs in a template because it only changes what readers see.
 
 ## Know which files to edit {#ownership}
 
-Edit the scaffolded controller, domain logic, tests and templates directly. Keep your SQL migrations under `db/migrate`. Grail rewrites `domain/records.gen.go` from the database. To add a column, write a migration and regenerate the records. Commit both so a teammate can build without inspecting your database.
+The scaffold wrote the controller and tests so you could change them. The same is true of the templates and `domain/product.go`. You don’t run the scaffold again to add a field.
 
-Use a new domain package when a team needs an independent vocabulary and write policy. Keep foreign keys in the database across that boundary. Expose a narrow read through the owning package or a database view when a second domain needs it.
+Grail replaces `domain/records.gen.go` when you regenerate records. To add a column, [write a migration](/guides/migrations#column) under `db/migrate`. Review the generated changes alongside the SQL and commit both. A teammate can then build the Go packages before applying the migration locally.
+
+## Decide when to add a package {#packages}
+
+Start with `domain`. A second screen for the same products can call the same Go functions. A second package makes sense when another part of the business needs its own rules.
+
+For example, packing staff need to see which products they can ship. They don't need to edit stock. A [SQL view](/guides/stock-view) can give the packing package just the rows and columns it needs. Keep foreign keys in the database. Grail generates associations between records in the same package.

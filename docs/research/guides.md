@@ -7,7 +7,8 @@ the API page does not count as a guide.
 
 | Reader task | Public surface | Acceptance exercise |
 | --- | --- | --- |
-| Build the first shop | CLI, migrations, templates, records, web | SQLite CRUD and live low-stock edit, then PostgreSQL preparation and tests. [Browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs) |
+| Build a blog | CLI, migrations, templates, records, web | Publish a post, change its markup and check access as author and reader in the [browser walkthrough](../../examples/guides/web/testdata/tutorial.mjs). |
+| Run a shop | CLI, routing, templates, records, web | Edit stock, reload the edit template and move the collection on SQLite. Repeat the first delivery on PostgreSQL. |
 | Reject a stock adjustment | params, model, web | Preserve both fields and the original row on 422. Apply a partial JSON edit on both engines. Verify the translated count and untranslated name together. Optional uploads use params.TestFileField. |
 | Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Inspect a view and query it across a package boundary on both engines. Roll back reviews, check the pending file and restore the generated types on both engines. Restore a PostgreSQL custom dump into an isolated database and compare inventory in Chromium. |
 | Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Check nested imports and commit callbacks on both engines. Check ordered and filtered preloads with inverse pointers. Rank a left join with a window function on both engines. See inventory TestSQLiteThrough and Stockroom TestStaleRestockForm for through reads and conflicting edits. |
@@ -303,3 +304,14 @@ The scaffold now checks a complete HTML text node with `webtest.AssertText`.
 The generated shop and blog keep their own markup. Removing the title
 assignment in the blog failed the test. A text match cannot establish
 visual placement or visibility, which the browser checks separately.
+
+## Application layout and routing
+
+Rails’ Getting Started explains the directory tree. Its Routing guide
+pairs each HTTP method and path with an action and a named helper.
+The Grail layout chapter follows one change from the URL to the edit
+template. The routing chapter shows how the scaffold shares the path
+between the router and controller. The browser edits only the save
+label, then moves the collection to `/catalog` and follows a save
+through its redirect. The old URL, a malformed ID and a missing row
+all return 404 for different reasons.

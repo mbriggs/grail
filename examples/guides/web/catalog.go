@@ -11,6 +11,7 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
@@ -100,7 +101,7 @@ func readGuide(raw []byte) (document, error) {
 	doc.Title = string(parts[0][2:])
 	doc.Summary = strings.Join(strings.Fields(string(parts[1])), " ")
 	src := parts[2]
-	md := goldmark.New(goldmark.WithParserOptions(parser.WithAttribute()))
+	md := goldmark.New(goldmark.WithExtensions(extension.Table), goldmark.WithParserOptions(parser.WithAttribute()))
 	root := md.Parser().Parse(text.NewReader(src))
 	seen := map[string]bool{}
 	start := 0

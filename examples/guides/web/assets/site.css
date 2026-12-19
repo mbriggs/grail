@@ -134,3 +134,8 @@ dialog a:hover{background:var(--tint)}small{display:block;color:var(--muted)}
  .hero .lede{margin:1rem auto 1.5rem;text-wrap:balance}
  .hero + .directory .topics{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9rem,30%)),1fr))}
 }
+article table{width:100%;border-collapse:collapse;font-size:1rem;line-height:1.45;margin:1.5rem 0}
+article th,article td{text-align:left;vertical-align:top;padding:.75rem .5rem;border-bottom:1px solid var(--rule)}
+article th{border-color:var(--gold)}
+article td code{padding:0;background:none}
+@media(max-width:500px){article table{font-size:.92rem}article th,article td{padding:.6rem .25rem}}

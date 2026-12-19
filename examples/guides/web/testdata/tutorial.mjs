@@ -100,7 +100,9 @@ async function tutorial(page) {
   await withShop(serve,async products => {
     await firstDelivery(page,products,shop,edit)
     await raiseStock(page)
+    await checkLayout(page,products)
   })
+  await checkRoutes(page,serve)
   await checkValidation(page,serve)
   run(shop,verify)
   const [index, low, lowTest, runLow] = chapter("queries",4)
@@ -634,6 +636,45 @@ async function raiseStock(page) {
   await page.getByText("Save Product").click()
   await page.getByText("5",{exact:true}).waitFor()
   assert.equal(await page.getByText(/Low stock/).count(),0)
+}
+
+async function checkLayout(page,products) {
+  const path=join(shop,"web/views/products/edit.html.grail")
+  const edit=readFileSync(path,"utf8")
+  try {
+    writeFileSync(path,edit.replace("Save Product","Save changes"))
+    await page.getByText("Edit Product").click()
+    await page.getByRole("button",{name:"Save changes"}).waitFor()
+    await page.goto(products+"/new")
+    await page.getByRole("button",{name:"Save Product"}).waitFor()
+  } finally {
+    writeFileSync(path,edit)
+  }
+}
+
+async function checkRoutes(page,serve) {
+  const [registration]=chapter("routing",1)
+  const path=join(shop,"web/routes.go")
+  const routes=readFileSync(path,"utf8")
+  assert.ok(routes.replaceAll("\n\t","\n").includes(registration.trim()))
+  try {
+    writeFileSync(path,routes.replace('const pathProducts = "products"','const pathProducts = "catalog"'))
+    await withServer("exec "+serve,async address=>{
+      for (const url of ["/products","/catalog/zero/edit","/catalog/98765/edit"]) {
+        assert.equal((await page.goto(address+url)).status(),404,url)
+      }
+      await page.goto(address+"/catalog")
+      await page.getByText("Enamel mug").click()
+      const product=page.url()
+      assert.match(new URL(product).pathname,/^\/catalog\/\d+$/)
+      const saved=page.waitForResponse(r=>r.url()===product && r.request().method()==="POST")
+      await raiseStock(page)
+      assert.equal((await saved).status(),303)
+      assert.equal(page.url(),product)
+    },shop,process.env)
+  } finally {
+    writeFileSync(path,routes)
+  }
 }
 
 async function checkPostgresRestore(page,edit) {
