@@ -1,6 +1,9 @@
 <meta charset="utf-8">
 <title>{{ data }}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">
+<meta name="view-transition" content="same-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/webmanifest.json">
 <link rel="icon" href="{{ view.LogoPath() }}" type="image/png">
 <link rel="apple-touch-icon" href="{{ view.LogoPath() }}">

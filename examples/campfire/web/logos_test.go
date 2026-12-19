@@ -98,6 +98,15 @@ func TestAccountLogo(t *testing.T) {
 	}
 	icons := func(body, version string) {
 		t.Helper()
+		for _, meta := range []string{
+			`name="apple-mobile-web-app-capable" content="yes"`,
+			`name="mobile-web-app-capable" content="yes"`,
+			`name="view-transition" content="same-origin"`,
+		} {
+			if !strings.Contains(body, "<meta "+meta+">") {
+				t.Errorf("missing %s", meta)
+			}
+		}
 		for _, rel := range []string{"icon", "apple-touch-icon"} {
 			if !strings.Contains(body, `rel="`+rel+`" href="/account/logo?v=`+version+`"`) {
 				t.Fatalf("missing %s for logo version %q", rel, version)
