@@ -1212,6 +1212,20 @@ They play the uploaded audio and the worker's MP4. The default Chromium
 run checks WebM playback and MP4 byte ranges. The upload test exercises
 paste, drop, the image viewer and share retries with a simulated share sheet.
 
+For a real microphone check, use a private test room on localhost or
+[HTTPS](#try-campfire-on-a-phone). Open it in Firefox and Safari.
+In each browser, deny access once and check that the composer still
+accepts text. Reset the site's microphone permission, record a few
+seconds of speech and stop. Check that the microphone indicator clears,
+the draft plays and the other browser has received nothing. Send it,
+reload the other browser and listen there. Repeat in the other direction.
+
+To check Safari playback of the worker's MP4, send a short WebM video
+with visible movement while the media worker is running. Wait for the
+poster, then play and seek in Safari. Confirm in the Network tab that
+the player fetched the `playable` attachment as `video/mp4`. Playing
+the original WebM would miss the conversion step.
+
 ## Check container shutdown
 
 From this directory, build the CLI for the Docker host architecture and

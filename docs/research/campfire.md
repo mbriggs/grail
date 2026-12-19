@@ -593,17 +593,18 @@ ONCE_MEDIA_BROWSER=firefox go test -count=1 -v ./examples/campfire/web \
   -run '^TestBrowser(MessageMedia|VoiceNotes)$|^TestBrowserMessageFiles$/^upload_and_manage$'
 ```
 
-Upload and management passed. MP3 playback and voice playback timed
-out after eight seconds in `media.mjs` and `voice.mjs`. A plain Firefox
-audio element playing the same generated MP3 from a data URL also
-stalled at readyState 1, including when seeking directly to one second.
-That test used no Grail server or application script. The cause remains
-open. Chromium and WebKit results cannot establish Firefox playback.
+On the same Mac with unchanged tests, Firefox 142.0.1 (Playwright
+1.56.1, build 1495) and WebKit (Playwright 1.65.1, build 2388) passed
+all three scenarios. Firefox 159 (Playwright 1.65.1, build 1572) passed
+upload management and played the worker's MP4 before timing out on
+MP3 playback. The voice test recorded and posted a synthetic stream
+but timed out waiting for the uploaded note to play.
 
-In Playwright Firefox build 1572 on macOS, fresh pages with plain
-audio elements and FFmpeg-generated two-second mono tones reproduced
-the stall for MP3, PCM WAV and Opus in Ogg. Each data URL exposed a
-duration but stayed at time zero with only metadata after a click.
-OfflineAudioContext.decodeAudioData also failed to settle within 1.8
-seconds for each format. This rules out a Campfire file route or an
-MP3-only failure as a sufficient explanation.
+Plain audio elements on fresh pages reproduced the difference without
+Campfire. Firefox 142 decoded and played two-second mono MP3, PCM WAV
+and Ogg Opus data URLs. Build 1572 stayed at metadata with time zero
+for all three formats in both visible and headless windows. For MP3,
+`OfflineAudioContext.decodeAudioData` was still pending after ten
+seconds and playback had not advanced fifteen seconds after a click.
+The failure depends on the browser and automation build. Its cause
+remains open. Keep the playback assertions on current builds.
