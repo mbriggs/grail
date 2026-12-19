@@ -36,7 +36,7 @@ var chapters = []struct {
 	{"data", "Work with data", []string{"migrations", "queries", "reviews", "review-report", "stock-view", "transactions"}},
 	{"web", "Build pages", []string{"routing", "templates", "assets", "cards", "forms", "partial-updates", "notes", "product-video"}},
 	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "nested-routes", "portrait", "portrait-cleanup", "packing-links"}},
-	{"services", "Connect services", []string{"restocks", "batches", "live-stock", "stock-channel", "push", "calendar", "cache", "cache-operations", "inbound", "supplier"}},
+	{"services", "Connect services", []string{"restocks", "batches", "live-stock", "stock-channel", "push", "calendar", "warehouses", "cache", "cache-operations", "inbound", "supplier"}},
 	{"operations", "Run the shop", []string{"testing", "reporting", "recovery", "backup", "postgres-restore", "deployment", "upgrades"}},
 }
 

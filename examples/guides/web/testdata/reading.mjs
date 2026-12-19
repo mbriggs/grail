@@ -111,6 +111,12 @@ export async function readSite(browser, origin) {
   await page.waitForURL("**#operations")
   await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")
   assert.equal(await page.locator(":focus").getAttribute("href"),"/guides/testing")
+  await page.goto(origin+steps[0])
+  for (const step of steps.slice(1)) {
+    await page.locator("article .path a").click()
+    await page.waitForURL(origin+step)
+  }
+  assert.equal(await page.locator("article .path a").count(),0)
   await page.close()
   return examples
 }

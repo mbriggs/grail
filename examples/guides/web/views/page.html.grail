@@ -26,6 +26,9 @@
 			<p class="lede">{{ data.Summary }}</p>
 			<details><summary>On this page</summary>{% render "shared/contents", data %}</details>
 			{{ data.HTML }}
+			{% if view.Continue.URL != "" %}
+				<p class="path">Build the shop · <a href="{{ view.Continue.URL }}">{{ view.Continue.Title }} →</a></p>
+			{% end %}
 			<nav class="pager" aria-label="More guides">
 				{% if view.Prev.URL != "" %}<a href="{{ view.Prev.URL }}">← {{ view.Prev.Title }}</a>{% end %}
 				{% if view.Next.URL != "" %}<a rel="next" href="{{ view.Next.URL }}">{{ view.Next.Title }} →</a>{% end %}
@@ -48,13 +51,9 @@
 			<nav aria-label="Build the shop" class="path">
 				<strong>Build the shop</strong>
 				<ol>
-					<li><a href="/guides/getting-started">Track stock</a></li>
-					<li><a href="/guides/forms">Validate edits</a></li>
-					<li><a href="/guides/authentication">Require sign-in</a></li>
-					<li><a href="/guides/password-reset">Send reset mail</a></li>
-					<li><a href="/guides/portrait">Upload a portrait</a></li>
-					<li><a href="/guides/restocks">Queue a restock</a></li>
-					<li><a href="/guides/deployment">Run both services</a></li>
+					{% for step in view.Shop() %}
+						<li><a href="{{ step.URL }}">{{ step.Title }}</a></li>
+					{% end %}
 				</ol>
 			</nav>
 			{% render "shared/chapters" %}

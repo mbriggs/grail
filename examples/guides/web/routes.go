@@ -22,10 +22,10 @@ const entry web.View[*layout, document] = "page.html.grail"
 type layout struct {
 	web.ViewContent
 	document
-	Sections   []section
-	Posts      []document
-	Prev, Next link
-	Assets     *web.Assets
+	Sections             []section
+	Posts                []document
+	Prev, Next, Continue link
+	Assets               *web.Assets
 }
 
 func (l *layout) Asset(name string) (string, error) { return l.Assets.Path(name) }
@@ -88,6 +88,7 @@ func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handl
 	for i, page := range pages {
 		l := layout{document: page, Sections: groups, Posts: posts, Assets: assets}
 		if page.Section != "" {
+			l.Continue = l.nextStep()
 			if i > len(pages)-len(docs) {
 				l.Prev = pages[i-1].link
 			}
@@ -127,6 +128,28 @@ func published(media string, body []byte) http.HandlerFunc {
 			web.Failure(w, r, err)
 		}
 	}
+}
+
+func (l *layout) Shop() []link {
+	return []link{
+		{"Track stock", "/guides/getting-started"},
+		{"Validate edits", "/guides/forms"},
+		{"Require sign-in", "/guides/authentication"},
+		{"Send reset mail", "/guides/password-reset"},
+		{"Upload a portrait", "/guides/portrait"},
+		{"Queue a restock", "/guides/restocks"},
+		{"Run both services", "/guides/deployment"},
+	}
+}
+
+func (l *layout) nextStep() link {
+	steps := l.Shop()
+	for i := 1; i < len(steps); i++ {
+		if l.Current(steps[i-1].URL) {
+			return steps[i]
+		}
+	}
+	return link{}
 }
 
 func (l *layout) Current(path string) bool { return path == l.URL }

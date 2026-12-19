@@ -85,6 +85,8 @@ func TestPublishedPages(t *testing.T) {
 						links = append(links, dest)
 					} else if dest.Host == "pkg.go.dev" {
 						references[dest.String()] = dest
+					} else if dest.Host == "github.com" {
+						checkRepositoryLink(t, dest)
 					}
 				}
 			}
@@ -121,6 +123,38 @@ func TestPublishedPages(t *testing.T) {
 	for _, p := range []string{"/v0.1/guides/getting-started", "/blog/missing", "/releases", "/guides/missing"} {
 		client.Get(p, 404)
 	}
+}
+
+// Check our own source and Markdown links offline, including simple heading slugs.
+func checkRepositoryLink(t *testing.T, dest *url.URL) {
+	t.Helper()
+	ref, local := strings.CutPrefix(dest.Path, "/mbriggs/grail/")
+	if !local {
+		return
+	}
+	kind, path, _ := strings.Cut(ref, "/main/")
+	repo := os.DirFS("../../..")
+	info, err := fs.Stat(repo, path)
+	if err != nil || (kind != "tree" && kind != "blob") || info.IsDir() != (kind == "tree") {
+		t.Errorf("broken repository link %s", dest)
+		return
+	}
+	if dest.Fragment == "" {
+		return
+	}
+	body, err := fs.ReadFile(repo, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(body)) {
+		if strings.HasPrefix(line, "#") {
+			title := strings.TrimSpace(strings.TrimLeft(line, "#"))
+			if strings.ReplaceAll(strings.ToLower(title), " ", "-") == dest.Fragment {
+				return
+			}
+		}
+	}
+	t.Errorf("missing repository heading %s", dest)
 }
 
 // Resolve links against the revision under test, even before it is published.
