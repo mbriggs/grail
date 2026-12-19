@@ -4000,13 +4000,13 @@ observed polls at three and five statements respectively. Observed polls
 fell from 54 to 52 allocations. These counts exclude work inside PostgreSQL.
 The observer still checks TEMP privilege and nested capture state.
 
-Three 400 ms runs of BenchmarkJobReinstall on the new Campfire fixture
+Three 400 ms runs of BenchmarkJobReinstall on the PostgreSQL Campfire prototype
 measured median 43 µs and 223 allocations per reinstall. Copy issues no
 SQL. Neither application changed its Go code or generated records.
 
 ### Reinstalling into an existing application
 
-A follow-up trial migrated copies of Stockroom, Campfire and a clean
+A follow-up trial migrated copies of Stockroom, the PostgreSQL Campfire prototype and a clean
 scoped install through all 27 job scripts, then enqueued a job in each.
 Reusing `create_jobs` for different SQL failed the examples' unscoped
 content check. The scoped install skipped it by name. Calling the new
@@ -4017,8 +4017,8 @@ payload once and the next poll found no work. The overlay was temporary.
 [D22](DECISIONS.md#d22-ship-one-pre-release-job-schema) allows a fresh
 database for the pre-release cutover. The [current installer](job/README.md#postgresql-jobs) requires a fresh database for this cutover.
 
-Permanent regressions cover Stockroom restore, [repeat installs on both
-applications](cmd/grail/install_test.go) and [name conflicts late in a
+Permanent regressions cover Stockroom restore, [repeat installs on PostgreSQL
+and SQLite](cmd/grail/install_test.go) and [name conflicts late in a
 package](migrate/boundary_test.go). Before the copy fix, a conflict on
 the second file left the first installed. Scanning the destination once
 per package reduced the median Campfire job reinstall from 2.116 ms to

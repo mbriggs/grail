@@ -558,6 +558,8 @@ github.com/mbriggs/grail/mailer.TestSQLiteCapture
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryAck
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryMigration
 github.com/mbriggs/grail/cmd/grail.TestStoreInstall
+github.com/mbriggs/grail/cmd/grail.TestJobReinstall
+github.com/mbriggs/grail/cmd/grail.TestSQLiteReinstall
 github.com/mbriggs/grail/cmd/grail.TestSQLiteStoreRecords
 github.com/mbriggs/grail/mailer.TestRecipientMigration
 github.com/mbriggs/grail/mailer.TestMailViews

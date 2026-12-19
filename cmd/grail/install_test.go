@@ -2,6 +2,7 @@ package main
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -140,6 +142,51 @@ func TestJobReinstall(t *testing.T) {
 	}
 }
 
+// Campfire's launcher selects SQLite. Inventory passes the flag explicitly.
+// Neither command should change the application's interleaved history.
+func TestSQLiteReinstall(t *testing.T) {
+	for _, name := range []string{"campfire", "sqlite"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+			dir := app.path("db/migrate")
+			if err := os.CopyFS(dir, os.DirFS("../../examples/"+name+"/db/migrate")); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"generate", "install"}
+			if name == "campfire" {
+				app.env["GRAIL_SQLITE_PATH"] = "db/development.sqlite3"
+			} else {
+				args = append(args, "--sqlite")
+			}
+			before := migrationContents(t, dir)
+			if err := app.run(t.Context(), append(args, "job", "cable")); err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(before, migrationContents(t, dir)) {
+				t.Fatal("reinstall changed the migration history")
+			}
+		})
+	}
+}
+
+func migrationContents(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := make(map[string]string, len(files))
+	for _, file := range files {
+		body, err := os.ReadFile(filepath.Join(dir, file.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents[file.Name()] = string(body)
+	}
+	return contents
+}
+
 // Leave one slot too few, then let exactly one more timestamp become
 // valid. A locally edited scoped migration needs no new slot.
 func TestPackageInstallTimestampLimit(t *testing.T) {
@@ -180,11 +227,19 @@ func TestPackageInstallTimestampLimit(t *testing.T) {
 }
 
 func BenchmarkJobReinstall(b *testing.B) {
+	b.Run("postgres", func(b *testing.B) {
+		benchmarkJobReinstall(b, "../../internal/campfirepg/db/migrate", job.Migrations())
+	})
+	b.Run("sqlite", func(b *testing.B) {
+		benchmarkJobReinstall(b, "../../examples/campfire/db/migrate", sqlitejob.Migrations())
+	})
+}
+
+func benchmarkJobReinstall(b *testing.B, path string, src fs.FS) {
 	dir := b.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../internal/campfirepg/db/migrate")); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(path)); err != nil {
 		b.Fatal(err)
 	}
-	src := job.Migrations()
 	b.ReportAllocs()
 	for b.Loop() {
 		if paths, err := migrate.Copy(dir, "job", src); err != nil || len(paths) != 0 {
