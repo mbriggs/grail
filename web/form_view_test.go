@@ -71,7 +71,7 @@ func TestFieldControl(t *testing.T) {
 func BenchmarkFormFields(b *testing.B) {
 	for _, message := range []string{"", "Try again"} {
 		b.Run("error="+message, func(b *testing.B) {
-			f := web.Form[struct{}]{ID: 7}
+			f := web.NewForm[struct{}]("item", "/items", 7, nil)
 			for _, kind := range []string{"text", "integer", "email", "date", "checkbox", "textarea"} {
 				f.Fields = append(f.Fields, web.Field{
 					Kind: kind, ID: "item-" + kind, Name: "item[" + kind + "]", Label: kind,

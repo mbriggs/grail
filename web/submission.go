@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"html/template"
+	"reflect"
 	"strings"
 )
 
@@ -77,6 +78,17 @@ func (c *Controller) CSRFToken() string { return Token(c.Request) }
 // Submission prepares a local form with the current request's token.
 func (c *Controller) Submission(action, method string) (Submission, error) {
 	return FormHelpers{Token: c.CSRFToken()}.Submission(action, method)
+}
+
+// FormFor prepares a POST for a new resource or a PATCH for an existing one.
+// Pass a Form, a FormTarget or an editor embedding either.
+func (c *Controller) FormFor(form interface{ formTarget() FormTarget }) (Submission, error) {
+	v := reflect.ValueOf(form)
+	if form == nil || v.Kind() == reflect.Pointer && v.IsNil() {
+		return Submission{}, errors.New("web: missing form target")
+	}
+	target := form.formTarget()
+	return c.Submission(target.Action, target.Method())
 }
 
 // LoginSubmission prepares a POST form that carries the local destination

@@ -21,13 +21,27 @@ func (f *Field) reject(code, message string) {
 	f.parseCode, f.parseError, f.Error = code, message, message
 }
 
+// FormTarget pairs a resource's identity with its local write URL.
+// Embed it in custom editors to use FormFor without binding fields.
+type FormTarget struct {
+	ID     int64
+	Action string
+}
+
+// Form targets the collection for a new record (id == 0) or a member for edits.
+func (p Paths) Form(id int64) FormTarget {
+	if id == 0 {
+		return FormTarget{Action: string(p)}
+	}
+	return FormTarget{ID: id, Action: p.Show(id)}
+}
+
 // Form retains raw values independently of the model's parsed input.
 // A nil submission displays defaults. Only explicitly bound fields are read.
 // Valid rejects repeated scalars, nested or component keys, invalid UTF-8
 // and NUL in those fields.
 type Form[T any] struct {
-	ID        int64
-	Action    string
+	FormTarget
 	Fields    []Field
 	Summary   []string
 	Issues    []model.Issue
@@ -41,20 +55,18 @@ type Form[T any] struct {
 }
 
 // Method is the intended submission method before HTML method override.
-func (f Form[T]) Method() string {
+func (f FormTarget) Method() string {
 	if f.ID != 0 {
 		return "PATCH"
 	}
 	return "POST"
 }
 
+func (f FormTarget) formTarget() FormTarget { return f }
+
 // NewForm binds standalone controls to prepared text values. Use Bind for HTTP submissions.
 func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form[T] {
-	action := string(paths)
-	if id != 0 {
-		action = paths.Show(id)
-	}
-	return Form[T]{ID: id, Action: action, scope: scope, submitted: values, alternate: formkey.Alternates(scope, values, nil)}
+	return Form[T]{FormTarget: paths.Form(id), scope: scope, submitted: values, alternate: formkey.Alternates(scope, values, nil)}
 }
 
 // Bind restricts controls to the selection. Pass nil for display or a

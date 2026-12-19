@@ -1,7 +1,7 @@
 {% if data.Ping %}
 	{% view.Append("head") do %}<link rel="stylesheet" href="/assets/ping.css">{% end %}
 	<turbo-frame id="ping-picker" target="_top">
-		{% render "shared/form", view.Submission(data.Action, data.Method) do %}
+		{% render "shared/form", view.FormFor(data) do %}
 			<ping-people hidden data-src="{{ view.UserSuggestionsPath() }}" data-viewer="{{ view.UserID }}">
 				<div data-selections></div>
 				<label>Type names to ping someone… <input autocomplete="off" autocorrect="off" data-1p-ignore="true" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="recipients"></label>
@@ -21,10 +21,10 @@
 		<link rel="stylesheet" href="/assets/room-access.css">
 	{% end %}
 	{% render "shared/back", data.Back %}
-	<section class="panel txt-align-center" style="view-transition-name: {% if view.RoomID == 0 %}new-room{% else %}edit-room-{{ view.RoomID }}{% end %}">
+	<section class="panel txt-align-center" style="view-transition-name: {% if data.ID == 0 %}new-room{% else %}edit-room-{{ data.ID }}{% end %}">
 		{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
 		{% if data.Editable %}
-			{% render "shared/form", view.Submission(data.Action, data.Method) do %}
+			{% render "shared/form", view.FormFor(data) do %}
 				{% if data.Direct %}
 					<h2>Direct conversation</h2>
 				{% else %}

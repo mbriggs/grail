@@ -5,7 +5,7 @@
 {% render "shared/back", view.BotsPath() %}
 <section class="panel"{% if data.ID != 0 %} style="view-transition-name: chat-bot-{{ data.ID }}"{% end %}>
 	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
-	{% render "shared/form", view.Submission(data.Action, data.Method).WithFiles() do %}
+	{% render "shared/form", view.FormFor(data).WithFiles() do %}
 		<div class="flex flex-column gap">
 			<h1 class="for-screen-reader">Chat Bot Setup</h1>
 			<label class="align-center center avatar__form gap">

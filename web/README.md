@@ -178,6 +178,22 @@ the selection returns zero, renders nothing and invalidates the form.
 `web.Integer` infers int32 or int64 from the column. Use `web.NewForm`
 for standalone fields with prepared text values, such as an indexed row.
 
+Pass the form to `view.FormFor` in a controller template. ID zero posts
+to the collection. An existing ID submits a PATCH to the member URL.
+The shared partial renders the request token and method override.
+
+```html
+{% render "shared/form", view.FormFor(data) do %}
+	{% render "shared/fields", data %}
+	<button>Save</button>
+{% end %}
+```
+
+For custom controls, embed `web.FormTarget` in the page data and set
+`FormTarget: c.Paths.Form(id)`. [Campfire's bot editor](../examples/campfire/web/bots.go)
+uses `view.FormFor(data).WithFiles()` for both create and update.
+Use `view.Submission(path, method)` for other actions such as deletion.
+
 In a `.html.grail` view, let `field.Control()` render the input or
 textarea. The [scaffold partial](../cmd/grail/scaffold/fields.html.tmpl)
 keeps labels, layout and error text in the application.

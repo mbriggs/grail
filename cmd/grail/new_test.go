@@ -171,7 +171,7 @@ func TestNewApp(t *testing.T) {
 			copySource("preview", "preview_test.go")
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "review_import.go")
-			edit("web/templates/reviews/new.html.grail", "view.Submission(data.Action, data.Method())", "view.Submission(data.Action, data.Method()).WithFiles()")
+			edit("web/templates/reviews/new.html.grail", "view.FormFor(data)", "view.FormFor(data).WithFiles()")
 			edit("web/templates/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
  <label>Import key <input type="password" name="import_key"></label>
  <button>Save Review</button>`)

@@ -15,7 +15,7 @@ import (
 type RoomForms struct {
 	ApplicationController
 	Kind   string
-	RoomID int64
+	roomID int64
 }
 
 var roomPage = web.Page("rooms/form", (*RoomForms).Form)
@@ -44,7 +44,7 @@ func (*RoomForms) Filters() web.Filters[*RoomForms] {
 
 func (c *RoomForms) requireRoomID(context.Context) (web.Response, error) {
 	var err error
-	c.RoomID, err = web.ID(c.Request)
+	c.roomID, err = web.ID(c.Request)
 	return c.roomResult(nil, err)
 }
 
@@ -56,12 +56,13 @@ func (c *RoomForms) allowCreation(context.Context) (web.Response, error) {
 }
 
 type roomForm struct {
-	Back, Name, Action, Method, Error string
-	Direct, Open, Editable            bool
-	SwitchPath                        string
-	DeletePath                        string
-	People                            []chat.RoomPerson
-	Ping                              bool
+	web.FormTarget
+	Back, Name, Error      string
+	Direct, Open, Editable bool
+	SwitchPath             string
+	DeletePath             string
+	People                 []chat.RoomPerson
+	Ping                   bool
 }
 
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
@@ -71,11 +72,11 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 	if err != nil {
 		return roomForm{}, err
 	}
-	id := c.RoomID
+	id := c.roomID
 	form := roomForm{
 		Back: back, Editable: id == 0, Name: "New room",
 		Open: c.Kind == chat.Open, Direct: c.Kind == chat.Direct,
-		Action: string(c.Paths), Method: "POST",
+		FormTarget: c.Paths.Form(id),
 	}
 	if form.Direct && id == 0 && c.Request.Method != http.MethodPost && !c.Query.Has("list") {
 		form.Ping = true
@@ -89,8 +90,6 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 	if id != 0 {
 		c.Heading = "Edit settings for " + room.Name
 		form.Name = room.Name
-		form.Action = c.Paths.Show(id)
-		form.Method = "PATCH"
 		form.Editable = room.CanAdminister && !form.Direct
 		if form.Editable {
 			form.DeletePath = roomCollection.Show(id)
@@ -110,7 +109,7 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 }
 
 func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
-	return c.destroyRoom(ctx, c.RoomID, c.Kind)
+	return c.destroyRoom(ctx, c.roomID, c.Kind)
 }
 
 func (c *RoomForms) Edit(ctx context.Context) (web.Response, error) {
@@ -118,7 +117,7 @@ func (c *RoomForms) Edit(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
-	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.RoomID)
+	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.roomID)
 	if err != nil {
 		return c.roomResult(nil, err)
 	}
@@ -145,7 +144,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	if !ok {
 		return web.Head(400), nil
 	}
-	room, err := change.Save(ctx, c.DB, c.UserID, c.RoomID)
+	room, err := change.Save(ctx, c.DB, c.UserID, c.roomID)
 	if report.IsOnly(err, chat.ErrRoomInput) {
 		return c.rejected(ctx, change, err)
 	}

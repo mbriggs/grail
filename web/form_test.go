@@ -240,13 +240,26 @@ func TestBoundForm(t *testing.T) {
 }
 
 func TestControllerSubmissions(t *testing.T) {
+	if got, err := new(web.Controller).FormFor(web.Paths("/items").Form(7)); err == nil || got != (web.Submission{}) {
+		t.Fatal("accepted a resource form without a token")
+	}
 	h := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := web.Controller{Request: r}
 		token := web.Token(r)
 		if token == "" || c.CSRFToken() != token {
 			t.Fatal("controller lost the request token")
 		}
+		if _, err := c.FormFor(nil); err == nil {
+			t.Fatal("accepted a missing form")
+		}
+		var missing *web.Form[struct{}]
+		if _, err := c.FormFor(missing); err == nil {
+			t.Fatal("accepted a nil bound form")
+		}
 		for _, target := range rejected {
+			if got, err := c.FormFor(web.FormTarget{Action: target}); err == nil || got != (web.Submission{}) {
+				t.Fatalf("accepted resource form for %q", target)
+			}
 			if body, err := c.ButtonTo("Buy", target, "POST"); err == nil || body != "" {
 				t.Fatalf("rendered button for %q", target)
 			}
@@ -267,6 +280,15 @@ func TestControllerSubmissions(t *testing.T) {
 			submission, err := c.Submission(f.Action, f.Method())
 			if err != nil {
 				t.Fatal(err)
+			}
+			if got, err := c.FormFor(f); err != nil || got != submission {
+				t.Fatal("bound form target changed", got, err)
+			}
+			type editor struct{ web.FormTarget }
+			edit := editor{web.Paths("/items").Form(id)}
+			edit.Action += "?locale=fr-CA"
+			if got, err := c.FormFor(edit); err != nil || got.Action != submission.Action+"?locale=fr-CA" || got.Hidden != submission.Hidden {
+				t.Fatal("custom editor lost its target or method", got, err)
 			}
 			upload, err := submission.WithFiles()
 			if err != nil || !upload.Multipart || submission.Multipart || upload.Action != submission.Action || upload.Hidden != submission.Hidden || upload.Method != submission.Method {

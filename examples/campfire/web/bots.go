@@ -60,14 +60,14 @@ func (c *Bots) Commands(id int64, key string) []command {
 }
 
 type botForm struct {
-	ID int64
+	web.FormTarget
 	accounts.BotEdit
-	AvatarPath, Alert, Action, Method, KeyPath string
+	AvatarPath, Alert, KeyPath string
 }
 
 func (c *Bots) New(context.Context) (web.Response, error) {
 	c.Heading = "New chat bot"
-	form := botForm{Action: c.BotsPath(), Method: "POST", AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}
+	form := botForm{FormTarget: c.Paths.Form(0), AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.feedback().Alert}
 	return botPage.Render(c, form, http.StatusOK), nil
 }
 
@@ -77,7 +77,8 @@ func (c *Bots) Edit(ctx context.Context, id int64) (botForm, error) {
 	if err != nil {
 		return botForm{}, err
 	}
-	return botForm{ID: id, BotEdit: edit, Action: c.Paths.Show(id), KeyPath: c.Paths.Show(id) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
+	target := c.Paths.Form(id)
+	return botForm{FormTarget: target, BotEdit: edit, KeyPath: target.Action + "/key", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
 }
 
 type botInput struct {

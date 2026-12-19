@@ -3861,6 +3861,32 @@ checks the file SQLite actually opened. [TestNewApp](cmd/grail/boot_test.go)
 starts with a working development database. Both production binaries
 must refuse to run until the launcher prepares a separate file.
 
+### D143. Give bound and custom editors the same form target
+
+Rails `form_with` uses persistence to choose POST or PATCH. Once supplies
+the bot URL and lets Rails resolve room URLs. In Grail, the controller
+already knows the collection and ID. [FormFor](web/submission.go) uses
+the target that `Bind` prepared. A custom editor can embed `FormTarget`
+and set it with `paths.Form(id)`. Neither template needs to choose a verb.
+Keep explicit `Submission` for other operations, including bot key rotation.
+The editor carries the ID and URL. The renderer supplies the
+current request token and checks the final URL, including locale changes.
+
+Against `abf5a830`, Campfire and Stockroom lost 268 bytes with unchanged
+line counts. The gain is removing two copies of the create/update rule and
+five template choices. Framework code grew by 24 lines and tests by 22.
+Scaffolded new and edit templates together save 50 bytes per resource,
+55 with locking. No database calls changed.
+
+On Go 1.27.5 arm64, Stockroom's web archive grew 0.14%. Median warm
+edit to `TestEditorBlock` took 2.40 s before and 2.38 s after across
+three alternating edits per version. Cold builds remain unmeasured.
+Rendering the editor went from 232 allocations and 9,306 bytes to 227
+and 9,250. Rejected creates held at 330 allocations and grew from
+18,309 to 18,477 bytes. Forcing POST on edit failed both
+`TestControllerSubmissions` and `TestEditorBlock`. Chromium exercised
+Campfire's custom editors and generated PostgreSQL and SQLite shops.
+
 ## Pending
 
 None.
