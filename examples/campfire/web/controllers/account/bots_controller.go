@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"mime/multipart"
 	"net/http"
 	"regexp"
 
@@ -85,7 +84,7 @@ func (c *BotsController) Edit(ctx context.Context, id int64) (botForm, error) {
 
 type botInput struct {
 	accounts.BotEdit
-	Photo *multipart.FileHeader `db:"avatar"`
+	controllers.AvatarUpload
 }
 
 var botFields = controllers.UserFields[botInput]("name", "webhook_url")

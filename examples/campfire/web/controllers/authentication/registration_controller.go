@@ -1,12 +1,9 @@
 package authentication
 
 import (
-	"mime/multipart"
-
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -19,16 +16,11 @@ type RegistrationController struct {
 
 type registrationInput struct {
 	accounts.Registration
-	Photo *multipart.FileHeader `db:"avatar"`
+	controllers.AvatarUpload
 }
 
-var registrationFields = signupFields("email_address")
-var verifiedFields = signupFields()
-
-func signupFields(extra ...string) params.Selection[registrationInput] {
-	names := append([]string{"name", "password"}, extra...)
-	return controllers.UserFields[registrationInput](names...)
-}
+var registrationFields = controllers.UserFields[registrationInput]("name", "email_address", "password")
+var verifiedFields = controllers.UserFields[registrationInput]("name", "password")
 
 func (c *RegistrationController) FormPath() string {
 	if c.token != "" {

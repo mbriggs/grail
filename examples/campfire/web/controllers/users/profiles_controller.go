@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 	"errors"
-	"mime/multipart"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -67,7 +66,7 @@ func (p profilePage) AvatarControl() helpers.PhotoControl {
 
 type profileInput struct {
 	accounts.ProfileEdit
-	Photo *multipart.FileHeader `db:"avatar"`
+	controllers.AvatarUpload
 }
 
 var profileFields = controllers.UserFields[profileInput]("name", "email_address", "bio", "password", "password_challenge")
