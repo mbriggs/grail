@@ -38,7 +38,7 @@ function shopTest(app,source,openPG) {
   if (app===shop) return source
   return source.replaceAll("example.com/shop/","example.com/pgshop/")
     .replace('_ "modernc.org/sqlite"','"os"')
-    .replace("db := testdb.SQLite(t, database.Migrations)",openPG.trim())
+    .replaceAll("db := testdb.SQLite(t, database.Migrations)",openPG.trim())
 }
 
 function run(cwd,script,env=process.env) {
@@ -97,21 +97,8 @@ async function tutorial(page) {
   run(root,create.replaceAll(" ../shop",' "$SHOP"'))
   run(shop,generate+prepare)
   await withShop(serve,async products => {
-    await page.goto(products)
-    await page.getByText("New Product").click()
-    await page.getByLabel("Name").fill("Enamel mug")
-    await page.getByLabel(/Inventory count/i).fill("3")
-    await page.getByText("Save Product").click()
-    await page.getByText("Enamel mug").waitFor()
-    const path=join(shop,"web/views/products/show.html.grail")
-    writeFileSync(path,readFileSync(path,"utf8").replace("</dl>","</dl>\n"+edit))
-    await page.reload()
-    await page.getByText(/Low stock/).waitFor()
-    await page.getByText("Edit Product").click()
-    await page.getByLabel(/Inventory count/i).fill("5")
-    await page.getByText("Save Product").click()
-    await page.getByText("5",{exact:true}).waitFor()
-    assert.equal(await page.getByText(/Low stock/).count(),0)
+    await firstDelivery(page,products,shop,edit)
+    await raiseStock(page)
   })
   await checkValidation(page,serve)
   run(shop,verify)
@@ -133,7 +120,8 @@ async function tutorial(page) {
     assert.ok(!script.includes("postgres:///"))
     run(root,script)
   }
-  await checkPostgresRestore(page)
+  await checkPostgresRestore(page,edit)
+  if (process.env.GRAIL_TEST_URL) run(pgshop,verify,shopEnv(pgshop))
   const [version,upgrade]=chapter("upgrades",2)
   for (const app of shops) {
     const env=shopEnv(app)
@@ -322,11 +310,18 @@ function checkNestedRoutes() {
 }
 
 function checkReviews() {
-  const [generate,apply,status,rollback,pending,forward,source,check,filter,third,openPG]=chapter("reviews",11)
+  const [generate,ownership,apply,status,rollback,pending,forward,source,check,filter,third,openPG]=chapter("reviews",12)
   const [imports,report,runReport,bowl,tie]=chapter("review-report",5)
   for (const app of shops) {
     const env=shopEnv(app)
-    run(app,generate+apply,env)
+    run(app,generate,env)
+    const dir=join(app,"db/migrate")
+    const migration=join(dir,readdirSync(dir).find(name=>name.endsWith("_create_reviews.sql")))
+    const ddl=readFileSync(migration,"utf8")
+    const clause='REFERENCES "products" (id)'
+    assert.ok(ddl.includes(clause+","))
+    writeFileSync(migration,ddl.replace(clause,ownership.trim()))
+    run(app,apply,env)
     const before=execFileSync("sh",["-ec",status],{cwd:app,env,encoding:"utf8"}).trim()
     assert.match(before,/up +\d+ .*_create_reviews\.sql$/)
     assert.doesNotMatch(before,/^down /m)
@@ -619,7 +614,28 @@ async function checkPortrait(page,serve,password) {
   })
 }
 
-async function checkPostgresRestore(page) {
+async function firstDelivery(page,products,app,edit) {
+  await page.goto(products)
+  await page.getByText("New Product").click()
+  await page.getByLabel("Name").fill("Enamel mug")
+  await page.getByLabel(/Inventory count/i).fill("3")
+  await page.getByText("Save Product").click()
+  await page.getByText("Enamel mug").waitFor()
+  const path=join(app,"web/views/products/show.html.grail")
+  writeFileSync(path,readFileSync(path,"utf8").replace("</dl>","</dl>\n"+edit))
+  await page.reload()
+  await page.getByText(/Low stock/).waitFor()
+}
+
+async function raiseStock(page) {
+  await page.getByText("Edit Product").click()
+  await page.getByLabel(/Inventory count/i).fill("5")
+  await page.getByText("Save Product").click()
+  await page.getByText("5",{exact:true}).waitFor()
+  assert.equal(await page.getByText(/Low stock/).count(),0)
+}
+
+async function checkPostgresRestore(page,edit) {
   const [serve,dump,restore]=chapter("postgres-restore",3)
   if (!process.env.GRAIL_TEST_URL) return
   const env=shopEnv(pgshop)
@@ -628,21 +644,11 @@ async function checkPostgresRestore(page) {
     await page.getByText("Enamel mug").click()
     await page.getByText(String(count),{exact:true}).waitFor()
   }
-  await withShop(serve,async products=>{
-    await page.goto(products)
-    await page.getByText("New Product").click()
-    await page.getByLabel("Name").fill("Enamel mug")
-    await page.getByLabel(/Inventory count/i).fill("3")
-    await page.getByText("Save Product").click()
-    await page.getByText("Enamel mug").waitFor()
-  },pgshop,env)
+  await withShop(serve,products=>firstDelivery(page,products,pgshop,edit),pgshop,env)
   run(pgshop,dump,env)
   await withShop(serve,async products=>{
     await visit(products,3)
-    await page.getByText("Edit Product").click()
-    await page.getByLabel(/Inventory count/i).fill("5")
-    await page.getByText("Save Product").click()
-    await page.getByText("5",{exact:true}).waitFor()
+    await raiseStock(page)
   },pgshop,env)
   const setup=restore.replace("postgres:///pgshop_restore",'"$GUIDE_RESTORE_URL"')
   assert.notEqual(setup,restore)

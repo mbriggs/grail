@@ -37,4 +37,4 @@ DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
 go test ./...
 ```
 
-Repeat the test database preparation after each migration. The scaffold uses a 32-bit PostgreSQL integer for the count and a 64-bit SQLite integer. Check the domain input type before writing an import.
+Continue with [your first delivery](/guides/getting-started#first-delivery) in the new `pgshop` directory. Repeat the test database preparation after each migration. The scaffold uses a 32-bit PostgreSQL integer for the count and a 64-bit SQLite integer. Check the domain input type before writing an import.

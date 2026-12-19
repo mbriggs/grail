@@ -6,7 +6,7 @@ Recover the product list in an empty database and see a write made after the bac
 
 Use the [PostgreSQL shop](/guides/migrations#postgresql) immediately after generating products. Keep `DATABASE_URL` set to your local development database. Use local peer authentication or a PostgreSQL password file so the URLs below contain no passwords. Use matching PostgreSQL client tools.
 
-Start the shop, add an **Enamel mug** with 3 units and stop the server.
+Start the shop and add an **Enamel mug** with 3 units. If you already followed [your first delivery](/guides/getting-started#first-delivery), edit the existing mug back to 3. Stop the server.
 
 ```bash
 bin/grail server

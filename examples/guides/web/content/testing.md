@@ -12,6 +12,12 @@ go test -count=1 -v ./web -run '^TestProducts$'
 
 To test the low-stock warning, change the submitted count to 3, check the response body after the redirect, then edit it to 5 and check that the warning disappears. Keep the large-integer case as a separate assertion on SQLite.
 
+## When a new rule breaks the test {#limits}
+
+Suppose the warehouse can hold only 500 mugs. After adding the limit, the SQLite request test may report 422 where it expected a redirect. Look at the submitted value. The scaffold uses `4294967296` to catch accidental narrowing of a 64-bit integer. The new rule correctly rejects that count.
+
+Use 500 for the successful save. Submit 501 and the original large value separately. Check for 422, the capacity message and an unchanged stored count in both cases. Checking the message matters here. An integer conversion failure could also produce 422 without ever reaching your rule.
+
 ## Use an isolated database {#isolation}
 
 SQLite request tests run migrations in a temporary directory. PostgreSQL scaffold tests need a separate migrated database and `GRAIL_APP_TEST_URL`. Check the verbose output for a skip if a request never reaches the database.

@@ -12,6 +12,18 @@ bin/grail generate model Review product:references body:text
 
 Read the new migration under `db/migrate`. The reference adds a required `product_id`, a foreign key to `products.id` and an index for looking up a product's reviews. The body is optional. A rating system could collect a score without a comment.
 
+## Decide what happens on deletion {#deletion}
+
+The generated foreign key blocks deleting a product while reviews refer to it. The original shop's Delete action expects to succeed. Without a policy change, deleting a reviewed product would return 500.
+
+In this tutorial, a review belongs only to its product. **Deleting a product permanently deletes all its reviews.** Before applying the new migration, replace `REFERENCES "products" (id)` with the following clause. Keep the comma after it.
+
+```sql
+REFERENCES "products" (id) ON DELETE CASCADE
+```
+
+If your shop must retain reviews, keep the restrictive key and replace deletion with an archive action instead. Changing a migration that has already run does not update the database. Use a new migration for an existing installation.
+
 ```bash
 bin/grail db:migrate
 bin/grail db:generate --check
@@ -64,6 +76,24 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func TestReviewOwnership(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, database.Migrations)
+	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Reviews.Create(ctx, db, Reviews.ProductID.Set(mug.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Products.Destroy(ctx, db, mug.ID); err != nil {
+		t.Fatal(err)
+	}
+	if anyLeft, err := Reviews.Exists(ctx, db); err != nil || anyLeft {
+		t.Fatalf("remaining reviews: %v, error: %v", anyLeft, err)
+	}
+}
+
 func TestProductReviews(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, database.Migrations)
@@ -100,6 +130,7 @@ func TestProductReviews(t *testing.T) {
 ```
 
 ```bash
+go test -count=1 -v ./domain -run '^TestReviewOwnership$'
 go test -count=1 -v ./domain -run '^TestProductReviews$'
 ```
 
@@ -123,7 +154,7 @@ The mug still has two displayed comments. The plate still appears. Filtering a p
 
 ## Run on PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy the test, change `example.com/shop/db` to `example.com/pgshop/db`, replace the SQLite driver import with `"os"` and open the test database as follows.
+In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy the test, change `example.com/shop/db` to `example.com/pgshop/db`, replace the SQLite driver import with `"os"` and open the test database as follows in both tests.
 
 ```go
 db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)

@@ -15,6 +15,8 @@ cd grail
 
 ## Create a shop {#create}
 
+Prefer PostgreSQL? Follow [Start on PostgreSQL](/guides/migrations#postgresql) instead of the next two sections, then return to [your first delivery](#first-delivery). The rest of this tutorial works on either database.
+
 Run the generator from the Grail checkout. Use a fresh shell without database or Grail environment overrides.
 
 ```bash

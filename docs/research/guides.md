@@ -1,7 +1,7 @@
 # Grail Guides review
 
 [Run the site](../../examples/guides). The [chapter list](../../examples/guides/web/catalog.go)
-orders published tutorials. This inventory maps workflows against
+orders published tutorials. This inventory maps workflows to
 the [capability map](../parity.md#v01-capability-map). A package link on
 the API page does not count as a guide.
 
@@ -87,8 +87,7 @@ the actual copied text. An axe-core scan of 23 pages found 38 breadcrumb link fa
 scrolling code blocks without keyboard focus across two layouts. Restoring
 the underline and making overflowing blocks focusable cleared all reported
 violations. The reference workflow scans light desktop, dark mobile and
-the open search results. A screen
-reader review and the TLS proxy remain separate checks.
+the open search results. Automated checks cannot establish usability with a screen reader.
 
 ## Sales and jobs
 
@@ -190,3 +189,62 @@ API page gives a local go doc fallback for pre-release modules. The
 browser checks every path link against rendered executable chapters.
 Examples for advanced options link to existing, independently tested
 applications where another shop scaffold would duplicate a workflow.
+
+## Independent shop trials
+
+Fresh readers used the running site, public API reference and the apps
+they generated. Neither consulted Grail source. Both built a shop and
+changed its behavior without compile errors.
+
+* SQLite exercised sign-in, local reset mail, link invalidation, isolated
+  portraits, downloads, rejected replacements and transactional restocks.
+  The compiled service ran outside the checkout. A new 500-unit limit
+  rejected the generated 4294967296 fixture. The revised request test
+  accepted 500, rejected both 501 and 4294967296 with the domain message
+  and kept 500 in storage. The testing guide explains why to keep both
+  rejection cases.
+* PostgreSQL exercised review preloads, a missing comment, tied ranks,
+  a shelf migration and standalone startup. Getting started now offers
+  the database choice before creating the shop. Deleting a reviewed mug
+  returned 500 under the generated restrictive foreign key. A second
+  fresh app used the revised migration. Chromium saw 303 and PostgreSQL
+  contained neither the mug nor its reviews. Removing the clause on
+  SQLite failed TestReviewOwnership with constraint 787.
+
+Rails offers both association-dependent actions and foreign key
+`on_delete` in migrations. The shop now writes `ON DELETE CASCADE`
+once in SQL. Both engines apply the same rule to all writers. This
+adds no runtime dependency, callback, configuration or extra application
+query. A generator cannot infer whether customer records may be erased.
+Keep its restrictive default. The guide calls out archival as an
+alternative when the application must retain reviews.
+
+A third reader started with no history and repeated the SQLite setup,
+rollback, forward migration, both review filters and both rankings. A
+new isolation test deleted one product with two reviews and retained
+another product's review. Deleting through the browser returned 303
+then 200. The remaining review matched its owner and
+`PRAGMA foreign_key_check` returned no rows.
+
+## Deployment rehearsal
+
+A Go 1.27.5 darwin/arm64 build with `-trimpath` measured 16,984,946
+bytes. From an empty application environment the first health response
+took 229 ms, then 21, 21 and 20 ms on repeated process starts on the
+same machine. All four processes exited cleanly on SIGTERM. These are
+local observations, not latency budgets.
+
+The 46 HTML responses totalled 479,088 bytes. The search index added
+181,940 bytes only on demand. Offline gzip of the responses individually
+gave 171,106 and 54,310 bytes respectively. Startup rendering keeps
+the published routes, fingerprinted assets and catalog in one binary.
+A static export would need a second deployment path for caching,
+redirects and content types. Per-request rendering would repeat work
+for identical responses. Revisit that choice if the site needs
+personalized pages or the catalog outgrows the startup budget.
+
+A loopback TLS proxy with a temporary certificate forwarded a browser
+request to the production binary. Chromium checked the canonical URL,
+ETag revalidation, the heading link in the accessibility tree and a
+search for the deletion clause. No hosted certificate, DNS or public
+deployment was involved.
