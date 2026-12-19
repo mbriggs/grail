@@ -66,3 +66,9 @@ The handler runs in process, with no listener or redirect following.
 The helper reads Grail's token markup and sends exactly your form values.
 Use a browser to check native form submission, JavaScript, SameSite
 behavior and cross-origin policies.
+
+To check a saved value without depending on the tag around it, use
+`webtest.AssertText(t, customer.Get(path, 200), "Spring")`. The helper
+matches one complete text node in the HTML body after trimming spaces.
+It decodes HTML entities and ignores scripts, styles and template content.
+Use a browser if the test needs to prove that a reader can see the text.

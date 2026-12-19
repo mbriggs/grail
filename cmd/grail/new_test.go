@@ -146,6 +146,8 @@ func TestNewApp(t *testing.T) {
 				edit("web/products_test.go", "import (", `import (
  "os"`)
 			}
+			edit("web/products_test.go", "import (", `import (
+ "strings"`)
 			addStockCard(t, app, edit)
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
@@ -200,6 +202,7 @@ func TestNewApp(t *testing.T) {
  })
  client := webtest.New`)
 			edit("web/people_test.go", `"net/url"`, `"net/url"
+ "strings"
  "net/http"`)
 			edit("web/people_test.go", `path := post(base, values, 303).Header().Get("Location")`, `
  for _,raw:=range [][]string{nil,{"1"},{"1","0"},{"0","0"},{"0","1","1"}} {

@@ -169,3 +169,37 @@ func formInput(input *html.Node) bool {
 	}
 	return form
 }
+
+// AssertText checks for a complete text node in the HTML body, ignoring
+// surrounding whitespace. It does not evaluate CSS or run scripts.
+func AssertText(t testing.TB, w *httptest.ResponseRecorder, want string) {
+	t.Helper()
+	doc, err := html.Parse(bytes.NewReader(w.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasText(doc, want) {
+		t.Fatalf("webtest: missing HTML body text %q", want)
+	}
+}
+
+func hasText(doc *html.Node, want string) bool {
+	for n := range doc.Descendants() {
+		if n.Type == html.TextNode && strings.TrimSpace(n.Data) == want && bodyText(n) {
+			return true
+		}
+	}
+	return false
+}
+
+func bodyText(n *html.Node) bool {
+	for parent := range n.Ancestors() {
+		switch parent.DataAtom {
+		case atom.Body:
+			return true
+		case atom.Script, atom.Style, atom.Template, atom.Noscript:
+			return false
+		}
+	}
+	return false
+}

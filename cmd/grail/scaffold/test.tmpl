@@ -3,7 +3,7 @@ package web_test
 import (
  "net/http/httptest"
  "net/url"
- "strings"
+ <%if .References%>"strings"<%end%>
  "testing"
 
  <%template "testImports" .%>
@@ -47,7 +47,7 @@ func Test<%.Controller%>(t *testing.T){
  <%end%>
  <%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%if eq .Type "bool"%>0<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%>")
  post(path,values,303)
- if !strings.Contains(client.Get(path,200).Body.String(),"<dd><%if eq .Type "bool"%>false<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%></dd>"){ t.Fatal("update did not persist") }
+ webtest.AssertText(t,client.Get(path,200),"<%if eq .Type "bool"%>false<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%>")
  <%end%><%if .LockType%>post(path,values,409)
  post(path,url.Values{"_method":{"DELETE"},"version":{"0"}},409)
  <%end%>post(path,url.Values{"_method":{"DELETE"}<%if .LockType%>,"version":{"1"}<%end%>},303)
